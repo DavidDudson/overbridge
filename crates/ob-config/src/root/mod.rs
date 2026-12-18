@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::root_classes::parse_classes;
 use crate::root_logs::{default_logs, parse_logs};
+use crate::root_request::allow_entry;
 
 const ROOT_KEYS: &[&str] = &[
     "version",
@@ -1270,20 +1271,13 @@ fn parse_request(pred: &mut Problems, raw: Option<&Value>) -> Value {
     match def(raw, "allow") {
         None => {}
         Some(Value::Array(entries)) => {
-            for (idx, entry) in entries.iter().enumerate() {
-                let argv = entry
-                    .as_array()
-                    .filter(|arg| arg.iter().all(Value::is_string));
+            let allowed: Vec<Value> = entries
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, entry)| allow_entry(pred, idx, entry))
+                .collect();
 
-                if argv.is_none() {
-                    pred.add(
-                        &format!("request.allow[{idx}]"),
-                        "expected a list of strings: the exact argv",
-                    );
-                } else {
-                    pred.defer("request.allow: the argv policy lives in src/request-policy.ts");
-                }
-            }
+            put(&mut out, "allow", Value::Array(allowed));
         }
         Some(_) => pred.add("request.allow", "expected a list of argv lists"),
     }

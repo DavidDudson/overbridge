@@ -1,0 +1,7534 @@
+[
+ {
+  "argv": [],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": "the request has no command",
+  "program": {
+   "kind": "deny",
+   "reason": "the request has no command"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "the request has no command"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "status",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": "an argument is longer than 4096 characters",
+  "program": {
+   "kind": "deny",
+   "reason": "an argument is longer than 4096 characters"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "an argument is longer than 4096 characters"
+  }
+ },
+ {
+  "argv": [
+   "a\u0000b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": "an argument holds a NUL byte",
+  "program": {
+   "kind": "deny",
+   "reason": "an argument holds a NUL byte"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "an argument holds a NUL byte"
+  }
+ },
+ {
+  "argv": [
+   " "
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": "the program name is empty or starts with -",
+  "program": {
+   "kind": "deny",
+   "reason": "the program name is empty or starts with -"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "the program name is empty or starts with -"
+  }
+ },
+ {
+  "argv": [
+   "-x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": "the program name is empty or starts with -",
+  "program": {
+   "kind": "deny",
+   "reason": "the program name is empty or starts with -"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "the program name is empty or starts with -"
+  }
+ },
+ {
+  "argv": [
+   "﻿"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": "the program name is empty or starts with -",
+  "program": {
+   "kind": "deny",
+   "reason": "the program name is empty or starts with -"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "the program name is empty or starts with -"
+  }
+ },
+ {
+  "argv": [
+   "a0",
+   "a1",
+   "a2",
+   "a3",
+   "a4",
+   "a5",
+   "a6",
+   "a7",
+   "a8",
+   "a9",
+   "a10",
+   "a11",
+   "a12",
+   "a13",
+   "a14",
+   "a15",
+   "a16",
+   "a17",
+   "a18",
+   "a19",
+   "a20",
+   "a21",
+   "a22",
+   "a23",
+   "a24",
+   "a25",
+   "a26",
+   "a27",
+   "a28",
+   "a29",
+   "a30",
+   "a31",
+   "a32",
+   "a33",
+   "a34",
+   "a35",
+   "a36",
+   "a37",
+   "a38",
+   "a39",
+   "a40",
+   "a41",
+   "a42",
+   "a43",
+   "a44",
+   "a45",
+   "a46",
+   "a47",
+   "a48",
+   "a49",
+   "a50",
+   "a51",
+   "a52",
+   "a53",
+   "a54",
+   "a55",
+   "a56",
+   "a57",
+   "a58",
+   "a59",
+   "a60",
+   "a61",
+   "a62",
+   "a63",
+   "a64"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": "at most 64 arguments",
+  "program": {
+   "kind": "deny",
+   "reason": "at most 64 arguments"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "at most 64 arguments"
+  }
+ },
+ {
+  "argv": [
+   "ls",
+   "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+   "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "sudo",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "doas",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "su",
+   "root"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "pkexec",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "run0",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "echo",
+   "sudo"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "/usr/bin/sudo",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "SUDO.exe",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "ls",
+   "/usr/bin/doas"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "sudoedit",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "sudo2",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "sh",
+   "-c",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "sh: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "sh: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "bash",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "bash: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bash: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "zsh"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "zsh: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "zsh: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "fish"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "fish: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "fish: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "busybox",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "busybox: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "busybox: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "python3",
+   "x.py"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "python3: an interpreter runs code the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "python3: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "python3.12",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "python3.12: an interpreter runs code the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "python3.12: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "node",
+   "x.js"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "node: an interpreter runs code the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "node: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "bun",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "bun: an interpreter runs code the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bun: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "awk",
+   "1"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "awk: an interpreter runs code the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "awk: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "env",
+   "FOO=1",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "env: a wrapper launches another program, so the approval would not show what runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "env: a wrapper launches another program, so the approval would not show what runs"
+  }
+ },
+ {
+  "argv": [
+   "xargs",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "xargs: a wrapper launches another program, so the approval would not show what runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "xargs: a wrapper launches another program, so the approval would not show what runs"
+  }
+ },
+ {
+  "argv": [
+   "timeout",
+   "5",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "timeout: a wrapper launches another program, so the approval would not show what runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "timeout: a wrapper launches another program, so the approval would not show what runs"
+  }
+ },
+ {
+  "argv": [
+   "nohup",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nohup: a wrapper launches another program, so the approval would not show what runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nohup: a wrapper launches another program, so the approval would not show what runs"
+  }
+ },
+ {
+  "argv": [
+   "make",
+   "test"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "make: a build or task runner runs code the repository defines: use overbridge check"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "make: a build or task runner runs code the repository defines: use overbridge check"
+  }
+ },
+ {
+  "argv": [
+   "npm",
+   "test"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "npm: a build or task runner runs code the repository defines: use overbridge check"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "npm: a build or task runner runs code the repository defines: use overbridge check"
+  }
+ },
+ {
+  "argv": [
+   "cargo",
+   "build"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "cargo: a build or task runner runs code the repository defines: use overbridge check"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "cargo: a build or task runner runs code the repository defines: use overbridge check"
+  }
+ },
+ {
+  "argv": [
+   "nx",
+   "build"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nx: a build or task runner runs code the repository defines: use overbridge check"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nx: a build or task runner runs code the repository defines: use overbridge check"
+  }
+ },
+ {
+  "argv": [
+   "vitest"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "vitest: a build or task runner runs code the repository defines: use overbridge check"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "vitest: a build or task runner runs code the repository defines: use overbridge check"
+  }
+ },
+ {
+  "argv": [
+   "tsc"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tsc: a build or task runner runs code the repository defines: use overbridge check"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tsc: a build or task runner runs code the repository defines: use overbridge check"
+  }
+ },
+ {
+  "argv": [
+   "pytest"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "pytest: a build or task runner runs code the repository defines: use overbridge check"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "pytest: a build or task runner runs code the repository defines: use overbridge check"
+  }
+ },
+ {
+  "argv": [
+   "sed",
+   "-i",
+   "s/a/b/",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "sed: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "sed: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+  }
+ },
+ {
+  "argv": [
+   "vim",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "vim: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "vim: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+  }
+ },
+ {
+  "argv": [
+   "less",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "less: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "less: it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"
+  }
+ },
+ {
+  "argv": [
+   "ssh",
+   "host"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "ssh: remote shells, raw sockets and containers are the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "ssh: remote shells, raw sockets and containers are the user's"
+  }
+ },
+ {
+  "argv": [
+   "rsync",
+   "a",
+   "b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "rsync: remote shells, raw sockets and containers are the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "rsync: remote shells, raw sockets and containers are the user's"
+  }
+ },
+ {
+  "argv": [
+   "docker",
+   "ps"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "docker: remote shells, raw sockets and containers are the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "docker: remote shells, raw sockets and containers are the user's"
+  }
+ },
+ {
+  "argv": [
+   "nix-build"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix-build: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix-build: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+  }
+ },
+ {
+  "argv": [
+   "tmux",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tmux: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tmux: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+  }
+ },
+ {
+  "argv": [
+   "systemctl",
+   "status"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "systemctl: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "systemctl: it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it"
+  }
+ },
+ {
+  "argv": [
+   "sqlite3",
+   "db"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "sqlite3: it can run a program from inside (sqlite3 .shell, cpio --rsh-command)"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "sqlite3: it can run a program from inside (sqlite3 .shell, cpio --rsh-command)"
+  }
+ },
+ {
+  "argv": [
+   "gpg",
+   "-d",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gpg: secret stores and key tools are the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gpg: secret stores and key tools are the user's"
+  }
+ },
+ {
+  "argv": [
+   "dd",
+   "if=a",
+   "of=b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "dd: disk, account, scheduler and process-control commands are the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "dd: disk, account, scheduler and process-control commands are the user's"
+  }
+ },
+ {
+  "argv": [
+   "kill",
+   "1"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "kill: disk, account, scheduler and process-control commands are the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "kill: disk, account, scheduler and process-control commands are the user's"
+  }
+ },
+ {
+  "argv": [
+   "mkfs.ext4",
+   "/dev/sda"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "mkfs.ext4: making a file system is the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "mkfs.ext4: making a file system is the user's"
+  }
+ },
+ {
+  "argv": [
+   "MKFS",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "MKFS: making a file system is the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "MKFS: making a file system is the user's"
+  }
+ },
+ {
+  "argv": [
+   "mkfs"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "mkfs: making a file system is the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "mkfs: making a file system is the user's"
+  }
+ },
+ {
+  "argv": [
+   "Python3",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "Python3: an interpreter runs code the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "Python3: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "BASH",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "BASH: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "BASH: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "/bin/bash",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "bash: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bash: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "bash.exe",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "bash.exe: a shell interpreter runs text the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bash.exe: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "python3.12.exe",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "python3.12.exe: an interpreter runs code the approval cannot show"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "python3.12.exe: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "status"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "log",
+   "-p"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "--no-pager",
+   "log"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "-c",
+   "core.pager=x",
+   "log"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option -c changes configuration, the repository or helper programs: set the request's cwd instead"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option -c changes configuration, the repository or helper programs: set the request's cwd instead"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "-C",
+   "/x",
+   "status"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option -C changes configuration, the repository or helper programs: set the request's cwd instead"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option -C changes configuration, the repository or helper programs: set the request's cwd instead"
+  }
+ },
+ {
+  "argv": [
+   "git"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git needs a subcommand"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git needs a subcommand"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "--git-dir=/x",
+   "status"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --git-dir=/x changes configuration, the repository or helper programs: set the request's cwd instead"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --git-dir=/x changes configuration, the repository or helper programs: set the request's cwd instead"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "config",
+   "--global",
+   "x",
+   "y"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git config is not one a request may run (aliases, external git-* commands and history rewrites are the user's)"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git config is not one a request may run (aliases, external git-* commands and history rewrites are the user's)"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "alias"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git alias is not one a request may run (aliases, external git-* commands and history rewrites are the user's)"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git alias is not one a request may run (aliases, external git-* commands and history rewrites are the user's)"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "foo"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git foo is not one a request may run (aliases, external git-* commands and history rewrites are the user's)"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git foo is not one a request may run (aliases, external git-* commands and history rewrites are the user's)"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "diff",
+   "--ext-diff"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --ext-diff runs a program or moves the repository"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --ext-diff runs a program or moves the repository"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "diff",
+   "--ext"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --ext runs a program or moves the repository"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --ext runs a program or moves the repository"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "diff",
+   "--ex"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --ex runs a program or moves the repository"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --ex runs a program or moves the repository"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "diff",
+   "--e"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "grep",
+   "-O",
+   "foo"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git grep -O runs a pager program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git grep -O runs a pager program"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "grep",
+   "-OX",
+   "foo"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git grep -O runs a pager program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git grep -O runs a pager program"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "grep",
+   "--",
+   "-O"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "rebase",
+   "-x",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git rebase -x runs a command"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git rebase -x runs a command"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "rebase",
+   "-ix",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git rebase -x runs a command"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git rebase -x runs a command"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "rebase",
+   "-i"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "rebase",
+   "--",
+   "-x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "origin",
+   "main"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "--force",
+   "origin",
+   "main"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git push --force is not allowed (force, delete, mirror, prune and custom programs are the user's)"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git push --force is not allowed (force, delete, mirror, prune and custom programs are the user's)"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "-f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git push -f is not allowed (force, delete, mirror, prune and custom programs are the user's)"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git push -f is not allowed (force, delete, mirror, prune and custom programs are the user's)"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "origin",
+   "+main"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "origin",
+   ":main"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "origin",
+   "a:+b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "-u",
+   "origin",
+   "HEAD"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "--",
+   "+x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a force or delete refspec (+ref, :ref) never runs"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "--dry-run",
+   "-n"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "push",
+   "--mirror"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git push --mirror is not allowed (force, delete, mirror, prune and custom programs are the user's)"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git push --mirror is not allowed (force, delete, mirror, prune and custom programs are the user's)"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "commit",
+   "-m",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "commit",
+   "--upload-pack=x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --upload-pack=x runs a program or moves the repository"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --upload-pack=x runs a program or moves the repository"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "show",
+   "--output=/tmp/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --output=/tmp/x runs a program or moves the repository"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --output=/tmp/x runs a program or moves the repository"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "fetch",
+   "--config",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --config runs a program or moves the repository"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --config runs a program or moves the repository"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "log",
+   "--textconv"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "git option --textconv runs a program or moves the repository"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "git option --textconv runs a program or moves the repository"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "stash"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "reset",
+   "--hard"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "git",
+   "gc"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "pr",
+   "list"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "auth",
+   "login"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh auth handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh auth handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "config",
+   "set",
+   "x",
+   "y"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh config handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh config handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "alias",
+   "set"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh alias handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh alias handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "extension",
+   "install",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh extension handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh extension handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "ext",
+   "install"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh ext handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh ext handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "secret",
+   "set"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh secret handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh secret handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "repo",
+   "delete"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh repo delete is the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh repo delete is the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "repo",
+   "view"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "repo",
+   "archive"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh repo archive is the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh repo archive is the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "repo",
+   "deploy-key",
+   "add"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh repo deploy-key is the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh repo deploy-key is the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "-R",
+   "o/r",
+   "auth",
+   "status"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh auth handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh auth handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "--repo",
+   "o/r",
+   "pr",
+   "list"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "--repo=o/r",
+   "auth"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh auth handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh auth handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "-R",
+   "auth",
+   "pr",
+   "list"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "pr",
+   "view",
+   "1"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "api",
+   "repos"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "codespace"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh codespace handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh codespace handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "cs",
+   "ssh"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh cs handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh cs handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "variable",
+   "set"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh variable handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh variable handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "ruleset",
+   "list"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "gh ruleset handles credentials, aliases or settings: the user's"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "gh ruleset handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "argv": [
+   "gh"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "run",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix run runs arbitrary code"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix run runs arbitrary code"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "shell"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix shell runs arbitrary code"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix shell runs arbitrary code"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "--option",
+   "x",
+   "y",
+   "develop"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix develop runs arbitrary code"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix develop runs arbitrary code"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "eval",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix eval runs arbitrary code"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix eval runs arbitrary code"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "flake",
+   "show"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix flake runs arbitrary code"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix flake runs arbitrary code"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "build"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix build runs arbitrary code"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix build runs arbitrary code"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "store",
+   "gc"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "nix store runs arbitrary code"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "nix store runs arbitrary code"
+  }
+ },
+ {
+  "argv": [
+   "nix",
+   "search",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "nix"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "-rf",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "-r",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "-R",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "-fr",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "--recursive",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "--rec",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "--re",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "--r",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "--no-preserve-root",
+   "/"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive rm never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "--",
+   "-r"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "rm",
+   "-f",
+   "--",
+   "-rf"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "chmod",
+   "-R",
+   "777",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive chmod never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive chmod never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "chown",
+   "-R",
+   "a",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive chown never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive chown never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "chgrp",
+   "-R",
+   "a",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "recursive chgrp never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "recursive chgrp never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "chmod",
+   "644",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "find",
+   ".",
+   "-name",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "find",
+   ".",
+   "-exec",
+   "ls",
+   "{}",
+   ";"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "find",
+   ".",
+   "-delete"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "find",
+   ".",
+   "-fprint",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "find",
+   ".",
+   "-ok",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "find with -exec, -delete or -fprint never runs from a request"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "xf",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "--to-command=x",
+   "-xf",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "--to-com=x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "-xIf",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "-I",
+   "zstd"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "-F",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "-cf",
+   "a",
+   "b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "tar",
+   "--checkpoint-action=exec=x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "tar options that run a program never run from a request"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "-x",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "-X",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "-xX"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "--exec",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "--exec-batch",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "--ex",
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "fd -x runs a program for each match"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "-e",
+   "rs"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "fd",
+   "-HI",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "rg",
+   "--pre",
+   "cat",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "rg --pre runs a program on each file"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "rg --pre runs a program on each file"
+  }
+ },
+ {
+  "argv": [
+   "rg",
+   "--pr",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "rg --pre runs a program on each file"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "rg --pre runs a program on each file"
+  }
+ },
+ {
+  "argv": [
+   "rg",
+   "--p",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "rg",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "bat",
+   "--pager",
+   "x",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "bat --pager runs a program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bat --pager runs a program"
+  }
+ },
+ {
+  "argv": [
+   "bat",
+   "--pag",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "bat --pager runs a program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bat --pager runs a program"
+  }
+ },
+ {
+  "argv": [
+   "batcat",
+   "--pager=x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "bat --pager runs a program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bat --pager runs a program"
+  }
+ },
+ {
+  "argv": [
+   "bat",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "zip",
+   "-TT",
+   "x",
+   "a",
+   "b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "zip -TT runs a program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "zip -TT runs a program"
+  }
+ },
+ {
+  "argv": [
+   "zip",
+   "--unzip-command",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "zip -TT runs a program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "zip -TT runs a program"
+  }
+ },
+ {
+  "argv": [
+   "zip",
+   "a",
+   "b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "gcc",
+   "-wrapper",
+   "x",
+   "a.c"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "a compiler -wrapper runs a program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a compiler -wrapper runs a program"
+  }
+ },
+ {
+  "argv": [
+   "gcc",
+   "a.c"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "g++",
+   "-wrapper",
+   "gdb"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "a compiler -wrapper runs a program"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a compiler -wrapper runs a program"
+  }
+ },
+ {
+  "argv": [
+   "clang++",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "curl",
+   "-K",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "curl -K reads commands from a file"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "curl -K reads commands from a file"
+  }
+ },
+ {
+  "argv": [
+   "curl",
+   "--config",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "curl -K reads commands from a file"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "curl -K reads commands from a file"
+  }
+ },
+ {
+  "argv": [
+   "curl",
+   "--con",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "curl -K reads commands from a file"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "curl -K reads commands from a file"
+  }
+ },
+ {
+  "argv": [
+   "curl",
+   "-s",
+   "http://x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "wget",
+   "-e",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "wget -e runs wgetrc commands"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "wget -e runs wgetrc commands"
+  }
+ },
+ {
+  "argv": [
+   "wget",
+   "--execute",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "wget -e runs wgetrc commands"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "wget -e runs wgetrc commands"
+  }
+ },
+ {
+  "argv": [
+   "wget",
+   "--exec",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "deny",
+   "reason": "wget -e runs wgetrc commands"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "wget -e runs wgetrc commands"
+  }
+ },
+ {
+  "argv": [
+   "wget",
+   "http://x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "echo",
+   "hi"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "true"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "head",
+   "-n",
+   "5",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "wc",
+   "-l",
+   "f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/etc/ssh/sshd_config"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/ssh/sshd_config is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/etc/sudoers.d/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/sudoers.d/x is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/etc/hosts"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.ssh/id_rsa"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.ssh/id_rsa is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.bashrc"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.bashrc is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.config/gh/hosts.yml"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.config/gh/hosts.yml is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.config/git/config"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.config/git/config is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.local/bin/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.local/bin/x is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.local/share/keyrings/a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.local/share/keyrings/a is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.gnupg/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.gnupg/x is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.claude.json"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.claude.json is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.claudex"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/home/u/.aws/credentials"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.aws/credentials is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/home/u/notes"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/.overbridge/state.json"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/.overbridge/state.json is overbridge's own state"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/.overbridge/tmp/w1/out.txt"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/.overbridge/tmp/w2/out.txt"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/.overbridge/tmp/w2/out.txt is overbridge's own state"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/.overbridge"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/.overbridge is overbridge's own state"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/w2/file"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w2/file is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/w1/file"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/w1/../w2/file"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w2/file is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "../../w2/f"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w2/f is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "../../../etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".claude/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.claude/x is inside a .claude folder"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a/.agents/b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/a/.agents/b is inside a .agents folder"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".ssh/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.ssh/x is inside a .ssh folder"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a/.gnupg"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/a/.gnupg is inside a .gnupg folder"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "config.yml"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/config.yml is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "x/overbridge.yml"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/x/overbridge.yml is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "repos.toml"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/repos.toml is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "authorized_keys"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/authorized_keys is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "id_rsa"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/id_rsa is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "id_rsa.pub"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/id_rsa.pub is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "id_ed25519.x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/id_ed25519.x is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "id_dsa"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/id_dsa is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "id_other"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".env"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.env is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".env.local"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.env.local is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".envx"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".netrc"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.netrc is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "k.pem"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/k.pem is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a/b.key"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/a/b.key is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "x.p12"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/x.p12 is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "x.pfx"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/x.pfx is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "x.kdbx"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/x.kdbx is a configuration, secret or key file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "x.pemx"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".git/config"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.git/config is repository configuration or hooks, which run programs"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".git/hooks/pre-commit"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.git/hooks/pre-commit is repository configuration or hooks, which run programs"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".git/config.worktree"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/.git/config.worktree is repository configuration or hooks, which run programs"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   ".git/HEAD"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "repo.git/hooks/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/repo.git/hooks/x is repository configuration or hooks, which run programs"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "repo.git/config"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/repo.git/config is repository configuration or hooks, which run programs"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a.git/b"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "--file=/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "--file=~/.ssh/id_rsa"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/--file=~/.ssh/id_rsa is inside a .ssh folder"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "-f/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "-fx"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "-f~/.ssh/k"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/-f~/.ssh/k is inside a .ssh folder"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "-x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "-"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "--"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "@/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a@/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "--x=a@/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "-d@/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "curl",
+   "-d",
+   "@/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "curl",
+   "-d@/etc/shadow",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "gh",
+   "api",
+   "-F",
+   "x=@/home/u/.ssh/id_rsa"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/app/x=@/home/u/.ssh/id_rsa is inside a .ssh folder"
+  }
+ },
+ {
+  "argv": [
+   "/bin/cat",
+   "/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "/bin/cat"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "./x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "bin/x",
+   "/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "bin/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/rr/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/w1"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/w1x/y"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1x/y is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/.overbridge/tmp/w1x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/.overbridge/tmp/w1x is overbridge's own state"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/w1/link"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {
+   "/r/w1/link": "/home/u/.ssh/key"
+  },
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.ssh/key is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "/r/w1/ok",
+   "/r/w1/link2"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {
+   "/r/w1/link2": "/r/w2/secret"
+  },
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w2/secret is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "x\ny"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/ls",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "ls"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/bash",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "bash: a shell interpreter runs text the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/python3",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "python3: an interpreter runs code the approval cannot show"
+  }
+ },
+ {
+  "argv": [
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/mkfs.ext4",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "mkfs.ext4: making a file system is the user's"
+  }
+ },
+ {
+  "argv": [
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/r/w1/bin/x",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w1/bin/x is inside the workspaces, so an agent wrote or can write it"
+  }
+ },
+ {
+  "argv": [
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/r",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r is inside the workspaces, so an agent wrote or can write it"
+  }
+ },
+ {
+  "argv": [
+   "./x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/x",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a relative program path is not allowed"
+  }
+ },
+ {
+  "argv": [
+   "x/y"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/x",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "a relative program path is not allowed"
+  }
+ },
+ {
+  "argv": [
+   "/usr/bin/x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/x",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "x",
+   "/etc/shadow"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/x",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/etc/shadow is a system credential or policy file"
+  }
+ },
+ {
+  "argv": [
+   "tool",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/opt/Tool.EXE",
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "sudo",
+   "x"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "resolved": "/usr/bin/sudo",
+  "problem": null,
+  "program": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  },
+  "verdict": {
+   "kind": "manual",
+   "reason": "a command with sudo never runs from a request: it is shown to the user, who runs it themselves"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w2/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/r/w2/app/a is outside the workspace"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/.overbridge/tmp/w1"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/home/u/.ssh"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.ssh/a is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u/",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/home/u/.ssh"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.ssh/a is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "~/.ssh/x"
+  ],
+  "ctx": {
+   "home": "/home/u/",
+   "root": "/r",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "deny",
+   "reason": "/home/u/.ssh/x is a credential or agent configuration"
+  }
+ },
+ {
+  "argv": [
+   "cat",
+   "a"
+  ],
+  "ctx": {
+   "home": "/home/u",
+   "root": "/r/",
+   "meta": "/r/.overbridge",
+   "ws": "w1",
+   "wsDir": "/r/w1/",
+   "tmp": "/r/.overbridge/tmp/w1",
+   "cwd": "/r/w1/app"
+  },
+  "links": {},
+  "problem": null,
+  "program": {
+   "kind": "ok"
+  },
+  "verdict": {
+   "kind": "ok"
+  }
+ }
+]

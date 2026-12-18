@@ -2070,6 +2070,7 @@ dependencies = [
 name = "ob-config"
 version = "2.0.0"
 dependencies = [
+ "ob-request-policy",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -2384,6 +2385,14 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-request-policy"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde_json",
 ]
 
 [[package]]

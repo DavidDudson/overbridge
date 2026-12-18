@@ -21257,5 +21257,253 @@
   "kind": "root",
   "name": "pty not mapping",
   "yaml": "pty: x\n"
+ },
+ {
+  "name": "request allow ok",
+  "kind": "root",
+  "yaml": "request:\n  allow:\n    - [git, status]\n    - [rg, -n, foo]\n",
+  "expect": {
+   "ok": {
+    "file": "config.yml",
+    "owners": {},
+    "repos": {},
+    "skillExtensions": [],
+    "personaDirs": [],
+    "guard": {
+     "readPaths": [],
+     "readRootConfig": true,
+     "deny": [],
+     "requireCheck": [
+      "tsc",
+      "vue-tsc",
+      "eslint",
+      "oxlint",
+      "vitest",
+      "jest",
+      "nx",
+      "playwright",
+      "ng",
+      "ngc",
+      "ng-packagr",
+      "karma",
+      "cypress",
+      "webpack",
+      "vite",
+      "esbuild",
+      "rollup",
+      "rspack",
+      "turbo",
+      "storybook",
+      "bun test"
+     ],
+     "requireCheckScripts": [
+      "build",
+      "test",
+      "lint",
+      "typecheck",
+      "e2e",
+      "compile",
+      "check",
+      "verify",
+      "ci",
+      "tsc"
+     ]
+    },
+    "githubOrgs": [],
+    "checkClasses": [
+     {
+      "name": "high",
+      "icon": "󰜷"
+     },
+     {
+      "name": "normal",
+      "icon": "󰜋",
+      "default": true
+     },
+     {
+      "name": "low",
+      "icon": "󰜮",
+      "background": true
+     }
+    ],
+    "agent": "claude",
+    "agentRules": [],
+    "cpuPriority": true,
+    "reap": true,
+    "agentGate": {
+     "enabled": true,
+     "maxRunning": 6,
+     "maxCpuPercent": 85,
+     "waitSeconds": 600
+    },
+    "checkWake": {
+     "enabled": true,
+     "agentWaitSeconds": 30,
+     "iceboxAfterMinutes": 10
+    },
+    "agentLaunch": {},
+    "bundledMods": true,
+    "prices": {},
+    "perf": {
+     "idleDays": 7,
+     "liveExport": true,
+     "usageIntervalSeconds": 60
+    },
+    "logs": {
+     "level": "info",
+     "maxSize": 5242880,
+     "maxFiles": 5,
+     "maxTotal": 209715200,
+     "maxAge": 1209600000
+    },
+    "timeouts": {
+     "pass": 120,
+     "job": 600,
+     "refresh": 180,
+     "gh": 60,
+     "git": 30,
+     "query": 15
+    },
+    "watch": {
+     "enabled": true,
+     "idleMinutes": 10,
+     "localReview": true,
+     "localReviewIdleMinutes": 30,
+     "bots": [
+      {
+       "regex": "^coderabbitai$",
+       "flags": "i"
+      },
+      {
+       "regex": "^copilot-pull-request-reviewer$",
+       "flags": "i"
+      },
+      {
+       "regex": "^claude$",
+       "flags": "i"
+      }
+     ],
+     "nudge": true,
+     "nudgeCooldownMinutes": 30,
+     "nudgeMax": 3,
+     "nudgeThaw": false,
+     "draftHoldHours": 24,
+     "skipMainRed": true,
+     "conditionalPoll": true,
+     "reconcileMinutes": 5,
+     "webhooks": {
+      "enabled": false,
+      "port": 47821,
+      "secretEnv": "OVERBRIDGE_WEBHOOK_SECRET",
+      "secretCommand": [],
+      "maxBodyKb": 256,
+      "events": [
+       "pull_request",
+       "pull_request_review",
+       "pull_request_review_comment",
+       "issue_comment",
+       "check_suite",
+       "check_run",
+       "push"
+      ]
+     }
+    },
+    "reviewEnv": {
+     "enabled": false,
+     "maxActive": 3,
+     "includeTeams": false
+    },
+    "reclaim": {
+     "enabled": true,
+     "cpuPercent": 80,
+     "memoryPercent": 80,
+     "samples": 3,
+     "graceSeconds": 5,
+     "machine": {
+      "enabled": true,
+      "dryRun": false,
+      "cpuLimit": 90,
+      "memoryPercent": 92,
+      "memoryCritical": 97,
+      "swapRate": 500,
+      "psiMemory": 25,
+      "psiCpu": 0,
+      "samples": 3,
+      "clearSamples": 4,
+      "cooldownSeconds": 60,
+      "sleepMaxSeconds": 600,
+      "pause": true,
+      "pauseDieSeconds": 3600,
+      "minShare": 3,
+      "protect": []
+     }
+    },
+    "ghBulk": {
+     "enabled": true,
+     "metaTtlSeconds": 600,
+     "metaStaleSeconds": 3600,
+     "stateTtlSeconds": 20,
+     "stateSettledTtlSeconds": 120,
+     "searchTtlSeconds": 120,
+     "missingTtlSeconds": 60,
+     "immutableTtlSeconds": 0,
+     "lowRemaining": 300,
+     "maxEntries": 5000,
+     "nudge": true,
+     "windowSeconds": 120
+    },
+    "nativeTools": {
+     "mode": "ban",
+     "allow": []
+    },
+    "request": {
+     "enabled": true,
+     "allow": [
+      [
+       "git",
+       "status"
+      ],
+      [
+       "rg",
+       "-n",
+       "foo"
+      ]
+     ],
+     "env": [],
+     "maxPending": 3,
+     "expirySeconds": 600,
+     "timeoutSeconds": 120,
+     "maxPerHour": 20,
+     "outputBytes": 65536,
+     "grantHours": 12,
+     "prompts": false,
+     "promptTimeoutSeconds": 300
+    }
+   }
+  }
+ },
+ {
+  "name": "request allow denied",
+  "kind": "root",
+  "yaml": "request:\n  allow:\n    - [git, status]\n    - [bash, -c, ls]\n    - [sudo, ls]\n    - [git, push, --force]\n    - [rm, -rf, x]\n    - []\n    - [gh, auth, login]\n",
+  "expect": {
+   "err": "config.yml:\n  request.allow[1]: can never be requested: bash: a shell interpreter runs text the approval cannot show\n  request.allow[2]: can never be requested: a command with sudo never runs from a request: it is shown to the user, who runs it themselves\n  request.allow[3]: can never be requested: git push --force is not allowed (force, delete, mirror, prune and custom programs are the user's)\n  request.allow[4]: can never be requested: recursive rm never runs from a request\n  request.allow[5]: can never be requested: the request has no command\n  request.allow[6]: can never be requested: gh auth handles credentials, aliases or settings: the user's"
+  }
+ },
+ {
+  "name": "request allow mixed shape",
+  "kind": "root",
+  "yaml": "request:\n  allow:\n    - [ls]\n    - x\n    - [1]\n    - [nix, run, x]\n",
+  "expect": {
+   "err": "config.yml:\n  request.allow[1]: expected a list of strings: the exact argv\n  request.allow[2]: expected a list of strings: the exact argv\n  request.allow[3]: can never be requested: nix run runs arbitrary code"
+  }
+ },
+ {
+  "name": "request allow with limits",
+  "kind": "root",
+  "yaml": "request:\n  max-pending: 4\n  allow:\n    - [make, test]\n    - [cat, ~/.ssh/id_rsa]\n",
+  "expect": {
+   "err": "config.yml:\n  request.allow[0]: can never be requested: make: a build or task runner runs code the repository defines: use overbridge check"
+  }
  }
 ]

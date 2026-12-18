@@ -21,6 +21,7 @@ ob-cli = 2
 ob-config = 1
 ob-diff = 0
 ob-fs = 0
+ob-request-policy = 0
 ob-gh = 1
 ob-prlist = 0
 ob-recommend = 1
@@ -126,6 +127,7 @@ ob-cli = 115
 ob-config = 27
 ob-diff = 43
 ob-fs = 36
+ob-request-policy = 9
 ob-gh = 282
 ob-prlist = 22
 ob-git = 24
@@ -191,7 +193,7 @@ max = 1000
 "crates/ob-cli/src/prlist_refresh.rs" = 1149
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1269
-"crates/ob-config/src/root/mod.rs" = 1880
+"crates/ob-config/src/root/mod.rs" = 1874
 "crates/ob-mux/src/tmux.rs" = 1049
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a

@@ -6,8 +6,7 @@
 //! case; `tests/corpus.rs` replays it and requires the same config or the same error text.
 //!
 //! One thing is not judged here: a regular expression the `regex` crate rejects, which the JS engine may accept
-//! (look-around) or reject with its own wording, and `request.allow`, whose argv policy lives in
-//! `src/request-policy.ts`. Those return [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
+//! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
 
 mod bindings;
 mod error;
@@ -21,6 +20,7 @@ mod repo_buttons;
 mod root;
 mod root_classes;
 mod root_logs;
+mod root_request;
 mod schema;
 mod set;
 
