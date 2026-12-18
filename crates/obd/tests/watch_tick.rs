@@ -28,7 +28,7 @@ struct Fake {
     removed: Vec<String>,
     fail_delivery: Option<String>,
     red: BTreeMap<String, MainBreak>,
-    holder: Result<Option<String>, String>,
+    holder: Result<Option<String>, ()>,
 }
 
 impl WatchStore for Fake {
@@ -107,7 +107,7 @@ impl WatchRepos for Fake {
         _pr: u64,
     ) -> Result<Option<String>, obd::FactsError> {
         // any failure will do: the tick only logs it
-        self.holder.clone().map_err(obd::FactsError::NoWorkspace)
+        self.holder.clone().map_err(|()| obd::FactsError::NoParent)
     }
 }
 
@@ -260,7 +260,7 @@ fn a_pr_is_not_enrolled_while_the_holder_lookup_fails() -> Res<()> {
             json!({ "number": 9, "branch": "feat/9-y", "url": "https://github.com/acme/app/pull/9" }),
         )?],
     );
-    file.holder = Err("took longer than 60s".into());
+    file.holder = Err(());
 
     let report = tick(&mut file);
 
@@ -273,7 +273,7 @@ fn a_pr_is_not_enrolled_while_the_holder_lookup_fails() -> Res<()> {
         report.not_watched,
         vec![(
             "acme/app#9".to_owned(),
-            "could not tell which workspace holds it: took longer than 60s".to_owned()
+            "could not tell which workspace holds it: the meta dir has no parent".to_owned()
         )],
         "a pr is not enrolled while the holder lookup fails, check 2"
     );
