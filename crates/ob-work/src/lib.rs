@@ -21,8 +21,11 @@ mod decor_text;
 mod decorators;
 mod decorators_run;
 mod diff;
+mod diff_facts;
+mod diff_git;
 mod diff_open;
 mod diff_panel;
+mod diff_show;
 mod diff_toggle;
 mod explore_sync;
 mod gh;
@@ -62,6 +65,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["app"],
     &["browser"],
     &["decorators"],
+    &["diff"],
     &["diff", "focus"],
     &["diff", "open"],
     &["diff", "panel"],
@@ -187,6 +191,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => diff_panel::run(env, &diff_panel::Tmux, rest, io),
+        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),

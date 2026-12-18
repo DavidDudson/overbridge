@@ -5438,6 +5438,7 @@ dependencies = [
  "ob-browser",
  "ob-cli",
  "ob-config",
+ "ob-diff",
  "ob-fs",
  "ob-gh",
  "ob-mux",
