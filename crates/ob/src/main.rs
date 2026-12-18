@@ -103,6 +103,19 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         writeln!(stderr, "{line}").unwrap_or_default();
     };
 
+    if args.first().is_some_and(|arg| arg == "shell") {
+        let words: Vec<String> = args
+            .iter()
+            .skip(1)
+            .map(|arg| arg.to_str().map(str::to_owned))
+            .collect::<Option<_>>()?;
+
+        return match ob_check::run_shell(&env, &words, &mut log) {
+            ob_check::Exit::Code(code) => Some(code),
+            ob_check::Exit::Fallback => None,
+        };
+    }
+
     if args.first().is_some_and(|arg| arg != "check") {
         let all: Vec<String> = args
             .iter()
