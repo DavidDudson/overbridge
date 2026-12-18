@@ -43,6 +43,24 @@ fn reattach_replays_the_screen_then_streams() {
 }
 
 #[test]
+fn a_wrapped_ring_replays_with_the_modes_the_client_would_have_lost() {
+    let pty = FakePty::default();
+    let session = start(&pty).expect("starts");
+    let fake = pty.take();
+    fake.emit(b"\x1b[?2004h\x1b[>5u").expect("the pump is running");
+    fake.emit(&vec![b'x'; CAP * 2]).expect("the pump is running");
+    settle(&session, &fake).expect("the pump settles");
+
+    let replay = session.attach().replay;
+    let tail = "\x1b[?1l\x1b[?25h\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l\x1b[?2004h\x1b[<32u\x1b[=0;1u\x1b[>5u";
+    assert!(
+        replay.ends_with(tail.as_bytes()),
+        "modes restored after the ring: {:?}",
+        String::from_utf8_lossy(replay.get(replay.len().saturating_sub(200)..).unwrap_or_default())
+    );
+}
+
+#[test]
 fn session_survives_every_client_leaving() {
     let pty = FakePty::default();
     let session = start(&pty).expect("starts");
