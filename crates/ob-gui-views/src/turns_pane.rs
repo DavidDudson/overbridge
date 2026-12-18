@@ -69,8 +69,10 @@ impl TurnsPane {
     /// Reads the turns again. Returns whether anything to draw changed.
     pub fn refresh(&mut self, fetch: &dyn Fetch) -> bool {
         let key = self.view_key();
+        let changed = self.slot.refresh(fetch, &key);
+        self.cursor = step(self.cursor, 0, self.rows().len());
 
-        self.slot.refresh(fetch, &key)
+        changed
     }
 
     /// The diff the user asked for since the last call, once.
@@ -127,7 +129,7 @@ impl TurnsPane {
         };
         drop(rows);
         match wanted {
-            Ok(target) => self.wanted = target,
+            Ok(target) => self.wanted = target.or_else(|| self.wanted.take()),
             Err(want_open) => self.set_open(want_open),
         }
     }
@@ -375,6 +377,18 @@ mod tests {
         assert_eq!(pane.key(&quit), KeyOutcome::Ignored);
         assert_eq!(pane.title(), "turns ws1");
         assert_eq!(pane.view_key(), ViewKey::Turns("ws1".to_owned()));
+    }
+
+    #[test]
+    fn a_shorter_refresh_pulls_the_cursor_back_onto_a_row_and_text_loses_control_bytes() {
+        let mut pane = loaded();
+        press(&mut pane, &["down", "right", "down", "down", "down"]);
+        let short = r#"{"ws":"ws1","turns":[{"at":1,"prompt":"p\tq","files":[]}]}"#;
+
+        assert!(pane.refresh(&Served(Ok(short.to_owned()))));
+        press(&mut pane, &["enter"]);
+
+        assert_eq!(texts(&mut pane), ["> pq  running +0 -0"]);
     }
 
     #[rstest]

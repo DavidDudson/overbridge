@@ -15,8 +15,10 @@ impl Span {
     /// A span of `text` in `token`.
     #[must_use]
     pub fn new(text: impl Into<String>, token: Token) -> Self {
+        let text: String = text.into();
+
         Self {
-            text: text.into(),
+            text: text.chars().filter(|ch| !ch.is_control()).collect(),
             token,
         }
     }
