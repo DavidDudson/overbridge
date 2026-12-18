@@ -59,6 +59,8 @@ impl fmt::Display for Illegal {
     }
 }
 
+impl std::error::Error for Illegal {}
+
 type Done = Result<(), Illegal>;
 
 /// What a stuck failure raised from a failed local check says; the other stuck failures come from the watch.
