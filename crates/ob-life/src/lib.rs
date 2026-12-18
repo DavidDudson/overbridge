@@ -31,6 +31,7 @@ mod host;
 mod icebox;
 mod keys;
 mod layout;
+mod lsp_optin;
 mod model;
 mod new;
 mod next;
@@ -147,6 +148,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["start", rest @ ..] => start::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["rm", rest @ ..] => rm_run::run(&mut ctx, rest),
+        ["lsp", rest @ ..] => lsp_optin::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
