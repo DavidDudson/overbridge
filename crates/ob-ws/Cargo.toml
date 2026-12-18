@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 ob-config = { path = "../ob-config" }
 ob-gh = { path = "../ob-gh" }
+ob-mux = { path = "../ob-mux" }
+ob-proto = { path = "../ob-proto" }
 serde_json.workspace = true
 
 [dev-dependencies]
