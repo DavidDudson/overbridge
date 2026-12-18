@@ -21,6 +21,3 @@ pretty_assertions.workspace = true
 
 [lints]
 workspace = true
-
-[package.metadata.cargo-machete]
-ignored = ["gpui", "ob-diff", "ob-diffview", "ob-gui-api", "ob-gui-diff"]
