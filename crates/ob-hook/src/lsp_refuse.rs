@@ -53,7 +53,7 @@ fn promoted(meta: &Path, now: u64) -> bool {
 }
 
 /// Whether the host says a server for `lang` is ready for this workspace.
-fn server_ready(meta: &Path, ws: &str, lang: &str) -> bool {
+pub(crate) fn server_ready(meta: &Path, ws: &str, lang: &str) -> bool {
     read_json(&meta.join("lsp").join(format!("{ws}.json")))
         .get("ready")
         .and_then(Value::as_array)
