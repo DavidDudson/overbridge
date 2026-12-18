@@ -1,0 +1,670 @@
+//! The client of obd's agent session host (`/session/*`, `crates/obd/src/session_route.rs`): port of `src/session-host.ts`.
+//!
+//! The pane runs a thin client of the host: it asks obd to start the workspace's supervised agent, attaches to its output
+//! and shows it until the session ends for good. The agent keeps running when this client goes. The calls go through
+//! [`SessionApi`] and the terminal through [`Terminal`], so the logic is tested with fakes; [`crate::hosted_net::SocketApi`] is the
+//! real transport. Reading the keyboard and the signals that go with it (`forward_input`, `resize`, `terminate`) is the caller's.
+//! Tests replay `tests/golden/session-host.json`, recorded from the TypeScript by `record-session-host.ts`.
+
+use std::io::Read;
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::agent_invocation::{AgentInvocation, InvocationError, Vars};
+
+/// Set to run agents in obd's session host. Off by default: the agents are obd's children, so an obd restart ends them.
+pub const SESSION_HOST_ENV: &str = "OVERBRIDGE_SESSION_HOST";
+
+/// How long `await_restart` waits between two looks at the session list.
+pub const POLL: Duration = Duration::from_millis(250);
+
+/// Stands where the supervisor changes the argv, to find it again in an invocation built around it.
+const MARKER: &str = "__overbridge_extra_marker__";
+/// What the host's 409 on a spawn says when the session is already up (`session_route.rs`).
+const ALREADY_RUNNING: &str = "already running";
+const TAG_OUTPUT: u8 = 0;
+const TAG_EXIT: u8 = 1;
+const FRAME_HEAD: usize = 5;
+const READ_CHUNK: usize = 8192;
+
+/// One answer of the host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    pub status: u16,
+    pub body: String,
+}
+
+/// The calls of the host. `None` is any failure to reach it.
+pub trait SessionApi {
+    /// One request with its whole answer.
+    fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply>;
+    /// The body of `GET /session/<ws>/attach`, read as it arrives; `None` unless the host answers 200.
+    fn attach(&self, ws: &str) -> Option<Box<dyn Read>>;
+}
+
+/// The size of the terminal the agent is shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TermSize {
+    pub rows: u16,
+    pub cols: u16,
+}
+
+/// The terminal the session is shown in.
+pub trait Terminal {
+    fn size(&self) -> TermSize;
+    fn write(&mut self, bytes: &[u8]);
+}
+
+/// What to host. `invoke` builds the agent's invocation for the arguments it is given.
+pub struct Hosted<'host> {
+    pub ws: &'host str,
+    pub meta: &'host Path,
+    /// The first start's arguments, already resolved for resuming.
+    pub extra: &'host [String],
+    pub invoke: &'host dyn Fn(&[String]) -> Result<AgentInvocation, InvocationError>,
+    /// The caller's environment, which the invocation's adds to.
+    pub env: &'host Vars,
+}
+
+impl std::fmt::Debug for Hosted<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Hosted")
+            .field("ws", &self.ws)
+            .field("meta", &self.meta)
+            .field("extra", &self.extra)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Whether the host is asked at all: not with the server disabled, and only with `OVERBRIDGE_SESSION_HOST` set.
+#[must_use]
+pub fn enabled(var: &dyn Fn(&str) -> Option<String>) -> bool {
+    var("OVERBRIDGE_NO_SERVER").is_none_or(|value| value.is_empty())
+        && var(SESSION_HOST_ENV).is_some_and(|value| !value.is_empty())
+}
+
+/// What comes before and after the part of an argv a restart changes, found by the marker; none when a wrapper hid it.
+fn split_at(probe: &[String]) -> Option<(Vec<String>, Vec<String>)> {
+    let at = probe.iter().position(|item| item == MARKER)?;
+
+    Some((
+        probe.get(..at)?.to_vec(),
+        probe.get(at.saturating_add(1)..)?.to_vec(),
+    ))
+}
+
+/// One attach frame: tag, then the payload.
+#[derive(Debug, PartialEq, Eq)]
+struct Frame<'buf> {
+    tag: u8,
+    payload: &'buf [u8],
+}
+
+/// The whole frames at the front of `buf` (tag u8, length u32 BE, payload) and how many bytes they took.
+fn parse_frames(buf: &[u8]) -> (Vec<Frame<'_>>, usize) {
+    let mut frames = Vec::new();
+    let mut rest = buf;
+    while let Some((head, after)) = rest.split_first_chunk::<FRAME_HEAD>() {
+        let [tag, len_high, len_mid_high, len_mid_low, len_low] = *head;
+        let len = usize::try_from(u32::from_be_bytes([
+            len_high,
+            len_mid_high,
+            len_mid_low,
+            len_low,
+        ]))
+        .unwrap_or(usize::MAX);
+        let Some((payload, next)) = after.split_at_checked(len) else {
+            break;
+        };
+        frames.push(Frame { tag, payload });
+        rest = next;
+    }
+
+    (frames, buf.len().saturating_sub(rest.len()))
+}
+
+/// The exit code of an exit frame's `{code, signal}`; 1 for a signal or text that is not that.
+fn exit_code_of(payload: &[u8]) -> i32 {
+    serde_json::from_slice::<Value>(payload)
+        .ok()
+        .and_then(|exit| exit.get("code")?.as_i64())
+        .and_then(|code| i32::try_from(code).ok())
+        .unwrap_or(1)
+}
+
+/// Write what the session printed to `term` until the stream ends; the exit code when it said how the agent ended.
+fn pump(mut stream: Box<dyn Read>, term: &mut dyn Terminal) -> Option<i32> {
+    let mut pending: Vec<u8> = Vec::new();
+    let mut code = None;
+    let mut chunk = [0_u8; READ_CHUNK];
+    loop {
+        let read = match stream.read(&mut chunk) {
+            Ok(0) | Err(_) => return code,
+            Ok(count) => count,
+        };
+        pending.extend_from_slice(chunk.get(..read).unwrap_or_default());
+        let (frames, used) = parse_frames(&pending);
+        for frame in frames {
+            match frame.tag {
+                TAG_OUTPUT => term.write(frame.payload),
+                TAG_EXIT => code = Some(exit_code_of(frame.payload)),
+                _ => {}
+            }
+        }
+        pending.drain(..used);
+    }
+}
+
+/// What `GET /session` says about one session.
+enum Listing {
+    Down,
+    Row { running: bool, supervised: bool },
+    Absent,
+}
+
+/// Look the workspace's session up in the host's list.
+fn listed(api: &dyn SessionApi, ws: &str) -> Listing {
+    let Some(reply) = api.call("GET", "/session", None) else {
+        return Listing::Down;
+    };
+    if reply.status != 200 {
+        return Listing::Down;
+    }
+    let Ok(body) = serde_json::from_str::<Value>(&reply.body) else {
+        return Listing::Down;
+    };
+    let row = body
+        .get("sessions")
+        .and_then(Value::as_array)
+        .and_then(|rows| {
+            rows.iter()
+                .find(|item| item.get("id").and_then(Value::as_str) == Some(ws))
+        });
+    let flag = |item: &Value, key: &str| item.get(key).and_then(Value::as_bool) == Some(true);
+
+    row.map_or(Listing::Absent, |item| Listing::Row {
+        running: flag(item, "running"),
+        supervised: flag(item, "supervised"),
+    })
+}
+
+/// Ask the host to start the agent: true when it runs (started or already running), false when it is not hosted.
+fn spawn_hosted(
+    api: &dyn SessionApi,
+    hosted: &Hosted<'_>,
+    term: &dyn Terminal,
+) -> Result<bool, InvocationError> {
+    let probe = (hosted.invoke)(&[MARKER.to_owned()])?;
+    let Some((head, tail)) = split_at(&probe.cmd) else {
+        return Ok(false);
+    };
+    let invocation = (hosted.invoke)(hosted.extra)?;
+    let mut env = hosted.env.clone();
+    env.extend(invocation.env);
+    let size = term.size();
+    let body = json!({
+        "id": hosted.ws,
+        "cwd": invocation.cwd.to_string_lossy(),
+        "env": env,
+        "rows": size.rows,
+        "cols": size.cols,
+        "supervise": {
+            "ws": hosted.ws,
+            "meta": hosted.meta.to_string_lossy(),
+            "head": head,
+            "extra": hosted.extra,
+            "tail": tail,
+        },
+    });
+    let started = api.call("POST", "/session/spawn", Some(body.to_string().as_bytes()));
+
+    Ok(started.is_some_and(|reply| {
+        reply.status == 200 || (reply.status == 409 && reply.body.contains(ALREADY_RUNNING))
+    }))
+}
+
+/// After the agent exits: wait until the supervisor runs it again (true) or the session is over (false).
+fn await_restart(api: &dyn SessionApi, ws: &str, wait: &dyn Fn()) -> bool {
+    loop {
+        wait();
+        match listed(api, ws) {
+            Listing::Down => return false,
+            // the supervisor may have started it again already; attaching to a running session is always right
+            Listing::Row { running: true, .. } => return true,
+            Listing::Row {
+                supervised: true, ..
+            } => {}
+            Listing::Row { .. } | Listing::Absent => {
+                let _reaped = api.call("POST", &format!("/session/{ws}/reap"), None);
+
+                return false;
+            }
+        }
+    }
+}
+
+/// Attach and pump output until the session ends for good; the last exit code.
+fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &dyn Fn()) -> i32 {
+    let mut last = 1;
+    loop {
+        let Some(stream) = api.attach(ws) else {
+            return last;
+        };
+        let Some(code) = pump(stream, term) else {
+            // the stream dropped without an exit: reattach while the session still runs
+            match listed(api, ws) {
+                Listing::Row { running: true, .. } => {
+                    wait();
+
+                    continue;
+                }
+                Listing::Down | Listing::Row { .. } | Listing::Absent => return last,
+            }
+        };
+        last = code;
+        // the supervisor starts it again after a delay, or the session stays down
+        if !await_restart(api, ws, wait) {
+            return last;
+        }
+    }
+}
+
+/// Run the workspace's agent in obd's session host and show it in `term` until it ends for good.
+///
+/// Returns the agent's exit code, or `None` when obd does not host sessions (none runs, an older build, the host not enabled):
+/// the caller then supervises it itself. `wait` pauses [`POLL`] between two looks at the session list.
+///
+/// # Errors
+///
+/// The invocation could not be built.
+pub fn run_hosted(
+    var: &dyn Fn(&str) -> Option<String>,
+    api: &dyn SessionApi,
+    hosted: &Hosted<'_>,
+    term: &mut dyn Terminal,
+    wait: &dyn Fn(),
+) -> Result<Option<i32>, InvocationError> {
+    if !enabled(var) || !spawn_hosted(api, hosted, term)? {
+        return Ok(None);
+    }
+
+    Ok(Some(attach_loop(api, hosted.ws, term, wait)))
+}
+
+/// Type `bytes` into the session: the keystrokes of the caller's terminal.
+pub fn forward_input(api: &dyn SessionApi, ws: &str, bytes: &[u8]) -> bool {
+    api.call("POST", &format!("/session/{ws}/input"), Some(bytes))
+        .is_some()
+}
+
+/// Tell the session its terminal changed size.
+pub fn resize(api: &dyn SessionApi, ws: &str, size: TermSize) -> bool {
+    // Rows first, as the TypeScript host sent it: a json! object would sort the keys.
+    let body = format!(r#"{{"rows":{},"cols":{}}}"#, size.rows, size.cols);
+
+    api.call(
+        "POST",
+        &format!("/session/{ws}/resize"),
+        Some(body.as_bytes()),
+    )
+    .is_some()
+}
+
+/// Ask the agent to stop (SIGTERM): the pane is closing. The caller exits with 128 plus the signal that closed it.
+pub fn terminate(api: &dyn SessionApi, ws: &str) -> bool {
+    api.call(
+        "POST",
+        &format!("/session/{ws}/signal"),
+        Some(br#"{"signal":"term"}"#),
+    )
+    .is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use std::io::Cursor;
+    use std::path::PathBuf;
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    const GOLDEN: &str = include_str!("../tests/golden/session-host.json");
+
+    fn unhex(text: &str) -> Vec<u8> {
+        (0..text.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn frame(tag: u8, payload: &str) -> Vec<u8> {
+        let mut out = vec![tag];
+        out.extend_from_slice(&u32::try_from(payload.len()).unwrap().to_be_bytes());
+        out.extend_from_slice(payload.as_bytes());
+        out
+    }
+
+    #[test]
+    fn frames_parse_as_the_typescript_does() {
+        let golden: Value = serde_json::from_str(GOLDEN).unwrap();
+        for case in golden["frames"].as_array().unwrap() {
+            let input = unhex(case["input"].as_str().unwrap());
+            let (frames, used) = parse_frames(&input);
+            let got: Vec<Value> = frames
+                .iter()
+                .map(|item| json!({ "tag": item.tag, "payload": hex(item.payload) }))
+                .collect();
+
+            assert_eq!(Value::Array(got), case["frames"], "{}", case["name"]);
+            assert_eq!(hex(&input[used..]), case["rest"], "{}", case["name"]);
+        }
+    }
+
+    #[test]
+    fn the_marker_splits_an_argv_as_the_typescript_does() {
+        let golden: Value = serde_json::from_str(GOLDEN).unwrap();
+        assert_eq!(golden["marker"], MARKER);
+        for case in golden["splits"].as_array().unwrap() {
+            let argv: Vec<String> = serde_json::from_value(case["argv"].clone()).unwrap();
+            let got = split_at(&argv).map_or(
+                Value::Null,
+                |(head, tail)| json!({ "head": head, "tail": tail }),
+            );
+
+            assert_eq!(got, case["split"], "{}", case["name"]);
+        }
+    }
+
+    #[rstest]
+    #[case::exit_code(br#"{"code":3,"signal":null}"#, 3)]
+    #[case::zero(br#"{"code":0,"signal":null}"#, 0)]
+    #[case::signalled(br#"{"code":null,"signal":"SIGTERM"}"#, 1)]
+    #[case::not_json(b"x", 1)]
+    fn an_exit_frame_says_the_code(#[case] payload: &[u8], #[case] want: i32) {
+        assert_eq!(exit_code_of(payload), want);
+    }
+
+    #[derive(Default)]
+    struct Fake {
+        calls: RefCell<Vec<(String, String, String)>>,
+        replies: RefCell<VecDeque<Option<Reply>>>,
+        streams: RefCell<VecDeque<Vec<u8>>>,
+    }
+
+    impl Fake {
+        fn reply(self, status: u16, body: &str) -> Self {
+            self.replies.borrow_mut().push_back(Some(Reply {
+                status,
+                body: body.to_owned(),
+            }));
+            self
+        }
+
+        fn stream(self, bytes: Vec<u8>) -> Self {
+            self.streams.borrow_mut().push_back(bytes);
+            self
+        }
+
+        fn paths(&self) -> Vec<String> {
+            self.calls
+                .borrow()
+                .iter()
+                .map(|(method, path, _)| format!("{method} {path}"))
+                .collect()
+        }
+    }
+
+    impl SessionApi for Fake {
+        fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply> {
+            self.calls.borrow_mut().push((
+                method.to_owned(),
+                path.to_owned(),
+                String::from_utf8_lossy(body.unwrap_or_default()).into_owned(),
+            ));
+            self.replies.borrow_mut().pop_front().flatten()
+        }
+
+        fn attach(&self, _ws: &str) -> Option<Box<dyn Read>> {
+            self.streams
+                .borrow_mut()
+                .pop_front()
+                .map(|bytes| -> Box<dyn Read> { Box::new(Cursor::new(bytes)) })
+        }
+    }
+
+    #[derive(Default)]
+    struct Screen {
+        out: Vec<u8>,
+    }
+
+    impl Terminal for Screen {
+        fn size(&self) -> TermSize {
+            TermSize {
+                rows: 30,
+                cols: 100,
+            }
+        }
+
+        fn write(&mut self, bytes: &[u8]) {
+            self.out.extend_from_slice(bytes);
+        }
+    }
+
+    fn host_enabled_env(name: &str) -> Option<String> {
+        (name == SESSION_HOST_ENV).then(|| "1".to_owned())
+    }
+
+    fn run(fake: &Fake, wrapped: bool) -> (Option<i32>, String) {
+        let meta = PathBuf::from("/m");
+        let env: Vars = [
+            ("HOME".to_owned(), "/h".to_owned()),
+            ("A".to_owned(), "old".to_owned()),
+        ]
+        .into();
+        let extra = vec!["--continue".to_owned()];
+        let invoke = move |args: &[String]| -> Result<AgentInvocation, InvocationError> {
+            let cmd = if wrapped {
+                vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!("claude {}", args.join(" ")),
+                ]
+            } else {
+                ["claude".to_owned()]
+                    .into_iter()
+                    .chain(args.iter().cloned())
+                    .chain(["--name".to_owned(), "w".to_owned()])
+                    .collect()
+            };
+            Ok(AgentInvocation {
+                cmd,
+                cwd: PathBuf::from("/work"),
+                env: [("A".to_owned(), "new".to_owned())].into(),
+            })
+        };
+        let hosted = Hosted {
+            ws: "w",
+            meta: &meta,
+            extra: &extra,
+            invoke: &invoke,
+            env: &env,
+        };
+        let mut screen = Screen::default();
+        let code = run_hosted(&host_enabled_env, fake, &hosted, &mut screen, &|| {}).unwrap();
+
+        (code, String::from_utf8(screen.out).unwrap())
+    }
+
+    const LISTED_DOWN: &str =
+        r#"{"sessions":[{"id":"w","pid":null,"running":false,"supervised":false}]}"#;
+    const LISTED_UP: &str = r#"{"sessions":[{"id":"w","pid":7,"running":true,"supervised":true}]}"#;
+    const LISTED_WAITING: &str =
+        r#"{"sessions":[{"id":"w","pid":null,"running":false,"supervised":true}]}"#;
+
+    #[test]
+    fn the_spawn_request_carries_the_supervised_argv_around_the_marker() {
+        let fake = Fake::default().reply(200, "{}");
+        let _ran = run(&fake, false);
+        let (method, path, body) = fake.calls.borrow()[0].clone();
+
+        assert_eq!((method.as_str(), path.as_str()), ("POST", "/session/spawn"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            json!({
+                "id": "w",
+                "cwd": "/work",
+                "env": { "A": "new", "HOME": "/h" },
+                "rows": 30,
+                "cols": 100,
+                "supervise": {
+                    "ws": "w",
+                    "meta": "/m",
+                    "head": ["claude"],
+                    "extra": ["--continue"],
+                    "tail": ["--name", "w"],
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn output_is_shown_and_a_session_that_stays_down_is_reaped() {
+        let mut bytes = frame(0, "hel");
+        bytes.extend(frame(0, "lo"));
+        bytes.extend(frame(1, r#"{"code":3,"signal":null}"#));
+        let fake = Fake::default()
+            .reply(200, "{}")
+            .reply(200, LISTED_DOWN)
+            .stream(bytes);
+
+        assert_eq!(run(&fake, false), (Some(3), "hello".to_owned()));
+        assert_eq!(
+            fake.paths(),
+            [
+                "POST /session/spawn",
+                "GET /session",
+                "POST /session/w/reap"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_restarted_agent_is_attached_again() {
+        let first = [frame(0, "one "), frame(1, r#"{"code":1,"signal":null}"#)].concat();
+        let second = [frame(0, "two"), frame(1, r#"{"code":0,"signal":null}"#)].concat();
+        let fake = Fake::default()
+            .reply(200, "{}")
+            .reply(200, LISTED_WAITING)
+            .reply(200, LISTED_UP)
+            .reply(200, LISTED_DOWN)
+            .stream(first)
+            .stream(second);
+
+        assert_eq!(run(&fake, false), (Some(0), "one two".to_owned()));
+        assert_eq!(
+            fake.paths(),
+            [
+                "POST /session/spawn",
+                "GET /session",
+                "GET /session",
+                "GET /session",
+                "POST /session/w/reap",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stream_that_drops_reattaches_while_the_session_runs() {
+        let fake = Fake::default()
+            .reply(200, "{}")
+            .reply(200, LISTED_UP)
+            .reply(200, LISTED_DOWN)
+            .stream(frame(0, "a"))
+            .stream(frame(0, "b"));
+
+        assert_eq!(run(&fake, false), (Some(1), "ab".to_owned()));
+    }
+
+    #[rstest]
+    #[case::already_running(409, "session w already running", true)]
+    #[case::another_conflict(409, "session ended", false)]
+    #[case::failed(500, "boom", false)]
+    fn only_a_started_or_running_session_is_attached(
+        #[case] status: u16,
+        #[case] body: &str,
+        #[case] hosted: bool,
+    ) {
+        let fake = Fake::default().reply(status, body);
+
+        assert_eq!(run(&fake, false).0.is_some(), hosted);
+    }
+
+    #[test]
+    fn a_wrapper_that_hides_the_marker_is_not_hosted() {
+        let fake = Fake::default().reply(200, "{}");
+
+        assert_eq!(run(&fake, true).0, None);
+        assert!(fake.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn no_answer_from_the_host_is_not_hosted() {
+        assert_eq!(run(&Fake::default(), false).0, None);
+    }
+
+    #[rstest]
+    #[case::unset(&[], false)]
+    #[case::empty(&[(SESSION_HOST_ENV, "")], false)]
+    #[case::set(&[(SESSION_HOST_ENV, "1")], true)]
+    #[case::no_server(&[(SESSION_HOST_ENV, "1"), ("OVERBRIDGE_NO_SERVER", "1")], false)]
+    #[case::empty_no_server(&[(SESSION_HOST_ENV, "1"), ("OVERBRIDGE_NO_SERVER", "")], true)]
+    fn the_host_is_asked_only_when_enabled(#[case] vars: &[(&str, &str)], #[case] want: bool) {
+        let var = |name: &str| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        };
+
+        assert_eq!(enabled(&var), want);
+    }
+
+    #[test]
+    fn the_keyboard_calls_are_the_hosts_routes() {
+        let fake = Fake::default();
+        assert!(!forward_input(&fake, "w", b"ls\r"));
+        assert!(!resize(&fake, "w", TermSize { rows: 2, cols: 3 }));
+        assert!(!terminate(&fake, "w"));
+        let calls = fake.calls.borrow().clone();
+
+        assert_eq!(
+            calls,
+            [
+                (
+                    "POST".to_owned(),
+                    "/session/w/input".to_owned(),
+                    "ls\r".to_owned()
+                ),
+                (
+                    "POST".to_owned(),
+                    "/session/w/resize".to_owned(),
+                    r#"{"rows":2,"cols":3}"#.to_owned()
+                ),
+                (
+                    "POST".to_owned(),
+                    "/session/w/signal".to_owned(),
+                    r#"{"signal":"term"}"#.to_owned()
+                ),
+            ]
+        );
+    }
+}

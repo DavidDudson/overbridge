@@ -14,7 +14,7 @@ pub const CONTEXT_VERSION: u64 = 2;
 /// Threads read per PR.
 pub const MAX_THREADS: usize = 100;
 /// Comments kept per thread.
-pub const MAX_COMMENTS: usize = 50;
+pub(crate) const MAX_COMMENTS: usize = 50;
 
 /// One comment of a thread.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,7 +227,7 @@ pub struct RawContext {
 
 /// The GraphQL query: one call per PR. Resolved threads are read only as a count, so they never cost text.
 #[must_use]
-pub fn context_query() -> String {
+pub(crate) fn context_query() -> String {
     format!(
         "query($owner:String!,$name:String!,$pr:Int!){{
 repository(owner:$owner,name:$name){{ pullRequest(number:$pr){{
@@ -294,7 +294,7 @@ fn check_rows(pull: &Value, truncated: &mut Vec<String>) -> Vec<CheckRow> {
 
 /// `SUCCESS`, `FAILURE`, `PENDING` or `NONE` for a set of rows.
 #[must_use]
-pub fn rollup_of(all_rows: &[CheckRow]) -> &'static str {
+pub(crate) fn rollup_of(all_rows: &[CheckRow]) -> &'static str {
     let rows: Vec<&CheckRow> = all_rows
         .iter()
         .filter(|check| !is_rabbit_check(&check.name))
@@ -318,7 +318,7 @@ pub fn rollup_of(all_rows: &[CheckRow]) -> &'static str {
 
 /// The cache key: head sha, then the newest thread, comment and review time.
 #[must_use]
-pub fn context_key_of(
+pub(crate) fn context_key_of(
     head_sha: &str,
     threads: &[ContextThread],
     reviews: &[ContextReview],
@@ -447,7 +447,7 @@ pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawCon
 
 /// The failing rows (a cancelled run counts).
 #[must_use]
-pub fn failing_rows(rows: &[CheckRow]) -> Vec<&CheckRow> {
+pub(crate) fn failing_rows(rows: &[CheckRow]) -> Vec<&CheckRow> {
     rows.iter()
         .filter(|check| matches!(check.bucket, CheckBucket::Fail | CheckBucket::Cancel))
         .collect()
@@ -464,7 +464,7 @@ pub enum LogTarget {
 
 /// The run or job of a check, when its link is an Actions page.
 #[must_use]
-pub fn log_target_of(link: &str) -> Option<LogTarget> {
+pub(crate) fn log_target_of(link: &str) -> Option<LogTarget> {
     run_ids(link).map(|ids| match ids.job {
         Some(job) => LogTarget::Job(job),
         None => LogTarget::Run(ids.run),
@@ -603,7 +603,7 @@ pub struct ContextProbe {
 }
 
 /// How long a bundle is served when the store knows nothing of the PR to compare with.
-pub const UNPROBED_TTL_MS: u64 = 120_000;
+pub(crate) const UNPROBED_TTL_MS: u64 = 120_000;
 
 const fn older(at: u64, now: u64, max: u64) -> bool {
     now.saturating_sub(at) > max || at.saturating_sub(now) > max

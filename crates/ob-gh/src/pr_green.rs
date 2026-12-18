@@ -18,7 +18,7 @@ pub const GREEN_FILE: &str = "pr-green.json";
 /// The ISO time `view`'s checks all went green, or none while any is pending, failed or there are none; `observed` (ms)
 /// stands in for a missing completion time.
 #[must_use]
-pub fn green_at(view: &Value, observed: u64) -> Option<String> {
+pub(crate) fn green_at(view: &Value, observed: u64) -> Option<String> {
     let nodes = view.get("statusCheckRollup")?.as_array()?;
     let contexts = newest_per_name(nodes.iter().map(Context::from_node).collect());
     let buckets: Vec<CheckBucket> = contexts
@@ -41,7 +41,7 @@ pub fn green_at(view: &Value, observed: u64) -> Option<String> {
 
 /// The recorded first-green times by `owner/name#number`; a missing or odd file reads as empty.
 #[must_use]
-pub fn read_greens(file: &Path) -> Map<String, Value> {
+pub(crate) fn read_greens(file: &Path) -> Map<String, Value> {
     let parsed = std::fs::read_to_string(file)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok());
