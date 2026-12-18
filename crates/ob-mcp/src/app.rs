@@ -74,10 +74,9 @@ pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
     }
 }
 
-/// The meta directory: `<OVERBRIDGE_ROOT, WS_ROOT or ~/workspaces>/.overbridge`.
+/// The meta directory: `<OVERBRIDGE_ROOT or ~/workspaces>/.overbridge`.
 pub fn meta_dir() -> Option<PathBuf> {
     let root = std::env::var_os("OVERBRIDGE_ROOT")
-        .or_else(|| std::env::var_os("WS_ROOT"))
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|head| PathBuf::from(head).join("workspaces")))?;
 

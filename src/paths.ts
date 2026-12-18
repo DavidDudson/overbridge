@@ -8,22 +8,8 @@ export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** The installed overbridge package: the folder holding `src/`, `plugin/` and `.claude-plugin/`. */
 export const packageRoot = () => fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 
-const warned = new Set<string>();
-
-/** `OVERBRIDGE_<name>`, falling back to the pre-rename `WS_<name>` with a one-time warning. */
-export function envVar(name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | undefined {
-  const current = process.env[`OVERBRIDGE_${name}`];
-
-  if (current !== undefined) return current;
-  const legacy = process.env[`WS_${name}`];
-
-  if (legacy !== undefined && !warned.has(name)) {
-    warned.add(name);
-    console.error(`overbridge: WS_${name} is deprecated, use OVERBRIDGE_${name}`);
-  }
-
-  return legacy;
-}
+/** `OVERBRIDGE_<name>`. */
+export const envVar = (name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | undefined => process.env[`OVERBRIDGE_${name}`];
 
 /** The multiplexer session `up` creates and `go` targets from outside it: `$OVERBRIDGE_SESSION`, else `workspaces`. */
 export const sessionName = () => envVar("SESSION") ?? "workspaces";

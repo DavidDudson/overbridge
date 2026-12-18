@@ -1,22 +1,18 @@
 //! `overbridge widths`: bring every tab's panes back to the layout's widths and heights, which the tmux hooks run when the client resizes.
 //!
-//! It prints nothing. The work is `ob-mux`'s `fit_widths`, ported from `fitWidths` of `src/mux.ts`. A run that asks for the render-stats meter, or names the session through the legacy `WS_SESSION`, stays with TypeScript, which wraps the exec or words a warning.
+//! It prints nothing. The work is `ob-mux`'s `fit_widths`, ported from `fitWidths` of `src/mux.ts`. A run that asks for the render-stats meter stays with TypeScript, which wraps the exec or words a warning.
 
 use ob_mux::{Exec, TabLayout as _, exec, tmux};
 
 use crate::Exit;
 
-/// The session `$OVERBRIDGE_SESSION` names, else `workspaces`; None when TypeScript must run (the meter, the legacy name).
+/// The session `$OVERBRIDGE_SESSION` names, else `workspaces`; None when TypeScript must run (the meter).
 fn session(var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     if var("OVERBRIDGE_RENDER_STATS").is_some() {
         return None;
     }
 
-    match (var("OVERBRIDGE_SESSION"), var("WS_SESSION")) {
-        (Some(item), _) => Some(item),
-        (None, None) => Some("workspaces".to_owned()),
-        (None, Some(_)) => None,
-    }
+    Some(var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned()))
 }
 
 /// Fit the widths of the session `opts` names through `exec`, pausing between passes as `ob-mux` does.
@@ -80,8 +76,6 @@ mod tests {
     #[rstest]
     #[case::default(&[], Some("workspaces"))]
     #[case::named(&[("OVERBRIDGE_SESSION", "dev")], Some("dev"))]
-    #[case::named_and_legacy(&[("OVERBRIDGE_SESSION", "dev"), ("WS_SESSION", "old")], Some("dev"))]
-    #[case::legacy_only(&[("WS_SESSION", "old")], None)]
     #[case::render_stats(&[("OVERBRIDGE_RENDER_STATS", "1")], None)]
     fn the_session_is_the_one_typescript_names(
         #[case] set: &[(&str, &str)],
@@ -119,8 +113,7 @@ mod tests {
     }
 
     #[test]
-    fn a_word_after_the_command_or_a_legacy_name_is_left_to_typescript() {
+    fn a_word_after_the_command_is_left_to_typescript() {
         assert_eq!(run(&vars(&[]), &["now"]), Exit::Fallback);
-        assert_eq!(run(&vars(&[("WS_SESSION", "x")]), &[]), Exit::Fallback);
     }
 }

@@ -32,7 +32,7 @@ pub mod worklist_jira;
 pub mod worklist_refresh;
 pub mod worklist_values;
 
-pub use env::Env;
+pub use env::{Env, removed_var_error};
 pub use git::{Cli as GitCli, Git};
 
 /// The commands served here, as the leading words `ob` routes on.

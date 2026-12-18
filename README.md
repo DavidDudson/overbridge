@@ -715,7 +715,7 @@ terminator and a command substitution inside a message stay visible. gh aliases 
 ## Upgrading from `ws`
 
 - The binary is `overbridge`; `ws` stays as an alias.
-- `WS_ROOT`, `WS_NAME`, `WS_SELF` and `WS_SESSION` still work but warn. Use the `OVERBRIDGE_*` names.
+- `WS_ROOT`, `WS_NAME`, `WS_SELF` and `WS_SESSION` were removed in 2.0: set the `OVERBRIDGE_*` name, or the CLI refuses to start and says which.
 - `<root>/.ws/` is renamed to `<root>/.overbridge/` automatically on first use.
 - The `gh repo list` cache moved to `~/.cache/overbridge/github-repos.json`; refresh it with the command in a workspace's `CLAUDE.md`.
 

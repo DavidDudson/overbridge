@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { currentWorkspace, envVar, metaDir, realPath, root, UNRESOLVABLE } from "../src/paths";
 
-const KEYS = ["OVERBRIDGE_ROOT", "WS_ROOT", "OVERBRIDGE_NAME", "WS_NAME", "OVERBRIDGE_SESSION", "WS_SESSION"];
+const KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME", "OVERBRIDGE_SESSION"];
 let saved: Record<string, string | undefined>;
 let tmp: string;
 
@@ -20,16 +20,10 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-describe("legacy env fallback", () => {
-  test("OVERBRIDGE_* wins over WS_*", () => {
-    process.env.OVERBRIDGE_ROOT = join(tmp, "new");
-    process.env.WS_ROOT = join(tmp, "old");
-    expect(root()).toBe(join(tmp, "new"));
-  });
-
-  test("WS_* is still read when OVERBRIDGE_* is unset", () => {
-    process.env.WS_ROOT = tmp;
-    process.env.WS_NAME = "ws7";
+describe("env", () => {
+  test("OVERBRIDGE_* names the root, the workspace and the session", () => {
+    process.env.OVERBRIDGE_ROOT = tmp;
+    process.env.OVERBRIDGE_NAME = "ws7";
     expect(root()).toBe(tmp);
     expect(currentWorkspace("/nowhere")).toBe("ws7");
     expect(envVar("SESSION")).toBeUndefined();
