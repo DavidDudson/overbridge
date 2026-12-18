@@ -1,5 +1,6 @@
 mcp__overbridge__status [any]                   overbridge status
 mcp__overbridge__ahead [orchestrator]           overbridge ahead
+mcp__overbridge__whip_plan [orchestrator]       overbridge whip plan
 mcp__overbridge__whoami [any]                   overbridge whoami
 mcp__overbridge__prereqs [workspace]            overbridge prereqs
 mcp__overbridge__ext [any]                      overbridge ext
@@ -69,6 +70,8 @@ mcp__overbridge__stack_verify [workspace]       overbridge stack verify
 mcp__overbridge__ci_rerun [workspace]           overbridge ci rerun
 mcp__overbridge__history [any]                  overbridge history
 mcp__overbridge__logs_ls [any]                  overbridge logs ls
+mcp__overbridge__inbox_read [workspace]         overbridge inbox read
+mcp__overbridge__inbox_push [workspace]         overbridge inbox push
 mcp__overbridge__logs_tail [any]                overbridge logs tail
 mcp__overbridge__logs_path [any]                overbridge logs path
 mcp__overbridge__repo_ls [any]                  overbridge repo ls

@@ -15,8 +15,8 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::str::FromStr as _;
 
+use model::Budget;
 pub(crate) use model::BudgetError;
-use model::{Budget, Mode};
 
 const BUDGET_FILE: &str = "arch/budget.toml";
 
@@ -75,18 +75,17 @@ pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode, Bud
     })?;
     let budget = Budget::from_str(&text)?;
     let cargo = shell::SystemCargo::new(&root);
-    let measured = shell::measure(&cargo, options.runs, options.time)?;
+    let measured = shell::measure(&cargo, &budget.gui.crates, options.runs, options.time)?;
     let verdict = eval::evaluate(&budget, &measured);
     out.write_all(eval::render(&budget, &measured, &verdict).as_bytes())
         .map_err(|source| BudgetError::Io {
             path: "stdout".to_owned(),
             source,
         })?;
-    let blocking = options.enforce || budget.mode == Mode::Block;
-    Ok(if verdict.violations.is_empty() || !blocking {
-        ExitCode::SUCCESS
-    } else {
+    Ok(if verdict.fails(&budget, options.enforce) {
         ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     })
 }
 

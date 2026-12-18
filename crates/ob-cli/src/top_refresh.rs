@@ -14,21 +14,26 @@ use serde_json::Value;
 
 use crate::env::Env;
 use crate::git::Git;
+use crate::prlist_refresh::{CommandGh, Gh};
 use crate::refresh::Exit;
-use crate::top_json::{Json, parse};
+use crate::top_buttons;
+use crate::top_item::{self, Item, Pm};
+use crate::top_json::{Json, Unserved, parse};
+use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
 
-pub fn run(env: &Env, _git: &dyn Git, args: &[&str], _log: &mut dyn FnMut(&str)) -> Exit {
-    if refresh(env, args).is_some() {
-        Exit::Code(0)
-    } else {
-        Exit::Fallback
-    }
+pub fn run(env: &Env, _git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
+    run_with(env, args, &CommandGh, log)
 }
 
-/// One claimed repo: its name and branch (none when released).
-struct Claim {
-    repo: String,
-    branch: Option<String>,
+/// `run` over an injected `gh`.
+pub fn run_with(env: &Env, args: &[&str], gh: &dyn Gh, log: &mut dyn FnMut(&str)) -> Exit {
+    refresh(env, gh, args).map_or(Exit::Fallback, |message| {
+        for line in &message {
+            log(line);
+        }
+
+        Exit::Code(0)
+    })
 }
 
 /// A check queue class as the card carries it.
@@ -38,15 +43,25 @@ struct Class {
     icon: String,
 }
 
-fn refresh(env: &Env, args: &[&str]) -> Option<()> {
+/// The refresh's message rows (what the refresh also prints: none or one), or none when it could not run here.
+fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Vec<String>> {
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
-    let old = old_cache(&env.meta().join("top").join(format!("{ws}.json")))?;
+    let file = env.meta().join("top").join(format!("{ws}.json"));
+    let old = old_cache(&file)?;
+    let configs = repo_configs(env, &ws, &claims)?;
     let class = if claims.is_empty() {
         None
     } else {
-        Some(workspace_class(env, &ws, &claims)?)
+        Some(workspace_class(env, &claims, &configs)?)
     };
+    let item = read_item(
+        env,
+        gh,
+        &ws,
+        claims.iter().zip(&configs),
+        args.contains(&"--force"),
+    )?;
     let claimed: Vec<(String, Json)> = claims
         .iter()
         .filter_map(|ch| match ch.branch.as_deref() {
@@ -56,27 +71,225 @@ fn refresh(env: &Env, args: &[&str]) -> Option<()> {
             _ => None,
         })
         .collect();
+    let links_before: &[Json] = match &old.links {
+        Json::Arr(items) => items,
+        Json::Null | Json::Bool(_) | Json::Int(_) | Json::Str(_) | Json::Obj(_) => &[],
+    };
+    let reader = Reader {
+        gh,
+        root: &env.root,
+        ws: &ws,
+        claims: &claims,
+        old: Previous {
+            links: links_before,
+            branches: old.branches.as_ref(),
+        },
+    };
+    let gathered = if claims.iter().any(|claim| claim.pr.is_some()) {
+        gather(&reader)?
+    } else {
+        Gathered::default()
+    };
+    let links = if gathered.links.is_empty() && item.links.is_empty() {
+        old.links.clone()
+    } else {
+        Json::Arr(
+            item.links
+                .iter()
+                .chain(&gathered.links)
+                .chain(&gathered.kept)
+                .cloned()
+                .collect(),
+        )
+    };
     let mut cache = vec![
-        ("links".to_owned(), old.links),
-        ("branches".to_owned(), Json::Obj(claimed)),
+        ("links".to_owned(), links),
+        ("branches".to_owned(), Json::Obj(claimed.clone())),
         ("at".to_owned(), Json::Int(now_ms()?)),
     ];
 
-    for (key, text) in [("headline", old.headline), ("title", old.title)] {
+    cache.extend(identity(&old, &item, class));
+    cache.extend(pr_facts(
+        &reader,
+        &gathered,
+        claimed.len(),
+        old.rest_checked_at,
+    ));
+
+    let ctx = ButtonsFor {
+        env,
+        gh,
+        ws: &ws,
+        force: args.contains(&"--force"),
+    };
+    cache.extend(button_entries(&ctx, &claims, &configs, &gathered, &old)?);
+    let message = (!gathered.problems.is_empty()).then(|| gathered.problems.join("; "));
+
+    cache.extend(
+        message
+            .iter()
+            .map(|text| ("message".to_owned(), Json::Str(text.clone()))),
+    );
+
+    write_atomic(&file, &format!("{}\n", Json::Obj(cache).pretty()))?;
+
+    Some(message.into_iter().collect())
+}
+
+/// What every repo's button refresh shares.
+struct ButtonsFor<'a> {
+    env: &'a Env,
+    gh: &'a dyn Gh,
+    ws: &'a str,
+    force: bool,
+}
+
+/// The `buttons` and `buttonRuns` cache entries, each only when it holds something.
+fn button_entries(
+    ctx: &ButtonsFor<'_>,
+    claims: &[Claim],
+    configs: &[Value],
+    gathered: &Gathered,
+    old: &Old,
+) -> Option<Entries> {
+    let (states, runs) = refresh_buttons(ctx, claims, configs, gathered, old)?;
+
+    Some(
+        [("buttons", states), ("buttonRuns", runs)]
+            .into_iter()
+            .filter(|(_, found)| !found.is_empty())
+            .map(|(key, found)| (key.to_owned(), Json::Obj(found)))
+            .collect(),
+    )
+}
+
+type Entries = Vec<(String, Json)>;
+
+/// `refreshButtons` for each claimed repo that has any: the states (keyed `<repo>/<id>`) and the runs to store.
+fn refresh_buttons(
+    ctx: &ButtonsFor<'_>,
+    claims: &[Claim],
+    configs: &[Value],
+    gathered: &Gathered,
+    old: &Old,
+) -> Option<(Entries, Entries)> {
+    let (mut states, mut runs) = (Vec::new(), Vec::new());
+    let meta = ctx.env.meta();
+
+    for (claim, config) in claims.iter().zip(configs) {
+        let specs = top_buttons::specs_of(config)?;
+
+        if specs.is_empty() {
+            continue;
+        }
+        let branch = claim.branch.as_deref().filter(|name| !name.is_empty());
+        let item = Pm::of(config)
+            .ok()?
+            .zip(branch)
+            .map_or_default(|(pm, name)| pm.item_id(name));
+        let dir = ctx.env.root.join(ctx.ws).join(&claim.repo);
+        let view = gathered
+            .views
+            .iter()
+            .find(|(repo, _)| *repo == claim.repo)
+            .and_then(|(_, seen)| seen.as_ref());
+        let done = top_buttons::refresh(&top_buttons::Ask {
+            gh: ctx.gh,
+            meta: &meta,
+            ws: ctx.ws,
+            claim,
+            dir: &dir,
+            view,
+            specs: &specs,
+            last: top_buttons::Last {
+                states: old.buttons.as_ref(),
+                runs: old.button_runs.as_ref(),
+            },
+            item: &item,
+            force: ctx.force,
+        })?;
+
+        states.extend(done.states);
+        runs.extend(done.run.map(|run| (claim.repo.clone(), run)));
+    }
+
+    Some((states, runs))
+}
+
+/// What the previous cache carries over (the headline and title) and the check queue class.
+fn identity(old: &Old, item: &Item, class: Option<Class>) -> Vec<(String, Json)> {
+    let mut entries = Vec::new();
+    let headline = item.headline.as_ref().or(old.headline.as_ref());
+    let title = item.title.as_ref().or(old.title.as_ref());
+
+    for (key, text) in [("headline", headline), ("title", title)] {
         if let Some(ticket) = text.filter(|ticket| !ticket.is_empty()) {
-            cache.push((key.to_owned(), Json::Str(ticket)));
+            entries.push((key.to_owned(), Json::Str(ticket.clone())));
         }
     }
-    if let Some(ch) = class {
-        cache.push(("priority".to_owned(), Json::Str(ch.name)));
-        cache.push(("priorityIcon".to_owned(), Json::Str(ch.icon)));
-    }
-    cache.push(("prsOpen".to_owned(), Json::Bool(false)));
 
-    write_atomic(
-        &env.meta().join("top").join(format!("{ws}.json")),
-        &format!("{}\n", Json::Obj(cache).pretty()),
-    )
+    if let Some(ch) = class {
+        entries.push(("priority".to_owned(), Json::Str(ch.name)));
+        entries.push(("priorityIcon".to_owned(), Json::Str(ch.icon)));
+    }
+
+    entries
+}
+
+/// The cache entries the claimed PRs decide: `liveFacts` and `checkRestMerge`.
+fn pr_facts(
+    reader: &Reader<'_>,
+    gathered: &Gathered,
+    count: usize,
+    rest_checked_at: Option<i64>,
+) -> Vec<(String, Json)> {
+    let open = gathered.open;
+    let mut facts = vec![(
+        "prsOpen".to_owned(),
+        Json::Bool(count > 0 && open > 0 && open.saturating_add(gathered.merged) == count),
+    )];
+
+    if count > 0 && open == count && gathered.draft == count {
+        facts.push(("draftOnly".to_owned(), Json::Bool(true)));
+    }
+
+    if let Some(at) = gathered.active_at {
+        facts.push(("prActiveAt".to_owned(), Json::Int(at.to_string())));
+    }
+    let known = (count > 0 && gathered.merged_heads.len() == count && gathered.stack_unmerged == 0)
+        .then(|| gathered.merged_heads.clone());
+    let (merged, checked) = rest_merge(reader, gathered, known, rest_checked_at);
+
+    if let Some(heads) = merged {
+        let heads = heads.into_iter().map(|(repo, oid)| (repo, Json::Str(oid)));
+
+        facts.push(("merged".to_owned(), Json::Obj(heads.collect())));
+    }
+
+    if let Some(at) = checked {
+        facts.push(("restCheckedAt".to_owned(), Json::Int(at.to_string())));
+    }
+
+    facts
+}
+
+/// `checkRestMerge`: GraphQL could not say whether the PRs merged, so ask REST, whose budget is separate. Returns the merged heads and the `restCheckedAt` to store.
+fn rest_merge(
+    reader: &Reader<'_>,
+    gathered: &Gathered,
+    known: Option<Vec<(String, String)>>,
+    rest_checked_at: Option<i64>,
+) -> (Option<Vec<(String, String)>>, Option<i64>) {
+    if known.is_some() || gathered.unread == 0 {
+        return (known, None);
+    }
+    let started = reader.gh.now();
+
+    if started.saturating_sub(rest_checked_at.unwrap_or(0)) < REST_CHECK_MS {
+        return (None, rest_checked_at);
+    }
+
+    rest_merged(reader).map_or((None, Some(started)), |heads| (Some(heads), None))
 }
 
 /// The workspace: `--ws` or the bound one; None for any other argument.
@@ -105,9 +318,13 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
         .iter()
         .map(|(repo, claim)| {
             claim.fields()?;
-            if claim.get("pr").is_some() {
-                return None;
-            }
+            let pr = match claim.get("pr") {
+                None => None,
+                Some(Json::Int(digits)) => {
+                    Some(digits.parse::<u64>().ok().filter(|number| *number > 0)?)
+                }
+                Some(_) => return None,
+            };
             let branch = match claim.get("branch") {
                 None | Some(Json::Null) => None,
                 Some(Json::Str(second)) => Some(second.clone()),
@@ -117,6 +334,7 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
             Some(Claim {
                 repo: repo.clone(),
                 branch,
+                pr,
             })
         })
         .collect()
@@ -125,8 +343,12 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
 /// What a refresh carries over from the previous cache.
 struct Old {
     links: Json,
+    branches: Option<Json>,
+    rest_checked_at: Option<i64>,
     headline: Option<String>,
     title: Option<String>,
+    buttons: Option<Json>,
+    button_runs: Option<Json>,
 }
 
 /// The previous cache: the empty one when the file is missing; None when it is not what `topCacheFault` accepts.
@@ -136,8 +358,12 @@ fn old_cache(file: &Path) -> Option<Old> {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Some(Old {
                 links: Json::Arr(Vec::new()),
+                branches: None,
+                rest_checked_at: None,
                 headline: None,
                 title: None,
+                buttons: None,
+                button_runs: None,
             });
         }
         Err(_) => return None,
@@ -165,25 +391,77 @@ fn old_cache(file: &Path) -> Option<Old> {
     }
     let text_of = |key: &str| raw.get(key).and_then(Json::as_str).map(str::to_owned);
 
+    let rest_checked_at = match raw.get("restCheckedAt") {
+        Some(Json::Int(digits)) => Some(digits.parse::<i64>().ok()?),
+        Some(_) | None => None,
+    };
+
     Some(Old {
         links: raw.get("links")?.clone(),
+        branches: raw.get("branches").cloned(),
+        rest_checked_at,
         headline: text_of("headline"),
         title: text_of("title"),
+        buttons: raw.get("buttons").cloned(),
+        button_runs: raw.get("buttonRuns").cloned(),
     })
+}
+
+/// Each claim's resolved repo config, in claim order; None when one cannot be read here.
+fn repo_configs(env: &Env, ws: &str, claims: &[Claim]) -> Option<Vec<Value>> {
+    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
+
+    claims
+        .iter()
+        .map(|claim| {
+            let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
+            let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
+
+            load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()
+        })
+        .collect()
+}
+
+/// The work item the first claim whose branch names one holds (`readItem`).
+fn read_item<'a>(
+    env: &Env,
+    gh: &dyn Gh,
+    ws: &str,
+    claims: impl Iterator<Item = (&'a Claim, &'a Value)>,
+    force: bool,
+) -> Option<Item> {
+    for (claim, config) in claims {
+        let (Some(pm), Some(branch)) = (
+            Pm::of(config).ok()?,
+            claim.branch.as_deref().filter(|name| !name.is_empty()),
+        ) else {
+            continue;
+        };
+        let dir = env.root.join(ws).join(&claim.repo);
+        let read = top_item::Read {
+            gh,
+            meta: &env.meta(),
+            dir: &dir,
+            force,
+        };
+
+        if let Some(found) = top_item::read(&pm, &read, branch).ok()? {
+            return Some(found);
+        }
+    }
+
+    Some(Item::default())
 }
 
 /// The highest class of a workspace's claims, as `workspaceClass` finds it; None when a repo's config needs more than this
 /// reads, or there is no claim.
-fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
-    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
-
+fn workspace_class(env: &Env, claims: &[Claim], configs: &[Value]) -> Option<Class> {
     let mut best: Option<Class> = None;
+    let mut rows = None;
 
-    for claim in claims {
-        let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
-        let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
-        let config = load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()?;
-        let class = claim_class(&config, claim)?;
+    for (claim, config) in claims.iter().zip(configs) {
+        let facts = facts_of(env, claim, config, &mut rows)?;
+        let class = claim_class(config, &facts)?;
 
         if best.as_ref().is_none_or(|second| class.rank < second.rank) {
             best = Some(class);
@@ -193,24 +471,93 @@ fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
     best
 }
 
-/// One claim's class from its resolved config: the repo's `priority`, else the default class.
-fn claim_class(config: &Value, claim: &Claim) -> Option<Class> {
-    let has_branch = claim
-        .branch
-        .as_deref()
-        .is_some_and(|second| !second.is_empty());
-    let provider = config
-        .get("projectManagement")
-        .is_some_and(|pred| !pred.is_null());
+/// What a claim's class rules see of it: its branch and item, and the item's type and labels from the work list cache.
+struct Facts {
+    branch: Option<String>,
+    item: Option<String>,
+    kind: Option<String>,
+    labels: Vec<String>,
+}
 
-    if !config.get("buttons")?.as_array()?.is_empty() || (provider && has_branch) {
-        return None;
+/// `claimClass`'s facts. The work list is read once, and only when a `type` or `label` rule needs it.
+fn facts_of(
+    env: &Env,
+    claim: &Claim,
+    config: &Value,
+    rows: &mut Option<Vec<crate::worklist::Row>>,
+) -> Option<Facts> {
+    let branch = claim.branch.clone().filter(|name| !name.is_empty());
+    let item = match (Pm::of(config).ok()?, branch.as_deref()) {
+        (Some(pm), Some(name)) => Some(pm.item_id(name)).filter(|id| !id.is_empty()),
+        _ => None,
+    };
+    let mut facts = Facts {
+        branch,
+        item,
+        kind: None,
+        labels: Vec::new(),
+    };
+    let needs = config
+        .pointer("/checkQueue/priorityRules")?
+        .as_array()?
+        .iter()
+        .any(|rule| rule.get("type").is_some() || rule.get("label").is_some());
+
+    if let (true, Some(id)) = (needs, facts.item.as_deref()) {
+        if rows.is_none() {
+            *rows = Some(crate::worklist::read_cache(&env.meta().join("worklist.json"))?.0);
+        }
+        let found = rows.iter().flatten().find(|row| {
+            row.id == id
+                && row.repos.as_ref().map_or_else(
+                    || row.repo == claim.repo,
+                    |repos| repos.contains(&claim.repo),
+                )
+        });
+
+        if let Some(row) = found {
+            facts.kind.clone_from(&row.kind);
+            facts.labels.clone_from(&row.labels);
+        }
     }
+
+    Some(facts)
+}
+
+/// The class name the first matching `priorityRules` entry gives; Ok(None) when none matches, None when a pattern is not one
+/// this can judge.
+fn rule_priority<'a>(queue: &'a Value, facts: &Facts) -> Result<Option<&'a str>, Unserved> {
+    let branch: Vec<&str> = facts.branch.as_deref().into_iter().collect();
+    let item: Vec<&str> = facts.item.as_deref().into_iter().collect();
+    let kind: Vec<&str> = facts.kind.as_deref().into_iter().collect();
+    let labels: Vec<&str> = facts.labels.iter().map(String::as_str).collect();
+
+    let rules = queue
+        .get("priorityRules")
+        .and_then(Value::as_array)
+        .ok_or(Unserved)?;
+
+    for rule in rules {
+        let pat = |key: &str| rule.get(key).and_then(Value::as_str);
+        let judge =
+            |key: &str, values: &[&str]| crate::worklist::matches(pat(key), values).ok_or(Unserved);
+        let hit = judge("branch", &branch)?
+            && judge("item", &item)?
+            && judge("type", &kind)?
+            && judge("label", &labels)?;
+
+        if hit && let Some(name) = pat("priority") {
+            return Ok(Some(name));
+        }
+    }
+
+    Ok(None)
+}
+
+/// One claim's class from its resolved config: the first matching rule, else the repo's `priority`, else the default class.
+fn claim_class(config: &Value, facts: &Facts) -> Option<Class> {
     let queue = config.get("checkQueue")?;
-
-    if !queue.get("priorityRules")?.as_array()?.is_empty() {
-        return None;
-    }
+    let ruled = rule_priority(queue, facts).ok()?;
     let classes = queue.get("classes")?.as_array()?;
     let names: Vec<&str> = classes
         .iter()
@@ -223,6 +570,7 @@ fn claim_class(config: &Value, claim: &Claim) -> Option<Class> {
         .and_then(|idx| names.get(idx).copied())
         .unwrap_or_default();
     let want = match queue.get("priority") {
+        _ if ruled.is_some() => ruled.unwrap_or_default(),
         None | Some(Value::Null) => default,
         Some(pred) => pred.as_str()?,
     };
@@ -257,7 +605,7 @@ fn now_ms() -> Option<String> {
 }
 
 /// Write `text` through a temp file and a rename, as `writeFileAtomic` does; None when it fails.
-fn write_atomic(file: &Path, text: &str) -> Option<()> {
+pub(crate) fn write_atomic(file: &Path, text: &str) -> Option<()> {
     std::fs::create_dir_all(file.parent()?).ok()?;
     ob_fs::write_atomic(file, text.as_bytes()).ok()?;
 
@@ -331,8 +679,7 @@ mod tests {
     #[test]
     fn what_needs_a_read_or_cannot_be_printed_back_is_left_alone() {
         let (_d, env) = fixture(STATE, None);
-        let cases: [(&[&str], &str); 4] = [
-            (&["--ws", "pr"], "a claimed PR"),
+        let cases: [(&[&str], &str); 3] = [
             (&["--ws", "missing"], "an unknown workspace"),
             (&["--bogus"], "an unknown flag"),
             (&["--ws"], "a flag with no value"),
@@ -348,19 +695,16 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_or_button_in_the_repo_config_is_left_to_typescript() {
+    fn a_rule_pattern_it_cannot_compile_is_left_to_typescript() {
         let (_d, env) = fixture(STATE, None);
         let repo = env.root.join("ws/app");
         std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(
+            repo.join("overbridge.yml"),
+            "version: 1\ncheck-queue:\n  priority-rules:\n    - branch: '(?<'\n      priority: high\n",
+        )
+        .unwrap();
 
-        for config in [
-            "version: 1\nproject-management:\n  name: github\n  project: o/r\n",
-            "version: 1\nbuttons:\n  - id: b\n    label: B\n    run: true\n",
-            "version: 1\ncheck-queue:\n  priority-rules:\n    - branch: x\n      priority: high\n",
-        ] {
-            std::fs::write(repo.join("overbridge.yml"), config).unwrap();
-
-            assert_eq!(refreshed(&env, &[]), (Exit::Fallback, None), "{config}");
-        }
+        assert_eq!(refreshed(&env, &[]), (Exit::Fallback, None));
     }
 }

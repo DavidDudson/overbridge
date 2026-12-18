@@ -4131,5 +4131,61 @@
       "verdict": "block",
       "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
     }
+  },
+  {
+    "name": "bash git rebase in a shared checkout",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git -C /w/.bare/app.git rebase main"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder): every worktree shares its locks, so a rebase there collides with fetches and other workspaces' git (index.lock, packed-refs.lock). Fetch, then `git merge --ff-only origin/<branch>`, or do the rebase inside a workspace worktree (All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet.)"
+    }
+  },
+  {
+    "name": "bash git pull --rebase in a shared checkout",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git -C /w/@explore/app pull --rebase"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "`git rebase` and `git pull --rebase` are not allowed in a shared checkout (a bare clone, an @explore checkout or another workspace's folder): every worktree shares its locks, so a rebase there collides with fetches and other workspaces' git (index.lock, packed-refs.lock). Fetch, then `git merge --ff-only origin/<branch>`, or do the rebase inside a workspace worktree (All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet.)"
+    }
+  },
+  {
+    "name": "bash git fetch in a shared checkout",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git -C /w/.bare/app.git fetch origin"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
   }
 ]

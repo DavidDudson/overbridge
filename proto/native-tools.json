@@ -33,6 +33,25 @@
     },
     {
       "positionals": [],
+      "flags": [
+        {
+          "name": "draft-hold-hours",
+          "description": "Hours a draft may sit before its conflicts, red CI and lag wait (default 24, the root watch.draft-hold-hours)",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "orchestrator",
+      "tool": "whip_plan",
+      "cli": [
+        "whip",
+        "plan"
+      ],
+      "description": "The whip table: for every workspace a send or skip verdict with the findings to send (draft, conflicts, feedback, behind, red build, uncommitted, no PR, proposals waiting) or the reason it is skipped, from the state file, git and the cached pr-state reads.",
+      "json": true
+    },
+    {
+      "positionals": [],
       "flags": [],
       "readOnly": true,
       "scope": "any",
@@ -1710,6 +1729,58 @@
         "ls"
       ],
       "description": "The engine's log components under <meta>/logs: files, size and last write."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "peek",
+          "description": "List the unread events without marking them read",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "inbox_read",
+      "cli": [
+        "inbox",
+        "read"
+      ],
+      "description": "This workspace's unread inbox events, most urgent first (conflict, ci-failure, review-feedback, check-result, next-stack, info), then marks them read. A queued check's result lands here when it could not be typed into the session."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "category",
+          "description": "conflict, ci-failure, review-feedback, check-result, next-stack or info",
+          "type": "string",
+          "example": "conflict"
+        },
+        {
+          "name": "summary",
+          "description": "One line for the task list",
+          "type": "string"
+        },
+        {
+          "name": "body",
+          "description": "Detail, such as a failure tail",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "description": "Stable id: pushing the same id twice adds one event",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "inbox_push",
+      "cli": [
+        "inbox",
+        "push"
+      ],
+      "description": "Push an event to this workspace's inbox."
     },
     {
       "positionals": [

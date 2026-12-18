@@ -1,0 +1,313 @@
+//! `prices`, `timeouts`, `gh-bulk`, `perf` and `guard`.
+
+use super::{
+    Block, block, check_bool, default_gh_bulk, default_root, default_timeouts, not_false,
+    regex_value,
+};
+use crate::js::{Obj, def, js_keys, put, stringify};
+use crate::problems::Problems;
+use serde_json::{Value, json};
+
+const PRICE_KEYS: &[&str] = &[
+    "input",
+    "output",
+    "cache-write-5m",
+    "cache-write-1h",
+    "cache-read",
+];
+
+const TIMEOUT_KEYS: &[&str] = &[
+    "pass-seconds",
+    "job-seconds",
+    "refresh-seconds",
+    "gh-seconds",
+    "git-seconds",
+    "query-seconds",
+];
+
+const PERF_KEYS: &[&str] = &["idle-days", "live-export", "usage-interval-seconds"];
+
+const GH_BULK_KEYS: &[&str] = &[
+    "enabled",
+    "meta-ttl-seconds",
+    "meta-stale-seconds",
+    "state-ttl-seconds",
+    "state-settled-ttl-seconds",
+    "search-ttl-seconds",
+    "missing-ttl-seconds",
+    "immutable-ttl-seconds",
+    "low-remaining",
+    "max-entries",
+    "nudge",
+    "window-seconds",
+];
+
+const GUARD_KEYS: &[&str] = &[
+    "read-paths",
+    "read-root-config",
+    "deny",
+    "require-check",
+    "require-check-scripts",
+];
+
+pub(super) fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
+    let Some(raw) = raw.filter(|result| !result.is_null()) else {
+        return json!({});
+    };
+    let Value::Object(raw) = raw else {
+        pred.add("prices", "expected a mapping of model name to { input, output, cache-write-5m, cache-write-1h, cache-read }");
+
+        return json!({});
+    };
+    let mut out = Obj::new();
+
+    for model in js_keys(raw) {
+        let at = format!("prices.{model}");
+        let Value::Object(entry) = &raw[model.as_str()] else {
+            pred.add(&at, "expected a mapping with input, output and optionally cache-write-5m, cache-write-1h, cache-read (USD per million tokens)");
+
+            continue;
+        };
+
+        pred.unknown_keys(entry, PRICE_KEYS, &at);
+        let mut num = |key: &str, required: bool| -> Option<Value> {
+            let found = def(entry, key);
+
+            if found.is_none() && required {
+                pred.add(&format!("{at}.{key}"), "required");
+            }
+            let val = found?;
+
+            if val.as_f64().is_some_and(|func| func >= 0.0) {
+                Some(val.clone())
+            } else {
+                pred.add(
+                    &format!("{at}.{key}"),
+                    &format!(
+                        "expected a price in USD per million tokens, 0 or more (got {})",
+                        stringify(val)
+                    ),
+                );
+
+                None
+            }
+        };
+        let input = num("input", true);
+        let output = num("output", true);
+        let short_write = num("cache-write-5m", false);
+        let long_write = num("cache-write-1h", false);
+        let read = num("cache-read", false);
+        let (Some(input), Some(output)) = (input, output) else {
+            continue;
+        };
+        let mut price = Obj::new();
+        price.insert("input".into(), input);
+        price.insert("output".into(), output);
+
+        for (key, val) in [
+            ("cacheWrite5m", short_write),
+            ("cacheWrite1h", long_write),
+            ("cacheRead", read),
+        ] {
+            if let Some(val) = val {
+                price.insert(key.into(), val);
+            }
+        }
+
+        out.insert(model.clone(), Value::Object(price));
+    }
+
+    Value::Object(out)
+}
+
+pub(super) fn parse_timeouts(pred: &mut Problems, raw: Option<&Value>) -> Value {
+    let Some(raw) = raw.filter(|result| !result.is_null()) else {
+        return default_timeouts();
+    };
+    let Value::Object(raw) = raw else {
+        pred.add(
+            "timeouts",
+            &format!("expected a mapping with {}", TIMEOUT_KEYS.join(", ")),
+        );
+
+        return default_timeouts();
+    };
+
+    pred.unknown_keys(raw, TIMEOUT_KEYS, "timeouts");
+    let mut out = default_timeouts();
+
+    for kind in ["pass", "job", "refresh", "gh", "git", "query"] {
+        if let Some(number) =
+            pred.positive_int(raw, &format!("{kind}-seconds"), "timeouts", Some(3600.0))
+        {
+            put(&mut out, kind, number.into());
+        }
+    }
+
+    out
+}
+
+pub(super) fn parse_gh_bulk(pred: &mut Problems, raw: Option<&Value>) -> Value {
+    match block(
+        pred,
+        raw,
+        "gh-bulk",
+        &format!(
+            "expected false or a mapping with {}",
+            GH_BULK_KEYS.join(", ")
+        ),
+    ) {
+        Block::Off => {
+            let mut data = default_gh_bulk();
+            put(&mut data, "enabled", false.into());
+            put(&mut data, "nudge", false.into());
+
+            data
+        }
+        Block::Default => default_gh_bulk(),
+        Block::Map(raw) => {
+            pred.unknown_keys(raw, GH_BULK_KEYS, "gh-bulk");
+
+            for key in ["enabled", "nudge"] {
+                check_bool(pred, raw, key, "gh-bulk");
+            }
+
+            let mut out = default_gh_bulk();
+            put(&mut out, "enabled", not_false(raw, "enabled").into());
+            let fields: [(&str, &str, bool); 10] = [
+                ("meta-ttl-seconds", "metaTtlSeconds", true),
+                ("meta-stale-seconds", "metaStaleSeconds", false),
+                ("state-ttl-seconds", "stateTtlSeconds", false),
+                ("state-settled-ttl-seconds", "stateSettledTtlSeconds", false),
+                ("search-ttl-seconds", "searchTtlSeconds", false),
+                ("missing-ttl-seconds", "missingTtlSeconds", false),
+                ("immutable-ttl-seconds", "immutableTtlSeconds", false),
+                ("low-remaining", "lowRemaining", false),
+                ("max-entries", "maxEntries", true),
+                ("window-seconds", "windowSeconds", true),
+            ];
+
+            for (key, field, positive) in fields {
+                let number = if positive {
+                    pred.positive_int(raw, key, "gh-bulk", None)
+                } else {
+                    pred.whole_int(raw, key, "gh-bulk")
+                };
+
+                if let Some(number) = number {
+                    put(&mut out, field, number.into());
+                }
+            }
+
+            put(&mut out, "nudge", not_false(raw, "nudge").into());
+
+            out
+        }
+    }
+}
+
+pub(super) fn parse_perf(pred: &mut Problems, raw: &Obj) -> Value {
+    let mut out = json!({ "idleDays": 7, "liveExport": true, "usageIntervalSeconds": 60 });
+    let Some(perf) = def(raw, "perf") else {
+        return out;
+    };
+    let Value::Object(perf) = perf else {
+        pred.add(
+            "perf",
+            &format!("expected a mapping with {}", PERF_KEYS.join(", ")),
+        );
+
+        return out;
+    };
+
+    pred.unknown_keys(perf, PERF_KEYS, "perf");
+    put(
+        &mut out,
+        "idleDays",
+        pred.positive_int(perf, "idle-days", "perf", None)
+            .unwrap_or(7)
+            .into(),
+    );
+    put(
+        &mut out,
+        "liveExport",
+        not_false(perf, "live-export").into(),
+    );
+    put(
+        &mut out,
+        "usageIntervalSeconds",
+        pred.positive_int(perf, "usage-interval-seconds", "perf", None)
+            .unwrap_or(60)
+            .into(),
+    );
+
+    out
+}
+
+pub(super) fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
+    let mut out = default_root().remove("guard").unwrap_or_default();
+    let Some(guard) = def(raw, "guard") else {
+        return out;
+    };
+    let Value::Object(guard) = guard else {
+        pred.add("guard", "expected a mapping with read-paths and deny");
+
+        return out;
+    };
+
+    pred.unknown_keys(guard, GUARD_KEYS, "guard");
+    put(
+        &mut out,
+        "readPaths",
+        json!(
+            pred.string_list(guard, "read-paths", "guard")
+                .unwrap_or_default()
+        ),
+    );
+    check_bool(pred, guard, "read-root-config", "guard");
+    put(
+        &mut out,
+        "readRootConfig",
+        not_false(guard, "read-root-config").into(),
+    );
+
+    if let Some(list) = pred.string_list(guard, "require-check", "guard") {
+        put(&mut out, "requireCheck", json!(list));
+    }
+
+    if let Some(list) = pred.string_list(guard, "require-check-scripts", "guard") {
+        put(&mut out, "requireCheckScripts", json!(list));
+    }
+
+    match def(guard, "deny") {
+        None => {}
+        Some(Value::Array(rules)) => {
+            let mut deny = Vec::new();
+
+            for (idx, rule) in rules.iter().enumerate() {
+                let at = format!("guard.deny[{idx}]");
+                let Value::Object(rule) = rule else {
+                    pred.add(&at, "expected a mapping with pattern and reason");
+
+                    continue;
+                };
+
+                pred.unknown_keys(rule, &["pattern", "reason"], &at);
+                let source = pred.string(rule, "pattern", &at, true);
+                let reason = pred.string(rule, "reason", &at, true);
+                let (Some(source), Some(reason)) = (source, reason) else {
+                    continue;
+                };
+
+                if pred.pattern_ok(&source) {
+                    deny.push(json!({ "pattern": regex_value(&source, ""), "reason": reason }));
+                }
+            }
+
+            put(&mut out, "deny", Value::Array(deny));
+        }
+        Some(_) => pred.add("guard.deny", "expected a list of { pattern, reason }"),
+    }
+
+    out
+}

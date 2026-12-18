@@ -1,0 +1,157 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "c0",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/130/job/30"
+   },
+   {
+    "name": "c1",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/131/job/31"
+   },
+   {
+    "name": "c2",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/132/job/32"
+   },
+   {
+    "name": "c3",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/133/job/33"
+   },
+   {
+    "name": "c4",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/134/job/34"
+   },
+   {
+    "name": "c5",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/135/job/35"
+   },
+   {
+    "name": "c6",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/136/job/36"
+   }
+  ]
+ ],
+ "replies": {
+  "job:30": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "c0",
+     "step": "S",
+     "lines": [
+      "bad 0"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  },
+  "job:31": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "c1",
+     "step": "S",
+     "lines": [
+      "bad 1"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  },
+  "job:32": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "c2",
+     "step": "S",
+     "lines": [
+      "bad 2"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  },
+  "job:33": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "c3",
+     "step": "S",
+     "lines": [
+      "bad 3"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  },
+  "job:34": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "c4",
+     "step": "S",
+     "lines": [
+      "bad 4"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  },
+  "job:35": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "c5",
+     "step": "S",
+     "lines": [
+      "bad 5"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  },
+  "job:36": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "c6",
+     "step": "S",
+     "lines": [
+      "bad 6"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  }
+ }
+}

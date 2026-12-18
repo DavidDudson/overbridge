@@ -101,9 +101,6 @@ export const MIN_BADGE_COLS = 6;
 /** Longest error kept in a record, for the sidebar footer and `overbridge decorators ls`. */
 export const MAX_ERROR_COLS = 200;
 
-/** Most of a decorator's stdout that is read. */
-export const MAX_OUTPUT_BYTES = 256 * 1024;
-
 /** A decorator never starts twice within this long, even when its input keeps changing or a run exits at once. */
 export const MIN_RUN_GAP_MS = 5_000;
 

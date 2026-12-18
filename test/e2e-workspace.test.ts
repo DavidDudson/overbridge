@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listMods } from "../src/mods";
-import { CLI, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
+import { cliCmd, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 
 useE2e({ init: false });
@@ -295,7 +295,6 @@ describe("explore sync", () => {
   const tip = () => sh(["git", "rev-parse", "main"], remote);
 
   test("explore sync checks out the default branch and follows it", () => {
-    const dir = dirOf();
     const src = srcOf();
     expect(ws(["explore", "sync", "app"]).code).toBe(0);
     expect(head()).toBe(tip());
@@ -376,7 +375,7 @@ describe("config set", () => {
     try {
       expect(r.code).toBe(0);
       expect(readFileSync(file, "utf8")).toBe("repos:\n  app:\n    ide: zed\n");
-      const agent = Bun.spawnSync({ cmd: [process.execPath, CLI, "config", "set", "defaults.ide", "zed"], cwd: tmp, env: { ...env(), CLAUDECODE: "1", OVERBRIDGE_NAME: "ws1" }, stderr: "pipe" });
+      const agent = Bun.spawnSync({ cmd: [...cliCmd(), "config", "set", "defaults.ide", "zed"], cwd: tmp, env: { ...env(), CLAUDECODE: "1", OVERBRIDGE_NAME: "ws1" }, stderr: "pipe" });
       expect(agent.exitCode).not.toBe(0);
       expect(agent.stderr.toString()).toContain("ask them to run it");
       const usage = ws(["config", "set", "defaults.ide"]);
@@ -399,7 +398,7 @@ describe("thaw --prompt", () => {
 
     const inTmux = (args: string[]) =>
       Bun.spawnSync({
-        cmd: [process.execPath, CLI, ...args],
+        cmd: [...cliCmd(), ...args],
         cwd: tmp,
         env: { ...env(), PATH: `${bin}:${process.env.PATH}`, TMUX: "/tmp/tmux-t,1,0", TMUX_PANE: "%1", LAYOUTS: layouts },
         stdout: "pipe",
@@ -409,7 +408,7 @@ describe("thaw --prompt", () => {
     const iced = inTmux(["icebox", "frz"]);
     expect(iced.exitCode, iced.stderr.toString()).toBe(0);
     const thawed = inTmux(["thaw", "frz", "--prompt", "/pickup #7"]);
-    expect(thawed.exitCode).toBe(0);
+    expect(thawed.exitCode, thawed.stderr.toString()).toBe(0);
     expect(readFileSync(layouts, "utf8")).toContain("/read-handoff --then /pickup #7");
   });
 });

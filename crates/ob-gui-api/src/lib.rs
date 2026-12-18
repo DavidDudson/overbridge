@@ -1,0 +1,22 @@
+//! The contract between the GUI shell and its panes, free of any toolkit and of I/O.
+//!
+//! A pane crate (terminal, diff, views, browser) implements [`Pane`] for the toolkit's element type; the shell
+//! (`ob-gui`) owns a [`Layout`] of [`PaneId`]s, asks it for the [`Rect`] of each pane, and routes keys and focus
+//! to the pane. Nothing here names a window system, so a toolkit change touches `ob-gui` and the panes' render
+//! functions only.
+
+mod geometry;
+mod keys;
+mod layout;
+mod palette;
+mod pane;
+mod theme;
+mod workspaces;
+
+pub use geometry::{Axis, Direction, PaneId, Rect};
+pub use keys::{Action, WORKSPACE_LIST, action_of, key_name, resolve};
+pub use layout::{Layout, LayoutError};
+pub use palette::{Command, Palette, Target, action_commands};
+pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
+pub use theme::{Rgb, Theme, ThemeError, Token};
+pub use workspaces::{Activity, Card, Ci, Claim, Step, Workspaces};

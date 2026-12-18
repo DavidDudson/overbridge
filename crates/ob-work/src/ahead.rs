@@ -55,7 +55,7 @@ impl Row {
 }
 
 /// The default branch of `repo`: its `repos.toml` entry, else the bare clone's HEAD. None when TypeScript must judge.
-fn default_branch(env: &Env, git: &dyn AheadGit, repo: &str) -> Option<String> {
+pub(crate) fn default_branch(env: &Env, git: &dyn AheadGit, repo: &str) -> Option<String> {
     let text = std::fs::read_to_string(env.root.join("repos.toml")).ok()?;
     let data: toml::Table = toml::from_str(&text).ok()?;
     let spec = data.get("repos")?.as_table()?.get(repo)?.as_table()?;

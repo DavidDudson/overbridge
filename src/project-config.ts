@@ -7,7 +7,7 @@ import type { TimeoutRule } from "./check-timeout";
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
-import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
+import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_PENDING_SECONDS, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
 import { repoOf, root } from "./paths";
@@ -282,6 +282,14 @@ interface IceboxConfig {
   idleDays?: number;
 }
 
+/** `browser` in `overbridge.yml`: when the browser panel opens and how long it may sit hidden. */
+interface BrowserConfig {
+  mode: (typeof BROWSER_MODES)[number];
+  /** Minutes a hidden browser stays alive before it closes; 0 keeps it. */
+  idleCloseMinutes: number;
+  profile: (typeof BROWSER_PROFILES)[number];
+}
+
 /** `agent` in `overbridge.yml` (and the root `defaults`): how the agent behaves in the repo. */
 interface AgentSettings {
   /** `agent.zero-comments`: agents add no code comments and make no README or docs edits (`src/zero-comments.ts`). A workspace's own setting wins. */
@@ -333,6 +341,7 @@ export interface ProjectConfig {
   /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
   checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
+  browser: BrowserConfig;
   /** `pre-commit`: whether agent commits skip the repo's pre-commit hook, and what runs its tools once before shipping. */
   preCommit: PreCommitConfig;
   loop: LoopConfig;
@@ -362,6 +371,7 @@ export const defaultConfig = (): ProjectConfig => ({
   checkScope: defaultCheckScope(),
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
+  browser: { mode: "manual", idleCloseMinutes: 10, profile: "workspace" },
   preCommit: defaultPreCommit(),
   loop: { pr: true, approve: "ask" },
   branch: { unique: "collision" },
@@ -369,7 +379,10 @@ export const defaultConfig = (): ProjectConfig => ({
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "pre-commit", "loop", "branch", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+/** The sections whose crates own their keys: the parser lets them through and `overbridge config check` validates them. */
+const SECTION_NAMES = ["checkq", "life"];
+
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "browser", "pre-commit", "loop", "branch", "diff", "hooks", "buttons", "mcp-servers", "agent", "checkq"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
@@ -378,12 +391,15 @@ const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
+const BROWSER_MODES = ["auto", "manual", "off"] as const;
+const BROWSER_PROFILES = ["workspace", "repo"] as const;
+const BROWSER_KEYS = ["mode", "idle-close-minutes", "profile"];
 const PRE_COMMIT_KEYS = ["skip", "run"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
 const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record", "coderabbit"];
 
-const CODERABBIT_KEYS = ["enabled", "flags", "timeout-seconds"];
+const CODERABBIT_KEYS = ["enabled", "flags", "timeout-seconds", "pending-seconds"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
 const APP_KEYS = ["id", "label", "dir", "start", "stop", "prepare", "ports", "ready", "open", "when"];
@@ -527,7 +543,7 @@ class Problems {
   }
 }
 
-/** `review.coderabbit`: `enabled` (true, false or auto), `flags` for `coderabbit review`, `timeout-seconds`. */
+/** `review.coderabbit`: `enabled` (true, false or auto), `flags` for `coderabbit review`, `timeout-seconds`, `pending-seconds`. */
 function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
   const config: CodeRabbitConfig = { ...DEFAULT_CODERABBIT, flags: [] };
 
@@ -555,6 +571,7 @@ function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
   });
 
   config.timeoutSeconds = p.positiveInt(raw, "timeout-seconds", "review.coderabbit", MAX_CODERABBIT_TIMEOUT_SECONDS) ?? DEFAULT_CODERABBIT.timeoutSeconds;
+  config.pendingSeconds = p.positiveInt(raw, "pending-seconds", "review.coderabbit", MAX_CODERABBIT_PENDING_SECONDS) ?? DEFAULT_CODERABBIT.pendingSeconds;
 
   return config;
 }
@@ -732,7 +749,7 @@ export interface ButtonSpec {
 const BUTTON_KEYS = ["id", "label", "status", "run", "url", "side"];
 
 /** `path` without a leading `./` or trailing `/`, so a configured prune path compares equal to what git lists. */
-export const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
 
 /** A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files. */
 function isPrunablePath(path: string): boolean {
@@ -1154,6 +1171,21 @@ function readIcebox({ raw, p, config }: ConfigCtx): void {
   if (idleDays !== undefined) config.icebox.idleDays = idleDays;
 }
 
+function readBrowser({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw.browser, "browser", "expected a mapping with mode, idle-close-minutes, profile", BROWSER_KEYS);
+
+  if (!block) return;
+  const mode = block.mode === false ? "off" : p.oneOf(p.string(block, "mode", "browser", false), BROWSER_MODES, "browser.mode");
+  const profile = p.oneOf(p.string(block, "profile", "browser", false), BROWSER_PROFILES, "browser.profile");
+  const idle = p.wholeInt(block, "idle-close-minutes", "browser");
+
+  if (mode) config.browser.mode = mode;
+
+  if (profile) config.browser.profile = profile;
+
+  if (idle !== undefined) config.browser.idleCloseMinutes = idle;
+}
+
 function readPreCommit({ raw, p, config }: ConfigCtx): void {
   const block = mapping(p, raw["pre-commit"], "pre-commit", "expected a mapping with skip, run", PRE_COMMIT_KEYS);
 
@@ -1292,6 +1324,7 @@ const CONFIG_SECTIONS: readonly ((c: ConfigCtx) => void)[] = [
   readLoop,
   readBranch,
   readIcebox,
+  readBrowser,
   readPreCommit,
   readIde,
   readShell,
@@ -1565,9 +1598,9 @@ export function parseConfig(text: string, file = CONFIG_FILE): ProjectConfig {
 const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
-export const ROOT_CONFIG_FILE = "config.yml";
+const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings", "pty"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings", "pty", "checkq", "life"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -2305,14 +2338,14 @@ export interface DecoratorSpec {
 }
 
 /** What a decorator can decorate: the sidebar's workspace cards, the Tickets list, the Pull Requests lists. */
-export const DECORATOR_LISTS = ["workspaces", "tickets", "prs"] as const;
+const DECORATOR_LISTS = ["workspaces", "tickets", "prs"] as const;
 
 export type DecoratorList = (typeof DECORATOR_LISTS)[number];
 
-export const isDecoratorList = (v: string): v is DecoratorList => DECORATOR_LISTS.some((l) => l === v);
+const isDecoratorList = (v: string): v is DecoratorList => DECORATOR_LISTS.some((l) => l === v);
 
 const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups", "lists"];
-export const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
 const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
 const DEFAULT_DECORATOR_REFRESH_SECONDS = 60;
@@ -3079,7 +3112,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 }
 
 /** The GitHub owner of a registered repo's remote, lowercased; undefined when it is not registered or not on GitHub. */
-export function repoOwner(repo: string | undefined): string | undefined {
+function repoOwner(repo: string | undefined): string | undefined {
   if (repo === undefined) return undefined;
 
   try {
@@ -3171,10 +3204,13 @@ export function resolveConfig(
   const label = sources.join(" + ") || file;
   // a repo file's root-only check-queue keys are dropped here, so any left come from the root config
   const [base, owned, own, top] = [layers.defaults, under?.layer, withoutRootOnlyTimeout(repoRaw), over].map(ideAsMapping);
-  const config = validateConfig(overlay(overlay(overlay(base, owned), own), top), label, { root: true });
+  const merged = overlay(overlay(overlay(base, owned), own), top);
+  const config = validateConfig(merged, label, { root: true });
+  // the per-crate sections are validated by their crates; the resolved config carries them through untouched
+  const sections = Object.fromEntries(SECTION_NAMES.flatMap((name) => (isRecord(merged) && merged[name] !== undefined ? [[name, merged[name]]] : [])));
 
   // an unknown class name falls back to the default class (`classInfo`), so a repo file naming a class this user's root lacks never blocks loading; `overbridge config check` reports it
-  return { ...config, checkQueue: { ...config.checkQueue, classes: layers.checkClasses } };
+  return { ...config, ...sections, checkQueue: { ...config.checkQueue, classes: layers.checkClasses } };
 }
 
 /** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */

@@ -1,0 +1,287 @@
+//! The merged-PR sweep timer and `GET /sweep` in obd (port of `createSweeper` in `src/server-sweep.ts` and `sweepRoute` in `src/server.ts`).
+//!
+//! Each daemon sweep beat takes the interval's claim (`mergeSweepAt` of `state.json`, once per `MERGE_SWEEP_MS`, under the state lock, so a
+//! sidebar's fallback and another server skip), then runs `overbridge top sweep` as a bounded child: it refreshes the stale caches through
+//! this daemon's `/refresh/top`, then removes the workspaces whose PRs have merged. A sweep still running when the next is due is skipped,
+//! never stacked. Each run is recorded as a `sweep` job. `GET /sweep` answers `{owner: true, runs, running, lastAt, lastMs, lastChecked, lastError?}`,
+//! which tells a sidebar the server runs the sweep so it skips its own.
+//! Differences from TS: the sweep runs in a child (`lastChecked` is always 0), and the child's own refresh failures keep a workspace as before.
+
+use std::convert::Infallible;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ob_fs::{LockPolicy, SystemPace};
+use ob_meter::JobUse;
+use ob_sweep::MERGE_SWEEP_MS;
+use ob_watch::is_due;
+use serde_json::{Map, Value, json};
+
+use crate::export_run::ob_program;
+use crate::files::meta_dir;
+use crate::handler::Reply;
+
+/// The path of the route.
+pub(crate) const ROUTE: &str = "/sweep";
+
+/// How long one sweep may run before it is killed.
+const CHILD_LIMIT: Duration = Duration::from_mins(10);
+
+#[derive(Default)]
+struct Stats {
+    runs: u64,
+    last_at: u64,
+    last_ms: u64,
+    last_error: Option<String>,
+}
+
+struct Inner {
+    meta: PathBuf,
+    root: PathBuf,
+    program: OsString,
+    stats: Mutex<Stats>,
+    running: AtomicBool,
+}
+
+/// The sweep timer.
+#[derive(Clone)]
+pub(crate) struct SweepHandle {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for SweepHandle {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("SweepHandle").finish_non_exhaustive()
+    }
+}
+
+fn epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+impl SweepHandle {
+    /// A sweeper of the workspaces under `root`, running `program` (the `ob` binary).
+    #[must_use]
+    pub(crate) fn new(root: &Path, program: OsString) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                meta: meta_dir(root),
+                root: root.to_path_buf(),
+                program,
+                stats: Mutex::new(Stats::default()),
+                running: AtomicBool::new(false),
+            }),
+        }
+    }
+
+    /// The sweeper with the `ob` binary the daemon finds.
+    #[must_use]
+    pub(crate) fn live(root: &Path) -> Self {
+        Self::new(root, ob_program())
+    }
+
+    /// One beat of the timer: a sweep in the background when one is due. Cheap when nothing is.
+    pub(crate) fn tick(&self) {
+        let inner = Arc::clone(&self.inner);
+
+        tokio::spawn(async move {
+            inner.run_once(epoch_ms()).await;
+        });
+    }
+
+    /// The `GET /sweep` reply.
+    pub(crate) fn reply(&self) -> Reply {
+        let (runs, last_at, last_ms, last_error) = {
+            let stats = self
+                .inner
+                .stats
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+
+            (
+                stats.runs,
+                stats.last_at,
+                stats.last_ms,
+                stats.last_error.clone(),
+            )
+        };
+        let mut out = Map::new();
+
+        out.insert("owner".to_owned(), Value::Bool(true));
+        out.insert("runs".to_owned(), Value::from(runs));
+        out.insert(
+            "running".to_owned(),
+            Value::Bool(self.inner.running.load(Ordering::SeqCst)),
+        );
+        out.insert("lastAt".to_owned(), Value::from(last_at));
+        out.insert("lastMs".to_owned(), Value::from(last_ms));
+        out.insert("lastChecked".to_owned(), Value::from(0_u64));
+        if let Some(why) = last_error {
+            out.insert("lastError".to_owned(), Value::from(why));
+        }
+
+        Reply::json(200, &Value::Object(out))
+    }
+}
+
+impl Inner {
+    /// Take the interval's claim under the state lock: true once per `MERGE_SWEEP_MS`.
+    fn claim(&self, now: u64) -> Result<bool, String> {
+        let state = self.meta.join("state.json");
+        let lock = self.meta.join("state.lock");
+        let claimed = ob_fs::update_json(
+            &state,
+            (&lock, LockPolicy::default()),
+            &SystemPace,
+            || json!({ "version": 1, "workspaces": {} }),
+            |value: &mut Value| -> Result<bool, Infallible> {
+                let at = value.get("mergeSweepAt").and_then(Value::as_u64);
+
+                if !is_due(at, now, MERGE_SWEEP_MS) {
+                    return Ok(false);
+                }
+                if let Some(object) = value.as_object_mut() {
+                    object.insert("mergeSweepAt".to_owned(), Value::from(now));
+                }
+
+                Ok(true)
+            },
+        );
+
+        claimed.map_err(|err| err.to_string())
+    }
+
+    async fn child(&self) -> Result<(), String> {
+        ob_meter::count_child();
+        let mut cmd = tokio::process::Command::new(&self.program);
+
+        cmd.args(["top", "sweep"])
+            .env("OVERBRIDGE_ROOT", &self.root)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
+        let child = cmd
+            .spawn()
+            .map_err(|err| format!("could not start {}: {err}", self.program.to_string_lossy()))?;
+        let out = tokio::time::timeout(CHILD_LIMIT, child.wait_with_output())
+            .await
+            .map_err(|_late| format!("sweep timed out after {} s", CHILD_LIMIT.as_secs()))?
+            .map_err(|err| format!("sweep could not finish: {err}"))?;
+
+        if out.status.success() {
+            return Ok(());
+        }
+        let stderr = String::from_utf8_lossy(&out.stderr);
+
+        Err(stderr
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .map_or_else(|| format!("sweep failed: {}", out.status), str::to_owned))
+    }
+
+    /// One beat: true when a sweep ran.
+    async fn run_once(&self, now: u64) -> bool {
+        if self.running.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        let claimed = self.claim(now);
+
+        if !matches!(claimed, Ok(true)) {
+            if let Err(why) = claimed {
+                self.note(None, 0, Some(why));
+            }
+            self.running.store(false, Ordering::SeqCst);
+
+            return false;
+        }
+        let before = JobUse::now();
+        let started = std::time::Instant::now();
+        let done = self.child().await;
+        let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let record = ob_job::record("sweep", ms, done.is_ok(), now, JobUse::now().since(before));
+
+        // a history that cannot be written must not stop the sweep
+        ob_job::append(&self.meta, record, ob_job::JOB_HISTORY_MAX_BYTES).unwrap_or_default();
+        self.note(Some(now), ms, done.err());
+        self.running.store(false, Ordering::SeqCst);
+
+        true
+    }
+
+    fn note(&self, started: Option<u64>, ms: u64, error: Option<String>) {
+        let mut stats = self.stats.lock().unwrap_or_else(PoisonError::into_inner);
+
+        if let Some(at) = started {
+            stats.runs = stats.runs.saturating_add(1);
+            stats.last_at = at;
+            stats.last_ms = ms;
+        }
+        stats.last_error = error;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn root_with_state() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = meta_dir(dir.path());
+
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
+
+        dir
+    }
+
+    #[tokio::test]
+    async fn one_sweep_runs_per_interval_and_is_recorded() {
+        let dir = root_with_state();
+        let sweeper = SweepHandle::new(dir.path(), OsString::from("true"));
+        let first = sweeper.inner.run_once(1_000_000).await;
+        let soon = sweeper.inner.run_once(1_000_000 + MERGE_SWEEP_MS - 1).await;
+        let later = sweeper.inner.run_once(1_000_000 + MERGE_SWEEP_MS).await;
+        let state =
+            std::fs::read_to_string(meta_dir(dir.path()).join("state.json")).expect("state");
+        let jobs = std::fs::read_to_string(ob_job::path(&meta_dir(dir.path()))).expect("jobs");
+
+        assert_eq!(
+            (first, soon, later, jobs.lines().count()),
+            (true, false, true, 2)
+        );
+        let written: Value = serde_json::from_str(&state).expect("json");
+
+        assert_eq!(written["mergeSweepAt"], json!(1_060_000));
+    }
+
+    #[tokio::test]
+    async fn a_failed_sweep_is_kept_as_the_last_error_and_served() {
+        let dir = root_with_state();
+        let sweeper = SweepHandle::new(dir.path(), OsString::from("false"));
+
+        sweeper.inner.run_once(5_000_000).await;
+        let reply = sweeper.reply();
+        let body: Value = serde_json::from_str(&reply.body).expect("json");
+
+        assert_eq!(
+            (
+                reply.status,
+                body["owner"].clone(),
+                body["runs"].clone(),
+                body["running"].clone(),
+                body["lastError"].is_string()
+            ),
+            (200, json!(true), json!(1), json!(false), true)
+        );
+    }
+}

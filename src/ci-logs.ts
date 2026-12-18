@@ -12,8 +12,6 @@ import { isNumber, isRecord, isString, type Json } from "./util";
  * so a run's log is keyed by run id and attempt, and only once the run is complete.
  */
 
-export const DEFAULT_TAIL = 40;
-
 /** Lines kept per step in the cache, so a later --tail up to this still has them. */
 const KEPT_LINES = 400;
 

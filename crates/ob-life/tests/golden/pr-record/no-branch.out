@@ -1,0 +1,14 @@
+exit 0
+--- err
+--- out
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {}
+      }
+    }
+  }
+}

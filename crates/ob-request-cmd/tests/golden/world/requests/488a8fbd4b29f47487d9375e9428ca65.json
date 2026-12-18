@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "488a8fbd4b29f47487d9375e9428ca65",
+  "argv": [
+    "git",
+    "log",
+    "-n",
+    "3"
+  ],
+  "tainted": false,
+  "taint": [],
+  "status": "done",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "",
+  "argvKey": "18aa14e45f400b72525a7bc0ae2d54423aec82a974cfd9cb39d7b38977f98032",
+  "digest": "e889a1efe8c4e78e0f53bff71a7cae891d24e196abe35f42f76222ce0f98da22",
+  "createdAt": 1799999600000,
+  "expiresAt": 1800000200000,
+  "timeoutMs": 120000,
+  "decidedAt": 1799999610000,
+  "startedAt": 1799999610000,
+  "decision": "once",
+  "result": {
+    "exit": 0,
+    "timedOut": false,
+    "truncated": false,
+    "output": "line1\nline2\n",
+    "ms": 1234
+  }
+}

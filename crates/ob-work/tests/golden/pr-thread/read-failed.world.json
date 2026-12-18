@@ -1,0 +1,26 @@
+{
+ "op": "resolve",
+ "id": "PRRT_abc12345",
+ "review": false,
+ "read": {
+  "ok": false,
+  "stdout": "",
+  "stderr": "HTTP 401\nmore"
+ },
+ "mutation": {
+  "ok": true,
+  "stderr": ""
+ },
+ "held": [
+  {
+   "slug": "o/app",
+   "prs": [
+    7
+   ],
+   "branches": [
+    "feat/x",
+    "feat/y"
+   ]
+  }
+ ]
+}

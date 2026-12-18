@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "id": "fd1f19181360e5f0039f1448e78dc721",
+  "argv": [
+    "sleep",
+    "1"
+  ],
+  "tainted": false,
+  "taint": [],
+  "status": "running",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "x",
+  "argvKey": "9e1935d97cd23be5c36d951da03126c91e64869d826dded84ed2445ecb39c2a2",
+  "digest": "d2f7574e6de9b10183e7cc112589111f81b22b318fe318cb3ea1be498bacbb59",
+  "createdAt": 1799997000000,
+  "expiresAt": 1799997600000,
+  "timeoutMs": 120000,
+  "startedAt": 1799997100000
+}

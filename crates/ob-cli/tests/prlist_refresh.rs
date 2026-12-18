@@ -237,7 +237,7 @@ fn the_commands_are_the_ones_typescript_sends() {
 }
 
 #[test]
-fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
+fn what_it_cannot_reproduce_fails_with_nothing_written() {
     let (dir, env) = root().unwrap();
     let config = dir.path().join("gh");
     let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
@@ -246,16 +246,28 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
 
     assert_eq!(
         run(&env, &gh, &vars, Kind::Prs, &["--other"]),
-        (Exit::Fallback, vec![])
+        (
+            Exit::Code(1),
+            vec![
+                "overbridge: usage: overbridge prs [refresh [--force]|triage [--json] [--cached]]"
+                    .to_owned()
+            ]
+        )
     );
     assert_eq!(
         run(&env, &gh, &vars, Kind::Prs, &["now"]),
-        (Exit::Fallback, vec![])
+        (
+            Exit::Code(1),
+            vec![
+                "overbridge: usage: overbridge prs [refresh [--force]|triage [--json] [--cached]]"
+                    .to_owned()
+            ]
+        )
     );
     assert_eq!(
         gh.calls.load(Ordering::SeqCst),
         0,
-        "no call before a fallback"
+        "no call before a failure"
     );
     assert_eq!(
         std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
@@ -395,14 +407,14 @@ fn a_quiet_feed_keeps_the_young_cache_and_notes_the_next_poll() {
 }
 
 #[test]
-fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
+fn a_feed_that_names_a_listed_pr_fails_while_a_server_runs() {
     let (_dir, env, text) = young("").unwrap();
     let body = "HTTP/2.0 200 OK\netag: \"e2\"\n\n[{\"updated_at\":\"2026-01-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/Acme/app/pulls/1\"},\"repository\":{\"full_name\":\"Acme/app\"}}]";
     let gh = Spy::new(body);
 
     assert_eq!(
         run(&env, &gh, &[], Kind::Prs, &[]),
-        (Exit::Fallback, vec![])
+        (Exit::Code(1), vec!["prs: refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written".to_owned()])
     );
     assert_eq!(
         std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
@@ -412,13 +424,13 @@ fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
 }
 
 #[test]
-fn a_feed_that_is_no_clear_answer_is_left_to_typescript() {
+fn a_feed_that_is_no_clear_answer_fails() {
     let (_dir, env, text) = young("").unwrap();
     let gh = Spy::new("not http");
 
     assert_eq!(
         run(&env, &gh, &[], Kind::Prs, &[]),
-        (Exit::Fallback, vec![])
+        (Exit::Code(1), vec!["prs: refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written".to_owned()])
     );
     assert_eq!(
         std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),

@@ -115,7 +115,8 @@ fn with_ports<Output>(
     };
     let notify = |ws: &str| client.notify_refresh(ws, &NotifyOptions::default());
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, home);
-    let background = || ob_hook::background_shells(std::process::id(), env.bg_parent);
+    let background =
+        || ob_hook::background_shells(std::process::id(), env.bg_scope == ob_hook::BgScope::Parent);
 
     file(&Ports {
         now: &now_ms,

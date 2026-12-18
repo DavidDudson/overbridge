@@ -1,0 +1,1532 @@
+{
+  "now": 1800000000000,
+  "defaultWorld": {
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+      "v": 1,
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ws": "alpha",
+      "why": "first line\nsecond\u001b[31m line‮",
+      "status": "proposed",
+      "createdAt": 1799999970000
+    },
+    "aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+      "v": 1,
+      "id": "aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ws": "beta",
+      "why": "allow docs reads",
+      "status": "drafted",
+      "createdAt": 1799999400000,
+      "patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n",
+      "draftedBy": "admin1"
+    },
+    "cccccccccccccccccccccccccccccccc": {
+      "v": 1,
+      "id": "cccccccccccccccccccccccccccccccc",
+      "ws": "alpha",
+      "why": "allow docs reads",
+      "status": "applied",
+      "createdAt": 1799989200000,
+      "patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n",
+      "decidedAt": 1799999999000
+    },
+    "dddddddddddddddddddddddddddddddd": {
+      "v": 1,
+      "id": "dddddddddddddddddddddddddddddddd",
+      "ws": "alpha",
+      "why": "allow docs reads",
+      "status": "rejected",
+      "createdAt": 1799989200000,
+      "decidedAt": 1799999999000
+    },
+    "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {
+      "v": 1,
+      "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "ws": "gamma",
+      "why": "allow docs reads",
+      "status": "drafted",
+      "createdAt": 1799989200000,
+      "patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /nowhere\n+    - /srv/more\n",
+      "draftedBy": "admin1"
+    },
+    "ffffffffffffffffffffffffffffffff": {
+      "v": 1,
+      "id": "ffffffffffffffffffffffffffffffff",
+      "ws": "alpha",
+      "why": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "proposed",
+      "createdAt": 1799640000000
+    }
+  },
+  "fixedId": "0123456789abcdef0123456789abcdef",
+  "cases": [
+    {
+      "name": "ls-open",
+      "argv": [
+        "ls"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "ffffffff  proposed  alpha  100h  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\neeeeeeee  drafted   gamma  3h  allow docs reads\naaabbbbb  drafted   beta  10m  allow docs reads\naaaaaaaa  proposed  alpha  30s  first line",
+      "changed": {}
+    },
+    {
+      "name": "ls-none",
+      "argv": [
+        "ls"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "proposals": {},
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "no open proposals",
+      "changed": {}
+    },
+    {
+      "name": "ls-skips-junk",
+      "argv": [
+        "ls"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "proposals": {
+        "cccccccccccccccccccccccccccccccc": {
+          "v": 1,
+          "id": "cccccccccccccccccccccccccccccccc",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "applied",
+          "createdAt": 1799989200000,
+          "patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n",
+          "decidedAt": 1799999999000
+        },
+        "dddddddddddddddddddddddddddddddd": {
+          "v": 1,
+          "id": "dddddddddddddddddddddddddddddddd",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "rejected",
+          "createdAt": 1799989200000,
+          "decidedAt": 1799999999000
+        }
+      },
+      "extra": {
+        "junk.json": "{nope",
+        "x.txt": "hi"
+      },
+      "files": {},
+      "code": 0,
+      "text": "no open proposals",
+      "changed": {}
+    },
+    {
+      "name": "show-no-patch",
+      "argv": [
+        "show",
+        "aaaa"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "changed": {}
+    },
+    {
+      "name": "show-full-id",
+      "argv": [
+        "show",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfrom       alpha, 30s ago\nstatus     proposed\nreason (written by the agent, not verified):\n  first line\n  second\\u001b[31m line\\u202e\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "changed": {}
+    },
+    {
+      "name": "show-drafted",
+      "argv": [
+        "show",
+        "aaab"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal   aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nfrom       beta, 10m ago\nstatus     drafted, patch drafted by admin1\nreason (written by the agent, not verified):\n  allow docs reads\ndiff of the root config.yml this makes:\n--- a/before\n+++ b/after\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n",
+      "changed": {}
+    },
+    {
+      "name": "show-stale",
+      "argv": [
+        "show",
+        "eeee"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal   eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\nfrom       gamma, 3h ago\nstatus     drafted, patch drafted by admin1\nreason (written by the agent, not verified):\n  allow docs reads\ndiff of the root config.yml this makes:\n(this patch no longer applies: the patch does not apply to the current config.yml: error: patch failed: config.yml:1)",
+      "changed": {}
+    },
+    {
+      "name": "show-ambiguous",
+      "argv": [
+        "show",
+        "aaa"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "aaa matches 2 proposals: give more of the id",
+      "changed": {}
+    },
+    {
+      "name": "show-missing",
+      "argv": [
+        "show",
+        "9999"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "no proposal starts with 9999",
+      "changed": {}
+    },
+    {
+      "name": "show-no-arg",
+      "argv": [
+        "show"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>",
+      "changed": {}
+    },
+    {
+      "name": "show-long-why",
+      "argv": [
+        "show",
+        "ffff"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal   ffffffffffffffffffffffffffffffff\nfrom       alpha, 100h ago\nstatus     proposed\nreason (written by the agent, not verified):\n  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nno patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "changed": {}
+    },
+    {
+      "name": "show-no-config",
+      "argv": [
+        "show",
+        "aaab"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": null,
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge: overbridge guard: ENOENT: no such file or directory, open '{dir}/config.yml'",
+      "changed": {}
+    },
+    {
+      "name": "no-sub",
+      "argv": [],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>",
+      "changed": {}
+    },
+    {
+      "name": "unknown-sub",
+      "argv": [
+        "bogus"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>",
+      "changed": {}
+    },
+    {
+      "name": "propose-diff",
+      "argv": [
+        "propose",
+        "--why",
+        "let me read docs",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal 0123456789abcdef0123456789abcdef: the user decides with `overbridge guard apply 01234567`",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"let me read docs\",\n  \"status\": \"drafted\",\n  \"createdAt\": 1800000000000,\n  \"patch\": \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1,3 +1,4 @@\\n guard:\\n   read-paths:\\n     - /srv/docs\\n+    - /srv/more\\n\",\n  \"draftedBy\": \"alpha\"\n}\n"
+      }
+    },
+    {
+      "name": "propose-why-only",
+      "argv": [
+        "propose",
+        "--why",
+        "  let me read docs  "
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal 0123456789abcdef0123456789abcdef: the user decides with `overbridge guard apply 01234567`",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"let me read docs\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-bad-diff",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+  bogus-key: 1\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-stale-diff",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /nowhere\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch does not apply to the current config.yml: error: patch failed: config.yml:1. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-other-file",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff",
+        "--- a/other.yml\n+++ b/other.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch names \"a/other.yml\": it may only change config.yml. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-patch-file",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--patch",
+        "{dir}/change.patch"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {
+        "change.patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      },
+      "code": 0,
+      "text": "proposal 0123456789abcdef0123456789abcdef: the user decides with `overbridge guard apply 01234567`",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"drafted\",\n  \"createdAt\": 1800000000000,\n  \"patch\": \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1,3 +1,4 @@\\n guard:\\n   read-paths:\\n     - /srv/docs\\n+    - /srv/more\\n\",\n  \"draftedBy\": \"alpha\"\n}\n"
+      }
+    },
+    {
+      "name": "propose-patch-file-missing",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--patch",
+        "{dir}/nope.patch"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/nope.patch'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-both",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--patch",
+        "a",
+        "--diff",
+        "b"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard propose: give the patch once: --patch <file> or --diff <text>, not both",
+      "changed": {}
+    },
+    {
+      "name": "propose-no-why",
+      "argv": [
+        "propose"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard propose: say what rule should change and why (--why)",
+      "changed": {}
+    },
+    {
+      "name": "propose-blank-why",
+      "argv": [
+        "propose",
+        "--why",
+        "   "
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard propose: say what rule should change and why (--why)",
+      "changed": {}
+    },
+    {
+      "name": "propose-long-why",
+      "argv": [
+        "propose",
+        "--why",
+        "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard propose: the reason is over 2000 characters",
+      "changed": {}
+    },
+    {
+      "name": "propose-no-ws",
+      "argv": [
+        "propose",
+        "--why",
+        "x"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard propose: run it from a workspace or the orchestrator tab",
+      "changed": {}
+    },
+    {
+      "name": "propose-cap",
+      "argv": [
+        "propose",
+        "--why",
+        "x"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "proposals": {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+          "v": 1,
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "ws": "alpha",
+          "why": "first line\nsecond\u001b[31m line‮",
+          "status": "proposed",
+          "createdAt": 1799999970000
+        },
+        "aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+          "v": 1,
+          "id": "aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "ws": "beta",
+          "why": "allow docs reads",
+          "status": "drafted",
+          "createdAt": 1799999400000,
+          "patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n",
+          "draftedBy": "admin1"
+        },
+        "cccccccccccccccccccccccccccccccc": {
+          "v": 1,
+          "id": "cccccccccccccccccccccccccccccccc",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "applied",
+          "createdAt": 1799989200000,
+          "patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n",
+          "decidedAt": 1799999999000
+        },
+        "dddddddddddddddddddddddddddddddd": {
+          "v": 1,
+          "id": "dddddddddddddddddddddddddddddddd",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "rejected",
+          "createdAt": 1799989200000,
+          "decidedAt": 1799999999000
+        },
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {
+          "v": 1,
+          "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "ws": "gamma",
+          "why": "allow docs reads",
+          "status": "drafted",
+          "createdAt": 1799989200000,
+          "patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /nowhere\n+    - /srv/more\n",
+          "draftedBy": "admin1"
+        },
+        "ffffffffffffffffffffffffffffffff": {
+          "v": 1,
+          "id": "ffffffffffffffffffffffffffffffff",
+          "ws": "alpha",
+          "why": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "status": "proposed",
+          "createdAt": 1799640000000
+        },
+        "10101010101010101010101010101010": {
+          "v": 1,
+          "id": "10101010101010101010101010101010",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400000
+        },
+        "11111111111111111111111111111111": {
+          "v": 1,
+          "id": "11111111111111111111111111111111",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400001
+        },
+        "12121212121212121212121212121212": {
+          "v": 1,
+          "id": "12121212121212121212121212121212",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400002
+        },
+        "13131313131313131313131313131313": {
+          "v": 1,
+          "id": "13131313131313131313131313131313",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400003
+        },
+        "14141414141414141414141414141414": {
+          "v": 1,
+          "id": "14141414141414141414141414141414",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400004
+        },
+        "15151515151515151515151515151515": {
+          "v": 1,
+          "id": "15151515151515151515151515151515",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400005
+        },
+        "16161616161616161616161616161616": {
+          "v": 1,
+          "id": "16161616161616161616161616161616",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400006
+        },
+        "17171717171717171717171717171717": {
+          "v": 1,
+          "id": "17171717171717171717171717171717",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400007
+        },
+        "18181818181818181818181818181818": {
+          "v": 1,
+          "id": "18181818181818181818181818181818",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400008
+        },
+        "19191919191919191919191919191919": {
+          "v": 1,
+          "id": "19191919191919191919191919191919",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400009
+        },
+        "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a": {
+          "v": 1,
+          "id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400010
+        },
+        "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b": {
+          "v": 1,
+          "id": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400011
+        },
+        "1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c": {
+          "v": 1,
+          "id": "1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400012
+        },
+        "1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d": {
+          "v": 1,
+          "id": "1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400013
+        },
+        "1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e": {
+          "v": 1,
+          "id": "1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400014
+        },
+        "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f": {
+          "v": 1,
+          "id": "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400015
+        },
+        "20202020202020202020202020202020": {
+          "v": 1,
+          "id": "20202020202020202020202020202020",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400016
+        },
+        "21212121212121212121212121212121": {
+          "v": 1,
+          "id": "21212121212121212121212121212121",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400017
+        },
+        "22222222222222222222222222222222": {
+          "v": 1,
+          "id": "22222222222222222222222222222222",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400018
+        },
+        "23232323232323232323232323232323": {
+          "v": 1,
+          "id": "23232323232323232323232323232323",
+          "ws": "alpha",
+          "why": "allow docs reads",
+          "status": "proposed",
+          "createdAt": 1799996400019
+        }
+      },
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard propose: 20 proposals are already open: the user has to apply or reject some first",
+      "changed": {}
+    },
+    {
+      "name": "propose-unknown-flag",
+      "argv": [
+        "propose",
+        "--nope"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge: overbridge guard: Unknown option '--nope'",
+      "changed": {}
+    },
+    {
+      "name": "propose-missing-value",
+      "argv": [
+        "propose",
+        "--why"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge: overbridge guard: Option '--why <value>' argument missing",
+      "changed": {}
+    },
+    {
+      "name": "propose-diff-eq",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff=--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "proposal 0123456789abcdef0123456789abcdef: the user decides with `overbridge guard apply 01234567`",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"drafted\",\n  \"createdAt\": 1800000000000,\n  \"patch\": \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1,3 +1,4 @@\\n guard:\\n   read-paths:\\n     - /srv/docs\\n+    - /srv/more\\n\",\n  \"draftedBy\": \"alpha\"\n}\n"
+      }
+    },
+    {
+      "name": "propose-no-config",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": null,
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: ENOENT: no such file or directory, open '{dir}/config.yml'. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-empty-diff",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff",
+        "  "
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is empty. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-nul-diff",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n\u0000"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch has a NUL byte. Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "propose-rename-diff",
+      "argv": [
+        "propose",
+        "--why",
+        "x",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\nrename from a\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal 0123456789abcdef0123456789abcdef is saved without a patch: the patch is not a plain content change (rename from a). Read the root config.yml again and attach a fixed diff with `overbridge guard draft 01234567 --diff <text>` (tool guard_draft); do not propose again",
+      "changed": {
+        "meta/proposals/0123456789abcdef0123456789abcdef.json": "{\n  \"v\": 1,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"ws\": \"alpha\",\n  \"why\": \"x\",\n  \"status\": \"proposed\",\n  \"createdAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "draft-own",
+      "argv": [
+        "draft",
+        "aaaa",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "patch saved on aaaaaaaa: the user reviews it with `overbridge guard show` and applies it",
+      "changed": {
+        "meta/proposals/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": "{\n  \"v\": 1,\n  \"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"ws\": \"alpha\",\n  \"why\": \"first line\\nsecond\\u001b[31m line‮\",\n  \"status\": \"drafted\",\n  \"createdAt\": 1799999970000,\n  \"patch\": \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1,3 +1,4 @@\\n guard:\\n   read-paths:\\n     - /srv/docs\\n+    - /srv/more\\n\",\n  \"draftedBy\": \"alpha\"\n}\n"
+      }
+    },
+    {
+      "name": "draft-other-agent",
+      "argv": [
+        "draft",
+        "aaab",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 77,
+      "text": "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch; propose with --diff to attach one to your own proposal",
+      "changed": {}
+    },
+    {
+      "name": "draft-other-admin",
+      "argv": [
+        "draft",
+        "aaab",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "admin1",
+      "admin": true,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "patch saved on aaabbbbb: the user reviews it with `overbridge guard show` and applies it",
+      "changed": {}
+    },
+    {
+      "name": "draft-user",
+      "argv": [
+        "draft",
+        "aaab",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "patch saved on aaabbbbb: the user reviews it with `overbridge guard show` and applies it",
+      "changed": {
+        "meta/proposals/aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json": "{\n  \"v\": 1,\n  \"id\": \"aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"ws\": \"beta\",\n  \"why\": \"allow docs reads\",\n  \"status\": \"drafted\",\n  \"createdAt\": 1799999400000,\n  \"patch\": \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1,3 +1,4 @@\\n guard:\\n   read-paths:\\n     - /srv/docs\\n+    - /srv/more\\n\",\n  \"draftedBy\": \"the user\"\n}\n"
+      }
+    },
+    {
+      "name": "draft-applied",
+      "argv": [
+        "draft",
+        "cccc",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": true,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal cccccccc is already applied",
+      "changed": {}
+    },
+    {
+      "name": "draft-rejected",
+      "argv": [
+        "draft",
+        "dddd",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": true,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal dddddddd is already rejected",
+      "changed": {}
+    },
+    {
+      "name": "draft-no-patch",
+      "argv": [
+        "draft",
+        "aaaa"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>",
+      "changed": {}
+    },
+    {
+      "name": "draft-both",
+      "argv": [
+        "draft",
+        "aaaa",
+        "--patch",
+        "x",
+        "--diff",
+        "y"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard draft: give the patch once: --patch <file> or --diff <text>, not both",
+      "changed": {}
+    },
+    {
+      "name": "draft-bad",
+      "argv": [
+        "draft",
+        "aaaa",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+  bogus-key: 1\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard draft: the result is not a valid root config: config.yml:\n  guard.bogus-key: unknown key (allowed: read-paths, read-root-config, deny, require-check, require-check-scripts)",
+      "changed": {}
+    },
+    {
+      "name": "draft-missing",
+      "argv": [
+        "draft",
+        "9999",
+        "--diff",
+        "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "no proposal starts with 9999",
+      "changed": {}
+    },
+    {
+      "name": "draft-no-id",
+      "argv": [
+        "draft"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>",
+      "changed": {}
+    },
+    {
+      "name": "draft-patch-file",
+      "argv": [
+        "draft",
+        "aaaa",
+        "--patch",
+        "{dir}/change.patch"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {
+        "change.patch": "--- a/config.yml\n+++ b/config.yml\n@@ -1,3 +1,4 @@\n guard:\n   read-paths:\n     - /srv/docs\n+    - /srv/more\n"
+      },
+      "code": 0,
+      "text": "patch saved on aaaaaaaa: the user reviews it with `overbridge guard show` and applies it",
+      "changed": {
+        "meta/proposals/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": "{\n  \"v\": 1,\n  \"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"ws\": \"alpha\",\n  \"why\": \"first line\\nsecond\\u001b[31m line‮\",\n  \"status\": \"drafted\",\n  \"createdAt\": 1799999970000,\n  \"patch\": \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1,3 +1,4 @@\\n guard:\\n   read-paths:\\n     - /srv/docs\\n+    - /srv/more\\n\",\n  \"draftedBy\": \"alpha\"\n}\n"
+      }
+    },
+    {
+      "name": "apply-ok",
+      "argv": [
+        "apply",
+        "aaab"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "applied aaabbbbb: the previous config.yml is in {dir}/meta/proposals/aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb.before.yml",
+      "changed": {
+        "config.yml": "guard:\n  read-paths:\n    - /srv/docs\n    - /srv/more\n",
+        "meta/proposals/aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json": "{\n  \"v\": 1,\n  \"id\": \"aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"ws\": \"beta\",\n  \"why\": \"allow docs reads\",\n  \"status\": \"applied\",\n  \"createdAt\": 1799999400000,\n  \"patch\": \"--- a/config.yml\\n+++ b/config.yml\\n@@ -1,3 +1,4 @@\\n guard:\\n   read-paths:\\n     - /srv/docs\\n+    - /srv/more\\n\",\n  \"draftedBy\": \"admin1\",\n  \"decidedAt\": 1800000000000\n}\n",
+        "meta/proposals/aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbb.before.yml": "guard:\n  read-paths:\n    - /srv/docs\n"
+      }
+    },
+    {
+      "name": "apply-declined",
+      "argv": [
+        "apply",
+        "aaab"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": false,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "not confirmed: nothing changed",
+      "changed": {}
+    },
+    {
+      "name": "apply-under-agent",
+      "argv": [
+        "apply",
+        "aaab"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 77,
+      "text": "overbridge guard apply: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace",
+      "changed": {}
+    },
+    {
+      "name": "apply-admin",
+      "argv": [
+        "apply",
+        "aaab"
+      ],
+      "ws": "alpha",
+      "admin": true,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 77,
+      "text": "overbridge guard apply: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace",
+      "changed": {}
+    },
+    {
+      "name": "apply-no-tty",
+      "argv": [
+        "apply",
+        "aaab"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": false,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard apply: it needs a terminal to confirm",
+      "changed": {}
+    },
+    {
+      "name": "apply-no-patch",
+      "argv": [
+        "apply",
+        "aaaa"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "that proposal has no patch yet: an admin workspace drafts it with `overbridge guard draft`",
+      "changed": {}
+    },
+    {
+      "name": "apply-stale",
+      "argv": [
+        "apply",
+        "eeee"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard apply: the patch does not apply to the current config.yml: error: patch failed: config.yml:1",
+      "changed": {}
+    },
+    {
+      "name": "apply-already",
+      "argv": [
+        "apply",
+        "cccc"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal cccccccc is already applied",
+      "changed": {}
+    },
+    {
+      "name": "apply-missing",
+      "argv": [
+        "apply",
+        "9999"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "no proposal starts with 9999",
+      "changed": {}
+    },
+    {
+      "name": "apply-no-arg",
+      "argv": [
+        "apply"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>",
+      "changed": {}
+    },
+    {
+      "name": "apply-ambiguous",
+      "argv": [
+        "apply",
+        "aaa"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "aaa matches 2 proposals: give more of the id",
+      "changed": {}
+    },
+    {
+      "name": "apply-no-change",
+      "argv": [
+        "apply",
+        "aaab"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n    - /srv/more\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard apply: the patch does not apply to the current config.yml: error: patch failed: config.yml:1",
+      "changed": {}
+    },
+    {
+      "name": "reject-ok",
+      "argv": [
+        "reject",
+        "aaaa"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 0,
+      "text": "rejected aaaaaaaa",
+      "changed": {
+        "meta/proposals/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": "{\n  \"v\": 1,\n  \"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"ws\": \"alpha\",\n  \"why\": \"first line\\nsecond\\u001b[31m line‮\",\n  \"status\": \"rejected\",\n  \"createdAt\": 1799999970000,\n  \"decidedAt\": 1800000000000\n}\n"
+      }
+    },
+    {
+      "name": "reject-declined",
+      "argv": [
+        "reject",
+        "aaab"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": false,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "not confirmed: nothing changed",
+      "changed": {}
+    },
+    {
+      "name": "reject-under-agent",
+      "argv": [
+        "reject",
+        "aaaa"
+      ],
+      "ws": "alpha",
+      "admin": false,
+      "underAgent": true,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 77,
+      "text": "overbridge guard reject: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace",
+      "changed": {}
+    },
+    {
+      "name": "reject-already",
+      "argv": [
+        "reject",
+        "dddd"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": true,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "proposal dddddddd is already rejected",
+      "changed": {}
+    },
+    {
+      "name": "reject-no-tty",
+      "argv": [
+        "reject",
+        "aaaa"
+      ],
+      "ws": null,
+      "admin": false,
+      "underAgent": false,
+      "interactive": false,
+      "confirm": true,
+      "config": "guard:\n  read-paths:\n    - /srv/docs\n",
+      "extra": {},
+      "files": {},
+      "code": 1,
+      "text": "overbridge guard reject: it needs a terminal to confirm",
+      "changed": {}
+    }
+  ]
+}

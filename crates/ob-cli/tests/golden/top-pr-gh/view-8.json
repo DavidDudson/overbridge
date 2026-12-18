@@ -1,0 +1,26 @@
+{
+  "url": "https://github.com/o/app/pull/8",
+  "title": "PR 8",
+  "isDraft": true,
+  "updatedAt": "2026-06-01T10:00:00Z",
+  "state": "OPEN",
+  "headRefOid": "head8",
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "BEHIND",
+  "reviewDecision": "",
+  "statusCheckRollup": [
+    {
+      "name": "build",
+      "status": "COMPLETED",
+      "conclusion": "FAILURE",
+      "completedAt": "2026-06-01T08:00:00Z"
+    }
+  ],
+  "reviewRequests": [],
+  "latestReviews": [],
+  "comments": [],
+  "labels": [],
+  "author": {
+    "login": "dev"
+  }
+}

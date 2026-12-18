@@ -1,0 +1,40 @@
+//! The data views of the GUI (top, PR triage, turns, requests, stats), free of any toolkit.
+//!
+//! A view reads the JSON the server already serves at `GET /view/<path>` and re-reads it when an `event: changed`
+//! frame names it: [`ViewKey`] maps the one to the other, [`Fetch`] is the injected transport, and [`Slot`] keeps
+//! the last model that read well. The panes (a later layer) implement `ob_gui_api::Pane` over the models; nothing
+//! here names a window system or polls.
+
+mod fetch;
+mod key;
+mod lines;
+mod prs;
+mod requests;
+mod slot;
+mod stats;
+mod stats_pane;
+mod top;
+mod top_pane;
+mod turns;
+mod turns_pane;
+mod worklist;
+
+pub use fetch::{Fetch, FetchError, LoadError, load};
+pub use key::{PrKind, ViewKey};
+pub use lines::{Span, ViewLine};
+pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
+pub use requests::{
+    Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
+};
+pub use slot::{Slot, compat_notice};
+pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
+pub use stats_pane::StatsPane;
+pub use top::{
+    Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
+};
+pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
+pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
+pub use turns_pane::{DiffTarget, TurnsPane};
+pub use worklist::{
+    Query, Ready, Row, Sort, epic_text, has_epic, ready_of, row_key, rows, selected_after,
+};

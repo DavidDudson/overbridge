@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "id": "5a6fedff198e1d98e44b4235f9717f18",
+  "argv": [
+    "python-not-really",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "b",
+    "c"
+  ],
+  "argvKey": "8b4a84ca1981f864f03521a4b57bc4f82c97f8e6a037b20e3b874ddf9cca4c15",
+  "cwd": "/r/😀",
+  "ws": "w😀x",
+  "why": "wide",
+  "tainted": false,
+  "taint": [],
+  "createdAt": 1799995000000,
+  "expiresAt": 1799995600000,
+  "timeoutMs": 120000,
+  "status": "pending",
+  "digest": "1d94c5332f8da0b8c3936626587df754a4a3d87a025d3bdaeb424a14b9b24ade"
+}

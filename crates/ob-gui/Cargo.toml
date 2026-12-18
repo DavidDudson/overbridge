@@ -1,0 +1,28 @@
+[package]
+name = "ob-gui"
+description = "The native GUI shell: a GPUI window over the toolkit-free ob-gui-api contract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ob-gui"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+ob-gui-api = { path = "../ob-gui-api" }
+ob-proto = { path = "../ob-proto" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

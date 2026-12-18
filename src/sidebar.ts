@@ -5,8 +5,7 @@ import { reportError } from "./engine-error";
 import { createErrorHintReader } from "./error-hint";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barText, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -64,6 +63,7 @@ import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
+import { CardFeed, CardLane, cardLane, colorOf, progressOfCard, type StateCard, readCards } from "./state-card";
 import { helpGroups } from "./help-keys";
 import { type Prompt, promptChunk, promptLine, PromptStepKind } from "./prompt";
 import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
@@ -135,6 +135,8 @@ export interface Entry {
   task?: string;
   /** The lifecycle as cells, drawn as the bar on the status line (`src/progress.ts`). */
   progress?: Progress;
+  /** The last local review in words, which the task line carries after the bar's stage. */
+  localNote?: string;
   /** Its draft PRs have sat idle past `icebox.idle-days`: a suggestion to icebox it, never done automatically. */
   idleHint?: string;
   /** From the agent's state record (see `AgentRecord`). */
@@ -153,6 +155,8 @@ export interface Entry {
   badge?: TabBadge;
   /** A stopped agent's verdict (`src/finish.ts`): finished, or stalled with work left, which wants you. */
   finish?: Finish;
+  /** What the server's state machine says of this workspace: its headline and chips (`src/state-card.ts`). */
+  card?: StateCard;
   /** A workspace's check queue class icon; it leads the status line, under the agent glyph. */
   priorityIcon?: string;
   /** Its class rose, but processes started under the old class keep their nice until they restart. */
@@ -164,7 +168,7 @@ export interface Entry {
   /** The agent is running a command that is not a check. */
   tooling?: boolean;
   /** On the Orchestrator's card: how many workspaces are watched and how many want you (`withCounts`). */
-  counts?: { watching: number; needsYou: number };
+  counts?: { watching: number; needsYou: number; kinds: [string, number][] };
   /** What the turn is after (`resolving feedback`): replaces the stage section on the status line. */
   goal?: string;
   /** The tool call running now, and when it began. */
@@ -244,8 +248,15 @@ function layerGlyphs(cache: Pick<TopCache, "links">, repo: string, prs: readonly
     // PR numbers repeat across repos, so a layer matches on both
     const link = cache.links.find((l) => l.pr?.repo === repo && l.pr.number === n);
 
-    return link?.pr ? [[n, GROUP_GLYPH[groupReached({ ...link, pr: link.pr })]]] : [];
+    return link?.pr ? [[n, GROUP_GLYPH[groupOfStatus(link.status, link.pr.draft, link.pr.behind)]]] : [];
   }));
+}
+
+/** The group a PR has reached, read from its status alone: a draft or a run of checks is remote, a mergeable, merged, conflicting or behind PR is landing, the rest waits on people. */
+function groupOfStatus(status: PrStatus | undefined, draft: boolean, behind: boolean | undefined): StageGroup {
+  if (status === "merged" || status === "mergeable" || status === "conflict" || behind) return StageGroup.Land;
+
+  return draft || status === "failing" || status === "pending" || status === undefined || status === "unknown" ? StageGroup.Remote : StageGroup.People;
 }
 
 const GROUP_GLYPH = { [StageGroup.Local]: "◔", [StageGroup.Remote]: "◑", [StageGroup.People]: "◕", [StageGroup.Land]: "●" } as const satisfies Record<StageGroup, string>;
@@ -326,14 +337,6 @@ function busyFields(ws: string, entry: Entry): Partial<Entry> {
   return { ...when("gauge", busy ? readGauge(ws) : undefined), ...when("tooling", busy && readTooling(ws)) };
 }
 
-/** The task line: a review environment says where its feedback is, in place of the lifecycle text of a PR that is not its own. */
-function taskText(ws: string, w: WorkspaceState, progress: ReturnType<typeof workspaceProgress> | undefined, local: ReturnType<typeof readLocalFacts> | undefined): string | undefined {
-  if (w.review) return reviewLine(w.review, readHeld(ws));
-  const note = reviewNote(local?.review, Date.now());
-
-  return progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
-}
-
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -344,9 +347,6 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const { cache, fault } = readTopCacheChecked(ws);
   const entry = entryFor(ws, section, cardLabel(ws, cache));
   const local = fault ? undefined : readLocalFacts(ws);
-  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), local ?? {}, entry.state === "busy");
-
-  if (progress) stageTracker.note(ws, progress);
 
   return {
     ...entry,
@@ -354,8 +354,8 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
     ...when("label", isAdmin(w) && `${ADMIN_MARK} ${entry.label}`),
     ...busyFields(ws, entry),
     ...cacheFields(ws, cache, fault),
-    ...when("task", taskText(ws, w, progress, local)),
-    ...when("progress", progress),
+    ...when("task", w.review ? reviewLine(w.review, readHeld(ws)) : undefined),
+    ...when("localNote", reviewNote(local?.review, Date.now())),
     ...recordFields(ws, w),
   };
 }
@@ -544,19 +544,23 @@ const watchedOf = (state: State): Set<string> => {
   }
 };
 
-/** Whether `e`'s agent wants you: waiting, background work done, or stopped with work left. A finished or watched one does not. */
-export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolean => {
-  if (!e.state || !ATTENTION.includes(e.state)) return false;
+/** Whether `e`'s agent wants you: its card heads with something pending or failing, or it stopped with work left. A card in local review rests there. */
+export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section" | "card">): boolean => {
+  if (restsInLocalReview(e)) return false;
 
-  // a stop with no verdict yet still wants you: only a finished verdict clears it
-  if (restsInLocalReview(e)) {
-    return false;
-  }
-
-  return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
+  return e.finish === Finish.Stalled || (e.card !== undefined && cardLane(e.card) === CardLane.NeedsYou);
 };
 
-/** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
+const LANE_OF_CARD: Record<CardLane, Lane> = {
+  [CardLane.NeedsYou]: Lane.NeedsYou,
+  [CardLane.Checking]: Lane.Checking,
+  [CardLane.Waiting]: Lane.Waiting,
+  [CardLane.Watching]: Lane.Watching,
+  [CardLane.Working]: Lane.Working,
+  [CardLane.Stopped]: Lane.Stopped,
+};
+
+/** The group `e` sits in; undefined for an orchestration tab. What wants you comes first, then the card's own group; a watched workspace that is working or at rest stays under Watching. A card the server has not sent sits with the stopped. */
 export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
 
@@ -565,19 +569,13 @@ export function laneOf(e: LaneFacts): Lane | undefined {
 
   if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
 
-  if (restsInLocalReview(e)) {
-    return Lane.LocalReview;
-  }
+  if (restsInLocalReview(e)) return Lane.LocalReview;
 
   if (wantsYou(e)) return Lane.NeedsYou;
 
-  if (e.checks?.running) return Lane.Checking;
+  const lane = e.card ? LANE_OF_CARD[cardLane(e.card)] : Lane.Stopped;
 
-  if (e.checks?.waiting) return Lane.Waiting;
-
-  if (e.section === Section.Watching) return Lane.Watching;
-
-  return e.state === "busy" ? Lane.Working : Lane.Stopped;
+  return e.section === Section.Watching && (lane === Lane.Working || lane === Lane.Stopped) ? Lane.Watching : lane;
 }
 
 /** `e` with the hourglass while its checks wait. */
@@ -779,19 +777,11 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.asleep) return withTask(ASLEEP_TEXT, e);
 
-  const lane = laneOf(e);
-
-  if (lane === Lane.Checking) return withTask({ text: `checking${e.checks!.running > 1 ? ` ${e.checks!.running}` : ""}`, color: "blue" }, e);
-
-  if (lane === Lane.Waiting) return withTask({ text: `waiting ${e.checks!.waiting}`, color: "grey" }, e);
-
-  if (e.section === Section.Watching && isResting(e.state)) {
-    return withTask({ text: "watching", color: "cyan" }, e);
-  }
-
   if (e.state === "done" && e.finish === Finish.Stalled) {
     return withTask({ text: STALLED_TEXT, color: "yellow" }, e);
   }
+
+  if (e.card) return withTask(cardText(e.card, e), e);
 
   // an orchestration tab has no task, so no suffix
   const claude = e.state ? stateText(e) : e.task ? NO_SESSION_TEXT : undefined;
@@ -801,10 +791,19 @@ function statusFor(e: Entry): StatusLine | undefined {
   return withTask(claude, e);
 }
 
+/** The words of a card's status line: its headline, then its chips. A working card keeps what it is doing, and a card of an agent with a clock keeps the clock, which the card does not carry. */
+function cardText({ headline, chips }: StateCard, e: Entry): StatusLine {
+  const agent = e.state ? stateText(e) : undefined;
+  const working = headline.key === "run.working" ? agent : undefined;
+  const text = [working?.text ?? headline.text, ...chips.map((chip) => chip.text)].join(" · ");
+
+  return { ...agent, text, color: working?.color ?? colorOf(headline) };
+}
+
 /** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */
 function withTask(line: StatusLine, e: Entry): StatusLine {
   if (e.progress) {
-    const bar = barCells(e.progress);
+    const bar = e.progress.bar;
 
     return { ...line, text: [barText(bar), line.time, line.text, e.task].filter(Boolean).join(" "), bar };
   }
@@ -962,7 +961,7 @@ export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, vie
 };
 
 /** The entry fields that decide a lane. */
-type LaneFacts = Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks">;
+type LaneFacts = Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks" | "card">;
 
 /** What heads entry `e`: its decorator group while the sidebar groups by one, else its lane; an orchestration tab has none. */
 const headingOf = (e: LaneFacts & Pick<Entry, "group">): string | undefined =>
@@ -1191,7 +1190,7 @@ function toneRows(rows: string[], e: Entry): string[] {
  */
 function compactRow(e: Entry, index: number, selected: boolean, inner: number): string {
   const head = `${leadOf(e, index)}${e.itemId ?? e.label}`;
-  const cells = e.progress ? barCells(e.progress) : [];
+  const cells = e.progress ? e.progress.bar : [];
   const glyphs = barText(cells);
   const used = textWidth(head) + 1 + textWidth(glyphs);
 
@@ -1236,9 +1235,10 @@ interface Segment {
 /** The first line of a fault, cut to `FAULT_SHORT_COLS`. */
 const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
 
-/** The counters of the Orchestrator's card: `2 watching · 1 need you`; undefined when both are zero. */
+/** The counters of the Orchestrator's card: `2 watching · 3 need you (2 plan, 1 CI)`; undefined when both are zero. */
 const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
-  const parts = [c.watching ? `${c.watching} watching` : "", c.needsYou ? `${c.needsYou} need you` : ""].filter(Boolean);
+  const kinds = c.kinds.map(([kind, n]) => `${n} ${kind}`).join(", ");
+  const parts = [c.watching ? `${c.watching} watching` : "", c.needsYou ? `${c.needsYou} need you (${kinds})` : ""].filter(Boolean);
 
   return parts.length ? parts.join(SEGMENT_GAP) : undefined;
 };
@@ -1366,6 +1366,8 @@ export interface SidebarReaders {
    * Absent, or returning undefined, leaves the cards as they are: with no decorators nothing is read or run.
    */
   decorate?: (list: Entry[], state: State) => Decorated | undefined;
+  /** The state cards by workspace, from the server's `sidebar` view; absent leaves the cards as they are. */
+  cards?: () => ReadonlyMap<string, StateCard>;
 }
 
 /** The cards with their decor, and a failed decorator's one-line error for the footer. */
@@ -1393,6 +1395,26 @@ export interface Model {
 export const EMPTY_MODEL: Model = { list: [], limits: undefined, state: { version: 1, workspaces: {} } };
 
 const NO_REAP: ReapResult = { unsaved: new Set(), faults: new Map() };
+
+/** The tabs of the workspaces that have stopped, which the finish verdicts are read for. */
+const stoppedTabs = (list: Entry[]): string[] => list.flatMap((e) => (e.section !== Section.Orchestration && e.state === "done" && !e.fault ? [e.tab] : []));
+
+/** `raw` with the card the server sent and what comes of it: the bar, the task text and the finish verdict. Records the stage the bar is at. */
+function withCardFacts(raw: Entry, card: StateCard | undefined, finish: Finish | undefined): Entry {
+  const progress = card && !raw.fault ? progressOfCard(card) : undefined;
+
+  if (progress) stageTracker.note(raw.tab, progress);
+  const e: Entry = { ...raw };
+
+  if (card) e.card = card;
+
+  if (progress) e.progress = progress;
+  const task = raw.task ?? ([progress?.text, raw.localNote].filter(Boolean).join(" · ") || undefined);
+
+  if (task) e.task = task;
+
+  return withFinish(e, finish);
+}
 
 /**
  * One poll. Each reader runs on its own: the first failure becomes `fault`, and its part keeps `last`'s value or an
@@ -1433,20 +1455,19 @@ export function gather(readers: SidebarReaders, last: Model): Model {
     attempt("watch", () => readers.watch?.(state), undefined);
   }
 
-  const queue = attempt<QueueView | undefined>("check queue", readers.queue, undefined);
-  const listed = attempt("workspace list", () => readers.entries(order, state, queue), last.list);
+  const listed = attempt("workspace list", () => readers.entries(order, state, attempt<QueueView | undefined>("check queue", readers.queue, undefined)), last.list);
   const reaped = attempt("auto-remove", () => readers.reap(listed), NO_REAP);
 
-  const stopped = listed.filter((e) => e.section !== Section.Orchestration && e.state === "done" && !e.fault).map((e) => e.tab);
-  const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
+  const finished = attempt("finish", () => readers.finish?.(stoppedTabs(listed)) ?? new Map<string, Finish>(), new Map<string, Finish>());
+
+  const cards = attempt("state cards", () => readers.cards?.() ?? new Map<string, StateCard>(), new Map<string, StateCard>());
 
   const list = listed.map((raw) => {
-    const e = withFinish(raw, finished.get(raw.tab));
+    const e = withCardFacts(raw, cards.get(raw.tab), finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
-    const flagged = fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
 
     // the hourglass goes on last: a card the reaper moved to Needs you keeps its own glyph
-    return withWaitingGlyph(flagged);
+    return withWaitingGlyph(fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e);
   });
 
   const decorated = attempt("decorators", () => readers.decorate?.(list, state), undefined);
@@ -1459,6 +1480,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   if (decorated?.error) model.decorError = decorated.error;
 
   if (faults[0]) model.fault = faults[0];
+
   const errorHint = readers.errors ? attempt("errors", readers.errors, undefined) : undefined;
 
   if (errorHint) model.errorHint = errorHint;
@@ -1543,12 +1565,41 @@ export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
 
 export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
 
+/** What a card's headline asks of you, in a word, for the Orchestrator's per-kind counters. */
+const ASK_OF_HEADLINE = new Map<string, string>([
+  ["pending.permission", "permission"],
+  ["pending.question", "question"],
+  ["pending.plan", "plan"],
+  ["pending.request", "request"],
+  ["pending.comments", "comments"],
+  ["pending.review", "review"],
+  ["pending.stuck", "stuck"],
+  ["failure.unsaved", "unsaved"],
+  ["failure.conflict", "conflict"],
+  ["failure.ci", "CI"],
+  ["failure.changes", "changes"],
+]);
+
+/** Each kind of ask among the workspaces that want you, with how many, most first; a workspace whose card asks nothing (a stalled agent, a fault) counts as `stalled`. */
+function askKinds(wanting: Entry[]): [string, number][] {
+  const counts = new Map<string, number>();
+
+  for (const e of wanting) {
+    const kind = (e.card && ASK_OF_HEADLINE.get(e.card.headline.key)) || "stalled";
+
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+
+  return [...counts].sort((a, b) => b[1] - a[1]);
+}
+
 /** The Orchestrator's card with its watched and needs-you counts, which the other orchestration cards do not show. */
 export function withCounts(list: Entry[]): Entry[] {
   const watching = list.filter((e) => e.section === Section.Watching).length;
-  const needsYou = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
+  const wanting = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e));
+  const counts = { watching, needsYou: wanting.length, kinds: askKinds(wanting) };
 
-  return list.map((e) => (isOrchestrator(e) ? { ...e, counts: { watching, needsYou } } : e));
+  return list.map((e) => (isOrchestrator(e) ? { ...e, counts } : e));
 }
 
 /**
@@ -1867,7 +1918,7 @@ function startSweepPass(): void {
 }
 
 /** What the pane polls for `self`. The two flags live here: only these readers use them. */
-function createReaders(self: string): SidebarReaders {
+function createReaders(self: string, feed: Pick<CardFeed, "current">): SidebarReaders {
   // an orchestration tab has no diff column
   let diffSeeded = orchestrationTab(self) !== undefined;
   let watchStarted = false;
@@ -1905,6 +1956,7 @@ function createReaders(self: string): SidebarReaders {
     errors: createErrorHintReader(),
     // only the decorators that name the workspaces (the default) run for the cards
     decorate: decorateReader(() => specsFor("workspaces", configuredDecorators())),
+    cards: () => feed.current(),
   };
 }
 
@@ -1936,6 +1988,8 @@ class SidebarPane {
   /** Read once at start, so a pane left running across an upgrade shows the version it runs. */
   private readonly version = overbridgeVersion();
   private readonly readers: SidebarReaders;
+  /** The state cards, read from the server in the background so a poll never waits on them. */
+  private readonly cardFeed: CardFeed;
   /** The root config's `bindings`: read at start, then again only when the file changed (`bindingSource`), never on a poll. */
   private readonly bindings = bindingSource();
   private readonly keys: ReturnType<typeof createBindingController>;
@@ -1979,7 +2033,8 @@ class SidebarPane {
 
   constructor(self: string) {
     this.self = self;
-    this.readers = createReaders(self);
+    this.cardFeed = new CardFeed(readCards, () => this.draw(), (message) => reportError("sidebar", new Error(message), { what: "state cards" }));
+    this.readers = createReaders(self, this.cardFeed);
     const layout = readLayoutSetting();
     this.layoutSetting = layout.setting;
     this.startFault = layout.fault;
@@ -2026,6 +2081,7 @@ class SidebarPane {
     });
     this.timer = setInterval(() => this.tick(), POLL_MS);
     this.stopWatch = watchState(() => paced.request());
+    this.cardFeed.start();
     this.draw();
   }
 
@@ -2037,6 +2093,7 @@ class SidebarPane {
 
   private quit(): void {
     clearInterval(this.timer);
+    this.cardFeed.stop();
     this.events?.stop();
     this.hold("");
     this.stopWatch?.();

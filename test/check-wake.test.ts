@@ -135,3 +135,17 @@ describe("wakeStep", () => {
     expect(wakeStep({ ...idle, pending: false })).toBe(WakeStep.Wait);
   });
 });
+
+describe("a result after the sweep called the run lost", () => {
+  const check: WakeCheck = { repo: "app", command: "nx run a:lint", stamp: "t1", passDir: "" };
+
+  test("replaces the lost result, and a second real result changes nothing", () => {
+    const lost = sweepLost(sweepLost(addWake(EMPTY_WAKE, "b1", check, 0), () => false, 0), () => false, LOST_AFTER_MS);
+    const first = settleWake(lost, check, { exit: 0, outcome: WakeOutcome.Passed, tail: "", endedAtMs: LOST_AFTER_MS + 5 });
+    const second = settleWake(first, check, { exit: 1, outcome: WakeOutcome.Failed, tail: "x", endedAtMs: LOST_AFTER_MS + 9 });
+
+    expect(lost.batches[0]?.entries[0]?.result?.outcome).toBe(WakeOutcome.Lost);
+    expect(first.batches[0]?.entries[0]?.result?.outcome).toBe(WakeOutcome.Passed);
+    expect(second).toEqual(first);
+  });
+});

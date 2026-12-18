@@ -1,0 +1,28 @@
+[package]
+name = "ob-localreview"
+description = "The agent's local-review marks: ready, risk and clear over state.json. Library code behind the local_review_* tools; no CLI subcommand"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_localreview"
+
+[dependencies]
+ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
+ob-git = { path = "../ob-git" }
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

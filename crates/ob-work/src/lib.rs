@@ -15,7 +15,11 @@ use ob_cli::GitCli;
 mod ahead;
 mod app;
 mod audited;
+mod browser;
+mod ci;
+mod decor_text;
 mod decorators;
+mod decorators_run;
 mod diff;
 mod diff_facts;
 mod diff_git;
@@ -23,31 +27,42 @@ mod diff_open;
 mod diff_panel;
 mod diff_show;
 mod diff_toggle;
+mod explore_sync;
 mod gh;
 mod git;
+mod item;
 mod phase;
 mod pr_act;
 mod pr_checks;
 mod pr_context;
+mod pr_stage;
 mod pr_status;
 mod pr_target;
+mod pr_thread;
+mod prs_triage;
 mod registry;
 mod repo_unlock;
+mod review;
 mod scratch_tree;
+mod ship;
 mod silence;
 pub mod skill;
 mod skills;
 mod stack_verify;
 mod sync_main;
+mod view;
+mod whip_plan;
 mod whoami;
 mod widths;
 
+pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
     &["gh"],
     &["app"],
+    &["browser"],
     &["decorators"],
     &["diff"],
     &["diff", "focus"],
@@ -58,18 +73,40 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "checks"],
     &["pr", "context"],
     &["pr", "status"],
+    &["pr", "reply"],
+    &["pr", "resolve"],
     &["whoami"],
     &["phase"],
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["item", "view"],
+    &["item", "from-branch"],
+    &["item", "branch"],
+    &["item", "assigned"],
+    &["item", "brief"],
+    &["item", "create"],
+    &["item", "edit"],
+    &["ship", "prepare"],
+    &["ci"],
+    &["review", "status"],
+    &["review", "show"],
+    &["review", "toggle"],
+    &["review", "hold"],
+    &["review", "mark"],
+    &["review", "post"],
+    &["review", "approve"],
     &["stack", "verify"],
     &["silence"],
     &["init"],
     &["repo"],
     &["scratch-tree"],
     &["prs", "act"],
+    &["prs", "triage"],
+    &["explore", "sync"],
     &["sync-main"],
+    &["view"],
+    &["whip", "plan"],
 ];
 
 /// How a command ended.
@@ -131,8 +168,23 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
         ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
+        ["pr", sub @ ("reply" | "resolve"), rest @ ..] if !pr_thread::shadowed(env, sub) => {
+            pr_thread::run(env, &GitCli, server, (sub, rest), io)
+        }
+        ["item", rest @ ..] => match rest {
+            [
+                "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit",
+                ..,
+            ] => item::run(env, &GitCli, item::Seams::real(server), rest, io),
+            _ => Exit::Fallback,
+        },
+        ["ci", rest @ ..] => ci::run(env, &GitCli, server, rest, io),
+        ["review", rest @ ..] => review::run(env, rest, io),
+        ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
-        ["decorators", rest @ ..] => decorators::run(env, rest, io),
+        ["decorators", rest @ ..] => {
+            decorators::run(env, &decorators_run::Host::system(), rest, io)
+        }
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
         ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
@@ -140,6 +192,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
+        ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
@@ -164,6 +217,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             Exit::Code(1)
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
+        ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
         ["prs", "act", rest @ ..] => {
             let cwd = if env.cwd.exists() {
                 env.cwd.clone()
@@ -172,7 +226,10 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             };
             pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
         }
+        ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
+        ["view", rest @ ..] => view::run(env, rest, io),
+        ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs", ..] => match skill::Host::from_process() {
@@ -205,10 +262,11 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree, stack, pr and skill are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr, skill and ship are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
+                "decorators",
                 "silence",
                 "widths",
                 "whoami",
@@ -219,8 +277,13 @@ mod tests {
                 "pr",
                 "prs",
                 "skill",
-                "stack",
                 "sync-main",
+                "view",
+                "whip",
+                "item",
+                "ship",
+                "ci",
+                "review",
             ]
             .contains(&result[0])
         }) {

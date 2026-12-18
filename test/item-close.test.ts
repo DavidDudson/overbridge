@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeItem, CloseMode, gapMarker, gapTitle, rerunCommand } from "../src/item-close";
 import { runItem } from "../src/item";
-import type { ProjectManagement } from "../src/project-config";
 import { fakeProvider } from "./helpers/fake-provider";
 
 const items = [
@@ -12,7 +11,6 @@ const items = [
   { id: "12", title: "Item", url: "u12" },
 ];
 
-const pm: ProjectManagement = { name: "github", project: "acme/app" };
 
 describe("closeItem", () => {
   test("A: --done closes an open item", () => {
@@ -130,23 +128,22 @@ describe("closeItem, failures and reruns", () => {
 });
 
 describe("runItem close", () => {
-  const branch = () => "";
 
   test("needs exactly one of --done and --partial, and one gap source", () => {
     const p = fakeProvider(items);
-    expect(() => runItem(p, pm, ["close", "12"], branch)).toThrow("exactly one");
-    expect(() => runItem(p, pm, ["close", "12", "--done", "--partial"], branch)).toThrow("exactly one");
-    expect(() => runItem(p, pm, ["close", "12", "--done", "--gap", "a", "--gap-file", "b"], branch)).toThrow("not both");
+    expect(() => runItem(p, ["close", "12"])).toThrow("exactly one");
+    expect(() => runItem(p, ["close", "12", "--done", "--partial"])).toThrow("exactly one");
+    expect(() => runItem(p, ["close", "12", "--done", "--gap", "a", "--gap-file", "b"])).toThrow("not both");
   });
 
   test("a blank gap is refused, and --gap-file reads the text from a file", () => {
     const p = fakeProvider(items);
 
-    expect(() => runItem(p, pm, ["close", "12", "--done", "--gap", "  "], branch)).toThrow("gap is empty");
+    expect(() => runItem(p, ["close", "12", "--done", "--gap", "  "])).toThrow("gap is empty");
 
     const file = join(mkdtempSync(join(tmpdir(), "item-close-")), "gap.md");
     writeFileSync(file, "# From a file\nmore");
-    runItem(p, pm, ["close", "12", "--done", "--gap-file", file], branch);
+    runItem(p, ["close", "12", "--done", "--gap-file", file]);
 
     expect(p.created[0]!.title).toBe("From a file");
   });
@@ -154,9 +151,9 @@ describe("runItem close", () => {
   test("prints compact JSON on success and throws the failure JSON otherwise", () => {
     const p = fakeProvider(items);
 
-    expect(JSON.parse(runItem(p, pm, ["close", "12", "--done", "--gap", "rest"], branch)!)).toMatchObject({ ok: true, closed: true });
+    expect(JSON.parse(runItem(p, ["close", "12", "--done", "--gap", "rest"])!)).toMatchObject({ ok: true, closed: true });
 
-    expect(() => runItem(fakeProviderFailing(), pm, ["close", "12", "--done"], branch)).toThrow('"ok":false');
+    expect(() => runItem(fakeProviderFailing(), ["close", "12", "--done"])).toThrow('"ok":false');
   });
 });
 

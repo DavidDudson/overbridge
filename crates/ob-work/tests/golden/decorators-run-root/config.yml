@@ -1,0 +1,17 @@
+version: 1
+decorators:
+  - id: lint
+    run: |
+      cat > "$OVERBRIDGE_ROOT/seen-$OVERBRIDGE_DECORATOR-$OVERBRIDGE_DECORATOR_LIST.json"
+      echo "$OVERBRIDGE_DECORATOR_LIST ${OVERBRIDGE_DECORATOR} ${OVERBRIDGE_NAME-unset}" > "$OVERBRIDGE_ROOT/env-$OVERBRIDGE_DECORATOR.txt"
+      cat "$OVERBRIDGE_ROOT/out-$OVERBRIDGE_DECORATOR.json"
+      if [ -f "$OVERBRIDGE_ROOT/err-$OVERBRIDGE_DECORATOR.txt" ]; then cat "$OVERBRIDGE_ROOT/err-$OVERBRIDGE_DECORATOR.txt" >&2; fi
+      exit $(cat "$OVERBRIDGE_ROOT/code-$OVERBRIDGE_DECORATOR.txt" 2>/dev/null || echo 0)
+  - id: board
+    run: |
+      cat > "$OVERBRIDGE_ROOT/seen-$OVERBRIDGE_DECORATOR-$OVERBRIDGE_DECORATOR_LIST.json"
+      echo "$OVERBRIDGE_DECORATOR_LIST ${OVERBRIDGE_DECORATOR} ${OVERBRIDGE_NAME-unset}" > "$OVERBRIDGE_ROOT/env-$OVERBRIDGE_DECORATOR.txt"
+      cat "$OVERBRIDGE_ROOT/out-$OVERBRIDGE_DECORATOR.json"
+      if [ -f "$OVERBRIDGE_ROOT/err-$OVERBRIDGE_DECORATOR.txt" ]; then cat "$OVERBRIDGE_ROOT/err-$OVERBRIDGE_DECORATOR.txt" >&2; fi
+      exit $(cat "$OVERBRIDGE_ROOT/code-$OVERBRIDGE_DECORATOR.txt" 2>/dev/null || echo 0)
+    lists: [tickets, prs]

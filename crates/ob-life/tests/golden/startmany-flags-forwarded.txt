@@ -1,0 +1,50 @@
+exit 0
+
+--- out
+4   started args: start app 4 --prompt do it --agent agy --zero-comments
+1 started, 0 failed, 0 skipped
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {},
+      "agent": "agy"
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      },
+      "zeroComments": true
+    }
+  }
+}

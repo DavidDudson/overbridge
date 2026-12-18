@@ -75,6 +75,158 @@ impl InProcess {
         }
     }
 
+    /// `comment-recommend`, library code with no CLI form: always answered here, never by the child. Zero-comments mode is the
+    /// marker the scaffold writes for the workspace, as the agent hook reads it.
+    fn recommend(&self, argv: &[String]) -> Ran {
+        let Some(env) = self.env.as_ref() else {
+            return Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
+            };
+        };
+        let zero_comments = env.name.as_ref().is_some_and(|name| {
+            env.meta()
+                .join("agent")
+                .join(format!("{name}.zero-comments"))
+                .exists()
+        });
+        let reply = ob_recommend::run(argv.get(1..).unwrap_or_default(), zero_comments, &env.cwd);
+
+        Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        }
+    }
+
+    /// `local-review`, library code with no CLI form: always answered here, never by the child.
+    fn local_review(&self, argv: &[String]) -> Ran {
+        let Some(env) = self.env.as_ref() else {
+            return Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
+            };
+        };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
+        let meta = env.meta();
+        let reply = ob_localreview::run(
+            argv,
+            &ob_localreview::Env {
+                root: &env.root,
+                meta: &meta,
+                name: env.name.as_deref(),
+                now_ms,
+            },
+        );
+
+        Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        }
+    }
+
+    /// `findings taxonomy|dispose|add|link|ls|stats|ingest`, library code with no CLI form: answered here, never by the child. `ingest`
+    /// asks the child only for the PR's context (`pr context --full --json`). Any other word is none.
+    fn findings(&self, argv: &[String]) -> Option<Ran> {
+        let env = self.env.as_ref()?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
+        let meta = env.meta();
+        let findings_env = ob_findings::Env {
+            meta: &meta,
+            name: env.name.as_deref(),
+            now_ms,
+        };
+
+        if let Some(asked) = ob_findings::ingest_request(argv, &findings_env) {
+            let reply = match asked {
+                Err(reply) => reply,
+                Ok(words) => {
+                    let read = self.fallback.run(&words);
+
+                    ob_findings::ingest_record(
+                        &ob_findings::Context {
+                            code: read.code,
+                            stdout: &read.stdout,
+                            stderr: &read.stderr,
+                        },
+                        &findings_env,
+                    )
+                }
+            };
+
+            return Some(Ran {
+                code: reply.code,
+                stdout: reply.stdout,
+                stderr: reply.stderr,
+            });
+        }
+        let reply = ob_findings::run(argv, &findings_env)?;
+
+        Some(Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        })
+    }
+
+    /// `guard ls|show|propose|draft`: answered here, never by the child, which has no such word. Other words are none.
+    fn guard(&self, argv: &[String]) -> Option<Ran> {
+        if !matches!(
+            argv.get(1).map(String::as_str),
+            Some("ls" | "show" | "propose" | "draft")
+        ) {
+            return None;
+        }
+        let Some(env) = self.env.as_ref() else {
+            return Some(Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
+            });
+        };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
+        let meta = env.meta();
+        let config_file = env.root.join("config.yml");
+        let tab = std::env::var("OVERBRIDGE_TAB").ok();
+        let who = ob_guardprop::caller(
+            &env.root,
+            &meta,
+            &env.cwd,
+            env.name.as_deref(),
+            tab.as_deref(),
+        );
+        let reply = ob_guardprop::run(
+            argv.get(1..).unwrap_or_default(),
+            &ob_guardprop::Env {
+                meta: &meta,
+                config_file: &config_file,
+                now_ms,
+                ws: who.ws.as_deref(),
+                admin: who.admin,
+                // a tool call is an agent's, whatever process tree the server runs in
+                under_agent: true,
+                interactive: false,
+                confirm: |_question| false,
+                new_id: ob_guardprop::random_id,
+            },
+        )?;
+
+        Some(Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        })
+    }
+
     fn on(&self, command: &str) -> bool {
         self.commands.iter().any(|ch| ch == command)
     }
@@ -110,6 +262,10 @@ impl Exec for InProcess {
             Some("status") if self.on("status") => self.cli(argv),
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),
+            Some("comment-recommend") => Some(self.recommend(argv)),
+            Some("local-review") => Some(self.local_review(argv)),
+            Some("findings") => self.findings(argv),
+            Some("guard") => self.guard(argv),
             _ => None,
         };
 
@@ -255,6 +411,36 @@ mod tests {
     }
 
     #[test]
+    fn guard_ls_is_answered_here_and_a_word_it_does_not_serve_is_the_childs() {
+        let (dir, env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join(".overbridge/proposals")).unwrap();
+        let native = native("").with_env(env);
+
+        assert_eq!(
+            native.run(&words("guard ls")),
+            Ran {
+                code: 0,
+                stdout: "no open proposals\n".to_owned(),
+                stderr: String::new()
+            }
+        );
+        assert_eq!(native.run(&words("guard apply abc")).code, 9);
+    }
+
+    #[test]
+    fn guard_ls_without_a_root_says_so_and_starts_no_child() {
+        assert_eq!(
+            native("").with_env(None).run(&words("guard ls")),
+            Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned()
+            }
+        );
+    }
+
+    #[test]
     fn a_ported_command_not_listed_is_the_childs() {
         let (_dir, env) = root_with("");
 
@@ -262,6 +448,201 @@ mod tests {
             native("history").with_env(env).run(&words("repo ls")).code,
             9
         );
+    }
+
+    #[test]
+    fn comment_recommend_is_answered_here_and_never_by_the_child() {
+        let (dir, env) = root_with("");
+        let agent = dir.path().join(".overbridge/agent");
+
+        std::fs::create_dir_all(&agent).unwrap();
+        std::fs::create_dir_all(dir.path().join("w")).unwrap();
+        std::fs::write(dir.path().join("w/p.json"), "[]").unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        )
+        .or(env);
+        let exec = native("").with_env(env);
+        let argv = words("comment-recommend table p.json");
+
+        assert_eq!(
+            exec.run(&argv).stdout,
+            "{\"ok\":false,\"error\":\"zero-comments mode is off for this workspace, so this step does not run\"}\n"
+        );
+
+        std::fs::write(agent.join("w.zero-comments"), "").unwrap();
+
+        assert_eq!(
+            exec.run(&argv),
+            Ran {
+                code: 0,
+                stdout: "{\"ok\":true,\"rows\":[],\"dropped\":0,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\"}\n".to_owned(),
+                stderr: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn local_review_is_answered_here_and_never_by_the_child() {
+        let (dir, _env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join("w")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+        std::fs::write(
+            dir.path().join(".overbridge/state.json"),
+            r#"{"version":1,"workspaces":{"w":{"created":"2026-12-01T00:00:00.000Z","repos":{}}}}"#,
+        )
+        .unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        );
+        let exec = native("").with_env(env);
+
+        assert_eq!(
+            exec.run(&words("local-review clear")),
+            Ran {
+                code: 0,
+                stdout: String::new(),
+                stderr: "w is no longer awaiting local review\n".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn findings_are_answered_here_and_ingest_asks_the_child_for_the_context() {
+        let (dir, _env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        );
+        let exec = native("").with_env(env);
+        let say = |text: &[&str]| -> Ran {
+            exec.run(
+                &text
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+
+        assert_eq!(
+            say(&[
+                "findings",
+                "add",
+                "--items",
+                r#"{"source":"copilot","recommendation":"Use a Set here.","id":"f1"}"#
+            ]),
+            Ran {
+                code: 0,
+                stdout: "{\"recorded\":1,\"ids\":[\"f1\"]}\n".to_owned(),
+                stderr: String::new()
+            }
+        );
+        assert_eq!(
+            say(&[
+                "findings",
+                "dispose",
+                "--items",
+                r#"{"id":"f1","outcome":"actioned","note":"applied the fix"}"#
+            ]),
+            Ran {
+                code: 0,
+                stdout: "recorded 1 disposition(s): 1 actioned, 0 not actioned\n".to_owned(),
+                stderr: String::new()
+            }
+        );
+        assert_eq!(
+            say(&["findings", "link", "--key", "k", "f1", "f1"]).stdout,
+            "linked 2 findings as one issue\n"
+        );
+        let listed = say(&["findings", "ls"]);
+
+        assert_eq!(listed.code, 0);
+        assert!(
+            listed.stdout.starts_with("f1  copilot/"),
+            "{}",
+            listed.stdout
+        );
+        // the child answers `pr context --full --json`; the findings of its bot threads are stored here
+        assert_eq!(
+            say(&["findings", "ingest"]),
+            Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: no PR context: pr context exited 9\n".to_owned()
+            }
+        );
+    }
+
+    #[derive(Debug)]
+    struct Context(&'static str);
+
+    impl Exec for Context {
+        fn run(&self, argv: &[String]) -> Ran {
+            assert_eq!(argv, words("pr context --full --json"));
+
+            Ran {
+                code: 0,
+                stdout: self.0.to_owned(),
+                stderr: String::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn ingest_stores_the_bot_threads_of_the_context_the_child_printed() {
+        let (dir, _env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        );
+        let context = r#"{"pr":"o/r#7","threads":[{"id":"T1","path":"a.ts","line":4,"bot":true,"comments":[{"author":"copilot-pull-request-reviewer[bot]","bot":true,"body":"Use a Set here."}]},{"id":"T2","path":"b.ts","line":1,"bot":false,"comments":[{"author":"alice","bot":false,"body":"ok"}]}]}"#;
+        let exec = InProcess::new(
+            Some(PathBuf::new()),
+            enabled(Some("")),
+            Box::new(Context(context)),
+        )
+        .with_env(env);
+        let ran = exec.run(&words("findings ingest"));
+
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        assert!(
+            ran.stdout
+                .starts_with("{\"recorded\":1,\"pr\":7,\"findings\":[{\"id\":\"b-"),
+            "{}",
+            ran.stdout
+        );
+        assert!(exec.run(&words("findings ls")).stdout.contains("copilot/"));
     }
 
     #[derive(Debug)]

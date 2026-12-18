@@ -1,0 +1,323 @@
+//! `begin_removal` and the `rm --background-finish` worker against a real tmux server and real git worktrees: the begin marks the workspace,
+//! starts the worker and closes the tab; the worker removes everything and logs it, or restores the workspace and reopens its tab.
+
+mod common;
+mod tmux;
+
+use std::cell::RefCell;
+
+use common::{Ran, Res, World, drive, world};
+use ob_fs::{Pace as _, SystemPace};
+use ob_life::{Begin, BeginIo, Landing, RemoveError, begin_removal, worker_spawner};
+use pretty_assertions::assert_eq;
+use serde_json::Value;
+use tmux::{Server, args};
+
+fn session(server: &Server, tabs: &[&str]) -> Res<()> {
+    let made = server.tmux(&[
+        "new-session",
+        "-d",
+        "-s",
+        "ob",
+        "-n",
+        "@root",
+        "-x",
+        "200",
+        "-y",
+        "50",
+        "cat",
+    ]);
+
+    if !made.ok {
+        return Err(format!("tmux could not start: {}", made.stderr).into());
+    }
+
+    for tab in tabs {
+        let opened = server.tmux(&["new-window", "-d", "-t", "ob", "-n", tab, "cat"]);
+
+        assert!(opened.ok, "{}", opened.stderr);
+    }
+
+    Ok(())
+}
+
+fn windows(server: &Server) -> Vec<String> {
+    server
+        .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
+        .stdout
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn state(world: &World) -> Res<Value> {
+    Ok(serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?)
+}
+
+fn env(world: &World) -> ob_cli::Env {
+    ob_cli::Env {
+        root: world.root.clone(),
+        cwd: world.root.clone(),
+        name: None,
+    }
+}
+
+/// Begin the removal of `ws` with a spawner that only records it, so the test runs the worker itself once the tab is closed.
+fn begin(
+    server: &Server,
+    world: &World,
+    ws: &str,
+    cause: Option<&str>,
+) -> (Result<(), RemoveError>, Vec<String>) {
+    let client = server.client("ob");
+    let spawned = RefCell::new(Vec::new());
+    let spawn = |name: &str| {
+        spawned.borrow_mut().push(name.to_owned());
+
+        // a live pid, as a running worker has: a mark whose pid is dead no longer counts as removing
+        Ok(std::process::id())
+    };
+    let io = BeginIo {
+        now_ms: 1_900_000_000_000,
+        mux: &client,
+        spawn: &spawn,
+    };
+    let done = begin_removal(
+        &env(world),
+        ws,
+        &Begin {
+            previous: None,
+            landing: Landing::Always,
+            cause,
+        },
+        &io,
+    );
+
+    (done, spawned.into_inner())
+}
+
+fn worker(server: &Server, world: &World, ws: &str) -> Res<Ran> {
+    let root = world.root.display().to_string();
+    let home = format!("{root}/home");
+    let cache = format!("{root}/cache");
+    let agy = format!("{root}/agy-settings.json");
+    let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
+
+    drive(
+        world,
+        None,
+        &args(&["rm", ws, "--background-finish"]),
+        &server.client("ob"),
+        &[
+            ("HOME", home.as_str()),
+            ("XDG_CACHE_HOME", cache.as_str()),
+            ("OVERBRIDGE_AGY_SETTINGS", agy.as_str()),
+            ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+            ("PATH", path.as_str()),
+        ],
+    )
+}
+
+/// What a cleanup log record says: the workspace, how it ended, what removed it and the stage it had reached.
+fn first_record(after: &Value) -> [String; 4] {
+    ["ws", "outcome", "cause", "stage"].map(|key| {
+        after
+            .get("cleanups")
+            .and_then(|log| log.get(0))
+            .and_then(|record| record.get(key))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    })
+}
+
+fn some(text: &str) -> String {
+    text.to_owned()
+}
+
+#[test]
+fn begin_marks_spawns_and_closes_the_tab_then_the_worker_removes_and_logs() -> Res<()> {
+    let server = Server::start("rmf-all");
+    session(&server, &["w1", "w2"])?;
+    let world = world("rmfinishclean")?;
+
+    let (done, spawned) = begin(&server, &world, "w1", None);
+    let mark = state(&world)?["workspaces"]["w1"]["removing"].clone();
+
+    assert_eq!(
+        (done, spawned, mark["pid"].clone(), mark["cause"].clone()),
+        (
+            Ok(()),
+            vec!["w1".to_owned()],
+            Value::from(std::process::id()),
+            Value::from("cleanup")
+        )
+    );
+    assert_eq!(
+        (windows(&server), world.root.join("w1").exists()),
+        (vec!["@root".to_owned(), "w2".to_owned()], true),
+        "the tab closed and the user landed elsewhere, and nothing is removed before the worker runs"
+    );
+
+    let got = worker(&server, &world, "w1")?;
+    let after = state(&world)?;
+
+    assert_eq!((got.code, got.out.as_str()), (0, ""), "{}", got.err);
+    assert_eq!(
+        (
+            world.root.join("w1").exists(),
+            after["workspaces"].get("w1").is_some()
+        ),
+        (false, false),
+        "the folder and the state entry are gone"
+    );
+    assert_eq!(
+        first_record(&after),
+        [some("w1"), some("removed"), some("cleanup"), some("ci")]
+    );
+
+    Ok(())
+}
+
+#[test]
+fn begin_refuses_unsaved_work_unless_it_is_a_kill_and_a_second_begin_is_refused() -> Res<()> {
+    let server = Server::start("rmf-refuse");
+    session(&server, &["w1"])?;
+    let world = world("rmdirty")?;
+    let failed = |text: &str| Err(RemoveError::Failed(text.to_owned()));
+
+    let refused = begin(&server, &world, "w1", None);
+
+    assert_eq!(
+        refused,
+        (
+            failed("w1 has uncommitted changes or unpushed commits; not removing"),
+            vec![]
+        )
+    );
+    assert_eq!(windows(&server), ["@root", "w1"]);
+
+    let killed = begin(&server, &world, "w1", Some("kill"));
+
+    assert_eq!(killed, (Ok(()), vec!["w1".to_owned()]));
+    assert_eq!(
+        state(&world)?["workspaces"]["w1"]["removing"]["cause"],
+        "kill"
+    );
+    assert_eq!(
+        begin(&server, &world, "w1", Some("kill")),
+        (failed("w1 is already being removed"), vec![])
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_failed_worker_restores_the_workspace_with_the_error_and_reopens_its_tab() -> Res<()> {
+    let server = Server::start("rmf-fail");
+    session(&server, &["w1"])?;
+    let world = world("rmfinishlocked")?;
+
+    let (done, _spawned) = begin(&server, &world, "w1", None);
+
+    assert_eq!((done, windows(&server)), (Ok(()), vec!["@root".to_owned()]));
+
+    let got = worker(&server, &world, "w1")?;
+    let after = state(&world)?;
+    let card = &after["workspaces"]["w1"];
+    let error = card["removeError"].as_str().unwrap_or_default();
+
+    assert_eq!(got.code, 1);
+    assert!(
+        got.err.contains("removing the app worktree failed"),
+        "{}",
+        got.err
+    );
+    assert_eq!(
+        (
+            card.get("removing").is_some(),
+            card["removeFailures"].clone(),
+            error.contains("worktree")
+        ),
+        (false, Value::from(1), true),
+        "{card}"
+    );
+    assert_eq!(
+        (
+            first_record(&after)[1].clone(),
+            world.root.join("w1/app").exists(),
+            windows(&server)
+        ),
+        (
+            some("failed"),
+            true,
+            vec!["@root".to_owned(), "w1".to_owned()]
+        ),
+        "nothing was removed and the tab is back"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn the_worker_spawner_runs_the_command_detached_with_its_output_in_the_remove_log() -> Res<()> {
+    let world = world("rmfinishclean")?;
+    let script = world.root.join("fake-ob.sh");
+
+    std::fs::write(&script, "#!/bin/sh\necho \"$@ $PWD\"\n")?;
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    let env = env(&world);
+    let spawn = worker_spawner(&env, vec![script.display().to_string(), "lead".to_owned()]);
+    let pid = spawn("w1").map_err(|why| why.to_string())?;
+    let log = world.root.join(".overbridge/remove/w1.log");
+
+    // the worker is detached, so the only thing to wait on is its output
+    for _attempt in 0..400 {
+        if std::fs::read_to_string(&log).is_ok_and(|text| text.contains("--background-finish")) {
+            break;
+        }
+        SystemPace.pause(std::time::Duration::from_millis(25));
+    }
+    let missing = worker_spawner(&env, vec!["/no/such/ob".to_owned()])("w2");
+
+    assert_eq!(
+        (
+            pid > 0,
+            std::fs::read_to_string(&log)?.trim().to_owned(),
+            missing.is_err()
+        ),
+        (
+            true,
+            format!("lead rm w1 --background-finish {}", world.root.display()),
+            true
+        )
+    );
+
+    Ok(())
+}
+
+#[test]
+fn begin_refuses_an_invalid_life_config_before_marking_or_closing_anything() -> Res<()> {
+    let server = Server::start("rmf-badcfg");
+    session(&server, &["w1"])?;
+    let world = world("rm")?;
+    let file = world.root.join("config.yml");
+    let mut config = std::fs::read_to_string(&file).unwrap_or_default();
+
+    config.push_str("\nlife:\n  remove:\n    git-timeouts: 1s\n");
+    std::fs::write(&file, config)?;
+
+    let (done, spawned) = begin(&server, &world, "w1", Some("kill"));
+
+    assert!(
+        matches!(&done, Err(RemoveError::Failed(text)) if text.contains("nothing was removed")),
+        "{done:?}"
+    );
+    assert_eq!(spawned, Vec::<String>::new());
+    assert_eq!(windows(&server), ["@root", "w1"]);
+    assert_eq!(state(&world)?["workspaces"]["w1"].get("removing"), None);
+
+    Ok(())
+}

@@ -1,0 +1,15 @@
+{
+ "kind": "rerun",
+ "check": "lint",
+ "rows": [
+  [
+   {
+    "name": "lint",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/155/job/55"
+   }
+  ]
+ ],
+ "rerunOk": true
+}

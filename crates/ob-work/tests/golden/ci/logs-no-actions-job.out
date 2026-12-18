@@ -1,0 +1,4 @@
+exit 0
+--- out
+check 'ext' has no GitHub Actions job: https://ci.example/9
+check 'nolink' has no GitHub Actions job: no link

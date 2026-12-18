@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-config = { path = "../ob-config" }
 ob-gh = { path = "../ob-gh" }
+ob-git = { path = "../ob-git" }
 ob-mux = { path = "../ob-mux" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }

@@ -8,9 +8,10 @@ use std::time::Duration;
 use crate::common::locked;
 use ob_gh::{
     FullRead, NotifAnswer, NotifState, NotifVerdict, PrListCache, PrListDeps, PrListKind,
-    PrListService, Probe, RestReply, Served, handle_refresh_prlist, is_github_item, judge_notifs,
-    keep_rows, mentions_user, parse_mention_reply, parse_probe, read_notif_state, read_prlist,
-    refresh_prlist, review_search_string, watched_keys, write_notif_state, write_prlist,
+    PrListService, Probe, ReplyError, RestReply, Served, handle_refresh_prlist, is_github_item,
+    judge_notifs, keep_rows, mentions_user, parse_mention_reply, parse_probe, read_notif_state,
+    read_prlist, refresh_prlist, review_search_string, watched_keys, write_notif_state,
+    write_prlist,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -28,10 +29,24 @@ fn probes_read_as_the_typescript_ones_do() {
     for case in fixtures()["probes"].as_array().unwrap() {
         let got = match parse_probe(&parsed(case["reply"].as_str().unwrap())) {
             Ok(parsed) => json!({ "ok": { "signature": parsed.signature, "count": parsed.count } }),
-            Err(err) => json!({ "error": err }),
+            Err(err) => json!({ "error": err.to_string() }),
         };
         assert_eq!(got, case["expected"], "{}", case["name"]);
     }
+}
+
+#[test]
+fn a_probe_reply_with_no_data_fails_with_githubs_message_or_what_was_missing() {
+    let bad = parsed(r#"{"errors":[{"message":"Bad credentials"}]}"#);
+    let empty = parsed("{}");
+    let github = || ReplyError::GitHub("Bad credentials".to_owned());
+
+    assert_eq!(parse_probe(&bad), Err(github()));
+    assert_eq!(parse_probe(&empty), Err(ReplyError::NoSearch));
+    assert_eq!(
+        ReplyError::NoSearch.to_string(),
+        "GitHub reply had no search results"
+    );
 }
 
 fn state_json(notif_state: &NotifState) -> Value {

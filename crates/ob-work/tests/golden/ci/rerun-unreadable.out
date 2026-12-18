@@ -1,0 +1,5 @@
+exit 1
+--- out
+{"rerun":false,"reason":"boom: no network"}
+--- counts
+(none)

@@ -10,6 +10,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | --- | --- | --- | --- |
 | `mcp__overbridge__status` | `overbridge status` | `?all` | any |
 | `mcp__overbridge__ahead` | `overbridge ahead` | none | orchestrator |
+| `mcp__overbridge__whip_plan` | `overbridge whip plan` | `?draft-hold-hours` | orchestrator |
 | `mcp__overbridge__whoami` | `overbridge whoami` | none | any |
 | `mcp__overbridge__prereqs` | `overbridge prereqs` | none | workspace |
 | `mcp__overbridge__ext` | `overbridge ext` | `skill`, `?phase` | any |
@@ -79,6 +80,8 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check` | workspace |
 | `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?idle`, `?tool`, `?slower-than`, `?larger-than`, `?failed`, `?retried` | any |
 | `mcp__overbridge__logs_ls` | `overbridge logs ls` | none | any |
+| `mcp__overbridge__inbox_read` | `overbridge inbox read` | `?peek` | workspace |
+| `mcp__overbridge__inbox_push` | `overbridge inbox push` | `?category`, `?summary`, `?body`, `?id` | workspace |
 | `mcp__overbridge__logs_tail` | `overbridge logs tail` | `?component`, `?lines`, `?level` | any |
 | `mcp__overbridge__logs_path` | `overbridge logs path` | `?component` | any |
 | `mcp__overbridge__repo_ls` | `overbridge repo ls` | none | any |

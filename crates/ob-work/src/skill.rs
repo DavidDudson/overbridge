@@ -167,19 +167,18 @@ fn expand_root_dir(dir: &str, home: &Path, root: &Path) -> PathBuf {
 }
 
 /// The extension directories, least specific first: the root config's `skill-extensions`, then the repo's `.overbridge/ext`.
-fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Result<Vec<PathBuf>, String> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))
-        .map_err(|failure| failure.to_string())?;
+fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Result<Vec<PathBuf>, SkillError> {
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))?;
     let configured = layers.to_json();
     let mut dirs: Vec<PathBuf> = configured
         .get("skillExtensions")
         .and_then(Value::as_array)
-        .ok_or_else(|| "skill-extensions is not a list".to_owned())?
+        .ok_or(SkillError::ExtensionsNotList)?
         .iter()
         .map(|dir| {
             dir.as_str()
                 .map(|text| expand_root_dir(text, &host.home, &env.root))
-                .ok_or_else(|| "skill-extensions holds a value that is not text".to_owned())
+                .ok_or(SkillError::ExtensionNotText)
         })
         .collect::<Result<_, _>>()?;
 
@@ -191,12 +190,12 @@ fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Result<Vec<PathBuf>,
 }
 
 /// The text of the extension files for `skill` at `phase`: each under a comment naming it, "" when there are none.
-fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<String, String> {
+fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<String, SkillError> {
     if !name_ok(skill) {
-        return Err(format!("invalid skill name '{skill}'"));
+        return Err(SkillError::InvalidSkill(skill.to_owned()));
     }
     if !name_ok(phase) {
-        return Err(format!("invalid phase name '{phase}'"));
+        return Err(SkillError::InvalidPhase(phase.to_owned()));
     }
     let names: &[&str] = if skill == "all" {
         &["all"]
@@ -210,8 +209,11 @@ fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<Strin
             let file = dir.join(name).join(format!("{phase}.md"));
 
             if file.is_file() {
-                let text = std::fs::read_to_string(&file)
-                    .map_err(|failure| format!("{}: {failure}", file.display()))?;
+                let text =
+                    std::fs::read_to_string(&file).map_err(|source| SkillError::ReadExtension {
+                        path: file.display().to_string(),
+                        source,
+                    })?;
 
                 parts.push(format!(
                     "<!-- overbridge ext: {} -->\n{}\n",
@@ -231,16 +233,16 @@ fn js_trim_end(text: &str) -> &str {
 }
 
 /// This workspace's claims from `state.json`; an error is the text of the failed step.
-fn claims(env: &Env, ws: &str) -> Result<Vec<Value>, String> {
+fn claims(env: &Env, ws: &str) -> Result<Vec<Value>, SkillError> {
     let state: Value = match std::fs::read_to_string(env.meta().join("state.json")) {
-        Ok(text) => serde_json::from_str(&text).map_err(|failure| failure.to_string())?,
+        Ok(text) => serde_json::from_str(&text)?,
         Err(failure) if failure.kind() == std::io::ErrorKind::NotFound => json!({}),
-        Err(failure) => return Err(failure.to_string()),
+        Err(failure) => return Err(failure.into()),
     };
     let repos = state
         .get("workspaces")
         .and_then(|all| all.get(ws))
-        .ok_or_else(|| format!("no workspace '{ws}'"))?
+        .ok_or_else(|| SkillError::NoWorkspace(ws.to_owned()))?
         .get("repos")
         .and_then(Value::as_object)
         .cloned()
@@ -276,6 +278,40 @@ fn claims(env: &Env, ws: &str) -> Result<Vec<Value>, String> {
 
 const USAGE: &str = "usage: overbridge skill begin <skill> [--phase a,b] [--config key,...]";
 
+/// Why `skill begin` refused or a step of it failed; its text is what the command prints.
+#[derive(Debug, thiserror::Error)]
+enum SkillError {
+    #[error(transparent)]
+    Config(#[from] ob_config::ConfigError),
+    #[error("skill-extensions is not a list")]
+    ExtensionsNotList,
+    #[error("skill-extensions holds a value that is not text")]
+    ExtensionNotText,
+    #[error("invalid skill name '{0}'")]
+    InvalidSkill(String),
+    #[error("invalid phase name '{0}'")]
+    InvalidPhase(String),
+    #[error("{path}: {source}")]
+    ReadExtension {
+        path: String,
+        source: std::io::Error,
+    },
+    #[error(transparent)]
+    ReadState(#[from] std::io::Error),
+    #[error(transparent)]
+    ParseState(#[from] serde_json::Error),
+    #[error("no workspace '{0}'")]
+    NoWorkspace(String),
+    #[error("{USAGE}")]
+    Usage,
+    #[error("Option '{0} <value>' argument missing")]
+    MissingValue(String),
+    #[error(
+        "Unknown option '{0}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{0}\""
+    )]
+    UnknownOption(String),
+}
+
 /// What `skill begin` was asked: the skill, the phases and the extra config keys.
 struct Ask<'a> {
     skill: &'a str,
@@ -284,9 +320,9 @@ struct Ask<'a> {
 }
 
 /// The words after `skill`; an error is the message of a refused command line.
-fn parse<'a>(args: &[&'a str]) -> Result<Ask<'a>, String> {
+fn parse<'a>(args: &[&'a str]) -> Result<Ask<'a>, SkillError> {
     let [action, rest @ ..] = args else {
-        return Err(USAGE.to_owned());
+        return Err(SkillError::Usage);
     };
     let (mut phases, mut keys, mut positionals) = (Vec::new(), Vec::new(), Vec::new());
     let mut words = rest.iter().copied();
@@ -296,7 +332,7 @@ fn parse<'a>(args: &[&'a str]) -> Result<Ask<'a>, String> {
             "--phase" | "--config" => {
                 let value = words
                     .next()
-                    .ok_or_else(|| format!("Option '{arg} <value>' argument missing"))?;
+                    .ok_or_else(|| SkillError::MissingValue(arg.to_owned()))?;
                 if arg == "--phase" {
                     phases.push(value);
                 } else {
@@ -306,19 +342,17 @@ fn parse<'a>(args: &[&'a str]) -> Result<Ask<'a>, String> {
             _ if arg.starts_with("--phase=") => phases.push(arg.trim_start_matches("--phase=")),
             _ if arg.starts_with("--config=") => keys.push(arg.trim_start_matches("--config=")),
             flag if flag.starts_with('-') => {
-                return Err(format!(
-                    "Unknown option '{flag}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{flag}\""
-                ));
+                return Err(SkillError::UnknownOption(flag.to_owned()));
             }
             word => positionals.push(word),
         }
     }
     let [skill] = positionals.as_slice() else {
-        return Err(USAGE.to_owned());
+        return Err(SkillError::Usage);
     };
 
     if *action != "begin" {
-        return Err(USAGE.to_owned());
+        return Err(SkillError::Usage);
     }
 
     Ok(Ask {
@@ -350,7 +384,7 @@ fn failed(io: &mut Io<'_>, step: &str, error: &str, done: &[&str], next: &str) -
 pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
     let ask = match parse(args) {
         Ok(ask) => ask,
-        Err(message) => return refuse(io, &message),
+        Err(refusal) => return refuse(io, &refusal.to_string()),
     };
     let missing = problems(host);
 
@@ -374,11 +408,11 @@ pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'
     };
     let claim = match claims(env, ws) {
         Ok(claim) => claim,
-        Err(message) => {
+        Err(failure) => {
             return failed(
                 io,
                 "claim",
-                &message,
+                &failure.to_string(),
                 &["prereqs", "whoami"],
                 "overbridge status",
             );
@@ -387,22 +421,27 @@ pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'
     let before_ext = ["prereqs", "whoami", "claim"];
     let mut ext = Map::new();
 
-    if !ask.phases.is_empty() {
-        let dirs = extension_dirs(env, git, host);
+    if let Some(first) = ask.phases.first() {
+        let dirs = match extension_dirs(env, git, host) {
+            Ok(dirs) => dirs,
+            Err(failure) => {
+                let next = format!("overbridge ext {} {first}", ask.skill);
+
+                return failed(io, "ext", &failure.to_string(), &before_ext, &next);
+            }
+        };
 
         for phase in &ask.phases {
-            let next = format!("overbridge ext {} {phase}", ask.skill);
-            let text = dirs
-                .as_ref()
-                .map_err(Clone::clone)
-                .and_then(|list| render_extensions(ask.skill, phase, list));
-
-            match text {
+            match render_extensions(ask.skill, phase, &dirs) {
                 Ok(text) if text.is_empty() => {}
                 Ok(text) => {
                     ext.insert(phase.clone(), json!(text));
                 }
-                Err(message) => return failed(io, "ext", &message, &before_ext, &next),
+                Err(failure) => {
+                    let next = format!("overbridge ext {} {phase}", ask.skill);
+
+                    return failed(io, "ext", &failure.to_string(), &before_ext, &next);
+                }
             }
         }
     }

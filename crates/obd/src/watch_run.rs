@@ -54,18 +54,18 @@ const REMOVING_GRACE_MS: u64 = 30_000;
 
 /// `<meta>/obd-watch.json`: written by the daemon that runs the watch, read by the sidebars so they stop starting a TS tick.
 #[must_use]
-pub fn marker_path(meta: &Path) -> PathBuf {
+pub(crate) fn marker_path(meta: &Path) -> PathBuf {
     meta.join("obd-watch.json")
 }
 
 /// `<meta>/watch-status.json`: what the last tick left unwatched, for `overbridge watch ls`.
 #[must_use]
-pub fn status_path(meta: &Path) -> PathBuf {
+pub(crate) fn status_path(meta: &Path) -> PathBuf {
     meta.join("watch-status.json")
 }
 
 /// Publish the marker with a fresh heartbeat.
-pub fn write_marker(meta: &Path, pid: u32, at: u64) {
+pub(crate) fn write_marker(meta: &Path, pid: u32, at: u64) {
     let text = json!({ "pid": pid, "at": at }).to_string();
     if let Err(err) = write_atomic(&marker_path(meta), text.as_bytes()) {
         tracing::warn!(error = %err, "could not write the watch marker");
@@ -73,7 +73,7 @@ pub fn write_marker(meta: &Path, pid: u32, at: u64) {
 }
 
 /// Remove the marker while it is still ours.
-pub fn clear_marker(meta: &Path, pid: u32) {
+pub(crate) fn clear_marker(meta: &Path, pid: u32) {
     let ours = std::fs::read_to_string(marker_path(meta))
         .ok()
         .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
@@ -167,7 +167,7 @@ struct StackFacts {
 /// The snapshot `overbridge watch effect facts` prints.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct Facts {
+pub(crate) struct Facts {
     watch: Value,
     github_orgs: Vec<String>,
     reviews_on: bool,
@@ -230,7 +230,7 @@ fn read_facts(meta: &Path) -> Result<Value, String> {
 
 /// What the daemon needs to run the watch.
 #[derive(Debug, Clone)]
-pub struct WatchRunner {
+pub(crate) struct WatchRunner {
     /// The meta dir.
     pub meta: PathBuf,
     /// The daemon's pid, the single-flight owner.
@@ -615,7 +615,7 @@ fn release_flight(run: &WatchRunner) {
 /// When the interval has come, take the tick, run the extras the TS side still owns,
 /// the PR tick, then the blockers and the review environments. `Skipped` when it was not due or another process holds it.
 #[must_use]
-pub fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Beat {
+pub(crate) fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Beat {
     let interval = if first {
         WATCH_STARTUP_MS
     } else {
@@ -630,7 +630,7 @@ pub fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Beat {
 
 /// How a beat ended.
 #[derive(Debug)]
-pub enum Beat {
+pub(crate) enum Beat {
     /// Not due, held by another process, or nothing to watch.
     Skipped,
     /// The tick ran.
@@ -717,7 +717,7 @@ impl Drop for Busy {
 
 /// The daemon's watch timer: polls often, ticks when due, and never two at once.
 #[derive(Debug)]
-pub struct WatchTimer {
+pub(crate) struct WatchTimer {
     run: WatchRunner,
     busy: Arc<AtomicBool>,
     started: Arc<AtomicBool>,
@@ -728,7 +728,7 @@ pub struct WatchTimer {
 impl WatchTimer {
     /// A timer for `run`.
     #[must_use]
-    pub fn new(run: WatchRunner) -> Self {
+    pub(crate) fn new(run: WatchRunner) -> Self {
         Self {
             run,
             busy: Arc::new(AtomicBool::new(false)),
@@ -740,7 +740,7 @@ impl WatchTimer {
 
     /// Keep the marker fresh while the watch works, and start a beat on a blocking thread unless the last one is still running.
     /// Failing or wedged beats stop the marker, so a sidebar's tick takes the watch back.
-    pub fn poll(&self) {
+    pub(crate) fn poll(&self) {
         let now = epoch_ms();
         let began = self.began.load(Ordering::Acquire);
         let wedged = began != 0 && now.saturating_sub(began) > WEDGED_MS;
@@ -782,7 +782,7 @@ impl WatchTimer {
     }
 
     /// Hand the watch back to the sidebars.
-    pub fn retire(&self) {
+    pub(crate) fn retire(&self) {
         clear_marker(&self.run.meta, self.run.pid);
     }
 }

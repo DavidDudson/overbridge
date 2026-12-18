@@ -201,11 +201,117 @@ fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
 }
 
 /// What a plan's reads returned: `SourceRead`.
-#[derive(Debug, Default)]
-struct Read {
-    rows: Vec<Value>,
-    notes: Vec<String>,
-    failed: Vec<String>,
+#[derive(Debug, Default, Clone)]
+pub struct Read {
+    /// The work rows read.
+    pub rows: Vec<Value>,
+    /// What went wrong, one line per source.
+    pub notes: Vec<String>,
+    /// The repos whose read failed: their last good rows stay in the cache.
+    pub failed: Vec<String>,
+}
+
+/// One read of a [`Plan`]: a GitHub board or a Jira project. The server caches each read by its [`Board::key`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Board(Source);
+
+impl Board {
+    /// The cache key of the read: the source's kind and name, then a digest of what else shapes the read.
+    #[must_use]
+    pub fn key(&self) -> String {
+        use std::hash::{Hash as _, Hasher as _};
+
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+
+        format!("{:?}", self.0).hash(&mut hasher);
+        let digest = hasher.finish() & 0xff_ffff_ffff;
+
+        match &self.0 {
+            Source::Github { slug, repo, .. } => format!("board:gh:{slug}:{repo}:{digest:010x}"),
+            Source::Jira { project, .. } => format!("board:jira:{project}:{digest:010x}"),
+        }
+    }
+
+    /// The repo or project the note of a failed read starts with.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        self.0.name()
+    }
+
+    /// Whether the read calls GitHub, which a rate pause stops.
+    #[must_use]
+    pub const fn is_github(&self) -> bool {
+        matches!(self.0, Source::Github { .. })
+    }
+
+    /// The repos whose rows this read supplies.
+    #[must_use]
+    pub fn repos(&self) -> Vec<String> {
+        match &self.0 {
+            Source::Github { repo, .. } => vec![repo.clone()],
+            Source::Jira { repos, .. } => repos.clone(),
+        }
+    }
+}
+
+/// The reads of one refresh and the notes of the repos that could not be planned.
+#[derive(Debug, Clone, Default)]
+pub struct Plan {
+    /// The reads to make.
+    pub boards: Vec<Board>,
+    /// A note for each repo whose board could not be planned.
+    pub notes: Vec<String>,
+}
+
+/// `planWorklist` for a server: `Err(Fail::Unsupported)` is a config this port leaves to TypeScript.
+///
+/// # Errors
+/// [`Fail::Unsupported`] when the config or repo list is one this port does not read.
+pub fn plan_boards(env: &Env, git: &dyn Git) -> Result<Plan, Fail> {
+    let (sources, notes) = plan(env, git)?;
+
+    Ok(Plan {
+        boards: sources.into_iter().map(Board).collect(),
+        notes,
+    })
+}
+
+/// `readSource` for one board of a plan.
+#[must_use]
+pub fn read_board(ctx: &Ctx<'_>, board: &Board) -> Read {
+    read_source(ctx, &board.0)
+}
+
+/// `finishWorklist`: write `<meta>/worklist.json` from the plan's notes and the reads, keeping the last good rows of a failed repo.
+/// Returns the number of rows written.
+///
+/// # Errors
+/// [`Fail::Unsupported`] when the earlier cache holds a row this port cannot rewrite byte for byte, or the file cannot be written.
+pub fn finish_reads(
+    env: &Env,
+    plan_notes: &[String],
+    reads: Vec<Read>,
+    now: i64,
+) -> Result<usize, Fail> {
+    let mut read = Read::default();
+
+    for part in reads {
+        read.rows.extend(part.rows);
+        read.notes.extend(part.notes);
+        read.failed.extend(part.failed);
+    }
+    let meta = env.meta();
+    let previous = previous_rows(&meta.join("worklist.json"));
+    let rows = keep_last_good(previous, read.rows, &read.failed);
+    let count = rows.len();
+    let mut notes = plan_notes.to_vec();
+
+    notes.extend(read.notes);
+    if !write_cache(&meta, &json!({ "at": now, "rows": rows, "notes": notes })) {
+        return Err(Fail::Failed("cannot write the cache".to_owned()));
+    }
+
+    Ok(count)
 }
 
 /// `readSource`: a source that fails adds a note and no rows.
@@ -297,16 +403,16 @@ fn has_float(value: &Value) -> bool {
 }
 
 /// `readWorklist().rows`: the cached rows that are work rows; none for a missing or unusable file.
-fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
+fn previous_rows(path: &Path) -> Vec<Value> {
     let Ok(text) = std::fs::read_to_string(path) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let (Some(Value::Array(rows)), Some(Value::Array(_))) = (opts.get("rows"), opts.get("notes"))
     else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let kept: Vec<Value> = rows
         .iter()
@@ -314,11 +420,12 @@ fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
         .cloned()
         .collect();
 
+    // a row this port cannot rewrite byte for byte is not carried over, so the refresh that replaces it can run
     if kept.iter().any(has_float) {
-        return Err(Fail::Unsupported);
+        return Vec::new();
     }
 
-    Ok(kept)
+    kept
 }
 
 fn row_key(row: &Value) -> String {
@@ -493,9 +600,14 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
     Ok((filter_by_org(sources, &orgs), notes))
 }
 
+/// What `refresh` says when a config, cache or reply is of a shape this port does not read. TypeScript wrote the engine's
+/// own error text there.
+const UNSUPPORTED: &str =
+    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+
 fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
     let (sources, plan_notes) = plan(env, git)?;
-    let mut read = Read::default();
+    let mut reads = Vec::new();
     let needs = |program: &str| {
         sources.iter().any(|state| match state {
             Source::Github { .. } => program == "gh",
@@ -507,28 +619,16 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
         .iter()
         .any(|pred| needs(pred) && !ctx.runner.available(pred))
     {
-        return Err(Fail::Unsupported);
+        return Err(Fail::Failed("gh or jira is not installed".to_owned()));
     }
 
     for state in &sources {
-        let result = read_source(ctx, state);
-
-        read.rows.extend(result.rows);
-        read.notes.extend(result.notes);
-        read.failed.extend(result.failed);
+        reads.push(read_source(ctx, state));
     }
-    let meta = env.meta();
-    let previous = previous_rows(&meta.join("worklist.json"))?;
-    let rows = keep_last_good(previous, read.rows, &read.failed);
-    let mut notes = plan_notes;
+    let mut notes = plan_notes.clone();
 
-    notes.extend(read.notes);
-    let count = rows.len();
-    let cache = json!({ "at": now, "rows": rows, "notes": notes });
-
-    if !write_cache(&meta, &cache) {
-        return Err(Fail::Unsupported);
-    }
+    notes.extend(reads.iter().flat_map(|part| part.notes.clone()));
+    let count = finish_reads(env, &plan_notes, reads, now)?;
 
     Ok(format!(
         "worklist: {count} open item(s){}",
@@ -558,8 +658,11 @@ pub fn run_with(
         now,
     };
 
-    try_refresh(env, git, &ctx, now())
-        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
+    match try_refresh(env, git, &ctx, now()) {
+        Ok(line) => (Exit::Code(0), Some(line)),
+        Err(Fail::Failed(why)) => (Exit::Code(1), Some(format!("worklist: {why}"))),
+        Err(Fail::Unsupported) => (Exit::Code(1), Some(format!("worklist: {UNSUPPORTED}"))),
+    }
 }
 
 /// `overbridge worklist refresh`; the words after it are ignored, as TypeScript ignores them.

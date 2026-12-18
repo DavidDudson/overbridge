@@ -6,8 +6,7 @@
 //! case; `tests/corpus.rs` replays it and requires the same config or the same error text.
 //!
 //! One thing is not judged here: a regular expression the `regex` crate rejects, which the JS engine may accept
-//! (look-around) or reject with its own wording, and `request.allow`, whose argv policy lives in
-//! `src/request-policy.ts`. Those return [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
+//! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
 
 mod bindings;
 mod error;
@@ -17,21 +16,31 @@ mod layering;
 mod problems;
 mod repo;
 mod repo_apps;
+mod repo_browser;
 mod repo_buttons;
 mod root;
 mod root_classes;
 mod root_logs;
+mod root_request;
 mod schema;
+mod sections;
+mod sections_docs;
 mod set;
+mod validate;
 
 pub use bindings::{binding_conflicts, new_conflicts};
 pub use error::ConfigError;
 pub use gates::{gate_lookup, registry};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
+pub use ob_section::SectionInfo;
 pub use repo::{Options, validate_config};
 pub use root::{RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
+pub use sections::{
+    Effective, Layer, Registry, SECTION_NAMES, Source, layers_for, load as load_section,
+};
+pub use sections_docs::{example_yaml, reference_markdown};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
 
 use std::path::Path;

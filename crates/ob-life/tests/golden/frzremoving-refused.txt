@@ -1,0 +1,52 @@
+exit 1
+overbridge: w1 is being removed
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      },
+      "removing": {
+        "since": "2100-01-01T00:00:00.000Z"
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy"
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    }
+  }
+}
+--- files

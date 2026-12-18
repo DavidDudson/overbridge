@@ -1,5 +1,4 @@
-//! `overbridge tab <name> [--prompt text]`: bring a workspace's tab to the front, opening it when it has none (`showTab` in
-//! `src/start.ts`).
+//! `overbridge tab <name> [--prompt text]`: bring a workspace's tab to the front, opening it when it has none .
 //!
 //! An iceboxed workspace is thawed instead (`thaw.rs`).
 
@@ -23,8 +22,24 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(USAGE));
     };
     let ws = require_ws(ctx, Some(asked))?;
-    let record = read_workspace(ctx, &ws)?;
-    let prompt = parsed.value("prompt").filter(|text| !text.is_empty());
+
+    show_tab(
+        ctx,
+        &ws,
+        parsed.value("prompt").filter(|text| !text.is_empty()),
+        None,
+    )
+}
+
+/// Bring `ws`'s tab to the front, opening it with `prompt` (else `default_prompt`) when it has none.
+/// An open tab already has its agent, so only an explicit `prompt` is reported as not sent.
+pub(crate) fn show_tab(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    prompt: Option<&str>,
+    default_prompt: Option<&str>,
+) -> Result<(), Failure> {
+    let record = read_workspace(ctx, ws)?;
 
     if is_removing(&record, ctx.now_ms) {
         return Err(Failure::say(format!(
@@ -32,31 +47,31 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         )));
     }
     if record.contains_key("iceboxed") {
-        return thaw(ctx, &ws, &record, prompt);
+        return thaw(ctx, ws, &record, prompt);
     }
 
-    if ctx.mux.in_session() && ctx.mux.tabs().contains(&ws) {
-        let pane = sidebar_pane(ctx, &ws);
+    if ctx.mux.in_session() && ctx.mux.tabs().contains(&ws.to_owned()) {
+        let pane = sidebar_pane(ctx, ws);
         // switching to the tab that already has focus can fail, so the result is ignored
-        drop(ctx.mux.go_to_tab(&ws, pane.as_deref()));
+        drop(ctx.mux.go_to_tab(ws, pane.as_deref()));
 
-        if prompt.is_some() {
+        if prompt.is_some_and(|text| !text.is_empty()) {
             log(ctx, &format!("{ws} already has a tab; prompt not sent"));
         }
 
         return Ok(());
     }
-
+    let first = prompt.or(default_prompt);
     let opening = Opening {
-        ws: &ws,
+        ws,
         record: &record,
-        prompt,
+        prompt: first,
         resume: false,
         focus: TabFocus::Foreground,
     };
 
     require_tab(ctx, &opening)?;
-    let cwd = tab_spec(ctx, &ws, &record, prompt, false)?.main.cwd;
+    let cwd = tab_spec(ctx, ws, &record, first, false)?.main.cwd;
 
-    verify_agent(ctx, &ws, &cwd, prompt)
+    verify_agent(ctx, ws, &cwd, first)
 }

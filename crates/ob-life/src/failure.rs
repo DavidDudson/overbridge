@@ -8,6 +8,9 @@ pub(crate) enum Failure {
     /// TypeScript words this failure: print it as `overbridge: <message>` and exit 1.
     #[error("{0}")]
     Message(String),
+    /// The command printed its own report: exit 1 with nothing more said.
+    #[error("reported")]
+    Reported,
     /// Nothing was changed and this port does not read the input: run the TypeScript CLI.
     #[error("run the TypeScript CLI")]
     Fallback,

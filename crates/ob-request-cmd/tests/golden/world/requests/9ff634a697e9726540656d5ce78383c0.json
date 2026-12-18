@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "id": "9ff634a697e9726540656d5ce78383c0",
+  "argv": [
+    "Bash",
+    "git push origin main"
+  ],
+  "argvKey": "a1eb5ff364399b79851716f2efd8ec064f9bd79521a76ff5be1c32aaec2dee68",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "",
+  "tainted": true,
+  "taint": [
+    "no hook record of this turn, so it is treated as tainted"
+  ],
+  "createdAt": 1799999960000,
+  "expiresAt": 1800000560000,
+  "timeoutMs": 120000,
+  "status": "pending",
+  "digest": "2493f183ca7c0902e925d2f0da58f5f60c2838c99069f3fd758fc862209cb65d",
+  "kind": "permission"
+}

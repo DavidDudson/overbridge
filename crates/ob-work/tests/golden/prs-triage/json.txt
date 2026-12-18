@@ -1,0 +1,230 @@
+exit 0
+
+--- out
+{
+  "at": "<at>",
+  "entries": [
+    {
+      "url": "https://github.com/o/app/pull/5",
+      "slug": "o/app",
+      "pr": 5,
+      "title": "PR 5",
+      "stage": "ready",
+      "next": "merge",
+      "decision": "claimed",
+      "reason": "claimed by w1",
+      "ws": "w1",
+      "head": "abc123"
+    },
+    {
+      "url": "https://github.com/o/app/pull/6",
+      "slug": "o/app",
+      "pr": 6,
+      "title": "PR 6",
+      "stage": "running",
+      "next": "wait: CI",
+      "decision": "watched",
+      "reason": "watched: the watch reopens its workspace on a trigger"
+    },
+    {
+      "url": "https://github.com/o/lib/pull/7",
+      "slug": "o/lib",
+      "pr": 7,
+      "title": "PR 7",
+      "stage": "changes",
+      "next": "reply to 2 threads",
+      "decision": "claimed",
+      "reason": "claimed by w4 (iceboxed: thaw it)",
+      "ws": "w4"
+    },
+    {
+      "url": "https://github.com/o/app/pull/8",
+      "slug": "o/app",
+      "pr": 8,
+      "title": "PR 8",
+      "stage": "running",
+      "next": "wait: CI+auto",
+      "decision": "waiting",
+      "reason": "waiting: wait: CI+auto"
+    },
+    {
+      "url": "https://github.com/o/app/pull/9",
+      "slug": "o/app",
+      "pr": 9,
+      "title": "PR 9",
+      "stage": "draft",
+      "next": "mark ready",
+      "decision": "pickup",
+      "reason": "unclaimed: mark ready",
+      "registeredRepo": "app"
+    },
+    {
+      "url": "https://github.com/o/app/pull/10",
+      "slug": "o/app",
+      "pr": 10,
+      "title": "PR 10",
+      "stage": "failing",
+      "next": "rerun or fix CI",
+      "decision": "pickup",
+      "reason": "unclaimed: rerun or fix CI",
+      "registeredRepo": "app"
+    },
+    {
+      "url": "https://github.com/o/other/pull/11",
+      "slug": "o/other",
+      "pr": 11,
+      "title": "PR 11",
+      "stage": "conflict",
+      "next": "fix conflicts",
+      "decision": "unregistered",
+      "reason": "fix conflicts, but o/other is not registered (overbridge repo add)"
+    },
+    {
+      "url": "https://github.com/o/app/pull/13",
+      "slug": "o/app",
+      "pr": 13,
+      "title": "PR 13",
+      "stage": "review",
+      "next": "wait: reviewer",
+      "decision": "waiting",
+      "reason": "waiting: wait: reviewer"
+    },
+    {
+      "url": "https://github.com/o/app/pull/14",
+      "slug": "o/app",
+      "pr": 14,
+      "title": "PR 14",
+      "stage": "ready",
+      "next": "merge",
+      "decision": "silenced",
+      "reason": "silenced: badges muted, still watched"
+    }
+  ],
+  "duplicates": [
+    {
+      "ws": "w2",
+      "of": "w1",
+      "slug": "o/app",
+      "prs": [
+        5
+      ],
+      "idle": false,
+      "iceboxed": false
+    }
+  ],
+  "listAt": "2026-12-11T14:41:40.000Z"
+}
+--- record
+{
+  "at": "<at>",
+  "entries": [
+    {
+      "url": "https://github.com/o/app/pull/5",
+      "slug": "o/app",
+      "pr": 5,
+      "title": "PR 5",
+      "stage": "ready",
+      "next": "merge",
+      "decision": "claimed",
+      "reason": "claimed by w1",
+      "ws": "w1",
+      "head": "abc123"
+    },
+    {
+      "url": "https://github.com/o/app/pull/6",
+      "slug": "o/app",
+      "pr": 6,
+      "title": "PR 6",
+      "stage": "running",
+      "next": "wait: CI",
+      "decision": "watched",
+      "reason": "watched: the watch reopens its workspace on a trigger"
+    },
+    {
+      "url": "https://github.com/o/lib/pull/7",
+      "slug": "o/lib",
+      "pr": 7,
+      "title": "PR 7",
+      "stage": "changes",
+      "next": "reply to 2 threads",
+      "decision": "claimed",
+      "reason": "claimed by w4 (iceboxed: thaw it)",
+      "ws": "w4"
+    },
+    {
+      "url": "https://github.com/o/app/pull/8",
+      "slug": "o/app",
+      "pr": 8,
+      "title": "PR 8",
+      "stage": "running",
+      "next": "wait: CI+auto",
+      "decision": "waiting",
+      "reason": "waiting: wait: CI+auto"
+    },
+    {
+      "url": "https://github.com/o/app/pull/9",
+      "slug": "o/app",
+      "pr": 9,
+      "title": "PR 9",
+      "stage": "draft",
+      "next": "mark ready",
+      "decision": "pickup",
+      "reason": "unclaimed: mark ready",
+      "registeredRepo": "app"
+    },
+    {
+      "url": "https://github.com/o/app/pull/10",
+      "slug": "o/app",
+      "pr": 10,
+      "title": "PR 10",
+      "stage": "failing",
+      "next": "rerun or fix CI",
+      "decision": "pickup",
+      "reason": "unclaimed: rerun or fix CI",
+      "registeredRepo": "app"
+    },
+    {
+      "url": "https://github.com/o/other/pull/11",
+      "slug": "o/other",
+      "pr": 11,
+      "title": "PR 11",
+      "stage": "conflict",
+      "next": "fix conflicts",
+      "decision": "unregistered",
+      "reason": "fix conflicts, but o/other is not registered (overbridge repo add)"
+    },
+    {
+      "url": "https://github.com/o/app/pull/13",
+      "slug": "o/app",
+      "pr": 13,
+      "title": "PR 13",
+      "stage": "review",
+      "next": "wait: reviewer",
+      "decision": "waiting",
+      "reason": "waiting: wait: reviewer"
+    },
+    {
+      "url": "https://github.com/o/app/pull/14",
+      "slug": "o/app",
+      "pr": 14,
+      "title": "PR 14",
+      "stage": "ready",
+      "next": "merge",
+      "decision": "silenced",
+      "reason": "silenced: badges muted, still watched"
+    }
+  ],
+  "duplicates": [
+    {
+      "ws": "w2",
+      "of": "w1",
+      "slug": "o/app",
+      "prs": [
+        5
+      ],
+      "idle": false,
+      "iceboxed": false
+    }
+  ],
+  "listAt": "2026-12-11T14:41:40.000Z"
+}

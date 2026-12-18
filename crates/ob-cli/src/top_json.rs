@@ -9,6 +9,10 @@ const DEPTH: usize = 64;
 /// The most digits of an integer JavaScript prints back unchanged.
 const DIGITS: usize = 15;
 
+/// A read this port cannot serve: the caller leaves the command to TypeScript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Unserved;
+
 /// A JSON value with its object keys in file order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Json {
@@ -59,6 +63,33 @@ impl Json {
         self.write(0, &mut out);
 
         out
+    }
+
+    /// `JSON.stringify(self)`.
+    #[must_use]
+    pub fn compact(&self) -> String {
+        match self {
+            Self::Null => "null".to_owned(),
+            Self::Bool(flag) => flag.to_string(),
+            Self::Int(digits) => digits.clone(),
+            Self::Str(text) => quoted(text),
+            Self::Arr(items) => format!(
+                "[{}]",
+                items
+                    .iter()
+                    .map(Self::compact)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            Self::Obj(fields) => format!(
+                "{{{}}}",
+                fields
+                    .iter()
+                    .map(|(name, val)| format!("{}:{}", quoted(name), val.compact()))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+        }
     }
 
     fn write(&self, indent: usize, out: &mut String) {

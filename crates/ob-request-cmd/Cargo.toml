@@ -1,0 +1,31 @@
+[package]
+name = "ob-request-cmd"
+description = "overbridge request: the request store, what the user is shown, and the commands that read and settle requests (ports of request-store.ts, request-view.ts and request-cmd.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-cli = { path = "../ob-cli" }
+ob-config = { path = "../ob-config" }
+ob-fs = { path = "../ob-fs" }
+ob-guard = { path = "../ob-guard" }
+ob-proc = { path = "../ob-proc" }
+ob-request-policy = { path = "../ob-request-policy" }
+getrandom.workspace = true
+regex.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

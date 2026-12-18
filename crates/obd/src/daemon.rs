@@ -227,6 +227,17 @@ impl Daemon {
         false
     }
 
+    /// One sweep beat: the merged-PR sweep when one is due, and whether the daemon ends.
+    fn sweep_beat(&self, tracker: &mut HoldTracker) -> bool {
+        let over = self.sweep_over(tracker);
+
+        if !over && let Some(sweeper) = self.core.sweep() {
+            sweeper.tick();
+        }
+
+        over
+    }
+
     /// Whether the sweep ends the daemon: its code is gone, or another start took its files.
     fn sweep_over(&self, tracker: &mut HoldTracker) -> bool {
         let current = tracker.observe(hold_of(
@@ -262,7 +273,7 @@ impl Daemon {
     ) -> bool {
         match beat {
             Beat::Idle => return self.idle_expired(conns),
-            Beat::Sweep => return self.sweep_over(tracker),
+            Beat::Sweep => return self.sweep_beat(tracker),
             Beat::Keepalive => self.keep_upstream_alive(),
             Beat::Pass => {
                 if let Some(item) = &self.ticker {
@@ -422,8 +433,17 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
-        Route::GhRead => gh_read(core, req).await,
-        Route::GhInvalidate => gh_invalidate(core, &req).await,
+        item @ (Route::GhRead
+        | Route::GhInvalidate
+        | Route::PrContext
+        | Route::PrChecks
+        | Route::CiLogs
+        | Route::Sweep
+        | Route::WatchExpire
+        | Route::WatchWake) => item_route(core, &item, req).await,
+        refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
+            refresh(core, &refreshing, req, now).await
+        }
         Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
@@ -518,6 +538,73 @@ async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
+/// The item routes: the item store reads and the PR context.
+async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
+    match route {
+        Route::GhInvalidate => gh_invalidate(core, &req).await,
+        Route::PrContext => pr_context(core, &req).await,
+        Route::PrChecks => pr_checks(core, &req).await,
+        Route::CiLogs => ci_logs(core, req).await,
+        Route::WatchExpire => watch_expire(core),
+        Route::WatchWake => watch_wake(core).await,
+        Route::Sweep => core.sweep().map_or_else(
+            || {
+                reply(&Reply::json(
+                    404,
+                    &serde_json::json!({ "error": "not found" }),
+                ))
+            },
+            |sweeper| reply(&sweeper.reply()),
+        ),
+        Route::GhRead => gh_read(core, req).await,
+        Route::Reply(_)
+        | Route::Status
+        | Route::Events
+        | Route::Publish
+        | Route::PrList
+        | Route::Silence
+        | Route::Worklist
+        | Route::Top
+        | Route::Perf
+        | Route::View
+        | Route::Session(_)
+        | Route::Proxy => reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        )),
+    }
+}
+
+/// `POST /watch/expire`: the open-PR list counts as old.
+fn watch_expire(core: &Core) -> Response<Body> {
+    core.prlist().map_or_else(
+        || {
+            reply(&Reply::json(
+                404,
+                &serde_json::json!({ "error": "not found" }),
+            ))
+        },
+        |list| reply(&crate::watch_route::expire(list)),
+    )
+}
+
+/// `POST /watch/wake`: the next watch tick is due now.
+async fn watch_wake(core: &Core) -> Response<Body> {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default();
+
+    match core.wake() {
+        Some(waker) => reply(&crate::watch_route::wake(waker, now).await),
+        None => reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        )),
+    }
+}
+
 /// `POST /gh/read`: a request for items, lists or searches through the item store. Its own task, like the other reads.
 async fn gh_read(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let Ok(bytes) = Limited::new(req.into_body(), crate::gh_run::BODY_MAX)
@@ -542,6 +629,140 @@ async fn gh_read(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         &answered
             .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "read aborted" }))),
     )
+}
+
+/// `GET /pr-context?repo=&pr=[&fresh=1]`: a PR's bundle through the store. Its own task, so a client that goes away does not stop a build others wait on.
+async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let query = req.uri().query().map(str::to_owned);
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.context()?;
+        Some(crate::context_run::answer(handle, query.as_deref()).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(&answered.unwrap_or_else(|| {
+        Reply::json(500, &serde_json::json!({ "error": "context read aborted" }))
+    }))
+}
+
+async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
+    let rest = crate::view_run::view_of(path)?;
+
+    crate::view_run::answer(core.view()?, rest.to_owned()).await
+}
+
+async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {
+    crate::top_run::answer(core.top()?, core.events(), path, query).await
+}
+
+async fn perf_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
+    crate::perf_run::answer(core.perf()?, core.events(), query).await
+}
+
+async fn worklist_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
+    let force = crate::prlist_run::force_of(query);
+
+    crate::worklist_run::answer(core.worklist()?, core.events(), force).await
+}
+
+/// What a read or refresh route answers; none leaves it to the TS server.
+async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
+    if matches!(route, Route::Top) {
+        return top_reply(core, path, query).await;
+    }
+    if matches!(route, Route::Perf) {
+        return perf_reply(core, query).await;
+    }
+    if matches!(route, Route::View) {
+        return view_reply(core, path).await;
+    }
+
+    worklist_reply(core, query).await
+}
+
+/// The 202 an `async=1` refresh answers at once: what it queued.
+fn queued(route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
+    let name = if matches!(route, Route::Top) && crate::top_run::is_async(query) {
+        path.rsplit('/').next()?
+    } else if matches!(route, Route::Perf) && crate::perf_run::is_async(query) {
+        "perf"
+    } else {
+        return None;
+    };
+
+    Some(Reply::json(202, &serde_json::json!({ "queued": name })))
+}
+
+/// `POST /refresh/worklist`, `/refresh/top/<ws>` and `/refresh/perf`: rebuild a cache, or hand what this port does not read to the TS server. Its own
+/// task, so a client that goes away does not stop the publish that follows the read; `async=1` answers 202 at once and lets it run on.
+async fn refresh(
+    core: &Arc<Core>,
+    route: &Route,
+    req: Request<Incoming>,
+    now: Instant,
+) -> Response<Body> {
+    let path = req.uri().path().to_owned();
+    let query = req.uri().query().map(str::to_owned);
+    let (task, kind) = (Arc::clone(core), route.clone());
+    let (task_path, task_query) = (path.clone(), query.clone());
+    let work =
+        tokio::spawn(
+            async move { refreshed(&task, &kind, &task_path, task_query.as_deref()).await },
+        );
+
+    if let Some(accepted) = queued(route, &path, query.as_deref()) {
+        return reply(&accepted);
+    }
+
+    match work.await.ok().flatten() {
+        Some(done) => reply(&done),
+        None => proxy(core, req, now).await,
+    }
+}
+
+/// `POST /ci/logs`: a failed job's or run's trimmed log. Its own task, like the other reads.
+async fn ci_logs(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), crate::gh_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "body must be a JSON request" }),
+        ));
+    };
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.ci()?;
+        Some(crate::ci_run::answer(handle, &bytes).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered.unwrap_or_else(|| {
+            Reply::json(500, &serde_json::json!({ "error": "log read aborted" }))
+        }),
+    )
+}
+
+/// `GET /pr-checks?repo=&pr=[&head=]`: a PR's view from the batch. Its own task, so a client that goes away does not stop a call others wait on.
+async fn pr_checks(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let query = req.uri().query().map(str::to_owned);
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.batch()?;
+        Some(crate::batch_run::answer(handle, query.as_deref()).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(&answered.unwrap_or_else(|| {
+        Reply::json(500, &serde_json::json!({ "error": "checks read aborted" }))
+    }))
 }
 
 /// `POST /gh/invalidate?repo=&ws=&numbers=`: drop what a write may have changed.

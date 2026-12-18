@@ -1,0 +1,3 @@
+exit 1
+--- out
+check 't': GitHub is rate limited, API rate limit exceeded

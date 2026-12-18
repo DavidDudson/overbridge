@@ -4,13 +4,24 @@
 //! Semantics mirror `src/git.ts`: a missing worktree gets a neutral answer, and an operation that guards
 //! against losing work (`has_unpushed`, `has_stash`, `contained_in_pr_head`) fails safe when git cannot tell.
 
+mod bare;
 mod cli;
 mod dispatch;
 mod gix_backend;
+mod prune;
+mod scratch;
+mod switch;
 
+pub use bare::{
+    GitFailure, RepoSpec, add_worktree, bare_path, default_branch, ensure_bare, exclude_in_repo,
+    remove_worktree,
+};
 pub use cli::CliGit;
 pub use dispatch::{Backend, Backends, Git};
 pub use gix_backend::GixGit;
+pub use prune::Tracked;
+pub use scratch::{drop_scratch_trees, registered_worktrees, trusted_scratch_root};
+pub use switch::{fetch, fetch_pull_head, is_branch_name, switch_to};
 
 use std::path::Path;
 

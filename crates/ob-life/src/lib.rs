@@ -10,10 +10,20 @@ use std::io::Write;
 use ob_cli::Env;
 use ob_mux::{Mux, TabLayout};
 
+mod add;
 mod args;
 mod block;
 mod caller;
+mod checkout;
+mod checkout_pr;
+mod cleanup;
+mod cleanup_gather;
+mod cleanup_log;
 mod cleanup_mark;
+mod cleanup_rounds;
+mod cleanup_scan;
+mod cleanup_tracker;
+pub mod config;
 mod failure;
 mod go;
 mod heads;
@@ -22,25 +32,53 @@ mod icebox;
 mod keys;
 mod layout;
 mod model;
+mod new;
 mod next;
 mod opening;
 mod order;
+mod pr_record;
+mod press;
+mod progress_facts;
 mod relaunch;
 mod release;
+mod rm;
+mod rm_apps;
+mod rm_begin;
+mod rm_cache;
+mod rm_finish;
+mod rm_folder;
+mod rm_orphan;
+mod rm_recheck;
+mod rm_run;
+mod rm_stop;
+mod rm_types;
+mod rm_unsaved;
 mod send;
+mod start;
+mod start_agent;
+mod start_branch;
+mod start_many;
 mod state;
 mod tab;
 mod thaw;
 
+pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
 pub use host::tmux;
+pub use rm::{RemoveError, RemoveIo, remove_workspace};
+pub use rm_apps::stop_apps;
+pub use rm_begin::{Begin, BeginIo, Landing, SpawnError, begin_removal, leave_tab, worker_spawner};
 
 use failure::Failure;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
+    &["add"],
+    &["new"],
+    &["checkout"],
+    &["start"],
     &["release"],
-    &["cleanup", "mark"],
-    &["cleanup", "unmark"],
+    &["rm"],
+    &["cleanup"],
     &["send"],
     &["layout"],
     &["go"],
@@ -52,6 +90,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["relaunch"],
     &["model"],
     &["keys"],
+    &["pr"],
+    &["top", "press"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -101,9 +141,15 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         var: io.var,
     };
     let done = match words.as_slice() {
+        ["add", rest @ ..] => add::run(&mut ctx, rest),
+        ["new", rest @ ..] => new::run(&mut ctx, rest),
+        ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
+        ["start", rest @ ..] => start::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
+        ["rm", rest @ ..] => rm_run::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
+        ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),
@@ -115,12 +161,15 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["relaunch", rest @ ..] => relaunch::run(&mut ctx, rest),
         ["model", rest @ ..] => model::run(&mut ctx, rest),
         ["keys", ..] => keys::run(&mut ctx),
+        ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
+        ["top", "press", rest @ ..] => press::run(&ctx, rest),
         _ => Err(Failure::Fallback),
     };
 
     match done {
         Ok(()) => Some(0),
         Err(Failure::Fallback) => None,
+        Err(Failure::Reported) => Some(1),
         Err(Failure::Message(text)) => {
             drop(writeln!(ctx.err, "overbridge: {text}"));
             Some(1)

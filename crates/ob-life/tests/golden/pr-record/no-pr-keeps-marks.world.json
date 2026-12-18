@@ -1,0 +1,30 @@
+{
+ "ws": "w1",
+ "args": [
+  "app"
+ ],
+ "state": {
+  "version": 1,
+  "workspaces": {
+   "w1": {
+    "repos": {
+     "app": {
+      "branch": "feat/x"
+     }
+    },
+    "cleanup": {
+     "reason": "done"
+    },
+    "localReview": {
+     "ready": true
+    }
+   }
+  }
+ },
+ "catalog": {},
+ "heads": {
+  "w1/app": "feat/x"
+ },
+ "prs": {},
+ "catalogJson": {}
+}

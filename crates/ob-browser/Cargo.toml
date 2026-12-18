@@ -1,0 +1,28 @@
+[package]
+name = "ob-browser"
+description = "The browser panel: config, host state machine and, in later layers, the Chromium launch, CDP and screencast logic, free of any GUI toolkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_browser"
+
+[dependencies]
+ob-fs = { path = "../ob-fs" }
+ob-gui-api = { path = "../ob-gui-api" }
+ob-spawn = { path = "../ob-spawn" }
+rustix.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

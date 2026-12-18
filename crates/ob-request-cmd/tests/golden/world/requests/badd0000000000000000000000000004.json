@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "badd0000000000000000000000000004",
+  "argv": [
+    "git",
+    "status"
+  ],
+  "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+  "cwd": "/r/w1/app",
+  "ws": "w1",
+  "why": "check the tree",
+  "tainted": false,
+  "taint": [],
+  "createdAt": 1799999970000,
+  "expiresAt": 1800000570000,
+  "timeoutMs": 120000,
+  "status": "weird",
+  "digest": "fa14578b4491c511f731da1b1197750fa32b5043062260d822d1bb29b5ce3e64"
+}

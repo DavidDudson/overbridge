@@ -43,7 +43,8 @@ impl PluginSettings {
     }
 
     /// `self` with `add` laid over it: nothing changes when `add` names no marketplace.
-    fn merged(mut self, add: &Self) -> Self {
+    #[must_use]
+    pub fn merged(mut self, add: &Self) -> Self {
         if add.marketplaces.is_empty() {
             return self;
         }
@@ -78,7 +79,8 @@ impl PluginSettings {
     }
 
     /// The plugin names this enables from the user's mods marketplace.
-    fn user_mod_names(&self) -> Vec<&str> {
+    #[must_use]
+    pub fn user_mod_names(&self) -> Vec<&str> {
         let suffix = format!("@{MODS_MARKETPLACE}");
 
         self.enabled
@@ -91,9 +93,9 @@ impl PluginSettings {
 /// A marketplace.json that cannot be read as one.
 #[derive(Debug, thiserror::Error)]
 #[error("{file} is not valid JSON ({reason}); {fix}")]
-struct MarketplaceFault {
-    file: String,
-    reason: String,
+pub(crate) struct MarketplaceFault {
+    file: Box<str>,
+    reason: Box<str>,
     fix: &'static str,
 }
 
@@ -101,10 +103,10 @@ struct MarketplaceFault {
 const REBUILD_HINT: &str = "delete it and run 'overbridge mods update' to rebuild it";
 
 /// How to repair the bundled mods' marketplace.json.
-const REINSTALL_HINT: &str = "reinstall overbridge";
+pub(crate) const REINSTALL_HINT: &str = "reinstall overbridge";
 
 /// The `(name, source)` of each plugin `dir`'s marketplace.json lists; none when it has no such file.
-fn marketplace_entries(
+pub(crate) fn marketplace_entries(
     dir: &Path,
     fix: &'static str,
 ) -> Result<Vec<(String, String)>, MarketplaceFault> {
@@ -114,8 +116,8 @@ fn marketplace_entries(
         return Ok(Vec::new());
     };
     let parsed: Json = serde_json::from_str(&text).map_err(|fault| MarketplaceFault {
-        file: file.display().to_string(),
-        reason: fault.to_string(),
+        file: file.display().to_string().into(),
+        reason: fault.to_string().into(),
         fix,
     })?;
 

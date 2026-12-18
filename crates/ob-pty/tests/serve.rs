@@ -130,8 +130,11 @@ fn the_cap_from_config_bounds_what_a_late_client_replays() -> io::Result<()> {
     let mut late = attach(&host)?;
     assert_eq!(
         frame(&mut late)?,
-        (TAG_OUTPUT, b"89ABCDEF".to_vec()),
-        "the newest 8 bytes"
+        (
+            TAG_OUTPUT,
+            b"89ABCDEF\x1b[?1l\x1b[?25h\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l\x1b[?2004l\x1b[<32u\x1b[=0;1u".to_vec()
+        ),
+        "the newest 8 bytes, then the terminal modes the dropped bytes may have set"
     );
 
     Ok(())
@@ -182,6 +185,22 @@ fn input_resize_and_signal_reach_the_child_and_list_reports_it() -> io::Result<(
         json!({ "ok": true, "sessions": [{ "id": "agent", "pid": 4242, "running": true, "exit": null }] }),
         "list"
     );
+
+    Ok(())
+}
+
+#[test]
+fn input_bytes_that_are_not_text_reach_the_child_after_the_text() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let fake = pty.take();
+
+    let reply = call(
+        &host,
+        &json!({ "op": "input", "id": "agent", "text": "\u{1b}[M", "bytes": [35, 200, 255] }),
+    )?;
+
+    assert_eq!(reply, json!({ "ok": true }));
+    assert_eq!(snapshot(&fake.written)?, vec![27, 91, 77, 35, 200, 255]);
 
     Ok(())
 }

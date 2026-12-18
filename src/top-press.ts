@@ -1,24 +1,16 @@
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, watch } from "node:fs";
-import { basename, join } from "node:path";
+import { mkdirSync, readFileSync, renameSync, rmSync, watch } from "node:fs";
+import { join } from "node:path";
 import { PRESS_KEYS } from "./keys";
 import { metaDir } from "./paths";
-import { defaultMux, type Mux } from "./mux";
-import { OverbridgeError } from "./util";
 
 /**
- * `overbridge top press <key>`: press a button of the top panel from outside it, so a chord bound in the
- * multiplexer works while Claude has the keyboard. The press goes through a file, `<meta>/top-press/<tab>`, one
- * `<ms> <key>` line each, which the panel of that tab watches and empties. A line older than `PRESS_MAX_AGE_MS` is
+ * The queue behind `overbridge top press <key>` (served by the Rust CLI): a press is one `<ms> <key>` line in
+ * `<meta>/top-press/<tab>`, which the panel of that tab watches and empties. A line older than `PRESS_MAX_AGE_MS` is
  * dropped, so a press made while no panel ran never fires later.
  */
 export const PRESS_MAX_AGE_MS = 3_000;
 
-const PRESS_USAGE = "usage: overbridge top press <key> [--ws name]";
-
 const pressDir = () => join(metaDir(), "top-press");
-
-/** A tab name is one path segment, so a crafted `--ws` cannot reach outside the press folder. */
-const isTabName = (tab: string): boolean => tab !== "" && tab !== "." && tab !== ".." && basename(tab) === tab;
 
 /** The keys a press may carry: a button key of the panel, listed once in `keys.ts` for the tmux bindings too. */
 export const isPressKey = (key: string): boolean => PRESS_KEYS.includes(key);
@@ -34,15 +26,6 @@ export function parsePresses(text: string, now: number, maxAgeMs = PRESS_MAX_AGE
   }
 
   return keys;
-}
-
-/** Queue `key` for the panel of tab `tab`. */
-export function pressKey(tab: string, key: string, now = Date.now()): void {
-  if (!isPressKey(key)) throw new OverbridgeError(`'${key}' is not a button key; ${PRESS_USAGE}`);
-
-  if (!isTabName(tab)) throw new OverbridgeError(`'${tab}' is not a tab name`);
-  mkdirSync(pressDir(), { recursive: true });
-  appendFileSync(join(pressDir(), tab), `${now} ${key}\n`);
 }
 
 /** Take the fresh presses queued for `tab`, emptying the queue. A rename claims the file, so two readers never both act on a line. */
@@ -93,13 +76,4 @@ export function watchPresses(tab: string, onKey: (key: string) => void): () => v
     clearInterval(poll);
     watcher.close();
   };
-}
-
-/** `overbridge top press <key>`: the tab is `--ws`, else the multiplexer's current tab. */
-export function topPress(key: string | undefined, wsOpt: string | undefined, mux: Pick<Mux, "currentTab"> = defaultMux()): void {
-  if (!key) throw new OverbridgeError(PRESS_USAGE);
-  const tab = wsOpt ?? mux.currentTab();
-
-  if (!tab) throw new OverbridgeError("not on a tab; pass --ws");
-  pressKey(tab, key);
 }

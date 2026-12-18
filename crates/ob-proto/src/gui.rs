@@ -98,6 +98,70 @@ pub struct RepoClaim {
     pub pr: Option<u64>,
 }
 
+/// One drawn item of a workspace's state card: its headline or a chip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateLine {
+    /// The item key, such as `pending.plan`; stable, so a pane can style by it.
+    pub key: String,
+    /// `pending`, `failure`, `running`, `waiting` or `rest`.
+    pub class: String,
+    /// The glyph's name in the pane icon table (a Nerd Font glyph, never an emoji).
+    pub glyph: String,
+    /// The colour's name.
+    pub color: String,
+    pub text: String,
+}
+
+/// One kind of thing waiting on the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StatePending {
+    /// `permission`, `question`, `plan-approval`, `request`, `comment-approval`, `review-to-read` or `stuck-failure`.
+    pub kind: String,
+    pub count: u32,
+    /// Epoch ms the first of them appeared.
+    pub since: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// One drawn cell of the progress bar, or the separator between two groups of stages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateBarCell {
+    pub glyph: String,
+    /// The colour's name.
+    pub color: String,
+}
+
+/// Where the workspace is in its lifecycle: sixteen stages, each in one state, and the one line that says so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateProgress {
+    /// One state per stage, in lifecycle order: `pending`, `running`, `failed`, `done`, `clean`, `skipped` or `n/a`.
+    pub cells: Vec<String>,
+    /// The stage the bar is at: `plan`, `implement`, `check`, `check-fix`, `mob-review`, `review-fix`, `pr`, `ci`, `ci-fix`,
+    /// `ai-review`, `ai-fix`, `human-review`, `human-fix`, `sync-main`, `mergeable` or `merged`.
+    pub current: String,
+    /// Every stage before mergeable is settled and the PR is not merged yet.
+    pub mergeable: bool,
+    /// The PR was closed without merging.
+    pub closed: bool,
+    /// The stage and one detail, such as `check fixes · lint`.
+    pub text: String,
+    /// The bar drawn as cells, with a separator between groups.
+    pub bar: Vec<StateBarCell>,
+}
+
+/// What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateCard {
+    pub headline: StateLine,
+    pub chips: Vec<StateLine>,
+    pub pending: Vec<StatePending>,
+    /// The workspace's progress bar; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<StateProgress>,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -108,6 +172,9 @@ pub struct SidebarRow {
     pub repos: Vec<RepoClaim>,
     pub iceboxed: bool,
     pub blocked: bool,
+    /// The workspace's state machine card; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateCard>,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
@@ -123,6 +190,9 @@ pub struct Agent {
     pub agent: agent::File,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<TurnSummary>,
+    /// The workspace's state machine card; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateCard>,
 }
 
 /// A work item a top-panel link names.
@@ -140,6 +210,15 @@ pub struct Layer {
     #[serde(rename = "n")]
     pub number: u32,
     pub of: u32,
+}
+
+/// An AI reviewer on a PR and where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopReviewer {
+    /// `Copilot` or `CodeRabbit`.
+    pub name: String,
+    /// `reviewing`, `reviewed`, `changes`, `comments`, `limited`, `skipped`, `failed` or `none`.
+    pub state: String,
 }
 
 /// A PR a top-panel link names.
@@ -162,6 +241,23 @@ pub struct TopPr {
     pub behind: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks_pending: Option<bool>,
+    /// False on a stacked PR the workspace does not claim; unset reads as claimed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewers: Option<Vec<TopReviewer>>,
+    /// The PR's head commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// The head commit CI last failed on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci_failed_head: Option<String>,
+    /// False when the PR has no checks at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_checks: Option<bool>,
+    /// When the last check finished, epoch ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci_at: Option<u64>,
 }
 
 /// One link of the top panel: a PR or a work item.
@@ -202,6 +298,9 @@ pub struct Top {
     pub buttons: Vec<TopButton>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The workspace's state machine card; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateCard>,
 }
 
 /// One work item of the worklist.
@@ -423,6 +522,16 @@ pub struct ReviewRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub rows: Vec<ReviewRow>,
+}
+
+/// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).
+///
+/// `env` holds only what the launch adds or overrides; the host keeps the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpawnSpec {
+    pub argv: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub cwd: String,
 }
 
 #[cfg(test)]

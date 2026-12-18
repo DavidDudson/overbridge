@@ -379,6 +379,9 @@ mod tests {
                 &["init", "-q", "--bare", "-b", "main", &text(&origin)],
             );
             git(&base, &["clone", "-q", &text(&origin), &text(&work)]);
+            // sync runs git itself, so the identity it commits with must come from the clone, not this test's environment
+            git(&work, &["config", "user.name", "t"]);
+            git(&work, &["config", "user.email", "t@x"]);
             commit(&work, "a.txt", "a\n");
             git(&work, &["push", "-q", "origin", "HEAD:main"]);
             git(&base, &["clone", "-q", &text(&origin), &text(&other)]);

@@ -3,9 +3,6 @@
  * table is tested without a file system. A key is a view path with `:` for its workspace (`top:ws1`), as in `changed` frames.
  */
 
-/** The folders the server watches, relative to the meta dir ("" is the meta dir itself). */
-export const WATCHED_DIRS: readonly string[] = ["", "agent", "requests", "turn"];
-
 const SIDE = ["sidebar"];
 
 /** `<ws>.json` or `<ws>.turn.json`, for a workspace name without a dot. */

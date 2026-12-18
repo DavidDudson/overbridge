@@ -1,0 +1,1849 @@
+{
+  "now": 1767323045678,
+  "cases": [
+    {
+      "name": "install-git",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "https://example.com/o/cool-mod.git"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "git clone",
+          "writes": {
+            "{dir}/mods/cool-mod/.claude-plugin/plugin.json": "{\n  \"name\": \"cool\",\n  \"version\": \"1.0.0\"\n}\n",
+            "{dir}/mods/cool-mod/.git/HEAD": "ref"
+          }
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "installed cool-mod (cool@overbridge-mods) from https://example.com/o/cool-mod.git; each workspace Claude started from now on loads it"
+      ],
+      "err": null,
+      "ran": [
+        "git clone https://example.com/o/cool-mod.git {dir}/mods/cool-mod",
+        "claude plugin validate {dir}/mods/cool-mod"
+      ],
+      "changed": {
+        "mods/": "",
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"cool\",\n      \"source\": \"./cool-mod\"\n    }\n  ]\n}\n",
+        "mods/cool-mod/": "",
+        "mods/cool-mod/.claude-plugin/": "",
+        "mods/cool-mod/.claude-plugin/plugin.json": "{\n  \"name\": \"cool\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/cool-mod/.git/": "",
+        "mods/cool-mod/.git/HEAD": "ref"
+      }
+    },
+    {
+      "name": "install-git-named",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "git@example.com:o/x.git",
+        "--name",
+        "mine"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "git clone",
+          "writes": {
+            "{dir}/mods/mine/.claude-plugin/plugin.json": "{\n  \"name\": \"mine-plugin\",\n  \"version\": \"1.0.0\"\n}\n",
+            "{dir}/mods/mine/.git/HEAD": "ref"
+          }
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "installed mine (mine-plugin@overbridge-mods) from git@example.com:o/x.git; each workspace Claude started from now on loads it"
+      ],
+      "err": null,
+      "ran": [
+        "git clone git@example.com:o/x.git {dir}/mods/mine",
+        "claude plugin validate {dir}/mods/mine"
+      ],
+      "changed": {
+        "mods/": "",
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"mine-plugin\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n",
+        "mods/mine/": "",
+        "mods/mine/.claude-plugin/": "",
+        "mods/mine/.claude-plugin/plugin.json": "{\n  \"name\": \"mine-plugin\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/mine/.git/": "",
+        "mods/mine/.git/HEAD": "ref"
+      }
+    },
+    {
+      "name": "install-clone-fails",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "https://example.com/o/bad.git"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "git clone",
+          "ok": false,
+          "stderr": "fatal: repository not found"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "https://example.com/o/bad.git was not installed: git clone https://example.com/o/bad.git failed:\nfatal: repository not found",
+      "ran": [
+        "git clone https://example.com/o/bad.git {dir}/mods/bad"
+      ],
+      "changed": {
+        "mods/": "",
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-link",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "{dir}/src-mod"
+      ],
+      "files": {
+        "src-mod/.claude-plugin/plugin.json": "{\n  \"name\": \"linked\",\n  \"version\": \"0.2.0\"\n}\n"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "installed src-mod (linked@overbridge-mods) from {dir}/src-mod; each workspace Claude started from now on loads it"
+      ],
+      "err": null,
+      "ran": [
+        "claude plugin validate {dir}/mods/src-mod"
+      ],
+      "changed": {
+        "mods/": "",
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"linked\",\n      \"source\": \"./src-mod\"\n    }\n  ]\n}\n",
+        "mods/src-mod": "-> {dir}/src-mod"
+      }
+    },
+    {
+      "name": "install-missing-path",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "{dir}/nope"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "{dir}/nope does not exist: pass a git URL or a folder holding .claude-plugin/plugin.json",
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "install-bad-name",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "https://example.com/o/mod.git",
+        "--name",
+        "-bad"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "'-bad' is not a valid mod name: use letters, digits, '.', '_' and '-', starting with a letter or digit. Pass one with --name.",
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "install-already",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "https://example.com/o/cool.git"
+      ],
+      "files": {
+        "mods/cool/.claude-plugin/plugin.json": "{\n  \"name\": \"cool\",\n  \"version\": \"1.0.0\"\n}\n"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "a mod named 'cool' is already installed at {dir}/mods/cool. Remove it with 'overbridge mods rm cool' or pick another --name.",
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "install-no-manifest-name",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "{dir}/plain"
+      ],
+      "files": {
+        "plain/readme.md": "x"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "{dir}/plain was not installed: it has no .claude-plugin/plugin.json with a name, so it is not a Claude Code plugin",
+      "ran": [],
+      "changed": {
+        "mods/": "",
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-validate-rejects",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "{dir}/src-mod"
+      ],
+      "files": {
+        "src-mod/.claude-plugin/plugin.json": "{\n  \"name\": \"linked\"\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "claude plugin validate",
+          "ok": false,
+          "stderr": "bad hooks",
+          "stdout": "oops"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "{dir}/src-mod was not installed: claude plugin validate rejects it:\noops\nbad hooks",
+      "ran": [
+        "claude plugin validate {dir}/mods/src-mod"
+      ],
+      "changed": {
+        "mods/": "",
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-plugin-name-clash",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "{dir}/src-mod"
+      ],
+      "files": {
+        "src-mod/.claude-plugin/plugin.json": "{\n  \"name\": \"same\"\n}\n",
+        "mods/old/.claude-plugin/plugin.json": "{\n  \"name\": \"same\",\n  \"version\": \"1.0.0\"\n}\n"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "{dir}/src-mod was not installed: the mod in {dir}/mods/old already has the plugin name 'same'; remove one with 'overbridge mods rm old'",
+      "ran": [
+        "claude plugin validate {dir}/mods/src-mod"
+      ],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-under-claude",
+      "kind": "mods",
+      "argv": [
+        "install",
+        "{dir}/src-mod"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": true,
+      "code": 1,
+      "out": [],
+      "err": "mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude",
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "update-none",
+      "kind": "mods",
+      "argv": [
+        "update"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "no mods installed in {dir}/mods"
+      ],
+      "err": null,
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "update-unknown-name",
+      "kind": "mods",
+      "argv": [
+        "update",
+        "ghost"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\"\n}\n"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "no mod named 'ghost' in {dir}/mods; 'overbridge mods ls' lists them",
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "update-pulled",
+      "kind": "mods",
+      "argv": [
+        "update"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/a/.git/HEAD": "ref"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "rev-parse",
+          "stdout": "abc123"
+        },
+        {
+          "contains": "git pull",
+          "stdout": "Updating\nFast-forward\n 1 file changed"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "a: updated ( 1 file changed)"
+      ],
+      "err": null,
+      "ran": [
+        "git rev-parse HEAD",
+        "git pull --ff-only",
+        "claude plugin validate {dir}/mods/a"
+      ],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"a\",\n      \"source\": \"./a\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "update-pull-fails",
+      "kind": "mods",
+      "argv": [
+        "update",
+        "a"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/a/.git/HEAD": "ref"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "rev-parse",
+          "stdout": "abc123"
+        },
+        {
+          "contains": "git pull",
+          "ok": false,
+          "stderr": "fatal: not ff"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "a: kept (git pull --ff-only failed, so it stays on the commit that passed: fatal: not ff)"
+      ],
+      "err": null,
+      "ran": [
+        "git rev-parse HEAD",
+        "git pull --ff-only"
+      ],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-check-fails-reset",
+      "kind": "mods",
+      "argv": [
+        "update"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/a/.git/HEAD": "ref"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "rev-parse",
+          "stdout": "abc123",
+          "once": true
+        },
+        {
+          "contains": "git pull",
+          "stdout": "ok"
+        },
+        {
+          "contains": "claude plugin validate",
+          "ok": false,
+          "stderr": "broken"
+        },
+        {
+          "contains": "rev-parse",
+          "stdout": "def456"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "a: kept (pulled, but claude plugin validate rejects it:\nbroken; reset to abc123, the last commit that passed)"
+      ],
+      "err": null,
+      "ran": [
+        "git rev-parse HEAD",
+        "git pull --ff-only",
+        "claude plugin validate {dir}/mods/a",
+        "git rev-parse HEAD",
+        "git reset --keep abc123"
+      ],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-check-fails-reset-fails",
+      "kind": "mods",
+      "argv": [
+        "update"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/a/.git/HEAD": "ref"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "rev-parse",
+          "stdout": "abc123",
+          "once": true
+        },
+        {
+          "contains": "git pull",
+          "stdout": "ok"
+        },
+        {
+          "contains": "claude plugin validate",
+          "ok": false,
+          "stderr": "broken"
+        },
+        {
+          "contains": "rev-parse",
+          "stdout": "def456"
+        },
+        {
+          "contains": "git reset",
+          "ok": false,
+          "stderr": "conflict"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "a: failed (pulled, but claude plugin validate rejects it:\nbroken; could not reset it, so it no longer loads)"
+      ],
+      "err": null,
+      "ran": [
+        "git rev-parse HEAD",
+        "git pull --ff-only",
+        "claude plugin validate {dir}/mods/a",
+        "git rev-parse HEAD",
+        "git reset --keep abc123"
+      ],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-check-fails-not-moved",
+      "kind": "mods",
+      "argv": [
+        "update"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/a/.git/HEAD": "ref"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "claude plugin validate",
+          "ok": false,
+          "stderr": "broken"
+        },
+        {
+          "contains": "rev-parse",
+          "stdout": "abc123"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "a: failed (claude plugin validate rejects it:\nbroken; it no longer loads)"
+      ],
+      "err": null,
+      "ran": [
+        "git rev-parse HEAD",
+        "git pull --ff-only",
+        "claude plugin validate {dir}/mods/a",
+        "git rev-parse HEAD"
+      ],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-link-and-folder",
+      "kind": "mods",
+      "argv": [
+        "update"
+      ],
+      "files": {
+        "mods/plain/.claude-plugin/plugin.json": "{\n  \"name\": \"plain\"\n}\n",
+        "src/.claude-plugin/plugin.json": "{\n  \"name\": \"lk\"\n}\n"
+      },
+      "links": {
+        "mods/lk": "{dir}/src"
+      },
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "lk: skipped (linked to {dir}/src; edit it there)",
+        "plain: skipped (not a git checkout)"
+      ],
+      "err": null,
+      "ran": [
+        "claude plugin validate {dir}/mods/lk",
+        "claude plugin validate {dir}/mods/plain"
+      ],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"lk\",\n      \"source\": \"./lk\"\n    },\n    {\n      \"name\": \"plain\",\n      \"source\": \"./plain\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "update-folder-no-name",
+      "kind": "mods",
+      "argv": [
+        "update"
+      ],
+      "files": {
+        "mods/odd/readme": "x"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "odd: failed (not a git checkout, and it has no .claude-plugin/plugin.json with a name, so it is not a Claude Code plugin)"
+      ],
+      "err": null,
+      "ran": [],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "ls-empty",
+      "kind": "mods",
+      "argv": [
+        "ls"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "no mods installed in {dir}/mods"
+      ],
+      "err": null,
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "ls-default-word",
+      "kind": "mods",
+      "argv": [],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\",\n  \"version\": \"1.2.3\"\n}\n",
+        "mods/a/.git/HEAD": "ref"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "remote get-url",
+          "stdout": "https://example.com/a.git"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "a\t1.2.3\tgit https://example.com/a.git\tvalid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name"
+      ],
+      "err": null,
+      "ran": [
+        "git remote get-url origin",
+        "claude plugin validate {dir}/mods/a"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "ls-mixed",
+      "kind": "mods",
+      "argv": [
+        "ls"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/a/.git/HEAD": "ref",
+        "mods/b/.claude-plugin/plugin.json": "{\n  \"name\": \"b\"\n}\n",
+        "src/.claude-plugin/plugin.json": "{\n  \"name\": \"lk\",\n  \"version\": \"2.0.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"a\",\n      \"source\": \"./a\"\n    },\n    {\n      \"name\": \"lk\",\n      \"source\": \"./lk\"\n    }\n  ]\n}\n"
+      },
+      "links": {
+        "mods/lk": "{dir}/src"
+      },
+      "rules": [
+        {
+          "contains": "remote get-url",
+          "ok": false
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "a\t1.0.0\tgit (no origin)\tvalid\nb\t-\tfolder\tvalid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name\nlk\t2.0.0\tlink {dir}/src\tvalid"
+      ],
+      "err": null,
+      "ran": [
+        "git remote get-url origin",
+        "claude plugin validate {dir}/mods/a",
+        "claude plugin validate {dir}/mods/b",
+        "claude plugin validate {dir}/mods/lk"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "ls-invalid",
+      "kind": "mods",
+      "argv": [
+        "ls"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"a\",\n      \"source\": \"./a\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "claude plugin validate",
+          "ok": false,
+          "stderr": "first line\nsecond"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "a\t-\tfolder\tinvalid: first line"
+      ],
+      "err": null,
+      "ran": [
+        "claude plugin validate {dir}/mods/a"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled",
+      "kind": "mods",
+      "argv": [
+        "ls"
+      ],
+      "files": {
+        "pkg/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    },\n    {\n      \"name\": \"other\",\n      \"source\": \"./other\"\n    }\n  ]\n}\n",
+        "pkg/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "pkg/mods/other/.claude-plugin/plugin.json": "{\n  \"name\": \"other\",\n  \"version\": \"0.1.0\"\n}\n",
+        "pkg/mods/unlisted/.claude-plugin/plugin.json": "{\n  \"name\": \"unlisted\"\n}\n",
+        "mods/mine/.claude-plugin/plugin.json": "{\n  \"name\": \"other\",\n  \"version\": \"9.0.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"other\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "mine\t9.0.0\tfolder\tvalid\nbm\t1.0.0\tbundled {dir}/pkg/mods/bm\tvalid\nother\t0.1.0\tbundled {dir}/pkg/mods/other\toverridden by your mod mine\nunlisted\t-\tbundled {dir}/pkg/mods/unlisted\tvalid, not loaded: this overbridge build's mods/.claude-plugin/marketplace.json does not list it"
+      ],
+      "err": null,
+      "ran": [
+        "claude plugin validate {dir}/mods/mine",
+        "claude plugin validate {dir}/pkg/mods/bm",
+        "claude plugin validate {dir}/pkg/mods/unlisted"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-off",
+      "kind": "mods",
+      "argv": [
+        "ls"
+      ],
+      "files": {
+        "pkg/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    },\n    {\n      \"name\": \"other\",\n      \"source\": \"./other\"\n    }\n  ]\n}\n",
+        "pkg/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "pkg/mods/other/.claude-plugin/plugin.json": "{\n  \"name\": \"other\",\n  \"version\": \"0.1.0\"\n}\n",
+        "pkg/mods/unlisted/.claude-plugin/plugin.json": "{\n  \"name\": \"unlisted\"\n}\n"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": false,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "no mods installed in {dir}/mods\nbm\t1.0.0\tbundled {dir}/pkg/mods/bm\tvalid, not loaded: bundled-mods is false in the root config.yml\nother\t0.1.0\tbundled {dir}/pkg/mods/other\tvalid, not loaded: bundled-mods is false in the root config.yml\nunlisted\t-\tbundled {dir}/pkg/mods/unlisted\tvalid, not loaded: bundled-mods is false in the root config.yml"
+      ],
+      "err": null,
+      "ran": [
+        "claude plugin validate {dir}/pkg/mods/bm",
+        "claude plugin validate {dir}/pkg/mods/other",
+        "claude plugin validate {dir}/pkg/mods/unlisted"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-empty-marketplace",
+      "kind": "mods",
+      "argv": [
+        "ls"
+      ],
+      "files": {
+        "pkg/mods/.claude-plugin/marketplace.json": "{}"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "no mods installed in {dir}/mods"
+      ],
+      "err": null,
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "rm-folder",
+      "kind": "mods",
+      "argv": [
+        "rm",
+        "a"
+      ],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\n  \"name\": \"a\"\n}\n",
+        "mods/b/.claude-plugin/plugin.json": "{\n  \"name\": \"b\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"a\",\n      \"source\": \"./a\"\n    },\n    {\n      \"name\": \"b\",\n      \"source\": \"./b\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "removed {dir}/mods/a"
+      ],
+      "err": null,
+      "ran": [],
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"b\",\n      \"source\": \"./b\"\n    }\n  ]\n}\n",
+        "mods/a/": null,
+        "mods/a/.claude-plugin/": null,
+        "mods/a/.claude-plugin/plugin.json": null
+      }
+    },
+    {
+      "name": "rm-link",
+      "kind": "mods",
+      "argv": [
+        "rm",
+        "lk"
+      ],
+      "files": {
+        "src/.claude-plugin/plugin.json": "{\n  \"name\": \"lk\"\n}\n"
+      },
+      "links": {
+        "mods/lk": "{dir}/src"
+      },
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "removed the link {dir}/mods/lk (its target is untouched)"
+      ],
+      "err": null,
+      "ran": [],
+      "changed": {
+        "mods/.claude-plugin/": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/lk": null
+      }
+    },
+    {
+      "name": "rm-missing",
+      "kind": "mods",
+      "argv": [
+        "rm",
+        "ghost"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "no mod named 'ghost' in {dir}/mods; 'overbridge mods ls' lists them",
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "rm-bad-name",
+      "kind": "mods",
+      "argv": [
+        "rm",
+        "../x"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "no mod named '../x' in {dir}/mods; 'overbridge mods ls' lists them",
+      "ran": [],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-bad-version",
+      "kind": "upgrade",
+      "argv": [
+        "nope"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "'nope' is not a version such as 1.2.3. usage: overbridge upgrade [<version>]",
+      "ran": [
+        "pnpm root -g"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-registry-unreachable",
+      "kind": "upgrade",
+      "argv": [],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm view",
+          "ok": false,
+          "stderr": "ERR_PNPM_META_FETCH_FAIL ETIMEDOUT"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "`pnpm view @daviddudson/overbridge version` could not reach a package registry (ETIMEDOUT). A registry on a private network needs its VPN: connect it, then run 'overbridge upgrade' again.",
+      "ran": [
+        "pnpm root -g",
+        "pnpm view @daviddudson/overbridge version"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-view-garbage",
+      "kind": "upgrade",
+      "argv": [],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm view",
+          "stdout": "not a version"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [],
+      "err": "pnpm view @daviddudson/overbridge version printed 'not a version', not a version",
+      "ran": [
+        "pnpm root -g",
+        "pnpm view @daviddudson/overbridge version"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-latest-adds-marketplace",
+      "kind": "upgrade",
+      "argv": [],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm view",
+          "stdout": "1.4.0"
+        },
+        {
+          "contains": "pnpm add -g",
+          "writes": {
+            "{dir}/g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+            "{dir}/g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        },
+        {
+          "contains": "plugin update",
+          "stdout": "Updated\nplugin overbridge-plugin updated"
+        },
+        {
+          "contains": "mods ls",
+          "stdout": "no mods"
+        },
+        {
+          "contains": "config check",
+          "stdout": "config ok"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "installing @daviddudson/overbridge@1.4.0 (installed: none)",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: plugin overbridge-plugin updated",
+        "no mods",
+        "config ok",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge none -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "pnpm view @daviddudson/overbridge version",
+        "pnpm add -g @daviddudson/overbridge@1.4.0",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {
+        "g/": "",
+        "g/@daviddudson/": "",
+        "g/@daviddudson/overbridge/": "",
+        "g/@daviddudson/overbridge/.claude-plugin/": "",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n"
+      }
+    },
+    {
+      "name": "upgrade-already-installed-keep",
+      "kind": "upgrade",
+      "argv": [
+        "v1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[{\"name\":\"overbridge\",\"source\":\"directory\",\"path\":\"{dir}/g/@daviddudson/overbridge\"}]"
+        },
+        {
+          "contains": "plugin install",
+          "ok": false,
+          "stderr": "already installed"
+        },
+        {
+          "contains": "plugin update",
+          "stdout": ""
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge already points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-replaces-marketplace",
+      "kind": "upgrade",
+      "argv": [
+        "1.5.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm add -g",
+          "writes": {
+            "{dir}/g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n",
+            "{dir}/g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[{\"name\":\"overbridge\",\"source\":\"github\",\"repo\":\"o/old\"}]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "installing @daviddudson/overbridge@1.5.0 (installed: 1.4.0)",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.5.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "pnpm add -g @daviddudson/overbridge@1.5.0",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace remove overbridge",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n"
+      }
+    },
+    {
+      "name": "upgrade-add-fails-restores",
+      "kind": "upgrade",
+      "argv": [
+        "1.5.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm add -g",
+          "writes": {
+            "{dir}/g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n",
+            "{dir}/g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[{\"name\":\"overbridge\",\"source\":\"github\",\"repo\":\"o/old\"}]"
+        },
+        {
+          "contains": "marketplace add {dir}/g",
+          "ok": false,
+          "stderr": "nope"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "installing @daviddudson/overbridge@1.5.0 (installed: 1.4.0)"
+      ],
+      "err": "`claude plugin marketplace add {dir}/g/@daviddudson/overbridge` failed:\nnope The previous marketplace (o/old) was added back.",
+      "ran": [
+        "pnpm root -g",
+        "pnpm add -g @daviddudson/overbridge@1.5.0",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace remove overbridge",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin marketplace add o/old"
+      ],
+      "changed": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n"
+      }
+    },
+    {
+      "name": "upgrade-plugin-install-fails",
+      "kind": "upgrade",
+      "argv": [
+        "1.5.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm add -g",
+          "writes": {
+            "{dir}/g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n",
+            "{dir}/g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        },
+        {
+          "contains": "plugin install",
+          "ok": false,
+          "stderr": "e1"
+        },
+        {
+          "contains": "plugin update",
+          "ok": false,
+          "stderr": "e2"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "installing @daviddudson/overbridge@1.5.0 (installed: 1.4.0)",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge"
+      ],
+      "err": "could not install or update the overbridge-plugin@overbridge plugin:\ne1\ne2",
+      "ran": [
+        "pnpm root -g",
+        "pnpm add -g @daviddudson/overbridge@1.5.0",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge"
+      ],
+      "changed": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n"
+      }
+    },
+    {
+      "name": "upgrade-pnpm-add-fails",
+      "kind": "upgrade",
+      "argv": [
+        "1.5.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm add -g",
+          "ok": false,
+          "stderr": "ECONNREFUSED 1.2.3.4"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "installing @daviddudson/overbridge@1.5.0 (installed: 1.4.0)"
+      ],
+      "err": "`pnpm add -g @daviddudson/overbridge@1.5.0` could not reach a package registry (ECONNREFUSED). A registry on a private network needs its VPN: connect it, then run 'overbridge upgrade' again.",
+      "ran": [
+        "pnpm root -g",
+        "pnpm add -g @daviddudson/overbridge@1.5.0"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-reports-no-install",
+      "kind": "upgrade",
+      "argv": [
+        "1.5.0"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "installing @daviddudson/overbridge@1.5.0 (installed: none)"
+      ],
+      "err": "pnpm reported success, but no @daviddudson/overbridge@1.5.0 is under {dir}/g (looked in {dir}/g/@daviddudson/overbridge); check 'pnpm root -g' and 'pnpm ls -g'",
+      "ran": [
+        "pnpm root -g",
+        "pnpm add -g @daviddudson/overbridge@1.5.0"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-two-installs-warns",
+      "kind": "upgrade",
+      "argv": [
+        "1.5.0"
+      ],
+      "files": {
+        "g/other/node_modules/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.2.0\"\n}\n",
+        "g/other/node_modules/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm add -g",
+          "writes": {
+            "{dir}/g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n",
+            "{dir}/g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+          }
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "installing @daviddudson/overbridge@1.5.0 (installed: 1.4.0)",
+        "warning: another @daviddudson/overbridge@1.2.0 is installed at {dir}/g/other/node_modules/@daviddudson/overbridge; using {dir}/g/@daviddudson/overbridge",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.5.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "pnpm add -g @daviddudson/overbridge@1.5.0",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.5.0\"\n}\n"
+      }
+    },
+    {
+      "name": "upgrade-no-marketplace-file",
+      "kind": "upgrade",
+      "argv": [
+        "1.5.0"
+      ],
+      "files": {},
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "pnpm add -g",
+          "writes": {
+            "{dir}/g/@daviddudson/overbridge/package.json": "{\n  \"version\": \"1.5.0\"\n}\n"
+          }
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "installing @daviddudson/overbridge@1.5.0 (installed: none)"
+      ],
+      "err": "{dir}/g/@daviddudson/overbridge/.claude-plugin/marketplace.json is missing, so this overbridge install has no Claude plugins. Reinstall overbridge.",
+      "ran": [
+        "pnpm root -g",
+        "pnpm add -g @daviddudson/overbridge@1.5.0"
+      ],
+      "changed": {
+        "g/": "",
+        "g/@daviddudson/": "",
+        "g/@daviddudson/overbridge/": "",
+        "g/@daviddudson/overbridge/package.json": "{\n  \"version\": \"1.5.0\"\n}\n"
+      }
+    },
+    {
+      "name": "upgrade-shadow-stale",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/mine/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"0.5.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "mod mine overrides the bundled bm and is stale (version 0.5.0 is not newer than the bundled 1.0.0): moved {dir}/mods/mine to {dir}/mods/.shadowed/mine-2026-01-02T03-04-05-678Z, so the bundled one loads",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/.shadowed/": "",
+        "mods/.shadowed/mine-2026-01-02T03-04-05-678Z/": "",
+        "mods/.shadowed/mine-2026-01-02T03-04-05-678Z/.claude-plugin/": "",
+        "mods/.shadowed/mine-2026-01-02T03-04-05-678Z/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"0.5.0\"\n}\n",
+        "mods/mine/": null,
+        "mods/mine/.claude-plugin/": null,
+        "mods/mine/.claude-plugin/plugin.json": null
+      }
+    },
+    {
+      "name": "upgrade-shadow-newer",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/mine/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"2.0.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "warning: mod mine overrides the bundled bm (version 2.0.0 is newer than the bundled 1.0.0); remove it with 'overbridge mods rm mine' to use the bundled one",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-shadow-dead",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./gone\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "mod gone overrides the bundled bm and is dead (its folder is gone or has no plugin.json): dropped gone from {dir}/mods/.claude-plugin/marketplace.json, so the bundled one loads",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "upgrade-shadow-link",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "src/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"0.1.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./lk\"\n    }\n  ]\n}\n"
+      },
+      "links": {
+        "mods/lk": "{dir}/src"
+      },
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "mod lk overrides the bundled bm and is stale (version 0.1.0 is not newer than the bundled 1.0.0): removed the link {dir}/mods/lk (its target is untouched), so the bundled one loads",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/lk": null
+      }
+    },
+    {
+      "name": "upgrade-shadow-bundled-off",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/mine/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"0.5.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": false,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-shadow-under-claude",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./bm\"\n    }\n  ]\n}\n",
+        "g/@daviddudson/overbridge/mods/bm/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"1.0.0\"\n}\n",
+        "mods/mine/.claude-plugin/plugin.json": "{\n  \"name\": \"bm\",\n  \"version\": \"0.5.0\"\n}\n",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"bm\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": true,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "mods left alone: mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude. Run 'overbridge upgrade' there to clear user mods that shadow a bundled one.",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-checks-fail",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        },
+        {
+          "contains": "mods ls",
+          "ok": false,
+          "stderr": "bad mod"
+        },
+        {
+          "contains": "config check",
+          "ok": false,
+          "stdout": "bad key"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 1,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "`overbridge mods ls` failed:\nbad mod",
+        "`overbridge config check {dir}/root/config.yml` failed:\nbad key",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {}
+    },
+    {
+      "name": "upgrade-running-elsewhere",
+      "kind": "upgrade",
+      "argv": [
+        "1.4.0"
+      ],
+      "files": {
+        "g/@daviddudson/overbridge/package.json": "{\n  \"name\": \"@daviddudson/overbridge\",\n  \"version\": \"1.4.0\"\n}\n",
+        "g/@daviddudson/overbridge/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"d\",\n  \"plugins\": [\n    {\n      \"name\": \"overbridge-plugin\",\n      \"source\": \"./overbridge-plugin\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "rules": [
+        {
+          "contains": "pnpm root -g",
+          "stdout": "{dir}/g"
+        },
+        {
+          "contains": "marketplace list",
+          "stdout": "[]"
+        }
+      ],
+      "bundledEnabled": true,
+      "underClaude": false,
+      "code": 0,
+      "out": [
+        "@daviddudson/overbridge@1.4.0 is already installed",
+        "marketplace overbridge now points at {dir}/g/@daviddudson/overbridge",
+        "plugin overbridge-plugin@overbridge: up to date",
+        "",
+        "",
+        "warning: this overbridge runs from {dir}/running, not the pnpm install at {dir}/g/@daviddudson/overbridge; put the pnpm one first on PATH, or update the other install its own way",
+        "overbridge 1.4.0 -> 1.4.0. Restart running Claude sessions: they still load the plugins from the previous folder."
+      ],
+      "err": null,
+      "ran": [
+        "pnpm root -g",
+        "claude plugin marketplace list --json",
+        "claude plugin marketplace add {dir}/g/@daviddudson/overbridge",
+        "claude plugin install --scope user overbridge-plugin@overbridge",
+        "claude plugin update --scope user overbridge-plugin@overbridge",
+        "CLI mods ls",
+        "CLI config check {dir}/root/config.yml"
+      ],
+      "changed": {}
+    }
+  ]
+}

@@ -38,17 +38,16 @@ pub struct Parsed {
     pub command: Vec<String>,
 }
 
-/// The `usage` text of `src/main.ts`, appended to most refusals.
-pub const USAGE: &str = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
+pub use crate::args_error::{CaptureError, GrepError, USAGE};
 
 /// Compile a `--grep` source with JavaScript regular expression semantics.
 ///
 /// # Errors
 /// The text TypeScript fails with, usage included.
-pub fn compile_grep(source: &str) -> Result<regress::Regex, String> {
-    regress::Regex::new(source)
-        .ok()
-        .ok_or_else(|| format!("--grep expects a regular expression (got '{source}')\n{USAGE}"))
+pub fn compile_grep(source: &str) -> Result<regress::Regex, GrepError> {
+    regress::Regex::new(source).map_err(|_invalid| GrepError {
+        text: source.to_owned(),
+    })
 }
 
 const BOOLEANS: [&str; 3] = ["force", "fresh", "quiet"];
@@ -225,9 +224,9 @@ pub fn parse(args: &[String]) -> Parse {
     };
 
     if let Some(source) = &flags.grep
-        && let Err(text) = compile_grep(source)
+        && let Err(refusal) = compile_grep(source)
     {
-        return Parse::Refuse(text);
+        return Parse::Refuse(refusal.to_string());
     }
     let command = cut
         .and_then(|ch| args.get(ch.saturating_add(1)..))
@@ -259,6 +258,52 @@ pub fn parse(args: &[String]) -> Parse {
         quiet: flags.quiet,
         tail,
         grep: flags.grep,
+        command: command.to_vec(),
+    }))
+}
+
+/// The `usage` text of `overbridge shell` in `src/main.ts`.
+pub const SHELL_USAGE: &str = "usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...";
+
+/// Parse the arguments after `shell`.
+///
+/// The result is a [`Parsed`] with only the repo, `--ws`, `--dir` and the command set; an option `shell` does not take is
+/// TypeScript's to word.
+#[must_use]
+pub fn parse_shell(args: &[String]) -> Parse {
+    let cut = args.iter().position(|left| left == "--");
+    let before = cut.map_or(args, |at| args.get(..at).unwrap_or(args));
+    let Some(flags) = read_flags(before) else {
+        return Parse::Fallback;
+    };
+
+    if flags.force
+        || flags.fresh
+        || flags.quiet
+        || flags.timeout.is_some()
+        || flags.tail.is_some()
+        || flags.grep.is_some()
+    {
+        return Parse::Fallback;
+    }
+    let command = cut
+        .and_then(|at| args.get(at.saturating_add(1)..))
+        .unwrap_or_default();
+
+    if flags.positionals.len() != 1 || cut.is_none() || command.is_empty() {
+        return Parse::Refuse(SHELL_USAGE.to_owned());
+    }
+
+    Parse::Run(Box::new(Parsed {
+        repo: flags.positionals.into_iter().next(),
+        ws: flags.ws,
+        dir: flags.dir,
+        timeout_seconds: None,
+        force: false,
+        fresh: false,
+        quiet: false,
+        tail: None,
+        grep: None,
         command: command.to_vec(),
     }))
 }
@@ -595,7 +640,7 @@ pub mod shell {
     use serde_json::{Map, Value};
     use sha2::{Digest as _, Sha256};
 
-    use super::{Stop, js_join};
+    use super::{CaptureError, Stop, js_join};
 
     /// How to enter a repo's dev shell: the `shell` block of its config.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -650,7 +695,7 @@ pub mod shell {
         /// # Errors
         ///
         /// Returns the text TypeScript fails with when the command cannot run or exits unsuccessfully.
-        fn capture(&self, command: &str, dir: &Path) -> Result<String, String>;
+        fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError>;
         fn read(&self, file: &Path) -> Option<String>;
         /// Write `text` to `file` through a temp file and a rename, creating its folder.
         ///
@@ -763,7 +808,9 @@ pub mod shell {
         if let Some(cached) = deps.read(&file).as_deref().and_then(parse_cached_env) {
             return Ok(cached);
         }
-        let captured = deps.capture(command, dir).map_err(Stop::Refuse)?;
+        let captured = deps
+            .capture(command, dir)
+            .map_err(|err| Stop::Refuse(err.to_string()))?;
         let env = env_diff(&deps.base(), parse_env0(&captured));
         let json: Map<String, Value> = env
             .iter()
@@ -876,9 +923,8 @@ pub mod shell {
     }
 
     impl Deps for System {
-        fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
-            let failed =
-                |why: &str| format!("shell.env `{command}` failed in {}:\n{why}", dir.display());
+        fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError> {
+            let failed = |reason: &str| CaptureError::new(command, dir, reason);
             let out = std::process::Command::new("sh")
                 .args(["-c", command])
                 .current_dir(dir)

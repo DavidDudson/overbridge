@@ -1,0 +1,35 @@
+//! The workspace state machine (decision record: `docs/decisions/workspace-state.md`).
+//!
+//! A workspace is the product of orthogonal regions that each hold exactly one state: the agent, the local phase, CI, review,
+//! merge and watch, plus a set of pending items for the user. [`step()`] is the pure transition function over an [`Event`];
+//! [`card()`] derives the one headline and the chips a card shows, with labels, glyphs and colours read from a [`Registry`].
+
+mod adapt;
+mod card;
+mod config;
+mod event;
+mod model;
+mod progress;
+mod registry;
+mod step;
+
+pub use adapt::{
+    AgentFacts, CheckFacts, Derived, Facts, Marks, PhaseFacts, PrFacts, WatchFacts, derive, replay,
+};
+pub use card::{Card, Line, card};
+pub use config::StateSection;
+pub use event::{
+    CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent,
+    WatchEvent,
+};
+pub use model::{
+    Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,
+    Watch,
+};
+pub use progress::{
+    BarCell, Cell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus,
+    Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, Stage,
+    StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells,
+};
+pub use registry::{Class, Override, Registry, Row};
+pub use step::{Illegal, Region, step};

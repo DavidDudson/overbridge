@@ -50,7 +50,7 @@ export interface PressureState {
   reasons: string[];
 }
 
-export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], pauseFailed: [], reasons: [] });
+const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], pauseFailed: [], reasons: [] });
 
 const pressureStatePath = () => join(metaDir(), "pressure.json");
 
@@ -105,7 +105,7 @@ function parsePressureState(raw: Json): PressureState {
   };
 }
 
-export function readPressureState(file = pressureStatePath()): PressureState {
+function readPressureState(file = pressureStatePath()): PressureState {
   try {
     return parsePressureState(JSON.parse(readFileSync(file, "utf8")));
   } catch {
@@ -113,7 +113,7 @@ export function readPressureState(file = pressureStatePath()): PressureState {
   }
 }
 
-export function writePressureState(state: PressureState, file = pressureStatePath()): void {
+function writePressureState(state: PressureState, file = pressureStatePath()): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(state));
@@ -122,22 +122,3 @@ export function writePressureState(state: PressureState, file = pressureStatePat
 
 /** The workspaces with something asleep, read again only when the file changed, for a pane that asks on every poll. */
 export const readAsleepCached = (file = pressureStatePath()): ReadonlySet<string> => cachedRead(file, (raw) => new Set(parsePressureState(raw).asleep.map((s) => s.ws))) ?? new Set();
-
-/** SIGCONT every recorded sleeper and forget them: the server's exit, a disabled loop, `overbridge reclaim resume`. Returns the workspaces resumed. */
-export function resumeAll(file = pressureStatePath(), kill: (pid: number, signal: NodeJS.Signals) => void = (pid, signal) => process.kill(pid, signal)): string[] {
-  const state = readPressureState(file);
-
-  for (const s of state.asleep) {
-    for (const pid of s.pids) {
-      try {
-        kill(pid, "SIGCONT");
-      } catch {
-        // gone already
-      }
-    }
-  }
-
-  if (state.asleep.length || state.deprioritised.length) writePressureState({ ...state, asleep: [], deprioritised: [], level: 0, hot: 0, clear: 0 }, file);
-
-  return state.asleep.map((s) => s.ws);
-}

@@ -1,0 +1,74 @@
+exit 0
+
+--- out
+blocked w1 on w2; handoff at @ROOT@/w1/.overbridge/handoffs/<stamp>-icebox.md; it thaws when w2 merges
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      },
+      "iceboxed": {
+        "since": "<at>",
+        "handoff": "@ROOT@/w1/.overbridge/handoffs/<stamp>-icebox.md",
+        "reason": "blocked",
+        "blocked": {
+          "on": {
+            "ws": "w2"
+          }
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy"
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    }
+  }
+}
+--- files
+w1/.overbridge/handoffs/<stamp>-icebox.md
+--- file w1/.overbridge/handoffs/<stamp>-icebox.md
+# Handoff: w1 paused
+
+Next: You are blocked on w2; overbridge thaws you when it merges. If you were thawed by hand, check whether it has, then carry on
+Reason: icebox
+Workspace: w1
+
+## State
+
+| Repo | Branch | HEAD | Uncommitted |
+| --- | --- | --- | --- |
+| app | feat/x | <short> | none |

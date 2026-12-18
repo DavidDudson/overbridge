@@ -15,7 +15,8 @@
     "coderabbit": {
       "enabled": "auto",
       "flags": [],
-      "timeoutSeconds": 1200
+      "timeoutSeconds": 300,
+      "pendingSeconds": 300
     }
   },
   "ci": {
@@ -84,6 +85,11 @@
   },
   "icebox": {
     "prune": []
+  },
+  "browser": {
+    "mode": "manual",
+    "idleCloseMinutes": 10,
+    "profile": "workspace"
   },
   "preCommit": {
     "skip": true

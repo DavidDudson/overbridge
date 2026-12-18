@@ -7,7 +7,7 @@ use crate::report::field;
 
 /// What a filter keeps. Each field is a condition; every one set must hold.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct Criteria {
+pub(crate) struct Criteria {
     /// Calls that took longer than this many ms.
     pub slower_than_ms: Option<f64>,
     /// Calls that failed.
@@ -21,7 +21,7 @@ pub struct Criteria {
 impl Criteria {
     /// `isEmptyCriteria`.
     #[must_use]
-    pub const fn is_empty(&self) -> bool {
+    pub(crate) const fn is_empty(&self) -> bool {
         self.slower_than_ms.is_none()
             && !self.failed
             && !self.retried
@@ -48,7 +48,7 @@ fn split_number<'a>(text: &'a str, units: &[&'a str]) -> Option<(f64, &'a str)> 
 
 /// `30s`, `1m`, `1.5h`, `500ms` or bare seconds as milliseconds; none when it is none of those.
 #[must_use]
-pub fn parse_duration(text: &str) -> Option<f64> {
+pub(crate) fn parse_duration(text: &str) -> Option<f64> {
     let (total, unit) = split_number(text, &["ms", "s", "m", "h"])?;
     let per = match unit {
         "ms" => 1.0,
@@ -62,7 +62,7 @@ pub fn parse_duration(text: &str) -> Option<f64> {
 
 /// `50k`, `2m` or a bare number as a character count; none when it is none of those.
 #[must_use]
-pub fn parse_size(text: &str) -> Option<f64> {
+pub(crate) fn parse_size(text: &str) -> Option<f64> {
     let lower = text.to_lowercase();
     let (total, unit) = split_number(&lower, &["k", "m"])?;
     let per = match unit {
@@ -76,7 +76,7 @@ pub fn parse_size(text: &str) -> Option<f64> {
 
 /// `filterCommands`: slow is the worst run, failed is any failed run. Retried and large need single calls, so they keep nothing.
 #[must_use]
-pub fn commands(rows: &[Value], ch: &Criteria) -> Vec<Value> {
+pub(crate) fn commands(rows: &[Value], ch: &Criteria) -> Vec<Value> {
     if ch.retried || ch.larger_than_chars.is_some() {
         return Vec::new();
     }

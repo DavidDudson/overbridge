@@ -1,0 +1,798 @@
+{
+ "cases": [
+  {
+   "name": "post",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted COMMENT to o/r#7 with 3 comment(s)",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "request-changes",
+   "sub": "post",
+   "flags": {
+    "requestChanges": true
+   },
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"REQUEST_CHANGES\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted REQUEST_CHANGES to o/r#7 with 3 comment(s)",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "approve",
+   "sub": "approve",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"APPROVE\",\"comments\":[]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted APPROVE to o/r#7 with the summary",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"approved\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "approve-with-comments",
+   "sub": "approve",
+   "flags": {
+    "withComments": true
+   },
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"APPROVE\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted APPROVE to o/r#7 with 3 comment(s)",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"approved\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "dry-post",
+   "sub": "post",
+   "flags": {
+    "dryRun": true
+   },
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    }
+   ],
+   "ok": true,
+   "out": "would post to o/r#7\n{\n  \"commit_id\": \"abc123\",\n  \"body\": \"Overall é\",\n  \"event\": \"COMMENT\",\n  \"comments\": [\n    {\n      \"path\": \"src/a0.ts\",\n      \"line\": 10,\n      \"side\": \"RIGHT\",\n      \"body\": \"**Change requested** · sum 0\\n\\ndetail 0\"\n    },\n    {\n      \"path\": \"src/a1.ts\",\n      \"line\": 11,\n      \"side\": \"RIGHT\",\n      \"body\": \"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"\n    },\n    {\n      \"path\": \"src/a4.ts\",\n      \"line\": 14,\n      \"side\": \"RIGHT\",\n      \"body\": \"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"\n    }\n  ]\n}",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "dry-approve",
+   "sub": "approve",
+   "flags": {
+    "dryRun": true,
+    "withComments": true
+   },
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    }
+   ],
+   "ok": true,
+   "out": "would post to o/r#7\n{\n  \"commit_id\": \"abc123\",\n  \"body\": \"Overall é\",\n  \"event\": \"APPROVE\",\n  \"comments\": [\n    {\n      \"path\": \"src/a0.ts\",\n      \"line\": 10,\n      \"side\": \"RIGHT\",\n      \"body\": \"**Change requested** · sum 0\\n\\ndetail 0\"\n    },\n    {\n      \"path\": \"src/a1.ts\",\n      \"line\": 11,\n      \"side\": \"RIGHT\",\n      \"body\": \"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"\n    },\n    {\n      \"path\": \"src/a4.ts\",\n      \"line\": 14,\n      \"side\": \"RIGHT\",\n      \"body\": \"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"\n    }\n  ]\n}",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "nothing-kept",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"nit\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted COMMENT to o/r#7 with the summary",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "head-moved",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": {
+     "ok": true,
+     "stdout": "def456\n"
+    },
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    }
+   ],
+   "ok": false,
+   "out": "o/r#7 has new commits since the feedback was prepared (abc123 -> def456); wait for the refresh or pass --force",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "head-moved-force",
+   "sub": "post",
+   "flags": {
+    "force": true
+   },
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": {
+     "ok": true,
+     "stdout": "def456\n"
+    },
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted COMMENT to o/r#7 with 3 comment(s)",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "already-posted",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [],
+   "ok": false,
+   "out": "rv1 was already posted; check the PR before sending again, or pass --force",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "already-approved-force",
+   "sub": "approve",
+   "flags": {
+    "force": true
+   },
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"approved\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"APPROVE\",\"comments\":[]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted APPROVE to o/r#7 with the summary",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"approved\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "head-unreadable",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": {
+     "ok": false,
+     "stdout": "",
+     "stderr": "no such pr\n"
+    },
+    "posts": null
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    }
+   ],
+   "ok": false,
+   "out": "could not read o/r#7: no such pr",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "line-refused-folded",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": [
+     {
+      "ok": false,
+      "stderr": "gh: Unprocessable Entity (HTTP 422): pull_request_review_thread.line must be part of the diff"
+     },
+     {
+      "ok": true,
+      "stdout": "{}"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\\n\\n- `src/a0.ts:10` **Change requested** · sum 0\\n  detail 0\\n\\n- `src/a1.ts:11` **Nit** · sum 1\\n  line one\\n  line two\\n  Suggestion: try this\\n\\n- `src/a4.ts:14` **Later** · sum 4\\n  bom and  nbsp\\n  Suggestion:  x \",\"event\":\"COMMENT\",\"comments\":[]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted COMMENT to o/r#7 with everything folded into the summary",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "line-refused-twice",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": [
+     {
+      "ok": false,
+      "stderr": "HTTP 422 line is not in the diff"
+     },
+     {
+      "ok": false,
+      "stderr": "server error"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\\n\\n- `src/a0.ts:10` **Change requested** · sum 0\\n  detail 0\\n\\n- `src/a1.ts:11` **Nit** · sum 1\\n  line one\\n  line two\\n  Suggestion: try this\\n\\n- `src/a4.ts:14` **Later** · sum 4\\n  bom and  nbsp\\n  Suggestion:  x \",\"event\":\"COMMENT\",\"comments\":[]}"
+    }
+   ],
+   "ok": false,
+   "out": "the review may not have been sent (server error); check the PR before trying again",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "line-refused-upper",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": [
+     {
+      "ok": false,
+      "stdout": "UNPROCESSABLE: Path is wrong"
+     },
+     {
+      "ok": true
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\\n\\n- `src/a0.ts:10` **Change requested** · sum 0\\n  detail 0\\n\\n- `src/a1.ts:11` **Nit** · sum 1\\n  line one\\n  line two\\n  Suggestion: try this\\n\\n- `src/a4.ts:14` **Later** · sum 4\\n  bom and  nbsp\\n  Suggestion:  x \",\"event\":\"COMMENT\",\"comments\":[]}"
+    }
+   ],
+   "ok": true,
+   "out": "posted COMMENT to o/r#7 with everything folded into the summary",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"posted\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "other-failure",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": [
+     {
+      "ok": false,
+      "stderr": "HTTP 500 boom\n"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    }
+   ],
+   "ok": false,
+   "out": "the review may not have been sent (HTTP 500 boom); check the PR before trying again",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "no-reply",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": [
+     {
+      "ok": false
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"COMMENT\",\"comments\":[{\"path\":\"src/a0.ts\",\"line\":10,\"side\":\"RIGHT\",\"body\":\"**Change requested** · sum 0\\n\\ndetail 0\"},{\"path\":\"src/a1.ts\",\"line\":11,\"side\":\"RIGHT\",\"body\":\"**Nit** · sum 1\\n\\nline one\\n\\nline two\\n\\nSuggestion: try this\"},{\"path\":\"src/a4.ts\",\"line\":14,\"side\":\"RIGHT\",\"body\":\"**Later** · sum 4\\n\\nbom and  nbsp\\n\\nSuggestion:  x \"}]}"
+    }
+   ],
+   "ok": false,
+   "out": "the review may not have been sent (no reply from gh); check the PR before trying again",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "refused-no-comments",
+   "sub": "approve",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": [
+     {
+      "ok": false,
+      "stderr": "HTTP 422 line"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "args": [
+      "pr",
+      "view",
+      "7",
+      "-R",
+      "o/r",
+      "--json",
+      "headRefOid",
+      "-q",
+      ".headRefOid"
+     ],
+     "input": null
+    },
+    {
+     "args": [
+      "api",
+      "-X",
+      "POST",
+      "repos/o/r/pulls/7/reviews",
+      "--input",
+      "-"
+     ],
+     "input": "{\"commit_id\":\"abc123\",\"body\":\"Overall é\",\"event\":\"APPROVE\",\"comments\":[]}"
+    }
+   ],
+   "ok": false,
+   "out": "the review may not have been sent (HTTP 422 line); check the PR before trying again",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "not-held",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n",
+   "held": null,
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [],
+   "ok": false,
+   "out": "nothing is held for rv1: the review has not been prepared yet",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {\n      \"review\": {\n        \"slug\": \"o/r\",\n        \"pr\": 7,\n        \"status\": \"ready\",\n        \"since\": \"s\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+   "name": "not-review",
+   "sub": "post",
+   "flags": {},
+   "stateBefore": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {}\n  }\n}\n",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall é\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"  line one\\n\\nline two  \",\n      \"suggestion\": \"  try this  \",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"future\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"sum 4\",\n      \"detail\": \"﻿bom and  nbsp  \",\n      \"suggestion\": \" x \",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "script": {
+    "head": null,
+    "posts": null
+   },
+   "calls": [],
+   "ok": false,
+   "out": "rv1 is not a review environment",
+   "stateAfter": "{\n  \"version\": 1,\n  \"workspaces\": {\n    \"rv1\": {}\n  }\n}\n"
+  }
+ ]
+}

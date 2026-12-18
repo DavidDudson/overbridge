@@ -23,7 +23,7 @@ const MAX_AGE_MS: u64 = 10 * 60_000;
 
 /// What silence reads from a row of any tab.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Row {
+pub(crate) struct Row {
     url: String,
     team: bool,
     seen_at: Option<String>,
@@ -32,7 +32,7 @@ struct Row {
 
 /// url to (state, at), in the order the file lists them; a re-set keeps its place, so the file diff stays stable.
 #[derive(Debug, Clone, Default)]
-struct Store(Vec<(String, (String, String))>);
+pub(crate) struct Store(Vec<(String, (String, String))>);
 
 impl Store {
     fn get(&self, url: &str) -> Option<&(String, String)> {
@@ -68,7 +68,7 @@ fn text(value: &Value, key: &str) -> Option<String> {
     value.get(key)?.as_str().map(str::to_owned)
 }
 
-fn row_of(value: &Value) -> Option<Row> {
+pub(crate) fn row_of(value: &Value) -> Option<Row> {
     Some(Row {
         url: text(value, "url")?,
         team: value.get("group").and_then(Value::as_str) == Some("team"),
@@ -192,7 +192,7 @@ fn parse_store(raw: &Value) -> Store {
     )
 }
 
-fn read_store(meta: &Path) -> Store {
+pub(crate) fn read_store(meta: &Path) -> Store {
     read_value(&meta.join("silenced.json")).map_or_else(Store::default, |value| parse_store(&value))
 }
 
@@ -255,14 +255,14 @@ fn read_store_for_write(path: &Path) -> Result<Store, SilenceError> {
 }
 
 #[derive(Default)]
-struct Mentions {
+pub(crate) struct Mentions {
     at: u64,
-    by_url: BTreeMap<String, String>,
+    pub(crate) by_url: BTreeMap<String, String>,
     error: Option<String>,
     signature: Option<String>,
 }
 
-fn read_mentions(meta: &Path) -> Mentions {
+pub(crate) fn read_mentions(meta: &Path) -> Mentions {
     let Some(raw) = read_value(&meta.join("mentions.json")) else {
         return Mentions::default();
     };
@@ -330,7 +330,7 @@ fn silenced_since(row: &Row, store: &Store) -> Option<Since> {
     Some(row.seen_at.as_deref().map_or(Since::Always, at))
 }
 
-fn is_silenced(row: &Row, store: &Store, mentions: &BTreeMap<String, String>) -> bool {
+pub(crate) fn is_silenced(row: &Row, store: &Store, mentions: &BTreeMap<String, String>) -> bool {
     let Some(since) = silenced_since(row, store) else {
         return false;
     };

@@ -1,0 +1,427 @@
+//! The real git, `gh`, config and state behind `ship prepare`.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use ob_cli::env::repo_of;
+use ob_cli::stack::{containing, read_stacks};
+use ob_cli::{Env, Git};
+use ob_spawn::wait_within;
+use ob_ws::{pre_commit_replacement, with_base};
+use serde_json::Value;
+
+use super::prepare::{Lookup, Plain, Run, Said, prepare};
+use crate::item::{Proc, Provider, Refusal, Settings};
+
+/// How long one `git` or `gh` call may run.
+const LIMIT: Duration = Duration::from_secs(60);
+
+/// A reader thread for one pipe: its text, trimmed.
+fn drain<Pipe: std::io::Read + Send + 'static>(
+    pipe: Option<Pipe>,
+) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+
+        if let Some(mut open) = pipe {
+            drop(open.read_to_end(&mut bytes));
+        }
+
+        String::from_utf8_lossy(&bytes).trim().to_owned()
+    })
+}
+
+fn spawn(program: &str, dir: &Path, args: &[&str]) -> Said {
+    let failed = |why: String| Said {
+        ok: false,
+        code: None,
+        stdout: String::new(),
+        stderr: why,
+    };
+    let Ok(mut child) = Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    else {
+        return failed(format!("{program} could not start"));
+    };
+    let out = drain(child.stdout.take());
+    let err = drain(child.stderr.take());
+    let status = wait_within(&mut child, LIMIT);
+    let (stdout, stderr) = (
+        out.join().unwrap_or_default(),
+        err.join().unwrap_or_default(),
+    );
+
+    status.map_or_else(
+        || failed(format!("{program} timed out after {}s", LIMIT.as_secs())),
+        |done| Said {
+            ok: done.success(),
+            code: done.code(),
+            stdout,
+            stderr,
+        },
+    )
+}
+
+/// The lower-cased GitHub owner of `repo`'s remote in `repos.toml`.
+fn owner_of(root: &Path, repo: &str) -> Option<String> {
+    let text = std::fs::read_to_string(root.join("repos.toml")).ok()?;
+    let data: toml::Table = toml::from_str(&text).ok()?;
+    let url = data.get("repos")?.get(repo)?.get("url")?.as_str()?;
+    let slug = regex::Regex::new(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
+        .ok()?
+        .captures(url)?
+        .get(1)?
+        .as_str()
+        .to_owned();
+
+    slug.split('/').next().map(str::to_ascii_lowercase)
+}
+
+/// The default branch of `repo`: its registered one, else what its bare clone's HEAD names; `main` with no repo.
+fn default_of(root: &Path, repo: Option<&str>) -> Result<String, Refusal> {
+    let Some(name) = repo else {
+        return Ok("main".to_owned());
+    };
+    let text = std::fs::read_to_string(root.join("repos.toml")).unwrap_or_default();
+    let data: toml::Table = toml::from_str(&text).unwrap_or_default();
+    let spec = data
+        .get("repos")
+        .and_then(|repos| repos.get(name))
+        .ok_or_else(|| {
+            Refusal(format!(
+                "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
+            ))
+        })?;
+
+    if let Some(branch) = spec
+        .get("default_branch")
+        .and_then(toml::Value::as_str)
+        .filter(|text| !text.is_empty())
+    {
+        return Ok(branch.to_owned());
+    }
+    let bare = root.join(".bare").join(format!("{name}.git"));
+
+    crate::git::run(&bare, &["symbolic-ref", "--short", "HEAD"])
+        .ok_or_else(|| Refusal(format!("git symbolic-ref failed in {}", bare.display())))
+}
+
+pub(super) struct Real<'run> {
+    dir: &'run Path,
+    env: &'run Env,
+    repo: Option<String>,
+    default: String,
+    config: Value,
+    state: Value,
+    provider: Option<Provider<'run>>,
+}
+
+impl Real<'_> {
+    fn workspace(&self) -> Option<&Value> {
+        self.state.get("workspaces")?.get(self.env.name.as_deref()?)
+    }
+
+    fn review_ship_pr(&self) -> bool {
+        self.config
+            .pointer("/review/shipPr")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
+    fn zero_comments(&self) -> bool {
+        if let Some(own) = self
+            .workspace()
+            .and_then(|held| held.get("zeroComments"))
+            .and_then(Value::as_bool)
+        {
+            return own;
+        }
+        let (Some(held), Some(name)) = (self.workspace(), self.env.name.as_deref()) else {
+            return false;
+        };
+
+        held.get("repos")
+            .and_then(Value::as_object)
+            .is_some_and(|repos| {
+                repos.keys().any(|repo| {
+                    let tree = self.env.root.join(name).join(repo);
+
+                    repo_zero_comments(self.env, &tree)
+                })
+            })
+    }
+
+    fn watch(&self) -> bool {
+        let Ok(layers) = ob_config::load_root_layers(&self.env.root.join("config.yml")) else {
+            return false;
+        };
+        let json = layers.to_json();
+        let on = json
+            .pointer("/watch/enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let orgs: Vec<String> = json
+            .get("githubOrgs")
+            .and_then(Value::as_array)
+            .map_or_default(|list| {
+                list.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_ascii_lowercase)
+                    .collect()
+            });
+        let owner = self
+            .repo
+            .as_deref()
+            .and_then(|repo| owner_of(&self.env.root, repo));
+
+        on && (orgs.is_empty() || owner.is_some_and(|name| orgs.contains(&name)))
+    }
+
+    fn plain(&self) -> Plain {
+        Plain {
+            repo: self.repo.clone(),
+            default_branch: self.default.clone(),
+            review_ship_pr: self.review_ship_pr(),
+            zero_comments: self.zero_comments(),
+            watch: self.watch(),
+        }
+    }
+}
+
+/// Whether the repo at `tree` turns zero-comments mode on in its config.
+fn repo_zero_comments(env: &Env, tree: &Path) -> bool {
+    ob_cli::config_get::resolve(env, &ob_cli::GitCli, Some(&tree.to_string_lossy()))
+        .and_then(|found| {
+            found
+                .pointer("/agent/zeroComments")
+                .and_then(Value::as_bool)
+        })
+        .unwrap_or(false)
+}
+
+impl Run for Real<'_> {
+    fn git(&self, args: &[&str]) -> Said {
+        spawn("git", self.dir, args)
+    }
+
+    fn gh(&self, args: &[&str]) -> Said {
+        spawn("gh", self.dir, args)
+    }
+
+    fn pre_commit(&self, base: &str) -> Option<String> {
+        let skip = self
+            .config
+            .pointer("/preCommit/skip")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let run = self
+            .config
+            .pointer("/preCommit/run")
+            .and_then(Value::as_str);
+
+        pre_commit_replacement(self.dir, skip, run, &crate::git::run)
+            .map(|replacement| with_base(&replacement, base))
+    }
+
+    fn viewer(&self) -> Option<String> {
+        let said = self.gh(&["api", "user", "--jq", ".login"]);
+
+        (said.ok && !said.stdout.is_empty()).then_some(said.stdout)
+    }
+}
+
+impl Lookup for Real<'_> {
+    fn claimed_branch(&self, repo: &str) -> Option<String> {
+        self.workspace()?
+            .get("repos")?
+            .get(repo)?
+            .get("branch")?
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    fn stack_of(&self, branch: &str) -> Option<Vec<String>> {
+        let repo = self.repo.as_deref()?;
+        let stacks = read_stacks(&self.env.root.join(".bare").join(format!("{repo}.git")))?;
+
+        containing(&stacks, branch).map(|found| {
+            found
+                .layers
+                .iter()
+                .map(|layer| layer.branch.clone())
+                .collect()
+        })
+    }
+
+    fn item_from_branch(&self, branch: &str) -> Option<String> {
+        self.provider
+            .as_ref()
+            .map(|provider| provider.id_from_branch(branch))
+            .filter(|id| !id.is_empty())
+    }
+
+    fn item_title(&self, id: &str) -> Option<String> {
+        self.provider.as_ref()?.title(id).ok().flatten()
+    }
+
+    fn item_link(&self, id: &str) -> String {
+        self.provider
+            .as_ref()
+            .and_then(|provider| provider.link(id).ok())
+            .unwrap_or_default()
+    }
+}
+
+/// The document for the repo folder of the working directory, as the text to print.
+pub(super) fn document(env: &Env, git: &dyn Git) -> Result<String, Refusal> {
+    let dir: PathBuf = git
+        .toplevel(&env.cwd)
+        .ok_or_else(|| Refusal("run this from inside a repo worktree".to_owned()))?;
+    let repo = repo_of(&env.root, &dir);
+    let dir_text = dir.to_string_lossy().into_owned();
+    let config = ob_cli::config_get::resolve(env, git, Some(&dir_text))
+        .ok_or_else(|| Refusal(format!("cannot read the config of {dir_text}")))?;
+    let proc = Proc(&dir);
+    let provider = match config
+        .get("projectManagement")
+        .and_then(Settings::from_json)
+    {
+        Some(settings) => Some(Provider::new(settings, &proc)?),
+        None => None,
+    };
+    let state = std::fs::read_to_string(env.meta().join("state.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or(Value::Null);
+    let real = Real {
+        dir: &dir,
+        env,
+        repo: repo.clone(),
+        default: default_of(&env.root, repo.as_deref())?,
+        config,
+        state,
+        provider,
+    };
+
+    Ok(prepare(&real, &real, &real.plain()).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    fn root_with(repos: &str, config: &str) -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+
+        std::fs::write(root.path().join("repos.toml"), repos).unwrap();
+        std::fs::write(root.path().join("config.yml"), config).unwrap();
+
+        root
+    }
+
+    fn real(env: &Env, state: Value) -> Real<'_> {
+        Real {
+            dir: &env.cwd,
+            env,
+            repo: Some("app".to_owned()),
+            default: "main".to_owned(),
+            config: json!({}),
+            state,
+            provider: None,
+        }
+    }
+
+    fn env_in(root: &Path, name: Option<&str>) -> Env {
+        Env {
+            root: root.to_path_buf(),
+            cwd: root.to_path_buf(),
+            name: name.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_default_branch_is_the_registered_one_or_the_bare_clones_head() {
+        let root = root_with(
+            "[repos.app]\nurl = \"u\"\ndefault_branch = \"trunk\"\n[repos.other]\nurl = \"u\"\n",
+            "version: 1\n",
+        );
+        let bare = root.path().join(".bare/other.git");
+
+        std::fs::create_dir_all(&bare).unwrap();
+        assert!(
+            Command::new("git")
+                .args(["init", "-q", "--bare", "-b", "develop"])
+                .current_dir(&bare)
+                .status()
+                .unwrap()
+                .success()
+        );
+
+        assert_eq!(default_of(root.path(), Some("app")), Ok("trunk".to_owned()));
+        assert_eq!(
+            default_of(root.path(), Some("other")),
+            Ok("develop".to_owned())
+        );
+        assert_eq!(default_of(root.path(), None), Ok("main".to_owned()));
+        assert_eq!(
+            default_of(root.path(), Some("gone")),
+            Err(Refusal(
+                "unknown repo 'gone'; register it with `overbridge repo add gone <url>`".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn the_claim_and_the_workspaces_own_zero_comments_come_from_state() {
+        let root = tempfile::tempdir().unwrap();
+        let env = env_in(root.path(), Some("ws1"));
+        let state = json!({"workspaces": {
+            "ws1": {"repos": {"app": {"branch": "feat/12-x"}}, "zeroComments": true},
+            "ws2": {"repos": {"app": {"branch": "feat/9-y"}}, "zeroComments": false},
+        }});
+        let deps = real(&env, state);
+
+        assert_eq!(deps.claimed_branch("app"), Some("feat/12-x".to_owned()));
+        assert_eq!(deps.claimed_branch("other"), None);
+        assert!(deps.zero_comments());
+        assert!(!real(&env_in(root.path(), None), json!({})).zero_comments());
+    }
+
+    #[rstest::rstest]
+    #[case(
+        "version: 1\nwatch:\n  enabled: false\n",
+        "git@github.com:Acme/app.git",
+        false
+    )]
+    #[case("version: 1\n", "git@github.com:Acme/app.git", true)]
+    #[case(
+        "version: 1\ngithub-orgs: [acme]\n",
+        "git@github.com:Acme/app.git",
+        true
+    )]
+    #[case(
+        "version: 1\ngithub-orgs: [other]\n",
+        "https://github.com/Acme/app",
+        false
+    )]
+    #[case("version: 1\ngithub-orgs: [acme]\n", "https://example.com/app", false)]
+    fn the_watch_covers_a_repo_by_its_enabled_flag_and_owner(
+        #[case] config: &str,
+        #[case] url: &str,
+        #[case] want: bool,
+    ) {
+        let root = root_with(&format!("[repos.app]\nurl = \"{url}\"\n"), config);
+        let env = env_in(root.path(), None);
+
+        assert_eq!(real(&env, json!({})).watch(), want);
+    }
+}

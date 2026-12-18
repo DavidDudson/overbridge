@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use crate::backend::{Backend, Control, ExitInfo, Signal, Waiter};
 use crate::error::Failure;
+use crate::modes::Modes;
 use crate::scrollback::Scrollback;
 use crate::spec::{Size, Spawn};
 
@@ -23,7 +24,7 @@ pub enum Event {
     Exit(ExitInfo),
 }
 
-/// What an attach returns: the screen so far, then everything after it, with nothing missed in between.
+/// What an attach returns: the screen so far (with the terminal modes restored once the ring has wrapped), then everything after it, with nothing missed in between.
 #[derive(Debug)]
 pub struct Attachment {
     pub replay: Vec<u8>,
@@ -32,6 +33,7 @@ pub struct Attachment {
 
 struct Inner {
     scrollback: Scrollback,
+    modes: Modes,
     clients: Vec<SyncSender<Event>>,
     exit: Option<ExitInfo>,
 }
@@ -75,6 +77,7 @@ impl Session {
             pid: spawned.pid,
             inner: Mutex::new(Inner {
                 scrollback: Scrollback::new(scrollback_cap),
+                modes: Modes::default(),
                 clients: Vec::new(),
                 exit: None,
             }),
@@ -121,6 +124,7 @@ impl Session {
             };
             let mut inner = lock(&self.inner);
             inner.scrollback.push(chunk);
+            inner.modes.feed(chunk);
             inner.clients.retain(
                 |slice| match slice.try_send(Event::Output(chunk.to_vec())) {
                     Ok(()) => true,
@@ -149,7 +153,11 @@ impl Session {
     pub fn attach(&self) -> Attachment {
         let (tx, events) = sync_channel(CLIENT_QUEUE);
         let mut inner = lock(&self.inner);
-        let replay = inner.scrollback.snapshot();
+        let mut replay = inner.scrollback.snapshot();
+        if inner.scrollback.dropped() > 0 {
+            // the ring wrapped: the sequences that set the terminal modes may be gone, so say where they stand now
+            replay.extend(inner.modes.restore());
+        }
 
         if let Some(info) = inner.exit.clone() {
             drop(tx.try_send(Event::Exit(info)));

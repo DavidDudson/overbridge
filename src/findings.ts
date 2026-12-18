@@ -1,22 +1,19 @@
-import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, stringField } from "./json";
-import { findingId } from "./review-record";
-
 /**
  * Review findings from every source (the mob-review panel, CodeRabbit, Copilot, other bots) with their full text, what an agent did
  * with each (a disposition with a reason category) and which of them say the same thing (overlap). Pure: records in, rows and text out;
- * `findings-store.ts` is the disk and `findings-cmd.ts` the CLI.
+ * `findings-store.ts` is the disk and `findings-cmd.ts` the CLI readers; the Rust `ob-findings` crate writes (dispose, add, link).
  *
  * These records hold the reviewer's whole recommendation, which `history` deliberately never keeps, so they live in a store of their own.
  */
 
 /** `coderabbit-cli` is CodeRabbit's CLI run as a panel reviewer; `coderabbit` is its PR bot. */
-export const SOURCES = ["panel", "coderabbit-cli", "coderabbit", "copilot", "other-bot"] as const;
+const SOURCES = ["panel", "coderabbit-cli", "coderabbit", "copilot", "other-bot"] as const;
 
 export type Source = (typeof SOURCES)[number];
 
 export const FINDING_SEVERITIES = ["change-requested", "nit", "future", "unrated"] as const;
 
-export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
 /**
  * Why a finding was not acted on. Pick the most specific; `ignored` is the last resort and must say why nothing else fits.
@@ -42,9 +39,7 @@ export const REASONS = [
   { id: "ignored", noise: true, meaning: "last resort: none of the above fits; the note must say why" },
 ] as const;
 
-export type Reason = (typeof REASONS)[number]["id"];
-
-export const REASON_IDS: readonly Reason[] = REASONS.map((r) => r.id);
+type Reason = (typeof REASONS)[number]["id"];
 
 const isNoiseReason = (r: Reason): boolean => REASONS.find((x) => x.id === r)?.noise ?? true;
 
@@ -56,13 +51,6 @@ type DispositionOutcome = (typeof OUTCOMES)[number];
 const FIX_KINDS = ["as-suggested", "different"] as const;
 
 type FixKind = (typeof FIX_KINDS)[number];
-
-/** A note is one line of justification. */
-const NOTE_MAX = 240;
-
-const NOTE_MIN = 8;
-
-const IGNORED_NOTE_MIN = 24;
 
 /** One finding as stored: where it is and the reviewer's whole text. */
 export interface StoredFinding {
@@ -166,209 +154,6 @@ export function resolve(records: readonly FindingsRecord[], since = 0): Resolved
   });
 
   return { findings, links: sorted.filter((r): r is FindingLink => r.kind === "finding-link") };
-}
-
-// validating what an agent sends
-
-const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
-
-const REASON_HELP = `reason must be one of: ${REASON_IDS.join(", ")} (overbridge findings taxonomy explains each)`;
-
-type DispositionResult = { ok: true; value: Disposition } | { ok: false; error: string };
-
-/** The not-actioned reason a disposition carries, or why it is wrong; an actioned one takes none. */
-function reasonFault(raw: JsonObject, outcome: Disposition["outcome"], reason: Reason | undefined, id: string, note: string): string | undefined {
-  if (outcome === "actioned") {
-    return raw.reason !== undefined && raw.reason !== "" ? `${id}: an actioned finding takes no reason, got ${JSON.stringify(raw.reason)}; use fix as-suggested|different if you want to say how` : undefined;
-  }
-
-  if (!reason) return `${id}: a not-actioned finding needs a reason; ${REASON_HELP}, got ${JSON.stringify(raw.reason ?? "")}`;
-
-  if (reason === "ignored" && note.length < IGNORED_NOTE_MIN) return `${id}: ignored is the last resort; the note must say (at least ${IGNORED_NOTE_MIN} characters) why no more specific reason fits, or pick one that does`;
-
-  return undefined;
-}
-
-/** The fix and duplicateOf of a disposition, set on `d`, or why they are wrong. */
-function applyExtras(d: Disposition, raw: JsonObject, reason: Reason | undefined): string | undefined {
-  if (raw.fix !== undefined) {
-    const fix = FIX_KINDS.find((k) => k === raw.fix);
-
-    if (!fix || d.outcome !== "actioned") return `${d.id}: fix is ${FIX_KINDS.join(" or ")} and goes with actioned, got ${JSON.stringify(raw.fix)}`;
-    d.fix = fix;
-  }
-
-  const duplicateOf = stringField(raw, "duplicateOf")?.trim();
-
-  if (!duplicateOf) return undefined;
-
-  if (reason !== "duplicate") return `${d.id}: duplicateOf goes with reason duplicate`;
-  d.duplicateOf = duplicateOf;
-
-  return undefined;
-}
-
-/** The id, outcome and note checks of a disposition, with the error for the first that fails. */
-function dispositionBasics(raw: JsonObject, id: string, outcome: Disposition["outcome"] | undefined, note: string): string | undefined {
-  if (!id) return `a disposition needs an id (the finding's id or its thread id), got ${JSON.stringify(raw.id)}`;
-
-  if (!outcome) return `${id}: outcome must be actioned or not-actioned, got ${JSON.stringify(raw.outcome)}`;
-
-  if (note.length < NOTE_MIN) return `${id}: note is required, one line saying why (at least ${NOTE_MIN} characters), got ${JSON.stringify(raw.note ?? "")}`;
-
-  if (note.length > NOTE_MAX) return `${id}: note is ${note.length} characters; keep it to one line of at most ${NOTE_MAX}`;
-
-  return undefined;
-}
-
-/** A disposition from loose input, or why it is not one. `now` and `ws` are the caller's. */
-export function dispositionFrom(raw: JsonValue, ws: string, now: number, by = "agent"): DispositionResult {
-  if (!isJsonObject(raw)) return { ok: false, error: `expected an object like {"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the call site already validates"}, got ${JSON.stringify(raw)}` };
-  const id = (stringField(raw, "id") ?? "").trim();
-  const outcome = OUTCOMES.find((o) => o === raw.outcome);
-  const reason = REASON_IDS.find((r) => r === raw.reason);
-  const note = oneLine(stringField(raw, "note") ?? "");
-  const error = dispositionBasics(raw, id, outcome, note);
-
-  if (error !== undefined || !outcome) return { ok: false, error: error ?? "" };
-  const d: Disposition = { kind: "disposition", at: now, ws, id, outcome, note, by };
-  const fault = reasonFault(raw, outcome, reason, id, note) ?? applyExtras(d, raw, reason);
-
-  if (fault !== undefined) return { ok: false, error: fault };
-
-  if (reason && outcome === "not-actioned") d.reason = reason;
-
-  return { ok: true, value: d };
-}
-
-const str = (v: JsonValue | undefined, max: number) => (isJsonString(v) ? v.slice(0, max) : "");
-
-const positive = (v: number | undefined): number | undefined => (v !== undefined && Number.isInteger(v) && v > 0 ? v : undefined);
-
-/** A finding an agent adds by hand (a review-body comment, an outside-diff nitpick), or why it is not one. */
-export function findingFrom(raw: JsonValue, ws: string, now: number): { ok: true; value: StoredFinding } | { ok: false; error: string } {
-  if (!isJsonObject(raw)) return { ok: false, error: `expected an object like {"source":"coderabbit","reviewer":"coderabbitai[bot]","file":"src/a.ts","line":12,"severity":"nit","summary":"...","recommendation":"..."}, got ${JSON.stringify(raw)}` };
-  const source = SOURCES.find((s) => s === raw.source);
-  const recommendation = str(raw.recommendation, 20_000).trim();
-
-  if (!source) return { ok: false, error: `source must be one of ${SOURCES.join(", ")}, got ${JSON.stringify(raw.source)}` };
-
-  if (!recommendation) return { ok: false, error: "recommendation is the reviewer's full text and is required" };
-  const file = str(raw.file, 400);
-  const line = positive(numberField(raw, "line")) ?? 0;
-  const severity = FINDING_SEVERITIES.find((s) => s === raw.severity) ?? "unrated";
-  const reviewer = str(raw.reviewer, 80) || source;
-  const f: StoredFinding = { kind: "finding", id: str(raw.id, 80) || botId(source, reviewer, file, line, recommendation), at: now, ws, source, reviewer, file, line, severity, category: str(raw.category, 60), summary: oneLine(str(raw.summary, 300)) || summaryOf(recommendation), recommendation };
-
-  const pr = positive(numberField(raw, "pr"));
-  const repo = stringField(raw, "repo");
-  const thread = stringField(raw, "thread");
-  const dedupeKey = stringField(raw, "dedupeKey");
-
-  if (pr !== undefined) f.pr = pr;
-
-  if (repo) f.repo = repo;
-
-  if (thread) f.thread = thread;
-
-  if (dedupeKey) f.dedupeKey = dedupeKey.slice(0, 80);
-
-  return { ok: true, value: f };
-}
-
-// bots
-
-/** Which source a PR commenter is: Copilot, CodeRabbit, or another bot. */
-export function sourceOfLogin(login: string): Source {
-  const l = login.toLowerCase();
-
-  if (l.includes("coderabbit")) return "coderabbit";
-
-  if (l.includes("copilot")) return "copilot";
-
-  return "other-bot";
-}
-
-/** A bot finding's id: the same comment gives the same id, so re-reading a PR never double counts. */
-const botId = (source: string, reviewer: string, file: string, line: number, text: string): string => `b-${findingId(`${source}:${reviewer}`, "bot", file, line)}${findingId("t", "x", text.slice(0, 240), 0).slice(0, 4)}`;
-
-const BADGE = /^(potential issue|refactor suggestion|nitpick|trivial|critical|major|minor|verification|⚠️)/i;
-
-/** The first line of a bot comment that says something: no HTML comments, no badge line such as `_⚠️ Potential issue_ | _🟠 Major_`. */
-export function summaryOf(body: string): string {
-  const clean = body.replace(/<!--[\s\S]*?-->/g, "");
-
-  for (const raw of clean.split("\n")) {
-    const line = raw.replace(/\*\*|__/g, "").trim();
-    const bare = line.replace(/^[_*\s|]+/, "").replace(/^[^\w\s]+\s*/u, "");
-
-    if (!line || (BADGE.test(bare) && line.length < 80) || /^(```|<details|<summary|<\/)/.test(line)) continue;
-
-    return oneLine(line.replace(/^[_*\s]+|[_*\s]+$/g, "")).slice(0, 200);
-  }
-
-  return oneLine(clean).slice(0, 200);
-}
-
-/** The severity a CodeRabbit badge states (`🟠 Major`); a bot that states none, Copilot included, is unrated. */
-export function severityOfBot(source: Source, body: string): FindingSeverity {
-  if (source !== "coderabbit") return "unrated";
-  const head = body.replace(/<!--[\s\S]*?-->/g, "").slice(0, 300);
-
-  if (/critical|🔴|🟠|\bmajor\b|potential issue/i.test(head)) return "change-requested";
-
-  if (/\bminor\b|🟡|nitpick|🧹|\btrivial\b|🔵/i.test(head)) return "nit";
-
-  return "unrated";
-}
-
-/** The tag in a CodeRabbit badge (`potential issue`, `refactor suggestion`, `nitpick`), else empty. */
-function categoryOfBot(body: string): string {
-  const m = /(potential issue|refactor suggestion|nitpick|verification)/i.exec(body.replace(/<!--[\s\S]*?-->/g, "").slice(0, 300));
-
-  return m ? m[1]!.toLowerCase() : "";
-}
-
-/** The parts of a PR context thread this reads (`ContextThread`). */
-export interface ThreadLike {
-  id: string;
-  path: string;
-  line?: number;
-  bot: boolean;
-  comments: { author: string; bot: boolean; body: string }[];
-}
-
-/** The findings in a PR's bot-opened review threads: one per thread, from its first comment. A human's thread is no finding of a bot. */
-export function threadFindings(threads: readonly ThreadLike[], meta: { ws: string; repo?: string; pr?: number }, now: number): StoredFinding[] {
-  return threads.flatMap((t): StoredFinding[] => {
-    const first = t.comments[0];
-
-    if (!t.bot || !first || !first.body.trim()) return [];
-    const source = sourceOfLogin(first.author);
-    const line = t.line ?? 0;
-
-    const f: StoredFinding = {
-      kind: "finding",
-      id: botId(source, first.author, t.path, line, first.body),
-      at: now,
-      ws: meta.ws,
-      source,
-      reviewer: first.author,
-      thread: t.id,
-      file: t.path,
-      line,
-      severity: severityOfBot(source, first.body),
-      category: categoryOfBot(first.body),
-      summary: summaryOf(first.body),
-      recommendation: first.body.trim(),
-    };
-
-    if (meta.repo) f.repo = meta.repo;
-
-    if (meta.pr !== undefined) f.pr = meta.pr;
-
-    return [f];
-  });
 }
 
 // overlap

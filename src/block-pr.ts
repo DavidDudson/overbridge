@@ -1,5 +1,4 @@
-import { isOrchestrationTab } from "./orchestration";
-import { blockOf, describeBlocker, isIceboxed, isPrBlocked, isRemoving, type PrBlocked, type PrBlocker, type State } from "./state";
+import { blockOf, describeBlocker, isPrBlocked, isRemoving, type PrBlocked, type PrBlocker, type State } from "./state";
 import type { GhItem } from "./gh-bulk";
 
 /** What the watch does with a workspace blocked on a PR. */
@@ -75,37 +74,6 @@ export function prBlockVerdict(blocked: PrBlocked, item: GhItem | null | undefin
     ? { verdict: PrBlockVerdict.Changed, why: `${name}: ${changes.join(" and ")}`, changes }
     : { verdict: PrBlockVerdict.Wait, why: `${name} is still open`, changes: [] };
 }
-
-/** `owner/name#n` or a GitHub PR URL as a PR blocker; undefined when it is neither. */
-export function parsePrBlocker(ref: string): PrBlocker | undefined {
-  const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ref) ?? /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?$/.exec(ref);
-  const pr = m ? Number(m[2]) : 0;
-
-  return m && pr > 0 ? { slug: m[1]!, pr } : undefined;
-}
-
-/** Why `ws` cannot be blocked on a PR; undefined when it can. */
-export function prBlockRefusal(state: State, ws: string): string | undefined {
-  const w = state.workspaces[ws];
-
-  if (!w) {
-    return `no workspace '${ws}'`;
-  }
-
-  if (isOrchestrationTab(ws)) {
-    return "an orchestration tab can neither be blocked nor block";
-  }
-
-  if (isIceboxed(w)) {
-    return `${ws} is already ${blockOf(w) ? "blocked" : "iceboxed"}`;
-  }
-
-  return isRemoving(w) ? `${ws} is being removed` : undefined;
-}
-
-/** The handoff's next line for a workspace blocked on `b`. */
-export const prBlockedNext = (b: PrBlocker): string =>
-  `You are blocked on ${describeBlocker(b)}; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts. If you were thawed by hand, check its state, then carry on`;
 
 const prMergedPrompt = (b: PrBlocker): string =>
   `The PR you were blocked on, ${describeBlocker(b)}, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.`;

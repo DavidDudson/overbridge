@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::layout::BAD_LEADER;
+use crate::layout::{BAD_LEADER, repos_table};
 use crate::send::flat_line;
 
 /// Every key bound to an action; the first key of an action is the one the legend shows (`KEYS`).
@@ -45,22 +45,62 @@ const KEYS: &[(&str, &[&str])] = &[
 ];
 
 /// The keys a top panel button can have, plus the panel's `r` and `o` (`PRESS_KEYS`).
-const PRESS_KEYS: &str = "123456789ipuwcetDCbymro";
+pub(crate) const PRESS_KEYS: &str = "123456789ipuwcetDCbymro";
 
 /// The actions of the panes whose keys a binding may not take (`Keyset`).
 const WORKLIST: &[&str] = &[
-    "down", "up", "top", "bottom", "enter", "in", "new", "open", "filter", "sort", "sort-prev",
-    "sort-next", "sort-dir", "silence", "view", "refresh", "quit",
+    "down",
+    "up",
+    "top",
+    "bottom",
+    "enter",
+    "in",
+    "new",
+    "open",
+    "filter",
+    "sort",
+    "sort-prev",
+    "sort-next",
+    "sort-dir",
+    "silence",
+    "view",
+    "refresh",
+    "quit",
 ];
 const WORKLIST_DETAIL: &[&str] = &["new", "open", "back", "quit"];
-const FROZEN: &[&str] = &["down", "up", "top", "bottom", "freeze", "view", "refresh", "quit"];
+const FROZEN: &[&str] = &[
+    "down", "up", "top", "bottom", "freeze", "view", "refresh", "quit",
+];
 const PRS: &[&str] = &[
-    "down", "up", "top", "bottom", "enter", "expand", "next-table", "open", "silence", "refresh",
+    "down",
+    "up",
+    "top",
+    "bottom",
+    "enter",
+    "expand",
+    "next-table",
+    "open",
+    "silence",
+    "refresh",
     "quit",
 ];
 const REVIEWS: &[&str] = &[
-    "down", "up", "top", "bottom", "enter", "expand", "next-table", "view", "post", "approve",
-    "dismiss", "open", "sort", "silence", "refresh", "quit",
+    "down",
+    "up",
+    "top",
+    "bottom",
+    "enter",
+    "expand",
+    "next-table",
+    "view",
+    "post",
+    "approve",
+    "dismiss",
+    "open",
+    "sort",
+    "silence",
+    "refresh",
+    "quit",
 ];
 
 /// The sidebar's own keys and what they do (`SIDEBAR_KEYS`).
@@ -220,10 +260,15 @@ fn root_binding_lines(ctx: &Ctx<'_>) -> Vec<String> {
     let file = ctx.env.root.join("config.yml");
 
     match ob_cli::load_root_layers(&file) {
-        Ok(layers) => binding_lines(layers.to_json().get("bindings").filter(|found| !found.is_null())),
+        Ok(layers) => binding_lines(
+            layers
+                .to_json()
+                .get("bindings")
+                .filter(|found| !found.is_null()),
+        ),
         Err(error) => {
-            let has_block = std::fs::read_to_string(&file)
-                .is_ok_and(|text| has_bindings_block(&text));
+            let has_block =
+                std::fs::read_to_string(&file).is_ok_and(|text| has_bindings_block(&text));
 
             if has_block {
                 vec![binding_fault(&error.to_string(), &file)]
@@ -236,12 +281,7 @@ fn root_binding_lines(ctx: &Ctx<'_>) -> Vec<String> {
 
 /// `[keys] leader` in repos.toml: `ctrl-space` by default, none for `off` (`leaderKey`).
 fn leader_key(ctx: &Ctx<'_>) -> Result<Option<Leader>, Failure> {
-    let table: toml::Table = match std::fs::read_to_string(ctx.env.root.join("repos.toml")) {
-        Ok(content) => content
-            .parse()
-            .map_err(|error| Failure::say(format!("repos.toml: {error}")))?,
-        Err(_missing) => toml::Table::new(),
-    };
+    let table = repos_table(ctx)?;
     let bad = || Failure::say(BAD_LEADER);
 
     match table
@@ -262,7 +302,11 @@ fn leader_key(ctx: &Ctx<'_>) -> Result<Option<Leader>, Failure> {
 /// tmux's name for the leader: `C-Space`, `M-x` (`tmuxKey`).
 fn tmux_key(leader: &Leader) -> String {
     let modifier = if leader.ctrl { "C" } else { "M" };
-    let key = if leader.key == "space" { "Space" } else { &leader.key };
+    let key = if leader.key == "space" {
+        "Space"
+    } else {
+        &leader.key
+    };
 
     format!("{modifier}-{key}")
 }
@@ -315,8 +359,7 @@ mod tests {
     use serde_json::Value;
 
     use super::{
-        KEYS, PANES, PRESS_KEYS, action_text, binding_fault, has_bindings_block, key_owner,
-        pad_end,
+        KEYS, PANES, PRESS_KEYS, action_text, binding_fault, has_bindings_block, key_owner, pad_end,
     };
 
     fn fixture() -> Value {
@@ -383,10 +426,15 @@ mod tests {
         let file = std::path::Path::new("/root/config.yml");
 
         assert_eq!(
-            binding_fault("/root/config.yml: bindings.sidebar.N\n  bad key\n\n  second", file),
+            binding_fault(
+                "/root/config.yml: bindings.sidebar.N\n  bad key\n\n  second",
+                file
+            ),
             "bindings not loaded: config.yml: bindings.sidebar.N; bad key; second"
         );
-        assert!(has_bindings_block("version: 1\nbindings :\n  sidebar: {}\n"));
+        assert!(has_bindings_block(
+            "version: 1\nbindings :\n  sidebar: {}\n"
+        ));
         assert!(!has_bindings_block("version: 1\n  bindings:\n"));
     }
 }

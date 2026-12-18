@@ -21,6 +21,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
+import { type SpawnSpec, spawnSpecOf } from "./spawn-spec";
 import { runHosted } from "./session-host";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
@@ -31,7 +32,6 @@ import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATIO
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
-import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
 import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
@@ -48,9 +48,7 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { sameHeads } from "./cleanup-mark";
-import { awaitsLocalReview, hasPr, parseRisk, type RiskRequest, summaryProblem } from "./local-review";
-import { agentOf, type CleanupMark, iceboxLabel, IceboxReason, iceboxReason, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
+import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
@@ -77,13 +75,6 @@ export function requireWs(explicit?: string): string {
   getWorkspace(readState(), ws);
 
   return ws;
-}
-
-export function newWorkspace(name: string | undefined, repos: string[], mux?: Mux, agent?: AgentKind) {
-  if (!name) fail("usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)");
-  createWorkspace(name, repos, agent);
-  requireTab(name, undefined, TabFocus.Background, mux);
-  console.log(name);
 }
 
 /** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with zero-comments mode as `zeroComments` says (unset follows each repo's config). */
@@ -113,7 +104,7 @@ export function createWorkspace(name: string, repos: string[], agent: AgentKind 
   for (const r of repos) addRepo(r, name);
 }
 
-export function addRepo(repo: string, wsOpt?: string) {
+function addRepo(repo: string, wsOpt?: string) {
   const ws = requireWs(wsOpt);
   const spec = getRepo(repo);
 
@@ -313,12 +304,6 @@ function removeOrphan(name: string, force: boolean) {
   log(`removed orphan ${name}${worktrees.length ? ` (worktrees: ${worktrees.map((w) => w.repo).join(", ")})` : ""}`);
 }
 
-/**
- * `overbridge checkout <repo> <branch|#pr>`: claim `ref` for the workspace and switch its worktree to it.
- * A branch that exists neither locally nor on origin is created from `opts.base` (default: the remote default
- * branch); `start` passes `HEAD` to carry a task branch's work onto the item's branch, and `reboundFrom` to record
- * what the claim moved from (a plain checkout leaves no lineage).
- */
 interface CheckoutTarget {
   branch: string;
   pr: number | undefined;
@@ -364,7 +349,7 @@ function resolveTarget(ref: string, wt: string, defaultBase: string): CheckoutTa
 }
 
 /** Claims the target for `ws` and switches the worktree to it, in one state change so a rival claim is seen. */
-function claimTarget(ws: string, repo: string, target: CheckoutTarget, reboundFrom: ReboundFrom | undefined) {
+function claimTarget(ws: string, repo: string, target: CheckoutTarget) {
   const { branch, pr, prUrl, base, remote } = target;
   const wt = worktreePath(ws, repo);
 
@@ -381,14 +366,17 @@ function claimTarget(ws: string, repo: string, target: CheckoutTarget, reboundFr
     else git.switchTo(wt, branch, base);
     const claimed: Claim = { branch, pr: pr ?? git.prForBranch(wt, branch) };
 
-    if (reboundFrom) claimed.reboundFrom = reboundFrom;
     getWorkspace(s, ws).repos[repo] = claimed;
     delete getWorkspace(s, ws).cleanup;
     delete getWorkspace(s, ws).localReview;
   });
 }
 
-export function checkout(args: string[], wsOpt?: string, opts: { base?: string; reboundFrom?: ReboundFrom } = {}) {
+/**
+ * `overbridge checkout <repo> <branch|#pr>`: claim `ref` for the workspace and switch its worktree to it. A branch that exists
+ * neither locally nor on origin is created from the remote default branch.
+ */
+export function checkout(args: string[], wsOpt?: string) {
   const ws = requireWs(wsOpt);
   let [repo, ref] = args;
   const owned = Object.keys(getWorkspace(readState(), ws).repos);
@@ -406,8 +394,8 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   const wt = worktreePath(ws, repo);
   git.fetchOnce(spec);
 
-  const target = resolveTarget(ref, wt, opts.base ?? `origin/${git.defaultBranch(spec)}`);
-  claimTarget(ws, repo, target, opts.reboundFrom);
+  const target = resolveTarget(ref, wt, `origin/${git.defaultBranch(spec)}`);
+  claimTarget(ws, repo, target);
   const { branch, pr } = target;
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);
@@ -416,79 +404,6 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
   if (claim?.pr) hookCtx.pr = claim.pr;
   runHooks("post-checkout", hookCtx);
-}
-
-function headsOf(w: WorkspaceState, ws: string): CleanupMark["heads"] {
-  const heads: CleanupMark["heads"] = {};
-
-  for (const r of Object.keys(w.repos)) {
-    const sha = git.headSha(worktreePath(ws, r));
-
-    if (sha) heads[r] = sha;
-  }
-
-  if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
-
-  return heads;
-}
-
-export function localReviewReady(summary: string | undefined, wsOpt?: string) {
-  const problem = summaryProblem(summary);
-
-  if (problem) fail(problem);
-
-  const ws = requireWs(wsOpt);
-  const current = getWorkspace(readState(), ws);
-  const dirty = Object.keys(current.repos).filter((r) => git.isDirty(worktreePath(ws, r)));
-
-  if (dirty.length) fail(`${ws} has uncommitted changes in ${dirty.join(", ")}; commit them, then mark the work for local review`);
-
-  if (hasPr(current)) fail(`${ws} already has a PR: local review is for work not yet shipped; push to the PR instead`);
-
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-    const heads = headsOf(w, ws);
-    const kept = w.localReview?.risks?.length && sameHeads(w.localReview.heads, heads) ? { risks: w.localReview.risks } : {};
-    w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads, ...kept };
-  });
-  log(`${ws} is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
-}
-
-export function localReviewRisk(request: RiskRequest, wsOpt?: string, live: (ws: string, w: WorkspaceState) => boolean = awaitsLocalReview) {
-  const ws = requireWs(wsOpt);
-
-  const added = withState((s) => {
-    const w = getWorkspace(s, ws);
-
-    if (!w.localReview || !live(ws, w)) {
-      fail(`${ws} is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks`);
-    }
-
-    const parsed = parseRisk(request, Object.keys(w.repos), w.localReview.risks?.length ?? 0);
-
-    if (!parsed.ok) {
-      fail(parsed.error);
-    }
-
-    w.localReview = { ...w.localReview, risks: [...(w.localReview.risks ?? []), parsed.risk] };
-
-    return parsed.risk;
-  });
-
-  log(`${ws}: marked ${added.repo}/${added.file}${added.lines ? `:${added.lines.join("-")}` : ""} as risky for the local review`);
-}
-
-export function localReviewClear(wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-    delete w.localReview;
-
-    if (w.iceboxed && iceboxReason(w.iceboxed) === IceboxReason.LocalReview) {
-      w.iceboxed = { ...w.iceboxed, reason: IceboxReason.Frozen };
-    }
-  });
-  log(`${ws} is no longer awaiting local review`);
 }
 
 /**
@@ -521,55 +436,6 @@ export function prChecksTarget(repo: string | undefined, prOpt: string | undefin
   if (head) target.head = head;
 
   return target;
-}
-
-/** The GitHub slug for a run id with no PR: the repo named, else this directory's, else the workspace's only repo. */
-export function slugForRun(repo: string | undefined, wsOpt?: string): string {
-  const ws = requireWs(wsOpt);
-  const names = Object.keys(getWorkspace(readState(), ws).repos);
-  const name = repo ?? (names.length === 1 ? names[0] : undefined);
-
-  if (name !== undefined && !names.includes(name)) fail(`${name} is not in ${ws}`);
-
-  const dir = name === undefined ? process.cwd() : worktreePath(ws, name);
-
-  return slugOfDir(dir) ?? fail(name === undefined ? "name a repo: overbridge ci logs <repo> --run <id>" : `${name}'s origin is not a GitHub repo`);
-}
-
-export function recordPr(repo: string | undefined, wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  // hooks run after the lock is released, so a hook may call overbridge itself
-  const found: { repo: string; branch: string; pr: number }[] = [];
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-
-    for (const r of repo ? [repo] : Object.keys(w.repos)) {
-      const c = w.repos[r] ?? fail(`${r} is not in ${ws}`);
-      // gh stack up/down/init/add move HEAD between layers; the claim follows it within a stack.
-      const stacks = localStacks(r);
-      const head = git.currentBranch(worktreePath(ws, r));
-      const stack = stackOf(stacks, head);
-
-      if (head && stack && head !== c.branch && (!c.branch || stackOf([stack], c.branch))) {
-        const owner = claimOwner(s, r, cover(stacks, [head]), holdings(r, stacks), ws);
-
-        if (owner) fail(`${r} stack ${chain(stack)} overlaps a claim by workspace ${owner}`);
-        c.branch = head;
-      }
-
-      if (!c.branch) continue;
-      c.pr = git.prForBranch(worktreePath(ws, r), c.branch);
-      log(`${ws}/${r} ${c.branch}: ${c.pr ? `PR #${c.pr}` : "no PR"}`);
-
-      if (c.pr) {
-        found.push({ repo: r, branch: c.branch, pr: c.pr });
-        delete w.cleanup;
-        delete w.localReview;
-      }
-    }
-  });
-
-  for (const f of found) runHooks("post-pr", { ws, ...f });
 }
 
 type StatusRow = {
@@ -704,6 +570,12 @@ function recordLaunch(session: string, action: "attach" | "create" | "fresh") {
 /** A workspace Claude's argv: `--name <ws>` names the session after its workspace so `ListAgents` and `SendMessage` reach it by that name. */
 export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--mcp-config", mcpConfig(), "--name", ws, ...extra];
 
+/** The agent's first launch: resumes the last conversation when there is one. Shared by `claude()` and the GUI's spawn spec. */
+const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
+
+/** `GET /ws/<ws>/spawn/agent`: what a GUI-hosted terminal runs for `ws`'s agent, from the same launch as the tmux pane. */
+export const agentSpawnSpec = (ws: string): SpawnSpec => spawnSpecOf(firstLaunch(ws, []));
+
 /**
  * Launch the agent in `agentDir` (the repo folder, so its `overbridge.yml` is found; see `layout.ts`). With
  * exactly one repo that declares a dev shell it starts inside it; with several it starts plain and the workspace
@@ -712,7 +584,7 @@ export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonl
  */
 export async function claude(ws: string, extra: string[]): Promise<never> {
   if (process.env[NO_SUPERVISOR_ENV]) {
-    const inv = agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
+    const inv = firstLaunch(ws, extra);
     process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
   }
 
@@ -1640,7 +1512,7 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
   writePhase(ws, known, layer);
 }
 
-export function table(header: string[], rows: string[][]) {
+function table(header: string[], rows: string[][]) {
   const all = [header, ...rows];
   const widths = header.map((_, i) => Math.max(...all.map((r) => (r[i] ?? "").length)));
 

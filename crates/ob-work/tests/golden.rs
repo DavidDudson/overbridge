@@ -662,6 +662,45 @@ fn every_route_has_a_golden_case() {
             "status",
             // `sync-main` runs over real git clones in the unit tests of src/sync_main.rs
             "sync-main",
+            // `explore sync` runs over a real bare clone in tests/explore_sync.rs
+            "explore",
+            "sync",
+            // `view` has no TypeScript command: the server served these models. Its inputs and outputs are the frozen
+            // fixtures replayed by crates/ob-view/tests, and the route by the unit test in src/view.rs
+            "view",
+            // `pr reply|resolve` are replayed from tests/golden/pr-thread by the unit test in src/pr_thread/tests.rs
+            "reply",
+            "resolve",
+            // `item view|from-branch|branch|assigned|brief` are replayed from tests/golden/item by the unit test in src/item/tests.rs;
+            // `item create|edit` are pinned command by command in src/item/write_tests.rs
+            "item",
+            "view",
+            "from-branch",
+            "branch",
+            "assigned",
+            "brief",
+            "create",
+            "edit",
+            // `ship prepare` is replayed from tests/golden/ship by the unit test in src/ship/tests.rs
+            "ship",
+            "prepare",
+            // `review status|show|toggle|hold|post|approve` are replayed from tests/golden/review*.json by the unit tests in src/review
+            "review",
+            "show",
+            "toggle",
+            "hold",
+            "mark",
+            "post",
+            "approve",
+            // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
+            "triage",
+            // `whip plan` has no TypeScript command: its verdicts are pinned by the unit tests in src/whip_plan.rs
+            "whip",
+            "plan",
+            // `browser` has no TypeScript golden: its command-line and record behaviour are pinned by the unit tests in src/browser/tests.rs
+            "browser",
+            // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
+            "ci",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

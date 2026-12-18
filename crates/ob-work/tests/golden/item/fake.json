@@ -1,0 +1,44 @@
+{
+  "gh issue view 12 -R acme/app --json title -q .title": {
+    "stdout": "Fix the thing"
+  },
+  "gh issue view 99 -R acme/app --json title -q .title": {
+    "code": 1,
+    "stderr": "GraphQL: Could not resolve to an issue"
+  },
+  "gh issue view 12 -R acme/app --json labels -q .labels[].name": {
+    "stdout": "bug\nneeds-triage"
+  },
+  "gh issue list -R acme/app --state open --limit 100 --search assignee:@me --json number,title,url": {
+    "stdout": "[{\"number\":12,\"title\":\"Fix the thing\",\"url\":\"https://github.com/acme/app/issues/12\"},{\"number\":15,\"title\":\"Café \\\"menu\\\" <b>\",\"url\":\"https://github.com/acme/app/issues/15\"}]"
+  },
+  "jira issue view ENG-5 --raw": {
+    "stdout": "{\"key\":\"ENG-5\",\"fields\":{\"summary\":\"Ship the widget\",\"issuetype\":{\"name\":\"Bug\"},\"status\":{\"name\":\"In Progress\",\"statusCategory\":{\"key\":\"indeterminate\"}},\"labels\":[\"x\"]}}"
+  },
+  "jira issue view ENG-404 --raw": {
+    "code": 1,
+    "stderr": "not found"
+  },
+  "jira issue list --jql project = ENG AND assignee = currentUser() AND statusCategory != Done AND issuetype != Epic --raw": {
+    "stdout": "[{\"key\":\"ENG-5\",\"fields\":{\"summary\":\"Ship the widget\"}},{\"key\":\"ENG-9\",\"fields\":{\"summary\":\"Tidy\"}}]"
+  },
+  "gh api repos/acme/app/issues/12": {
+    "stdout": "{\"title\":\"Fix the thing\",\"state\":\"OPEN\",\"html_url\":\"https://github.com/acme/app/issues/12\"}"
+  },
+  "gh api repos/acme/app/issues/13": {
+    "stdout": "{\"title\":\"A pull\",\"state\":\"open\",\"pull_request\":{}}"
+  },
+  "gh api repos/acme/app/issues/14": {
+    "code": 1,
+    "stderr": "Not Found"
+  },
+  "jira issue view ENG-6 --raw": {
+    "stdout": "{\"key\":\"ENG-6\",\"fields\":{\"summary\":\"Child task\",\"issuetype\":{\"name\":\"Task\"},\"status\":{\"name\":\"In Progress\",\"statusCategory\":{\"key\":\"indeterminate\"}},\"labels\":[],\"parent\":{\"key\":\"ENG-2\"}}}"
+  },
+  "jira issue view ENG-2 --raw": {
+    "stdout": "{\"key\":\"ENG-2\",\"fields\":{\"summary\":\"Epic work\",\"issuetype\":{\"name\":\"Task\"},\"status\":{\"name\":\"In Progress\",\"statusCategory\":{\"key\":\"indeterminate\"}},\"labels\":[],\"parent\":{\"key\":\"ENG-1\"}}}"
+  },
+  "jira issue view ENG-1 --raw": {
+    "stdout": "{\"key\":\"ENG-1\",\"fields\":{\"summary\":\"Initiative\",\"issuetype\":{\"name\":\"Task\"},\"status\":{\"name\":\"In Progress\",\"statusCategory\":{\"key\":\"indeterminate\"}},\"labels\":[]}}"
+  }
+}

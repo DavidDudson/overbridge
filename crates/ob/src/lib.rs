@@ -2,6 +2,8 @@
 //!
 //! The decision is a pure function over a registry of ported commands, so porting a command only adds a registry row.
 
+pub mod sections;
+
 use std::ffi::OsString;
 
 /// The environment variable naming the TypeScript CLI to run.
@@ -46,6 +48,7 @@ pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
 /// The commands Rust runs itself, with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
 pub const CLIENTS: &[Ported] = &[
     &["check"],
+    &["shell"],
     &["worklist", "refresh"],
     &["top", "refresh"],
     &["prs", "refresh"],
@@ -57,6 +60,15 @@ pub const WORK: &[Ported] = ob_work::ROUTES;
 
 /// The commands `ob-life` runs with the process's stderr and exit code: the workspace lifecycle, `release`, `cleanup mark`.
 pub const LIFE: &[Ported] = ob_life::ROUTES;
+
+/// The commands `ob-request-cmd` runs with the process's stdout, stderr and exit code: `request`.
+pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
+
+/// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
+pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
+
+/// The commands `ob-mods` runs with the process's stdout, stderr and exit code: `mods` and `upgrade`.
+pub const MODS: &[Ported] = ob_mods::ROUTES;
 
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
@@ -111,13 +123,14 @@ mod tests {
 
     #[rstest]
     #[case(CLIENTS, &["check", "--", "true"], Route::Rust)]
+    #[case(CLIENTS, &["shell", "app", "--", "true"], Route::Rust)]
     #[case(CLIENTS, &["checkout"], Route::TypeScript)]
     #[case(PORTED, &["check"], Route::TypeScript)]
     #[case(CLIENTS, &["prs", "refresh", "--force"], Route::Rust)]
     #[case(CLIENTS, &["reviews", "refresh"], Route::Rust)]
     #[case(CLIENTS, &["prs", "act", "1"], Route::TypeScript)]
     #[case(WORK, &["prs", "act", "merge"], Route::Rust)]
-    #[case(CLIENTS, &["prs", "triage"], Route::TypeScript)]
+    #[case(WORK, &["prs", "triage", "--cached"], Route::Rust)]
     #[case(CLIENTS, &["prs"], Route::TypeScript)]
     #[case(CLIENTS, &["reviews"], Route::TypeScript)]
     fn check_is_a_client_not_a_text_command(
@@ -155,15 +168,58 @@ mod tests {
     #[case(&["block", "w1", "--on", "w2"], Route::Rust)]
     #[case(&["relaunch", "w1"], Route::Rust)]
     #[case(&["model", "w1", "opus"], Route::Rust)]
+    #[case(&["add", "lib", "--ws", "w1"], Route::Rust)]
+    #[case(&["new", "fresh", "-r", "app"], Route::Rust)]
+    #[case(&["newer"], Route::TypeScript)]
+    #[case(&["checkout", "app", "feat/x"], Route::Rust)]
+    #[case(&["start", "app", "5"], Route::Rust)]
+    #[case(&["start", "app", "--task", "spike", "--prompt", "x"], Route::Rust)]
+    #[case(&["checkouts"], Route::TypeScript)]
+    #[case(&["pr"], Route::Rust)]
+    #[case(&["pr", "app", "--ws", "w1"], Route::Rust)]
     #[case(&["tabs"], Route::TypeScript)]
     #[case(&["layout"], Route::Rust)]
     #[case(&["layouts"], Route::TypeScript)]
     #[case(&["release"], Route::Rust)]
+    #[case(&["rm", "w1"], Route::Rust)]
+    #[case(&["rm", "w1", "--force"], Route::Rust)]
+    #[case(&["rm"], Route::Rust)]
+    #[case(&["rms"], Route::TypeScript)]
     #[case(&["cleanup", "mark"], Route::Rust)]
-    #[case(&["cleanup"], Route::TypeScript)]
+    #[case(&["cleanup"], Route::Rust)]
+    #[case(&["cleanup", "--json", "--no-fetch"], Route::Rust)]
     #[case(&["sender"], Route::TypeScript)]
     fn the_lifecycle_commands_are_served_by_ob_life(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(LIFE, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["request"], Route::Rust)]
+    #[case(&["request", "ls", "--all"], Route::Rust)]
+    #[case(&["request", "status", "abcdef"], Route::Rust)]
+    #[case(&["requests"], Route::TypeScript)]
+    fn request_is_served_by_ob_request_cmd(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(REQUEST, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["mods"], Route::Rust)]
+    #[case(&["mods", "install", "x"], Route::Rust)]
+    #[case(&["upgrade", "1.2.3"], Route::Rust)]
+    #[case(&["upgraded"], Route::TypeScript)]
+    fn mods_and_upgrade_are_served_by_ob_mods(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(MODS, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["guard", "ls"], Route::Rust)]
+    #[case(&["guard", "show", "abc"], Route::Rust)]
+    #[case(&["guard", "apply", "abc"], Route::Rust)]
+    #[case(&["guard", "reject", "abc"], Route::Rust)]
+    #[case(&["guard", "propose", "--why", "x"], Route::Rust)]
+    #[case(&["guard"], Route::TypeScript)]
+    fn the_guard_words_are_served_by_ob_guardprop(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(GUARD, &args(words)), want);
     }
 
     #[rstest]

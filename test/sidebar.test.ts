@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { type MuxExec, tmuxMux } from "../src/mux";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -152,7 +153,7 @@ describe("one line at every width", () => {
   const cases: [string, Entry][] = [
     ["a pane tab with a badge", tab({ state: "busy", since: busy, badge: { count: 2, icons: [{ icon: "🟢", color: "green", rank: 0 }] } })],
     ["a fault", tab({ fault: "worker exited\nstack trace" })],
-    ["the Orchestrator with counters", { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } }],
+    ["the Orchestrator with counters", { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1, kinds: [["plan", 1]] }, receipt: { ms: 134_000, edits: 3, errors: 0 } }],
   ];
 
   for (const [name, e] of cases) {
@@ -174,17 +175,18 @@ describe("one line at every width", () => {
   });
 
   test("narrow width drops the lowest priority first: receipt, counters, badge, state, then cuts to the name", () => {
-    const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } };
+    const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1, kinds: [["plan", 1]] }, receipt: { ms: 134_000, edits: 3, errors: 0 } };
     const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
-    expect(at(80)).toContain("last turn");
+    expect(at(100)).toContain("last turn");
     expect(at(60)).toContain("2 watching");
+    expect(at(80)).toContain("1 need you (1 plan)");
     expect(at(60)).not.toContain("last turn");
     expect(at(26)).toBe("Orchestrator  4m finished");
     expect(at(14)).toBe("Orchestrator");
   });
 
   test("a first segment with room for at least four columns is cut, with less it is dropped", () => {
-    const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 } };
+    const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1, kinds: [["plan", 1]] } };
     const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
     expect(at(20)).toBe("Orchestrator  4m fi…");
     expect(at(18)).toBe("Orchestrator  4m …");
@@ -209,8 +211,8 @@ describe("one line at every width", () => {
 describe("orchestration frame: entries and clicks", () => {
   test("withCounts counts watched and needs-you workspaces on the Orchestrator only", () => {
     const stats = entry("@perf", "○", "Stats", Section.Orchestration);
-    const out = withCounts([root, stats, entry("w", "○", "w", Section.Watching), { ...entry("x"), state: "waiting" }, entry("y")]);
-    expect(out[0]!.counts).toEqual({ watching: 1, needsYou: 1 });
+    const out = withCounts([root, stats, entry("w", "○", "w", Section.Watching), withCard({ ...entry("x"), state: "waiting" }), withCard({ ...entry("z"), state: "waiting" }), entry("y")]);
+    expect(out[0]!.counts).toEqual({ watching: 1, needsYou: 2, kinds: [["permission", 2]] });
     expect(out[1]!.counts).toBeUndefined();
   });
 

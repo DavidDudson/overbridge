@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "summary": "The epic",
+    "status": {
+      "name": "Open"
+    }
+  }
+}

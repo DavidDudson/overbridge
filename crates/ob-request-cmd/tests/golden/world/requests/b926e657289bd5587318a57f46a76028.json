@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "id": "b926e657289bd5587318a57f46a76028",
+  "argv": [
+    "make",
+    "test"
+  ],
+  "tainted": false,
+  "taint": [],
+  "status": "denied",
+  "cwd": "/r/w2",
+  "ws": "w2",
+  "why": "run tests",
+  "argvKey": "4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906",
+  "digest": "312af1a75c67a411275cc44b23da01f7a3a9514c988e8d33016aa8095ca3d086",
+  "createdAt": 1799999300000,
+  "expiresAt": 1799999900000,
+  "timeoutMs": 120000,
+  "decidedAt": 1799999350000
+}

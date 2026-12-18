@@ -18,12 +18,13 @@ use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
+use ob_checkq::config::CheckqSection;
 use ob_checkq::estimate::{read_estimates, record_run_time, recorded_for};
 use ob_checkq::gate::{self, skips_queue};
 use ob_checkq::pass::{
-    Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on, read_failures,
-    read_passes, reads_a_ref, record_failure, record_success, ref_stamp, replay_line,
-    replayable_failure, should_record, worktree_inputs_stamp,
+    Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,
+    read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
+    replay_line, replayable_failure, should_record, worktree_inputs_stamp,
 };
 use ob_checkq::run::{Finished, Launch, Limits, kill_group, supervise, system_clock_ms};
 use ob_checkq::scope::{find_refusal, refusal_message};
@@ -191,7 +192,7 @@ fn strings(value: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
-fn gate_settings(config: &Value) -> gate::Settings {
+fn gate_settings(config: &Value, checkq: &CheckqSection) -> gate::Settings {
     gate::Settings {
         max_load_percent: cq_f64(config, "maxLoadPercent", 300.0),
         max_cpu_percent: cq_f64(config, "maxCpuPercent", 75.0),
@@ -201,6 +202,8 @@ fn gate_settings(config: &Value) -> gate::Settings {
             .and_then(|count| usize::try_from(count).ok()),
         heavy_max_parallel: usize::try_from(cq_u64(config, "heavyMaxParallel", 1)).unwrap_or(1),
         skip_queue_seconds: cq_f64(config, "skipQueueSeconds", 10.0),
+        load_settle_ms: checkq.queue.load_settle_ms(),
+        skip_min_runs: checkq.queue.skip_min_runs(),
     }
 }
 
@@ -254,6 +257,8 @@ struct Plan {
     wait_seconds: u64,
     gate: gate::Settings,
     caps: Caps,
+    /// The `checkq:` section: cache, output and history limits.
+    checkq: CheckqSection,
 }
 
 struct Warnings(RefCell<Vec<String>>);
@@ -270,7 +275,7 @@ const fn ignore(_: &str) {}
 fn swallow<Item, ErrorKind>(_: Result<Item, ErrorKind>) {}
 
 impl shell::Deps for Deps<'_> {
-    fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
+    fn capture(&self, command: &str, dir: &Path) -> Result<String, args::CaptureError> {
         self.inner.capture(command, dir)
     }
 
@@ -447,12 +452,14 @@ fn plan(
         log(note);
     }
     let config = &target.config;
+    let checkq = CheckqSection::from_config(config)
+        .map_err(|err| refused(log, &format!("config: {err}")))?;
 
     Ok(Plan {
         timeout_seconds: parsed.timeout_seconds.unwrap_or(limit.seconds),
         stall_seconds: cq_u64(config, "stallSeconds", 60),
         wait_seconds: cq_u64(config, "waitSeconds", 900),
-        gate: gate_settings(config),
+        gate: gate_settings(config, &checkq),
         caps: Caps {
             threads: cq_u64(config, "threads", 2),
             heavy_threads: cq_u64(config, "heavyThreads", 1),
@@ -463,6 +470,7 @@ fn plan(
         heavy,
         class,
         target,
+        checkq,
     })
 }
 
@@ -703,24 +711,36 @@ const fn has_view(pred: &Parsed) -> bool {
 }
 
 /// A nested check inside a held run: the command runs at once, with no ticket and no history.
-fn run_nested(plan: &Plan) -> Result<Outcome, String> {
+fn run_nested(plan: &Plan) -> Result<Outcome, NestedError> {
     let inv = &plan.inv;
-    let (program, rest) = inv
-        .cmd
-        .split_first()
-        .ok_or_else(|| "empty command".to_owned())?;
+    let (program, rest) = inv.cmd.split_first().ok_or(NestedError::Empty)?;
     let status = Command::new(program)
         .args(rest)
         .current_dir(&inv.cwd)
         .envs(inv.env.iter().map(|(kind, val)| (kind, val)))
         .status()
-        .map_err(|err| format!("{program}: {err}"))?;
+        .map_err(|source| NestedError::Spawn {
+            program: program.clone(),
+            source,
+        })?;
 
     Ok(Outcome {
         code: exit_code_of(status),
         tail: String::new(),
         output: String::new(),
     })
+}
+
+/// Why a nested check's command did not run.
+#[derive(Debug, thiserror::Error)]
+enum NestedError {
+    #[error("empty command")]
+    Empty,
+    #[error("{program}: {source}")]
+    Spawn {
+        program: String,
+        source: std::io::Error,
+    },
 }
 
 /// `ms` as an `f64`, exact below 2^53, which no millisecond timestamp or span reaches.
@@ -776,13 +796,16 @@ fn replay(
     let failures = read_failures(meta);
     let cached = failed_on(
         &failures,
-        repo,
-        command,
+        Entry {
+            repo,
+            command,
+            dir: pass_dir,
+        },
         &Pass {
             tree: stamp.to_owned(),
             at_ms: now,
         },
-        pass_dir,
+        &plan.checkq.cache,
     )?;
 
     if cached.at_ms < failures_since_ms {
@@ -814,6 +837,12 @@ fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&str>, out: &O
         pass_dir,
     } = *stored;
     let (repo, command) = (&plan.target.repo, &plan.command);
+    let cache = &plan.checkq.cache;
+    let entry = Entry {
+        repo,
+        command,
+        dir: pass_dir,
+    };
     let code = i64::from(out.code);
     let now = ms_f64(system_clock_ms());
 
@@ -822,19 +851,19 @@ fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&str>, out: &O
             tree: stamp.to_owned(),
             at_ms: now,
         };
-        record_success(meta, repo, command, pass, pass_dir);
-        record_failure(meta, repo, command, None, pass_dir);
-    } else if after == Some(stamp) && replayable_failure(code, &out.tail) {
+        record_success(meta, entry, pass, cache);
+        record_failure(meta, entry, None, cache);
+    } else if after == Some(stamp) && replayable_failure(code, &out.tail, cache) {
         let failure = Failure {
             tree: stamp.to_owned(),
             at_ms: now,
             exit: code,
             tail: out.tail.clone(),
         };
-        record_failure(meta, repo, command, Some(failure), pass_dir);
+        record_failure(meta, entry, Some(failure), cache);
     } else if after == Some(stamp) && code > 0 && code < i64::from(GAVE_UP) {
         // the command ran to an end that cannot be replayed: an older failure on this tree no longer stands
-        record_failure(meta, repo, command, None, pass_dir);
+        record_failure(meta, entry, None, cache);
     }
 }
 
@@ -934,7 +963,7 @@ fn finish(
     };
     let started = system_clock_ms();
     let outcome = if set(vars, HELD_ENV) {
-        run_nested(plan).map_err(|err| refused(log, &err))?
+        run_nested(plan).map_err(|err| refused(log, &err.to_string()))?
     } else {
         queued(&ctx, log)?
     };

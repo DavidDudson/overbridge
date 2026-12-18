@@ -6,11 +6,9 @@ requires: gh-stack
 
 # Update the branch from main
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Two modes. **Merge** is the default: it never rewrites commits, so it is safe on a branch other people build on. **Rebase** only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first.
+Two modes. Merge is the default: it never rewrites commits, so it is safe on a branch other people build on. Rebase only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs): the guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace), where they collide with fetches on the same locks.
 
 ## Stacks first
 
@@ -57,7 +55,7 @@ git log --oneline $(git merge-base HEAD origin/<default>)..origin/<default> -- <
 git diff $(git merge-base HEAD origin/<default>) HEAD -- <path>                          # what this branch did
 ```
 
-Never switch branches here. Understand both sides before editing. In a merge `--ours` is this branch and `--theirs` the default branch; **in a rebase it is the reverse** (`--ours` is the default branch, `--theirs` your commit being replayed; `git rebase --show-current-patch` shows it). In a rebase, resolve for that commit's intent, not the whole branch.
+Understand both sides before editing. In a merge `--ours` is this branch and `--theirs` the default branch; in a rebase it is the reverse (`--ours` is the default branch, `--theirs` your commit being replayed; `git rebase --show-current-patch` shows it). In a rebase, resolve for that commit's intent, not the whole branch.
 
 | Conflict | Usual resolution |
 |---|---|
@@ -77,12 +75,14 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 **Merge:** `git commit` (default message, no AI attribution), then a plain `git push`. If rejected, fetch and merge again; never force.
 
 **Rebase:** compare with the backup so nothing was lost:
-`git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The user asked for the
-rebase, so push without asking: `git push --force-with-lease`. If rejected, fetch, read what they added and
+`git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The rewrite changes
+published history, so show the range-diff result and ask the user once before
+`git push --force-with-lease`. With no one to answer (a watch-started run), do not push: report the range-diff and
+the backup ref and leave the push to the user. If rejected, fetch, read what they added and
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
-In zero-comments mode, when resolving a conflict meant writing new lines (not just taking one side), run the `comment-recommend` skill before the push and commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`.
+In zero-comments mode, when resolving a conflict meant writing new lines (not just taking one side), run `propose-changes` in comments mode before the push and commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`.
 
 Then confirm the PR is mergeable:
 
@@ -90,11 +90,9 @@ Then confirm the PR is mergeable:
 overbridge pr context --fresh     # merge state and conflict facts for the pushed head, read live
 ```
 
-`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it. Stop once everything is pushed and say CI is left to the watch, which brings the workspace back if the update broke the build (`ship-pr`'s `ci.md` says how to fix it then). When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing follows CI: say so, and give the user the PR's checks link instead.
+`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it. Stop once everything is pushed and say CI is left to the watch, which brings the workspace back if the update broke the build (`resolve-feedback`'s `ci.md` says how to fix it then). When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing follows CI: say so, and give the user the PR's checks link instead.
 
 ## Rules
 
-- Never resolve a conflict you do not understand. Ask.
-- Never take one side wholesale without reading the other.
-- Never force-push in merge mode; in rebase mode only with a lease.
+- Ask about a conflict you do not understand; don't take one side wholesale without reading the other.
 - Report what you resolved and how (per file or commit), and anything unsure.

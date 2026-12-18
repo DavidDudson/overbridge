@@ -1,0 +1,103 @@
+exit 0
+cleanup: 2 findings, 1 reads over 2 passes
+--- out
+[
+  {
+    "ws": "w1",
+    "orphan": false,
+    "repos": [
+      {
+        "repo": "app",
+        "dirty": false,
+        "head": "feat/x",
+        "sha": "<sha>",
+        "ahead": 0,
+        "unpushed": false,
+        "task": false,
+        "stacked": false,
+        "stashes": 0,
+        "itemPrs": [],
+        "claim": "feat/x",
+        "pr": {
+          "number": 5,
+          "state": "merged",
+          "branch": "feat/x",
+          "url": "https://github.com/o/r/pull/5"
+        }
+      }
+    ],
+    "agentAtRest": true,
+    "strayFiles": [
+      "notes.txt"
+    ],
+    "problems": [],
+    "verdict": "review",
+    "reason": "merged",
+    "blockers": [
+      {
+        "kind": "stray-files",
+        "detail": "notes.txt"
+      }
+    ],
+    "summary": "every claimed PR has merged"
+  },
+  {
+    "ws": "w2",
+    "orphan": false,
+    "repos": [
+      {
+        "repo": "app",
+        "dirty": false,
+        "sha": "<sha>",
+        "ahead": 0,
+        "unpushed": false,
+        "task": false,
+        "stacked": false,
+        "stashes": 0,
+        "itemPrs": []
+      }
+    ],
+    "agentAtRest": true,
+    "strayFiles": [],
+    "problems": [],
+    "mark": {
+      "reason": "old",
+      "at": "<at>",
+      "heads": {
+        "app": "<sha>"
+      }
+    },
+    "verdict": "remove",
+    "reason": "agent-recommended",
+    "blockers": [],
+    "summary": "agent recommends cleanup: old"
+  }
+]
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    }
+  }
+}

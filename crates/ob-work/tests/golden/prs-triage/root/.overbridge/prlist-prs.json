@@ -1,0 +1,110 @@
+{
+  "at": 1797000000000,
+  "fullAt": 1797000100000,
+  "rows": [
+    {
+      "repo": "o/app",
+      "number": 5,
+      "title": "PR 5",
+      "url": "https://github.com/o/app/pull/5",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "ci": "success",
+      "mergeState": "CLEAN",
+      "head": "abc123"
+    },
+    {
+      "repo": "o/app",
+      "number": 6,
+      "title": "PR 6",
+      "url": "https://github.com/o/app/pull/6",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "ci": "pending"
+    },
+    {
+      "repo": "o/lib",
+      "number": 7,
+      "title": "PR 7",
+      "url": "https://github.com/o/lib/pull/7",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "humanThreads": 2
+    },
+    {
+      "repo": "o/app",
+      "number": 8,
+      "title": "PR 8",
+      "url": "https://github.com/o/app/pull/8",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "ci": "pending",
+      "autoMerge": true
+    },
+    {
+      "repo": "o/app",
+      "number": 9,
+      "title": "PR 9",
+      "url": "https://github.com/o/app/pull/9",
+      "author": "me",
+      "draft": true,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "ci": "success"
+    },
+    {
+      "repo": "o/app",
+      "number": 10,
+      "title": "PR 10",
+      "url": "https://github.com/o/app/pull/10",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "ci": "failure"
+    },
+    {
+      "repo": "o/other",
+      "number": 11,
+      "title": "PR 11",
+      "url": "https://github.com/o/other/pull/11",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "mergeable": "CONFLICTING"
+    },
+    {
+      "repo": "o/app",
+      "number": 12,
+      "title": "PR 12",
+      "url": "https://github.com/o/app/pull/12",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "merged": true
+    },
+    {
+      "repo": "o/app",
+      "number": 13,
+      "title": "PR 13",
+      "url": "https://github.com/o/app/pull/13",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "decision": "REVIEW_REQUIRED",
+      "reviewRequested": true
+    },
+    {
+      "repo": "o/app",
+      "number": 14,
+      "title": "PR 14",
+      "url": "https://github.com/o/app/pull/14",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2026-12-10T00:00:00Z",
+      "ci": "success"
+    }
+  ]
+}

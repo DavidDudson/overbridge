@@ -1,0 +1,8 @@
+exit 1
+--- out
+check 't': not found
+check 'u' [fetched]
+== job 'u', step 'S' (1 lines)
+bad
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "u"

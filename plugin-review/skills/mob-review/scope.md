@@ -2,7 +2,7 @@
 
 Accept an optional argument: a PR number/URL, a branch name, or nothing.
 
-**Run from inside the repo directory of the workspace that holds the work.** The panel reviews one repo's diff; a workspace spanning several repos gets one run per repo. For a PR that isn't checked out here, use `review-pr`, which claims it with `overbridge checkout` first. Never `gh pr checkout` or `git switch`: the workspace guard blocks them and they bypass the claim.
+**Run from inside the repo directory of the workspace that holds the work.** The panel reviews one repo's diff; a workspace spanning several repos gets one run per repo. For a PR that isn't checked out here, read `checkout.md`, which claims it with `overbridge checkout` first.
 
 ```sh
 git fetch origin main --quiet
@@ -10,12 +10,12 @@ git fetch origin main --quiet
 
 - **No arg / branch:** review the current (or named) branch vs `origin/main`.
 - **Stacked PR** (`gh pr view --json baseRefName` is not `main`): review vs `origin/<baseRefName>`. A base the caller named wins, PR or not. For a layer with no PR yet and no named base, use the branch below it in `gh stack view`. That ref replaces `origin/main` in every `git diff` below and in what the personas and `code-review` are told.
-- **PR number/URL:** the branch must already be checked out through `overbridge checkout <repo> '#<n>'`. If it isn't, run `review-pr` instead.
+- **PR number/URL:** the branch must already be checked out through `overbridge checkout <repo> '#<n>'`. If it isn't, read `checkout.md` first.
 
 One command computes the scope, once, to disk:
 
 ```sh
-overbridge review plan --trigger manual   # add --base <ref> when the caller named a base; --trigger ship-pr or review-pr when that skill called you
+overbridge review plan --trigger manual   # add --base <ref> when the caller named a base; --trigger ship-pr when `ship-pr` called you, or review-pr after `checkout.md`
 ```
 
 `<SCRATCH>` in the other stage files means `scope.dir`. It prints JSON and writes `diff.patch`, `files.txt`, `plan.json` and (with a PR) `copilot.jsonl` to `scope.dir`, which is keyed by branch and sha, so a re-review round never reads a stale patch. Its fields:

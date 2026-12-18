@@ -1,0 +1,26 @@
+[package]
+name = "ob-mods"
+description = "overbridge mods and overbridge upgrade: the user's Claude Code mods folder and the release upgrade"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-config = { path = "../ob-config" }
+ob-gh = { path = "../ob-gh" }
+ob-spawn = { path = "../ob-spawn" }
+ob-ws = { path = "../ob-ws" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

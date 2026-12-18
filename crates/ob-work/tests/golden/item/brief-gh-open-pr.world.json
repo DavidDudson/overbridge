@@ -1,0 +1,92 @@
+{
+  "cfg": "github",
+  "id": "12",
+  "fresh": false,
+  "own": "ws-a",
+  "unique": "collision",
+  "now": 1700000000000,
+  "branches": [
+    "12-fix-the-thing",
+    "origin/12-fix-the-thing",
+    "origin/HEAD",
+    "feat/12-other"
+  ],
+  "claims": [
+    {
+      "ws": "ws-a",
+      "repo": "app",
+      "branch": "12-fix-the-thing"
+    },
+    {
+      "ws": "ws-b",
+      "repo": "app",
+      "branch": "feat/12-other"
+    },
+    {
+      "ws": "ws-c",
+      "repo": "app",
+      "branch": "unrelated"
+    }
+  ],
+  "ahead": {},
+  "replies": {
+    "items-meta": {
+      "items": {
+        "12": {
+          "item": {
+            "number": 12,
+            "kind": "issue",
+            "repo": "acme/app",
+            "title": "Fix the thing",
+            "state": "OPEN",
+            "url": "https://github.com/acme/app/issues/12",
+            "labels": [
+              "bug",
+              "needs-triage"
+            ],
+            "body": "Steps to reproduce.",
+            "commentCount": 2,
+            "comments": [
+              {
+                "author": "ann",
+                "at": "2026-01-02T03:04:05Z",
+                "body": "me too"
+              },
+              {
+                "author": "bo",
+                "at": "2026-01-03T03:04:05Z",
+                "body": "fixing"
+              }
+            ],
+            "complete": true
+          },
+          "ageMs": 0,
+          "source": "live"
+        }
+      }
+    },
+    "items-state": {
+      "items": {}
+    },
+    "heads": {
+      "list": [
+        {
+          "number": 30,
+          "kind": "pr",
+          "repo": "acme/app",
+          "title": "PR 30",
+          "state": "OPEN",
+          "url": "https://github.com/acme/app/pull/30",
+          "labels": [],
+          "head": "12-fix-the-thing",
+          "isDraft": true,
+          "checks": "fail",
+          "complete": true
+        }
+      ]
+    },
+    "search": {
+      "list": []
+    }
+  }
+}

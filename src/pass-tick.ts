@@ -1,12 +1,8 @@
 import { isPassName, PASS_ORDER, type PassName } from "./pass-schedule";
 import { listProcInfo, type ProcInfo } from "./proc";
 import { sampleMeasured, storeSample, type UsageSample } from "./usage-sample";
-import { selfCommand } from "./paths";
-import { spawnCwd } from "./util";
-import { bounded } from "./bounded";
 import { recordRun } from "./job-record";
 import { type JobUse, startMeter } from "./job-meter";
-import { timeoutMs } from "./timeouts";
 import { reportError } from "./engine-error";
 
 /** What a tick runs; real ones are in `defaultTickDeps`, so a test can count the process scans. */
@@ -114,11 +110,4 @@ export async function passTickCommand(args: readonly string[], deps: TickDeps = 
   }
 
   return (await runPasses(args.filter(isPassName), deps)) ? 1 : 0;
-}
-
-/** Start one detached child for `names`, so no scan or kill holds up the server. Resolves to its exit code. */
-export async function startPassTick(names: readonly PassName[]): Promise<number> {
-  const proc = Bun.spawn({ cmd: [...selfCommand(), "pass-tick", ...names], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
-
-  return bounded(proc, timeoutMs("job"));
 }

@@ -29,6 +29,13 @@ layoutoff-no-leader | - | layout
 layoutbadleader-warns | - | layout
 layoutresume-continues | - | layout
 layoutempty-no-workspaces | - | layout
+layoutscalar-sections-that-are-not-tables | - | layout
+layoutfloat-whole-float-width | - | layout
+layoutfraction-fractional-width | - | layout
+layoutstring-width-is-text | - | layout
+layoutrecord-scalar-workspace | - | layout
+layoutnames-punctuation-and-leading-zeros | - | layout
+layoutrepos-claims-read-like-object-keys | - | layout
 go-no-args | - | go
 go-two-args | - | go w1 w3
 go-number | - | go 1
@@ -51,6 +58,8 @@ nextice-iceboxed-tab-is-skipped | - | next
 nextbad-unreadable-records-do-not-count | - | next
 nextroot-orchestration-tab-counts | - | next
 nextwaiting-ignores-arguments | - | next extra --flag
+nextnamespunct-dash-before-dot | - | next
+nextnamesties-equal-numbers-keep-state-order | - | next
 keys-default | - | keys
 keysleader-alt-chord | - | keys
 keysoff-no-chord | - | keys
@@ -59,3 +68,388 @@ keysbindings-lists-and-marks-conflicts | - | keys
 keysbadbindings-says-why-in-one-line | - | keys
 keysbadconfig-without-a-block-says-nothing | - | keys
 keysargs-ignores-positionals | - | keys extra
+press-no-key | w1 | top press
+press-empty-key | w1 | top press '' --ws t1
+press-not-a-button | w1 | top press q --ws t1
+press-two-chars | w1 | top press mm --ws t1
+press-no-tab | - | top press m
+press-bad-tab | - | top press m --ws ..
+press-slash-tab | - | top press m --ws a/b
+press-queued | - | top press m --ws t1
+press-extra-words | - | top press 3 ignored --ws t1
+add-new-repo | w1 | add lib
+add-two-repos | w5 | add lib docs
+add-cached-clone | w1 | add docs
+add-ws-flag | - | add lib --ws w2
+add-agy | w6 | add docs
+add-admin-zero | w7 | add docs
+add-already | w1 | add app
+add-unknown | w1 | add nope
+add-no-args | w1 | add
+add-unbound | - | add lib
+add-ghost | - | add lib --ws ghost
+add-bad-option | w1 | add --x lib
+add-short-option | w1 | add -w
+add-short-equals | w1 | add -x=1
+add-missing-value | w1 | add --ws
+add-ambiguous-value | w1 | add --ws --x
+add-ws-twice | w1 | add lib --ws w2 --ws w5
+add-dashes | w1 | add -- docs
+addexists-path-exists | w1 | add docs
+addleak-warns | w1 | add docs
+addhook-post-add | w1 | add docs
+addhookfail-reports | w1 | add docs
+addcfg-ide-and-zero | w1 | add docs
+addbadcfg-root-config | w1 | add docs
+addshell-dev-shell-section | w1 | add docs
+checkout-new-branch | w2 | checkout app feat/new
+checkout-one-word | w2 | checkout feat/one
+checkout-local-branch | w2 | checkout app main
+checkout-remote-branch | w2 | checkout app feat/remote
+checkout-own-branch | w1 | checkout app feat/x
+checkout-claimed | w2 | checkout app feat/x
+checkout-branch-with-pr | w2 | checkout app feat/five
+checkout-usage-none | w1 | checkout
+checkout-usage-no-repo | w5 | checkout feat/y
+checkout-invalid-branch | w2 | checkout app 'bad..name'
+checkout-unknown-repo | w2 | checkout nope feat/x
+checkout-adds-missing-repo | w5 | checkout app feat/y
+checkout-ws-flag | - | checkout app feat/via-flag --ws w2
+checkout-unbound | - | checkout app feat/x
+checkout-ghost | - | checkout app feat/x --ws ghost
+checkout-empty-ws | w1 | checkout app feat/x --ws ''
+checkout-bad-option | w2 | checkout app --nope
+checkout-extra-words | w2 | checkout app feat/new extra
+checkout-pr | w2 | checkout app '#5'
+checkout-pr-prefix | w2 | checkout app PR:5
+checkout-pr-url | w2 | checkout app https://github.com/o/r/pull/5
+checkout-pr-unknown | w2 | checkout app '#99'
+checkout-pr-fork | w2 | checkout app '#6'
+checkout-pr-stack | w2 | checkout app '#7'
+checkoutnostack-pr-single-layer | w2 | checkout app '#7'
+checkoutheld-stack-claimed | w2 | checkout app '#7'
+checkoutremoving-note | w2 | checkout app feat/x
+checkoutcatalog-shows-stack | w2 | checkout app feat/layer-a
+checkouthook-post-checkout | w2 | checkout app '#5'
+
+# cleanup: the report over a fake gh (see world.sh); --no-fetch except where the fetch is the point
+cleanup-plain | - | cleanup --no-fetch
+cleanup-json | - | cleanup --no-fetch --json
+cleanup-dry-run-is-accepted | - | cleanup --no-fetch --dry-run
+cleanup-fetches-first | - | cleanup
+cleanup-usage | - | cleanup extra
+cleanup-bad-option | - | cleanup --nope
+cleanupmerged-removes | - | cleanup --no-fetch
+cleanupmerged-json | - | cleanup --no-fetch --json
+cleanupdirty-reviews | - | cleanup --no-fetch
+cleanupstray-reviews | - | cleanup --no-fetch --json
+cleanupbusy-reviews | - | cleanup --no-fetch
+cleanupopen-keeps | - | cleanup --no-fetch
+cleanupdown-unreadable | - | cleanup --no-fetch
+cleanupdown-json | - | cleanup --no-fetch --json
+cleanuporphan-lists-folder | - | cleanup --no-fetch
+cleanuporphan-json | - | cleanup --no-fetch --json
+cleanupitemdone-removes | - | cleanup --no-fetch
+cleanupitemopen-asks | - | cleanup --no-fetch --json
+
+# new: the workspace, its trust, scaffold and repos (the tab never opens: no tmux session)
+new-plain | - | new fresh -r docs
+new-two-repos | - | new fresh -r docs -r lib
+new-long-repo | - | new fresh --repo=lib
+new-short-attached | - | new fresh -rdocs
+new-no-repo | - | new fresh
+new-agy | - | new fresh --agent agy
+new-agy-repo | - | new fresh --agent agy -r docs
+new-agent-twice | - | new fresh --agent agy --agent claude
+new-extra-positional | - | new fresh other
+new-bound | w1 | new fresh
+new-no-name | - | new
+new-only-option | - | new -r docs
+new-bad-agent | - | new fresh --agent nope
+new-bad-name | - | new 'bad name'
+new-dot-name | - | new .hidden
+new-dash-name | - | new -- -x
+new-state-exists | - | new w1
+newexists-dir-exists | - | new w9
+new-unknown-repo | - | new fresh -r nope
+new-unknown-second-repo | - | new fresh -r docs -r nope
+new-repo-twice | - | new fresh -r docs -r docs
+new-bad-option | - | new fresh --nope
+new-short-unknown | - | new fresh -x
+new-missing-value | - | new fresh -r
+new-ambiguous-value | - | new fresh -r -x
+new-ambiguous-long | - | new fresh --repo -x
+new-equals-short | - | new fresh -r=docs
+new-flag-with-value | - | new fresh --agent
+newagy-config-default | - | new fresh
+newagy-flag-overrides | - | new fresh --agent claude
+newbadcfg-root-config | - | new fresh -r docs
+newhook-post-add | - | new fresh -r docs
+newtrust-keeps-keys | - | new fresh --agent agy
+newbadtrust-warns | - | new fresh
+newtab-open-fails | - | new fresh -r docs
+newtab-no-repo | - | new fresh
+# start: the item, its workspace name and branch come from the fake gh of the start variants
+start-usage-none | - | start
+start-usage-one-word | - | start app
+start-usage-three-words | - | start app 5 6
+start-bad-option | - | start app 5 --nope
+start-name-misuse | - | start app 5 --name x
+start-zero-comments-clash | - | start app 5 --zero-comments --no-zero-comments
+start-here-zero-comments | w1 | start app 5 --here --zero-comments
+start-bad-agent | - | start app 5 --agent nope
+start-unknown-repo | - | start nope 5
+start-unknown-item | - | start app 99
+start-new-plain | - | start app 5
+start-new-prompt | - | start app 5 --prompt 'do it'
+start-new-zero-comments | - | start app 6 --zero-comments
+start-new-no-zero-comments | - | start app 6 --no-zero-comments
+start-agent-agy | - | start app 5 --agent agy
+startnoskill-skill-missing | - | start app 5
+startrules-label-picks-agy | - | start app 7
+startrules-no-match-keeps-claude | - | start app 5
+startrules-flag-wins | - | start app 7 --agent claude
+startnamed-existing-by-name | - | start app 5
+startnamed-prompt-not-sent | - | start app 5 --prompt hello
+startnamed-agent-ignored | - | start app 5 --agent agy
+startnamed-zero-comments-ignored | - | start app 5 --zero-comments
+startheld-existing-by-claim | - | start app 5
+startheld-here-keeps-claim | w9 | start app 5 --here
+startconflict-rolls-back | - | start app 5
+startrebind-task-branch | w9 | start app 5
+startrebind-task-prompt | w9 | start app 5 --prompt hi
+startclean-here | w9 | start app 5 --here
+startclean-not-here-opens-new | w9 | start app 5
+startdirty-here-refused | w9 | start app 5 --here
+start-task-no-prompt | - | start app --task spike
+start-task-here | - | start app --task spike --prompt x --here
+start-task-two-words | - | start app 5 --task spike --prompt x
+start-task-zero-comments-clash | - | start app --task spike --prompt x --zero-comments --no-zero-comments
+start-task-bad-agent | - | start app --task spike --prompt x --agent nope
+start-task-bad-name | - | start app --task 'bad name' --prompt x
+start-task-blank-prompt | - | start app --task spike --prompt '  '
+start-task-unknown-repo | - | start nope --task spike --prompt x
+start-task-plain | - | start app --task spike --prompt 'file the ticket'
+start-task-agent-agy | - | start app --task spike --prompt x --agent agy
+start-task-zero-comments | - | start app --task spike --prompt x --zero-comments
+start-task-no-zero-comments | - | start app --task spike --prompt x --no-zero-comments
+start-task-name-misuse | - | start app --task spike --prompt x --name y
+startnoskill-task-skill-missing | - | start app --task spike --prompt x
+startnamed-task-exists | - | start app --task gh-app-5 --prompt hello
+startnamed-task-agent-ignored | - | start app --task gh-app-5 --prompt hello --agent agy
+startrebind-task-claimed-rolls-back | - | start app --task spike --prompt x
+# start --stack: the fake gh also answers `gh stack init` and `unstack`; w9 and gh-app-5-stack are what a variant adds
+start-stack-no-ids | - | start app --stack
+start-stack-one-id | - | start app --stack 5
+start-stack-task-clash | - | start app --stack 5 6 --task x --prompt y
+start-stack-here | - | start app --stack 5 6 --here
+start-stack-dup | - | start app --stack 5 6 5
+start-stack-bad-agent | - | start app --stack 5 6 --agent nope
+start-stack-zero-comments-clash | - | start app --stack 5 6 --zero-comments --no-zero-comments
+startstacknogh-not-installed | - | start app --stack 5 6
+start-stack-unknown-repo | - | start nope --stack 5 6
+start-stack-unknown-item | - | start app --stack 5 99
+start-stack-bad-name | - | start app --stack 5 6 --name 'bad name'
+start-stack-plain | - | start app --stack 5 6
+start-stack-named | - | start app --stack 5 6 --name pair
+start-stack-prompt | - | start app --stack 5 6 --prompt 'do it'
+start-stack-three | - | start app --stack 5 6 7
+start-stack-agent-agy | - | start app --stack 5 6 --agent agy
+start-stack-zero-comments | - | start app --stack 5 6 --zero-comments
+start-stack-no-zero-comments | - | start app --stack 5 6 --no-zero-comments
+startstackrules-bottom-picks-agy | - | start app --stack 7 6
+startstackrules-flag-wins | - | start app --stack 7 6 --agent claude
+startstacknoskill-skill-missing | - | start app --stack 5 6
+startstackexists-opens-existing | - | start app --stack 5 6
+startstackexists-prompt-not-sent | - | start app --stack 5 6 --prompt hello
+startstackexists-flags-ignored | - | start app --stack 5 6 --agent agy --zero-comments
+startstackremote-layer-on-origin | - | start app --stack 5 6
+startstackheld-bottom-claimed | - | start app --stack 5 6
+startstackheldtop-top-claimed | - | start app --stack 5 6
+startstackcover-stack-touched | - | start app --stack 5 6
+startstackremoving-note | - | start app --stack 5 6
+startstackfail-init-undone | - | start app --stack 5 6
+# start --many: children are the stub `ob` of world.sh; --stagger-seconds 0 keeps the cases fast, --jobs 1 the ones that edit state.json
+startmany-no-ids | - | start app --many
+startmany-stack-clash | - | start app 5 6 --many --stack
+startmany-task-clash | - | start app 5 --many --task x
+startmany-here-clash | - | start app 5 6 --many --here
+startmany-name-clash | - | start app 5 6 --many --name y
+startmany-bad-agent | - | start app 5 6 --many --agent nope
+startmany-zero-comments-clash | - | start app 5 6 --many --zero-comments --no-zero-comments
+startmany-jobs-zero | - | start app 5 6 --many --jobs 0
+startmany-jobs-word | - | start app 5 6 --many --jobs many
+startmany-jobs-fraction | - | start app 5 6 --many --jobs 1.5
+startmany-wait-negative | - | start app 5 6 --many --wait-seconds=-1
+startmany-stagger-word | - | start app 5 6 --many --stagger-seconds soon
+startmany-inside-workspace | w1 | start app 5 6 --many
+startmany-dup | - | start app 5 6 5 --many
+startmany-plain | - | start app 5 6 --many --stagger-seconds 0
+startmany-flags-forwarded | - | start app 4 --many --prompt 'do it' --agent agy --zero-comments --stagger-seconds 0
+startmany-no-zero-comments-forwarded | - | start app 4 --many --no-zero-comments --stagger-seconds 0
+startmany-mixed | - | start app 5 8 9 6 --many --jobs 1 --stagger-seconds 0
+startmany-all-fail | - | start app 8 9 --many --jobs 2 --stagger-seconds 0
+startmany-unknown-id | - | start app 3 --many --stagger-seconds 0
+startmany-fail-cleans-half-made | - | start app 7 5 --many --jobs 1 --stagger-seconds 0
+startmanypressure-skips-all | - | start app 5 6 --many --wait-seconds 0
+rm-usage-none | - | rm
+rm-usage-two | - | rm w1 w2
+rm-bad-flag | - | rm w1 --x
+rm-unknown | - | rm ghost
+rm-orchestration | - | rm @root
+rm-clean | - | rm w1
+rm-detached | - | rm w2
+rm-short-force | - | rm -f w1
+rm-bound-to-it | w1 | rm w1
+rm-agy | - | rm w6
+rmdirty-refuses | - | rm w1
+rmdirty-force | - | rm w1 --force
+rmunpushed-refuses | - | rm w1
+rmunpushed-force | - | rm -f w1
+rmmerged-skips-unpushed | - | rm w1
+rmorphan-ok | - | rm w9
+rmorphanbare-ok | - | rm w9
+rmorphandirty-refuses | - | rm w9
+rmorphandirty-force | - | rm w9 --force
+rmorphanstray-refuses | - | rm w9
+rmorphanstray-force | - | rm w9 -f
+rmhook-runs | - | rm w1
+rmhookfail-refuses | - | rm w1
+rmhookfail-force | - | rm w1 --force
+rmlocked-first-fails | - | rm w1
+rmpartial-second-fails | - | rm w5
+rmmulti-ok | - | rm w5
+rmfinish-usage | - | rm --background-finish
+rmfinish-orchestration | - | rm @root --background-finish
+rmfinish-unknown | - | rm ghost --background-finish
+rmfinishclean-removes | - | rm w1 --background-finish
+rmfinishkill-removes | - | rm w1 --background-finish
+rmfinishstale-restored | - | rm w1 --background-finish
+rmfinishreview-removes | - | rm w1 --background-finish
+rmfinishlocked-restored | - | rm w1 --background-finish
+# parseArgs strict-mode errors of commands that still have TypeScript
+thaw-unknown-option | w1 | thaw --bogus
+thaw-short-option | w1 | thaw -x
+thaw-missing-value | w1 | thaw w2 --prompt
+thaw-dashed-value | w1 | thaw w2 --prompt --x
+tab-unknown-option | w1 | tab --bogus
+tab-short-equals | w1 | tab -p=1
+model-unknown-option | w1 | model --bogus
+model-flag-with-value | w1 | model w1 --fresh=yes
+block-missing-value | w1 | block w1 --on
+block-unknown-option | w1 | block w1 --nope
+icebox-short-option | w1 | icebox -z
+relaunch-unknown-option | w1 | relaunch --bogus
+# thaw restores the dropped worktrees, scaffolds again and runs the hooks
+thawdrop-restores-branch | - | thaw w3
+thawdrop-via-tab | - | tab w3
+thawdrop-prompt | - | thaw w3 --prompt 'go on'
+thawdropclaim-branch-from-claim | - | thaw w3
+thawdropbare-stays-detached | - | thaw w3
+thawdropempty-no-scaffold | - | thaw w3
+thawdrophook-post-add-and-checkout | - | thaw w3
+thawdropexists-folder-taken | - | thaw w3
+thawdropbad-branch-undone | - | thaw w3
+thawdropghost-unknown-repo-undone | - | thaw w3
+# relaunch and model: the inputs the TypeScript handled that the first port left to it
+rlbusy-refuses-mid-turn | - | relaunch w1
+rl-env-for-the-user | - | relaunch w1 --env A=1 --force
+rl-agent-args-for-the-user | - | relaunch w1 --force -- --foo
+rl-terminator-first | - | relaunch -- w1
+rl-two-names | - | relaunch w1 w2
+rl-prompt-dashed | - | relaunch w1 --prompt --x
+rl-prompt-then-terminator | - | relaunch w1 --prompt --
+rl-ghost | - | relaunch ghost
+rlagents-claude-only-on-agy | - | relaunch w3 --chrome
+rlagents-iceboxed | - | relaunch w4
+mdl-prints-default | - | model w1
+mdlcfg-prints-root-model | - | model w1
+mdlws-prints-own-model | - | model w1
+mdlbadcfg-config-error | - | model w1
+mdl-bad-model | - | model w1 'bad model'
+mdl-too-many | - | model w1 a b
+mdl-no-args | - | model
+mdl-ghost | - | model ghost sonnet
+mdlbusy-refuses-mid-turn | - | model w1 sonnet
+# icebox: every input the TypeScript handled, over worlds with w1 and w2 pushed
+frz-plain | - | icebox w1
+frz-detached | - | icebox w2
+frz-no-worktree | - | icebox w3
+frz-already | - | icebox w4
+frz-ghost | - | icebox ghost
+frz-no-args | - | icebox
+frz-two-names | - | icebox w1 w2
+frz-bound-asks-another | w1 | icebox w2
+frz-dashdash | - | icebox -- w1
+frz-unknown-option | - | icebox w1 --nope
+frz-prune-nothing | - | icebox w1 --prune
+frz-drop | - | icebox w1 --drop-worktree
+frz-drop-detached | - | icebox w2 --drop-worktree
+frz-drop-no-worktree | - | icebox w3 --drop-worktree
+frz-flags-in-any-order | - | icebox --drop-worktree w1 --prune
+frzremoving-refused | - | icebox w1
+frzpr-handoff-lists-the-pr | - | icebox w1
+frzdirty-refused | - | icebox w1
+frzunpushed-refused | - | icebox w1
+frzunpushed-drop-refused | - | icebox w1 --drop-worktree
+frzlocked-drop-fails | - | icebox w1 --drop-worktree
+frzprune-removes-what-is-safe | - | icebox w1 --prune
+frzprune-then-drop | - | icebox w1 --prune --drop-worktree
+frzprune-drop-refused-on-ignored-files | - | icebox w1 --drop-worktree
+frzprune-config-ignored-without-flag | - | icebox w1
+frzprunebad-config-error | - | icebox w1 --prune
+frzprunebad-config-ignored-without-flag | - | icebox w1
+frzbadcfg-apps-skipped | - | icebox w1
+frzapp-stops-running-apps-and-browser | - | icebox w1
+# block --on and --on-pr: every input the TypeScript handled, over the frz world with one thing changed (frzblk*)
+frzblk-plain | - | block w2 --on w1
+frzblkpr-with-claimed-pr | - | block w2 --on w1
+frzblktwo-two-claims | - | block w2 --on w1
+frzblkbare-no-branch | - | block w2 --on w1
+frzblkoddvalues-non-string-branch | - | block w2 --on w1
+frzblknoclaim-claim-not-a-mapping | - | block w2 --on w1
+frzblk-on-detached | - | block w1 --on w2
+frzblk-on-iceboxed | - | block w2 --on w4
+frzblk-equals-form | - | block w2 --on=w1
+frzblk-self | - | block w2 --on w2
+frzblk-ghost-on | - | block w2 --on ghost
+frzblk-ghost-ws | - | block ghost --on w1
+frzblk-no-args | - | block
+frzblk-no-on | - | block w1
+frzblk-both | - | block w1 --on w2 --on-pr a/b#1
+frzblk-two-names | - | block w1 w2 --on w2
+frzblk-already-iceboxed | - | block w4 --on w1
+frzblkcycle-direct | - | block w2 --on w1
+frzblkchain-three-hops | - | block w2 --on w1
+frzblkprwait-pr-blocker-is-no-cycle | - | block w2 --on w1
+frzblkremoving-on-refused | - | block w2 --on w1
+frzblkroot-orchestration-on | - | block w2 --on @root
+frzblkroot-orchestration-ws | - | block @root --on w1
+frzblknullice-null-mark-counts | - | block w2 --on w1
+frzblkblocked-already-blocked | - | block w2 --on w1
+frzblkdirty-refused | - | block w2 --on w1
+frzblk-bound-user | w1 | block w2 --on w1
+frzblk-claudecode-other | w1 | block w2 --on w3
+frzblk-claudecode-own | w2 | block w2 --on w1
+frzblkroot-claudecode-orchestrator | @root | block w2 --on w1
+frzblkghopen-slug | - | block w2 --on-pr acme/app#4
+frzblkghopen-url | - | block w2 --on-pr https://github.com/acme/app/pull/4
+frzblkghopen-url-slash | - | block w2 --on-pr https://github.com/acme/app/pull/4/
+frzblkghopen-equals-form | - | block w2 --on-pr=acme/app#4
+frzblkghopen-not-a-pr | - | block w2 --on-pr nonsense
+frzblkghopen-issue-url | - | block w2 --on-pr https://github.com/acme/app/issues/4
+frzblkghopen-zero | - | block w2 --on-pr acme/app#0
+frzblkghopen-ghost-ws | - | block ghost --on-pr acme/app#4
+frzblkghopen-already-iceboxed | - | block w4 --on-pr acme/app#4
+frzblkghopen-claudecode-other | w1 | block w2 --on-pr acme/app#4
+frzblkghremoving-refused | - | block w2 --on-pr acme/app#4
+frzblkghfail-ci-seen | - | block w2 --on-pr acme/app#4
+frzblkghconf-conflict-seen | - | block w2 --on-pr acme/app#4
+frzblkghboth-ci-and-conflict-seen | - | block w2 --on-pr acme/app#4
+frzblkghmerged-nothing-to-wait-for | - | block w2 --on-pr acme/app#4
+frzblkghclosed-nothing-to-wait-for | - | block w2 --on-pr acme/app#4
+frzblkghmissing-does-not-exist | - | block w2 --on-pr acme/app#4
+frzblkghdown-could-not-read | - | block w2 --on-pr acme/app#4
+frzblkghbad-unreadable-reply | - | block w2 --on-pr acme/app#4
+frzblkghnowatch-watch-off | - | block w2 --on-pr acme/app#4
+frzblkghbadcfg-config-error | - | block w2 --on-pr acme/app#4

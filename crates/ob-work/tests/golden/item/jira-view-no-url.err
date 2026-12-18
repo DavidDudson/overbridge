@@ -1,0 +1,1 @@
+overbridge: jira: set project-management.url in overbridge.yml (e.g. https://example.atlassian.net) to build ticket links

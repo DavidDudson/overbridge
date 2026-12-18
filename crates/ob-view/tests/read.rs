@@ -1,0 +1,455 @@
+//! `read::view` over files on disk: the inputs of `proto/fixtures/gui-input` written where the panes read them must give the
+//! models of `proto/fixtures/gui`, and the readers drop what the TypeScript readers drop.
+
+use std::fs;
+use std::path::Path;
+
+use ob_request::{Limits, NewRequest, Store};
+use ob_testkit::{fixture, read_json, temp_dir};
+use ob_view::read::{Probe, ViewError, look, view, view_with};
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+const NOW: u64 = 1_760_000_000_000;
+
+type Res = Result<(), String>;
+
+fn field<'a>(value: &'a Value, key: &str) -> Result<&'a Value, String> {
+    value.get(key).ok_or_else(|| format!("no {key}"))
+}
+
+fn put(meta: &Path, rel: &str, body: &Value) -> Res {
+    let file = meta.join(rel);
+
+    fs::create_dir_all(file.parent().ok_or("no parent")?).map_err(|err| err.to_string())?;
+    fs::write(&file, body.to_string()).map_err(|err| err.to_string())
+}
+
+fn get(meta: &Path, path: &str) -> Result<Value, ViewError> {
+    view(
+        meta,
+        path,
+        Probe {
+            now_ms: NOW,
+            alive: &|_| false,
+        },
+    )
+}
+
+/// The view without its `state` cards, which the golden models of the older fields do not have.
+fn plain(mut view: Value) -> Value {
+    if let Some(rows) = view.get_mut("workspaces").and_then(Value::as_array_mut) {
+        for row in rows {
+            if let Some(fields) = row.as_object_mut() {
+                fields.remove("state");
+            }
+        }
+    }
+    if let Some(fields) = view.as_object_mut() {
+        fields.remove("state");
+    }
+
+    view
+}
+
+fn sidebar_world(meta: &Path) -> Res {
+    let input = read_json(&fixture("gui-input").join("gui-sidebar.full.json"))?;
+
+    put(meta, "state.json", field(&input, "state")?)?;
+
+    for (ws, agent) in field(&input, "agents")?.as_object().ok_or("agents")? {
+        let mut file = agent.clone();
+
+        file.as_object_mut()
+            .ok_or("agent")?
+            .insert("at".to_owned(), field(agent, "since")?.clone());
+        put(meta, &format!("agent/{ws}.json"), &file)?;
+    }
+    for (ws, turn) in field(&input, "turns")?.as_object().ok_or("turns")? {
+        put(meta, &format!("agent/{ws}.turn.json"), turn)?;
+    }
+
+    Ok(())
+}
+
+#[test]
+fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
+    let dir = temp_dir()?;
+
+    sidebar_world(dir.path())?;
+
+    assert_eq!(
+        plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?),
+        read_json(&fixture("gui").join("gui-sidebar.full.json"))?
+    );
+    Ok(())
+}
+
+#[test]
+fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({
+            "version": 1,
+            "workspaces": {"ws1": {"repos": {}}},
+            "watching": {"o/r#7": {"repo": "r", "slug": "o/r", "branch": "b", "pr": 7, "ws": "ws1"}}
+        }),
+    )?;
+    put(
+        meta,
+        "agent/ws1.json",
+        &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
+    )?;
+    put(
+        meta,
+        "check-queue/9.json",
+        &json!({
+            "pid": 9, "ws": "other", "command": "cargo test", "queuedAtMs": 1, "runningSinceMs": 2
+        }),
+    )?;
+    put(
+        meta,
+        "check-queue/10.json",
+        &json!({
+            "pid": 10, "ws": "ws1", "command": "cargo clippy", "queuedAtMs": 3
+        }),
+    )?;
+
+    let card = field(
+        &get(meta, "sidebar").map_err(|err| err.to_string())?,
+        "workspaces",
+    )?
+    .get(0)
+    .and_then(|row| row.get("state"))
+    .cloned()
+    .ok_or("no card")?;
+    let texts: Vec<&str> = field(&card, "chips")?
+        .as_array()
+        .ok_or("chips")?
+        .iter()
+        .filter_map(|chip| chip.get("text")?.as_str())
+        .collect();
+
+    assert_eq!(field(field(&card, "headline")?, "key")?, "pending.plan");
+    assert_eq!(texts, ["check queued · 2nd", "watching"]);
+    assert_eq!(
+        field(&card, "pending")?[0],
+        json!({"kind": "plan-approval", "count": 1, "since": NOW})
+    );
+    Ok(())
+}
+
+#[test]
+fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let config = json!({ "state": { "rows": [{ "key": "pending.plan", "label": "plan waits", "color": "red" }] } });
+    let probe = Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(
+        meta,
+        "agent/ws1.json",
+        &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
+    )?;
+
+    let drawn =
+        view_with(meta, "agent/ws1", probe, &look(&config)).map_err(|err| err.to_string())?;
+    let plain =
+        view_with(meta, "agent/ws1", probe, &look(&Value::Null)).map_err(|err| err.to_string())?;
+    let headline = |view: &Value| -> Result<(String, String), String> {
+        let line = field(field(view, "state")?, "headline")?;
+
+        Ok((
+            field(line, "text")?.to_string(),
+            field(line, "color")?.to_string(),
+        ))
+    };
+
+    assert_eq!(
+        headline(&drawn)?,
+        ("\"plan waits\"".to_owned(), "\"red\"".to_owned())
+    );
+    assert_ne!(headline(&plain)?.0, "\"plan waits\"");
+    Ok(())
+}
+
+#[test]
+fn turns_come_from_the_ring_file() -> Res {
+    let dir = temp_dir()?;
+    let input = read_json(&fixture("gui-input").join("gui-turns.full.json"))?;
+
+    put(
+        dir.path(),
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(dir.path(), "turn/ws1.ring.json", field(&input, "ring")?)?;
+
+    assert_eq!(
+        get(dir.path(), "turns/ws1").map_err(|err| err.to_string())?,
+        read_json(&fixture("gui").join("gui-turns.full.json"))?
+    );
+    Ok(())
+}
+
+#[test]
+fn a_view_that_is_not_there_is_a_named_error() -> Res {
+    let dir = temp_dir()?;
+
+    put(
+        dir.path(),
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+
+    let words: Vec<String> = [
+        "turns/nope",
+        "turns/../x",
+        "turns",
+        "sidebar/x",
+        "top",
+        "turns/ws1/x",
+    ]
+    .iter()
+    .map(|path| get(dir.path(), path).map_or_else(|err| err.to_string(), |_| "ok".to_owned()))
+    .collect();
+
+    assert_eq!(
+        words,
+        [
+            "no workspace nope",
+            "no view turns/../x",
+            "no view turns",
+            "no view sidebar/x",
+            "no view top",
+            "no view turns/ws1/x"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_missing_state_file_is_no_workspaces() -> Res {
+    let dir = temp_dir()?;
+
+    assert_eq!(
+        get(dir.path(), "sidebar").map_err(|err| err.to_string())?,
+        json!({"workspaces": []})
+    );
+    Ok(())
+}
+
+#[test]
+fn an_agent_file_is_dropped_when_stale_and_a_malformed_field_is_read_past() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"a": {"repos": {}}, "b": {"repos": {}}, "c": {"repos": {}}}}),
+    )?;
+    put(
+        meta,
+        "agent/a.json",
+        &json!({"state": "busy", "at": NOW - 700_000}),
+    )?;
+    put(
+        meta,
+        "agent/b.json",
+        &json!({"state": "busy", "at": NOW - 1, "goal": "fix 12", "action": "Read", "actionSince": NOW - 2_000_000}),
+    )?;
+    put(
+        meta,
+        "agent/c.json",
+        &json!({"state": "waiting", "at": NOW - 1, "tool": "Bash", "goal": "fixing"}),
+    )?;
+
+    let got = get(meta, "sidebar").map_err(|err| err.to_string())?;
+    let agents: Vec<(Value, Value, Value, Value)> = got["workspaces"]
+        .as_array()
+        .ok_or("workspaces")?
+        .iter()
+        .map(|row| {
+            (
+                row["agent"]["state"].clone(),
+                row["agent"]["goal"].clone(),
+                row["agent"]["action"].clone(),
+                row["agent"]["tool"].clone(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        agents,
+        [
+            (json!("empty"), Value::Null, Value::Null, Value::Null),
+            (json!("busy"), Value::Null, Value::Null, Value::Null),
+            (
+                json!("waiting"),
+                json!("fixing"),
+                Value::Null,
+                json!("Bash")
+            ),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let store = Store::new(meta);
+    let limits = Limits {
+        max_pending: 10,
+        expiry_ms: 60_000,
+        max_per_hour: 100,
+    };
+    let new = |argv: &[&str], manual: bool| NewRequest {
+        argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+        cwd: "/w/ws1/app".to_owned(),
+        ws: "ws1".to_owned(),
+        session: None,
+        turn: None,
+        why: "needs it".to_owned(),
+        tainted: false,
+        taint: Vec::new(),
+        timeout_ms: 1000,
+        manual,
+        kind: None,
+    };
+    let now = 1_759_999_990_000;
+    let newer = store
+        .create(&new(&["ls"], false), &"b".repeat(32), &limits, now + 1)
+        .map_err(|err| err.to_string())?;
+    let older = store
+        .create(&new(&["sudo", "ls"], true), &"a".repeat(32), &limits, now)
+        .map_err(|err| err.to_string())?;
+    let expired = store
+        .create(
+            &new(&["pwd"], false),
+            &"c".repeat(32),
+            &limits,
+            now - 120_000,
+        )
+        .map_err(|err| err.to_string())?;
+
+    let got = get(meta, "requests").map_err(|err| err.to_string())?;
+    let rows = got["rows"].as_array().ok_or("rows")?;
+    let seen: Vec<(&str, &str, &str)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row["id"].as_str().unwrap_or_default(),
+                row["status"].as_str().unwrap_or_default(),
+                row["digest"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        seen,
+        [
+            (
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "manual",
+                older.digest.as_str()
+            ),
+            (
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "pending",
+                newer.digest.as_str()
+            ),
+        ]
+    );
+    assert_eq!(expired.id, "c".repeat(32));
+    Ok(())
+}
+
+/// The input fixture of a view, written as the cache file the reader reads, must give the model fixture.
+#[test]
+fn the_cache_views_are_built_from_the_files_the_panes_read() -> Res {
+    let model = |name: &str| read_json(&fixture("gui").join(name));
+    let input = |name: &str| read_json(&fixture("gui-input").join(name));
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(
+        meta,
+        "top/ws1.json",
+        field(&input("gui-top.full.json")?, "cache")?,
+    )?;
+    put(
+        meta,
+        "worklist.json",
+        field(&input("gui-worklist.full.json")?, "cache")?,
+    )?;
+    put(meta, "prlist-prs.json", &input("gui-prs.full.json")?)?;
+
+    assert_eq!(
+        plain(get(meta, "top/ws1").map_err(|err| err.to_string())?),
+        model("gui-top.full.json")?
+    );
+    assert_eq!(
+        get(meta, "worklist").map_err(|err| err.to_string())?,
+        model("gui-worklist.full.json")?
+    );
+    assert_eq!(
+        get(meta, "prs/prs").map_err(|err| err.to_string())?,
+        model("gui-prs.full.json")?
+    );
+    Ok(())
+}
+
+#[test]
+fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = json!({"repo": "a/b", "id": "1", "title": "t", "url": "u", "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "x"});
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(meta, "top/ws1.json", &json!({"at": "x"}))?;
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [row, {"id": 3}], "notes": ["n", 4]}),
+    )?;
+
+    assert_eq!(
+        (
+            plain(get(meta, "top/ws1").map_err(|err| err.to_string())?),
+            get(meta, "worklist").map_err(|err| err.to_string())?,
+            get(meta, "prs/reviews").map_err(|err| err.to_string())?,
+            get(meta, "prs/other").map_err(|err| err.to_string()),
+        ),
+        (
+            json!({"ws": "ws1", "at": 0, "links": [], "buttons": []}),
+            json!({"at": 7, "rows": [row], "notes": ["n"]}),
+            json!({"kind": "reviews", "at": 0, "rows": []}),
+            Err("no view prs/other".to_owned()),
+        )
+    );
+    Ok(())
+}

@@ -292,9 +292,3 @@ export function finishWorklist(planNotes: readonly string[], read: SourceRead, n
   return cache;
 }
 
-/** Read every registered repo's board into the cache. A repo whose config cannot be read adds a note. */
-export function refreshWorklist(now = Date.now()): WorklistCache {
-  const plan = planWorklist();
-
-  return finishWorklist(plan.notes, readBoards(plan.sources), now);
-}

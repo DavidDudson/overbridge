@@ -25,7 +25,7 @@ pub(crate) const CHILD_LIMIT: Duration = Duration::from_secs(120);
 const OB_VAR: &str = "OVERBRIDGE_OB";
 
 /// The `ob` binary: `OVERBRIDGE_OB`, else the one next to this daemon, else `ob` on `PATH`.
-fn ob_program() -> OsString {
+pub(crate) fn ob_program() -> OsString {
     std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())
         .or_else(|| {
@@ -38,7 +38,7 @@ fn ob_program() -> OsString {
 
 /// Whether `perf.live-export` of the root config leaves the export on (it does unless it is `false`).
 #[must_use]
-pub fn enabled(root: &Path) -> bool {
+pub(crate) fn enabled(root: &Path) -> bool {
     ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
         .and_then(|line| line.to_json().get("perf")?.get("liveExport")?.as_bool())
@@ -59,7 +59,7 @@ pub(crate) fn lines_written(stderr: &str) -> Option<u64> {
 /// # Errors
 ///
 /// Returns `Err` when the child cannot start or finish, runs past `limit`, exits non-zero (its last stderr line) or does not report how many lines it wrote.
-pub async fn run_command(
+pub(crate) async fn run_command(
     program: &OsString,
     args: &[&str],
     limit: Duration,
@@ -168,7 +168,7 @@ impl Store for SystemDeps {
 
 /// The live export of one daemon: single-flight, so a tick while one runs is skipped, never stacked.
 #[derive(Debug)]
-pub struct Live {
+pub(crate) struct Live {
     meta: PathBuf,
     pid: u32,
     program: OsString,
@@ -178,13 +178,13 @@ pub struct Live {
 
 impl Live {
     #[must_use]
-    pub fn new(meta: PathBuf, pid: u32) -> Arc<Self> {
+    pub(crate) fn new(meta: PathBuf, pid: u32) -> Arc<Self> {
         Self::with_program(meta, pid, ob_program())
     }
 
     /// As `new`, running `program` as `ob`.
     #[must_use]
-    pub fn with_program(meta: PathBuf, pid: u32, program: OsString) -> Arc<Self> {
+    pub(crate) fn with_program(meta: PathBuf, pid: u32, program: OsString) -> Arc<Self> {
         Arc::new(Self {
             meta,
             pid,
@@ -197,7 +197,7 @@ impl Live {
     /// Ask whether an export is due and run it on a blocking thread, unless the last one is still running or the pass marker
     /// no longer hands the export to this daemon: the TS server runs its own once the marker is stale, and two exporters
     /// would write the same files.
-    pub fn tick(self: &Arc<Self>) -> Option<tokio::task::JoinHandle<()>> {
+    pub(crate) fn tick(self: &Arc<Self>) -> Option<tokio::task::JoinHandle<()>> {
         if !owns(&self.meta, self.pid, epoch_ms(), pass::Name::Export) {
             tracing::debug!("export tick skipped: the pass marker does not hold the export");
             return None;

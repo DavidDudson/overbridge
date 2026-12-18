@@ -1,0 +1,44 @@
+{
+  "links": [
+    {
+      "label": "PR #7",
+      "url": "https://github.com/o/app/pull/7",
+      "status": "mergeable",
+      "pr": {
+        "repo": "app",
+        "number": 7,
+        "title": "Add x",
+        "draft": false,
+        "dir": "<root>/single/app",
+        "stack": [],
+        "reviewers": [
+          {
+            "name": "Copilot",
+            "state": "comments",
+            "url": "https://github.com/o/app/pull/7",
+            "detail": "1"
+          },
+          {
+            "name": "CodeRabbit",
+            "state": "reviewed",
+            "url": "https://github.com/o/app/pull/7#r1"
+          }
+        ],
+        "checksPending": false,
+        "hasChecks": true,
+        "ciAt": 1780306200000,
+        "decision": "APPROVED",
+        "humanThreads": 1,
+        "head": "head7"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/1-x"
+  },
+  "at": 0,
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": true,
+  "prActiveAt": 1780308000000
+}

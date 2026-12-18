@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { runHooks, runHooksReport } from "../src/hooks";
 import { parseConfig } from "../src/project-config";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+import { tsCli } from "./helpers/new-workspace";
 
-const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
 let root: string;
 let logFile: string;
@@ -25,7 +25,15 @@ const env = () => ({
 });
 
 function ob(args: string[], cwd = tmp) {
-  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd, env: env(), stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync({ cmd: tsCli(args), cwd, env: env(), stdout: "pipe", stderr: "pipe" });
+
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+}
+
+/** `overbridge checkout` is Rust-only now; this runs the TypeScript `checkout()` the hooks wiring shares, in a child so cwd and env apply. */
+function checkoutTs(args: string[], cwd: string) {
+  const script = `import { checkout } from ${JSON.stringify(join(import.meta.dir, "..", "src", "commands"))}; checkout(${JSON.stringify(args)});`;
+  const p = Bun.spawnSync({ cmd: [process.execPath, "-e", script], cwd, env: env(), stdout: "pipe", stderr: "pipe" });
 
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 }
@@ -77,7 +85,7 @@ describe("lifecycle", () => {
     expect(created.code).toBe(0);
     expect(created.out).toBe("w1\n");
     expect(created.err).toContain("noisy");
-    expect(ob(["checkout", "app", "topic"], join(root, "w1", "app")).code).toBe(0);
+    expect(checkoutTs(["app", "topic"], join(root, "w1", "app")).code).toBe(0);
     const wt = join(root, "w1", "app");
     expect(hookLog()).toBe(`post-add w1 app branch= pr= pwd=${wt}\npost-checkout w1 app branch=topic pr= pwd=${wt}\n`);
   });
@@ -112,7 +120,7 @@ describe("lifecycle", () => {
     writeRoot("defaults:\n  hooks: {}\n");
     expect(ob(["new", "w3", "-r", "app"]).code).toBe(0);
     writeFileSync(join(root, "w3", "app", "overbridge.yml"), "ide: emacs\n");
-    const r = ob(["checkout", "app", "topic"], join(root, "w3", "app"));
+    const r = checkoutTs(["app", "topic"], join(root, "w3", "app"));
     expect(r.code).toBe(0);
     expect(r.err).toContain("post-checkout hooks skipped for w3/app");
   });

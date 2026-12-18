@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use super::model::{Budget, Measured, Mode};
+use super::model::{Budget, Graph, Measured, Mode};
 
 /// One way the budget is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +14,10 @@ pub(crate) enum Violation {
     ProcMacro { name: String },
     /// A clean check slower than the limit (cap plus tolerance).
     CheckTooSlow { median: Duration, limit: Duration },
+    /// More unique crates in the GUI graph than its cap.
+    GuiTooManyCrates { measured: usize, max: usize },
+    /// A proc-macro crate in the GUI graph that is not on its allow-list.
+    GuiProcMacro { name: String },
 }
 
 impl fmt::Display for Violation {
@@ -33,6 +37,14 @@ impl fmt::Display for Violation {
                 median.as_secs_f64(),
                 limit.as_secs_f64()
             ),
+            Self::GuiTooManyCrates { measured, max } => write!(
+                f,
+                "GUI unique crates {measured} is over the cap {max}: drop a dependency or feature, or raise max-unique-crates under [gui] in arch/budget.toml in a reviewed diff"
+            ),
+            Self::GuiProcMacro { name } => write!(
+                f,
+                "GUI proc-macro crate {name} is not allowed: add it to proc-macro-allow under [gui] in arch/budget.toml in a reviewed diff, saying what it costs"
+            ),
         }
     }
 }
@@ -46,6 +58,30 @@ pub(crate) struct Verdict {
     pub(crate) notes: Vec<String>,
 }
 
+impl Violation {
+    /// Whether this breach fails a run: a time breach follows `time-mode`, every count and
+    /// proc-macro breach follows `mode`; `enforce` blocks them all.
+    const fn blocks(&self, budget: &Budget, enforce: bool) -> bool {
+        let mode = match self {
+            Self::CheckTooSlow { .. } => budget.time_mode,
+            Self::TooManyCrates { .. }
+            | Self::ProcMacro { .. }
+            | Self::GuiTooManyCrates { .. }
+            | Self::GuiProcMacro { .. } => budget.mode,
+        };
+        enforce || matches!(mode, Mode::Block)
+    }
+}
+
+impl Verdict {
+    /// Whether any breach fails the run.
+    pub(crate) fn fails(&self, budget: &Budget, enforce: bool) -> bool {
+        self.violations
+            .iter()
+            .any(|violation| violation.blocks(budget, enforce))
+    }
+}
+
 /// The time limit: the cap plus its tolerance.
 pub(crate) const fn time_limit(budget: &Budget) -> Duration {
     let millis = budget
@@ -54,6 +90,31 @@ pub(crate) const fn time_limit(budget: &Budget) -> Duration {
         .saturating_mul(100_u64.saturating_add(budget.tolerance_percent))
         / 100;
     Duration::from_millis(millis)
+}
+
+fn evaluate_gui(budget: &Budget, graph: &Graph, verdict: &mut Verdict) {
+    let gui = &budget.gui;
+    if graph.unique_crates > gui.max_unique_crates {
+        verdict.violations.push(Violation::GuiTooManyCrates {
+            measured: graph.unique_crates,
+            max: gui.max_unique_crates,
+        });
+    }
+    verdict.violations.extend(
+        graph
+            .proc_macros
+            .difference(&gui.proc_macro_allow)
+            .map(|name| Violation::GuiProcMacro { name: name.clone() }),
+    );
+    verdict.notes.extend(
+        gui.proc_macro_allow
+            .difference(&graph.proc_macros)
+            .map(|name| {
+                format!(
+                    "{name} is allowed under [gui] but no longer in its graph: remove it from proc-macro-allow"
+                )
+            }),
+    );
 }
 
 /// Compare one measurement with the budget.
@@ -81,6 +142,9 @@ pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
                 )
             }),
     );
+    if let Some(graph) = &measured.gui {
+        evaluate_gui(budget, graph, &mut verdict);
+    }
     if let Some(times) = &measured.check {
         let limit = time_limit(budget);
         if let Some(median) = times.median()
@@ -104,10 +168,15 @@ pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
 
 /// The report `budget` prints.
 pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) -> String {
-    let mode = match budget.mode {
+    let word = |mode: Mode| match mode {
         Mode::Report => "report-only",
         Mode::Block => "blocking",
     };
+    let mode = format!(
+        "counts {}, time {}",
+        word(budget.mode),
+        word(budget.time_mode)
+    );
     let check = match measured
         .check
         .as_ref()
@@ -128,6 +197,15 @@ pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) ->
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(", ");
+    let gui = measured.gui.as_ref().map(|graph| {
+        format!(
+            "  gui crates     {:>4}  cap {}  proc-macros {} allowed {}",
+            graph.unique_crates,
+            budget.gui.max_unique_crates,
+            graph.proc_macros.len(),
+            budget.gui.proc_macro_allow.len()
+        )
+    });
     let mut lines = vec![
         format!("budget ({mode})"),
         format!(
@@ -141,6 +219,7 @@ pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) ->
         ),
         check,
     ];
+    lines.extend(gui);
     lines.extend(
         verdict
             .violations
@@ -160,7 +239,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::budget::model::CheckTimes;
+    use crate::budget::model::{CheckTimes, GuiBudget};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -171,11 +250,25 @@ mod tests {
     fn budget() -> Budget {
         Budget {
             mode: Mode::Block,
+            time_mode: Mode::Block,
             max_unique_crates: 100,
             max_check_seconds: 60,
             tolerance_percent: 50,
             proc_macro_allow: set(&["serde_derive", "thiserror-impl"]),
+            gui: GuiBudget {
+                crates: set(&["ob-gui"]),
+                max_unique_crates: 300,
+                proc_macro_allow: set(&["gpui_macros"]),
+            },
         }
+    }
+
+    fn with_gui(mut seen: Measured, crates: usize, macros: &[&str]) -> Measured {
+        seen.gui = Some(Graph {
+            unique_crates: crates,
+            proc_macros: set(macros),
+        });
+        seen
     }
 
     fn measured(crates: usize, macros: &[&str], secs: Option<&[u64]>) -> Measured {
@@ -189,6 +282,7 @@ mod tests {
                         .collect(),
                 )
             }),
+            gui: None,
         }
     }
 
@@ -210,6 +304,51 @@ mod tests {
     #[case::one_slow_run_does_not_move_the_median(measured(90, &[], Some(&[50, 51, 200])), vec![])]
     fn violations(#[case] seen: Measured, #[case] want: Vec<Violation>) {
         assert_eq!(evaluate(&budget(), &seen).violations, want);
+    }
+
+    #[rstest]
+    #[case::inside_its_own_cap(with_gui(measured(90, &["serde_derive", "thiserror-impl"], None), 300, &["gpui_macros"]), vec![])]
+    #[case::over_its_cap(
+        with_gui(measured(90, &["serde_derive", "thiserror-impl"], None), 301, &["gpui_macros"]),
+        vec![Violation::GuiTooManyCrates { measured: 301, max: 300 }]
+    )]
+    #[case::core_proc_macro_is_not_gui_allowed(
+        with_gui(measured(90, &["serde_derive", "thiserror-impl"], None), 10, &["serde_derive"]),
+        vec![Violation::GuiProcMacro { name: "serde_derive".to_owned() }]
+    )]
+    fn gui_graph_is_judged_by_its_own_numbers(
+        #[case] seen: Measured,
+        #[case] want: Vec<Violation>,
+    ) {
+        assert_eq!(evaluate(&budget(), &seen).violations, want);
+    }
+
+    #[rstest]
+    #[case::count_breach_blocks(Mode::Block, Mode::Report, measured(101, &[], None), true)]
+    #[case::slow_check_is_report_only(Mode::Block, Mode::Report, measured(90, &[], Some(&[200])), false)]
+    #[case::slow_check_blocks_when_asked(Mode::Report, Mode::Block, measured(90, &[], Some(&[200])), true)]
+    #[case::report_mode_counts_do_not_block(Mode::Report, Mode::Report, measured(101, &[], None), false)]
+    fn time_and_counts_block_apart(
+        #[case] mode: Mode,
+        #[case] time_mode: Mode,
+        #[case] seen: Measured,
+        #[case] fails: bool,
+    ) {
+        let split = Budget {
+            mode,
+            time_mode,
+            ..budget()
+        };
+        assert_eq!(evaluate(&split, &seen).fails(&split, false), fails);
+    }
+
+    #[test]
+    fn enforce_blocks_a_report_only_time_breach() {
+        let split = Budget {
+            time_mode: Mode::Report,
+            ..budget()
+        };
+        assert!(evaluate(&split, &measured(90, &[], Some(&[200]))).fails(&split, true));
     }
 
     #[test]
@@ -240,7 +379,7 @@ mod tests {
         let seen = measured(101, &["serde_derive", "strum_macros"], Some(&[40]));
         let text = render(&budget(), &seen, &evaluate(&budget(), &seen));
         let want = "\
-budget (blocking)
+budget (counts blocking, time blocking)
   unique crates   101  cap 100
   proc-macros       2  allowed 2: serde_derive, strum_macros
   clean check     40.0s  limit 90.0s  (1 runs, spread 0.0s)

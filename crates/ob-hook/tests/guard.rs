@@ -58,7 +58,7 @@ impl World {
             .env("OVERBRIDGE_NAME", "ws1")
             .env("OVERBRIDGE_NO_SERVER", "1")
             .env("OVERBRIDGE_NO_GUARD_CACHE", "1")
-            .env("OVERBRIDGE_TS", &self.ts)
+            .env("OVERBRIDGE_SELF", &self.ts)
             .env("OUT", self.dir.path())
             .arg("guard")
             .args(args)

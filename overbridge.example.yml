@@ -59,7 +59,8 @@ review:
   # coderabbit:                         # the CodeRabbit CLI as a panel reviewer (coderabbit-cli)
   #   enabled: auto                     # auto: run when installed and signed in, else a skip with the reason; true: fail instead; false: off
   #   flags: [--deep]                   # extra `coderabbit review` flags; scope, --agent and --api-key are not allowed
-  #   timeout-seconds: 1200             # then it is killed and reported as timed out; default 1200
+  #   timeout-seconds: 300              # then it is killed and reported as timed out; default 300
+  #   pending-seconds: 300              # a running CodeRabbit check on a PR counts as absent after this long; default 300
 
 # The repo's dev shell: agents, skills and terminals run commands in it (`overbridge shell <repo> -- <cmd>`).
 # A plain string is a command prefix; the command to run is appended.
@@ -132,6 +133,14 @@ check-queue:
 icebox:
   prune: [node_modules, target]
   # idle-days: 14
+
+# The browser panel that takes the diff slot when an app launches. mode: auto opens it when an app is ready, manual
+# (the default) only on `overbridge browser open`, off never. A hidden browser closes after idle-close-minutes
+# (default 10, 0 keeps it). profile: workspace (default) keeps one profile per workspace, repo one per repo.
+# browser:
+#   mode: manual
+#   idle-close-minutes: 10
+#   profile: workspace
 
 # Agent commits skip the repo's pre-commit hook when something replaces it, and that replacement runs over the
 # branch's changes before each agent push (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged

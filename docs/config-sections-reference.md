@@ -1,0 +1,59 @@
+# Config sections reference
+
+Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit. See [decisions/config-per-crate.md](decisions/config-per-crate.md).
+
+## checkq
+
+Check queue tunables beyond the `check-queue:` block.
+
+Reload: restart. Set from: the root config.yml and a repo's overbridge.yml.
+
+| key | type | default | description |
+|---|---|---|---|
+| `checkq.cache.kept-passes` | integer | `500` | Passes kept per store; the oldest are dropped past this. |
+| `checkq.cache.failure-max-age` | string (such as 30s) | `"10m"` | How long a failure is replayed instead of rerun. |
+| `checkq.cache.test-failure-max-age` | string (such as 30s) | `"2m"` | How long a failed test run is replayed (shorter: tests are more often flaky). |
+| `checkq.cache.network-failure-patterns` | array | `["ECONNREFUSED","ECONNRESET","ETIMEDOUT","ENOTFOUND","EAI_AGAIN","ENETUNREACH","EHOSTUNREACH","ERR_SOCKET_TIMEOUT","socket hang up","FetchError","getaddrinfo","could not resolve host","network is unreachable","connection (?:refused\|reset\|timed out)","TLS handshake timeout"]` | Output fragments (matched without regard to case) that mark a failure as environmental, so it is never replayed. |
+| `checkq.output.tail-lines` | integer | `40` | Lines of a failed run's tail shown and stored. |
+| `checkq.output.tail-chars` | integer | `4000` | Characters of that tail, at most. |
+| `checkq.output.keep-size` | string (such as 64MiB) | `"4000000B"` | Bytes of a captured run kept for `--capture`. |
+| `checkq.history.kept-runs` | integer | `20` | Run times kept per repo and exact command. |
+| `checkq.queue.load-settle` | string (such as 30s) | `"1m"` | How long the 1-minute load average takes to show a new run. |
+| `checkq.queue.skip-min-runs` | integer | `3` | Passing runs of the exact command a queue skip needs. |
+
+## life
+
+Workspace lifecycle tunables.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `life.cleanup.gh-timeout` | string (such as 30s) | `"30s"` | How long a `gh` read may run before it is killed and read as failed. |
+| `life.cleanup.git-timeout` | string (such as 30s) | `"15m"` | How long any other read, a fetch included, may run. |
+| `life.cleanup.fact-ttl` | string (such as 30s) | `"2m"` | How long a saved PR read is reused. Merged PRs never change and are kept for `immutable-max-age`. |
+| `life.cleanup.immutable-max-age` | string (such as 30s) | `"30d"` | How long a merged PR read is kept in the saved file. |
+| `life.cleanup.concurrency` | integer | `24` | How many `gh` reads run at once. |
+| `life.cleanup.max-rounds` | integer | `6` | A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan. |
+| `life.cleanup.pr-search-limit` | integer | `30` | PRs searched per work item. |
+| `life.remove.git-timeout` | string (such as 30s) | `"15m"` | How long one git call (a worktree list, remove or prune) may run before it is killed. |
+| `life.remove.term-grace` | string (such as 30s) | `"3s"` | How long a process of the workspace gets to exit on SIGTERM before it is killed. |
+| `life.remove.tab-gone-timeout` | string (such as 30s) | `"5s"` | How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree. |
+| `life.remove.tab-gone-poll` | string (such as 30s) | `"100ms"` | How often the worker looks at the tab list while it waits for the tab to close. |
+| `life.start-many.max-jobs` | integer | `4` | Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this. |
+| `life.start-many.wait` | string (such as 30s) | `"2m"` | How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped. |
+| `life.start-many.stagger` | string (such as 30s) | `"10s"` | Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back. |
+| `life.start-many.max-queue-waiting` | integer | `6` | Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds. |
+| `life.start-many.child-timeout` | string (such as 30s) | `"10m"` | How long one `overbridge start` child may run before it is killed and counted as failed. |
+| `life.start-many.poll` | string (such as 30s) | `"1s"` | How long the scheduler sleeps between looks at the machine, the stagger gap and the queue. |
+| `life.start-many.remove-timeout` | string (such as 30s) | `"15m"` | How long `overbridge rm` may run when it removes a workspace a failed start left half made. |
+
+## state
+
+Overrides of the card rows, by key.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `state.rows` | array | `[]` | One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused. |

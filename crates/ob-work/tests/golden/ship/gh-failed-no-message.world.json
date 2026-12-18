@@ -1,0 +1,54 @@
+{
+ "git": [
+  [
+   "branch --show-current",
+   {
+    "ok": true,
+    "code": 0,
+    "stdout": "feat/12-x",
+    "stderr": ""
+   }
+  ],
+  [
+   "status --porcelain",
+   {
+    "ok": true,
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ]
+ ],
+ "gh": [
+  [
+   "repo view",
+   {
+    "ok": false,
+    "code": 2,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  [
+   "pr view",
+   {
+    "ok": false,
+    "code": 4,
+    "stdout": "",
+    "stderr": ""
+   }
+  ]
+ ],
+ "repo": "app",
+ "defaultBranch": "main",
+ "claimed": "feat/12-x",
+ "stack": null,
+ "itemId": "12",
+ "title": "Do the thing",
+ "linkPrefix": "https://example.test/",
+ "reviewShipPr": true,
+ "zeroComments": false,
+ "watch": true,
+ "preCommit": null,
+ "viewer": "me"
+}

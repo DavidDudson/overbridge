@@ -1,0 +1,19 @@
+[package]
+name = "ob-request-policy"
+description = "What an agent may never ask the user to run: the argv deny list and the path rules of a request"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

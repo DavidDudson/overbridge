@@ -1,0 +1,433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "overbridge config sections",
+  "description": "Generated from the section structs by `overbridge config schema`; do not edit. Each top-level key is one crate's section.",
+  "type": "object",
+  "properties": {
+    "checkq": {
+      "additionalProperties": false,
+      "title": "CheckqSection",
+      "description": "Check queue tunables beyond the `check-queue:` block.",
+      "type": "object",
+      "properties": {
+        "cache": {
+          "description": "What a check remembers between runs: passes and replayed failures.",
+          "type": "object",
+          "properties": {
+            "kept-passes": {
+              "description": "Passes kept per store; the oldest are dropped past this.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 500
+            },
+            "failure-max-age": {
+              "description": "How long a failure is replayed instead of rerun.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10m"
+            },
+            "test-failure-max-age": {
+              "description": "How long a failed test run is replayed (shorter: tests are more often flaky).",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2m"
+            },
+            "network-failure-patterns": {
+              "description": "Output fragments (matched without regard to case) that mark a failure as environmental, so it is never replayed.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [
+                "ECONNREFUSED",
+                "ECONNRESET",
+                "ETIMEDOUT",
+                "ENOTFOUND",
+                "EAI_AGAIN",
+                "ENETUNREACH",
+                "EHOSTUNREACH",
+                "ERR_SOCKET_TIMEOUT",
+                "socket hang up",
+                "FetchError",
+                "getaddrinfo",
+                "could not resolve host",
+                "network is unreachable",
+                "connection (?:refused|reset|timed out)",
+                "TLS handshake timeout"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "kept-passes": 500,
+            "failure-max-age": "10m",
+            "test-failure-max-age": "2m",
+            "network-failure-patterns": [
+              "ECONNREFUSED",
+              "ECONNRESET",
+              "ETIMEDOUT",
+              "ENOTFOUND",
+              "EAI_AGAIN",
+              "ENETUNREACH",
+              "EHOSTUNREACH",
+              "ERR_SOCKET_TIMEOUT",
+              "socket hang up",
+              "FetchError",
+              "getaddrinfo",
+              "could not resolve host",
+              "network is unreachable",
+              "connection (?:refused|reset|timed out)",
+              "TLS handshake timeout"
+            ]
+          }
+        },
+        "output": {
+          "description": "How much of a run's output is kept.",
+          "type": "object",
+          "properties": {
+            "tail-lines": {
+              "description": "Lines of a failed run's tail shown and stored.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 40
+            },
+            "tail-chars": {
+              "description": "Characters of that tail, at most.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 4000
+            },
+            "keep-size": {
+              "description": "Bytes of a captured run kept for `--capture`.",
+              "type": "string",
+              "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+              "examples": [
+                "64MiB"
+              ],
+              "default": "4000000B"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "tail-lines": 40,
+            "tail-chars": 4000,
+            "keep-size": "4000000B"
+          }
+        },
+        "history": {
+          "description": "Run-time history used to estimate how long a check takes.",
+          "type": "object",
+          "properties": {
+            "kept-runs": {
+              "description": "Run times kept per repo and exact command.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 20
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "kept-runs": 20
+          }
+        },
+        "queue": {
+          "description": "When a quick check skips the queue and how the load gate settles.",
+          "type": "object",
+          "properties": {
+            "load-settle": {
+              "description": "How long the 1-minute load average takes to show a new run.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "1m"
+            },
+            "skip-min-runs": {
+              "description": "Passing runs of the exact command a queue skip needs.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 3
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "load-settle": "1m",
+            "skip-min-runs": 3
+          }
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "repo"
+    },
+    "life": {
+      "additionalProperties": false,
+      "title": "LifeSection",
+      "description": "Workspace lifecycle tunables.",
+      "type": "object",
+      "properties": {
+        "cleanup": {
+          "description": "`overbridge cleanup`: the report of what each workspace and orphan folder is fit for.",
+          "type": "object",
+          "properties": {
+            "gh-timeout": {
+              "description": "How long a `gh` read may run before it is killed and read as failed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "30s"
+            },
+            "git-timeout": {
+              "description": "How long any other read, a fetch included, may run.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "15m"
+            },
+            "fact-ttl": {
+              "description": "How long a saved PR read is reused. Merged PRs never change and are kept for `immutable-max-age`.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2m"
+            },
+            "immutable-max-age": {
+              "description": "How long a merged PR read is kept in the saved file.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "30d"
+            },
+            "concurrency": {
+              "description": "How many `gh` reads run at once.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 24
+            },
+            "max-rounds": {
+              "description": "A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 6
+            },
+            "pr-search-limit": {
+              "description": "PRs searched per work item.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 30
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "gh-timeout": "30s",
+            "git-timeout": "15m",
+            "fact-ttl": "2m",
+            "immutable-max-age": "30d",
+            "concurrency": 24,
+            "max-rounds": 6,
+            "pr-search-limit": 30
+          }
+        },
+        "remove": {
+          "description": "`overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.",
+          "type": "object",
+          "properties": {
+            "git-timeout": {
+              "description": "How long one git call (a worktree list, remove or prune) may run before it is killed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "15m"
+            },
+            "term-grace": {
+              "description": "How long a process of the workspace gets to exit on SIGTERM before it is killed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "3s"
+            },
+            "tab-gone-timeout": {
+              "description": "How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "5s"
+            },
+            "tab-gone-poll": {
+              "description": "How often the worker looks at the tab list while it waits for the tab to close.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "100ms"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "git-timeout": "15m",
+            "term-grace": "3s",
+            "tab-gone-timeout": "5s",
+            "tab-gone-poll": "100ms"
+          }
+        },
+        "start-many": {
+          "description": "`overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.",
+          "type": "object",
+          "properties": {
+            "max-jobs": {
+              "description": "Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 4
+            },
+            "wait": {
+              "description": "How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2m"
+            },
+            "stagger": {
+              "description": "Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10s"
+            },
+            "max-queue-waiting": {
+              "description": "Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 6
+            },
+            "child-timeout": {
+              "description": "How long one `overbridge start` child may run before it is killed and counted as failed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10m"
+            },
+            "poll": {
+              "description": "How long the scheduler sleeps between looks at the machine, the stagger gap and the queue.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "1s"
+            },
+            "remove-timeout": {
+              "description": "How long `overbridge rm` may run when it removes a workspace a failed start left half made.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "15m"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "max-jobs": 4,
+            "wait": "2m",
+            "stagger": "10s",
+            "max-queue-waiting": 6,
+            "child-timeout": "10m",
+            "poll": "1s",
+            "remove-timeout": "15m"
+          }
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
+    },
+    "state": {
+      "additionalProperties": false,
+      "title": "StateSection",
+      "description": "Overrides of the card rows, by key.",
+      "type": "object",
+      "properties": {
+        "rows": {
+          "description": "One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.",
+          "type": "array",
+          "items": {
+            "description": "A user's change to one row; unset fields keep the default.",
+            "type": "object",
+            "properties": {
+              "key": {
+                "description": "The row to change.",
+                "type": "string",
+                "default": ""
+              },
+              "label": {
+                "description": "A new label.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "glyph": {
+                "description": "A new glyph name.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "color": {
+                "description": "A new colour name.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              }
+            },
+            "additionalProperties": false
+          },
+          "default": []
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
+    }
+  }
+}

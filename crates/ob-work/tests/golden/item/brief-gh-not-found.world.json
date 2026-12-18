@@ -1,0 +1,31 @@
+{
+  "cfg": "github",
+  "id": "99",
+  "fresh": false,
+  "own": null,
+  "unique": "collision",
+  "now": 1700000000000,
+  "branches": [],
+  "claims": [],
+  "ahead": {},
+  "replies": {
+    "items-meta": {
+      "items": {
+        "99": {
+          "item": null,
+          "ageMs": 0,
+          "source": "live"
+        }
+      }
+    },
+    "items-state": {
+      "items": {}
+    },
+    "heads": {
+      "list": []
+    },
+    "search": {
+      "list": []
+    }
+  }
+}

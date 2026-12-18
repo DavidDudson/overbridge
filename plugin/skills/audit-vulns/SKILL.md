@@ -5,8 +5,6 @@ description: Audit open Dependabot alerts (cross-checked with the ecosystem audi
 
 # Audit vulns
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 Turn the open advisories into a short, ordered set of upgrade items:
 
 ```
@@ -15,7 +13,7 @@ collect alerts → group by package → resolve fix route per package → classi
     → file items → update-library <id> (first one here, the rest in other workspaces)
 ```
 
-This skill decides **what** to upgrade and **how to split it**. The upgrade itself, the item body and the PR belong to `update-library` (which runs `loop-tech-debt` / `loop-item`). Do not reimplement any of that.
+This skill decides **what** to upgrade and **how to split it**. The upgrade itself, the item body and the PR belong to `update-library` (which runs `loop-item --tech-debt` / `loop-item`). Do not reimplement any of that.
 
 ## Extensions
 

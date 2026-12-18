@@ -1,5 +1,4 @@
 import { GROUP_OF, Stage, StageGroup, STAGES } from "./progress";
-import { type State, withState } from "./state";
 
 /** How a finished workspace removal ended. */
 export const CleanupOutcome = { Removed: "removed", Failed: "failed" } as const;
@@ -28,13 +27,6 @@ export const CLEANUP_LOG_LIMIT = 20;
 
 /** `log` with `record` added, newest last, capped at `CLEANUP_LOG_LIMIT`. */
 export const appendCleanup = (log: readonly CleanupRecord[], record: CleanupRecord): CleanupRecord[] => [...log, record].slice(-CLEANUP_LOG_LIMIT);
-
-/** Add `record` to the cleanup log in state. */
-export function recordCleanup(record: CleanupRecord) {
-  withState((s: State) => {
-    s.cleanups = appendCleanup(s.cleanups ?? [], record);
-  });
-}
 
 export const PrFate = { Open: "open", Merged: "merged" } as const;
 

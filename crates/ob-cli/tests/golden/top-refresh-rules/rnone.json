@@ -1,0 +1,10 @@
+{
+  "links": [],
+  "branches": {
+    "app": "plain"
+  },
+  "at": 0,
+  "priority": "low",
+  "priorityIcon": "󰜮",
+  "prsOpen": false
+}

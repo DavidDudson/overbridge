@@ -1,0 +1,150 @@
+//! `overbridge review hold <dir> [--summary <text>]`: keep the panel's aggregated findings for the user to post, and mark the review environment ready.
+//! Posts nothing (`reviewHold` in `src/review-run.ts`).
+//!
+//! TypeScript holds whatever `aggregate.json` says, dropping a missing field from the file. This port holds only complete findings of a known tier
+//! with whole line numbers, and leaves the rest, and every failure, to the TypeScript CLI.
+
+use std::convert::Infallible;
+use std::path::{Path, PathBuf};
+
+use ob_cli::Env;
+use ob_fs::{LockPolicy, SystemPace, update_json};
+use serde_json::{Value, json};
+
+use super::held::{Finding, Held, Severity, write_held};
+use super::{print, review_of};
+use crate::{Exit, Io};
+
+/// The `<dir>` and `--summary` of the command line. None for any other flag, a `--summary` with no value, or not exactly one folder.
+fn parse<'a>(args: &[&'a str]) -> Option<(&'a str, &'a str)> {
+    let mut summary = "";
+    let mut dirs = Vec::new();
+    let mut rest = args.iter().copied();
+
+    while let Some(arg) = rest.next() {
+        match arg {
+            "--summary" => summary = rest.next().filter(|value| !value.starts_with('-'))?,
+            inline if inline.starts_with("--summary=") => {
+                summary = inline.strip_prefix("--summary=")?;
+            }
+            flag if flag.starts_with('-') => return None,
+            word => dirs.push(word),
+        }
+    }
+
+    match dirs.as_slice() {
+        [dir] => Some((dir, summary)),
+        _ => None,
+    }
+}
+
+fn text_of<'a>(entry: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a str> {
+    entry.get(key)?.as_str()
+}
+
+/// The finding at `index` of the aggregate: every field present, a known tier, a whole line number.
+fn finding_of(index: usize, entry: &Value) -> Option<Finding> {
+    let entry = entry.as_object()?;
+    let severity = Severity::from_name(text_of(entry, "severity")?)?;
+
+    Some(Finding {
+        id: i64::try_from(index).ok()?,
+        severity,
+        persona: text_of(entry, "persona")?.to_owned(),
+        file: text_of(entry, "file")?.to_owned(),
+        line: entry.get("line")?.as_i64()?,
+        summary: text_of(entry, "summary")?.to_owned(),
+        detail: text_of(entry, "detail")?.to_owned(),
+        suggestion: text_of(entry, "suggestion")?.to_owned(),
+        keep: severity != Severity::Future,
+    })
+}
+
+/// The findings of `<dir>/aggregate.json`, in order.
+fn aggregated(dir: &Path) -> Option<Vec<Finding>> {
+    let raw = std::fs::read_to_string(dir.join("aggregate.json")).ok()?;
+    let aggregate: Value = serde_json::from_str(&raw).ok()?;
+
+    aggregate
+        .get("findings")?
+        .as_array()?
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| finding_of(index, entry))
+        .collect()
+}
+
+/// Set the review environment's `status` to ready and its `head` to the commit held for, under the state lock.
+fn mark_ready(meta: &Path, ws: &str, head: &str) -> bool {
+    update_json(
+        &meta.join("state.json"),
+        (&meta.join("state.lock"), LockPolicy::default()),
+        &SystemPace,
+        || json!({"version": 1, "workspaces": {}}),
+        |state: &mut Value| -> Result<(), Infallible> {
+            let review = state
+                .get_mut("workspaces")
+                .and_then(|all| all.get_mut(ws))
+                .and_then(|found| found.get_mut("review"))
+                .and_then(Value::as_object_mut);
+
+            if let Some(review) = review {
+                review.insert("status".to_owned(), json!("ready"));
+                review.insert("head".to_owned(), json!(head));
+            }
+
+            Ok(())
+        },
+    )
+    .is_ok()
+}
+
+/// The commit checked out in the repository worktree that holds `cwd`.
+pub(super) fn head_of(cwd: &Path) -> Option<String> {
+    let top =
+        crate::git::run(cwd, &["rev-parse", "--show-toplevel"]).filter(|dir| !dir.is_empty())?;
+
+    crate::git::run(&PathBuf::from(top), &["rev-parse", "HEAD"]).filter(|head| !head.is_empty())
+}
+
+pub(super) fn run(
+    env: &Env,
+    args: &[&str],
+    io: &mut Io<'_>,
+    head_of: &dyn Fn(&Path) -> Option<String>,
+) -> Exit {
+    let Some((dir, summary)) = parse(args) else {
+        return Exit::Fallback;
+    };
+    let Some(ws) = env.name.as_deref() else {
+        return Exit::Fallback;
+    };
+    let Some((slug, pr)) = review_of(env, ws) else {
+        return Exit::Fallback;
+    };
+    let Some(findings) = aggregated(Path::new(dir)) else {
+        return Exit::Fallback;
+    };
+    let Some(head) = head_of(&env.cwd) else {
+        return Exit::Fallback;
+    };
+    let meta = env.meta();
+    let count = findings.len();
+    let feedback = Held {
+        slug: slug.clone(),
+        pr,
+        head: head.clone(),
+        at: ob_gh::iso_text(io.now_ms),
+        summary: summary.to_owned(),
+        findings,
+    };
+
+    if !write_held(&meta, ws, &feedback) || !mark_ready(&meta, ws, &head) {
+        return Exit::Fallback;
+    }
+
+    print(
+        io,
+        &format!("held {count} finding(s) for {slug}#{pr}; nothing was posted"),
+    )
+}

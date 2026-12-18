@@ -47,6 +47,18 @@ Show the user these moves and wait for a yes before making them. They change whi
 
 Shorten the frontmatter `description` too. It loads in every session, so it costs more per character than the body. Keep what the skill does in one clause and the phrases that trigger it. Cut the list of what is inside the skill. For a skill with `disable-model-invocation: true`, one sentence is enough.
 
+## 3a. Terse style
+
+Cut in this order, biggest saving first:
+
+1. A rule the model follows unprompted, or that a file always loaded alongside this one already states (`rg -F '<phrase>' CLAUDE.md AGENTS.md plugin`). Keep one copy. Deleting a rule because another file states it is a step 2 move: show it and wait for a yes, since a sibling run on its own would lose the rule without an error.
+2. A rule tied to no failure anyone saw. List it in the report with its file; delete it only on a yes.
+3. Prose that is a table, checklist or `key: value`. Parallel cases get one table.
+4. Emphasis: caps, bold on a rule, "IMPORTANT", "must always". Write the plain imperative and keep the trigger of a prohibition ("Don't force-push in merge mode").
+5. Filler: "in order to", "make sure to", "it is important to", "note that", "you should", "as needed", "if necessary".
+
+Keep every condition (if, unless, only when), exception, order, negation that guards a destructive act, and one-clause reason. Put the rules that matter most first: a skill keeps its first 5,000 tokens when context is compacted, and stable text before volatile text keeps the cache. A description stays under about 300 characters: what the skill does, its quoted trigger phrases, no summary of the steps.
+
 ## 4. What stays
 
 - Numbers, thresholds, commands, flags, paths, model names, and fallbacks, exactly as written.
@@ -67,8 +79,9 @@ If the text contradicts itself, names something that does not exist, or asks for
 2. Resolve every file path, skill name, step number, and heading link in the changed files, and every citation of them from other files.
 3. Run the repo's own checks for skills and plugins if it has any.
 4. List any `SKILL.md` still over about 300 lines in the report as a candidate for a later step 2 split.
-5. For a skill with output you can compare (a review panel, a report, or a verdict), offer to run it on the same input before and after. Don't run it unasked. It can cost more than the distill saved.
+5. Mechanical checks on each changed file: `rg -n '\b(MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL)\b'`, the filler list from 3a, description length, and `rg -c` of each long line against the other skills for copies left behind.
+6. Offer, and on a yes run, for a skill with branching rules (a conditional, a negation, a stop), run original and distilled on at least 3 text-only scenarios, one a trap for a conditional or negation, 2 runs each, with a no-tools subagent on a small model (`model: "haiku"`). Grade each against a written list of required and forbidden actions. The distill stands when full-success runs are not lower and rule passes stay within 5 points. Put the numbers in the report. Skip it when the saving is under 10%.
 
 ## 6. Report
 
-Print a table with a row per file (bytes before, bytes after, change as a percentage) and a total row. Below it, list the step 2 moves made or declined, the files left alone, and the defects found. Don't commit.
+Print a table with a row per file (bytes before, bytes after, change as a percentage, A/B result) and a total row. Below it, list the step 2 moves made or declined, the files left alone, and the defects found. Don't commit.

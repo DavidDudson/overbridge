@@ -1,0 +1,67 @@
+{
+ "git": [
+  [
+   "log --format",
+   {
+    "ok": true,
+    "code": 0,
+    "stdout": "aaa\tone",
+    "stderr": ""
+   }
+  ],
+  [
+   "branch --show-current",
+   {
+    "ok": true,
+    "code": 0,
+    "stdout": "feat/12-x",
+    "stderr": ""
+   }
+  ],
+  [
+   "status --porcelain",
+   {
+    "ok": true,
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ]
+ ],
+ "gh": [
+  [
+   "repo view",
+   {
+    "ok": true,
+    "code": 0,
+    "stdout": "ADMIN",
+    "stderr": ""
+   }
+  ],
+  [
+   "pr view",
+   {
+    "ok": false,
+    "code": 1,
+    "stdout": "",
+    "stderr": "no pull requests found for branch"
+   }
+  ]
+ ],
+ "repo": "app",
+ "defaultBranch": "main",
+ "claimed": "feat/12-x",
+ "stack": [
+  "feat/10-a",
+  "feat/12-x",
+  "feat/13-y"
+ ],
+ "itemId": "12",
+ "title": "Do the thing",
+ "linkPrefix": "https://example.test/",
+ "reviewShipPr": true,
+ "zeroComments": false,
+ "watch": true,
+ "preCommit": null,
+ "viewer": "me"
+}

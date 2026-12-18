@@ -1,6 +1,6 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { pidAlive, readProc } from "./proc";
-import { call, pidFile, readServerPid, SERVER_STEM, socketPath, spawnServer, stoppingFile, UPSTREAM_STEM } from "./server-net";
+import { call, pidFile, readServerPid, SERVER_STEM, socketPath, spawnServer, stoppingFile } from "./server-net";
 import { OverbridgeError } from "./util";
 
 /** `overbridge server status|stop|restart`: look at, stop and restart the long-running server. */
@@ -157,32 +157,24 @@ const signal = (pid: number, sig: NodeJS.Signals): boolean => {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const isOurs = (pid: number): boolean => pidAlive(pid) && looksLikeServer(pid);
-
 /** Polls every `stepMs` until `pid` has exited or the clock reaches `end`. */
 async function waitGone(pid: number, end: number, stepMs: number): Promise<void> {
   while (Date.now() < end && pidAlive(pid)) await sleep(stepMs);
 }
 
 const clearFiles = () => {
-  for (const stem of [SERVER_STEM, UPSTREAM_STEM]) {
-    rmSync(pidFile(stem), { force: true });
-    rmSync(socketPath(undefined, stem), { force: true });
-  }
+  rmSync(pidFile(SERVER_STEM), { force: true });
+  rmSync(socketPath(undefined, SERVER_STEM), { force: true });
 };
 
 /**
  * Stop the server: SIGTERM, which lets it finish what runs, then wait. After `graceMs` a server that has not gone (a hung one)
  * is killed when `escalate` is set; otherwise this reports that it did not stop. Returns whether it is gone. While it runs a
- * marker tells the watchdog not to bring the server back.
+ * marker tells a restart not to bring the server back.
  */
 export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?: (msg: string) => void } = {}): Promise<boolean> {
   const say = o.say ?? (() => undefined);
-  // a TS server behind obd outlives an obd that was killed or crashed: it is stopped the same way, or the next start runs a second one
-  const behind = readServerPid(UPSTREAM_STEM);
-  const found = await findServer();
-  const pid = found ?? (behind !== undefined && isOurs(behind) ? behind : undefined);
-  const upstreamOnly = found === undefined && pid !== undefined;
+  const pid = await findServer();
 
   if (pid === undefined) {
     // nothing of ours alive: clear what a crash left behind so the next start is clean
@@ -209,9 +201,6 @@ export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?
       clearFiles();
     }
 
-    // obd's own files were left by the crash that orphaned this server
-    if (upstreamOnly) clearFiles();
-
     return true;
   } finally {
     // gone, or still up and no longer being stopped: either way the watchdog may act again
@@ -221,7 +210,7 @@ export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?
 
 /** Start the server (past the start throttle) and wait until it answers. */
 export async function startAndWait(timeoutMs = 10_000): Promise<ServerStatus | undefined> {
-  spawnServer();
+  if (!spawnServer()) return undefined;
   const end = Date.now() + timeoutMs;
 
   while (Date.now() < end) {

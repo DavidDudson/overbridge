@@ -85,6 +85,11 @@ pub trait Gh: Sync {
     /// Run `cmd`, killing it after `limit`. None when the program cannot be started.
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done>;
 
+    /// Run `cmd` with `dir` as its working directory, killing it after `limit`; a fake that ignores the folder needs no override.
+    fn run_in(&self, cmd: &[String], _dir: &Path, limit: Duration) -> Option<Done> {
+        self.run(cmd, limit)
+    }
+
     /// The environment variable `key`, if it is set.
     fn var(&self, key: &str) -> Option<String>;
 
@@ -110,66 +115,80 @@ impl Gh for CommandGh {
     }
 
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
-        let (program, args) = cmd.split_first()?;
-        let mut child = Command::new(program)
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .ok()?;
-        let (tx, rx) = mpsc::channel();
-
-        if let Some(mut pipe) = child.stdout.take() {
-            let tx = tx.clone();
-            std::thread::spawn(move || {
-                let mut buf = Vec::new();
-                pipe.read_to_end(&mut buf).unwrap_or_default();
-                tx.send((true, buf)).unwrap_or_default();
-            });
-        }
-
-        if let Some(mut pipe) = child.stderr.take() {
-            std::thread::spawn(move || {
-                let mut buf = Vec::new();
-                pipe.read_to_end(&mut buf).unwrap_or_default();
-                tx.send((false, buf)).unwrap_or_default();
-            });
-        }
-        let deadline = Instant::now()
-            .checked_add(limit)
-            .unwrap_or_else(Instant::now);
-        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-
-        for _ in 0..2 {
-            let wait = deadline.saturating_duration_since(Instant::now());
-            let Ok((is_stdout, buf)) = rx.recv_timeout(wait) else {
-                child.kill().unwrap_or_default();
-                drop(child.wait());
-
-                return Some(Done {
-                    ok: false,
-                    code: Some(124),
-                    stdout: String::new(),
-                    stderr: format!("{program} timed out after {}s", limit.as_secs()),
-                });
-            };
-
-            if is_stdout {
-                stdout = buf;
-            } else {
-                stderr = buf;
-            }
-        }
-        let code = child.wait().ok().and_then(|text_s| text_s.code());
-
-        Some(Done {
-            ok: code == Some(0),
-            code,
-            stdout: js_trim(&String::from_utf8_lossy(&stdout)).to_owned(),
-            stderr: js_trim(&String::from_utf8_lossy(&stderr)).to_owned(),
-        })
+        run_command(cmd, None, limit)
     }
+
+    fn run_in(&self, cmd: &[String], dir: &Path, limit: Duration) -> Option<Done> {
+        run_command(cmd, Some(dir), limit)
+    }
+}
+
+/// Run `cmd` (in `dir` when given), killing it after `limit`.
+fn run_command(cmd: &[String], dir: Option<&Path>, limit: Duration) -> Option<Done> {
+    let (program, args) = cmd.split_first()?;
+    let mut command = Command::new(program);
+
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    if let Some(folder) = dir {
+        command.current_dir(folder);
+    }
+    let mut child = command.spawn().ok()?;
+    let (tx, rx) = mpsc::channel();
+
+    if let Some(mut pipe) = child.stdout.take() {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            pipe.read_to_end(&mut buf).unwrap_or_default();
+            tx.send((true, buf)).unwrap_or_default();
+        });
+    }
+
+    if let Some(mut pipe) = child.stderr.take() {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            pipe.read_to_end(&mut buf).unwrap_or_default();
+            tx.send((false, buf)).unwrap_or_default();
+        });
+    }
+    let deadline = Instant::now()
+        .checked_add(limit)
+        .unwrap_or_else(Instant::now);
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+
+    for _ in 0..2 {
+        let wait = deadline.saturating_duration_since(Instant::now());
+        let Ok((is_stdout, buf)) = rx.recv_timeout(wait) else {
+            child.kill().unwrap_or_default();
+            drop(child.wait());
+
+            return Some(Done {
+                ok: false,
+                code: Some(124),
+                stdout: String::new(),
+                stderr: format!("{program} timed out after {}s", limit.as_secs()),
+            });
+        };
+
+        if is_stdout {
+            stdout = buf;
+        } else {
+            stderr = buf;
+        }
+    }
+    let code = child.wait().ok().and_then(|text_s| text_s.code());
+
+    Some(Done {
+        ok: code == Some(0),
+        code,
+        stdout: js_trim(&String::from_utf8_lossy(&stdout)).to_owned(),
+        stderr: js_trim(&String::from_utf8_lossy(&stderr)).to_owned(),
+    })
 }
 
 fn call(gh: &dyn Gh, cmd: &[String], limit: Duration) -> Result<Done, Bad> {
@@ -1120,18 +1139,39 @@ fn store(env: &Env, cfg: &Config, kind: Kind, stored: Stored) -> Result<String, 
     ))
 }
 
+/// What a refresh that could not run says: the cache is untouched.
+const STOPPED: &str =
+    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected through `gh`.
 ///
-/// The line to log comes back with the exit instead of through a callback.
+/// The line to log comes back with the exit instead of through a callback. A refresh this port does not read exits 1 with
+/// a line saying so and writes nothing.
 pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Option<String>) {
     let force = match args {
         [] => false,
         ["--force"] => true,
-        _ => return (Exit::Fallback, None),
+        _ => {
+            return (
+                Exit::Code(1),
+                Some(format!(
+                    "overbridge: usage: overbridge {} [refresh [--force]{}]",
+                    kind.name(),
+                    if kind == Kind::Prs {
+                        "|triage [--json] [--cached]"
+                    } else {
+                        ""
+                    }
+                )),
+            );
+        }
     };
 
-    refresh(env, gh, gh.now(), kind, force)
-        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
+    match refresh(env, gh, gh.now(), kind, force) {
+        Ok(line) => (Exit::Code(0), Some(line)),
+        Err(Bad::Unsupported) => (Exit::Code(1), Some(format!("{}: {STOPPED}", kind.name()))),
+        Err(Bad::Error(message)) => (Exit::Code(1), Some(format!("{}: {message}", kind.name()))),
+    }
 }
 
 /// `overbridge prs refresh` and `reviews refresh`.

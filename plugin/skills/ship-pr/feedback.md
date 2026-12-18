@@ -16,7 +16,9 @@ A 404 or "Reviews may only be requested from collaborators" means Copilot review
 gh pr comment "$pr" --body "@coderabbitai review"
 ```
 
-Never ask again after a later push: no `@coderabbitai review` on follow-up pushes, whether the PR is a draft or not. If CodeRabbit answers that it is rate limited (a comment containing `rate limited by coderabbit.ai`, which says when it is back), note it; that is quota, not a failure.
+Never ask again after a later push: no `@coderabbitai review` on follow-up pushes, whether the PR is a draft or not.
+
+CodeRabbit is advisory and never blocks. Do not ask when the PR already shows it is out of quota or has skipped or paused the review: a comment containing `rate limited by coderabbit.ai` (it says when it is back), a `CodeRabbit` check titled `Review rate limited`, a skip notice, or a `failure by coderabbit.ai` comment. A request then adds nothing and only posts another notice. Note it in the report as quota or a skip, never as a failure of the PR. A `CodeRabbit` check that is still running does not hold the PR either: it counts as absent after `review.coderabbit.pending-seconds` (5 minutes by default), so never wait for it.
 
 Record in the report: Copilot and CodeRabbit reviews requested (or why not).
 

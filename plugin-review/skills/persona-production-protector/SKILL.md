@@ -11,8 +11,6 @@ judge-hunks: true
 
 # persona-production-protector: staff production-risk reviewer
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed by `overbridge native-tools ls`) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 One question:
 
 > **How much production behaviour does this change, for how many users, and if it's wrong, how do we turn it off without a deploy?**
@@ -36,7 +34,7 @@ Run only if the diff changes **shipped source** (any non-test, non-docs, non-CI 
 
 Not shipped: tests (`*.test.*`, `*.spec.*`, `*_test.*`, `test/`, `tests/`, `__tests__/`, `src/test/**`), docs (`*.md`, `docs/**`), mocks, fixtures, stories, and CI (`.github/**` and other pipeline config → `persona-github-actions`). For diffs of only those, return zero findings and stop.
 
-**One test-code exception.** Also run if a test/e2e diff provisions privileged accounts, grants roles, or writes state into a shared environment it does not own (users in a real tenant, admin roles, a database reused across runs). Ask what happens if the suite is pointed at a non-CI target, whether the code asserts it is talking to CI, and whether the state it creates can be undone. Nothing else about test quality is yours (`persona-tests` / `persona-integration-test`).
+**One test-code exception.** Also run if a test/e2e diff provisions privileged accounts, grants roles, or writes state into a shared environment it does not own (users in a real tenant, admin roles, a database reused across runs). Ask what happens if the suite is pointed at a non-CI target, whether the code asserts it is talking to CI, and whether the state it creates can be undone. Nothing else about test quality is yours (`persona-tests`).
 
 ## Scope
 
@@ -111,9 +109,9 @@ Rules 16-22 (unauthenticated endpoint or widened auth matcher, missing productio
 - Dev-flag overrides readable in production, XSS, `postMessage`, secrets/PII to telemetry → `persona-security`.
 - Flag-off users still *downloading* the gated code (bundle size); you own whether the gate covers the behaviour, not the bytes.
 - Where logic lives / layering / coupling → `persona-structure`.
-- **The shape of an API change** (backwards-incompatible fields, versioning) → `persona-api-design`, and **whether a schema migration is backwards compatible** → `persona-database`. Rule 23 covers only the cross-service *deploy-order* dependency.
+- **Whether a schema migration is backwards compatible** → `persona-database`. Rule 23 covers only the cross-service *deploy-order* dependency.
 - Deploy windows and environment ordering in deploy workflows: `.github/**` is outside this guard.
-- Test quality, selectors, flakiness → `persona-tests` / `persona-integration-test`. Every other untested condition, and risk-based test depth → `persona-tests`; the flag-off path stays yours (rule 5).
+- Test quality, selectors, flakiness → `persona-tests`. Every other untested condition, and risk-based test depth → `persona-tests`; the flag-off path stays yours (rule 5).
 - Code correctness, naming, comments, typing style → the matching `persona-*`.
 - Migration mechanics: a drop/rename sequenced in the same PR as the code removal, audit tables kept in step, data-fix shape → `persona-database`. When the one-way change in rule 20 is a migration drop/rename, they report the sequencing; you add only the rollback/blast-radius verdict, if it says something theirs doesn't.
 - Message queue/topic naming and ownership (you keep the rollout risk of a topology change).

@@ -1,0 +1,19 @@
+{
+  "url": "https://github.com/o/lib/pull/21",
+  "title": "PR 21",
+  "isDraft": false,
+  "updatedAt": "2026-06-01T10:00:00Z",
+  "state": "CLOSED",
+  "headRefOid": "head21",
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "CLEAN",
+  "reviewDecision": "APPROVED",
+  "statusCheckRollup": [],
+  "reviewRequests": [],
+  "latestReviews": [],
+  "comments": [],
+  "labels": [],
+  "author": {
+    "login": "dev"
+  }
+}

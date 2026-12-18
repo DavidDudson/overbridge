@@ -1,0 +1,47 @@
+{
+ "ws": "w1",
+ "args": [],
+ "state": {
+  "version": 1,
+  "workspaces": {
+   "w1": {
+    "repos": {
+     "app": {
+      "branch": "feat/x"
+     },
+     "lib": {
+      "branch": "feat/a"
+     }
+    }
+   },
+   "w2": {
+    "repos": {
+     "lib": {
+      "branch": "feat/c"
+     }
+    }
+   }
+  }
+ },
+ "catalog": {
+  "lib": [
+   [
+    "feat/a",
+    "feat/b",
+    "feat/c"
+   ]
+  ]
+ },
+ "heads": {
+  "w1/app": "feat/x",
+  "w1/lib": "feat/b",
+  "w2/lib": "feat/c"
+ },
+ "prs": {
+  "feat/x": 7,
+  "feat/b": 8
+ },
+ "catalogJson": {
+  "lib": "{\"stacks\":[{\"number\":10,\"trunk\":{\"branch\":\"main\"},\"branches\":[{\"branch\":\"feat/a\"},{\"branch\":\"feat/b\"},{\"branch\":\"feat/c\"}]}]}"
+ }
+}

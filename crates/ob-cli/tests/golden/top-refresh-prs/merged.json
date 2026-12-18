@@ -1,0 +1,39 @@
+{
+  "links": [
+    {
+      "label": "PR #20",
+      "url": "https://github.com/o/app/pull/20",
+      "status": "merged",
+      "pr": {
+        "repo": "app",
+        "number": 20,
+        "title": "PR 20",
+        "draft": false,
+        "dir": "<root>/merged/app",
+        "stack": [],
+        "reviewers": [
+          {
+            "name": "Copilot",
+            "state": "none",
+            "url": "https://github.com/o/app/pull/20"
+          }
+        ],
+        "checksPending": false,
+        "hasChecks": false,
+        "decision": "APPROVED",
+        "head": "mm1"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/m"
+  },
+  "at": 0,
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false,
+  "prActiveAt": 1780308000000,
+  "merged": {
+    "app": "mm1"
+  }
+}

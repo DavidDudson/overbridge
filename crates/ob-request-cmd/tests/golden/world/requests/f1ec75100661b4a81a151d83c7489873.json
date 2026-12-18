@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "f1ec75100661b4a81a151d83c7489873",
+  "argv": [
+    "git",
+    "diff"
+  ],
+  "argvKey": "ee443211b607037d72b91bf2dadb6ebf68f3a407b071afa31d28d4c76e2086c3",
+  "cwd": "/r/w3",
+  "ws": "w3",
+  "why": "hours",
+  "tainted": false,
+  "taint": [],
+  "createdAt": 1799974800000,
+  "expiresAt": 1799975400000,
+  "timeoutMs": 120000,
+  "status": "pending",
+  "digest": "1bd23043ed335eb2d243567e67b86050ea0afe3f0d7c18eeab2f2af395b4604b"
+}

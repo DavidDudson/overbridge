@@ -29,17 +29,23 @@ regex.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+ob-cache = { path = "../ob-cache" }
+ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
+ob-git = { path = "../ob-git" }
 ob-gh = { path = "../ob-gh" }
 ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
+ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
 ob-meter = { path = "../ob-meter" }
 ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
+ob-view = { path = "../ob-view" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }

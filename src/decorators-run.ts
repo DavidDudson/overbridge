@@ -1,33 +1,28 @@
 import { mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
-import { bounded, TIMED_OUT_CODE } from "./bounded";
+import { bounded } from "./bounded";
 import { type DecoratorStdin, type ListDecor, listDecor } from "./decor-lists";
 import {
   cleanText,
   decorError,
   type DecorInput,
   type DecorRecord,
-  type InputFile,
   inputKey,
   MAX_ERROR_COLS,
-  MAX_OUTPUT_BYTES,
-  parseDecoratorOutput,
-  parseInputFile,
   parseRecord,
   parseRefresh,
   parseStarted,
-  listsOf,
   runDue,
   specsFor,
   type Started,
 } from "./decorators";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonValue } from "./json";
 import { cachedRead } from "./gauge";
-import { metaDir, root, selfCommand } from "./paths";
+import { metaDir, selfCommand } from "./paths";
 import { pidAlive } from "./proc";
 import { writeJsonAtomic } from "./progress-facts";
-import { cachedRootLayers, DECORATOR_ID_RE, DECORATOR_LISTS, type DecoratorList, type DecoratorSpec, isDecoratorList, loadRootLayers, resetRootLayersCache, rootConfigPath } from "./project-config";
+import { cachedRootLayers, type DecoratorList, type DecoratorSpec, resetRootLayersCache } from "./project-config";
 import { isOlder } from "./stamp";
 import { errorMessage, spawnCwd } from "./util";
 
@@ -45,12 +40,6 @@ const STALE_LOCK_MARGIN_MS = 30_000;
 
 /** The detached run's own limit: the decorator's, plus time to start and to write its record. */
 const RUN_MARGIN_MS = 15_000;
-
-/** After the command exits, how long its output is still read: a process it left in the background may hold the pipes open. */
-const DRAIN_MS = 200;
-
-/** Most of a decorator's stderr that is read: its first line goes in the record. */
-const MAX_STDERR_BYTES = 16 * 1024;
 
 export const decoratorsDir = (meta = metaDir()) => join(meta, "decorators");
 
@@ -325,291 +314,4 @@ export function decorateList(list: DecoratorList, specs: readonly DecoratorSpec[
   }
 
   return records;
-}
-
-/** A finished decorator command. */
-export interface Ran {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-
-/** The input a run was handed: its key, and the rows as written (the sidebar's cards are checked, a list's are passed on). */
-export interface RunInput {
-  key: string;
-  input: DecoratorStdin;
-}
-
-/** What `overbridge decorators run` reads and writes, by run name (`runName`). Injectable, so tests run no command. */
-export interface RunDeps {
-  specs: () => readonly DecoratorSpec[];
-  readInput: (name: string, list: DecoratorList) => RunInput | undefined;
-  read: (name: string) => DecorRecord | undefined;
-  write: (name: string, record: DecorRecord) => void;
-  exec: (spec: DecoratorSpec, stdin: string, list: DecoratorList) => Promise<Ran>;
-  claim: (spec: DecoratorSpec, now: number, key: string, name: string) => string | undefined;
-  release: (name: string, token: string) => void;
-  now: () => number;
-}
-
-const firstLine = (text: string): string => text.trim().split("\n")[0]!.trim();
-
-/** Why a run failed, in one line, or undefined when it worked. */
-function failureOf(spec: DecoratorSpec, ran: Ran): string | undefined {
-  if (ran.code === TIMED_OUT_CODE) return `timed out after ${spec.timeoutSeconds}s`;
-
-  if (ran.code !== 0) return `exited ${ran.code}${firstLine(ran.stderr) ? `: ${firstLine(ran.stderr)}` : ""}`;
-
-  return undefined;
-}
-
-/** What a run needs once its decorator and input are found. */
-interface RunTarget {
-  spec: DecoratorSpec;
-  given: RunInput;
-  name: string;
-  list: DecoratorList;
-  started: number;
-}
-
-/** The decorator `id` and the input its run was handed; prints why and returns undefined when either is missing. */
-function resolveRun(id: string, name: string, list: DecoratorList, deps: RunDeps): { spec: DecoratorSpec; given: RunInput } | undefined {
-  const spec = deps.specs().find((s) => s.id === id);
-
-  if (!spec) {
-    console.error(`overbridge decorators: no decorator '${id}' in ${rootConfigPath()}`);
-
-    return undefined;
-  }
-
-  if (!specsFor(list, [spec]).length) {
-    console.error(`overbridge decorators: '${id}' does not decorate the ${list} list`);
-
-    return undefined;
-  }
-
-  const given = deps.readInput(name, list);
-
-  if (!given) {
-    console.error(`overbridge decorators: no input for '${name}' yet; the pane showing the ${list} writes it when the decorator is due`);
-
-    return undefined;
-  }
-
-  return { spec, given };
-}
-
-/** Run the decorator and record its rows, or why it failed with the last good rows kept. Returns the exit code. */
-async function execAndRecord(deps: RunDeps, target: RunTarget): Promise<number> {
-  const { spec, given, name, list, started } = target;
-  let error: string | undefined;
-  let rows = deps.read(name)?.rows ?? {};
-
-  try {
-    const ran = await deps.exec(spec, JSON.stringify(given.input), list);
-    error = failureOf(spec, ran);
-
-    if (!error) {
-      const parsed = parseDecoratorOutput(ran.stdout);
-
-      if ("error" in parsed) error = parsed.error;
-      else rows = parsed.rows;
-    }
-  } catch (e) {
-    error = `could not run: ${errorMessage(e)}`;
-  }
-
-  deps.write(name, error ? { key: given.key, at: started, rows, error: cleanText(error, MAX_ERROR_COLS) } : { key: given.key, at: started, rows });
-
-  return error ? 1 : 0;
-}
-
-/**
- * `overbridge decorators run <id> [--list <list>] [--token <t>]`: run the decorator on the input the pane showing `list`
- * wrote and record the rows. A failed run records why and keeps the last good rows. `token` is the claim of the pane that
- * started it; a run started by hand claims the lock itself, and refuses while another run holds it. The lock is released
- * whatever happens. Returns the exit code.
- */
-export async function runDecorator(id: string, token: string | undefined, deps: RunDeps = realRunDeps(), list: DecoratorList = "workspaces"): Promise<number> {
-  const name = runName(id, list);
-  let held = token;
-
-  try {
-    const found = resolveRun(id, name, list, deps);
-
-    if (!found) return 1;
-    const started = deps.now();
-    held ??= deps.claim(found.spec, started, found.given.key, name);
-
-    if (held === undefined) {
-      console.error(`overbridge decorators: '${name}' is running already`);
-
-      return 1;
-    }
-
-    return await execAndRecord(deps, { ...found, name, list, started });
-  } finally {
-    if (held !== undefined) deps.release(name, held);
-  }
-}
-
-/** A stream read as text, at most `maxBytes` of it; `stop` ends the read early and keeps what came. */
-interface Collected {
-  done: Promise<string>;
-  stop: () => void;
-}
-
-function collect(stream: ReadableStream<Uint8Array>, maxBytes: number): Collected {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-
-  const done = (async () => {
-    try {
-      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-        if (size < maxBytes) chunks.push(chunk.value.subarray(0, maxBytes - size));
-        size += chunk.value.byteLength;
-      }
-    } catch {
-      // stopped, or the pipe broke: what came is kept
-    }
-
-    return Buffer.concat(chunks).toString("utf8");
-  })();
-
-  return { done, stop: () => void reader.cancel().catch(() => undefined) };
-}
-
-/**
- * Run `spec.run` with `sh -c` in the root, `stdin` on its standard input. The command leads a process group of its own, so
- * its time limit stops everything it started. Its output is read until it exits, then for at most `DRAIN_MS`: a process it
- * left running in the background is not waited for.
- */
-export async function execDecorator(spec: DecoratorSpec, stdin: string, cwd: string = root(), list: DecoratorList = "workspaces"): Promise<Ran> {
-  // the run belongs to no workspace, whichever sidebar started it
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "OVERBRIDGE_NAME"));
-  // one command can serve several lists: the list tells it which rows it was handed
-  const env = { ...inherited, OVERBRIDGE_ROOT: root(), OVERBRIDGE_SELF: selfCommand().join(" "), OVERBRIDGE_DECORATOR: spec.id, OVERBRIDGE_DECORATOR_LIST: list };
-  const proc = Bun.spawn({ cmd: ["sh", "-c", spec.run], cwd, stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe", env, detached: true });
-  const out = collect(proc.stdout, MAX_OUTPUT_BYTES);
-  const err = collect(proc.stderr, MAX_STDERR_BYTES);
-  const code = await bounded(proc, spec.timeoutSeconds * 1000);
-
-  const drain = setTimeout(() => {
-    out.stop();
-    err.stop();
-  }, DRAIN_MS);
-
-  const [stdout, stderr] = await Promise.all([out.done, err.done]);
-  clearTimeout(drain);
-
-  return { code, stdout, stderr };
-}
-
-/** A list's input file: `{ key, input }` with the rows as the pane wrote them. */
-export const parseListInputFile = (raw: JsonValue): RunInput | undefined => (isJsonObject(raw) && isJsonString(raw.key) && isJsonObject(raw.input) ? { key: raw.key, input: raw.input } : undefined);
-
-/** A run's input: the sidebar's cards are read back field by field (`parseInputFile`), a list's rows as written. */
-function readInputFile(name: string, list: DecoratorList): RunInput | undefined {
-  const parsed: InputFile | RunInput | undefined = list === "workspaces" ? cachedRead(inputFile(name), parseInputFile) : cachedRead(inputFile(name), parseListInputFile);
-
-  return parsed;
-}
-
-export const realRunDeps = (): RunDeps => ({
-  specs: () => loadRootLayers().decorators ?? [],
-  readInput: readInputFile,
-  read: (name) => readRecord(name),
-  write: (name, record) => writeRecord(name, record),
-  exec: (spec, stdin, list) => execDecorator(spec, stdin, undefined, list),
-  claim: (spec, now, key, name) => claimRun(spec, now, key, { name }),
-  release: (name, token) => releaseRun(name, token),
-  now: Date.now,
-});
-
-/** `overbridge decorators refresh [id]`: ask for a run of every list it decorates on the next poll of the pane showing it, keeping the rows shown until it lands. */
-export function refreshDecorators(id: string | undefined, specs: readonly DecoratorSpec[], now: number = Date.now(), mark: (id: string, at: number) => void = (d, at) => writeJsonAtomic(refreshFile(d), { at })): string[] {
-  const picked = specs.filter((s) => id === undefined || s.id === id);
-
-  if (!picked.length) throw new Error(id === undefined ? `no decorators in ${rootConfigPath()}` : `no decorator '${id}' in ${rootConfigPath()}`);
-
-  return picked.map((s) => {
-    // a run that is going now leaves the refresh standing: the next one is due once it ends
-    mark(s.id, now);
-
-    return `${s.id}: runs on the next ${listsOf(s).map((l) => LIST_PANE[l]).join(", ")} poll`;
-  });
-}
-
-/** The pane whose poll runs a decorator for each list. */
-const LIST_PANE: Record<DecoratorList, string> = { workspaces: "sidebar", tickets: "Tickets", prs: "Pull Requests" };
-
-/** `overbridge decorators ls`: each decorator's last run, rows and error, one line per list it decorates (`<id>@<list>` past the first). */
-export function listDecorators(specs: readonly DecoratorSpec[], read: (name: string) => DecorRecord | undefined = readRecord, now = Date.now(), refreshAt: (id: string) => number | undefined = readRefresh): string[] {
-  if (!specs.length) return [`no decorators in ${rootConfigPath()}`];
-
-  return specs.flatMap((s) =>
-    listsOf(s).map((list) => {
-      const name = runName(s.id, list);
-      const r = read(name);
-      const asked = refreshAt(s.id);
-
-      if (!r) return `${name}  ${asked === undefined ? "never ran" : "refresh asked"}`;
-      const when = asked !== undefined && asked >= r.at ? "refresh asked" : `ran ${Math.max(0, Math.round((now - r.at) / 1000))}s ago`;
-      const rows = Object.keys(r.rows).length;
-
-      return `${name}  ${when}  ${rows} row${rows === 1 ? "" : "s"}${r.error ? `  error: ${r.error}` : ""}`;
-    }),
-  );
-}
-
-export const DECORATORS_USAGE = `usage: overbridge decorators ls | refresh [id] | run <id> [--list ${DECORATOR_LISTS.join("|")}] [--token <t>]`;
-
-/** `run`'s options after the id: `--list <list>` and `--token <t>`, each at most once; undefined when anything else is there. */
-export function runOptions(rest: readonly string[]): { list: DecoratorList; token?: string } | undefined {
-  let list: DecoratorList | undefined;
-  let token: string | undefined;
-
-  for (let i = 0; i < rest.length; i += 2) {
-    const [flag, value] = [rest[i], rest[i + 1]];
-
-    if (!value) return undefined;
-
-    if (flag === "--list" && list === undefined && isDecoratorList(value)) list = value;
-    else if (flag === "--token" && token === undefined) token = value;
-    else return undefined;
-  }
-
-  return token === undefined ? { list: list ?? "workspaces" } : { list: list ?? "workspaces", token };
-}
-
-/** `overbridge decorators ls | refresh [id] | run <id> [--list <list>] [--token <t>]`. An id that is not a decorator id never reaches a path. */
-export async function decoratorsCommand(args: readonly string[]): Promise<number> {
-  const [action, id, flag] = args;
-
-  if (id !== undefined && !DECORATOR_ID_RE.test(id)) {
-    console.error(`overbridge decorators: not a decorator id: ${id}`);
-
-    return 2;
-  }
-
-  const options = action === "run" && id ? runOptions(args.slice(2)) : undefined;
-
-  if (options) return runDecorator(id!, options.token, undefined, options.list);
-
-  if (action === "refresh" && flag === undefined) {
-    for (const line of refreshDecorators(id, loadRootLayers().decorators ?? [])) console.log(line);
-
-    return 0;
-  }
-
-  if ((action === "ls" || action === undefined) && id === undefined) {
-    for (const line of listDecorators(loadRootLayers().decorators ?? [])) console.log(line);
-
-    return 0;
-  }
-
-  console.error(DECORATORS_USAGE);
-
-  return 2;
 }

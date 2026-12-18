@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
-use ob_proto::gui::{Agent, RepoClaim, Sidebar, SidebarRow};
+use ob_proto::gui::{Agent, RepoClaim, Sidebar, SidebarRow, StateCard};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -36,10 +36,33 @@ pub struct WorkspaceIn {
     pub iceboxed: Option<IceboxIn>,
 }
 
+/// What the state card reads of a watched PR.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WatchIn {
+    #[serde(default)]
+    pub ws: String,
+    #[serde(default)]
+    pub paused: Option<String>,
+}
+
+/// What the state card reads of a nudge record.
+#[derive(Debug, Clone, Deserialize)]
+pub struct NudgeIn {
+    #[serde(default)]
+    pub flagged: Option<String>,
+    #[serde(default)]
+    pub prs: Vec<String>,
+}
+
 /// What the sidebar reads of `state.json`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct StateIn {
     pub workspaces: Ordered<WorkspaceIn>,
+    /// Watched PRs by `owner/name#number`.
+    #[serde(default)]
+    pub watching: BTreeMap<String, WatchIn>,
+    #[serde(default)]
+    pub nudges: BTreeMap<String, NudgeIn>,
 }
 
 /// What the GUI keeps of an agent file (`agentFile` in `src/gui-model.ts`). Read without
@@ -70,6 +93,9 @@ pub struct Input {
     pub agents: BTreeMap<String, AgentIn>,
     #[serde(default)]
     pub turns: BTreeMap<String, TurnSummary>,
+    /// Each workspace's state card, built by the caller from the files (see `facts`).
+    #[serde(default)]
+    pub cards: BTreeMap<String, StateCard>,
 }
 
 /// The inputs of `GET /view/agent/<ws>`.
@@ -80,6 +106,8 @@ pub struct AgentInput {
     pub agent: Option<AgentIn>,
     #[serde(default)]
     pub turn: Option<TurnSummary>,
+    #[serde(default)]
+    pub state: Option<StateCard>,
 }
 
 /// The agent file as the GUI sees it; none reads as `empty`.
@@ -128,6 +156,7 @@ pub fn sidebar(input: &Input) -> Sidebar {
                     .iceboxed
                     .as_ref()
                     .is_some_and(|index| index.blocked.is_some()),
+                state: input.cards.get(ws).cloned(),
             })
             .collect(),
     }
@@ -140,5 +169,6 @@ pub fn agent(input: AgentInput) -> Agent {
         agent: agent_file(input.agent.as_ref()),
         ws: input.ws,
         turn: input.turn,
+        state: input.state,
     }
 }

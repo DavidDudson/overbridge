@@ -210,7 +210,52 @@ const fn is_empty_value(val: Option<&Json>) -> bool {
 }
 
 /// Builds the message for an argument of the wrong shape: its name, what it must be and what was received.
-type Bad<'a> = &'a dyn Fn(&str, &str, Option<&Json>) -> String;
+type Bad<'a> = &'a dyn Fn(&str, &str, Option<&Json>) -> ArgError;
+
+/// Why a tool call's arguments do not become a CLI call; each message ends with a working example.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(transparent)]
+pub struct ArgError(Box<Fault>);
+
+impl From<Fault> for ArgError {
+    fn from(fault: Fault) -> Self {
+        Self(Box::new(fault))
+    }
+}
+
+/// The ways a tool call's arguments fail; boxed in [`ArgError`] so a `Result` stays small.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+enum Fault {
+    /// An argument the tool does not take.
+    #[error("unknown argument '{extra}': {takes}.{example}")]
+    Unknown {
+        extra: Box<str>,
+        takes: Box<str>,
+        example: Box<str>,
+    },
+    /// A value of the wrong shape.
+    #[error("{name} must be {expected}, got {got}.{example}")]
+    Shape {
+        name: Box<str>,
+        expected: Box<str>,
+        got: Box<str>,
+        example: Box<str>,
+    },
+    /// A required positional that was not given.
+    #[error("missing {name} ({description}).{example}")]
+    Missing {
+        name: Box<str>,
+        description: Box<str>,
+        example: Box<str>,
+    },
+    /// A positional that would read as a flag.
+    #[error("{name} must not start with -, got {got}.{example}")]
+    Dash {
+        name: Box<str>,
+        got: Box<str>,
+        example: Box<str>,
+    },
+}
 
 /// Add one flag to §argv§: nothing for an absent or false one, an error for one of the wrong shape.
 fn push_flag(
@@ -218,7 +263,7 @@ fn push_flag(
     val: Option<&Json>,
     argv: &mut Vec<String>,
     bad: Bad<'_>,
-) -> Result<(), String> {
+) -> Result<(), ArgError> {
     if matches!(val, None | Some(Json::Null | Json::Bool(false)))
         || val.and_then(Json::as_str) == Some("")
     {
@@ -290,8 +335,14 @@ fn push_positional(
     tail: &mut Vec<String>,
     bad: Bad<'_>,
     eg: &str,
-) -> Result<(), String> {
-    let missing = || format!("missing {} ({}).{eg}", path.name, path.description);
+) -> Result<(), ArgError> {
+    let missing = || {
+        ArgError::from(Fault::Missing {
+            name: path.name.as_str().into(),
+            description: path.description.as_str().into(),
+            example: eg.into(),
+        })
+    };
 
     if is_empty_value(val) {
         return if path.required {
@@ -339,11 +390,11 @@ fn push_positional(
         tail.push(String::from("--"));
         tail.push(work);
     } else if js::trim_start(&work).starts_with('-') {
-        return Err(format!(
-            "{} must not start with -, got {}.{eg}",
-            path.name,
-            Json::Str(work).stringify()
-        ));
+        return Err(ArgError::from(Fault::Dash {
+            name: path.name.as_str().into(),
+            got: Json::Str(work).stringify().into(),
+            example: eg.into(),
+        }));
     } else {
         tail.push(work);
     }
@@ -355,13 +406,18 @@ fn push_positional(
 ///
 /// # Errors
 ///
-/// Returns a message naming the bad value, the expected shape and a working call when `given` holds an unknown argument,
+/// Returns an `ArgError` naming the bad value, the expected shape and a working call when `given` holds an unknown argument,
 /// a value of the wrong type or a missing required argument.
-pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, String> {
+pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, ArgError> {
     let known: Vec<&str> = spec.params().map(|path| path.name()).collect();
     let eg = format!(" Example: {}", example_text(table, spec));
     let bad = |name: &str, expected: &str, val: Option<&Json>| {
-        format!("{name} must be {expected}, got {}.{eg}", show(val))
+        ArgError::from(Fault::Shape {
+            name: name.into(),
+            expected: expected.into(),
+            got: show(val).into(),
+            example: eg.as_str().into(),
+        })
     };
 
     if let Some(extra) = given
@@ -374,7 +430,11 @@ pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, 
             format!("{} takes {}", spec.tool, known.join(", "))
         };
 
-        return Err(format!("unknown argument '{extra}': {takes}.{eg}"));
+        return Err(ArgError::from(Fault::Unknown {
+            extra: (*extra).into(),
+            takes: takes.into(),
+            example: eg.into(),
+        }));
     }
 
     let mut cmd = spec.cli.clone();

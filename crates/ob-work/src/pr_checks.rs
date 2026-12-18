@@ -20,7 +20,7 @@ const GH_LIMIT: Duration = Duration::from_secs(60);
 
 /// What the server's `GET /pr-checks` says about the PR.
 #[derive(Debug, PartialEq, Eq)]
-enum View {
+pub(crate) enum View {
     /// The reply has no `view`: the batch cut the PR short.
     Absent,
     /// GitHub has no such PR.
@@ -30,12 +30,12 @@ enum View {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Reply {
-    view: View,
-    error: Option<String>,
+pub(crate) struct Reply {
+    pub(crate) view: View,
+    pub(crate) error: Option<String>,
 }
 
-fn parse_reply(body: &str) -> Option<Reply> {
+pub(crate) fn parse_reply(body: &str) -> Option<Reply> {
     let value: Value = serde_json::from_str(body).ok()?;
     let object = value.as_object()?;
     let view = match object.get("view") {
@@ -85,7 +85,7 @@ impl Printed {
 
 /// The rows of a PR's view, the newest run per check, and the notes on why they may be out of date. While GitHub's head
 /// for the PR is not `local_head`, a pending row says so, so a poll that waits for no pending rows keeps waiting.
-fn report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<String>) {
+pub(crate) fn report(view: &Value, local_head: &str) -> (Vec<CheckRow>, Vec<String>) {
     let contexts: Vec<Context> = view
         .get("statusCheckRollup")
         .and_then(Value::as_array)

@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {
+          "branch": "b5",
+          "pr": 5
+        }
+      }
+    },
+    "w2": {
+      "repos": {
+        "app": {
+          "branch": "b5",
+          "pr": 5
+        }
+      }
+    },
+    "w4": {
+      "repos": {
+        "lib": {
+          "branch": "b7",
+          "pr": 7
+        }
+      },
+      "iceboxed": {
+        "at": "2026-12-01T00:00:00Z"
+      }
+    },
+    "w5": {
+      "repos": {
+        "app": {}
+      }
+    }
+  },
+  "watching": {
+    "o/app#6": {
+      "repo": "app",
+      "slug": "o/app",
+      "branch": "b6",
+      "pr": 6,
+      "ws": "w1",
+      "since": "2026-12-01T00:00:00Z"
+    },
+    "O/App#9": {
+      "repo": "app",
+      "slug": "o/app",
+      "branch": "b9",
+      "pr": 9,
+      "ws": "w3",
+      "since": "2026-12-01T00:00:00Z",
+      "paused": "2026-12-02T00:00:00Z"
+    },
+    "o/app#14": {
+      "repo": "app",
+      "slug": "o/app",
+      "branch": "b14",
+      "pr": 14,
+      "ws": "w3",
+      "since": "2026-12-01T00:00:00Z"
+    }
+  }
+}

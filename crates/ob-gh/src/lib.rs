@@ -20,11 +20,14 @@ mod gates;
 mod item;
 mod mention;
 mod notif;
+mod pr_batch;
+mod pr_green;
 mod prlist;
 mod prlist_read;
 mod probe;
 mod query;
 mod rate;
+mod reply_error;
 mod review_rows;
 mod reviewers;
 mod rows;
@@ -35,88 +38,74 @@ mod time;
 mod testkit;
 
 pub use api::{
-    GhReply, GhRequest, Invalidation, MAX_LIST, MAX_NUMBERS, handle_invalidate,
-    handle_invalidate_with, handle_read, parse_invalidation, parse_reply, parse_request,
-    read_locally, request_problem, run_gh_request,
+    GhReply, GhRequest, Invalidation, handle_invalidate, handle_invalidate_with, handle_read,
+    parse_invalidation, parse_reply, parse_request, read_locally, request_problem, run_gh_request,
 };
 pub use bulk::{
     BulkReply, GhBulk, GhBulkPolicy, GhBulkStats, GraphQl, Held, ItemRead, ListRead, ListValue,
     Need, ReadOptions, Source, ttl_of,
 };
 pub use checks::{
-    CheckBucket, CheckRow, Context, FailClass, RERUN_BUDGET, RunIds, bucket_of, classify,
-    looks_infra, newest_per_name, row_of, run_ids,
+    CheckBucket, CheckRow, Context, FailClass, RERUN_BUDGET, RunIds, bucket_of, newest_per_name,
+    row_of, run_ids,
+};
+pub use ci_logs::{
+    Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, gh_run,
+    render_hinted,
 };
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
-pub use cmd::{ClaimedPr, GH_USAGE, GhDeps, gh_command, group_refs, parse_ref, render_items};
+pub use cmd::{ClaimedPr, GhDeps, gh_command};
 pub use context::{
     CONTEXT_VERSION, ConflictFacts, ContextCheck, ContextComment, ContextProbe, ContextReview,
-    ContextReviewer, ContextThread, FailingCheck, Git, GitResult, LogTarget, MAX_COMMENTS,
-    MAX_THREADS, PrContext, RawContext, UNPROBED_TTL_MS, conflict_of, context_key_of,
-    context_query, failing_rows, is_fresh, log_target_of, parse_context, rollup_of,
+    ContextReviewer, ContextThread, FailingCheck, Git, GitResult, LogTarget, MAX_THREADS,
+    PrContext, RawContext, conflict_of, is_fresh, parse_context,
 };
-pub use ci_logs::{LogError, LogStore, Section, fetch_logs, render_sections};
-pub use context_files::{
-    bundle_file, context_dir, list_stored, probe_of, read_stored, write_stored,
-};
+pub use context_files::{bundle_file, context_dir, list_stored, read_stored, write_stored};
 pub use context_reads::{BareGit, BareOf, ContextReads};
 pub use context_store::{
-    ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, LOG_LINES, MAX_LOGS,
-    PrContextStore,
+    ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, PrContextStore,
 };
-pub use gates::{
-    MAX_FAILING, carry_seen_at, ci_from_rollup, failing_checks, gate_row, gate_rows, pending_checks,
-};
-pub use item::{
-    COMMENTS_KEPT, ClosedBy, DEFAULT_FIELDS, GhItem, ITEM_FIELDS, ItemComment, ItemKind,
-    PR_ONLY_FIELDS, STATE_FIELDS, age_text, item_line, linked_lines, pick,
-};
+pub use gates::{MAX_FAILING, carry_seen_at, failing_checks, gate_rows};
+pub use item::{ClosedBy, GhItem, ItemComment, ItemKind, age_text};
 pub use mention::{
-    URLS_PER_QUERY, is_github_item, mention_query, mention_variables, mentions_user,
-    parse_mention_reply, scan_mentions,
+    is_github_item, mention_query, mentions_user, parse_mention_reply, scan_mentions,
 };
 pub use notif::{
-    DEFAULT_POLL_SECONDS, MAX_POLL_SECONDS, NOTIFS_PER_PAGE, NotifAnswer, NotifSource, NotifState,
-    NotifVerdict, is_quiet, judge_notifs, notif_request, notif_state_path, probe_notifs,
+    NotifAnswer, NotifSource, NotifState, NotifVerdict, judge_notifs, probe_notifs,
     read_notif_state, watched_keys, write_notif_state,
 };
+pub use pr_batch::{
+    BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
+    parse_batch, settled, ttl_for,
+};
+pub use pr_green::{GREEN_FILE, record_greens};
 pub use prlist::{
-    FULL_MAX_AGE_MS, FullRead, NOTIF_RETRY_MS, PRLIST_TTL_MS, PrListCache, PrListDeps, PrListKind,
-    PrListService, Served, handle_refresh_prlist, keep_rows, prlist_path, read_prlist,
-    refresh_prlist, write_prlist,
+    FullRead, PrListCache, PrListDeps, PrListKind, PrListService, Served, handle_refresh_prlist,
+    keep_rows, read_prlist, refresh_prlist, write_prlist,
 };
 pub use prlist_read::{
-    MERGED_PAGE_SIZE, MERGED_WINDOW_MS, PARALLEL_CALLS, PR_FRAGMENT, PRS_PER_CALL, Search,
-    detail_graphql, merged_query, read_full_rows, read_my_prs, rows_from_details,
-    search_from_reply, search_graphql,
+    MERGED_WINDOW_MS, PR_FRAGMENT, Search, detail_graphql, merged_query, read_full_rows,
+    read_my_prs, search_graphql,
 };
 pub use probe::{
-    MAX_PAGE_SIZE, PAGE_HEADROOM, PROBE_QUERY, Probe, REVIEW_PAGE_SIZE, combined_signature,
-    page_size_for, parse_probe, read_probe, review_search_string, search_query,
+    MAX_PAGE_SIZE, PROBE_QUERY, Probe, REVIEW_PAGE_SIZE, combined_signature, page_size_for,
+    parse_probe, read_probe, review_search_string, search_query,
 };
 pub use query::{
-    ITEMS_PER_QUERY, Parsed, SearchResult, build_heads_query, build_items_query,
-    build_search_query, is_safe_branch, map_item, parse_heads, parse_items, parse_search,
+    Parsed, SearchResult, build_items_query, map_item, parse_heads, parse_items, parse_search,
     search_text,
 };
-pub use rate::{
-    Clock, DEFAULT_PAUSE_MS, Hold, MAX_PAUSE_MS, MIN_PAUSE_MS, Observed, RateBudget, RateGate,
-    RateStats, is_rate_limited, system_clock,
-};
-pub use review_rows::{
-    filter_orgs, merge_rows, read_reviews, review_query, row_from_node, rows_from_reviews,
-};
+pub(crate) use rate::is_rate_limited;
+pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
+pub use reply_error::ReplyError;
+pub use review_rows::{read_reviews, review_query};
 pub use reviewers::{
-    Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved,
-    count_bot_unresolved, count_human_unresolved, count_unresolved, reviewer_statuses,
-    short_duration,
+    Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,
 };
-pub use rows::{
-    PrView, activity_of, checks_cut, map_pr, merged_row_of, open_row_of, strip_control,
-};
+pub use rows::{PrView, checks_cut};
 pub use status::{
-    NextAction, PrStatus, STATUS_TAIL_LINES, StatusBase, StatusChecks, StatusFacts, StatusFailed,
-    StatusGate, StatusNext, StatusReview, StatusReviews, StatusThread, StatusThreads, WatchState,
-    next_of, shell_word, status_of,
+    NextAction, PrStatus, StatusBase, StatusChecks, StatusFacts, StatusFailed, StatusGate,
+    StatusNext, StatusReview, StatusReviews, StatusThread, StatusThreads, WatchState, next_of,
+    status_of,
 };
 pub use time::{iso_text, parse_utc};

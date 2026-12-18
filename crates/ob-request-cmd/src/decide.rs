@@ -1,0 +1,133 @@
+//! `overbridge request deny <id>` and `approve <id> [--workspace]`: the user reads the whole request, confirms at a terminal, and the request is
+//! marked denied, or run exactly as shown (`decideCommand` in `src/request-cmd.ts`).
+
+use serde_json::json;
+
+use crate::history::{self, Event};
+use crate::outcome::outcome_reply;
+use crate::reply::{Facts, Reply, USER_USAGE, reply, reply_owned};
+use crate::run::{self, Decision};
+use crate::store::{Record, Status, StoreError, audit, find_by_prefix, read_request, transition};
+use crate::view::{describe_request, short_id};
+
+/// Why a request could not be denied.
+#[derive(Debug, thiserror::Error)]
+enum DenyError {
+    #[error("no such request (or it changed since it was shown)")]
+    Changed,
+    #[error("the request is {0}")]
+    Settled(&'static str),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+/// The request now denied, or why it can no longer be.
+fn deny_record(found: &Record, facts: &Facts<'_>, now: i64) -> Result<Record, DenyError> {
+    let current = read_request(facts.meta, &found.id)
+        .filter(|record| record.digest == found.digest)
+        .ok_or(DenyError::Changed)?;
+    let patch = [
+        ("status", json!(Status::Denied.name())),
+        ("decidedAt", json!(now)),
+    ];
+    let next = transition(
+        facts.meta,
+        &found.id,
+        &[Status::Pending, Status::Manual],
+        &patch,
+        now,
+    )?;
+
+    next.ok_or_else(|| DenyError::Settled(current.status_at(now).name()))
+}
+
+/// The request the user named and confirmed, with whether they asked for a standing grant; or the reply that ends the command. The flags are
+/// those `show` takes: only `--workspace` is accepted. `ending` is the question's last line, given whether the grant was asked for.
+fn confirmed(
+    args: &[String],
+    facts: &Facts<'_>,
+    now: i64,
+    ending: &dyn Fn(bool) -> &'static str,
+) -> Result<(Record, bool), Reply> {
+    let Some((id, flags)) = args.split_first().filter(|(id, _)| !id.is_empty()) else {
+        return Err(reply(1, &[USER_USAGE]));
+    };
+
+    if flags.iter().any(|flag| flag != "--workspace") {
+        return Err(reply(1, &[USER_USAGE]));
+    }
+    let found = find_by_prefix(facts.meta, id)
+        .map_err(|problem| reply_owned(1, &[format!("overbridge request: {problem}")]))?;
+
+    let Some(confirm) = facts.confirm else {
+        return Err(reply(
+            1,
+            &["overbridge request: approving and denying need a terminal: run it in a terminal"],
+        ));
+    };
+    let workspace = !flags.is_empty();
+    let mut question = describe_request(&found, now);
+
+    question.push(String::new());
+    question.push(ending(workspace).to_owned());
+
+    if !confirm(&question.join("\n")) {
+        return Err(reply(1, &["not confirmed: nothing changed"]));
+    }
+
+    Ok((found, workspace))
+}
+
+/// `approve`: run the request as shown, once, or again for the workspace while no outside text is in play.
+pub(crate) fn approve(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
+    let ending = |workspace: bool| {
+        if workspace {
+            "Run this exactly as shown, and again for this workspace while no outside text is in play? [y/N] "
+        } else {
+            "Run this exactly as shown? [y/N] "
+        }
+    };
+    let (found, workspace) = match confirmed(args, facts, now, &ending) {
+        Ok(chosen) => chosen,
+        Err(refusal) => return refusal,
+    };
+    let scope = if workspace {
+        Decision::Workspace
+    } else {
+        Decision::Once
+    };
+
+    match run::approve(&found.id, scope, &found.digest, facts.runner, facts.now) {
+        Ok(ran) => outcome_reply(&ran, (facts.now)()),
+        Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
+    }
+}
+
+/// `deny`, after the usual user checks.
+pub(crate) fn deny(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
+    let (found, _) = match confirmed(args, facts, now, &|_| "Deny this request? [y/N] ") {
+        Ok(chosen) => chosen,
+        Err(refusal) => return refusal,
+    };
+
+    match deny_record(&found, facts, now) {
+        Ok(next) => {
+            audit(facts.meta, "denied", &next, now, &[]);
+            history::record(
+                facts.meta,
+                &next.ws,
+                now,
+                &Event {
+                    what: "denied",
+                    program: next.argv.first().map_or("", String::as_str),
+                    tainted: next.tainted,
+                    decision: None,
+                    ran: None,
+                },
+            );
+
+            reply_owned(0, &[format!("denied {}", short_id(&found.id))])
+        }
+        Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
+    }
+}

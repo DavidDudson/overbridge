@@ -1,0 +1,75 @@
+{
+  "cfg": "github",
+  "id": "12",
+  "fresh": false,
+  "own": null,
+  "unique": "never",
+  "now": 1700000000000,
+  "branches": [
+    "12-fix-the-thing"
+  ],
+  "claims": [],
+  "ahead": {
+    "12-fix-the-thing": 0
+  },
+  "replies": {
+    "items-meta": {
+      "items": {
+        "12": {
+          "item": {
+            "number": 12,
+            "kind": "issue",
+            "repo": "acme/app",
+            "title": "Fix the thing",
+            "state": "OPEN",
+            "url": "https://github.com/acme/app/issues/12",
+            "labels": [
+              "bug",
+              "needs-triage"
+            ],
+            "body": "Steps to reproduce.",
+            "commentCount": 2,
+            "comments": [
+              {
+                "author": "ann",
+                "at": "2026-01-02T03:04:05Z",
+                "body": "me too"
+              },
+              {
+                "author": "bo",
+                "at": "2026-01-03T03:04:05Z",
+                "body": "fixing"
+              }
+            ],
+            "complete": true
+          },
+          "ageMs": 0,
+          "source": "live"
+        }
+      }
+    },
+    "items-state": {
+      "items": {}
+    },
+    "heads": {
+      "list": [
+        {
+          "number": 31,
+          "kind": "pr",
+          "repo": "acme/app",
+          "title": "PR 31",
+          "state": "MERGED",
+          "url": "https://github.com/acme/app/pull/31",
+          "labels": [],
+          "head": "12-fix-the-thing",
+          "isDraft": false,
+          "checks": "pass",
+          "complete": true
+        }
+      ]
+    },
+    "search": {
+      "list": []
+    }
+  }
+}

@@ -1,0 +1,879 @@
+//! The claimed pull requests of `top refresh`: the PR half of `refreshTop` in `src/top.ts`.
+//!
+//! It ports `readPrs`, `prLink`, `prProgressFacts`, `classifyPr`, `countPr`, `countStackPeers` and `keepMissedRows`, and
+//! the REST merge check of `src/merge-rest.ts`.
+//!
+//! Every read is a time-limited `gh` call run in the repo's worktree, through the injected [`Gh`]. A PR that cannot be read, or
+//! a reply this cannot print back as JavaScript does, leaves the command to the caller as `None`.
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::prlist_refresh::Gh;
+use crate::prlist_status::{
+    Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
+};
+use crate::top_json::{Json, Unserved};
+
+/// `RUN_TIMEOUT_MS` in `src/util.ts`.
+const GH_LIMIT: Duration = Duration::from_mins(15);
+
+/// How long a REST merge check that found no merge stands before the next one (`REST_MERGE_CHECK_MS`).
+pub(crate) const REST_CHECK_MS: i64 = 300_000;
+
+const VIEW_FIELDS: &str = "url,title,isDraft,updatedAt,state,headRefOid,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviewRequests,latestReviews,comments,labels,author";
+
+const THREADS_QUERY: &str = "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}}}}";
+
+const FAILED: [&str; 6] = [
+    "FAILURE",
+    "TIMED_OUT",
+    "CANCELLED",
+    "ACTION_REQUIRED",
+    "STARTUP_FAILURE",
+    "ERROR",
+];
+
+const PENDING: [&str; 6] = [
+    "PENDING",
+    "EXPECTED",
+    "QUEUED",
+    "IN_PROGRESS",
+    "WAITING",
+    "REQUESTED",
+];
+
+/// One claimed repo: its name, branch (none when released) and PR.
+#[derive(Debug, Clone)]
+pub(crate) struct Claim {
+    pub repo: String,
+    pub branch: Option<String>,
+    pub pr: Option<u64>,
+}
+
+/// What the previous cache offers a refresh.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Previous<'a> {
+    pub links: &'a [Json],
+    pub branches: Option<&'a Json>,
+}
+
+/// What every claim's read shares.
+#[derive(Clone, Copy)]
+pub(crate) struct Reader<'a> {
+    pub gh: &'a dyn Gh,
+    pub root: &'a Path,
+    pub ws: &'a str,
+    pub claims: &'a [Claim],
+    pub old: Previous<'a>,
+}
+
+/// What one refresh learns from the claimed PRs before it builds the cache.
+#[derive(Debug, Default)]
+pub(crate) struct Gathered {
+    pub links: Vec<Json>,
+    pub kept: Vec<Json>,
+    pub problems: Vec<String>,
+    pub open: usize,
+    pub merged: usize,
+    pub draft: usize,
+    pub active_at: Option<i64>,
+    pub merged_heads: Vec<(String, String)>,
+    pub stack_unmerged: usize,
+    pub unread: usize,
+    /** Each claimed PR's view as the buttons see it: the reply, plus the thread counts `prLink` adds to it. */
+    pub views: Vec<(String, Option<Value>)>,
+}
+
+/// The stack layers of a claim: `(branch, pr)` bottom first; empty when the branch is in no stack.
+fn layers_of(reader: &Reader<'_>, claim: &Claim) -> Vec<(String, Option<u64>)> {
+    let stacks = ob_stacks::display_stacks(reader.root, &claim.repo).unwrap_or_default();
+    let found = claim
+        .branch
+        .as_deref()
+        .and_then(|branch| ob_stacks::containing(&stacks, branch));
+
+    found.map_or_else(Vec::new, |stack| {
+        stack
+            .layers
+            .iter()
+            .map(|layer| (layer.branch.clone(), layer.pr))
+            .collect()
+    })
+}
+
+/// `exec`: the trimmed stdout of a command that succeeded and printed something.
+fn exec(reader: &Reader<'_>, cmd: &[String], dir: &Path) -> Option<String> {
+    reader
+        .gh
+        .run_in(cmd, dir, GH_LIMIT)
+        .filter(|done| done.ok && !done.stdout.is_empty())
+        .map(|done| done.stdout)
+}
+
+fn pr_view(reader: &Reader<'_>, dir: &Path, number: u64) -> Option<Value> {
+    let cmd: Vec<String> = [
+        "gh",
+        "pr",
+        "view",
+        &number.to_string(),
+        "--json",
+        VIEW_FIELDS,
+    ]
+    .iter()
+    .map(|word| (*word).to_owned())
+    .collect();
+    let view: Value = serde_json::from_str(&exec(reader, &cmd, dir)?).ok()?;
+
+    view.is_object().then_some(view)
+}
+
+fn text<'a>(view: &'a Value, key: &str) -> Option<&'a str> {
+    view.get(key).and_then(Value::as_str)
+}
+
+/// `c.status !== undefined && c.status !== "COMPLETED"`: a key that is present, even as null, counts.
+fn check_pending(check: &Value) -> bool {
+    PENDING.contains(&text(check, "state").unwrap_or_default())
+        || check
+            .get("status")
+            .is_some_and(|status| status.as_str() != Some("COMPLETED"))
+}
+
+fn checks_of(view: &Value) -> &[Value] {
+    view.get("statusCheckRollup")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// `classifyPr`.
+fn classify(view: &Value) -> &'static str {
+    let state = text(view, "state");
+
+    if state == Some("MERGED") {
+        return "merged";
+    }
+
+    if state == Some("CLOSED") {
+        return "closed";
+    }
+    let checks = checks_of(view);
+    let merge_state = text(view, "mergeStateStatus");
+
+    if checks.iter().any(|check| {
+        FAILED.contains(&text(check, "conclusion").unwrap_or_default())
+            || FAILED.contains(&text(check, "state").unwrap_or_default())
+    }) {
+        return "failing";
+    }
+
+    if text(view, "mergeable") == Some("CONFLICTING") || merge_state == Some("DIRTY") {
+        return "conflict";
+    }
+
+    if checks.iter().any(check_pending) {
+        return "pending";
+    }
+
+    if view.get("isDraft").and_then(Value::as_bool) == Some(true) || merge_state == Some("DRAFT") {
+        return "blocked";
+    }
+
+    match merge_state {
+        Some("CLEAN" | "HAS_HOOKS") => "mergeable",
+        Some("BLOCKED" | "BEHIND" | "UNSTABLE") => "pending",
+        Some(_) | None if text(view, "mergeable") == Some("MERGEABLE") => "pending",
+        Some(_) | None => "unknown",
+    }
+}
+
+/// `Date.parse` of an ISO stamp, in milliseconds; none for text JavaScript would not read.
+fn date_ms(text_value: &str) -> Option<i64> {
+    let stamp: jiff::Timestamp = text_value.parse().ok()?;
+
+    Some(stamp.as_millisecond())
+}
+
+fn string_of(view: &Value, key: &str) -> Option<String> {
+    text(view, key).map(str::to_owned)
+}
+
+fn author_of(node: &Value) -> Author {
+    let author = node.get("author");
+
+    Author {
+        login: author.and_then(|found| string_of(found, "login")),
+        kind: author.and_then(|found| string_of(found, "type")),
+    }
+}
+
+/// What `reviewerStatuses` reads of a `gh pr view --json` reply.
+fn reviewer_view(view: &Value, copilot_threads: u64, rabbit_threads: u64) -> View {
+    let list = |key: &str| {
+        view.get(key)
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+    };
+
+    View {
+        requests: list("reviewRequests")
+            .iter()
+            .map(|node| Request {
+                login: string_of(node, "login"),
+                name: string_of(node, "name"),
+            })
+            .collect(),
+        reviews: list("latestReviews")
+            .iter()
+            .map(|node| Review {
+                author: author_of(node),
+                state: string_of(node, "state"),
+                submitted_at: string_of(node, "submittedAt"),
+                url: string_of(node, "url"),
+            })
+            .collect(),
+        comments: list("comments")
+            .iter()
+            .map(|node| Comment {
+                author: author_of(node),
+                body: string_of(node, "body"),
+                created_at: string_of(node, "createdAt"),
+                url: string_of(node, "url"),
+            })
+            .collect(),
+        checks: checks_of(view)
+            .iter()
+            .map(|node| Check {
+                name: string_of(node, "name"),
+                context: string_of(node, "context"),
+                status: string_of(node, "status"),
+                conclusion: string_of(node, "conclusion"),
+                state: string_of(node, "state"),
+                details_url: string_of(node, "detailsUrl"),
+                target_url: string_of(node, "targetUrl"),
+                started_at: string_of(node, "startedAt"),
+            })
+            .collect(),
+        copilot_threads,
+        rabbit_threads,
+    }
+}
+
+/// `threadsCommand`: the `gh api graphql` call listing a PR's review threads; none when `url` is not a GitHub PR URL.
+fn threads_command(url: &str) -> Option<Vec<String>> {
+    const HOST: &str = "github.com/";
+
+    for (at, _) in url.match_indices(HOST) {
+        let rest = url.get(at.saturating_add(HOST.len())..)?;
+        let mut parts = rest.splitn(4, '/');
+        let (owner, repo, pull, tail) =
+            (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        let digits: String = tail.chars().take_while(char::is_ascii_digit).collect();
+
+        if owner.is_empty() || repo.is_empty() || pull != "pull" || digits.is_empty() {
+            continue;
+        }
+
+        return Some(
+            [
+                "gh".to_owned(),
+                "api".to_owned(),
+                "graphql".to_owned(),
+                "-f".to_owned(),
+                format!("query={THREADS_QUERY}"),
+                "-F".to_owned(),
+                format!("owner={owner}"),
+                "-F".to_owned(),
+                format!("repo={repo}"),
+                "-F".to_owned(),
+                format!("number={digits}"),
+            ]
+            .to_vec(),
+        );
+    }
+
+    None
+}
+
+/// What `parseThreads` makes of the threads reply: Copilot's and `CodeRabbit`'s open threads, and people's when the list was not cut short.
+struct ThreadCounts {
+    copilot: u64,
+    rabbit: u64,
+    human: Option<u64>,
+    /** `countUnresolved`: each bot with an open thread, in the order its first one appears. */
+    unresolved: Vec<(&'static str, u64)>,
+}
+
+/// What `prLink` made of the PR's threads.
+enum Asked {
+    /** The URL is not a GitHub PR's, so no query ran. */
+    No,
+    /** The query ran; its reply could not be read. */
+    Failed,
+    Counted(ThreadCounts),
+}
+
+fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
+    let reply: Value = serde_json::from_str(out?).ok()?;
+    let threads = reply.pointer("/data/repository/pullRequest/reviewThreads");
+    let nodes = threads
+        .and_then(|found| found.get("nodes"))
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let listed: Vec<Thread> = nodes
+        .iter()
+        .map(|node| {
+            let author = node.pointer("/comments/nodes/0/author");
+
+            Thread {
+                resolved: node
+                    .get("isResolved")
+                    .is_some_and(|flag| !matches!(flag, Value::Null | Value::Bool(false))),
+                login: author
+                    .and_then(|found| string_of(found, "login"))
+                    .unwrap_or_default(),
+                kind: author.and_then(|found| string_of(found, "__typename")),
+            }
+        })
+        .collect();
+    let counts = count_threads(&listed);
+    let mut unresolved: Vec<(&'static str, u64)> = Vec::new();
+
+    for upto in 1..=listed.len() {
+        let seen = count_threads(listed.get(..upto).unwrap_or_default());
+
+        for (name, now, total) in [
+            ("Copilot", seen.copilot, counts.copilot),
+            ("CodeRabbit", seen.rabbit, counts.rabbit),
+        ] {
+            if now > 0 && !unresolved.iter().any(|(known, _)| *known == name) {
+                unresolved.push((name, total));
+            }
+        }
+    }
+    let more = threads
+        .and_then(|found| found.pointer("/pageInfo/hasNextPage"))
+        .and_then(Value::as_bool)
+        == Some(true);
+
+    Some(ThreadCounts {
+        copilot: counts.copilot,
+        rabbit: counts.rabbit,
+        human: (!more).then_some(counts.human),
+        unresolved,
+    })
+}
+
+fn int(number: u64) -> Json {
+    Json::Int(number.to_string())
+}
+
+/// A JSON value as the cache prints it; none for a float or anything else JavaScript prints differently.
+pub(crate) fn json_of(value: &Value) -> Option<Json> {
+    Some(match value {
+        Value::Null => Json::Null,
+        Value::Bool(flag) => Json::Bool(*flag),
+        Value::Number(number) => {
+            let text_value = number.to_string();
+
+            if text_value.contains(['.', 'e', 'E']) || text_value.len() > 15 {
+                return None;
+            }
+
+            Json::Int(text_value)
+        }
+        Value::String(word) => Json::Str(word.clone()),
+        Value::Array(items) => Json::Arr(items.iter().map(json_of).collect::<Option<_>>()?),
+        Value::Object(fields) => Json::Obj(
+            fields
+                .iter()
+                .map(|(key, item)| Some((key.clone(), json_of(item)?)))
+                .collect::<Option<_>>()?,
+        ),
+    })
+}
+
+fn pair(key: &str, value: Json) -> (String, Json) {
+    (key.to_owned(), value)
+}
+
+/// The previous row of PR `number` of `repo`.
+fn old_pr<'a>(old: &Previous<'a>, repo: &str, number: u64) -> Option<&'a Json> {
+    old.links.iter().find_map(|link| {
+        let info = link.get("pr")?;
+        let same = info.get("repo").and_then(Json::as_str) == Some(repo)
+            && info.get("number") == Some(&int(number));
+
+        same.then_some(info)
+    })
+}
+
+/// `prProgressFacts`: the progress bar's PR facts, in the order TypeScript sets them.
+fn progress_facts(
+    view: &Value,
+    status: &str,
+    old: Option<&Json>,
+    human: Option<u64>,
+) -> Option<Vec<(String, Json)>> {
+    let checks = checks_of(view);
+    let pending = checks.iter().any(check_pending);
+    let mut facts = vec![
+        pair("checksPending", Json::Bool(pending)),
+        pair("hasChecks", Json::Bool(!checks.is_empty())),
+    ];
+    let finished = checks
+        .iter()
+        .filter_map(|check| text(check, "completedAt").and_then(date_ms))
+        .max();
+
+    if let (Some(at), false) = (finished, pending) {
+        facts.push(pair("ciAt", Json::Int(at.to_string())));
+    }
+    let head = view.get("headRefOid");
+    let failed_head = if status == "failing" {
+        head.and_then(json_of)
+    } else {
+        old.and_then(|found| found.get("ciFailedHead")).cloned()
+    };
+    let human_threads = human
+        .map(int)
+        .or_else(|| old.and_then(|found| found.get("humanThreads")).cloned());
+
+    if let Some(decision) = view.get("reviewDecision") {
+        facts.push(pair("decision", json_of(decision)?));
+    }
+
+    if let Some(count) = human_threads {
+        facts.push(pair("humanThreads", count));
+    }
+
+    if text(view, "mergeStateStatus") == Some("BEHIND") {
+        facts.push(pair("behind", Json::Bool(true)));
+    }
+
+    if let Some(oid) = head {
+        facts.push(pair("head", json_of(oid)?));
+    }
+
+    if let Some(oid) = failed_head {
+        facts.push(pair("ciFailedHead", oid));
+    }
+
+    Some(facts)
+}
+
+/// Where a PR row sits: its claim, worktree and stack.
+struct At<'a> {
+    claim: &'a Claim,
+    dir: &'a Path,
+    stack: &'a [u64],
+}
+
+/// `prLink`: one PR's row, with the thread counts read for it and its place in the stack.
+fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Option<(Json, Asked)> {
+    let url = url_of(view)?;
+    let asked = threads_command(url).map_or(Asked::No, |cmd| {
+        parse_threads(exec(reader, &cmd, at.dir).as_deref()).map_or(Asked::Failed, Asked::Counted)
+    });
+
+    let threads = match &asked {
+        Asked::Counted(counts) => Some(counts),
+        Asked::No | Asked::Failed => None,
+    };
+    let (copilot, rabbit) = threads.map_or((0, 0), |counts| (counts.copilot, counts.rabbit));
+    let human = threads.and_then(|counts| counts.human);
+    let status = classify(view);
+    let reviewers = reviewer_statuses(&reviewer_view(view, copilot, rabbit), url).ok()?;
+    let mut info = vec![
+        pair("repo", Json::Str(at.claim.repo.clone())),
+        pair("number", int(number)),
+        pair(
+            "title",
+            Json::Str(text(view, "title").unwrap_or_default().to_owned()),
+        ),
+        pair(
+            "draft",
+            Json::Bool(view.get("isDraft").and_then(Value::as_bool) == Some(true)),
+        ),
+        pair("dir", Json::Str(at.dir.display().to_string())),
+        pair(
+            "stack",
+            Json::Arr(at.stack.iter().copied().map(int).collect()),
+        ),
+        pair(
+            "reviewers",
+            Json::Arr(reviewers.iter().map(json_of).collect::<Option<_>>()?),
+        ),
+    ];
+
+    info.extend(progress_facts(
+        view,
+        status,
+        old_pr(&reader.old, &at.claim.repo, number),
+        human,
+    )?);
+
+    if !at.stack.is_empty() {
+        info.extend(layer_facts(at, number)?);
+    }
+    let label = if reader.claims.len() > 1 {
+        format!("{} #{number}", at.claim.repo)
+    } else {
+        format!("PR #{number}")
+    };
+
+    let row = Json::Obj(vec![
+        pair("label", Json::Str(label)),
+        pair("url", Json::Str(url.to_owned())),
+        pair("status", Json::Str(status.to_owned())),
+        pair("pr", Json::Obj(info)),
+    ]);
+
+    Some((row, asked))
+}
+
+/// The view `prLink` leaves behind: the reply with the thread counts it read set on it.
+fn counted(view: &Value, asked: &Asked) -> Value {
+    let mut out = view.clone();
+    let Value::Object(fields) = &mut out else {
+        return out;
+    };
+
+    match asked {
+        Asked::No => {}
+        Asked::Failed => {
+            fields.insert(
+                "unresolved".to_owned(),
+                Value::Object(serde_json::Map::new()),
+            );
+        }
+        Asked::Counted(counts) => {
+            let named = counts
+                .unresolved
+                .iter()
+                .map(|(name, total)| ((*name).to_owned(), Value::from(*total)));
+
+            fields.insert("unresolved".to_owned(), Value::Object(named.collect()));
+
+            if let Some(people) = counts.human {
+                fields.insert("humanUnresolved".to_owned(), Value::from(people));
+            }
+        }
+    }
+
+    out
+}
+
+/// The `layer` and `claimed` facts of a stacked PR.
+fn layer_facts(at: &At<'_>, number: u64) -> Option<Vec<(String, Json)>> {
+    let place = at
+        .stack
+        .iter()
+        .position(|layer| *layer == number)
+        .map_or(0, |index| index.saturating_add(1));
+    let layer = Json::Obj(vec![
+        pair("n", int(u64::try_from(place).ok()?)),
+        pair("of", int(u64::try_from(at.stack.len()).ok()?)),
+    ]);
+
+    Some(vec![
+        pair("layer", layer),
+        pair("claimed", Json::Bool(at.claim.pr == Some(number))),
+    ])
+}
+
+fn url_of(view: &Value) -> Option<&str> {
+    text(view, "url").filter(|url| !url.is_empty())
+}
+
+/// A claim's PR views, read once each.
+struct Views<'a> {
+    reader: &'a Reader<'a>,
+    dir: &'a Path,
+    seen: Vec<(u64, Option<Value>)>,
+}
+
+impl Views<'_> {
+    fn of(&mut self, number: u64) -> Option<Value> {
+        if let Some((_, known)) = self.seen.iter().find(|(known, _)| *known == number) {
+            return known.clone();
+        }
+        let read = pr_view(self.reader, self.dir, number);
+
+        self.seen.push((number, read.clone()));
+
+        read
+    }
+}
+
+/// `readPrs` for one claim; none when a reply cannot be printed back as JavaScript does.
+fn read_claim(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) -> Option<()> {
+    let claimed = claim.pr?;
+    let dir = reader.root.join(reader.ws).join(&claim.repo);
+    let mut views = Views {
+        reader,
+        dir: &dir,
+        seen: Vec::new(),
+    };
+    let view = views.of(claimed);
+    let layers = layers_of(reader, claim);
+    let all: Vec<u64> = if layers.len() > 1 {
+        layers.iter().filter_map(|(_, pr)| *pr).collect()
+    } else {
+        Vec::new()
+    };
+    let stack: Vec<u64> = if all.len() > 1 && all.contains(&claimed) {
+        all
+    } else {
+        Vec::new()
+    };
+    let at = At {
+        claim,
+        dir: &dir,
+        stack: &stack,
+    };
+
+    let mut seen = view.clone();
+
+    if view.as_ref().and_then(url_of).is_some() {
+        seen = read_rows(reader, gathered, &at, view.as_ref(), &mut views)
+            .ok()?
+            .or(seen);
+    } else {
+        gathered
+            .problems
+            .push(format!("{}: no URL for PR #{claimed}", claim.repo));
+    }
+    gathered.views.push((claim.repo.clone(), seen));
+    count_pr(gathered, claim, view.as_ref());
+    count_peers(gathered, &layers, claim, &mut views);
+
+    if claim
+        .branch
+        .as_deref()
+        .is_some_and(|branch| !branch.is_empty())
+        && view.is_none()
+    {
+        keep_missed_rows(reader, gathered, claim);
+    }
+
+    Some(())
+}
+
+/// The claimed PR's row, and a row per other layer of its stack.
+fn read_rows(
+    reader: &Reader<'_>,
+    gathered: &mut Gathered,
+    at: &At<'_>,
+    view: Option<&Value>,
+    views: &mut Views<'_>,
+) -> Result<Option<Value>, Unserved> {
+    let claimed = at.claim.pr.ok_or(Unserved)?;
+    let mut left = None;
+    let rows: Vec<u64> = if at.stack.is_empty() {
+        vec![claimed]
+    } else {
+        at.stack.to_vec()
+    };
+
+    for number in rows {
+        let row = if number == claimed {
+            view.cloned()
+        } else {
+            views.of(number)
+        };
+
+        if let Some(found) = row.filter(|candidate| url_of(candidate).is_some()) {
+            let (row, asked) = pr_link(reader, at, number, &found).ok_or(Unserved)?;
+
+            gathered.links.push(row);
+
+            if number == claimed {
+                left = Some(counted(&found, &asked));
+            }
+        } else {
+            gathered
+                .problems
+                .push(format!("{}: no URL for PR #{number}", at.claim.repo));
+        }
+    }
+
+    Ok(left)
+}
+
+/// `countStackPeers`: a stack is finished only when every other layer has a PR and it merged.
+fn count_peers(
+    gathered: &mut Gathered,
+    layers: &[(String, Option<u64>)],
+    claim: &Claim,
+    views: &mut Views<'_>,
+) {
+    let peers: Vec<&(String, Option<u64>)> = layers
+        .iter()
+        .filter(|(branch, pr)| {
+            Some(branch.as_str()) != claim.branch.as_deref() && (pr.is_none() || *pr != claim.pr)
+        })
+        .collect();
+
+    if peers.iter().any(|(_, pr)| pr.is_none()) {
+        gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
+    }
+
+    for number in peers.iter().filter_map(|(_, pr)| *pr) {
+        let merged = views
+            .of(number)
+            .is_some_and(|row| text(&row, "state") == Some("MERGED"));
+
+        if !merged {
+            gathered.stack_unmerged = gathered.stack_unmerged.saturating_add(1);
+        }
+    }
+}
+
+/// `countPr`.
+fn count_pr(gathered: &mut Gathered, claim: &Claim, view: Option<&Value>) {
+    let state = view.and_then(|row| text(row, "state"));
+
+    if state == Some("OPEN") {
+        gathered.open = gathered.open.saturating_add(1);
+
+        if view
+            .and_then(|row| row.get("isDraft"))
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            gathered.draft = gathered.draft.saturating_add(1);
+        }
+    } else if state == Some("MERGED") {
+        gathered.merged = gathered.merged.saturating_add(1);
+    }
+
+    if let Some(updated) = view
+        .and_then(|row| text(row, "updatedAt"))
+        .and_then(date_ms)
+    {
+        gathered.active_at = Some(gathered.active_at.map_or(updated, |at| at.max(updated)));
+    }
+    let head = view
+        .filter(|_| {
+            claim
+                .branch
+                .as_deref()
+                .is_some_and(|branch| !branch.is_empty())
+                && state == Some("MERGED")
+        })
+        .and_then(|row| text(row, "headRefOid"))
+        .filter(|oid| !oid.is_empty());
+
+    if let Some(oid) = head {
+        gathered
+            .merged_heads
+            .retain(|(repo, _)| *repo != claim.repo);
+        gathered
+            .merged_heads
+            .push((claim.repo.clone(), oid.to_owned()));
+    }
+}
+
+/// `keepMissedRows`: the rows the last read had, while they were built for this branch and PR.
+fn keep_missed_rows(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) {
+    gathered.unread = gathered.unread.saturating_add(1);
+    let built_for = reader
+        .old
+        .branches
+        .and_then(|branches| branches.get(&claim.repo))
+        .and_then(Json::as_str)
+        == claim.branch.as_deref();
+
+    if !built_for {
+        return;
+    }
+    let claimed = claim.pr.map(int);
+
+    for link in reader.old.links {
+        let Some(info) = link.get("pr") else { continue };
+
+        if info.get("repo").and_then(Json::as_str) != Some(claim.repo.as_str()) {
+            continue;
+        }
+        let same = info.get("number") == claimed.as_ref();
+        let in_stack = matches!(info.get("stack"), Some(Json::Arr(layers)) if claimed.as_ref().is_some_and(|number| layers.contains(number)));
+
+        if same || in_stack {
+            gathered.kept.push(link.clone());
+        }
+    }
+}
+
+/// Reads every claimed PR of the workspace; none when a reply cannot be printed back as JavaScript does.
+pub(crate) fn gather(reader: &Reader<'_>) -> Option<Gathered> {
+    let mut gathered = Gathered::default();
+
+    for claim in reader.claims {
+        read_claim(reader, &mut gathered, claim)?;
+    }
+
+    Some(gathered)
+}
+
+/// `restMergedHeads`: each claimed repo's merged PR head through REST, which spends the core budget, not GraphQL's; none unless every claimed PR merged.
+pub(crate) fn rest_merged(reader: &Reader<'_>) -> Option<Vec<(String, String)>> {
+    let claimed: Vec<&Claim> = reader
+        .claims
+        .iter()
+        .filter(|claim| {
+            claim
+                .branch
+                .as_deref()
+                .is_some_and(|branch| !branch.is_empty())
+        })
+        .collect();
+
+    if claimed.is_empty() || claimed.iter().any(|claim| claim.pr.is_none()) {
+        return None;
+    }
+    let mut heads = Vec::new();
+
+    for claim in claimed {
+        let dir = reader.root.join(reader.ws).join(&claim.repo);
+        let head = merged_head(reader, &dir, claim.pr?)?;
+        let peers: Vec<(String, Option<u64>)> = layers_of(reader, claim)
+            .into_iter()
+            .filter(|(branch, pr)| {
+                Some(branch.as_str()) != claim.branch.as_deref()
+                    && (pr.is_none() || *pr != claim.pr)
+            })
+            .collect();
+
+        if peers.iter().any(|(_, pr)| pr.is_none())
+            || peers
+                .iter()
+                .filter_map(|(_, pr)| *pr)
+                .any(|number| merged_head(reader, &dir, number).is_none())
+        {
+            return None;
+        }
+        heads.push((claim.repo.clone(), head));
+    }
+
+    Some(heads)
+}
+
+/// `mergedHead` of `restPrCommand`'s reply.
+fn merged_head(reader: &Reader<'_>, dir: &Path, number: u64) -> Option<String> {
+    let cmd: Vec<String> = [
+        "gh".to_owned(),
+        "api".to_owned(),
+        format!("repos/{{owner}}/{{repo}}/pulls/{number}"),
+        "--jq".to_owned(),
+        "{merged_at, head: .head.sha}".to_owned(),
+    ]
+    .to_vec();
+    let reply: Value = serde_json::from_str(&exec(reader, &cmd, dir)?).ok()?;
+    text(&reply, "merged_at").filter(|stamp| !stamp.is_empty())?;
+    let head = text(&reply, "head").filter(|oid| !oid.is_empty())?;
+
+    Some(head.to_owned())
+}

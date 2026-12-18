@@ -5,8 +5,6 @@ description: From the orchestrator, find workspaces `overbridge top sweep` leave
 
 # Cleanup
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 `overbridge top sweep` removes a workspace only when every claimed branch has a recorded PR that has merged.
 This skill covers the rest. `overbridge cleanup` does the checking and decides nothing on its own. You read its
 report, ask the user, and run `overbridge rm`.
@@ -30,21 +28,7 @@ with `;`. Never try to work around the guard.
 overbridge cleanup --json
 ```
 
-It fetches every repo, then prints one finding for each workspace and each orphan folder. It removes nothing.
-Each finding has:
-
-- **`ws`, `orphan`**: the workspace name, and whether it is a folder that `overbridge status` does not list.
-- **`verdict`**: `remove`, `review`, `rebind`, `ask`, or `keep`.
-- **`reason`**: why (see the table in step 2).
-- **`summary`**: one line for the report.
-- **`blockers`**: what removing it would lose or cut off: `uncommitted`, `unpushed`, `stash`, `stray-files`,
-  `session-active`, or `open-proposals` (proposals the user has not approved or denied yet), each with its `repo`.
-- **`repos`**: for each repo, `claim`, `head`, `ahead` (commits the default branch lacks), `pr` (the claim's PR), and
-  `itemPrs` (other PRs that name the item).
-- **`item`, `named`**: the item the claimed branch names, and the item the workspace is named for, each with `status`
-  (`open` or `done`).
-- **`agent`**: the session's state.
-- **`problems`**: reads that failed. A workspace with any is always `keep`.
+It fetches every repo and prints one finding per workspace and orphan folder (`ws`, `orphan`, `verdict`, `reason`, `summary`, `blockers`, `repos`, `item`, `named`, `agent`, `problems`; `overbridge cleanup` without `--json` prints the same as a table). It removes nothing. `blockers` is what removing would lose or cut off (`uncommitted`, `unpushed`, `stash`, `stray-files`, `session-active`, `open-proposals`), each with its `repo`. `problems` are reads that failed: a workspace with any is always `keep`.
 
 ## 2. Read the verdicts
 
@@ -72,22 +56,9 @@ A stash made while detached cannot be matched to a workspace, so it is not count
 
 ## 3. Report
 
-Print one table with every finding that is not `keep`, grouped in this order, then one line saying how many
-workspaces were kept. Link each PR and item.
+Print the table form's columns for every finding that is not `keep` (`ws`, `verdict`, `reason`, `summary`), grouped in the order of the table above, with each PR (`repos[].pr`, `itemPrs`) and item (`item`, `named`, with status) linked, then one line saying how many workspaces were kept.
 
-```
-| ws | verdict | why | PR | item |
-| --- | --- | --- | --- | --- |
-| ENG-36603 | remove | PR merged from another branch | #3301 fix/ENG-36603-renamed | ENG-36603 (done) |
-| ENG-37729 (orphan) | remove | folder not tracked by overbridge | none | none |
-| ENG-37001 | review first | merged; uncommitted changes in portal | #3288 | ENG-37001 (done) |
-| ENG-37559 | rebind | named for a done item, holds ENG-37558's open PR | #3290 | ENG-37559 (done) |
-| ENG-37800 | ask | never started; item still open | none | ENG-37800 (open) |
-```
-
-For each "review first" row, say what to look at: the repo and the blocker (`git -C <root>/<ws>/<repo> status`,
-`git -C <root>/<ws>/<repo> log origin/<default>..HEAD`, `git -C <root>/<ws>/<repo> stash list`, or the stray file
-names). With `--dry-run`, stop here.
+For each "review first" row, say what to look at: the repo and the blocker (`git -C <root>/<ws>/<repo> status`, `git -C <root>/<ws>/<repo> log origin/<default>..HEAD`, `git -C <root>/<ws>/<repo> stash list`, or the stray file names). With `--dry-run`, stop here.
 
 ## 4. Confirm and remove
 
@@ -111,7 +82,7 @@ and offer the move:
 
 ```sh
 overbridge release <repo> --ws <ws>
-overbridge start <repo> <the PR's item> --prompt "/pickup #<pr>"
+overbridge start <repo> <the PR's item> --prompt "/resolve-feedback #<pr>"
 ```
 
 Run it only when the user agrees and the row has no blockers. The old workspace then shows up as `item-done` on
@@ -119,8 +90,7 @@ the next scan.
 
 ## 5. Finish
 
-Run `overbridge cleanup` again (the table form) and report: what was removed, what `overbridge rm` refused and
-why, and what is still waiting on the user.
+Run `overbridge cleanup` again and report what was removed, what `overbridge rm` refused and why, and what still waits on the user.
 
 ## Rules
 

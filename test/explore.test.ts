@@ -1,28 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { appsToStop, closeExplorePanes, openPanelRepo, PANEL_SIZE, panelTitle, pickerHit, pickerOffset, renderPicker, showPanel, showTerminal, singleFlight, SyncStep, syncPlan, terminalTitle, toggleTerminal, type TerminalDeps } from "../src/explore";
+import { appsToStop, closeExplorePanes, openPanelRepo, PANEL_SIZE, panelTitle, pickerHit, pickerOffset, renderPicker, showPanel, showTerminal, singleFlight, terminalTitle, toggleTerminal, type TerminalDeps } from "../src/explore";
 import { type Mux, type MuxPane, type NewPane, tmuxMux } from "../src/mux";
 import { buttons, type TopSnapshot } from "../src/top";
 import { ORCHESTRATION_TABS } from "../src/orchestration";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
-
-describe("syncPlan", () => {
-  test("adds a missing checkout", () => {
-    expect(syncPlan({ exists: false, dirty: false, onDefaultBranch: true })).toBe(SyncStep.Add);
-  });
-
-  test("moves a clean checkout on the default branch's history", () => {
-    expect(syncPlan({ exists: true, dirty: false, onDefaultBranch: true })).toBe(SyncStep.Move);
-  });
-
-  test("leaves local changes alone", () => {
-    expect(syncPlan({ exists: true, dirty: true, onDefaultBranch: true })).toBe(SyncStep.KeepDirty);
-  });
-
-  test("leaves local commits alone", () => {
-    expect(syncPlan({ exists: true, dirty: false, onDefaultBranch: false })).toBe(SyncStep.KeepAhead);
-  });
-});
 
 describe("singleFlight", () => {
   test("joins a call in flight for the same key, and starts again once it settles", async () => {

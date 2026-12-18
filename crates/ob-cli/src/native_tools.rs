@@ -12,29 +12,49 @@ const USAGE: &str = "usage: overbridge native-tools ls|md|json\n       overbridg
 
 const UNREADABLE: &str = "the native-tools table is unreadable";
 
+/// Why `native-tools` printed nothing; its text is the message to print.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Failure {
+    /// The arguments are not a known form.
+    #[error("{USAGE}")]
+    Usage,
+    /// The embedded table does not parse.
+    #[error("{UNREADABLE}")]
+    Unreadable,
+    /// The running binary's path is unknown.
+    #[error("native-tools coverage reads `ob history`: cannot find ob")]
+    NoExe,
+    /// `history --by commands` failed.
+    #[error("cannot read `ob history --by commands`")]
+    HistoryFailed,
+    /// `history --by commands` printed something that is not JSON.
+    #[error("`ob history --by commands` printed no JSON")]
+    HistoryNotJson,
+    /// A count does not fit.
+    #[error("a call count is too large")]
+    CountTooLarge,
+}
+
 /// What the command prints.
 ///
 /// # Errors
-/// The message to print when the table is unreadable or the arguments are not a known form.
-pub fn run(args: &[&str]) -> Result<String, String> {
-    let table =
-        || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| UNREADABLE.to_owned());
+/// A `Failure` when the table is unreadable or the arguments are not a known form.
+pub fn run(args: &[&str]) -> Result<String, Failure> {
+    let table = || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| Failure::Unreadable);
 
     match args {
         ["coverage", rest @ ..] => {
             let exe = std::env::current_exe()
                 .ok()
                 .and_then(|path| path.to_str().map(str::to_owned))
-                .ok_or_else(|| {
-                    "native-tools coverage reads `ob history`: cannot find ob".to_owned()
-                })?;
+                .ok_or(Failure::NoExe)?;
 
             coverage(rest, &CommandRunner, &exe)
         }
-        ["ls"] => lines(&table()?).ok_or_else(|| UNREADABLE.to_owned()),
-        ["md"] => markdown(&table()?).ok_or_else(|| UNREADABLE.to_owned()),
+        ["ls"] => lines(&table()?).ok_or(Failure::Unreadable),
+        ["md"] => markdown(&table()?).ok_or(Failure::Unreadable),
         ["json"] => Ok(TABLE.to_owned()),
-        _ => Err(USAGE.to_owned()),
+        _ => Err(Failure::Usage),
     }
 }
 
@@ -160,7 +180,7 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 const BAN_DEFAULT_PERCENT: f64 = 90.0;
 
 /// `native-tools coverage [--hours n]`: the share of the Bash history the table covers, read from `<exe> history --by commands`.
-fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, String> {
+fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Failure> {
     let hours = match args {
         [] => "720",
         ["--hours", num]
@@ -171,7 +191,7 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Str
         {
             num.trim_start_matches('0')
         }
-        _ => return Err(USAGE.to_owned()),
+        _ => return Err(Failure::Usage),
     };
     let out = runner.run(&[
         exe.to_owned(),
@@ -184,15 +204,15 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Str
     ]);
 
     if !out.ok {
-        return Err("cannot read `ob history --by commands`".to_owned());
+        return Err(Failure::HistoryFailed);
     }
 
-    let rows: Value = serde_json::from_str(&out.stdout)
-        .map_err(|_invalid| "`ob history --by commands` printed no JSON".to_owned())?;
-    let counts = label_counts(&rows).ok_or_else(|| "a call count is too large".to_owned())?;
-    let table: Value = serde_json::from_str(TABLE).map_err(|_unreadable| UNREADABLE.to_owned())?;
+    let rows: Value =
+        serde_json::from_str(&out.stdout).map_err(|_invalid| Failure::HistoryNotJson)?;
+    let counts = label_counts(&rows).ok_or(Failure::CountTooLarge)?;
+    let table: Value = serde_json::from_str(TABLE).map_err(|_unreadable| Failure::Unreadable)?;
 
-    report(&table, &counts).ok_or_else(|| "a call count is too large".to_owned())
+    report(&table, &counts).ok_or(Failure::CountTooLarge)
 }
 
 /// Calls per subcommand from the rows of `history --by commands --json`: Bash rows labelled `overbridge <sub>` or `ws <sub>`, in first-seen order.
@@ -428,11 +448,7 @@ mod tests {
             &["--hours", "1e1"],
             &["x"],
         ] {
-            assert_eq!(
-                coverage(args, &fake, "ob"),
-                Err(USAGE.to_owned()),
-                "{args:?}"
-            );
+            assert_eq!(coverage(args, &fake, "ob"), Err(Failure::Usage), "{args:?}");
         }
     }
 }

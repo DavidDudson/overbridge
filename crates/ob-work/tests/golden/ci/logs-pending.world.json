@@ -1,0 +1,27 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "a",
+    "state": "PENDING",
+    "bucket": "pending",
+    "link": "https://github.com/o/r/actions/runs/11/job/1"
+   },
+   {
+    "name": "b",
+    "state": "PENDING",
+    "bucket": "pending",
+    "link": "https://github.com/o/r/actions/runs/12/job/2"
+   },
+   {
+    "name": "c",
+    "state": "SUCCESS",
+    "bucket": "pass",
+    "link": "https://github.com/o/r/actions/runs/13/job/3"
+   }
+  ]
+ ],
+ "replies": {}
+}

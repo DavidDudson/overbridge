@@ -15,9 +15,9 @@ use crate::context::{
 use crate::query::Parsed;
 
 /// Failing checks whose log is read per bundle.
-pub const MAX_LOGS: usize = 6;
+pub(crate) const MAX_LOGS: usize = 6;
 /// Log lines kept per failing check in the file; the render cuts it further unless `--full`.
-pub const LOG_LINES: usize = 120;
+pub(crate) const LOG_LINES: usize = 120;
 
 /// What the store reads and writes, injected.
 pub trait ContextDeps: Send + Sync + 'static {
@@ -31,7 +31,7 @@ pub trait ContextDeps: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Parsed<RawContext>, String>> + Send;
     /// What the item store knows of the PR.
     fn probe(&self, slug: &str, pr: u64) -> Option<ContextProbe>;
-    /// The log tail of a failing check, already rendered to [`LOG_LINES`] lines, or why it could not be read.
+    /// The log tail of a failing check, already rendered to `LOG_LINES` lines, or why it could not be read.
     fn logs(
         &self,
         slug: &str,
@@ -295,7 +295,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             {
                 let mut guard = self.lock();
                 guard.hits = guard.hits.saturating_add(1);
-            }
+            };
             return ContextReply::Ok(Box::new(ContextOk {
                 ok: true,
                 bundle: byte.clone(),
@@ -337,7 +337,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         {
             let mut guard = self.lock();
             guard.stale = guard.stale.saturating_add(1);
-        }
+        };
         ContextReply::Ok(Box::new(ContextOk {
             ok: true,
             age_ms: self.inner.deps.now().saturating_sub(byte.built_at),

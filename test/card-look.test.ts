@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { prHealthInput, pulseGlyph, pulses, timeTint, titleTone } from "../src/card-look";
 import { HEALTH_LOOK, healthOf } from "../src/pr-look";
@@ -9,7 +10,7 @@ import { textWidth } from "../src/term";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const MINUTE_MS = 60_000;
-const entry = (over: Partial<Entry> = {}): Entry => ({ tab: "a", section: Section.Workspaces, glyph: "󰋗", label: "a", state: "waiting", ...over });
+const entry = (over: Partial<Entry> = {}): Entry => withCard({ tab: "a", section: Section.Workspaces, glyph: "󰋗", label: "a", state: "waiting", ...over });
 
 describe("timeTint", () => {
   test("a wait turns red after ten minutes", () => {
@@ -87,7 +88,7 @@ describe("card rendering", () => {
     const text = entryLines(e, 0, false, 40).join("\n");
 
     expect(text).toContain("\x1b[31m15m\x1b[0m");
-    expect(plain(text)).toContain("15m needs input");
+    expect(plain(text)).toContain("15m permission needed");
   });
 
   test("PR chips share the status row and keep the card's width", () => {

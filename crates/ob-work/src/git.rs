@@ -100,6 +100,11 @@ fn drain<Output: Read + Send + 'static>(pipe: Option<Output>) -> std::thread::Jo
 
 /// `git -C <dir> <args>` with both streams kept; a call past the limit, or that cannot start, is a failure.
 pub(crate) fn run_out(dir: &Path, args: &[&str]) -> Out {
+    run_out_within(dir, args, WIDE_LIMIT)
+}
+
+/// `run_out` with a limit of the caller's choosing, for a call that may take longer than `WIDE_LIMIT`.
+pub(crate) fn run_out_within(dir: &Path, args: &[&str], limit: Duration) -> Out {
     let failed = |stderr: String| Out {
         ok: false,
         stdout: String::new(),
@@ -118,14 +123,14 @@ pub(crate) fn run_out(dir: &Path, args: &[&str]) -> Out {
     };
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
-    let status = ob_spawn::wait_within(&mut child, WIDE_LIMIT);
+    let status = ob_spawn::wait_within(&mut child, limit);
     let (stdout, stderr) = (
         stdout.join().unwrap_or_default(),
         stderr.join().unwrap_or_default(),
     );
 
     status.map_or_else(
-        || failed(format!("git timed out after {}s", WIDE_LIMIT.as_secs())),
+        || failed(format!("git timed out after {}s", limit.as_secs())),
         |text| Out {
             ok: text.success(),
             stdout,

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "workspaces": {
+    "bpr": {
+      "repos": {
+        "app": {
+          "branch": "7-x",
+          "pr": 7
+        }
+      }
+    },
+    "bnopr": {
+      "repos": {
+        "app": {
+          "branch": "feat/12-x"
+        }
+      }
+    },
+    "breuse": {
+      "repos": {
+        "app": {
+          "branch": "7-x",
+          "pr": 7
+        }
+      }
+    },
+    "bstale": {
+      "repos": {
+        "app": {
+          "branch": "7-x",
+          "pr": 7
+        }
+      }
+    }
+  }
+}

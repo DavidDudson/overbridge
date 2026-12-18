@@ -1,0 +1,19 @@
+{
+  "url": "https://github.com/o/app/pull/20",
+  "title": "PR 20",
+  "isDraft": false,
+  "updatedAt": "2026-06-01T10:00:00Z",
+  "state": "MERGED",
+  "headRefOid": "mm1",
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "CLEAN",
+  "reviewDecision": "APPROVED",
+  "statusCheckRollup": [],
+  "reviewRequests": [],
+  "latestReviews": [],
+  "comments": [],
+  "labels": [],
+  "author": {
+    "login": "dev"
+  }
+}

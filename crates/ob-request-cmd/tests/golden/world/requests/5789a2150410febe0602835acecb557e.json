@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "id": "5789a2150410febe0602835acecb557e",
+  "argv": [
+    "rg",
+    "-n",
+    "x"
+  ],
+  "tainted": false,
+  "taint": [],
+  "status": "failed",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "search",
+  "argvKey": "24781b4f779cc706304f37738c1d685358c532a25a37d4ade2881bc99b0c4088",
+  "digest": "6d5f0b90f3a65877565320041df2dfb993c0fd777f00a0ddd9bfe39003cecb6b",
+  "createdAt": 1799999480000,
+  "expiresAt": 1800000080000,
+  "timeoutMs": 120000,
+  "startedAt": 1799999500000,
+  "decision": "allowed",
+  "result": {
+    "exit": 3,
+    "timedOut": false,
+    "truncated": true,
+    "output": "no trailing newline",
+    "ms": 15
+  }
+}

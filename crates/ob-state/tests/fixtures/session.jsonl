@@ -1,0 +1,14 @@
+{"kind":"hook","at":1000,"event":"SessionStart"}
+{"kind":"hook","at":2000,"event":"UserPromptSubmit"}
+{"kind":"stage","at":3000,"stage":"plan"}
+{"kind":"hook","at":4000,"event":"PermissionRequest","tool":"ExitPlanMode"}
+{"kind":"hook","at":4500,"event":"PreToolUse","tool":"Read"}
+{"kind":"usage","at":5000,"input":10}
+{"kind":"hook","at":9000,"event":"PostToolUse","tool":"ExitPlanMode"}
+{"kind":"stage","at":9500,"stage":"implement"}
+{"kind":"hook","at":10000,"event":"PreToolUse","tool":"Edit"}
+{"kind":"check","at":20000,"group":"lint","exit":1,"queuedMs":0,"runMs":4000}
+{"kind":"hook","at":21000,"event":"Stop"}
+{"kind":"hook","at":22000,"event":"UserPromptSubmit"}
+{"kind":"check","at":30000,"group":"lint","exit":0,"queuedMs":0,"runMs":4000}
+{"kind":"hook","at":31000,"event":"Stop"}

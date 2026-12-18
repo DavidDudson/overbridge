@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "id": "fa88f0f7b9bbdcb888988b5f7ae782d6",
+  "argv": [
+    "sudo",
+    "systemctl",
+    "restart",
+    "x y"
+  ],
+  "argvKey": "d915ba16a5d2fbb8803151c196657fa30fdd4b35ce6f1f3cb00e4ceade60e96f",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "restart",
+  "tainted": false,
+  "taint": [],
+  "createdAt": 1799999100000,
+  "expiresAt": 1799999700000,
+  "timeoutMs": 120000,
+  "status": "manual",
+  "digest": "8654e07d0efada74b363578737b6e57871445a1b70ea9430a7e244648c1ab515"
+}

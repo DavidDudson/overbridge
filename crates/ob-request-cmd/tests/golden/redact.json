@@ -1,0 +1,354 @@
+[
+ {
+  "text": "plain text\nsecond line\n",
+  "out": "plain text\nsecond line\n"
+ },
+ {
+  "text": "",
+  "out": ""
+ },
+ {
+  "text": "ok",
+  "out": "ok"
+ },
+ {
+  "text": "\u001b[31mred\u001b[0m and \u001b]0;title\u0007after",
+  "out": "red and after"
+ },
+ {
+  "text": "\u001b]8;;http://x\u001b\\link\u001b]8;;\u001b\\",
+  "out": "link"
+ },
+ {
+  "text": "\u001bc reset\u001bM",
+  "out": "c reset"
+ },
+ {
+  "text": "ctl\u0000\u0001\bkeep\ttab\nnl\u000b\f\u000e\u001fend\r\n",
+  "out": "ctlkeep\ttab\nnlend\r\n"
+ },
+ {
+  "text": "-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY----- after",
+  "out": "[private key redacted] after"
+ },
+ {
+  "text": "-----BEGIN PRIVATE KEY-----\nunterminated body",
+  "out": "[private key redacted]"
+ },
+ {
+  "text": "x -----BEGIN OPENSSH PRIVATE KEY-----\nA\n-----END OPENSSH PRIVATE KEY-----\n-----BEGIN EC PRIVATE KEY-----\nB",
+  "out": "x [private key redacted]\n[private key redacted]"
+ },
+ {
+  "text": "token ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa end",
+  "out": "token *** end"
+ },
+ {
+  "text": "gho_BBBBBBBBBBBBBBBBBBBB",
+  "out": "***"
+ },
+ {
+  "text": "ghp_aaaaaaaaaaaaaaaaaaa",
+  "out": "ghp_aaaaaaaaaaaaaaaaaaa"
+ },
+ {
+  "text": "ghs_aaaaaaaaaaaaaaaaaaaaaaaaa_more",
+  "out": "ghs_aaaaaaaaaaaaaaaaaaaaaaaaa_more"
+ },
+ {
+  "text": "xghp_aaaaaaaaaaaaaaaaaaaaaaaaa",
+  "out": "xghp_aaaaaaaaaaaaaaaaaaaaaaaaa"
+ },
+ {
+  "text": "github_pat_A1_A1_A1_A1_A1_A1_A1_A1_A1_A1_",
+  "out": "***"
+ },
+ {
+  "text": "glpat-x-y_zx-y_zx-y_zx-y_z",
+  "out": "***"
+ },
+ {
+  "text": "sk-abc123_-abc123_-abc123_-",
+  "out": "***"
+ },
+ {
+  "text": "sk-short",
+  "out": "sk-short"
+ },
+ {
+  "text": "xoxb-1234567890-abcdef",
+  "out": "***"
+ },
+ {
+  "text": "xoxa-123456789",
+  "out": "xoxa-123456789"
+ },
+ {
+  "text": "AKIAABCDEFGHIJKLMNOP",
+  "out": "***"
+ },
+ {
+  "text": "ASIAABCDEFGHIJKLMNOP1",
+  "out": "ASIAABCDEFGHIJKLMNOP1"
+ },
+ {
+  "text": "AKIAABCDEFGHIJKLMNOPQ",
+  "out": "AKIAABCDEFGHIJKLMNOPQ"
+ },
+ {
+  "text": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk",
+  "out": "***"
+ },
+ {
+  "text": "eyJabc.def.ghi",
+  "out": "eyJabc.def.ghi"
+ },
+ {
+  "text": "https://user:pw@example.com/path",
+  "out": "https://***@example.com/path"
+ },
+ {
+  "text": "git+ssh://deploy:hunter2@host:22/x",
+  "out": "git+ssh://***@host:22/x"
+ },
+ {
+  "text": "ftp://a@b",
+  "out": "ftp://***@b"
+ },
+ {
+  "text": "http://nopassword.example.com/x@y",
+  "out": "http://nopassword.example.com/x@y"
+ },
+ {
+  "text": "scheme-with-too-long-name12345://u:p@h",
+  "out": "scheme-with-too-long-name12345://***@h"
+ },
+ {
+  "text": "HTTPS://U:P@H",
+  "out": "HTTPS://***@H"
+ },
+ {
+  "text": "Authorization: Bearer abc.def-ghi",
+  "out": "Authorization: ***"
+ },
+ {
+  "text": "authorization:basic dXNlcjpwdw==",
+  "out": "authorization:***"
+ },
+ {
+  "text": "AUTHORIZATION   token abc123",
+  "out": "AUTHORIZATION   ***"
+ },
+ {
+  "text": "Authorization: plainvalue rest",
+  "out": "Authorization: *** rest"
+ },
+ {
+  "text": "authorization:",
+  "out": "authorization***"
+ },
+ {
+  "text": "authorization: 'quoted'",
+  "out": "authorization*** 'quoted'"
+ },
+ {
+  "text": "bearer abcdefgh12345",
+  "out": "bearer ***"
+ },
+ {
+  "text": "Basic dXNlcjpwYXNz",
+  "out": "Basic ***"
+ },
+ {
+  "text": "bearer short",
+  "out": "bearer short"
+ },
+ {
+  "text": "the bearerabcdefgh12345 word",
+  "out": "the bearerabcdefgh12345 word"
+ },
+ {
+  "text": "BEARER   ABCDEFGH",
+  "out": "BEARER ***"
+ },
+ {
+  "text": "API_KEY=abc123",
+  "out": "API_KEY=***"
+ },
+ {
+  "text": "api-key: 'quoted value'",
+  "out": "api-key: ***"
+ },
+ {
+  "text": "password=\"a b c\"",
+  "out": "password=***"
+ },
+ {
+  "text": "PASSWD = hunter2, next",
+  "out": "PASSWD = ***, next"
+ },
+ {
+  "text": "my_secret_token:value;rest",
+  "out": "my_secret_token:***;rest"
+ },
+ {
+  "text": "client.secret=xyz",
+  "out": "client.secret=***"
+ },
+ {
+  "text": "DB_PASSWORD=p@ss w0rd",
+  "out": "DB_PASSWORD=*** w0rd"
+ },
+ {
+  "text": "private_key=abc",
+  "out": "private_key=***"
+ },
+ {
+  "text": "PrivateKey: abc",
+  "out": "PrivateKey: ***"
+ },
+ {
+  "text": "credentials=abc",
+  "out": "credentials=***"
+ },
+ {
+  "text": "auth=1",
+  "out": "auth=***"
+ },
+ {
+  "text": "author=bob",
+  "out": "author=***"
+ },
+ {
+  "text": "authority: x",
+  "out": "authority: ***"
+ },
+ {
+  "text": "tokens: a b",
+  "out": "tokens: *** b"
+ },
+ {
+  "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxtoken=abc",
+  "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxtoken=abc"
+ },
+ {
+  "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasecret=abc",
+  "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasecret=***"
+ },
+ {
+  "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasecret=abc",
+  "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaasecret=abc"
+ },
+ {
+  "text": "token=notasecretname",
+  "out": "token=***"
+ },
+ {
+  "text": "no separator token abc",
+  "out": "no separator token abc"
+ },
+ {
+  "text": "TOKEN=",
+  "out": "TOKEN="
+ },
+ {
+  "text": "token=;",
+  "out": "token=;"
+ },
+ {
+  "text": "token=\"unterminated",
+  "out": "token=\"unterminated"
+ },
+ {
+  "text": "token='a'b",
+  "out": "token=***b"
+ },
+ {
+  "text": "secret=a,b",
+  "out": "secret=***,b"
+ },
+ {
+  "text": "secret:\tTAB",
+  "out": "secret:\t***"
+ },
+ {
+  "text": "kKey=x",
+  "out": "kKey=x"
+ },
+ {
+  "text": "api_kKey=x",
+  "out": "api_kKey=x"
+ },
+ {
+  "text": "tokſen=x",
+  "out": "tokſen=x"
+ },
+ {
+  "text": "passſword=x",
+  "out": "passſword=x"
+ },
+ {
+  "text": "tıoken=x",
+  "out": "tıoken=x"
+ },
+ {
+  "text": "étoken=abc",
+  "out": "étoken=***"
+ },
+ {
+  "text": "tokené=abc",
+  "out": "tokené=abc"
+ },
+ {
+  "text": "tokén=abc",
+  "out": "tokén=abc"
+ },
+ {
+  "text": "😀secret=1",
+  "out": "😀secret=***"
+ },
+ {
+  "text": "token =　value",
+  "out": "token =　***"
+ },
+ {
+  "text": "token=1",
+  "out": "token=1"
+ },
+ {
+  "text": "token=﻿v",
+  "out": "token=﻿***"
+ },
+ {
+  "text": "token=ab",
+  "out": "token=***"
+ },
+ {
+  "text": "preébearer abcdefgh1234",
+  "out": "preébearer ***"
+ },
+ {
+  "text": "éghp_aaaaaaaaaaaaaaaaaaaaaaaaa",
+  "out": "é***"
+ },
+ {
+  "text": "sk-aaaaaaaaaaaaaaaaaaaaé",
+  "out": "***é"
+ },
+ {
+  "text": "mixed: password=one token=two secret=three",
+  "out": "mixed: password=*** token=*** secret=***"
+ },
+ {
+  "text": "line1 token=a\nline2 token=b",
+  "out": "line1 token=***\nline2 token=***"
+ },
+ {
+  "text": "nested AUTH_TOKEN=abc123 and Authorization: Bearer xyz",
+  "out": "nested AUTH_TOKEN=*** and Authorization: ***"
+ },
+ {
+  "text": "https://user:token=abc@host/ghp_zzzzzzzzzzzzzzzzzzzzzz",
+  "out": "https://***@host/***"
+ }
+]

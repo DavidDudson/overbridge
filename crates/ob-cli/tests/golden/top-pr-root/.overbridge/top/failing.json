@@ -1,0 +1,24 @@
+{
+  "links": [
+    {
+      "label": "PR #8",
+      "url": "https://github.com/o/app/pull/8",
+      "status": "pending",
+      "pr": {
+        "repo": "app",
+        "number": 8,
+        "title": "old",
+        "draft": false,
+        "dir": "/old",
+        "stack": [],
+        "reviewers": [],
+        "humanThreads": 3,
+        "ciFailedHead": "zzz"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/2-y"
+  },
+  "at": 5
+}

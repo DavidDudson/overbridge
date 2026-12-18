@@ -1,0 +1,83 @@
+# Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit.
+# Every key is shown at its default. An empty config is valid: leave out what you do not change.
+
+# Check queue tunables beyond the `check-queue:` block.
+checkq:
+  # What a check remembers between runs: passes and replayed failures.
+  cache:
+    # Passes kept per store; the oldest are dropped past this.
+    kept-passes: 500
+    # How long a failure is replayed instead of rerun.
+    failure-max-age: "10m"
+    # How long a failed test run is replayed (shorter: tests are more often flaky).
+    test-failure-max-age: "2m"
+    # Output fragments (matched without regard to case) that mark a failure as environmental, so it is never replayed.
+    network-failure-patterns: ["ECONNREFUSED","ECONNRESET","ETIMEDOUT","ENOTFOUND","EAI_AGAIN","ENETUNREACH","EHOSTUNREACH","ERR_SOCKET_TIMEOUT","socket hang up","FetchError","getaddrinfo","could not resolve host","network is unreachable","connection (?:refused|reset|timed out)","TLS handshake timeout"]
+  # How much of a run's output is kept.
+  output:
+    # Lines of a failed run's tail shown and stored.
+    tail-lines: 40
+    # Characters of that tail, at most.
+    tail-chars: 4000
+    # Bytes of a captured run kept for `--capture`.
+    keep-size: "4000000B"
+  # Run-time history used to estimate how long a check takes.
+  history:
+    # Run times kept per repo and exact command.
+    kept-runs: 20
+  # When a quick check skips the queue and how the load gate settles.
+  queue:
+    # How long the 1-minute load average takes to show a new run.
+    load-settle: "1m"
+    # Passing runs of the exact command a queue skip needs.
+    skip-min-runs: 3
+
+# Workspace lifecycle tunables.
+life:
+  # `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.
+  cleanup:
+    # How long a `gh` read may run before it is killed and read as failed.
+    gh-timeout: "30s"
+    # How long any other read, a fetch included, may run.
+    git-timeout: "15m"
+    # How long a saved PR read is reused. Merged PRs never change and are kept for `immutable-max-age`.
+    fact-ttl: "2m"
+    # How long a merged PR read is kept in the saved file.
+    immutable-max-age: "30d"
+    # How many `gh` reads run at once.
+    concurrency: 24
+    # A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan.
+    max-rounds: 6
+    # PRs searched per work item.
+    pr-search-limit: 30
+  # `overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.
+  remove:
+    # How long one git call (a worktree list, remove or prune) may run before it is killed.
+    git-timeout: "15m"
+    # How long a process of the workspace gets to exit on SIGTERM before it is killed.
+    term-grace: "3s"
+    # How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.
+    tab-gone-timeout: "5s"
+    # How often the worker looks at the tab list while it waits for the tab to close.
+    tab-gone-poll: "100ms"
+  # `overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.
+  start-many:
+    # Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this.
+    max-jobs: 4
+    # How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped.
+    wait: "2m"
+    # Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back.
+    stagger: "10s"
+    # Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds.
+    max-queue-waiting: 6
+    # How long one `overbridge start` child may run before it is killed and counted as failed.
+    child-timeout: "10m"
+    # How long the scheduler sleeps between looks at the machine, the stagger gap and the queue.
+    poll: "1s"
+    # How long `overbridge rm` may run when it removes a workspace a failed start left half made.
+    remove-timeout: "15m"
+
+# Overrides of the card rows, by key.
+state:
+  # One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.
+  rows: []

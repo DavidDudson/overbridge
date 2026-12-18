@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 use crate::repo_apps::apps;
+use crate::repo_browser::browser;
 use crate::repo_buttons::validate_button;
 
 /// How a layer is read: `partial` layers may omit required keys; `root` allows the root-only keys.
@@ -41,6 +42,7 @@ const TOP_KEYS: &[&str] = &[
     "check-assertions",
     "check-changed",
     "icebox",
+    "browser",
     "pre-commit",
     "loop",
     "branch",
@@ -87,7 +89,7 @@ const REVIEW_KEYS: &[&str] = &[
     "record",
     "coderabbit",
 ];
-const CODERABBIT_KEYS: &[&str] = &["enabled", "flags", "timeout-seconds"];
+const CODERABBIT_KEYS: &[&str] = &["enabled", "flags", "timeout-seconds", "pending-seconds"];
 const CI_KEYS: &[&str] = &["gates"];
 const ICEBOX_KEYS: &[&str] = &["prune", "idle-days"];
 const PRE_COMMIT_KEYS: &[&str] = &["skip", "run"];
@@ -120,6 +122,7 @@ const PRIORITY_RULE_KEYS: &[&str] = &["priority", "branch", "item", "type", "lab
 const PERSONA_DIR: &str = ".overbridge/personas";
 const HARNESS_SUBAGENT_CAP: f64 = 20.0;
 const MAX_CODERABBIT_TIMEOUT_SECONDS: f64 = 7200.0;
+const MAX_CODERABBIT_PENDING_SECONDS: f64 = 3600.0;
 const LINK_PLACEHOLDERS: &[&str] = &["path", "line", "relpath", "owner", "repo", "sha"];
 const OWNED_FLAGS: &[&str] = &[
     "--agent",
@@ -150,7 +153,7 @@ fn default_config() -> Value {
         "boardColumns": {},
         "apps": [],
         "commands": {},
-        "review": { "exclude": [], "localDir": PERSONA_DIR, "shipPr": true, "maxParallel": 0, "record": true, "coderabbit": { "enabled": "auto", "flags": [], "timeoutSeconds": 1200 } },
+        "review": { "exclude": [], "localDir": PERSONA_DIR, "shipPr": true, "maxParallel": 0, "record": true, "coderabbit": { "enabled": "auto", "flags": [], "timeoutSeconds": 300, "pendingSeconds": 300 } },
         "ci": { "gates": [] },
         "diff": { "generated": [], "context": 1, "relaxedContext": 3 },
         "checkQueue": {
@@ -164,6 +167,7 @@ fn default_config() -> Value {
         "checkScope": { "mode": "enforce", "maxProjects": 5 },
         "checkAssertions": { "mode": "warn", "helpers": [] },
         "icebox": { "prune": [] },
+        "browser": { "mode": "manual", "idleCloseMinutes": 10, "profile": "workspace" },
         "preCommit": { "skip": true },
         "loop": { "pr": true, "approve": "ask" },
         "branch": { "unique": "collision" },
@@ -347,6 +351,7 @@ pub fn validate_config(
     loop_config(&mut pred, raw, &mut config);
     branch(&mut pred, raw, &mut config);
     icebox(&mut pred, raw, &mut config);
+    browser(&mut pred, raw, &mut config);
     pre_commit(&mut pred, raw, &mut config);
 
     if let Some(ide) = parse_ide(&mut pred, raw.get("ide")) {
@@ -810,7 +815,8 @@ fn review(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 }
 
 fn parse_coderabbit(pred: &mut Problems, raw: Option<&Value>) -> Value {
-    let mut out = json!({ "enabled": "auto", "flags": [], "timeoutSeconds": 1200 });
+    let mut out =
+        json!({ "enabled": "auto", "flags": [], "timeoutSeconds": 300, "pendingSeconds": 300 });
     let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
@@ -854,6 +860,15 @@ fn parse_coderabbit(pred: &mut Problems, raw: Option<&Value>) -> Value {
         Some(MAX_CODERABBIT_TIMEOUT_SECONDS),
     ) {
         put(&mut out, "timeoutSeconds", count.into());
+    }
+
+    if let Some(count) = pred.positive_int(
+        raw,
+        "pending-seconds",
+        "review.coderabbit",
+        Some(MAX_CODERABBIT_PENDING_SECONDS),
+    ) {
+        put(&mut out, "pendingSeconds", count.into());
     }
 
     out

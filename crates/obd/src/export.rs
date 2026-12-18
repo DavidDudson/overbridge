@@ -11,25 +11,25 @@ use serde::Serialize;
 use crate::export_status::{Failure, Status, Success, after_failure, after_success};
 
 /// How often the daemon asks whether an export is due; the TS server's `EXPORT_TICK_MS`.
-pub const TICK: Duration = Duration::from_secs(15);
+pub(crate) const TICK: Duration = Duration::from_secs(15);
 
 /// At most one export per this: a full export re-reads every workspace's history.
-pub const MIN_INTERVAL_MS: u64 = 60_000;
+pub(crate) const MIN_INTERVAL_MS: u64 = 60_000;
 
 /// How often an export reads `gh` for PR state and lifecycle; the others use the links snapshots.
-pub const ONLINE_INTERVAL_MS: u64 = 60 * 60_000;
+pub(crate) const ONLINE_INTERVAL_MS: u64 = 60 * 60_000;
 
 /// Whether an export reads `gh`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Mode {
+pub(crate) enum Mode {
     Offline,
     Online,
 }
 
 impl Mode {
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Offline => "offline",
             Self::Online => "online",
@@ -38,7 +38,7 @@ impl Mode {
 
     /// The `stats export` arguments for a live export in this mode.
     #[must_use]
-    pub const fn args(self) -> &'static [&'static str] {
+    pub(crate) const fn args(self) -> &'static [&'static str] {
         match self {
             Self::Offline => &["--offline"],
             Self::Online => &[],
@@ -48,7 +48,7 @@ impl Mode {
 
 /// What the schedule reads. Times are epoch ms; file times are rounded up, which keeps `>` against a whole ms exact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Due {
+pub(crate) struct Due {
     pub now: u64,
     /// Newest change to the history files: turns and check runs.
     pub history_at: u64,
@@ -63,7 +63,7 @@ pub struct Due {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Intervals {
+pub(crate) struct Intervals {
     pub min_ms: u64,
     pub online_ms: u64,
 }
@@ -79,7 +79,7 @@ impl Default for Intervals {
 
 /// Which export is due, or none.
 #[must_use]
-pub const fn due_mode(item: &Due, index: &Intervals) -> Option<Mode> {
+pub(crate) const fn due_mode(item: &Due, index: &Intervals) -> Option<Mode> {
     if item.now.saturating_sub(item.last_start_at) < index.min_ms {
         return None;
     }
@@ -93,7 +93,7 @@ pub const fn due_mode(item: &Due, index: &Intervals) -> Option<Mode> {
 }
 
 /// Reads the file times and the rate-limit state that fill a `Due`.
-pub trait Watch {
+pub(crate) trait Watch {
     fn history_at(&mut self) -> u64;
     fn links_at(&mut self) -> u64;
     /// Whether `gh` is paused by a rate limit: an online export waits, an offline one still runs.
@@ -101,7 +101,7 @@ pub trait Watch {
 }
 
 /// The status file. It is read on every tick, because a full `stats export` by hand writes it too.
-pub trait Store {
+pub(crate) trait Store {
     fn read_status(&mut self) -> Option<Status>;
     /// Write the status file.
     ///
@@ -114,7 +114,7 @@ pub trait Store {
 }
 
 /// What an export does and says.
-pub trait Run {
+pub(crate) trait Run {
     /// Run one export; the lines written, or why it failed.
     ///
     /// # Errors
@@ -126,13 +126,13 @@ pub trait Run {
 }
 
 /// Everything the exporter needs; the daemon's real ones are in `export_run`.
-pub trait Deps: Watch + Store + Run {}
+pub(crate) trait Deps: Watch + Store + Run {}
 
 impl<Item: Watch + Store + Run> Deps for Item {}
 
 /// The counters `/status` shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Counters {
+pub(crate) struct Counters {
     pub runs: u64,
     /// When the last export started, 0 before the first.
     pub last_at: u64,
@@ -150,7 +150,7 @@ struct Attempted {
 
 /// One export at a time: a failure waits out the interval like a success.
 #[derive(Debug, Default)]
-pub struct Exporter {
+pub(crate) struct Exporter {
     intervals: Intervals,
     attempted: Attempted,
     counters: Counters,
@@ -158,7 +158,7 @@ pub struct Exporter {
 
 impl Exporter {
     #[must_use]
-    pub fn new(intervals: Intervals) -> Self {
+    pub(crate) fn new(intervals: Intervals) -> Self {
         Self {
             intervals,
             ..Self::default()
@@ -166,7 +166,7 @@ impl Exporter {
     }
 
     #[must_use]
-    pub const fn counters(&self) -> &Counters {
+    pub(crate) const fn counters(&self) -> &Counters {
         &self.counters
     }
 
@@ -207,7 +207,7 @@ impl Exporter {
     }
 
     /// Run an export if one is due; whether one ran.
-    pub fn tick<Data: Deps>(&mut self, deps: &mut Data) -> bool {
+    pub(crate) fn tick<Data: Deps>(&mut self, deps: &mut Data) -> bool {
         let now = deps.now();
         // what this daemon attempted; the status on disk may be newer, from an export run by hand
         let disk = deps.read_status();

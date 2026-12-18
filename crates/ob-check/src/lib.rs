@@ -5,8 +5,11 @@ pub mod flow;
 pub mod queue;
 pub mod record;
 
+mod args_error;
 mod flow_git;
 mod flow_heavy;
 mod flow_view;
+mod shell_cmd;
 
 pub use flow::{Exit, run};
+pub use shell_cmd::run_shell;

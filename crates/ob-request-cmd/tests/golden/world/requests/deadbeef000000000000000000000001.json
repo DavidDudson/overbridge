@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "deadbeef000000000000000000000001",
+  "argv": [
+    "ls",
+    "a"
+  ],
+  "argvKey": "466e4f7137672964d65d5626a6792c62ea52a741f934cc9ed903f2c10992c31c",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "hand",
+  "tainted": false,
+  "taint": [],
+  "createdAt": 1799999990000,
+  "expiresAt": 1800000500000,
+  "timeoutMs": 1000,
+  "status": "pending",
+  "digest": "df3d857a162d77b6611fcd60271c66ed66624582c3a791c0bfae3328c2a43a7a"
+}
