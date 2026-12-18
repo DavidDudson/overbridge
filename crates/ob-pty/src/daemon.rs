@@ -1,7 +1,7 @@
 //! The life of `ptyd`: one instance per socket, a bound socket, and the idle exit.
 //!
 //! The single-instance lock is an exclusive `flock` on `<socket>.lock` that the process holds until it ends, so a crash
-//! releases it and no pid file can go stale. obd's pid-file lock lives in a crate above this one, which may not depend on it.
+//! releases it; a pid file would go stale.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;

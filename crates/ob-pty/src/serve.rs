@@ -3,8 +3,7 @@
 //! A request is one line of JSON (`{"op": "spawn" | "list" | "attach" | "input" | "resize" | "signal" | "reap", ...}`) and the
 //! reply is one line (`{"ok": true, ...}` or `{"error": "..."}`). After the reply to `attach` the connection carries frames,
 //! `tag (1 byte) | length (u32 big endian) | payload`: the replay and then live output (tag 0), then the exit (tag 1,
-//! `{"code", "signal"}`) and the end of the stream. The tags and the frames are those of obd's `/session/<id>/attach`.
-
+//! `{"code", "signal"}`) and the end of the stream.
 use std::collections::BTreeMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
@@ -172,7 +171,7 @@ fn stream_attach(host: &Host, id: &str, stream: &mut UnixStream) -> io::Result<(
 ///
 /// # Errors
 ///
-/// Returns `Err` when the connection cannot be read or written; a client that leaves is not an error worth more than a log line.
+/// Returns `Err` when the connection cannot be read or written; a client that leaves mid-stream returns `Err`, which the caller discards.
 pub fn connection(host: &Host, mut stream: UnixStream) -> io::Result<()> {
     let mut line = String::new();
     BufReader::new(stream.try_clone()?.take(REQUEST_MAX)).read_line(&mut line)?;
