@@ -14,11 +14,11 @@ use serde_json::Value;
 use crate::mux_run::session_mux;
 
 /// The longest one git call may run. The TS `run` waits 15 minutes, which would hold a whole tick.
-pub const GIT_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// One repo a workspace claims: its worktree and the branch the claim names.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Claim {
+pub(crate) struct Claim {
     pub worktree: PathBuf,
     pub branch: Option<String>,
 }
@@ -26,7 +26,7 @@ pub struct Claim {
 /// The claims of `ws` in a parsed `state.json`; a worktree is `<root>/<ws>/<repo>` (`worktreePath`). None when the state has no
 /// such workspace (`getWorkspace` throws there).
 #[must_use]
-pub fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<Vec<Claim>> {
+pub(crate) fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<Vec<Claim>> {
     let repos = state
         .get("workspaces")?
         .get(ws)?
@@ -49,7 +49,7 @@ pub fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<Vec<Cla
 
 /// The git CLI with a time limit per call, as `git -C <wt> <args>`.
 #[must_use]
-pub const fn system_git() -> exec::System {
+pub(crate) const fn system_git() -> exec::System {
     exec::System {
         timeout: GIT_TIMEOUT,
     }
@@ -124,7 +124,7 @@ fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
 /// A claim whose
 /// worktree is missing has nothing to lose. Checks run in the TS order and stop at the first unsaved repo.
 #[must_use]
-pub fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
+pub(crate) fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
     claims.iter().all(|ch| {
         !is_dirty(exec, &ch.worktree)
             && !has_unpushed(exec, &ch.worktree)
@@ -210,7 +210,7 @@ pub(crate) fn deliver_to_live_pane(
 
 /// The multiplexer as one tick sees it: tabs and panes are read only inside a session, as in `watchFacts`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct MuxFacts {
+pub(crate) struct MuxFacts {
     pub in_session: bool,
     /// The focused tab; none outside a session or when the multiplexer cannot say.
     pub focused: Option<String>,
@@ -222,7 +222,7 @@ impl MuxFacts {
     /// `hasAgentPane` of `src/panes.ts`: true outside a session, where panes cannot be read; else `ws` has a tab with a live
     /// `<ws> · claude` pane (`findPane`).
     #[must_use]
-    pub fn has_agent_pane(&self, ws: &str) -> bool {
+    pub(crate) fn has_agent_pane(&self, ws: &str) -> bool {
         let title = format!("{ws} · claude");
 
         !self.in_session
@@ -236,7 +236,7 @@ impl MuxFacts {
 
 /// Read the facts from `mux`.
 #[must_use]
-pub fn mux_facts(mux: &dyn Mux) -> MuxFacts {
+pub(crate) fn mux_facts(mux: &dyn Mux) -> MuxFacts {
     if !mux.in_session() {
         return MuxFacts::default();
     }
@@ -251,7 +251,7 @@ pub fn mux_facts(mux: &dyn Mux) -> MuxFacts {
 
 /// The facts of the session recorded under `meta`; outside any session when none is.
 #[must_use]
-pub fn live_mux_facts(meta: &Path) -> MuxFacts {
+pub(crate) fn live_mux_facts(meta: &Path) -> MuxFacts {
     session_mux(meta).map_or_else(MuxFacts::default, |msg| mux_facts(&msg))
 }
 

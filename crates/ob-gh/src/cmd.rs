@@ -14,7 +14,7 @@ use crate::item::{
 use crate::query::search_text;
 
 /// The `overbridge gh` usage text.
-pub const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
+pub(crate) const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
        overbridge gh pr-state [<n>...] [--repo r] [--json] [--fresh]                 checks, mergeability, review decision, unresolved threads (no number: this workspace's PR)
        overbridge gh linked <n>... [--repo r] [--json]                               PRs that close an issue / issues a PR closes
        overbridge gh prs [--head <branch>... | --search <text>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
@@ -70,7 +70,7 @@ fn is_slug(text: &str) -> bool {
 ///
 /// # Errors
 /// The token is no number, or names no repo and there is no default.
-pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), String> {
+pub(crate) fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), String> {
     let bad = || format!("'{token}' is not an issue or PR number");
     let (slug, rest) = match token.rsplit_once('#') {
         Some((slug, number)) if !slug.is_empty() => (Some(slug), number),
@@ -99,7 +99,7 @@ pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), Strin
 ///
 /// # Errors
 /// As `parse_ref`.
-pub fn group_refs(
+pub(crate) fn group_refs(
     tokens: &[String],
     repo: Option<&str>,
 ) -> Result<Vec<(String, Vec<u64>)>, String> {
@@ -150,7 +150,7 @@ fn seen(item_read: &ItemRead) -> String {
 
 /// Render `asked` numbers' reads: a line per item (or one JSON document) with its age. A `Need::State` read shows each item's state.
 #[must_use]
-pub fn render_items(
+pub(crate) fn render_items(
     asked: &[u64],
     items: &BTreeMap<u64, ItemRead>,
     json: bool,

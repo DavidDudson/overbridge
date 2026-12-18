@@ -12,10 +12,10 @@ use crate::prices::{Prices, usage_cost};
 use crate::record::{Check, Claude, Record, Subagent, Usage};
 
 /// Before the first `stage` record, the stage is not known.
-pub const UNKNOWN_STAGE: &str = "unknown";
+pub(crate) const UNKNOWN_STAGE: &str = "unknown";
 
 /// Stages in lifecycle order, unknown first: the order the perf tab lists them in.
-pub const STAGE_ORDER: [&str; 17] = [
+pub(crate) const STAGE_ORDER: [&str; 17] = [
     UNKNOWN_STAGE,
     "plan",
     "implement",
@@ -98,7 +98,7 @@ stats! {
 
 /// One stage's tally (`StageTally`).
 #[derive(Debug, Clone)]
-pub struct StageTally {
+pub(crate) struct StageTally {
     stage: String,
     entries: f64,
     reentries: f64,
@@ -620,7 +620,7 @@ pub(crate) fn export_spans<'a>(
 
 /// `workspaceStages(records, now, since, prices)`: the stage tallies of one workspace; `records` is its whole history.
 #[must_use]
-pub fn per_workspace(
+pub(crate) fn per_workspace(
     records: &[Record],
     now: f64,
     since: f64,
@@ -664,7 +664,7 @@ fn stage_tally(stage: &str, per_span: &[SpanStats<'_>]) -> StageTally {
 
 /// `mergeTallies(lists, STAGE_ORDER)`.
 #[must_use]
-pub fn merged(lists: &[Vec<StageTally>]) -> Vec<StageTally> {
+pub(crate) fn merged(lists: &[Vec<StageTally>]) -> Vec<StageTally> {
     let mut out: Vec<StageTally> = Vec::new();
     for item in lists.iter().flatten() {
         if out.iter().all(|opts| opts.stage != item.stage) {
@@ -692,7 +692,7 @@ pub fn merged(lists: &[Vec<StageTally>]) -> Vec<StageTally> {
 
 /// The tallies as the JSON array `JSON.stringify` writes.
 #[must_use]
-pub fn to_json(tallies: &[StageTally]) -> Value {
+pub(crate) fn to_json(tallies: &[StageTally]) -> Value {
     Value::Array(tallies.iter().map(StageTally::to_json).collect())
 }
 

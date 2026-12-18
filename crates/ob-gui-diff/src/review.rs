@@ -313,6 +313,22 @@ impl ReviewList {
         }
     }
 
+    /// Hides a workspace's mark until it is marked again, whichever row is selected.
+    pub fn mark_approved(&mut self, ws: &str, since: &str) {
+        self.approved.insert(ws.to_owned(), since.to_owned());
+    }
+
+    /// Puts the selection on a workspace; false when it is not in the list.
+    pub fn select_ws(&mut self, ws: &str) -> bool {
+        match self.rows.iter().position(|row| row.ws == ws) {
+            Some(index) => {
+                self.selected = index;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// What approving the selected row sends.
     #[must_use]
     pub fn approve(&self) -> Option<Outbound> {

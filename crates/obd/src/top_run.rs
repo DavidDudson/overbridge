@@ -43,7 +43,7 @@ struct Inner {
 
 /// The top refresher.
 #[derive(Clone)]
-pub struct TopHandle {
+pub(crate) struct TopHandle {
     inner: Arc<Inner>,
 }
 
@@ -64,7 +64,7 @@ fn now_ms() -> i64 {
 impl TopHandle {
     /// A refresher of the workspaces under `root`, running `program` (the `ob` binary) behind `gate`.
     #[must_use]
-    pub fn new(root: &Path, gate: Arc<RateGate>, program: OsString) -> Self {
+    pub(crate) fn new(root: &Path, gate: Arc<RateGate>, program: OsString) -> Self {
         Self {
             inner: Arc::new(Inner {
                 root: root.to_path_buf(),
@@ -80,7 +80,7 @@ impl TopHandle {
 
     /// The refresher with the `ob` binary the daemon finds.
     #[must_use]
-    pub fn live(root: &Path, gate: Arc<RateGate>) -> Self {
+    pub(crate) fn live(root: &Path, gate: Arc<RateGate>) -> Self {
         Self::new(root, gate, ob_program())
     }
 }

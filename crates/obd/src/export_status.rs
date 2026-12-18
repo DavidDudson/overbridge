@@ -16,7 +16,7 @@ use crate::export::Mode;
 /// The status on disk. Keys serialize in the TS object's order: the success fields, then the failure fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Status {
+pub(crate) struct Status {
     #[serde(rename = "v")]
     pub value: u8,
     /// The export file this status describes.
@@ -38,14 +38,14 @@ pub struct Status {
 impl Status {
     /// When the export that this status describes ended.
     #[must_use]
-    pub const fn ended_at(&self) -> u64 {
+    pub(crate) const fn ended_at(&self) -> u64 {
         self.exported_at.saturating_add(self.duration_ms)
     }
 }
 
 /// What a finished export tells the status.
 #[derive(Debug, Clone, Copy)]
-pub struct Success<'a> {
+pub(crate) struct Success<'a> {
     pub path: &'a str,
     pub mode: Mode,
     pub started_at: u64,
@@ -55,7 +55,7 @@ pub struct Success<'a> {
 
 /// What a failed attempt tells the status.
 #[derive(Debug, Clone, Copy)]
-pub struct Failure<'a> {
+pub(crate) struct Failure<'a> {
     pub path: &'a str,
     pub mode: Mode,
     pub at: u64,
@@ -64,19 +64,19 @@ pub struct Failure<'a> {
 
 /// `<meta>/export/status.json`.
 #[must_use]
-pub fn status_file(meta: &Path) -> PathBuf {
+pub(crate) fn status_file(meta: &Path) -> PathBuf {
     meta.join("export").join("status.json")
 }
 
 /// `<meta>/export/overbridge-stats.jsonl`: where `stats export` writes without `--out`.
 #[must_use]
-pub fn export_path(meta: &Path) -> PathBuf {
+pub(crate) fn export_path(meta: &Path) -> PathBuf {
     meta.join("export").join("overbridge-stats.jsonl")
 }
 
 /// The status after an export of `lines` lines that started at `started_at`.
 #[must_use]
-pub fn after_success(previous: Option<&Status>, item: &Success<'_>) -> Status {
+pub(crate) fn after_success(previous: Option<&Status>, item: &Success<'_>) -> Status {
     Status {
         value: 1,
         path: item.path.to_owned(),
@@ -96,7 +96,7 @@ pub fn after_success(previous: Option<&Status>, item: &Success<'_>) -> Status {
 
 /// The status after a failed attempt: what is on disk is unchanged, so the last success stays.
 #[must_use]
-pub fn after_failure(previous: Option<&Status>, item: &Failure<'_>) -> Status {
+pub(crate) fn after_failure(previous: Option<&Status>, item: &Failure<'_>) -> Status {
     let base = previous.cloned().unwrap_or_else(|| Status {
         value: 1,
         path: item.path.to_owned(),
@@ -117,7 +117,7 @@ pub fn after_failure(previous: Option<&Status>, item: &Failure<'_>) -> Status {
 
 /// The status on disk, or none when it is missing or unreadable; a missing number reads as 0, as in TS.
 #[must_use]
-pub fn read_status(file: &Path) -> Option<Status> {
+pub(crate) fn read_status(file: &Path) -> Option<Status> {
     let raw: Value = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
     let obj = raw.as_object()?;
     if obj.get("v")?.as_u64() != Some(1) {
@@ -147,7 +147,7 @@ pub fn read_status(file: &Path) -> Option<Status> {
 /// # Errors
 ///
 /// Returns `Err` when the directory cannot be created, the status cannot be serialised or the file cannot be written.
-pub fn write_status(file: &Path, status: &Status) -> std::io::Result<()> {
+pub(crate) fn write_status(file: &Path, status: &Status) -> std::io::Result<()> {
     if let Some(dir) = file.parent() {
         fs::DirBuilder::new()
             .recursive(true)
