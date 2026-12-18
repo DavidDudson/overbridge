@@ -92,3 +92,49 @@ fn is_word(text: &str) -> bool {
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_path_has_the_family_of_its_extension() {
+        let table = [
+            ("a.ts", Some(Family::Slashes)),
+            ("DIR/A.TS", Some(Family::Slashes)),
+            ("Dockerfile", Some(Family::Hash)),
+            ("Makefile", Some(Family::Hash)),
+            (".gitignore", Some(Family::Hash)),
+            ("a.b.py", Some(Family::Hash)),
+            ("page.HTML", Some(Family::Html)),
+            ("q.sql", Some(Family::Dashes)),
+            ("x.bin", None),
+            ("LICENSE", None),
+        ];
+
+        for (path, want) in table {
+            assert_eq!(family_of(path), want, "{path}");
+        }
+    }
+
+    #[test]
+    fn readme_changelog_and_docs_folders_take_no_comment() {
+        let table = [
+            ("README", true),
+            ("sub/readme.md", true),
+            ("CHANGELOG.txt", true),
+            ("readme.draft.md", false),
+            ("READMEFIRST.md", false),
+            ("docs/a.ts", true),
+            ("a/Doc/b/c.ts", true),
+            ("mydocs/a.ts", false),
+            ("src/docs", false),
+            ("src/a.ts", false),
+        ];
+
+        for (path, want) in table {
+            assert_eq!(is_docs_path(path), want, "{path}");
+        }
+    }
+}

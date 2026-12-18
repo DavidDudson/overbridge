@@ -505,6 +505,46 @@
     "after": {}
   },
   {
+    "name": "mode-off-apply-writes-nothing",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": false,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "{\"ok\":false,\"error\":\"zero-comments mode is off for this workspace, so this step does not run\"}\n",
+    "error": null,
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-trims-padded-text",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"  padded  \",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1],\"files\":[\"a.ts\"]}\n",
+    "error": null,
+    "after": {
+      "a.ts": "// padded\nconst a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
     "name": "usage-no-verb",
     "args": [],
     "zero": true,

@@ -70,7 +70,7 @@ pub(crate) fn insert_comments(source: &str, file: &str, chosen: &[Row]) -> Resul
         return Err(message.into());
     }
 
-    let eol = if source.contains("\r\n") { "\r" } else { "" };
+    let carriage_return = if source.contains("\r\n") { "\r" } else { "" };
     let lines: Vec<&str> = source.split('\n').collect();
     let mut above: BTreeMap<usize, Vec<String>> = BTreeMap::new();
 
@@ -84,7 +84,7 @@ pub(crate) fn insert_comments(source: &str, file: &str, chosen: &[Row]) -> Resul
         above
             .entry(line_of(row))
             .or_default()
-            .push(format!("{}{text}{eol}", indent_of(target)));
+            .push(format!("{}{text}{carriage_return}", indent_of(target)));
     }
 
     let mut out: Vec<String> = Vec::new();

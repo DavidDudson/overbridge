@@ -85,13 +85,13 @@ impl InProcess {
                 stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
             };
         };
-        let on = env.name.as_ref().is_some_and(|name| {
+        let zero_comments = env.name.as_ref().is_some_and(|name| {
             env.meta()
                 .join("agent")
                 .join(format!("{name}.zero-comments"))
                 .exists()
         });
-        let reply = ob_recommend::run(argv.get(1..).unwrap_or_default(), on, &env.cwd);
+        let reply = ob_recommend::run(argv.get(1..).unwrap_or_default(), zero_comments, &env.cwd);
 
         Ran {
             code: reply.code,
