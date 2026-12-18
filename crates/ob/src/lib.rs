@@ -70,6 +70,9 @@ pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 /// The commands `ob-propose` runs with the process's stdout, stderr and exit code: `propose add`, `update`, `status`, `clear`.
 pub const PROPOSE: &[Ported] = ob_propose::ROUTES;
 
+/// The commands `ob-propose-ui` runs: the review pane, `propose-ui`.
+pub const PROPOSE_UI: &[Ported] = ob_propose_ui::ROUTES;
+
 /// The commands `ob-mods` runs with the process's stdout, stderr and exit code: `mods` and `upgrade`.
 pub const MODS: &[Ported] = ob_mods::ROUTES;
 
