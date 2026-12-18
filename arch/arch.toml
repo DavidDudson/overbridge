@@ -80,7 +80,7 @@ ob-cli = 6
 ob-guard = 4
 ob-life = 14
 ob-request-cmd = 6
-ob-work = 13
+ob-work = 14
 ob-ws = 6
 obd-cmd = 5
 ob-checkq = 5
@@ -127,7 +127,7 @@ default = 0
 [pub-budget.crates]
 ob-gui-api = 36
 ob-apps = 25
-ob-browser = 40
+ob-browser = 41
 ob-job = 5
 ob-localreview = 3
 ob-findings = 3
@@ -212,7 +212,7 @@ max = 1000
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1170
 "crates/ob-check/src/flow/mod.rs" = 1010
-"crates/ob-config/src/repo/mod.rs" = 1280
+"crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob-config/src/root/mod.rs" = 1874
 "crates/ob-mux/src/tmux.rs" = 1049
 
