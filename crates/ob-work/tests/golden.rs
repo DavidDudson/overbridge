@@ -701,6 +701,9 @@ fn every_route_has_a_golden_case() {
             "browser",
             // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
             "ci",
+            // `diff pane|viewer` draw on a terminal: the pure modules replay tests/golden/viewer-core.json (src/viewer/golden_tests.rs)
+            "pane",
+            "viewer",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

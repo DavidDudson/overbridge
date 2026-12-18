@@ -51,6 +51,7 @@ mod skills;
 mod stack_verify;
 mod sync_main;
 mod view;
+mod viewer;
 mod whip_plan;
 mod whoami;
 mod widths;
@@ -69,6 +70,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["diff", "open"],
     &["diff", "panel"],
     &["diff", "--toggle"],
+    &["diff", "pane"],
+    &["diff", "viewer"],
     &["widths"],
     &["pr", "checks"],
     &["pr", "context"],
@@ -189,6 +192,8 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => diff_panel::run(env, &diff_panel::Tmux, rest, io),
+        ["diff", "pane", rest @ ..] => viewer::run(env, &diff_git::Proc, viewer::Mode::Pane, rest, io),
+        ["diff", "viewer", rest @ ..] => viewer::run(env, &diff_git::Proc, viewer::Mode::Viewer, rest, io),
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),

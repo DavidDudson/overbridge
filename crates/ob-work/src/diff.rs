@@ -47,6 +47,11 @@ fn read(file: &std::path::Path) -> Option<(f64, Vec<String>)> {
     Some((seq, recent))
 }
 
+/// What a running viewer is told: the sequence and the paths, newest first; None when there is no file.
+pub(crate) fn read_focus(meta: &std::path::Path, ws: &str) -> Option<(f64, Vec<String>)> {
+    read(&meta.join("diff-focus").join(format!("{ws}.json")))
+}
+
 /// Run `diff focus` with `args` (the words after it).
 pub(crate) fn run(env: &Env, args: &[&str]) -> Exit {
     let (&[path], Some(ws)) = (args, env.name.as_deref()) else {

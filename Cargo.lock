@@ -5404,6 +5404,7 @@ dependencies = [
  "regex",
  "regress",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

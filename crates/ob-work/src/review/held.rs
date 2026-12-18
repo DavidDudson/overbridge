@@ -6,14 +6,14 @@ use serde_json::{Map, Value, json};
 
 /// How much a finding matters; the panel's three tiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Severity {
+pub(crate) enum Severity {
     ChangeRequested,
     Nit,
     Future,
 }
 
 impl Severity {
-    pub(super) const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::ChangeRequested => "change-requested",
             Self::Nit => "nit",
@@ -22,7 +22,7 @@ impl Severity {
     }
 
     /// The tier as GitHub comments show it.
-    pub(super) const fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::ChangeRequested => "Change requested",
             Self::Nit => "Nit",
@@ -30,7 +30,7 @@ impl Severity {
         }
     }
 
-    pub(super) fn from_name(text: &str) -> Option<Self> {
+    pub(crate) fn from_name(text: &str) -> Option<Self> {
         [Self::ChangeRequested, Self::Nit, Self::Future]
             .into_iter()
             .find(|severity| severity.name() == text)
@@ -39,32 +39,32 @@ impl Severity {
 
 /// One held finding. `keep` is whether the review sends it; the user toggles it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Finding {
-    pub(super) id: i64,
-    pub(super) severity: Severity,
-    pub(super) persona: String,
-    pub(super) file: String,
-    pub(super) line: i64,
-    pub(super) summary: String,
-    pub(super) detail: String,
-    pub(super) suggestion: String,
-    pub(super) keep: bool,
+pub(crate) struct Finding {
+    pub(crate) id: i64,
+    pub(crate) severity: Severity,
+    pub(crate) persona: String,
+    pub(crate) file: String,
+    pub(crate) line: i64,
+    pub(crate) summary: String,
+    pub(crate) detail: String,
+    pub(crate) suggestion: String,
+    pub(crate) keep: bool,
 }
 
 /// The findings prepared for one PR, and the head commit they were prepared for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Held {
-    pub(super) slug: String,
-    pub(super) pr: i64,
-    pub(super) head: String,
-    pub(super) at: String,
-    pub(super) summary: String,
-    pub(super) findings: Vec<Finding>,
+pub(crate) struct Held {
+    pub(crate) slug: String,
+    pub(crate) pr: i64,
+    pub(crate) head: String,
+    pub(crate) at: String,
+    pub(crate) summary: String,
+    pub(crate) findings: Vec<Finding>,
 }
 
 /// What reading a held file found.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Read {
+pub(crate) enum Read {
     Held(Held),
     /// Nothing, or a file that is not a held review.
     NotHeld,
@@ -73,12 +73,12 @@ pub(super) enum Read {
 }
 
 /// What `toggled` changes.
-pub(super) enum Which {
+pub(crate) enum Which {
     All,
     Ids(Vec<i64>),
 }
 
-pub(super) fn held_path(meta: &Path, ws: &str) -> PathBuf {
+pub(crate) fn held_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("review-held").join(format!("{ws}.json"))
 }
 
@@ -113,7 +113,7 @@ fn finding(object: &Map<String, Value>, severity: Severity) -> Option<Finding> {
 }
 
 /// A held file's text: findings of an unknown tier are dropped, as the TypeScript parser drops them.
-pub(super) fn parse_held(raw: &str) -> Read {
+pub(crate) fn parse_held(raw: &str) -> Read {
     let Ok(json) = serde_json::from_str::<Value>(raw) else {
         return Read::Declined;
     };
@@ -158,7 +158,7 @@ pub(super) fn parse_held(raw: &str) -> Read {
 }
 
 /// The held feedback of `ws`; a file that cannot be read is no feedback.
-pub(super) fn read_held(meta: &Path, ws: &str) -> Read {
+pub(crate) fn read_held(meta: &Path, ws: &str) -> Read {
     std::fs::read_to_string(held_path(meta, ws)).map_or(Read::NotHeld, |raw| parse_held(&raw))
 }
 
@@ -177,7 +177,7 @@ fn finding_json(found: &Finding) -> Value {
 }
 
 /// The file's text: two-space JSON and a newline, as TypeScript writes it.
-pub(super) fn held_text(held: &Held) -> Option<String> {
+pub(crate) fn held_text(held: &Held) -> Option<String> {
     let findings: Vec<Value> = held.findings.iter().map(finding_json).collect();
     let file = json!({
         "slug": held.slug,
@@ -194,7 +194,7 @@ pub(super) fn held_text(held: &Held) -> Option<String> {
 }
 
 /// Replace the held file, atomically and readable by the user only.
-pub(super) fn write_held(meta: &Path, ws: &str, held: &Held) -> bool {
+pub(crate) fn write_held(meta: &Path, ws: &str, held: &Held) -> bool {
     let Some(body) = held_text(held) else {
         return false;
     };
@@ -204,7 +204,7 @@ pub(super) fn write_held(meta: &Path, ws: &str, held: &Held) -> bool {
 }
 
 /// `held` with the findings in `which` flipped, or set to `keep` when it is given; `All` without `keep` keeps every finding unless all are kept already.
-pub(super) fn toggled(held: &Held, which: &Which, keep: Option<bool>) -> Held {
+pub(crate) fn toggled(held: &Held, which: &Which, keep: Option<bool>) -> Held {
     let target = keep.unwrap_or_else(|| !held.findings.iter().all(|found| found.keep));
     let findings = held
         .findings
@@ -231,6 +231,6 @@ pub(super) fn toggled(held: &Held, which: &Which, keep: Option<bool>) -> Held {
 }
 
 /// The findings the review sends.
-pub(super) fn kept(held: &Held) -> usize {
+pub(crate) fn kept(held: &Held) -> usize {
     held.findings.iter().filter(|found| found.keep).count()
 }

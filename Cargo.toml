@@ -41,6 +41,8 @@ rustix = { version = "1.1", default-features = false, features = [
   "fs",
   "net",
   "event",
+  "termios",
+  "stdio",
   "time",
   "fs",
 ] }
