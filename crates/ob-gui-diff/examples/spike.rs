@@ -11,11 +11,10 @@ use ob_gui_diff::{DiffState, Move};
 const RUNS: usize = 200;
 const VIEWPORT: usize = 60;
 
-fn percentile(times: &mut [f64], at: f64) -> f64 {
+/// `per_mille` of 500 is the median, 990 is p99.
+fn percentile(times: &mut [f64], per_mille: usize) -> f64 {
     times.sort_by(f64::total_cmp);
-    let last = times.len().saturating_sub(1);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::as_conversions)]
-    let index = ((last as f64) * at).round() as usize;
+    let index = times.len().saturating_sub(1).saturating_mul(per_mille).saturating_add(500) / 1000;
     times.get(index).copied().unwrap_or(f64::NAN)
 }
 
@@ -30,8 +29,8 @@ fn timed<Output>(mut work: impl FnMut() -> Output) -> Vec<f64> {
 }
 
 fn report(out: &mut impl std::io::Write, name: &str, mut times: Vec<f64>) -> std::io::Result<()> {
-    let p50 = percentile(&mut times, 0.5);
-    let p99 = percentile(&mut times, 0.99);
+    let p50 = percentile(&mut times, 500);
+    let p99 = percentile(&mut times, 990);
     writeln!(out, "{name:<40} p50 {p50:>8.3} ms  p99 {p99:>8.3} ms")
 }
 
