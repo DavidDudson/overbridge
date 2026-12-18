@@ -8,9 +8,3 @@ checkq.output.keep-size: 4000000B  # default
 checkq.history.kept-runs: 20  # default
 checkq.queue.load-settle: 1m  # default
 checkq.queue.skip-min-runs: 3  # default
-checkq.agent-call.limit: 10m  # default
-checkq.agent-call.margin: 30s  # default
-checkq.kill-wait: 2s  # default
-checkq.scope.test-targets: ["test","test:unit"]  # default
-checkq.scope.test-runners: ["vitest","jest"]  # default
-checkq.scope.max-specs: 5  # default

@@ -31,19 +31,3 @@ checkq:
     load-settle: "1m"
     # Passing runs of the exact command a queue skip needs.
     skip-min-runs: 3
-  # The wait an agent's check may take inside one tool call.
-  agent-call:
-    # The longest one tool call may run.
-    limit: "10m"
-    # Slack left so a check gives up before the call is cut.
-    margin: "30s"
-  # How long to wait for a killed run to exit.
-  kill-wait: "2s"
-  # How a command is recognised as a test run that needs scoping.
-  scope:
-    # Package script or target names that run a whole test suite.
-    test-targets: ["test","test:unit"]
-    # Test runner programs that must be given spec files or a changed-only flag.
-    test-runners: ["vitest","jest"]
-    # Spec files named before the list is called too wide to be a scope.
-    max-specs: 5
