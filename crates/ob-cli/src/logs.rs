@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::env::Env;
 use crate::locale;
@@ -113,8 +113,8 @@ fn tail_output(
     }])
 }
 
-/// ECMAScript's WhiteSpace and LineTerminator: Rust's `is_whitespace` also takes U+0085, which `Number` does not trim.
-fn is_js_space(ch: char) -> bool {
+/// ECMAScript's WhiteSpace and `LineTerminator`: Rust's `is_whitespace` also takes U+0085, which `Number` does not trim.
+const fn is_js_space(ch: char) -> bool {
     matches!(
         ch,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
@@ -552,8 +552,11 @@ mod tests {
     fn a_write_time_before_the_epoch_is_negative() {
         let before = UNIX_EPOCH - Duration::from_millis(1500);
 
-        assert_eq!(signed_ms(before), -1500.0);
-        assert_eq!(signed_ms(UNIX_EPOCH + Duration::from_millis(2500)), 2500.0);
+        assert_eq!(signed_ms(before).to_bits(), (-1500.0_f64).to_bits());
+        assert_eq!(
+            signed_ms(UNIX_EPOCH + Duration::from_millis(2500)).to_bits(),
+            2500.0_f64.to_bits()
+        );
     }
 
     #[test]
