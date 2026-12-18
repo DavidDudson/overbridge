@@ -153,6 +153,31 @@ fn the_name_is_prefixed_once_and_defaults_to_home() -> Res<()> {
 }
 
 #[test]
+fn a_supervisor_above_the_process_is_an_agent() -> Res<()> {
+    let server = Server::start("admin-supervised");
+    session(&server)?;
+    let world = world("add")?;
+    let before = state(&world)?;
+    let own = std::process::id();
+    ob_pty::supervise::write_launcher(
+        &world.root.join(".overbridge"),
+        "w1",
+        ob_pty::supervise::Launcher {
+            pid: own,
+            child: own,
+        },
+    )?;
+
+    let ran = admin(&world, &server, None, &["start", "x"], &[])?;
+
+    assert_eq!((ran.code, ran.err.as_str()), (1, REFUSED));
+    assert_eq!(state(&world)?, before);
+    assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+#[test]
 fn an_agent_and_bad_usage_start_nothing() -> Res<()> {
     let server = Server::start("admin-refused");
     session(&server)?;

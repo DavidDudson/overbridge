@@ -18,10 +18,8 @@ const REFUSED: &str =
 /// The name `admin start` gives a workspace when it is given none.
 const DEFAULT_NAME: &str = "home";
 
-/// Whether an agent runs this: Claude's own environment marker, a supervisor above the process, or a bound workspace (a name set by hand
-/// that disagrees with the folder speaks for no workspace). The ancestors' executable names are not read: the supervisor covers an agent
-/// this tool launched, and Claude marks its own shells.
-fn under_agent(ctx: &Ctx<'_>) -> Result<bool, Failure> {
+/// A hand-set workspace name that disagrees with the folder speaks for no workspace; ancestor executable names are deliberately not read.
+fn under_agent(ctx: &Ctx<'_>) -> bool {
     let marked = (ctx.var)("CLAUDECODE").is_some_and(|value| !value.is_empty());
     let by_folder = workspace_of(&ctx.env.root, &ctx.env.cwd);
     let bound = match (&ctx.env.name, by_folder) {
@@ -29,14 +27,15 @@ fn under_agent(ctx: &Ctx<'_>) -> Result<bool, Failure> {
         (named, _) => named.is_some(),
     };
 
-    Ok(marked || bound || current_caller(ctx)?.agent)
+    // a caller that cannot be read counts as an agent: this command fails closed
+    marked || bound || current_caller(ctx).map_or(true, |caller| caller.agent)
 }
 
 /// The repos and the name `admin start` was given.
-fn parse(words: &[&str]) -> Result<(String, Vec<String>), Failure> {
+fn parse(words: &[&str]) -> Result<(Option<String>, Vec<String>), Failure> {
     let usage = || Failure::say(USAGE);
     let mut repos = Vec::new();
-    let mut name = String::new();
+    let mut name: Option<String> = None;
     let mut rest = words.iter();
 
     while let Some(word) = rest.next() {
@@ -47,40 +46,24 @@ fn parse(words: &[&str]) -> Result<(String, Vec<String>), Failure> {
                 .ok_or_else(usage)?;
 
             repos.push((*repo).to_owned());
-        } else if word.starts_with('-') || !name.is_empty() {
+        } else if word.starts_with('-') || name.is_some() {
             return Err(usage());
         } else {
-            (*word).clone_into(&mut name);
+            name = Some((*word).to_owned());
         }
     }
 
     Ok((name, repos))
 }
 
-/// Create the workspace, mark it admin and open its tab. The mark is written before the tab opens, so the agent never starts unmarked.
-pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    if under_agent(ctx)? {
-        return Err(Failure::say(REFUSED));
-    }
-
-    let ["start", rest @ ..] = words else {
-        return Err(Failure::say(USAGE));
-    };
-    let (name, repos) = parse(rest)?;
-    let ws = admin_name(if name.is_empty() { DEFAULT_NAME } else { &name });
-
-    create_workspace(ctx, &ws, &repos, Some("claude"), None)?;
-    let since = i64::try_from(ctx.now_ms)
-        .ok()
-        .and_then(ob_cli::prlist_rows::iso)
-        .ok_or(Failure::Fallback)?;
-
+/// Write the admin mark on workspace `ws`.
+fn mark(ctx: &mut Ctx<'_>, ws: &str, since: &str) -> Result<(), Failure> {
     with_state(ctx, |_ctx, state| {
         let record = state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
             .ok_or(Failure::Fallback)?
-            .get_mut(&ws)
+            .get_mut(ws)
             .and_then(Value::as_object_mut)
             .ok_or_else(|| {
                 Failure::say(format!(
@@ -92,13 +75,39 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
         Ok(())
     })
-    .map_err(|fault| match fault {
-        Failure::Message(text) => {
-            Failure::say(format!("{text}; remove it with `overbridge rm {ws}`"))
+}
+
+/// Create the workspace, mark it admin and open its tab. The mark is written before the tab opens, so the agent never starts unmarked.
+pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    if under_agent(ctx) {
+        return Err(Failure::say(REFUSED));
+    }
+
+    let ["start", rest @ ..] = words else {
+        return Err(Failure::say(USAGE));
+    };
+    let (name, repos) = parse(rest)?;
+    let ws = admin_name(name.as_deref().unwrap_or(DEFAULT_NAME));
+    let since = i64::try_from(ctx.now_ms)
+        .ok()
+        .and_then(ob_cli::prlist_rows::iso)
+        .ok_or(Failure::Fallback)?;
+
+    create_workspace(ctx, &ws, &repos, Some("claude"), None)?;
+    let rm_hint = format!("remove it with `overbridge rm {ws}`");
+
+    // the workspace exists now, so a state that cannot be read is said, never handed to a CLI that has no `admin`
+    mark(ctx, &ws, &since).map_err(|fault| match fault {
+        Failure::Message(text) => Failure::say(format!("{text}; {rm_hint}")),
+        Failure::Fallback => {
+            Failure::say(format!("could not write the admin mark on {ws}; {rm_hint}"))
         }
-        Failure::Fallback => Failure::Fallback,
     })?;
-    let record = read_workspace(ctx, &ws)?;
+    let record = read_workspace(ctx, &ws).map_err(|_unreadable| {
+        Failure::say(format!(
+            "could not read {ws} back to open its tab; {rm_hint}"
+        ))
+    })?;
 
     require_tab(
         ctx,
@@ -109,7 +118,11 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             resume: false,
             focus: TabFocus::Background,
         },
-    )?;
+    )
+    .map_err(|fault| match fault {
+        Failure::Message(text) => Failure::say(text),
+        Failure::Fallback => Failure::say(format!("could not open the tab of {ws}; {rm_hint}")),
+    })?;
     drop(writeln!(ctx.out, "{ws}"));
 
     Ok(())
