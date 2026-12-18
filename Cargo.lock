@@ -4650,6 +4650,7 @@ dependencies = [
 name = "ob-cache"
 version = "2.0.0"
 dependencies = [
+ "indexmap",
  "pretty_assertions",
  "tokio",
 ]
@@ -4737,6 +4738,7 @@ dependencies = [
 name = "ob-diff"
 version = "2.0.0"
 dependencies = [
+ "indexmap",
  "pretty_assertions",
  "regex",
  "serde_json",
