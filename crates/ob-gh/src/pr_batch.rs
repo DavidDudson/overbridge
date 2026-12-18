@@ -202,7 +202,7 @@ fn unresolved_json(node: &Value) -> Value {
 
 /// One reply node as `gh pr view --json ...` would have printed that PR.
 #[must_use]
-pub fn view_json(node: &Value) -> Value {
+pub(crate) fn view_json(node: &Value) -> Value {
     let mapped = map_pr(node);
     let mut out = Map::new();
     for key in ["url", "title"] {

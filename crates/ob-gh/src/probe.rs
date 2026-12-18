@@ -10,7 +10,7 @@ use crate::bulk::GraphQl;
 pub const MAX_PAGE_SIZE: usize = 100;
 
 /// Extra PRs a full read asks for over the probe's count, for a PR opened between the two calls.
-pub const PAGE_HEADROOM: usize = 5;
+pub(crate) const PAGE_HEADROOM: usize = 5;
 
 /// The reviews tab's page size for one owner's search.
 pub const REVIEW_PAGE_SIZE: usize = 50;
