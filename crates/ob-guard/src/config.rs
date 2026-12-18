@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::error::LoadError;
 use crate::tools::NativeMode;
 
 /// One `guard.deny` rule: a JavaScript regular expression over the command text, and why it blocks.
@@ -61,15 +62,14 @@ const MS_SLACK: f64 = 0.002;
 ///
 /// # Errors
 /// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
-pub fn load(src: &Sources<'_>) -> Result<Config, String> {
+pub fn load(src: &Sources<'_>) -> Result<Config, LoadError> {
     if let Some(hit) = read_cache(src) {
         return Ok(hit);
     }
 
-    let layers = ob_config::load_root_layers(src.config).map_err(|err| err.to_string())?;
+    let layers = ob_config::load_root_layers(src.config)?;
 
-    decode_layers(Some(layers.to_json()))
-        .ok_or_else(|| "the root config has no readable guard block".to_owned())
+    decode_layers(Some(layers.to_json())).ok_or(LoadError::NoGuardBlock)
 }
 
 /// The cached config when the file's key is the one for `src.config` right now.
@@ -369,7 +369,7 @@ mod tests {
         };
 
         assert_eq!(
-            load(&src),
+            load(&src).map_err(|err| err.to_string()),
             Ok(Config {
                 native_allow: vec![],
                 ..expected()

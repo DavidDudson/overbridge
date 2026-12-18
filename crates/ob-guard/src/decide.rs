@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use ob_proto::hook;
 
 use crate::config::{self, Sources};
+use crate::error::LoadError;
 use crate::orchestrator::{self, OrchCtx};
 use crate::rm_allow;
 use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
@@ -23,7 +24,7 @@ pub struct Decision {
     pub allow_rm: Option<String>,
 }
 
-fn orchestrator_native(cfg: &Result<config::Config, String>) -> (NativeMode, Vec<String>) {
+fn orchestrator_native(cfg: &Result<config::Config, LoadError>) -> (NativeMode, Vec<String>) {
     cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |ch| {
         (ch.native, ch.native_allow.clone())
     })

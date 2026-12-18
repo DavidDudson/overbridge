@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 use regress::Regex;
 use serde_json::{Map, Value};
 
+use crate::error::RmRefusal;
 use crate::orchestrator::split_command;
 use crate::ship_ask::mark_live;
 
@@ -136,16 +137,16 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
 ///
 /// Returns the reason removing `ws` still needs the prompt: no such workspace, or it is not marked ready for cleanup,
 /// or it has uncommitted or unpushed work.
-pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
+pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), RmRefusal> {
     let state: Value = std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| format!("no workspace named {ws}"))?;
+        .ok_or_else(|| RmRefusal::NoWorkspace(ws.to_owned()))?;
     let workspace = state
         .get("workspaces")
         .and_then(|all| all.get(ws))
         .and_then(Value::as_object)
-        .ok_or_else(|| format!("no workspace named {ws}"))?;
+        .ok_or_else(|| RmRefusal::NoWorkspace(ws.to_owned()))?;
     let repos = workspace
         .get("repos")
         .and_then(Value::as_object)
@@ -153,15 +154,15 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
         .unwrap_or_default();
 
     if present(workspace, "admin") {
-        return Err("an admin workspace is removed by the user".to_owned());
+        return Err(RmRefusal::Admin);
     }
 
     if present(workspace, "review") {
-        return Err("a review environment is removed by the user".to_owned());
+        return Err(RmRefusal::Review);
     }
 
     if present(workspace, "removing") {
-        return Err("it is already being removed".to_owned());
+        return Err(RmRefusal::Removing);
     }
 
     let live = workspace
@@ -171,24 +172,18 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
         .is_some_and(|heads| mark_live(heads, &repos, root, ws));
 
     if !live {
-        return Err(
-            "it is not marked ready for cleanup, or a commit, push or PR since cleared the mark"
-                .to_owned(),
-        );
+        return Err(RmRefusal::NotMarked);
     }
 
     let unsaved = unsaved(root, ws, &repos);
 
     if !unsaved.is_empty() {
-        return Err(format!("it has unsaved work in {}", unsaved.join(", ")));
+        return Err(RmRefusal::Unsaved(unsaved.join(", ")));
     }
 
     match open_proposals(meta, ws) {
         0 => Ok(()),
-        count => Err(format!(
-            "{count} proposal{} still wait on the user",
-            if count == 1 { "" } else { "s" }
-        )),
+        count => Err(RmRefusal::Proposals { count }),
     }
 }
 
@@ -330,7 +325,10 @@ mod tests {
     fn a_marked_clean_workspace_is_allowed() {
         let (_d, root, meta, _wt) = world(&json!({}));
 
-        assert_eq!(verdict(&root, &meta, "ws1"), Ok(()));
+        assert_eq!(
+            verdict(&root, &meta, "ws1").map_err(|err| err.to_string()),
+            Ok(())
+        );
     }
 
     #[rstest]
@@ -342,7 +340,10 @@ mod tests {
     fn a_kind_or_stale_mark_is_refused(#[case] extra: Value, #[case] reason: &str) {
         let (_d, root, meta, _wt) = world(&extra);
 
-        assert_eq!(verdict(&root, &meta, "ws1"), Err(reason.to_owned()));
+        assert_eq!(
+            verdict(&root, &meta, "ws1").map_err(|err| err.to_string()),
+            Err(reason.to_owned())
+        );
     }
 
     #[test]
@@ -352,7 +353,7 @@ mod tests {
         std::fs::write(wt.join("g"), "y").unwrap();
 
         assert_eq!(
-            verdict(&root, &meta, "ws1"),
+            verdict(&root, &meta, "ws1").map_err(|err| err.to_string()),
             Err("it has unsaved work in app".to_owned())
         );
     }
@@ -374,7 +375,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(verdict(&root, &meta, "ws1"), Err(reason.to_owned()));
+        assert_eq!(
+            verdict(&root, &meta, "ws1").map_err(|err| err.to_string()),
+            Err(reason.to_owned())
+        );
     }
 
     #[test]
@@ -382,7 +386,7 @@ mod tests {
         let (_d, root, meta, _wt) = world(&json!({}));
 
         assert_eq!(
-            verdict(&root, &meta, "nope"),
+            verdict(&root, &meta, "nope").map_err(|err| err.to_string()),
             Err("no workspace named nope".to_owned())
         );
     }

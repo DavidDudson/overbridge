@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
+use crate::error::ArgsError;
 use crate::tools::NativeMode;
 
 const TABLE: &str = include_str!("../../../proto/native-tools.json");
@@ -159,7 +160,7 @@ fn flag_named<'s>(state: &'s Spec, name: &str) -> Option<&'s Flag> {
 }
 
 /// The positionals of `state` bound to `words`, or why they do not fit.
-fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>, String> {
+fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>, ArgsError> {
     let mut args = Map::new();
     let required = state
         .positionals
@@ -208,19 +209,18 @@ fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>
             args.insert(path.name.clone(), Value::String(ws.clone()));
             used = used.saturating_add(1);
         } else if path.required {
-            return Err(format!("missing {}", path.name));
+            return Err(ArgsError::Missing(path.name.clone()));
         }
     }
 
     if used < words.len() {
-        return Err(format!(
-            "extra words {}",
+        return Err(ArgsError::Extra(
             words
                 .iter()
                 .skip(used)
                 .cloned()
                 .collect::<Vec<_>>()
-                .join(" ")
+                .join(" "),
         ));
     }
 
@@ -228,7 +228,7 @@ fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>
 }
 
 /// Why `rest` could not become tool arguments, or the arguments, in the order `toArgs` builds them: positionals, then flags as typed.
-fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
+fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, ArgsError> {
     let mut flagged = Map::new();
     let mut words: Vec<String> = Vec::new();
     let mut idx = 0;
@@ -261,7 +261,7 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
         }
 
         let Some(file) = found else {
-            return Err(format!("the flag {raw} has no tool argument"));
+            return Err(ArgsError::UnknownFlag(raw.to_owned()));
         };
 
         if file.boolean {
@@ -276,7 +276,7 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
         });
 
         let Some(value) = value else {
-            return Err(format!("{raw} needs a value"));
+            return Err(ArgsError::NeedsValue(raw.to_owned()));
         };
 
         flagged.insert(file.name.clone(), Value::String(value.to_owned()));

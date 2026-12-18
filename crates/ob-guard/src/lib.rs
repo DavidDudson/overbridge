@@ -8,6 +8,7 @@ mod bash;
 pub mod config;
 pub mod decide;
 pub mod deny;
+mod error;
 pub mod gh_nudge;
 pub mod native;
 pub mod orchestrator;
@@ -20,4 +21,5 @@ pub mod ship_ask;
 mod suggest;
 pub mod tools;
 
+pub use error::{LoadError, RmRefusal};
 pub use tools::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
