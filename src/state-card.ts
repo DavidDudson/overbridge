@@ -2,6 +2,7 @@
 import { ICON } from "./icons";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
 import { obView } from "./gui-views-run";
+import { type BarCell, type Cell, type Progress, STAGES, type Stage } from "./progress";
 import { COLORS, type Color } from "./term";
 
 /** One line of a card: a headline or a chip. */
@@ -26,13 +27,44 @@ export interface StateCard {
   headline: StateLine;
   chips: StateLine[];
   pending: StatePending[];
+  /** The 16-stage bar the machine drew from the PR, the checks and the reviews; absent from a server that predates it. */
+  progress?: StateProgress;
+}
+
+/** The bar as the server sends it: one cell name per stage in lifecycle order, the stage it is at, its words and its drawn cells. */
+export interface StateProgress {
+  cells: string[];
+  current: string;
+  mergeable: boolean;
+  closed: boolean;
+  text: string;
+  bar: { glyph: string; color: string }[];
+}
+
+const isProgress = (value: unknown): value is StateProgress =>
+  isJsonObject(value) &&
+  Array.isArray(value.cells) && value.cells.length === STAGES.length && value.cells.every((cell) => typeof cell === "string") &&
+  typeof value.current === "string" && STAGES.includes(value.current as Stage) &&
+  typeof value.mergeable === "boolean" && typeof value.closed === "boolean" && typeof value.text === "string" &&
+  Array.isArray(value.bar) && value.bar.every((cell) => isJsonObject(cell) && typeof cell.glyph === "string" && typeof cell.color === "string");
+
+/** The progress a card carries, as the sidebar's `Progress`; none when the server sent none. */
+export function progressOfCard(card: Pick<StateCard, "progress">): Progress | undefined {
+  const sent = card.progress;
+
+  if (!sent) return undefined;
+  // SAFETY: `isProgress` checked one cell name per stage and a known current stage
+  const cells = Object.fromEntries(STAGES.map((stage, index) => [stage, sent.cells[index]])) as Record<Stage, Cell>;
+  const bar: BarCell[] = sent.bar.map((cell) => ({ glyph: cell.glyph, color: colorOf(cell) }));
+
+  return { cells, current: sent.current as Stage, mergeable: sent.mergeable, closed: sent.closed, text: sent.text, bar };
 }
 
 const isLine = (value: unknown): value is StateLine =>
   isJsonObject(value) && ["key", "class", "glyph", "color", "text"].every((field) => isJsonString(value[field]));
 
 const isCard = (value: unknown): value is StateCard =>
-  isJsonObject(value) && isLine(value.headline) && Array.isArray(value.chips) && value.chips.every(isLine) && Array.isArray(value.pending);
+  isJsonObject(value) && isLine(value.headline) && Array.isArray(value.chips) && value.chips.every(isLine) && Array.isArray(value.pending) && (value.progress === undefined || isProgress(value.progress));
 
 /** A `sidebar` view body: the parsed JSON, or its rows with their cards already typed. */
 type SidebarBody = JsonValue | { workspaces: readonly { ws: string; state?: StateCard | JsonValue }[] };

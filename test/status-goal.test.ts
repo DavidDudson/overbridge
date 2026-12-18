@@ -1,3 +1,4 @@
+import { progressStub } from "./helpers/progress";
 import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import type { JsonObject } from "../src/json";
 import { seedState } from "./helpers/seed-state";
 import { readAgentDetail } from "../src/agent-state";
-import { Cell, progressOf, SECTION_STEP, sectionStep, Stage, STAGES } from "../src/progress";
+import { Cell, SECTION_STEP, sectionStep, Stage, STAGES } from "../src/progress";
 import { type Entry, entryLines, Section, stateText } from "../src/sidebar";
 import { actionOf, Goal, goalOf } from "../src/status-goal";
 import { promptFor, type Trigger, TriggerKind } from "../src/watch";
@@ -120,9 +121,9 @@ describe("the status line", () => {
   const busy = (over: Partial<Entry> = {}) => card({ state: "busy", since: now - 90_000, ...over });
 
   const progress = (current: Stage) => {
-    const base = progressOf({ local: {}, merged: false, busy: true });
+    const before = Array.from({ length: STAGES.indexOf(current) }, () => Cell.Done);
 
-    return { ...base, current, cells: { ...base.cells, [current]: Cell.Running } };
+    return progressStub(current, [...before, Cell.Running]);
   };
 
   test("section:step:action from the stage and the running call", () => {

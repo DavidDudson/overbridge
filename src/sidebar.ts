@@ -5,8 +5,7 @@ import { reportError } from "./engine-error";
 import { createErrorHintReader } from "./error-hint";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barText, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -64,7 +63,7 @@ import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
-import { CardFeed, CardLane, cardLane, colorOf, type StateCard, readCards } from "./state-card";
+import { CardFeed, CardLane, cardLane, colorOf, progressOfCard, type StateCard, readCards } from "./state-card";
 import { helpGroups } from "./help-keys";
 import { type Prompt, promptChunk, promptLine, PromptStepKind } from "./prompt";
 import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
@@ -136,6 +135,8 @@ export interface Entry {
   task?: string;
   /** The lifecycle as cells, drawn as the bar on the status line (`src/progress.ts`). */
   progress?: Progress;
+  /** The last local review in words, which the task line carries after the bar's stage. */
+  localNote?: string;
   /** Its draft PRs have sat idle past `icebox.idle-days`: a suggestion to icebox it, never done automatically. */
   idleHint?: string;
   /** From the agent's state record (see `AgentRecord`). */
@@ -247,8 +248,15 @@ function layerGlyphs(cache: Pick<TopCache, "links">, repo: string, prs: readonly
     // PR numbers repeat across repos, so a layer matches on both
     const link = cache.links.find((l) => l.pr?.repo === repo && l.pr.number === n);
 
-    return link?.pr ? [[n, GROUP_GLYPH[groupReached({ ...link, pr: link.pr })]]] : [];
+    return link?.pr ? [[n, GROUP_GLYPH[groupOfStatus(link.status, link.pr.draft, link.pr.behind)]]] : [];
   }));
+}
+
+/** The group a PR has reached, read from its status alone: a draft or a run of checks is remote, a mergeable, merged, conflicting or behind PR is landing, the rest waits on people. */
+function groupOfStatus(status: PrStatus | undefined, draft: boolean, behind: boolean | undefined): StageGroup {
+  if (status === "merged" || status === "mergeable" || status === "conflict" || behind) return StageGroup.Land;
+
+  return draft || status === "failing" || status === "pending" || status === undefined || status === "unknown" ? StageGroup.Remote : StageGroup.People;
 }
 
 const GROUP_GLYPH = { [StageGroup.Local]: "◔", [StageGroup.Remote]: "◑", [StageGroup.People]: "◕", [StageGroup.Land]: "●" } as const satisfies Record<StageGroup, string>;
@@ -329,14 +337,6 @@ function busyFields(ws: string, entry: Entry): Partial<Entry> {
   return { ...when("gauge", busy ? readGauge(ws) : undefined), ...when("tooling", busy && readTooling(ws)) };
 }
 
-/** The task line: a review environment says where its feedback is, in place of the lifecycle text of a PR that is not its own. */
-function taskText(ws: string, w: WorkspaceState, progress: ReturnType<typeof workspaceProgress> | undefined, local: ReturnType<typeof readLocalFacts> | undefined): string | undefined {
-  if (w.review) return reviewLine(w.review, readHeld(ws));
-  const note = reviewNote(local?.review, Date.now());
-
-  return progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
-}
-
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -347,9 +347,6 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const { cache, fault } = readTopCacheChecked(ws);
   const entry = entryFor(ws, section, cardLabel(ws, cache));
   const local = fault ? undefined : readLocalFacts(ws);
-  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), local ?? {}, entry.state === "busy");
-
-  if (progress) stageTracker.note(ws, progress);
 
   return {
     ...entry,
@@ -357,8 +354,8 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
     ...when("label", isAdmin(w) && `${ADMIN_MARK} ${entry.label}`),
     ...busyFields(ws, entry),
     ...cacheFields(ws, cache, fault),
-    ...when("task", taskText(ws, w, progress, local)),
-    ...when("progress", progress),
+    ...when("task", w.review ? reviewLine(w.review, readHeld(ws)) : undefined),
+    ...when("localNote", reviewNote(local?.review, Date.now())),
     ...recordFields(ws, w),
   };
 }
@@ -806,7 +803,7 @@ function cardText({ headline, chips }: StateCard, e: Entry): StatusLine {
 /** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */
 function withTask(line: StatusLine, e: Entry): StatusLine {
   if (e.progress) {
-    const bar = barCells(e.progress);
+    const bar = e.progress.bar;
 
     return { ...line, text: [barText(bar), line.time, line.text, e.task].filter(Boolean).join(" "), bar };
   }
@@ -1193,7 +1190,7 @@ function toneRows(rows: string[], e: Entry): string[] {
  */
 function compactRow(e: Entry, index: number, selected: boolean, inner: number): string {
   const head = `${leadOf(e, index)}${e.itemId ?? e.label}`;
-  const cells = e.progress ? barCells(e.progress) : [];
+  const cells = e.progress ? e.progress.bar : [];
   const glyphs = barText(cells);
   const used = textWidth(head) + 1 + textWidth(glyphs);
 
@@ -1446,8 +1443,12 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   const cards = attempt("state cards", () => readers.cards?.() ?? new Map<string, StateCard>(), new Map<string, StateCard>());
 
   const list = listed.map((raw) => {
-    const withCard = cards.get(raw.tab);
-    const e = withFinish(withCard ? { ...raw, card: withCard } : raw, finished.get(raw.tab));
+    const card = cards.get(raw.tab);
+    const progress = card && !raw.fault ? progressOfCard(card) : undefined;
+
+    if (progress) stageTracker.note(raw.tab, progress);
+    const task = raw.task ?? ([progress?.text, raw.localNote].filter(Boolean).join(" · ") || undefined);
+    const e = withFinish({ ...raw, ...(card ? { card } : {}), ...(progress ? { progress } : {}), ...(task ? { task } : {}) }, finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
     const flagged = fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
 
