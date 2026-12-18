@@ -44,4 +44,3 @@ export const ICON = {
   BranchSync: "\u{f14ce}", // md-source_branch_sync
 } as const;
 
-export type Icon = (typeof ICON)[keyof typeof ICON];

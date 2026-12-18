@@ -4,7 +4,7 @@ import { keyOf, statusFromColumn, type WorkRow, type WorkStatus } from "./workli
 
 type Runner = (cmd: string[]) => RunResult;
 
-export const BOARD_FIELDS = `pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{fieldValueByName(name:"Status"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} parent{number} blockedBy(first:20){nodes{number state}}}`;
+const BOARD_FIELDS = `pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{fieldValueByName(name:"Status"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} parent{number} blockedBy(first:20){nodes{number state}}}`;
 
 /** Whose issues the list shows: those assigned to you, those in the project with nobody on them, or both. */
 export const WORKLIST_SCOPES = ["assigned", "unassigned", "all"] as const;

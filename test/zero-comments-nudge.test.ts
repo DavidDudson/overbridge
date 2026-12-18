@@ -13,7 +13,7 @@ const edit = (path: string, ...added: string[]) => ({
   structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1 + added.length, lines: [" keep", ...added.map((l) => "+" + l)] }],
 });
 
-const advise = (id: string, path: string, ...added: string[]) => zeroCommentsAdvice(meta, "w", "Edit", id, { file_path: path }, edit(path, ...added));
+const advise = (id: string, path: string, ...added: string[]) => zeroCommentsAdvice(meta, "w", { tool: "Edit", id, input: { file_path: path }, response: edit(path, ...added) });
 
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), "overbridge-zc-"));
@@ -64,6 +64,6 @@ describe("zeroCommentsAdvice", () => {
 
   test("a call that is not an edit gets none", () => {
     on();
-    expect(zeroCommentsAdvice(meta, "w", "Bash", "1", {}, {})).toBeUndefined();
+    expect(zeroCommentsAdvice(meta, "w", { tool: "Bash", id: "1", input: {}, response: {} })).toBeUndefined();
   });
 });

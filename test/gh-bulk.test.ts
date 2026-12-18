@@ -241,6 +241,9 @@ describe("cache", () => {
     expect(calls.length).toBe(2);
   });
 
+});
+
+describe("cache invalidation and seeding", () => {
   test("a missing number is remembered for a short while, then asked again", async () => {
     const { bulk, calls, c } = make({});
     expect((await bulk.read(REPO, [9], { need: Need.Meta })).items[9]!.item).toBeNull();

@@ -49,7 +49,7 @@ describe("procRows", () => {
 describe("renderProcs", () => {
   test("fills the frame to the height, with totals", () => {
     const rows = procRows(snapshot, { tree: false, expanded: new Set(), sort: PROC_DEFAULT });
-    const screen = renderProcs(rows, 0, 0, 20, 100, { snapshot, sort: PROC_DEFAULT, tree: false, now: 4000 });
+    const screen = renderProcs(rows, { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "", sort: PROC_DEFAULT }, { snapshot, tree: false, now: 4000 });
     expect(screen).toHaveLength(20);
     expect(screen.join("\n")).toContain("3 processes");
     expect(screen[0]).toContain("4s ago");

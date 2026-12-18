@@ -244,11 +244,32 @@ describe("activate", () => {
   });
 });
 
-describe("refreshTop", () => {
-  let tmp: string;
-  const savedRoot = process.env.OVERBRIDGE_ROOT;
-  const items = [{ id: "12", title: "Add dark mode", url: "x" }];
+let tmp: string;
+let wt: string;
+const savedRoot = process.env.OVERBRIDGE_ROOT;
+const items = [{ id: "12", title: "Add dark mode", url: "x" }];
+const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null" };
 
+const sh = (cmd: string[], cwd: string) => {
+  const p = Bun.spawnSync({ cmd, cwd, env: gitEnv, stdout: "pipe", stderr: "pipe" });
+
+  if (p.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${p.stderr}`);
+
+  return p.stdout.toString().trim();
+};
+
+/** Cache the PR state as `gh` would report it. */
+const cachePr = (state: string, extra: Partial<PrView> = {}) => refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson(state, extra) });
+
+const headSha = () => sh(["git", "rev-parse", "HEAD"], wt);
+
+const restoreRoot = () => {
+  savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
+  rmSync(tmp, { recursive: true, force: true });
+};
+
+/** A fresh OVERBRIDGE_ROOT for each test, holding workspace w1 with a repo r that claims PR 3. */
+function useTopWorkspace() {
   beforeEach(() => {
     tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-top-")));
     process.env.OVERBRIDGE_ROOT = tmp;
@@ -259,10 +280,34 @@ describe("refreshTop", () => {
     });
   });
 
-  afterEach(() => {
-    savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
-    rmSync(tmp, { recursive: true, force: true });
+  afterEach(restoreRoot);
+}
+
+/** A fresh OVERBRIDGE_ROOT for each test, holding workspace w1 with a clone `wt` of a bare remote, on a pushed feature branch. */
+function useCleanRepo() {
+  beforeEach(() => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-clean-")));
+    process.env.OVERBRIDGE_ROOT = tmp;
+    sh(["git", "init", "-q", "-b", "main", "src"], tmp);
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], join(tmp, "src"));
+    sh(["git", "clone", "-q", "--bare", "src", "remote.git"], tmp);
+    mkdirSync(join(tmp, "w1"));
+    sh(["git", "clone", "-q", join(tmp, "remote.git"), "r"], join(tmp, "w1"));
+    wt = join(tmp, "w1", "r");
+    sh(["git", "switch", "-q", "-c", "feat/12-dark-mode"], wt);
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
+    sh(["git", "push", "-q", "-u", "origin", "feat/12-dark-mode"], wt);
+    withState((s) => {
+      s.workspaces.w1 = { created: "now", repos: { r: { branch: "feat/12-dark-mode", pr: 3 } } };
+    });
   });
+
+  afterEach(restoreRoot);
+}
+
+
+describe("refreshTop pauses and drafts", () => {
+  useTopWorkspace();
 
   test("records whether every claimed PR is an open draft, and when the PRs last changed", () => {
     const draft = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", { isDraft: true, updatedAt: "2026-06-01T00:00:00Z" }) });
@@ -295,63 +340,69 @@ describe("refreshTop", () => {
     expect(paused.branches).toEqual({ r: "feat/12-dark-mode" });
     expect(claimedCache("w1", paused).merged).toBeUndefined();
   });
+});
 
-  describe("REST merge check while GraphQL cannot answer", () => {
-    const isRest = (cmd: string[]) => cmd[1] === "api" && cmd[2]?.startsWith("repos/") === true;
-    const restReply = (mergedAt: string | null) => JSON.stringify({ merged_at: mergedAt, head: "resthead" });
+describe("refreshTop REST merge check while GraphQL cannot answer", () => {
+  useTopWorkspace();
 
-    /** GraphQL reads fail; REST answers with `rest` and every call is recorded. */
-    function restOnly(rest: string | undefined) {
-      const calls: string[][] = [];
+  const isRest = (cmd: string[]) => cmd[1] === "api" && cmd[2]?.startsWith("repos/") === true;
+  const restReply = (mergedAt: string | null) => JSON.stringify({ merged_at: mergedAt, head: "resthead" });
 
-      const exec = (cmd: string[]) => {
-        calls.push(cmd);
+  /** GraphQL reads fail; REST answers with `rest` and every call is recorded. */
+  function restOnly(rest: string | undefined) {
+    const calls: string[][] = [];
 
-        return isRest(cmd) ? rest : undefined;
-      };
+    const exec = (cmd: string[]) => {
+      calls.push(cmd);
 
-      return { exec, restCalls: () => calls.filter(isRest) };
-    }
+      return isRest(cmd) ? rest : undefined;
+    };
 
-    test("a PR GraphQL could not read is found merged through REST", () => {
-      const { exec, restCalls } = restOnly(restReply("2026-11-01T00:00:00Z"));
-      expect(refreshTop("w1", { provider: () => fakeProvider(items), exec }).merged).toEqual({ r: "resthead" });
-      expect(restCalls()).toEqual([["gh", "api", "repos/{owner}/{repo}/pulls/3", "--jq", "{merged_at, head: .head.sha}"]]);
-    });
+    return { exec, restCalls: () => calls.filter(isRest) };
+  }
 
-    test("while gh is paused for GraphQL only, REST still finds the merge", () => {
-      refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", {}) });
-      const { exec } = restOnly(restReply("2026-11-01T00:00:00Z"));
-      expect(refreshTop("w1", { provider: () => fakeProvider(items), exec, paused: "paused" }).merged).toEqual({ r: "resthead" });
-    });
-
-    test("while REST is paused too, no REST call is made", () => {
-      const { exec, restCalls } = restOnly(restReply("2026-11-01T00:00:00Z"));
-      expect(refreshTop("w1", { provider: () => fakeProvider(items), exec, paused: "paused", restPaused: "paused" }).merged).toBeUndefined();
-      expect(restCalls()).toEqual([]);
-    });
-
-    test.each([
-      ["fails", undefined],
-      ["says the PR is open", restReply(null)],
-    ])("a REST read that %s leaves merged unset, and waits before asking again", (_, rest) => {
-      const start = 1_000_000;
-      const first = restOnly(rest);
-      const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: first.exec, now: () => start });
-      expect(cache.merged).toBeUndefined();
-      expect(cache.restCheckedAt).toBe(start);
-      const soon = restOnly(restReply("2026-11-01T00:00:00Z"));
-      expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: soon.exec, now: () => start + REST_MERGE_CHECK_MS - 1 }).merged).toBeUndefined();
-      expect(soon.restCalls()).toEqual([]);
-      expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: soon.exec, now: () => start + REST_MERGE_CHECK_MS }).merged).toEqual({ r: "resthead" });
-    });
-
-    test("a PR GraphQL read makes no REST call", () => {
-      const calls: string[][] = [];
-      refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => (calls.push(cmd), prJson("OPEN", {})) });
-      expect(calls.filter(isRest)).toEqual([]);
-    });
+  test("a PR GraphQL could not read is found merged through REST", () => {
+    const { exec, restCalls } = restOnly(restReply("2026-11-01T00:00:00Z"));
+    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec }).merged).toEqual({ r: "resthead" });
+    expect(restCalls()).toEqual([["gh", "api", "repos/{owner}/{repo}/pulls/3", "--jq", "{merged_at, head: .head.sha}"]]);
   });
+
+  test("while gh is paused for GraphQL only, REST still finds the merge", () => {
+    refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", {}) });
+    const { exec } = restOnly(restReply("2026-11-01T00:00:00Z"));
+    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec, paused: "paused" }).merged).toEqual({ r: "resthead" });
+  });
+
+  test("while REST is paused too, no REST call is made", () => {
+    const { exec, restCalls } = restOnly(restReply("2026-11-01T00:00:00Z"));
+    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec, paused: "paused", restPaused: "paused" }).merged).toBeUndefined();
+    expect(restCalls()).toEqual([]);
+  });
+
+  test.each([
+    ["fails", undefined],
+    ["says the PR is open", restReply(null)],
+  ])("a REST read that %s leaves merged unset, and waits before asking again", (_, rest) => {
+    const start = 1_000_000;
+    const first = restOnly(rest);
+    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: first.exec, now: () => start });
+    expect(cache.merged).toBeUndefined();
+    expect(cache.restCheckedAt).toBe(start);
+    const soon = restOnly(restReply("2026-11-01T00:00:00Z"));
+    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: soon.exec, now: () => start + REST_MERGE_CHECK_MS - 1 }).merged).toBeUndefined();
+    expect(soon.restCalls()).toEqual([]);
+    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: soon.exec, now: () => start + REST_MERGE_CHECK_MS }).merged).toEqual({ r: "resthead" });
+  });
+
+  test("a PR GraphQL read makes no REST call", () => {
+    const calls: string[][] = [];
+    refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => (calls.push(cmd), prJson("OPEN", {})) });
+    expect(calls.filter(isRest)).toEqual([]);
+  });
+});
+
+describe("refreshTop caches", () => {
+  useTopWorkspace();
 
   test("caches the headline, the item link and the PR link", () => {
     const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", { title: "" }) });
@@ -463,27 +514,8 @@ describe("cleanup", () => {
   });
 });
 
-describe("cleanable", () => {
-  let tmp: string;
-  let wt: string;
-  const savedRoot = process.env.OVERBRIDGE_ROOT;
-  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null" };
-
-  const sh = (cmd: string[], cwd: string) => {
-    const p = Bun.spawnSync({ cmd, cwd, env: gitEnv, stdout: "pipe", stderr: "pipe" });
-
-    if (p.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${p.stderr}`);
-
-    return p.stdout.toString().trim();
-  };
-
-  const items = [{ id: "12", title: "Add dark mode", url: "x" }];
-
-  /** Cache the PR state as `gh` would report it. */
-  const cachePr = (state: string, extra: Partial<PrView> = {}) =>
-    refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson(state, extra) });
-
-  const headSha = () => sh(["git", "rev-parse", "HEAD"], wt);
+describe("top cache with a clean repo", () => {
+  useCleanRepo();
 
   test("a PR whose read failed keeps its last row, so the card does not drop back to before the PR", () => {
     cachePr("OPEN", { headRefOid: "a" });
@@ -505,28 +537,6 @@ describe("cleanable", () => {
     expect(cache.links.find((l) => l.pr)?.pr).toMatchObject({ head: "b", ciFailedHead: "a", decision: Decision.ChangesRequested, humanThreads: 1, checksPending: false });
   });
 
-  beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-clean-")));
-    process.env.OVERBRIDGE_ROOT = tmp;
-    sh(["git", "init", "-q", "-b", "main", "src"], tmp);
-    sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], join(tmp, "src"));
-    sh(["git", "clone", "-q", "--bare", "src", "remote.git"], tmp);
-    mkdirSync(join(tmp, "w1"));
-    sh(["git", "clone", "-q", join(tmp, "remote.git"), "r"], join(tmp, "w1"));
-    wt = join(tmp, "w1", "r");
-    sh(["git", "switch", "-q", "-c", "feat/12-dark-mode"], wt);
-    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
-    sh(["git", "push", "-q", "-u", "origin", "feat/12-dark-mode"], wt);
-    withState((s) => {
-      s.workspaces.w1 = { created: "now", repos: { r: { branch: "feat/12-dark-mode", pr: 3 } } };
-    });
-  });
-
-  afterEach(() => {
-    savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
-    rmSync(tmp, { recursive: true, force: true });
-  });
-
   test("an open PR with a clean, pushed tree is a candidate", () => {
     expect(cachePr("OPEN").prsOpen).toBe(true);
     expect(cleanable("w1")).toBe(true);
@@ -541,6 +551,10 @@ describe("cleanable", () => {
     rmSync(batch);
     expect(cleanable("w1")).toBe(true);
   });
+});
+
+describe("cleanable claims and agents", () => {
+  useCleanRepo();
 
   test("a merged, closed or missing PR is not", () => {
     expect(cachePr("MERGED").prsOpen).toBe(false);
@@ -617,6 +631,10 @@ describe("cleanable", () => {
     sh(["git", "commit", "-q", "--allow-empty", "-m", "local"], wt);
     expect(cleanable("w1")).toBe(false);
   });
+});
+
+describe("cleanable merged workspaces", () => {
+  useCleanRepo();
 
   test("every PR merged at the local HEAD is a candidate, even once a squash merge deleted the remote branch", () => {
     const head = headSha();

@@ -264,7 +264,7 @@ describe("no row spills past the pane", () => {
             if (expanded) view.expanded = { tab: list[current]!.tab, now: 10_000, toolCalls: [{ label: "Bash:typecheck", at: 1000 }, { label: "mcp__server__a_long_tool_name", at: 2000 }] };
 
             for (const footer of footers) {
-              const rows = renderSidebar(list, current, 0, 30, width, limits, 5e8, "v1.2.3-a-long-version", footer, view);
+              const rows = renderSidebar(list, current, { offset: 0, height: 30, width, limits, now: 5e8, version: "v1.2.3-a-long-version", footer, view });
               expect(rows).toHaveLength(30);
 
               for (const r of rows) expect(textWidth(plain(r))).toBe(width);

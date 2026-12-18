@@ -176,13 +176,13 @@ describe("the Pull Requests panel", () => {
   });
 
   test("splitHeight: both fit, the reviews take the rest; else the smaller keeps what it needs", () => {
-    expect(splitHeight(40, 10, 8, 6, 5, "prs")).toEqual([10, 30]);
-    expect(splitHeight(40, 30, 8, 6, 5, "prs")).toEqual([30, 10]);
-    expect(splitHeight(40, 30, 15, 6, 5, "prs")).toEqual([25, 15]);
-    expect(splitHeight(40, 10, 50, 6, 5, "prs")).toEqual([10, 30]);
-    expect(splitHeight(40, 50, 50, 6, 5, "prs")).toEqual([20, 20]);
-    expect(splitHeight(8, 50, 50, 6, 5, "prs")).toEqual([8, 0]);
-    expect(splitHeight(8, 50, 50, 6, 5, "reviews")).toEqual([0, 8]);
+    expect(splitHeight(40, { prs: 10, reviews: 8 }, { prs: 6, reviews: 5 }, "prs")).toEqual([10, 30]);
+    expect(splitHeight(40, { prs: 30, reviews: 8 }, { prs: 6, reviews: 5 }, "prs")).toEqual([30, 10]);
+    expect(splitHeight(40, { prs: 30, reviews: 15 }, { prs: 6, reviews: 5 }, "prs")).toEqual([25, 15]);
+    expect(splitHeight(40, { prs: 10, reviews: 50 }, { prs: 6, reviews: 5 }, "prs")).toEqual([10, 30]);
+    expect(splitHeight(40, { prs: 50, reviews: 50 }, { prs: 6, reviews: 5 }, "prs")).toEqual([20, 20]);
+    expect(splitHeight(8, { prs: 50, reviews: 50 }, { prs: 6, reviews: 5 }, "prs")).toEqual([8, 0]);
+    expect(splitHeight(8, { prs: 50, reviews: 50 }, { prs: 6, reviews: 5 }, "reviews")).toEqual([0, 8]);
   });
 
   test("moveAcross: the cursor crosses from one table into the other at the edges", () => {

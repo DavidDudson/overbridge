@@ -146,6 +146,9 @@ describe("item brief", () => {
     expect(b).toMatchObject({ ok: false, step: "claim", done: ["item", "branch", "prs"], next: "overbridge status --all" });
   });
 
+});
+
+describe("item brief variants and failed reads", () => {
   test("a Jira item reads its title from the provider and finds PRs by search", async () => {
     const provider = fakeProvider([{ id: "ENG-7", title: "Fix it", url: "u" }], "jira");
     const { deps, asked } = harness({ provider }, (r) => (r.op === "search" ? { list: [pr(40, "feat/ENG-7-fix-it")], total: 1 } : { list: [] }));

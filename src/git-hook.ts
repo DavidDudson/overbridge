@@ -15,7 +15,7 @@ import { isRecord, isString, shellQuote } from "./util";
 const PUSH_HOOK = "pre-push";
 
 /** The agent's hooks folder for workspace `ws`; inside its tmp folder, so removing the workspace removes it. */
-export const gitHooksDir = (ws: string): string => join(wsTmpPath(ws), "git-hooks");
+const gitHooksDir = (ws: string): string => join(wsTmpPath(ws), "git-hooks");
 
 /** Write the forwarding scripts (only those that changed) and return their folder. */
 export function ensureGitHooks(ws: string): string {
@@ -44,7 +44,7 @@ const gitOut = (args: string[], cwd: string, env: EnvVars): string => {
 };
 
 /** The folder the repo's own hooks live in: its `core.hooksPath` (relative to the worktree's top), else `hooks` in the common git dir. */
-export function repoHooksDir(cwd: string, env: EnvVars): string | undefined {
+function repoHooksDir(cwd: string, env: EnvVars): string | undefined {
   const top = gitOut(["rev-parse", "--show-toplevel"], cwd, env) || cwd;
   const configured = gitOut(["config", "--path", "core.hooksPath"], cwd, env);
 
@@ -89,7 +89,7 @@ function factsOf(worktree: string): HookFacts {
 }
 
 /** What replaces the runnable pre-commit hook in `hooksDir` of the repo at `worktree`, or undefined when its commits run the hook. */
-export function replacementIn(worktree: string, hooksDir: string, config: PreCommitConfig): string | undefined {
+function replacementIn(worktree: string, hooksDir: string, config: PreCommitConfig): string | undefined {
   if (!runnable(join(hooksDir, SKIPPED_HOOK))) {
     return undefined;
   }
@@ -148,6 +148,9 @@ async function checkBeforePush(top: string, env: EnvVars, replacement: string): 
   return 0;
 }
 
+const replacementFor = (hook: string, top: string, dir: string): Promise<string | undefined> =>
+  hook === SKIPPED_HOOK || hook === PUSH_HOOK ? configuredReplacement(top, dir).catch(() => undefined) : Promise.resolve(undefined);
+
 export async function gitHookMain(args: readonly string[]): Promise<number> {
   const [flag, ours, hook, ...rest] = args;
 
@@ -167,7 +170,7 @@ export async function gitHookMain(args: readonly string[]): Promise<number> {
 
   const top = gitOut(["rev-parse", "--show-toplevel"], cwd, env) || cwd;
   // a config that cannot load leaves every hook as the repo wrote it
-  const replacement = hook === SKIPPED_HOOK || hook === PUSH_HOOK ? await configuredReplacement(top, dir).catch(() => undefined) : undefined;
+  const replacement = await replacementFor(hook, top, dir);
 
   if (replacement !== undefined && hook === SKIPPED_HOOK) {
     process.stderr.write(`overbridge: skipped the ${hook} hook on this agent commit; \`${replacement}\` runs once before the push (\`overbridge check <repo> --pre-commit\`)\n`);

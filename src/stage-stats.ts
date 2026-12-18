@@ -34,7 +34,7 @@ export interface StageSpan {
 }
 
 /** What one span, or every span of one stage, cost. */
-export interface StageStats {
+interface StageStats {
   wallMs: number;
   turns: number;
   /** Prompt to stop, added up. */
@@ -77,7 +77,7 @@ export interface StageTally extends StageStats {
   reentries: number;
 }
 
-export const emptyStats = (): StageStats => ({
+const emptyStats = (): StageStats => ({
   wallMs: 0,
   turns: 0,
   turnMs: 0,
@@ -110,7 +110,7 @@ export const emptyStats = (): StageStats => ({
 const STAT_KEYS = Object.keys(emptyStats()) as (keyof StageStats)[];
 
 /** `a` plus `b`, field by field. */
-export const addStats = (a: StageStats, b: StageStats): StageStats =>
+const addStats = (a: StageStats, b: StageStats): StageStats =>
   STAT_KEYS.reduce((sum, k) => {
     sum[k] = a[k] + b[k];
 
@@ -169,10 +169,24 @@ function overlapMs(span: Pick<StageSpan, "start" | "end">, turns: readonly Pick<
   ).total;
 }
 
-function turnStats(t: TurnRow): StageStats {
-  const u = t.usage;
-  const gap = t.before ? t.before.end - t.before.start : 0;
+/** The wait before the turn, when it was of `kind`. */
+const waitBefore = (t: TurnRow, kind: WaitKind): number => (t.before?.kind === kind ? t.before.end - t.before.start : 0);
 
+function tokenStats(t: TurnRow): Pick<StageStats, "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheCreateTokens" | "costUsd" | "pricedTurns" | "unpricedTurns"> {
+  const u = t.usage;
+
+  return {
+    inputTokens: u ? contextOf(u) : 0,
+    outputTokens: u?.output ?? 0,
+    cacheReadTokens: u?.cacheRead ?? 0,
+    cacheCreateTokens: u?.cacheCreate ?? 0,
+    costUsd: t.costUsd ?? 0,
+    pricedTurns: t.costUsd === undefined ? 0 : 1,
+    unpricedTurns: u && t.costUsd === undefined ? 1 : 0,
+  };
+}
+
+function turnStats(t: TurnRow): StageStats {
   return {
     ...emptyStats(),
     turns: 1,
@@ -181,16 +195,10 @@ function turnStats(t: TurnRow): StageStats {
     toolMs: t.toolMs,
     permissionMs: t.permissionMs,
     questionMs: t.questionMs,
-    idleMs: t.before?.kind === WaitKind.Idle ? gap : 0,
-    awayMs: t.before?.kind === WaitKind.Away ? gap : 0,
+    idleMs: waitBefore(t, WaitKind.Idle),
+    awayMs: waitBefore(t, WaitKind.Away),
     toolCalls: t.calls.length,
-    inputTokens: u ? contextOf(u) : 0,
-    outputTokens: u?.output ?? 0,
-    cacheReadTokens: u?.cacheRead ?? 0,
-    cacheCreateTokens: u?.cacheCreate ?? 0,
-    costUsd: t.costUsd ?? 0,
-    pricedTurns: t.costUsd === undefined ? 0 : 1,
-    unpricedTurns: u && t.costUsd === undefined ? 1 : 0,
+    ...tokenStats(t),
   };
 }
 

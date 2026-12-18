@@ -16,12 +16,12 @@ import { wsDir } from "./paths";
 const GIT_TIMEOUT_MS = 10_000;
 
 /** The hook holds the prompt while it runs, so repos together get about this long: no repo starts once it is spent (a repo already running may overrun it). */
-export const SNAPSHOT_BUDGET_MS = 15_000;
+const SNAPSHOT_BUDGET_MS = 15_000;
 
 /** Set to anything to stop the hook taking turn snapshots (the turn view then says no turn was recorded). */
 export const NO_SNAPSHOT_ENV = "OVERBRIDGE_NO_TURN_SNAPSHOT";
 
-export const turnSnapshotPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.json`);
+const turnSnapshotPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.json`);
 
 const gitRaw = (dir: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
   execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8", timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
@@ -51,7 +51,7 @@ export function worktreeTree(dir: string): string | undefined {
 }
 
 /** The repo worktrees directly under a workspace folder: its subfolders holding a `.git`. */
-export function workspaceRepos(ws: string): string[] {
+function workspaceRepos(ws: string): string[] {
   try {
     return readdirSync(wsDir(ws))
       .filter((name) => {
@@ -169,7 +169,7 @@ export interface TurnFile {
 }
 
 /** Files a turn's record names; a bigger turn keeps its largest changes. */
-export const MAX_TURN_FILES = 100;
+const MAX_TURN_FILES = 100;
 
 /** How many turns the ring keeps; an older turn's panel then says it is gone. */
 export const TURN_RING_MAX = 20;
@@ -288,7 +288,7 @@ export function closeTurn(meta: string, ws: string, budgetMs = SNAPSHOT_BUDGET_M
 }
 
 /** Each changed file between the two trees of every repo, largest change first; a repo where git fails adds none. */
-export function turnFiles(ws: string, start: Record<string, string>, end: Record<string, string>): TurnFile[] {
+function turnFiles(ws: string, start: Record<string, string>, end: Record<string, string>): TurnFile[] {
   const out: TurnFile[] = [];
 
   for (const [repo, base] of Object.entries(start)) {

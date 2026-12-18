@@ -9,7 +9,7 @@ import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, GROUP_KEY, HELP_KEY, 
 /** The sidebar help panel's groups: every key comes from a constant or the shared `Keyset`, so help follows a rebind. */
 
 /** One listed key: as printed (`j/k`, `⌥1-9`) and what it does. */
-export type HelpEntry = LegendEntry;
+type HelpEntry = LegendEntry;
 
 export interface HelpGroup {
   title: string;

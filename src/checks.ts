@@ -193,7 +193,7 @@ export interface RecentCheck {
 export const RECENT_WINDOW_MS = 24 * 60 * 60_000;
 
 /** At most this many runs, newest first. */
-export const RECENT_LIMIT = 500;
+const RECENT_LIMIT = 500;
 
 /** Every check run in `store` that ended at or after `sinceMs`, newest first, at most `limit`. */
 export const recentChecks = (store: HistoryStore, sinceMs: number, limit = RECENT_LIMIT): RecentCheck[] =>

@@ -10,7 +10,7 @@ export const AGENT_STABLE_MS = 2_000;
 const POLL_MS = 500;
 
 /** Set (the test runner does) to skip the wait for a real agent, which a fake multiplexer never starts. */
-export const SKIP_VERIFY_ENV = "OVERBRIDGE_NO_AGENT_CHECK";
+const SKIP_VERIFY_ENV = "OVERBRIDGE_NO_AGENT_CHECK";
 
 export interface VerifyDeps {
   /** The live supervisor of `ws`'s agent, when its process and the agent's are both running. */
@@ -47,7 +47,7 @@ export function agentCameUp(ws: string, deps: Pick<VerifyDeps, "launcher" | "now
   return false;
 }
 
-export const verifyDeps = (mux: Mux = defaultMux()): VerifyDeps => ({
+const verifyDeps = (mux: Mux = defaultMux()): VerifyDeps => ({
   launcher: liveLauncher,
   now: Date.now,
   sleep: (ms) => Bun.sleepSync(ms),

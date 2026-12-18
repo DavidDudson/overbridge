@@ -9,7 +9,7 @@ import { metaDir } from "./paths";
  * it, because these lines keep a reviewer's full text and history never keeps any. Append-only; `resolve` in `findings.ts` folds it.
  */
 
-export const findingsDir = () => join(metaDir(), "findings");
+const findingsDir = () => join(metaDir(), "findings");
 
 const safe = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 

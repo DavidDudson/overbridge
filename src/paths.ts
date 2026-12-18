@@ -8,13 +8,7 @@ export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** The installed overbridge package: the folder holding `src/`, `plugin/` and `.claude-plugin/`. */
 export const packageRoot = () => fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 
-let quietLegacy = false;
 const warned = new Set<string>();
-
-/** Silence legacy-env warnings, for the guard hook that runs on every tool call. */
-export const silenceLegacyWarnings = () => {
-  quietLegacy = true;
-};
 
 /** `OVERBRIDGE_<name>`, falling back to the pre-rename `WS_<name>` with a one-time warning. */
 export function envVar(name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | undefined {
@@ -23,7 +17,7 @@ export function envVar(name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | und
   if (current !== undefined) return current;
   const legacy = process.env[`WS_${name}`];
 
-  if (legacy !== undefined && !quietLegacy && !warned.has(name)) {
+  if (legacy !== undefined && !warned.has(name)) {
     warned.add(name);
     console.error(`overbridge: WS_${name} is deprecated, use OVERBRIDGE_${name}`);
   }

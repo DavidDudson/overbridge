@@ -72,7 +72,7 @@ describe("turn diff", () => {
   });
 
   test("with no snapshot the turn view is empty and says no turn was recorded", () => {
-    expect(renderDiff("w1", 80, "git", false, { keep: new Set() }, turn)).toBe("");
+    expect(renderDiff("w1", 80, { tool: "git", focus: { keep: new Set() }, view: turn })).toBe("");
     expect(emptyMessage("w1", turn)).toContain("no turn recorded");
   });
 
@@ -92,14 +92,14 @@ describe("turn diff", () => {
     writeFileSync(join(dir(), "a.txt"), "ONE\ntwo\nthree\nfour\nfive\n");
     writeFileSync(join(dir(), "b.txt"), "new\n");
 
-    const out = strip(renderDiff("w1", 80, "git", false, { keep: new Set() }, turn));
+    const out = strip(renderDiff("w1", 80, { tool: "git", focus: { keep: new Set() }, view: turn }));
     expect(out).toContain("last turn · focused · 2 files +3 −0");
     expect(out).toContain("four");
     expect(out).toContain("b.txt");
     expect(out).not.toContain("-one");
 
     // the branch view still has the earlier edit
-    const branch = strip(renderDiff("w1", 80, "git", false, { keep: new Set() }, { scope: "branch", mode: "focused", relaxed: false }));
+    const branch = strip(renderDiff("w1", 80, { tool: "git", focus: { keep: new Set() }, view: { scope: "branch", mode: "focused", relaxed: false } }));
     expect(branch).toContain("branch · focused · 1 file +3 −1");
   });
 
@@ -131,14 +131,14 @@ describe("turn diff", () => {
 
   test("a turn that changed nothing renders nothing", () => {
     snapshotTurn(meta(), "w1");
-    expect(renderDiff("w1", 80, "git", false, { keep: new Set() }, turn)).toBe("");
+    expect(renderDiff("w1", 80, { tool: "git", focus: { keep: new Set() }, view: turn })).toBe("");
     expect(emptyMessage("w1", turn)).toBe("no changes in the last turn");
   });
 
   test("the full mode's turn view uses the plain diff of the two trees", () => {
     snapshotTurn(meta(), "w1");
     writeFileSync(join(dir(), "a.txt"), "one\ntwo\nthree\nfour\n");
-    const out = strip(renderDiff("w1", 80, "git", false, undefined, { scope: "turn", mode: "full", relaxed: false }));
+    const out = strip(renderDiff("w1", 80, { tool: "git", view: { scope: "turn", mode: "full", relaxed: false } }));
     expect(out).toContain("turn · full · 1 file +1 −0");
     expect(out).toContain("+four");
   });
