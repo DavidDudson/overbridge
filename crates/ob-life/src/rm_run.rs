@@ -2,7 +2,7 @@
 //! `rm_finish.rs`.
 
 use crate::Ctx;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::failure::Failure;
 use crate::rm::{RemoveIo, remove_workspace};
 use crate::rm_finish::finish_removal;
@@ -38,7 +38,7 @@ fn long_force(words: &[&str]) -> Vec<String> {
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let long = long_force(words);
     let refs: Vec<&str> = long.iter().map(String::as_str).collect();
-    let parsed = parse_strict(&refs, &[], &["force", "background-finish"])?;
+    let parsed = parse(&refs, &[], &["force", "background-finish"])?;
 
     let [name] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));

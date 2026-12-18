@@ -1,5 +1,3 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import type { HistoryStore } from "./history";
 import type { ViewDeps } from "./history-report";
 import type { PerfViews } from "./perf-cache";
@@ -80,22 +78,4 @@ export function refreshWithRust(o: PerfRefresh): number {
   o.write(views, o.file);
 
   return views.at;
-}
-
-/** Runs `ob-history perf` over the deps file; true when it exited 0. */
-export function spawnObHistory(args: { meta: string; depsFile: PerfDepsFile; now: number; out: string; env?: Record<string, string | undefined>; timeoutMs?: number }): boolean {
-  const deps = `${args.out}.deps.${process.pid}.json`;
-
-  try {
-    mkdirSync(dirname(args.out), { recursive: true });
-    writeFileSync(deps, JSON.stringify(args.depsFile), { mode: 0o600 });
-    const bin = (args.env ?? process.env).OVERBRIDGE_OB_HISTORY || "ob-history";
-    const r = Bun.spawnSync({ cmd: [bin, "perf", "--meta", args.meta, "--deps", deps, "--now-ms", String(args.now), "--out", args.out], stdout: "ignore", stderr: "ignore", timeout: args.timeoutMs ?? 10_000 });
-
-    return r.exitCode === 0;
-  } catch {
-    return false;
-  } finally {
-    rmSync(deps, { force: true });
-  }
 }

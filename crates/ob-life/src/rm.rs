@@ -187,10 +187,10 @@ fn remove_worktrees(plan: &Plan<'_>, claims: &[Claim], stopped: &str) -> Result<
     for claim in claims {
         let done = lookup_repo(&plan.env.root, &claim.repo)
             .map_err(|fault| fault.to_string())
-            .and_then(|_spec| {
+            .and_then(|spec| {
                 ob_git::remove_worktree(
                     &plan.env.root,
-                    &claim.repo,
+                    &spec,
                     &tree(&plan.env.root, plan.ws, &claim.repo),
                     plan.force,
                     plan.git_limit,

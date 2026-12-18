@@ -39,7 +39,7 @@ export function startSweep(): void {
 }
 
 /** How long a sidebar trusts its last answer on whether the server runs the sweep. */
-export const SERVER_CHECK_MS = 10_000;
+const SERVER_CHECK_MS = 10_000;
 
 export interface SweepTriggerDeps {
   /** Whether the server runs the sweep (it answered); resolves false when it is down or on another version. */

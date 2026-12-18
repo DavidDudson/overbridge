@@ -1,0 +1,69 @@
+exit 1
+overbridge: w1 is iceboxed but not fully reclaimed: cannot drop w1/app: `git -C @ROOT@/.bare/app.git worktree remove @ROOT@/w1/app` failed:
+fatal: cannot remove a locked working tree;
+use 'remove -f -f' to override or unlock first
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      },
+      "iceboxed": {
+        "since": "<at>",
+        "handoff": "@ROOT@/w1/.overbridge/handoffs/<stamp>-icebox.md",
+        "reason": "frozen"
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy"
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    }
+  }
+}
+--- files
+w1/.overbridge/handoffs/<stamp>-icebox.md
+--- file w1/.overbridge/handoffs/<stamp>-icebox.md
+# Handoff: w1 paused
+
+Next: `overbridge thaw w1` was run and recreated the worktrees; check each PR and branch, then carry on
+Reason: icebox
+Workspace: w1
+
+## State
+
+| Repo | Branch | HEAD | Uncommitted |
+| --- | --- | --- | --- |
+| app | feat/x | <short> | none |

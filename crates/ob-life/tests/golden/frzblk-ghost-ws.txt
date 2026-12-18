@@ -1,0 +1,49 @@
+exit 1
+overbridge: no workspace 'ghost'
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy"
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    }
+  }
+}
+--- files

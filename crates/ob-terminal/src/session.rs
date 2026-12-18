@@ -131,6 +131,7 @@ impl Session {
             match notice {
                 Notice::Reply(bytes) if answer => self.client.input(&self.id, &bytes)?,
                 Notice::Reply(_) => {}
+                Notice::Bell | Notice::Clipboard { .. } | Notice::ColorRequest(_) if !answer => {}
                 other @ (Notice::Title(_)
                 | Notice::ResetTitle
                 | Notice::Bell

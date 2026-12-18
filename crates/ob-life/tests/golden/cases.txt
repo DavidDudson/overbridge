@@ -29,6 +29,13 @@ layoutoff-no-leader | - | layout
 layoutbadleader-warns | - | layout
 layoutresume-continues | - | layout
 layoutempty-no-workspaces | - | layout
+layoutscalar-sections-that-are-not-tables | - | layout
+layoutfloat-whole-float-width | - | layout
+layoutfraction-fractional-width | - | layout
+layoutstring-width-is-text | - | layout
+layoutrecord-scalar-workspace | - | layout
+layoutnames-punctuation-and-leading-zeros | - | layout
+layoutrepos-claims-read-like-object-keys | - | layout
 go-no-args | - | go
 go-two-args | - | go w1 w3
 go-number | - | go 1
@@ -51,6 +58,8 @@ nextice-iceboxed-tab-is-skipped | - | next
 nextbad-unreadable-records-do-not-count | - | next
 nextroot-orchestration-tab-counts | - | next
 nextwaiting-ignores-arguments | - | next extra --flag
+nextnamespunct-dash-before-dot | - | next
+nextnamesties-equal-numbers-keep-state-order | - | next
 keys-default | - | keys
 keysleader-alt-chord | - | keys
 keysoff-no-chord | - | keys
@@ -215,3 +224,129 @@ rmfinishkill-removes | - | rm w1 --background-finish
 rmfinishstale-restored | - | rm w1 --background-finish
 rmfinishreview-removes | - | rm w1 --background-finish
 rmfinishlocked-restored | - | rm w1 --background-finish
+# parseArgs strict-mode errors of commands that still have TypeScript
+thaw-unknown-option | w1 | thaw --bogus
+thaw-short-option | w1 | thaw -x
+thaw-missing-value | w1 | thaw w2 --prompt
+thaw-dashed-value | w1 | thaw w2 --prompt --x
+tab-unknown-option | w1 | tab --bogus
+tab-short-equals | w1 | tab -p=1
+model-unknown-option | w1 | model --bogus
+model-flag-with-value | w1 | model w1 --fresh=yes
+block-missing-value | w1 | block w1 --on
+block-unknown-option | w1 | block w1 --nope
+icebox-short-option | w1 | icebox -z
+relaunch-unknown-option | w1 | relaunch --bogus
+# thaw restores the dropped worktrees, scaffolds again and runs the hooks
+thawdrop-restores-branch | - | thaw w3
+thawdrop-via-tab | - | tab w3
+thawdrop-prompt | - | thaw w3 --prompt 'go on'
+thawdropclaim-branch-from-claim | - | thaw w3
+thawdropbare-stays-detached | - | thaw w3
+thawdropempty-no-scaffold | - | thaw w3
+thawdrophook-post-add-and-checkout | - | thaw w3
+thawdropexists-folder-taken | - | thaw w3
+thawdropbad-branch-undone | - | thaw w3
+thawdropghost-unknown-repo-undone | - | thaw w3
+# relaunch and model: the inputs the TypeScript handled that the first port left to it
+rlbusy-refuses-mid-turn | - | relaunch w1
+rl-env-for-the-user | - | relaunch w1 --env A=1 --force
+rl-agent-args-for-the-user | - | relaunch w1 --force -- --foo
+rl-terminator-first | - | relaunch -- w1
+rl-two-names | - | relaunch w1 w2
+rl-prompt-dashed | - | relaunch w1 --prompt --x
+rl-prompt-then-terminator | - | relaunch w1 --prompt --
+rl-ghost | - | relaunch ghost
+rlagents-claude-only-on-agy | - | relaunch w3 --chrome
+rlagents-iceboxed | - | relaunch w4
+mdl-prints-default | - | model w1
+mdlcfg-prints-root-model | - | model w1
+mdlws-prints-own-model | - | model w1
+mdlbadcfg-config-error | - | model w1
+mdl-bad-model | - | model w1 'bad model'
+mdl-too-many | - | model w1 a b
+mdl-no-args | - | model
+mdl-ghost | - | model ghost sonnet
+mdlbusy-refuses-mid-turn | - | model w1 sonnet
+# icebox: every input the TypeScript handled, over worlds with w1 and w2 pushed
+frz-plain | - | icebox w1
+frz-detached | - | icebox w2
+frz-no-worktree | - | icebox w3
+frz-already | - | icebox w4
+frz-ghost | - | icebox ghost
+frz-no-args | - | icebox
+frz-two-names | - | icebox w1 w2
+frz-bound-asks-another | w1 | icebox w2
+frz-dashdash | - | icebox -- w1
+frz-unknown-option | - | icebox w1 --nope
+frz-prune-nothing | - | icebox w1 --prune
+frz-drop | - | icebox w1 --drop-worktree
+frz-drop-detached | - | icebox w2 --drop-worktree
+frz-drop-no-worktree | - | icebox w3 --drop-worktree
+frz-flags-in-any-order | - | icebox --drop-worktree w1 --prune
+frzremoving-refused | - | icebox w1
+frzpr-handoff-lists-the-pr | - | icebox w1
+frzdirty-refused | - | icebox w1
+frzunpushed-refused | - | icebox w1
+frzunpushed-drop-refused | - | icebox w1 --drop-worktree
+frzlocked-drop-fails | - | icebox w1 --drop-worktree
+frzprune-removes-what-is-safe | - | icebox w1 --prune
+frzprune-then-drop | - | icebox w1 --prune --drop-worktree
+frzprune-drop-refused-on-ignored-files | - | icebox w1 --drop-worktree
+frzprune-config-ignored-without-flag | - | icebox w1
+frzprunebad-config-error | - | icebox w1 --prune
+frzprunebad-config-ignored-without-flag | - | icebox w1
+frzbadcfg-apps-skipped | - | icebox w1
+frzapp-stops-running-apps-and-browser | - | icebox w1
+# block --on and --on-pr: every input the TypeScript handled, over the frz world with one thing changed (frzblk*)
+frzblk-plain | - | block w2 --on w1
+frzblkpr-with-claimed-pr | - | block w2 --on w1
+frzblktwo-two-claims | - | block w2 --on w1
+frzblkbare-no-branch | - | block w2 --on w1
+frzblkoddvalues-non-string-branch | - | block w2 --on w1
+frzblknoclaim-claim-not-a-mapping | - | block w2 --on w1
+frzblk-on-detached | - | block w1 --on w2
+frzblk-on-iceboxed | - | block w2 --on w4
+frzblk-equals-form | - | block w2 --on=w1
+frzblk-self | - | block w2 --on w2
+frzblk-ghost-on | - | block w2 --on ghost
+frzblk-ghost-ws | - | block ghost --on w1
+frzblk-no-args | - | block
+frzblk-no-on | - | block w1
+frzblk-both | - | block w1 --on w2 --on-pr a/b#1
+frzblk-two-names | - | block w1 w2 --on w2
+frzblk-already-iceboxed | - | block w4 --on w1
+frzblkcycle-direct | - | block w2 --on w1
+frzblkchain-three-hops | - | block w2 --on w1
+frzblkprwait-pr-blocker-is-no-cycle | - | block w2 --on w1
+frzblkremoving-on-refused | - | block w2 --on w1
+frzblkroot-orchestration-on | - | block w2 --on @root
+frzblkroot-orchestration-ws | - | block @root --on w1
+frzblknullice-null-mark-counts | - | block w2 --on w1
+frzblkblocked-already-blocked | - | block w2 --on w1
+frzblkdirty-refused | - | block w2 --on w1
+frzblk-bound-user | w1 | block w2 --on w1
+frzblk-claudecode-other | w1 | block w2 --on w3
+frzblk-claudecode-own | w2 | block w2 --on w1
+frzblkroot-claudecode-orchestrator | @root | block w2 --on w1
+frzblkghopen-slug | - | block w2 --on-pr acme/app#4
+frzblkghopen-url | - | block w2 --on-pr https://github.com/acme/app/pull/4
+frzblkghopen-url-slash | - | block w2 --on-pr https://github.com/acme/app/pull/4/
+frzblkghopen-equals-form | - | block w2 --on-pr=acme/app#4
+frzblkghopen-not-a-pr | - | block w2 --on-pr nonsense
+frzblkghopen-issue-url | - | block w2 --on-pr https://github.com/acme/app/issues/4
+frzblkghopen-zero | - | block w2 --on-pr acme/app#0
+frzblkghopen-ghost-ws | - | block ghost --on-pr acme/app#4
+frzblkghopen-already-iceboxed | - | block w4 --on-pr acme/app#4
+frzblkghopen-claudecode-other | w1 | block w2 --on-pr acme/app#4
+frzblkghremoving-refused | - | block w2 --on-pr acme/app#4
+frzblkghfail-ci-seen | - | block w2 --on-pr acme/app#4
+frzblkghconf-conflict-seen | - | block w2 --on-pr acme/app#4
+frzblkghboth-ci-and-conflict-seen | - | block w2 --on-pr acme/app#4
+frzblkghmerged-nothing-to-wait-for | - | block w2 --on-pr acme/app#4
+frzblkghclosed-nothing-to-wait-for | - | block w2 --on-pr acme/app#4
+frzblkghmissing-does-not-exist | - | block w2 --on-pr acme/app#4
+frzblkghdown-could-not-read | - | block w2 --on-pr acme/app#4
+frzblkghbad-unreadable-reply | - | block w2 --on-pr acme/app#4
+frzblkghnowatch-watch-off | - | block w2 --on-pr acme/app#4
+frzblkghbadcfg-config-error | - | block w2 --on-pr acme/app#4

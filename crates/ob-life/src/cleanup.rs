@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::add::read_repos;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::cleanup_gather::{Claim, LocalDeps, RemoteDeps, Target, TargetRepo, gather_facts};
 use crate::cleanup_rounds::{
     Exec, Facts, Limits, Processes, ReadError, load_facts, save_facts, scan_in_rounds,
@@ -185,11 +185,12 @@ fn targets(
 ///
 /// A folder that is not there lists nothing. One that is there but cannot be read, or an entry of it that cannot, is an error, as
 /// `readdirSync` throws in TypeScript: an unread folder must never read as one with no stray files.
-pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Result<Vec<String>, String> {
+pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Result<Vec<String>, ReadError> {
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
-    let unread = |fault: std::io::Error| format!("cannot read {}: {fault}", dir.display());
+    let unread =
+        |fault: std::io::Error| ReadError::new(format!("cannot read {}: {fault}", dir.display()));
     let mut found: Vec<String> = Vec::new();
 
     for entry in std::fs::read_dir(dir).map_err(unread)? {
@@ -277,7 +278,7 @@ impl LocalDeps for Reads<'_> {
     }
 
     fn stray_files(&self, ws: &str, repos: &[String]) -> Result<Vec<String>, ReadError> {
-        stray_files(&self.env.root.join(ws), repos).map_err(ReadError::new)
+        stray_files(&self.env.root.join(ws), repos)
     }
 
     fn open_proposals(&self, ws: &str) -> usize {
@@ -384,7 +385,7 @@ fn fetch_all(ctx: &mut Ctx<'_>, specs: &[RepoSpec], limit: Duration) {
 }
 
 /// The scan's limits: the root `config.yml`'s `cleanup` block over the defaults; a root config that does not load gives the defaults.
-fn root_limits(root: &Path) -> Limits {
+pub(crate) fn root_limits(root: &Path) -> Limits {
     let top = std::fs::read_to_string(root.join("config.yml"))
         .ok()
         .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok());
@@ -397,7 +398,7 @@ fn root_limits(root: &Path) -> Limits {
 
 /// `overbridge cleanup`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(words, &[], &["json", "no-fetch", "dry-run"])?;
+    let parsed = parse(words, &[], &["json", "no-fetch", "dry-run"])?;
 
     if !parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));
@@ -549,6 +550,6 @@ mod tests {
         if root {
             return;
         }
-        assert!(got.expect_err("unreadable").starts_with("cannot read "));
+        assert!(got.expect_err("unreadable").why.starts_with("cannot read "));
     }
 }

@@ -31,7 +31,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), HistoryError> {
     }
     ob_fs::write_atomic_mode(path, bytes, 0o600).map_err(|source| HistoryError::Write {
         path: path.to_path_buf(),
-        source,
+        source: Box::new(source),
     })
 }
 

@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-gui-api = { path = "../ob-gui-api" }
 ob-proto = { path = "../ob-proto" }
 serde.workspace = true
 serde_json.workspace = true

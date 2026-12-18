@@ -28,7 +28,10 @@ pub(crate) fn remove_orphan(
     report_leftover(err, name, &stop_leftover(root, name, plan.grace));
 
     for (repo, path) in &worktrees {
-        ob_git::remove_worktree(root, repo, path, plan.force, plan.git_limit)
+        let Some(spec) = specs.iter().find(|spec| spec.name == *repo) else {
+            continue;
+        };
+        ob_git::remove_worktree(root, spec, path, plan.force, plan.git_limit)
             .map_err(|fault| failed(fault.to_string()))?;
         untrust_claude(plan.env, plan.var, err, path)?;
     }
@@ -80,7 +83,8 @@ fn refuse_unsaved(
         .filter_map(|(_repo, path)| path.file_name())
         .map(|base| base.to_string_lossy().into_owned())
         .collect();
-    let stray = stray_files(&plan.env.root.join(name), &kept).map_err(failed)?;
+    let stray =
+        stray_files(&plan.env.root.join(name), &kept).map_err(|fault| failed(fault.to_string()))?;
 
     if stray.is_empty() {
         Ok(())

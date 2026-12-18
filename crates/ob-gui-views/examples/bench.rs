@@ -4,12 +4,80 @@
 use std::io::Write as _;
 use std::time::Instant;
 
-use ob_gui_views::{Query, Sort, rows};
+use ob_gui_api::{Key, Modifiers, Pane as _};
+use ob_gui_views::{Fetch, FetchError, Query, Sort, StatsPane, TurnsPane, rows};
 use ob_proto::gui::{WorkRow, WorkStatus, Worklist};
 
 const RUNS: usize = 50;
 const TICKETS: usize = 1000;
 const FRAME_BUDGET_MS: f64 = 16.7;
+const TURNS: usize = 2000;
+const FILES: usize = 30;
+const STAT_ROWS: usize = 300;
+
+struct Body(String);
+
+impl Fetch for Body {
+    fn get(&self, _path: &str) -> Result<String, FetchError> {
+        Ok(self.0.clone())
+    }
+}
+
+fn turns_body() -> String {
+    let turns: Vec<String> = (0..TURNS)
+        .map(|at| {
+            let files: Vec<String> = (0..FILES)
+                .map(|file| {
+                    format!(
+                        r#"{{"repo":"r{}","path":"src/file{file}.rs","added":3,"deleted":1}}"#,
+                        file % 3
+                    )
+                })
+                .collect();
+            format!(
+                r#"{{"at":{at},"endedAt":{},"prompt":"turn {at}","files":[{}]}}"#,
+                at.saturating_add(5),
+                files.join(",")
+            )
+        })
+        .collect();
+
+    format!(r#"{{"ws":"ws1","turns":[{}]}}"#, turns.join(","))
+}
+
+fn stats_body() -> String {
+    let row = |index: usize| {
+        format!(
+            r#"{{"key":"k{index}","findings":10,"actioned":4,"notActioned":4,"pending":2,"byReason":{{}},"overlapping":0,"unique":0,"ignored":0,"noise":3,"decided":8,"uniqueActioned":0}}"#
+        )
+    };
+    let rows: Vec<String> = (0..STAT_ROWS).map(row).collect();
+
+    format!(
+        r#"{{"at":0,"idleDays":7,"idle":[],"findings":{{"total":0,"crossSource":0,"sources":[{}],"reviewers":[],"categories":[],"reasons":[]}}}}"#,
+        rows.join(",")
+    )
+}
+
+fn press(pane: &mut impl ob_gui_api::Pane<Vec<ob_gui_views::ViewLine>>, name: &str) {
+    pane.key(&Key {
+        name: name.to_owned(),
+        modifiers: Modifiers::NONE,
+    });
+}
+
+fn p50(mut run: impl FnMut()) -> f64 {
+    let mut times: Vec<f64> = (0..RUNS)
+        .map(|_run| {
+            let start = Instant::now();
+            run();
+            start.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+
+    times.get(RUNS / 2).copied().unwrap_or_default()
+}
 
 fn ticket(index: usize) -> WorkRow {
     WorkRow {
@@ -67,6 +135,29 @@ fn main() -> Result<(), std::io::Error> {
         worst = worst.max(ms);
         writeln!(out, "{name:<9} {TICKETS} rows p50 {ms:.3} ms")?;
     }
+
+    let mut turns = TurnsPane::new("ws1");
+    turns.refresh(&Body(turns_body()));
+    press(&mut turns, "right");
+    let turns_ms = p50(|| {
+        std::hint::black_box(turns.view());
+    });
+    writeln!(
+        out,
+        "turns     {TURNS} turns, one open of {FILES} files, view p50 {turns_ms:.3} ms"
+    )?;
+    let mut stats = StatsPane::new();
+    stats.refresh(&Body(stats_body()));
+    press(&mut stats, "s");
+    press(&mut stats, "s");
+    let stats_ms = p50(|| {
+        std::hint::black_box(stats.view());
+    });
+    writeln!(
+        out,
+        "stats     {STAT_ROWS} rows sorted, view p50 {stats_ms:.3} ms"
+    )?;
+    worst = worst.max(turns_ms).max(stats_ms);
     if worst > FRAME_BUDGET_MS {
         return Err(std::io::Error::other("over the frame budget"));
     }
