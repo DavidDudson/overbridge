@@ -30,8 +30,6 @@ use crate::session_route::{
     exit_json, frame, status_of,
 };
 
-/// Scrollback kept per session: the screen a late client replays.
-pub(crate) const SCROLLBACK: usize = 1 << 20;
 /// How often a supervisor looks at its agent.
 const POLL: Duration = Duration::from_millis(100);
 /// How long a start that threw (no process) waits before the next try, as `SPAWN_RETRY_MS` in `src/commands.ts`.
@@ -63,10 +61,16 @@ impl SessionHandle {
         }
     }
 
-    /// The host on real pseudo-terminals.
+    /// The host on real pseudo-terminals, with the default scrollback.
     #[must_use]
     pub fn native() -> Self {
-        Self::new(Host::new(Box::new(NativePty), SCROLLBACK))
+        Self::native_with(ob_pty::settings::DEFAULT_SCROLLBACK)
+    }
+
+    /// The host on real pseudo-terminals, each session keeping `scrollback` bytes (`pty.scrollback-kib`).
+    #[must_use]
+    pub fn native_with(scrollback: usize) -> Self {
+        Self::new(Host::new(Box::new(NativePty), scrollback))
     }
 
     /// Whether any session runs or is being supervised: the daemon must not idle-exit under it.

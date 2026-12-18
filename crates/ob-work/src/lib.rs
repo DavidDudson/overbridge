@@ -15,7 +15,6 @@ use ob_cli::GitCli;
 mod ahead;
 mod app;
 mod audited;
-mod ci_logs;
 mod decorators;
 mod diff;
 mod diff_open;

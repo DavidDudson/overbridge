@@ -14,6 +14,7 @@ use crate::events::Events;
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
+use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
@@ -37,6 +38,8 @@ pub struct Core {
     prlist: OnceLock<PrListHandle>,
     /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
     silence: OnceLock<SilenceHandle>,
+    /// The item store routes (`/gh/read`, `/gh/invalidate`), once obd holds the client they read through.
+    gh: OnceLock<GhHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -75,6 +78,7 @@ impl Core {
             upstream,
             prlist: OnceLock::new(),
             silence: OnceLock::new(),
+            gh: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -92,6 +96,17 @@ impl Core {
     /// Let obd answer `POST /refresh/silence` from now on. The first handle set stays.
     pub fn set_silence(&self, handle: SilenceHandle) {
         let _first = self.silence.set(handle).is_ok();
+    }
+
+    /// Let obd answer `/gh/read` and `/gh/invalidate` from now on. The first handle set stays.
+    pub fn set_gh(&self, handle: GhHandle) {
+        let _first = self.gh.set(handle).is_ok();
+    }
+
+    /// The item store routes, when obd answers them.
+    #[must_use]
+    pub fn gh(&self) -> Option<&GhHandle> {
+        self.gh.get()
     }
 
     /// Let obd host agent sessions from now on. The first handle set stays.
@@ -211,6 +226,10 @@ pub enum Route {
     PrList,
     /// `POST /refresh/silence`, the mention scan read in obd; only once the scan is installed.
     Silence,
+    /// `POST /gh/read`, read through obd's item store; only once it is installed.
+    GhRead,
+    /// `POST /gh/invalidate`; only once the item store is installed.
+    GhInvalidate,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -221,14 +240,8 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
 
-/// Pick the route.
-///
-/// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
-/// running side by side (an older pane that outlived an upgrade, a dev checkout) cannot keep killing each other's daemon.
-#[must_use]
-pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
-    core.touch(now);
-
+/// The answer that refuses a call before routing: an upgraded-away daemon, or a caller of another build.
+fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     // `/status` reads no worker, so it keeps answering and `overbridge server status` still works until the daemon exits
     if path != "/status" && core.worker_gone() {
         // an upgrade deleted this daemon's files: go, and the caller's next call starts the installed version
@@ -236,10 +249,10 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
             tracing::warn!("daemon code was removed by an upgrade; exiting");
             core.drain();
         }
-        return Route::Reply(Reply::json(
+        return Some(Route::Reply(Reply::json(
             503,
             &json!({ "error": "server code was removed by an upgrade; restarting" }),
-        ));
+        )));
     }
 
     if let Some(theirs) = header(headers, VERSION_HEADER)
@@ -252,10 +265,40 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         if should_replace(&client, &core.id) {
             core.drain();
         }
-        return Route::Reply(Reply::json(
+        return Some(Route::Reply(Reply::json(
             409,
             &json!({ "error": "version mismatch", "server": core.id.version, "client": theirs }),
-        ));
+        )));
+    }
+
+
+    None
+}
+
+/// `POST /gh/read` and `POST /gh/invalidate`, once obd holds the item store.
+fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    core.gh()?;
+    match (method, path) {
+        (&Method::POST, GH_READ) => Some(Route::GhRead),
+        (&Method::POST, GH_INVALIDATE) => Some(Route::GhInvalidate),
+        _ => None,
+    }
+}
+
+/// Pick the route.
+///
+/// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
+/// running side by side (an older pane that outlived an upgrade, a dev checkout) cannot keep killing each other's daemon.
+#[must_use]
+pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
+    core.touch(now);
+
+    if let Some(refused) = refusal(core, path, headers) {
+        return refused;
+    }
+
+    if let Some(found) = gh_route(core, method, path) {
+        return found;
     }
 
     match (method, path) {
