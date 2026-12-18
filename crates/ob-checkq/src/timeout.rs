@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use crate::num::whole_u64;
+
 /// Where a run's time limit came from, shown in the "time limit" line `overbridge check` prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -50,7 +52,7 @@ pub struct Limit {
 }
 
 fn ceil_seconds(headroom: f64, run_ms: f64) -> u64 {
-    ob_fs::u64_from_f64((headroom * run_ms / 1_000.0).ceil().max(0.0))
+    whole_u64((headroom * run_ms / 1_000.0).ceil())
 }
 
 /// The time limit of one run.

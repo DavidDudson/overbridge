@@ -1,15 +1,10 @@
 //! How much of the diff is left to read: files and changed lines before and after, and what hid the rest.
 
 use crate::error::DiffError;
-use crate::js::{OrdMap, round};
+use crate::js::OrdMap;
 use crate::render::{show_file, tally};
 use crate::types::{AnalyzedFile, Change, FocusOptions, Noise, changes};
 use crate::{analyze, parse_diff};
-
-/// A line count as a float; counts are far below 2^32.
-fn count(lines: usize) -> f64 {
-    f64::from(u32::try_from(lines).unwrap_or(u32::MAX))
-}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HiddenStats {
@@ -20,10 +15,6 @@ pub struct HiddenStats {
 }
 
 #[derive(Debug, Clone)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "the counts are plain data; `hidden` is kept behind its accessor"
-)]
 pub struct Stats {
     pub files: usize,
     /// Files with something left to read.
@@ -31,18 +22,8 @@ pub struct Stats {
     pub lines: usize,
     /// Changed lines in the files with something left to read, less the noise blocks inside them.
     pub review_lines: usize,
-    hidden: OrdMap<Noise, HiddenStats>,
-}
-
-impl Stats {
     /// What hid the rest, per kind, in the order the kinds first appeared.
-    #[must_use]
-    pub fn hidden(&self) -> Vec<(Noise, HiddenStats)> {
-        self.hidden
-            .iter()
-            .map(|(key, hunk)| (*key, *hunk))
-            .collect()
-    }
+    pub hidden: Vec<(Noise, HiddenStats)>,
 }
 
 fn line_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
@@ -56,6 +37,7 @@ fn layout_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
 }
 
 /// How much of the diff is left to read.
+#[must_use]
 pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     let mut hidden: OrdMap<Noise, HiddenStats> = OrdMap::default();
     let (mut review, mut lines, mut review_lines) = (0, 0, 0);
@@ -99,19 +81,26 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
         review,
         lines,
         review_lines,
-        hidden,
+        hidden: hidden.iter().map(|(key, hunk)| (*key, *hunk)).collect(),
     }
 }
 
+/// `Math.round(100 * (after - before) / before)`: halves round toward positive infinity.
 fn pct(before: usize, after: usize) -> String {
     if before == 0 {
         return "-".to_owned();
     }
 
+    let (before, after) = (wide(before), wide(after));
+
     format!(
         "{}%",
-        round(100.0 * (count(after) - count(before)) / count(before))
+        (200 * (after - before) + before).div_euclid(2 * before)
     )
+}
+
+fn wide(count: usize) -> i128 {
+    i128::try_from(count).unwrap_or(i128::MAX / 400)
 }
 
 const fn plural(name: usize) -> &'static str {
@@ -136,7 +125,7 @@ pub fn render_stats(text: &Stats) -> String {
         ),
     ];
 
-    for (kind, hunk) in text.hidden.iter() {
+    for (kind, hunk) in &text.hidden {
         let files = if hunk.files > 0 {
             format!("{} file{}, ", hunk.files, plural(hunk.files))
         } else {

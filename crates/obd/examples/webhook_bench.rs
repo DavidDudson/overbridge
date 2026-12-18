@@ -1,18 +1,13 @@
 //! Per-delivery latency of the receiver over loopback, and the process's resident memory with it listening. The TypeScript twin is
 //! `tools/bench-webhook.ts`; both send the same signed requests, one connection each, and write a hint and the replay ring per
 //! delivery. Run: `cargo run --release -p obd --example webhook_bench`.
-#![allow(
-    clippy::print_stdout,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    reason = "a bench prints its numbers and may panic on a broken setup"
-)]
-
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::sync::Arc;
 use std::time::Instant;
 
 use hmac::{Hmac, Mac as _};
+use num_traits::ToPrimitive as _;
 use obd::webhook_run::{Effects, Receiver, WebhookConfig, Wiring};
 use serde_json::Number;
 use sha2::Sha256;
@@ -44,13 +39,12 @@ fn rss_kib() -> u64 {
 }
 
 #[tokio::main]
-async fn main() {
-    let meta = tempfile_dir();
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let meta = tempfile_dir()?;
     std::fs::write(
         meta.join("prlist-prs.json"),
         r#"{"at":1,"rows":[{"repo":"o/r"}]}"#,
-    )
-    .expect("write list");
+    )?;
     let before = rss_kib();
     let cfg = WebhookConfig {
         port: 0,
@@ -62,8 +56,10 @@ async fn main() {
     let mut wiring = Wiring::live(meta.clone(), vec![], Arc::new(Quiet));
     wiring.env = Arc::new(|_| Some("s3cret".to_owned()));
     wiring.port = Some(0);
-    let rx = Receiver::start(cfg, wiring).await.expect("bound");
-    let mut mac = Hmac::<Sha256>::new_from_slice(b"s3cret").expect("key");
+    let rx = Receiver::start(cfg, wiring)
+        .await
+        .ok_or("the receiver did not bind")?;
+    let mut mac = Hmac::<Sha256>::new_from_slice(b"s3cret").map_err(|err| err.to_string())?;
     mac.update(BODY.as_bytes());
     let sig = mac
         .finalize()
@@ -77,16 +73,14 @@ async fn main() {
     let mut times = Vec::with_capacity(COUNT);
     for index in 0..WARMUP + COUNT {
         let started = Instant::now();
-        let mut text = TcpStream::connect(("127.0.0.1", rx.port()))
-            .await
-            .expect("connect");
+        let mut text = TcpStream::connect(("127.0.0.1", rx.port())).await?;
         let req = format!(
             "POST /webhook HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\ncontent-length: {}\r\nx-hub-signature-256: sha256={sig}\r\nx-github-delivery: bench-{index:08}\r\nx-github-event: pull_request\r\n\r\n{BODY}",
             BODY.len()
         );
-        text.write_all(req.as_bytes()).await.expect("send");
+        text.write_all(req.as_bytes()).await?;
         let mut raw = Vec::new();
-        text.read_to_end(&mut raw).await.expect("read");
+        text.read_to_end(&mut raw).await?;
         assert!(
             raw.starts_with(b"HTTP/1.1 202"),
             "{}",
@@ -98,22 +92,27 @@ async fn main() {
         }
     }
     times.sort_by(f64::total_cmp);
+    let count = times.len();
+    let count_f = f64::from(u32::try_from(count)?);
     let pct = |item: f64| {
-        times[ob_fs::usize_from_f64(ob_fs::f64_from_usize(times.len()) * item).min(times.len() - 1)]
+        let at = (count_f * item).to_usize().unwrap_or(0).min(count - 1);
+        times.get(at).copied().unwrap_or(f64::NAN)
     };
-    println!(
+    writeln!(
+        std::io::stdout().lock(),
         "rust obd receiver: {COUNT} deliveries, p50 {:.3} ms, p99 {:.3} ms, mean {:.3} ms; rss {} KiB idle-with-listener {} KiB after",
         pct(0.5),
         pct(0.99),
-        times.iter().sum::<f64>() / ob_fs::f64_from_usize(times.len()),
+        times.iter().sum::<f64>() / count_f,
         before,
         rss_kib()
-    );
+    )?;
     rx.stop();
+    Ok(())
 }
 
-fn tempfile_dir() -> std::path::PathBuf {
+fn tempfile_dir() -> std::io::Result<std::path::PathBuf> {
     let dir = std::env::temp_dir().join(format!("webhook-bench-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("mkdir");
-    dir
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
 }

@@ -2046,6 +2046,7 @@ dependencies = [
  "ob-git",
  "ob-meter",
  "ob-prlist",
+ "ob-stacks",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2058,7 +2059,6 @@ dependencies = [
 name = "ob-config"
 version = "0.0.0"
 dependencies = [
- "ob-fs",
  "pretty_assertions",
  "regex",
  "serde-saphyr",
@@ -2144,6 +2144,8 @@ dependencies = [
  "anyhow",
  "assert_cmd",
  "clap",
+ "indexmap",
+ "num-traits",
  "ob-fs",
  "predicates",
  "pretty_assertions",
@@ -2152,6 +2154,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2219,9 +2222,9 @@ dependencies = [
  "assert_cmd",
  "getrandom 0.4.4",
  "ob-cli",
- "ob-fs",
  "ob-history-native",
  "ob-testkit",
+ "ob-units",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2342,6 +2345,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-stacks"
+version = "0.0.0"
+dependencies = [
+ "ob-proto",
+ "ob-spawn",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "ob-sweep"
 version = "0.0.0"
 dependencies = [
@@ -2370,6 +2388,7 @@ name = "ob-turn"
 version = "0.0.0"
 dependencies = [
  "ob-fs",
+ "ob-units",
  "pretty_assertions",
  "serde_json",
  "sha1",
@@ -2422,11 +2441,13 @@ dependencies = [
  "ob-mux",
  "ob-proc",
  "ob-spawn",
+ "ob-watch",
  "pretty_assertions",
  "regex",
  "regress",
  "rstest",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -2445,6 +2466,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "num-traits",
  "ob-config",
  "ob-fs",
  "ob-gh",
@@ -2457,6 +2479,7 @@ dependencies = [
  "ob-proto",
  "ob-pty",
  "ob-spawn",
+ "ob-stacks",
  "ob-sweep",
  "ob-watch",
  "pretty_assertions",

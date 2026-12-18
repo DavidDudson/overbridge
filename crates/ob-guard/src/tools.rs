@@ -30,10 +30,6 @@ pub enum Agent {
 
 /// What `check` needs besides the call: the workspace it runs in and the root config's `guard` block.
 #[derive(Debug, Clone, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one flag per rule that reads the config or the workspace state"
-)]
 pub struct Ctx {
     pub root: PathBuf,
     pub ws: String,
@@ -41,8 +37,8 @@ pub struct Ctx {
     pub read_paths: Vec<String>,
     /// `false` takes the root config.yml off the read tools' list; unset or `true` keeps it.
     pub read_root_config: Option<bool>,
-    /// A review environment: someone else's PR.
-    pub review: bool,
+    /// Whose PR the workspace holds.
+    pub setting: Setting,
     /// The `guard.deny` rules: patterns over a Bash command and why each blocks.
     pub deny: Vec<Deny>,
     /// Programs a Bash call may run only inside `overbridge check` (`guard.require-check`).
@@ -65,6 +61,20 @@ pub struct Ctx {
     pub ship_ask: bool,
     /// Whose call this is.
     pub agent: Agent,
+}
+
+/// Whose PR the workspace holds: its own, or someone else's under review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Setting {
+    #[default]
+    Own,
+    Review,
+}
+
+impl From<bool> for Setting {
+    fn from(review: bool) -> Self {
+        if review { Self::Review } else { Self::Own }
+    }
 }
 
 /// What the guard does about per-item `gh` reads.
@@ -222,7 +232,7 @@ pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     }
 
     let root_cfg = root_config(&ctx.root);
-    let reads_root_config = ctx.read_root_config != Some(false) && !ctx.review;
+    let reads_root_config = ctx.read_root_config != Some(false) && ctx.setting == Setting::Own;
     let readable_root = reads_root_config.then_some(root_cfg.as_path());
 
     for path in &tool_paths(tool, ti) {
@@ -326,7 +336,7 @@ mod tests {
             home: PathBuf::from("/home/u"),
             read_paths: vec![],
             read_root_config: None,
-            review: false,
+            setting: Setting::Own,
             ..Ctx::default()
         }
     }
@@ -421,7 +431,7 @@ mod tests {
         assert_eq!(check(&read, &ch), blocked);
 
         ch.read_root_config = None;
-        ch.review = true;
+        ch.setting = Setting::Review;
         assert_eq!(check(&read, &ch), blocked);
     }
 

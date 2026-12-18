@@ -7,6 +7,8 @@ use std::fmt;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
+use ob_units::Count;
+
 use crate::js;
 
 /// One JSON value. Numbers are doubles, as in JavaScript.
@@ -191,11 +193,12 @@ impl<'de> Visitor<'de> for JsonVisitor {
     }
 
     fn visit_i64<Failure>(self, val: i64) -> Result<Json, Failure> {
-        Ok(Json::Num(ob_fs::f64_from_i64(val)))
+        let magnitude = Count::from(val.unsigned_abs()).to_float();
+        Ok(Json::Num(if val < 0 { -magnitude } else { magnitude }))
     }
 
     fn visit_u64<Failure>(self, val: u64) -> Result<Json, Failure> {
-        Ok(Json::Num(ob_fs::f64_from_u64(val)))
+        Ok(Json::Num(Count::from(val).to_float()))
     }
 
     fn visit_f64<Failure>(self, val: f64) -> Result<Json, Failure> {

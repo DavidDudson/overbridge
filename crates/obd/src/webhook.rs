@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 
 use hmac::{Hmac, Mac as _};
+use num_traits::ToPrimitive as _;
 use serde::Serialize;
 use serde_json::{Number, Value};
 use sha2::Sha256;
@@ -99,8 +100,15 @@ impl DeliveryRing {
     }
 }
 
+/// A time or a PR number: a whole number far inside `i64`; anything else saturates, as a cast would.
 fn whole(file: f64) -> i64 {
-    ob_fs::i64_from_f64(file)
+    file.to_i64().unwrap_or(if file > 0.0 {
+        i64::MAX
+    } else if file < 0.0 {
+        i64::MIN
+    } else {
+        0
+    })
 }
 
 fn hex_value(right: u8) -> Option<u8> {

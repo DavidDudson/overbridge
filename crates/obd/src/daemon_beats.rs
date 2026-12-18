@@ -120,7 +120,7 @@ pub(crate) async fn upstream_status(upstream: Option<&Upstream>) -> Option<serde
         .body(Empty::<Bytes>::new())
         .ok()?;
     let fetch = async {
-        let resp = match forward(&up.sock, req).await {
+        let resp = match forward(up.sock(), req).await {
             Ok(resp) => resp,
             Err(err) => {
                 // streams and status calls may be all the traffic there is, so they bring a dead server back too

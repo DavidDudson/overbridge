@@ -41,13 +41,20 @@ pub trait Waiter: Send {
 }
 
 /// A started child: its pid, both ends of its terminal, and the handles to steer and reap it.
-#[expect(missing_debug_implementations, reason = "holds boxed trait objects")]
 pub struct Spawned {
     pub pid: Option<u32>,
     pub reader: Box<dyn Read + Send>,
     pub writer: Box<dyn Write + Send>,
     pub control: Box<dyn Control>,
     pub waiter: Box<dyn Waiter>,
+}
+
+impl std::fmt::Debug for Spawned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Spawned")
+            .field("pid", &self.pid)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Starts a child from a spec in a new terminal.

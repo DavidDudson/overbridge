@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 /// What [`real_path`] returns for a path it cannot resolve: inside no folder, so no containment check passes it.
-pub const UNRESOLVABLE: &str = "/dev/null/unresolvable";
+pub(crate) const UNRESOLVABLE: &str = "/dev/null/unresolvable";
 
 /// `p` made absolute against `base` and normalised without touching the disk, as `path.resolve` does.
 #[must_use]
@@ -45,7 +45,7 @@ pub fn join(base: &Path, parts: &[&str]) -> PathBuf {
 /// `p` with every symlink resolved, for a path that may not exist yet.
 ///
 /// The deepest existing ancestor is resolved and the
-/// missing tail put back. A dangling symlink on the way is [`UNRESOLVABLE`], since where a write through it lands is unknown.
+/// missing tail put back. A dangling symlink on the way is `UNRESOLVABLE`, since where a write through it lands is unknown.
 #[must_use]
 pub fn real_path(path: &Path) -> PathBuf {
     let mut tail: Vec<OsString> = Vec::new();

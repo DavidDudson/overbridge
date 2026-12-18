@@ -3,12 +3,21 @@
 use regress::Regex;
 use serde_json::Value;
 
+/// The `nudge*` keys of the `watch` block.
+#[derive(Debug, Clone, Copy)]
+pub struct NudgeConfig {
+    /// Idle workspaces with needs are nudged.
+    pub enabled: bool,
+    /// Minutes before the same need-set is sent again.
+    pub cooldown_minutes: u64,
+    /// Sends of one need-set before the PR is flagged.
+    pub max: u64,
+    /// A nudge thaws an iceboxed workspace.
+    pub thaw: bool,
+}
+
 /// What one tick needs of the `watch` settings.
 #[derive(Debug, Clone)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one flag per key of the watch block"
-)]
 pub struct WatchConfig {
     /// The watch is on.
     pub enabled: bool,
@@ -16,14 +25,8 @@ pub struct WatchConfig {
     pub idle_minutes: u64,
     /// Logins whose reviews and comments are feedback.
     pub bots: Vec<Regex>,
-    /// Idle workspaces with needs are nudged.
-    pub nudge: bool,
-    /// Minutes before the same need-set is sent again.
-    pub nudge_cooldown_minutes: u64,
-    /// Sends of one need-set before the PR is flagged.
-    pub nudge_max: u64,
-    /// A nudge thaws an iceboxed workspace.
-    pub nudge_thaw: bool,
+    /// The nudge keys of the block.
+    pub nudge: NudgeConfig,
     /// Hours a draft waits after its last push.
     pub draft_hold_hours: i64,
     /// Red checks that are also red on the default branch do not trigger.
@@ -55,10 +58,12 @@ impl WatchConfig {
             enabled: flag("enabled", true),
             idle_minutes: count("idleMinutes", 10),
             bots,
-            nudge: flag("nudge", true),
-            nudge_cooldown_minutes: count("nudgeCooldownMinutes", 30),
-            nudge_max: count("nudgeMax", 3),
-            nudge_thaw: flag("nudgeThaw", false),
+            nudge: NudgeConfig {
+                enabled: flag("nudge", true),
+                cooldown_minutes: count("nudgeCooldownMinutes", 30),
+                max: count("nudgeMax", 3),
+                thaw: flag("nudgeThaw", false),
+            },
             draft_hold_hours: json
                 .get("draftHoldHours")
                 .and_then(Value::as_i64)
@@ -85,10 +90,10 @@ mod tests {
             (
                 config.enabled,
                 config.idle_minutes,
-                config.nudge,
-                config.nudge_cooldown_minutes,
-                config.nudge_max,
-                config.nudge_thaw,
+                config.nudge.enabled,
+                config.nudge.cooldown_minutes,
+                config.nudge.max,
+                config.nudge.thaw,
                 config.draft_hold_hours,
                 config.skip_main_red,
                 config.bots.len()
@@ -105,8 +110,8 @@ mod tests {
             (
                 config.enabled,
                 config.idle_minutes,
-                config.nudge_cooldown_minutes,
-                config.nudge_max,
+                config.nudge.cooldown_minutes,
+                config.nudge.max,
                 config.draft_hold_hours,
                 config.skip_main_red
             ),

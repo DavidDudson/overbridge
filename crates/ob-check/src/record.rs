@@ -336,15 +336,11 @@ pub fn with_remainder(waits_ms: &WaitsMs, queued_ms: i64, cause: WaitCause) -> W
 
 /// How a run ended, besides its exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "built once per run and matched at once; boxing the variant adds an allocation for nothing"
-)]
 pub enum Ended {
     /// The command ran to an exit.
     Exited {
         /// Nx cache results, when the run was scanned.
-        nx: Option<NxStats>,
+        nx: Option<Box<NxStats>>,
         /// The time limit the run had, in seconds.
         limit_seconds: Option<u64>,
     },
@@ -384,7 +380,11 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
         },
     );
     let (nx, limit_s, killed) = match &run.ended {
-        Ended::Exited { nx, limit_seconds } => (nx.clone(), limit_seconds.map(Number::from), None),
+        Ended::Exited { nx, limit_seconds } => (
+            nx.as_deref().cloned(),
+            limit_seconds.map(Number::from),
+            None,
+        ),
         Ended::Killed => (None, None, Some(true)),
     };
 
@@ -519,7 +519,7 @@ pub fn append_line(
 ///
 /// # Errors
 ///
-/// Returns the [`FsError`] from [`append_line`] when the history file cannot be written.
+/// Returns an [`FsError`] when the history file cannot be written.
 pub fn append(history_dir: &Path, run: &Run<'_>) -> Result<(), FsError> {
     let record = build(run);
     let line = line(&record).unwrap_or(Value::Null);

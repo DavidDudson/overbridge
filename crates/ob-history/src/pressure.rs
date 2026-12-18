@@ -1,9 +1,8 @@
 //! Check queue pressure (`src/check-pressure.ts`, the cause arithmetic of `src/wait-cause.ts`).
 
-use ob_fs::{f64_from_i64, i64_from_f64};
 use serde_json::{Map, Value};
 
-use crate::num::num;
+use crate::num::{num, to_f64, to_i64};
 use crate::ordered::Ordered;
 use crate::record::{Record, WsRecords};
 
@@ -58,10 +57,11 @@ fn waits_json(weight: &Waits) -> Value {
     Value::Object(meta)
 }
 
-#[expect(
-    clippy::suspicious_operation_groupings,
-    reason = "interval overlap compares the other run to this one by design"
-)]
+/// Whether `other` ran at some point during the wait of `run` (from its queueing to its start).
+fn overlaps_wait(other: &Span<'_>, run: &Span<'_>) -> bool {
+    run.start < other.end && other.start < run.run_start
+}
+
 /// `waitFacts`: queue depth and, with a cap, the cap/gate split of one run that waited.
 pub(crate) fn wait_facts(
     spans: &[Span<'_>],
@@ -74,12 +74,12 @@ pub(crate) fn wait_facts(
     let near: Vec<&Span<'_>> = spans
         .iter()
         .enumerate()
-        .filter(|(idx, opts)| *idx != me && opts.end > run.start && opts.start < run.run_start)
+        .filter(|(idx, opts)| *idx != me && overlaps_wait(opts, run))
         .map(|(_, opts)| opts)
         .collect();
     let depth = near
         .iter()
-        .filter(|opts| opts.start <= run.start && run.start < opts.end)
+        .filter(|opts| (opts.start..opts.end).contains(&run.start))
         .fold(0.0, |count, _| count + 1.0);
     let Some(cap) = max_parallel else {
         return (depth, waited, None);
@@ -127,7 +127,7 @@ struct Tally {
 
 /// The local hour of day of `ms` in the zone `offset_minutes` east of UTC.
 fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
-    let local = i64_from_f64(offset_minutes.mul_add(60_000.0, ms).floor());
+    let local = to_i64(offset_minutes.mul_add(60_000.0, ms).floor());
     local.div_euclid(3_600_000).rem_euclid(24)
 }
 
@@ -141,17 +141,17 @@ pub fn compute(
     let spans: Vec<Span<'_>> = within
         .iter()
         .flat_map(|weight| weight.records.iter())
-        .filter_map(|row| match row {
-            Record::Check(ch) => {
-                let run_start = ch.at - ch.run_ms;
-                Some(Span {
-                    start: run_start - ch.queued_ms,
-                    run_start,
-                    end: ch.at,
-                    waits: ch.waits_ms.as_ref(),
-                })
-            }
-            _ => None,
+        .filter_map(|row| {
+            let Record::Check(ch) = row else {
+                return None;
+            };
+            let run_start = ch.at - ch.run_ms;
+            Some(Span {
+                start: run_start - ch.queued_ms,
+                run_start,
+                end: ch.at,
+                waits: ch.waits_ms.as_ref(),
+            })
         })
         .collect();
 
@@ -217,7 +217,7 @@ pub fn compute(
                 .iter()
                 .map(|(hour, head)| {
                     let mut meta = Map::new();
-                    meta.insert("hour".to_owned(), num(f64_from_i64(*hour)));
+                    meta.insert("hour".to_owned(), num(to_f64(*hour)));
                     meta.insert("runs".to_owned(), num(head.runs));
                     meta.insert("waited".to_owned(), num(head.waited));
                     meta.insert("queuedMs".to_owned(), num(head.queued_ms));

@@ -1,7 +1,6 @@
 //! Model build cost: the p50 of parse, build and serialize over a fixed input, for a sidebar of 25 workspaces, a
 //! list of 50 PRs and a ring of 50 turns. The TypeScript figures for the same inputs come from `bun tools/bench-gui-model.ts`.
-#![allow(clippy::print_stdout, reason = "a command-line example")]
-
+use std::io::Write as _;
 use std::time::Instant;
 
 use ob_view::prs::{self, prs};
@@ -83,7 +82,7 @@ fn measure<In: DeserializeOwned, Out: Serialize>(
     )
 }
 
-fn main() {
+fn main() -> std::io::Result<()> {
     let rows = [
         (
             "sidebar, 25 workspaces",
@@ -92,9 +91,14 @@ fn main() {
         ("prs, 50 rows", measure(&prs_text(), prs_of)),
         ("turns, 50 turns", measure(&turns_text(), turns_of)),
     ];
+    let mut out = std::io::stdout().lock();
     for (label, (p50, p95, bytes)) in rows {
-        println!("{label}: p50 {p50} us, p95 {p95} us, {bytes} bytes out");
+        writeln!(
+            out,
+            "{label}: p50 {p50} us, p95 {p95} us, {bytes} bytes out"
+        )?;
     }
+    Ok(())
 }
 
 fn prs_of(input: prs::Input) -> ob_proto::gui::Prs {

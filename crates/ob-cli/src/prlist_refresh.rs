@@ -1034,7 +1034,7 @@ enum Finish {
 
 /// Whether `elapsed` milliseconds is under `limit` (JavaScript compares the two as floats).
 fn within(elapsed: i64, limit: f64) -> bool {
-    ob_fs::f64_from_i64(elapsed) < limit
+    crate::refresh::float(elapsed) < limit
 }
 
 /// What `store` writes: the cache, when it was read, and what follows it.
@@ -1119,29 +1119,28 @@ fn store(env: &Env, cfg: &Config, kind: Kind, stored: Stored) -> Result<String, 
 }
 
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected through `gh`.
-pub fn run_with(
-    env: &Env,
-    gh: &dyn Gh,
-    kind: Kind,
-    args: &[&str],
-    log: &mut dyn FnMut(&str),
-) -> Exit {
+///
+/// The line to log comes back with the exit instead of through a callback.
+pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Option<String>) {
     let force = match args {
         [] => false,
         ["--force"] => true,
-        _ => return Exit::Fallback,
+        _ => return (Exit::Fallback, None),
     };
 
-    refresh(env, gh, gh.now(), kind, force).map_or(Exit::Fallback, |line| {
-        log(&line);
-
-        Exit::Code(0)
-    })
+    refresh(env, gh, gh.now(), kind, force)
+        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
 }
 
 /// `overbridge prs refresh` and `reviews refresh`.
 pub fn run(env: &Env, kind: Kind, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
-    run_with(env, &CommandGh, kind, args, log)
+    let (exit, line) = run_with(env, &CommandGh, kind, args);
+
+    if let Some(line) = line {
+        log(&line);
+    }
+
+    exit
 }
 
 #[cfg(test)]

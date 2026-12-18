@@ -37,11 +37,6 @@ pub(crate) fn inner(text: &str) -> String {
     chars.collect()
 }
 
-/// `Math.round` for a ratio: halves round toward positive infinity.
-pub(crate) fn round(elem: f64) -> i64 {
-    format!("{:.0}", (elem + 0.5).floor()).parse().unwrap_or(0)
-}
-
 /// An ordered map: iteration follows first insertion, as a JavaScript `Map` does.
 #[derive(Debug, Clone)]
 pub(crate) struct OrdMap<Key, Val> {

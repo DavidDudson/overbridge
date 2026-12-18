@@ -10,6 +10,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_gh::{
     ClientConfig, Clock, FullRead, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
@@ -68,8 +69,11 @@ fn encode(text: &str) -> String {
         .collect()
 }
 
+/// Minutes of config in, whole milliseconds out; a negative or huge value is clamped first.
 fn minutes_ms(minutes: f64) -> u64 {
-    ob_fs::u64_from_f64(minutes.clamp(0.0, 1_440.0) * 60_000.0)
+    (minutes.clamp(0.0, 1_440.0) * 60_000.0)
+        .to_u64()
+        .unwrap_or(0)
 }
 
 /// The real dependencies of the PR list refresh over a transport `T` (`GhClient`, or a fake in tests).
@@ -362,7 +366,7 @@ pub async fn answer(
 /// Build the service and give it to the daemon: obd fronts the TS server. A token
 /// that cannot be read leaves the route with the TS server.
 pub async fn install(cfg: Config, core: Arc<Core>) {
-    let Some(up) = core.upstream.as_ref().map(|unit| unit.sock.clone()) else {
+    let Some(up) = core.upstream().map(|unit| unit.sock().to_path_buf()) else {
         return;
     };
     let gate = Arc::new(RateGate::new(system_clock()));

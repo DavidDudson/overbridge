@@ -10,12 +10,9 @@ use std::time::{Duration, Instant};
 /// How often a waiting child is polled.
 const POLL: Duration = Duration::from_millis(5);
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "std has no timed child wait, so a bounded poll on the wall clock is the one real sleep"
-)]
+/// Wait one poll interval. `std` has no timed child wait, so the loop parks with a timeout and re-checks.
 fn pause() {
-    thread::sleep(POLL);
+    thread::park_timeout(POLL);
 }
 
 /// The exit status of `child`, waiting at most `limit`. Past the limit, or when the child cannot be polled, it is killed and

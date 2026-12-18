@@ -35,12 +35,10 @@ import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
-import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
-import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
@@ -330,7 +328,7 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
   overbridge mcp                                run the tool server (the Rust ob mcp)
-  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the table for Rust), and how much of the Bash history of overbridge calls they cover
+  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the committed table), and how much of the Bash history of overbridge calls they cover
 
 Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;
@@ -649,15 +647,6 @@ async function runCommand(argv: string[]): Promise<number> {
 
         // the cached rows are kept and the exit stays 0, but the job record must not say ok
         if (cache.error) markJobFailed();
-      } else if (kind === "prs" && rest[0] === "act") {
-        const [, action, ref, flag, sha] = rest;
-
-        if (action === undefined || ref === undefined || !isPrAction(action) || (flag !== undefined && flag !== "--head")) throw new OverbridgeError(`usage: overbridge prs act <${Object.values(PrAction).join("|")}> <owner/repo#n> [--head <sha>]`);
-        const message = runPanelAction(action, ref, sha);
-
-        // a failed action exits non-zero with its message, so the pane shows it as an error
-        if (!actionSucceeded(message)) throw new OverbridgeError(message);
-        log(message);
       } else if (kind === "prs" && rest[0] === "triage") {
         const { triageCommand } = await import("./pr-triage-run");
         await triageCommand(rest.slice(1));
@@ -859,9 +848,6 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "whoami":
-      cmd.whoami();
-      break;
     case "prereqs": {
       const problems = requiredSkillProblems();
 
@@ -885,21 +871,6 @@ async function runCommand(argv: string[]): Promise<number> {
     }
 
     case "pr": {
-      if (rest[0] === "context" && !(await import("./config")).loadRepos()["context"]) {
-        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const }, full: { type: "boolean" as const }, json: { type: "boolean" as const } });
-        const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
-        const { prContext } = await import("./pr-context-cmd");
-
-        return prContext(target, { fresh: values.fresh === true, full: values.full === true, json: values.json === true });
-      }
-
-      if (rest[0] === "status" && !(await import("./config")).loadRepos()["status"]) {
-        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const } });
-        const { prStatus } = await import("./pr-status-cmd");
-
-        return prStatus(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), values.fresh === true, positionals[0]);
-      }
-
       if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
         const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
         const reply = rest[0] === "reply";
@@ -1326,18 +1297,19 @@ async function runCommand(argv: string[]): Promise<number> {
       return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh, view);
     }
 
-    case "native-tools": {
-      const { nativeToolsCommand } = await import("./native-tools-cmd");
+    case "whoami": {
+      const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
-      return nativeToolsCommand(rest, (hours) => {
-        const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
+      // ob serves it; the marker keeps ob's own fallback to this CLI (no resolvable root) from forwarding back
+      if (!bin || process.env.OVERBRIDGE_WHOAMI_FWD) {
+        console.log(currentWorkspace() ?? fail("not inside a workspace"));
 
-        if (!ob) throw new OverbridgeError("native-tools coverage reads `ob history`: set OVERBRIDGE_OB or put ob on PATH");
+        return 0;
+      }
 
-        const r = Bun.spawnSync({ cmd: [ob, "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
+      const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
 
-        return r.stdout.toString();
-      });
+      return await child.exited;
     }
 
     case "mcp": {

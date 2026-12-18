@@ -1,6 +1,6 @@
 //! Number output the way JavaScript prints it, so JSON and text match the TypeScript command.
 
-use ob_fs::i64_from_f64;
+use num_traits::ToPrimitive;
 use serde::Serializer;
 
 /// Serialises a whole number as an integer (`12`, not `12.0`), as `JSON.stringify` does.
@@ -12,10 +12,9 @@ pub fn js_number<Source: Serializer>(
     value: &f64,
     text: Source,
 ) -> Result<Source::Ok, Source::Error> {
-    if value.fract() == 0.0 && value.abs() < 9e15 {
-        text.serialize_i64(i64_from_f64(*value))
-    } else {
-        text.serialize_f64(*value)
+    match whole_exact(*value) {
+        Some(whole) => text.serialize_i64(whole),
+        None => text.serialize_f64(*value),
     }
 }
 
@@ -23,12 +22,54 @@ pub fn js_number<Source: Serializer>(
 /// NaN and infinities are `null`, as in JavaScript.
 #[must_use]
 pub fn num(elem: f64) -> serde_json::Value {
+    whole_exact(elem).map_or_else(
+        || {
+            serde_json::Number::from_f64(elem)
+                .map_or(serde_json::Value::Null, serde_json::Value::Number)
+        },
+        serde_json::Value::from,
+    )
+}
+
+/// The integer a double holds when it is whole and below 2^53, where the conversion is exact.
+fn whole_exact(elem: f64) -> Option<i64> {
     if elem.fract() == 0.0 && elem.abs() < 9e15 {
-        serde_json::Value::from(i64_from_f64(elem))
+        elem.to_i64()
     } else {
-        serde_json::Number::from_f64(elem)
-            .map_or(serde_json::Value::Null, serde_json::Value::Number)
+        None
     }
+}
+
+/// A count or an epoch time as a double. Every value this crate converts is far below 2^53, so it is exact; one that is not rounds.
+#[must_use]
+pub fn to_f64<Int: ToPrimitive + Copy>(value: Int) -> f64 {
+    value.to_f64().unwrap_or(f64::MAX)
+}
+
+/// A double cut toward zero as an integer, as `as` does, but named: NaN is 0 and an out-of-range value saturates.
+#[must_use]
+pub(crate) fn to_i64(elem: f64) -> i64 {
+    elem.to_i64().unwrap_or(if elem > 0.0 {
+        i64::MAX
+    } else if elem < 0.0 {
+        i64::MIN
+    } else {
+        0
+    })
+}
+
+/// A double cut toward zero as an index or count: NaN and negatives are 0, a value too big saturates.
+#[must_use]
+pub(crate) fn to_usize(elem: f64) -> usize {
+    elem.to_usize()
+        .unwrap_or(if elem > 0.0 { usize::MAX } else { 0 })
+}
+
+/// The `ceil(fraction * len)`-th item (1-based, at least the first) of a sorted list, the percentile rank JavaScript computes with
+/// the product rounded before the ceiling.
+#[must_use]
+pub(crate) fn rank_of(fraction: f64, len: usize) -> usize {
+    to_usize((fraction * to_f64(len)).ceil().max(1.0)).saturating_sub(1)
 }
 
 /// `Math.round` for non-negative values: halves round up.
@@ -64,7 +105,7 @@ pub fn to_fixed(elem: f64, digits: usize) -> String {
 
 /// `x.toFixed(1)` for a non-negative `x`.
 #[must_use]
-pub fn to_fixed1(elem: f64) -> String {
+pub(crate) fn to_fixed1(elem: f64) -> String {
     to_fixed(elem, 1)
 }
 

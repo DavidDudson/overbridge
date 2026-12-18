@@ -192,7 +192,7 @@ fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<St
         .min();
     let level = |label: &str| unit.map_or(0, |user| indent_of(label) / user);
     let is_comment = |ticket: &str| {
-        lang.comment(pred).is_match(ticket) || (lang.block && is_star_line(pred, ticket))
+        lang.comment(pred).is_match(ticket) || (lang.block() && is_star_line(pred, ticket))
     };
     let kept: Vec<String> = lines
         .iter()
@@ -248,8 +248,46 @@ const fn plural(num: usize) -> &'static str {
     if num == 1 { "" } else { "s" }
 }
 
-/// An added or deleted file as one outlined block (the whole file, or an outline of it), ended by a blank line.
-fn render_whole_file(
+/// The collapsed line of a file that was all noise.
+fn noise_line(file: &AnalyzedFile, cs: &[&Change], kind: Noise) -> String {
+    let (added, removed) = count_changed_lines(cs.iter().copied());
+    let same = file
+        .same_as
+        .as_ref()
+        .map_or_else(String::new, |state| format!(" of {state}"));
+    let size = if added + removed > 0 {
+        format!(" +{added} \u{2212}{removed}")
+    } else {
+        String::new()
+    };
+
+    format!("  {}  {kind}{same}{size}", file_name(file))
+}
+
+/// What the header of a file says after its name: the status, or that its edit repeats in other files.
+fn file_tag(file: &AnalyzedFile) -> String {
+    if file.repeats.is_empty() {
+        match file.status {
+            FileStatus::Modified => String::new(),
+            FileStatus::Renamed => format!(
+                " (renamed from {}{})",
+                file.old_path,
+                file.similarity
+                    .map_or_else(String::new, |state| format!(", {state}%"))
+            ),
+            other => format!(" ({})", other.as_str()),
+        }
+    } else {
+        format!(
+            " (the same change in {} more file{}, listed below)",
+            file.repeats.len(),
+            plural(file.repeats.len())
+        )
+    }
+}
+
+/// A new or deleted file: its outline down one side, and how much of it was left out.
+fn whole_file_rows(
     pred: &Patterns,
     file: &AnalyzedFile,
     cs: &[&Change],
@@ -268,7 +306,7 @@ fn render_whole_file(
         })
         .collect();
     let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
-    let mut out: Vec<String> = outlined
+    let mut rows: Vec<String> = outlined
         .iter()
         .map(|label| format!("{color}{sign}{}{RESET}", strip_cr(label)))
         .collect();
@@ -279,34 +317,59 @@ fn render_whole_file(
         } else {
             ""
         };
-        out.push(format!(
+        rows.push(format!(
             "{DIM} \u{22ef} {} more lines{suffix}{RESET}",
             lines.len() - outlined.len()
         ));
     }
-    out.push(String::new());
-
-    out
+    rows
 }
 
-/// Counts the noise kind of every non-silent change block of `handle`.
-fn bump_quiet(quiet: &mut OrdMap<Noise, usize>, handle: &AnalyzedHunk) {
-    let kinds = handle
-        .parts
-        .iter()
-        .filter_map(|pred| {
-            if let Part::Change(ch) = pred {
-                Some(ch)
-            } else {
-                None
-            }
-        })
-        .filter(|ch| !ch.silent)
-        .filter_map(|ch| ch.noise);
+/// A file with a change worth reading: its header, then each hunk that has signal, then what the rest hid.
+fn render_file(
+    pred: &Patterns,
+    file: &AnalyzedFile,
+    cs: &[&Change],
+    max_whole: usize,
+    context: usize,
+) -> Vec<String> {
+    let (shown_added, shown_removed) =
+        count_changed_lines(cs.iter().copied().filter(|ch| is_signal(ch)));
+    let tag = file_tag(file);
+    let mut body = vec![format!(
+        "{BOLD}\u{2500}\u{2500} {}{RESET}{DIM}{tag} {RESET}{GREEN}+{shown_added}{RESET} {RED}\u{2212}{shown_removed}{RESET}",
+        file.path
+    )];
 
-    for kind in kinds {
-        quiet.bump(kind);
+    if file.binary {
+        body.push(format!("{DIM} binary file differs{RESET}"));
     }
+
+    if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
+        body.extend(whole_file_rows(pred, file, cs, max_whole));
+        body.push(String::new());
+
+        return body;
+    }
+    let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
+
+    for handle in &file.hunks {
+        if has_signal(handle) {
+            body.extend(render_hunk(pred, handle, context));
+        } else {
+            note_quiet(&mut quiet, handle);
+        }
+    }
+
+    if quiet.len() > 0 {
+        body.push(format!(
+            "{DIM} \u{22ef} also hidden: {}{RESET}",
+            tally(&quiet)
+        ));
+    }
+    body.push(String::new());
+
+    body
 }
 
 /// The mini diff: files with real changes first, then one line per file that was all noise.
@@ -318,11 +381,6 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> Result<
     Ok(render_in(patterns()?, files, options))
 }
 
-#[expect(
-    clippy::too_many_lines,
-    clippy::cognitive_complexity,
-    reason = "one pass over the files in the order of the original, so the two stay comparable"
-)]
 fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> String {
     if files.is_empty() {
         return String::new();
@@ -340,17 +398,7 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
 
         if let Some(kind) = file.noise {
             hidden.bump(kind);
-            let (added, removed) = count_changed_lines(cs.iter().copied());
-            let same = file
-                .same_as
-                .as_ref()
-                .map_or_else(String::new, |state| format!(" of {state}"));
-            let size = if added + removed > 0 {
-                format!(" +{added} \u{2212}{removed}")
-            } else {
-                String::new()
-            };
-            collapsed.push(format!("  {}  {kind}{same}{size}", file_name(file)));
+            collapsed.push(noise_line(file, &cs, kind));
             continue;
         }
 
@@ -359,72 +407,19 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
         }
 
         if !show_file(file) {
-            if cs.iter().all(|ch| ch.silent) {
-                continue; // nothing but silent blocks: not even a collapsed line
+            // nothing here but noise blocks; reported as one collapsed line, or none when they are all silent
+            if !cs.iter().all(|ch| ch.silent) {
+                collapsed.push(format!(
+                    "  {}  {}",
+                    file_name(file),
+                    tally(&count_kinds(cs.iter().copied()))
+                ));
             }
-
-            // nothing here but noise blocks; reported as one collapsed line
-            collapsed.push(format!(
-                "  {}  {}",
-                file_name(file),
-                tally(&count_kinds(cs.iter().copied()))
-            ));
             continue;
         }
         shown_files += 1;
         shown_changes += cs.iter().filter(|ch| is_signal(ch)).count();
-
-        let (shown_added, shown_removed) =
-            count_changed_lines(cs.iter().copied().filter(|ch| is_signal(ch)));
-        let tag = if file.repeats.is_empty() {
-            match file.status {
-                FileStatus::Modified => String::new(),
-                FileStatus::Renamed => format!(
-                    " (renamed from {}{})",
-                    file.old_path,
-                    file.similarity
-                        .map_or_else(String::new, |state| format!(", {state}%"))
-                ),
-                other => format!(" ({})", other.as_str()),
-            }
-        } else {
-            format!(
-                " (the same change in {} more file{}, listed below)",
-                file.repeats.len(),
-                plural(file.repeats.len())
-            )
-        };
-        body.push(format!("{BOLD}\u{2500}\u{2500} {}{RESET}{DIM}{tag} {RESET}{GREEN}+{shown_added}{RESET} {RED}\u{2212}{shown_removed}{RESET}", file.path));
-
-        if file.binary {
-            body.push(format!("{DIM} binary file differs{RESET}"));
-        }
-
-        if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
-            body.extend(render_whole_file(pred, file, &cs, max_whole));
-            continue;
-        }
-        let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
-
-        for handle in &file.hunks {
-            if handle
-                .parts
-                .iter()
-                .any(|pred| matches!(pred, Part::Change(ch) if is_signal(ch)))
-            {
-                body.extend(render_hunk(pred, handle, context));
-            } else {
-                bump_quiet(&mut quiet, handle);
-            }
-        }
-
-        if quiet.len() > 0 {
-            body.push(format!(
-                "{DIM} \u{22ef} also hidden: {}{RESET}",
-                tally(&quiet)
-            ));
-        }
-        body.push(String::new());
+        body.extend(render_file(pred, file, &cs, max_whole, context));
     }
     let hidden_note = if hidden.len() > 0 {
         format!("{DIM} \u{b7} hidden: {}{RESET}", tally(&hidden))
@@ -540,8 +535,8 @@ fn whole_side_row(added: bool, text: &str) -> SideRow {
     }
 }
 
-/// A new or deleted file outlined down one side.
-fn whole_file_rows(
+/// A new or deleted file as rows: its outline down one side, and how much of it was left out.
+fn whole_file_side_rows(
     pred: &Patterns,
     file: &AnalyzedFile,
     cs: &[&Change],
@@ -603,7 +598,7 @@ fn change_rows(pred: &Patterns, ch: &Change) -> Vec<SideRow> {
 }
 
 /// The rows of a hunk that has signal: its header, then its parts.
-fn hunk_rows(pred: &Patterns, handle: &AnalyzedHunk, context: usize) -> Vec<SideRow> {
+fn hunk_side_rows(pred: &Patterns, handle: &AnalyzedHunk, context: usize) -> Vec<SideRow> {
     let mut rows = vec![SideRow::Note(handle.header.clone())];
     let total = handle.parts.len();
 
@@ -627,6 +622,27 @@ fn hunk_rows(pred: &Patterns, handle: &AnalyzedHunk, context: usize) -> Vec<Side
     rows
 }
 
+/// Whether a hunk has a change worth reading.
+fn has_signal(handle: &AnalyzedHunk) -> bool {
+    handle
+        .parts
+        .iter()
+        .any(|part| matches!(part, Part::Change(ch) if is_signal(ch)))
+}
+
+/// Counts the kinds of noise in a hunk that has no signal.
+fn note_quiet(quiet: &mut OrdMap<Noise, usize>, handle: &AnalyzedHunk) {
+    for kind in handle
+        .parts
+        .iter()
+        .filter_map(change_of)
+        .filter(|ch| !ch.silent)
+        .filter_map(|ch| ch.noise)
+    {
+        quiet.bump(kind);
+    }
+}
+
 fn side_rows_in(
     pred: &Patterns,
     file: &AnalyzedFile,
@@ -640,29 +656,16 @@ fn side_rows_in(
     }
 
     if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
-        return whole_file_rows(pred, file, &cs, max_whole);
+        return whole_file_side_rows(pred, file, &cs, max_whole);
     }
     let mut rows = Vec::new();
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
 
     for handle in &file.hunks {
-        if handle
-            .parts
-            .iter()
-            .any(|part| matches!(part, Part::Change(ch) if is_signal(ch)))
-        {
-            rows.extend(hunk_rows(pred, handle, context));
-            continue;
-        }
-
-        for kind in handle
-            .parts
-            .iter()
-            .filter_map(change_of)
-            .filter(|ch| !ch.silent)
-            .filter_map(|ch| ch.noise)
-        {
-            quiet.bump(kind);
+        if has_signal(handle) {
+            rows.extend(hunk_side_rows(pred, handle, context));
+        } else {
+            note_quiet(&mut quiet, handle);
         }
     }
 

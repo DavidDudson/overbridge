@@ -133,14 +133,9 @@ pub(crate) struct Activity<'a> {
     pub action: Option<&'a Call>,
     /// Background shells of the session (a finished turn only).
     pub bg: &'a [u32],
-}
-
-/// The state a write records, when, and what ended or held it.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Stamp<'a> {
-    pub state: State,
-    pub now: u64,
+    /// Why the session ended (an `End` only).
     pub end_reason: Option<&'a str>,
+    /// The tool the card is waiting on.
     pub tool: Option<&'a str>,
 }
 
@@ -318,20 +313,20 @@ fn insert_kept(record: &mut Map<String, Value>, kept: Kept) {
 pub(crate) fn record_state(
     meta: &Path,
     ws: &str,
-    stamp: &Stamp<'_>,
+    state: State,
+    now: u64,
     activity: &Activity<'_>,
 ) -> std::io::Result<()> {
-    let Stamp {
-        state,
-        now,
+    let Activity {
+        bg,
         end_reason,
         tool,
-    } = *stamp;
+        ..
+    } = *activity;
     let file = agent_file(meta, ws);
     let prior = Prior::read(&file, state);
     let keeps = matches!(state, State::Busy | State::Waiting);
     let kept = kept_activity(activity, keeps, &prior, now);
-    let bg = activity.bg;
 
     if prior.repeats(&kept, activity, now) {
         return Ok(());
@@ -409,12 +404,8 @@ mod tests {
         record_state(
             meta,
             "w",
-            &Stamp {
-                state: State::Busy,
-                now,
-                end_reason: None,
-                tool: None,
-            },
+            State::Busy,
+            now,
             &Activity {
                 action,
                 ..Activity::default()

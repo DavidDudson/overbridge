@@ -71,7 +71,7 @@ pub(crate) fn outcome_lines(
         lines.push(shown);
     }
     if code == 0 && parsed.quiet {
-        let seconds = (ob_fs::f64_from_i64(elapsed_ms) / 1_000.0 + 0.5).floor();
+        let seconds = (elapsed_ms + 500).div_euclid(1_000);
         lines.push(format!("overbridge check passed in {seconds}s: {command}"));
     }
 

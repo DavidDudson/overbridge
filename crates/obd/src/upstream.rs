@@ -39,19 +39,21 @@ pub enum ProxyError {
 
 /// The TS server obd fronts.
 #[derive(Debug)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "private fields hold state the other fields must not outrun"
-)]
 pub struct Upstream {
-    pub sock: PathBuf,
-    pub pid_file: PathBuf,
+    sock: PathBuf,
+    pid_file: PathBuf,
     /// argv that starts it (`overbridge serve`); empty means obd never starts it.
-    pub start: Vec<String>,
+    start: Vec<String>,
     last_start: Mutex<Option<Instant>>,
 }
 
 impl Upstream {
+    /// The socket it listens on.
+    #[must_use]
+    pub(crate) fn sock(&self) -> &Path {
+        &self.sock
+    }
+
     #[must_use]
     pub const fn new(sock: PathBuf, pid_file: PathBuf, start: Vec<String>) -> Self {
         Self {

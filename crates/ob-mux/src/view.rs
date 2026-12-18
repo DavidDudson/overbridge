@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use ob_fs::f64_from_i64;
 use serde::{Deserialize, Serialize};
 
 use crate::tmux::Mux;
@@ -36,14 +35,14 @@ fn lock_path(dir: &Path) -> PathBuf {
     dir.join("mux-view.lock")
 }
 
-fn age_ms(path: &Path, now_ms: i64) -> f64 {
+/// How old the file at `path` is at `now_ms`; None when it is missing or unreadable.
+fn age_ms(path: &Path, now_ms: i64) -> Option<i64> {
     std::fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()
         .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
-        .map_or(f64::INFINITY, |since| {
-            since.as_secs_f64().mul_add(-1000.0, f64_from_i64(now_ms))
-        })
+        .and_then(|since| i64::try_from(since.as_millis()).ok())
+        .map(|modified_ms| now_ms.saturating_sub(modified_ms))
 }
 
 fn read_cached(dir: &Path) -> Option<View> {
@@ -54,7 +53,7 @@ fn read_cached(dir: &Path) -> Option<View> {
 fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
     let lock = lock_path(dir);
 
-    if age_ms(&lock, now_ms) < f64_from_i64(VIEW_MAX_AGE_MS) {
+    if age_ms(&lock, now_ms).is_some_and(|age| age < VIEW_MAX_AGE_MS) {
         return Ok(false);
     }
 

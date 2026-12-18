@@ -252,13 +252,13 @@ pub struct MachineSampleRecord {
     pub psi_io: Option<f64>,
 }
 
-#[expect(clippy::ref_option, reason = "serde's serialize_with signature")]
-fn opt_js<State: serde::Serializer>(
-    value: &Option<f64>,
+/// serde's `serialize_with` hands an `Option<f64>` field by reference; generic over `Copy + Into<Option<f64>>`.
+fn opt_js<Field: Copy + Into<Option<f64>>, State: serde::Serializer>(
+    value: &Field,
     text: State,
 ) -> Result<State::Ok, State::Error> {
-    match value {
-        Some(count) => js_number(count, text),
+    match (*value).into() {
+        Some(count) => js_number(&count, text),
         None => text.serialize_none(),
     }
 }

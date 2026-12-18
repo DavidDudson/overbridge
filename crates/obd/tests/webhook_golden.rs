@@ -1,10 +1,4 @@
 //! Golden cases in `proto/fixtures/webhook/cases.json` (the source of truth, edited by hand when the rule changes).
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    reason = "a malformed fixture should panic with its message"
-)]
-
 use std::collections::HashSet;
 
 use obd::webhook::{
@@ -13,22 +7,23 @@ use obd::webhook::{
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-fn cases() -> Value {
+type Res = Result<(), Box<dyn std::error::Error>>;
+
+fn cases() -> Result<Value, serde_json::Error> {
     serde_json::from_str(include_str!("../../../proto/fixtures/webhook/cases.json"))
-        .expect("cases.json parses")
 }
 
 fn text(value: &Value) -> &str {
-    value.as_str().expect("a string")
+    value.as_str().unwrap_or("<not a string>")
 }
 
 fn int(value: &Value) -> i64 {
-    value.as_i64().expect("an integer")
+    value.as_i64().unwrap_or(i64::MIN)
 }
 
 #[test]
-fn signatures_match_ts() {
-    for item in cases()["signature"].as_array().expect("list") {
+fn signatures_match_ts() -> Res {
+    for item in cases()?["signature"].as_array().expect("list") {
         let header = item["header"].as_str();
         assert_eq!(
             verify_signature(
@@ -40,11 +35,12 @@ fn signatures_match_ts() {
             "{item}"
         );
     }
+    Ok(())
 }
 
 #[test]
-fn hints_match_ts_to_the_byte() {
-    for item in cases()["hint"].as_array().expect("list") {
+fn hints_match_ts_to_the_byte() -> Res {
+    for item in cases()?["hint"].as_array().expect("list") {
         let got = hint_from(
             text(&item["event"]),
             &item["payload"],
@@ -56,6 +52,7 @@ fn hints_match_ts_to_the_byte() {
             .map_or_else(|| "null".to_owned(), webhook::Hint::line);
         assert_eq!(line, text(&item["line"]), "{item}");
     }
+    Ok(())
 }
 
 /// Add `count` ids named `prefix` and the index to `ring`.
@@ -82,13 +79,18 @@ fn fire_due(
     t0: i64,
     to: i64,
 ) {
-    while let Some(index) = (0..tasks.len())
-        .filter(|index| tasks[*index].1 && tasks[*index].0 <= to)
-        .min_by_key(|index| tasks[*index].0)
+    while let Some((index, at)) = tasks
+        .iter()
+        .enumerate()
+        .filter(|(_, task)| task.1 && task.0 <= to)
+        .map(|(index, task)| (index, task.0))
+        .min_by_key(|(_, at)| *at)
     {
-        tasks[index].1 = false;
-        right.fired(tasks[index].0);
-        fires.push(tasks[index].0 - t0);
+        if let Some(task) = tasks.get_mut(index) {
+            task.1 = false;
+        }
+        right.fired(at);
+        fires.push(at - t0);
     }
 }
 
@@ -109,8 +111,8 @@ fn dispose_all(right: &mut WakeBatcher, tasks: &mut [(i64, bool)]) {
 }
 
 #[test]
-fn the_replay_ring_matches_ts() {
-    for stream in cases()["ring"].as_array().expect("list") {
+fn the_replay_ring_matches_ts() -> Res {
+    for stream in cases()?["ring"].as_array().expect("list") {
         let mut now = 1_000_000;
         let mut ring = DeliveryRing::from_json(&stream["initial"]);
         let mut has = Vec::new();
@@ -138,11 +140,12 @@ fn the_replay_ring_matches_ts() {
             stream["name"]
         );
     }
+    Ok(())
 }
 
 #[test]
-fn deliveries_match_ts() {
-    for item in cases()["delivery"].as_array().expect("list") {
+fn deliveries_match_ts() -> Res {
+    for item in cases()?["delivery"].as_array().expect("list") {
         let name = text(&item["name"]);
         let events: HashSet<String> = item["events"]
             .as_array()
@@ -150,7 +153,7 @@ fn deliveries_match_ts() {
             .iter()
             .map(|err| text(err).to_owned())
             .collect();
-        let max = usize::try_from(item["maxBytes"].as_u64().expect("max")).expect("fits");
+        let max = usize::try_from(item["maxBytes"].as_u64().expect("max"))?;
         let secret = match text(&item["secret"]["kind"]) {
             "value" => Some(text(&item["secret"]["value"]).to_owned()),
             _ => None,
@@ -215,12 +218,13 @@ fn deliveries_match_ts() {
         );
         assert_eq!(i64::from(persisted), int(&item["persisted"]), "{name}");
     }
+    Ok(())
 }
 
 /// The wake batcher over a hand-moved clock and a task list, as the recorder drives `WakeBatcher`.
 #[test]
-fn the_wake_batcher_matches_ts() {
-    for stream in cases()["batcher"].as_array().expect("list") {
+fn the_wake_batcher_matches_ts() -> Res {
+    for stream in cases()?["batcher"].as_array().expect("list") {
         let name = text(&stream["name"]);
         let t0 = 1_000_000;
         let mut now = t0;
@@ -247,4 +251,5 @@ fn the_wake_batcher_matches_ts() {
         assert_eq!(json!(schedules), stream["schedules"], "{name}");
         assert_eq!(json!(fires), stream["fires"], "{name}");
     }
+    Ok(())
 }
