@@ -1,0 +1,27 @@
+[package]
+name = "zed-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+buffer_diff = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/buffer_diff" }
+multi_buffer = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/multi_buffer" }
+editor = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/editor" }
+terminal = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/terminal" }
+terminal_view = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/terminal_view" }
+assets = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/assets" }
+release_channel = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/release_channel" }
+settings = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/settings" }
+theme = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/theme" }
+theme_settings = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/theme_settings" }
+language = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/language" }
+semver = "1"
+collections = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/collections" }
+util = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/util" }
+task = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/task" }
+settings_content = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/settings_content" }
+workspace = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/workspace" }
+project = { path = "/home/ddudson/workspaces/.overbridge/tmp/spike-gui-start-now/claude-1001/-home-ddudson-workspaces-spike-gui-start-now-overbridge/d15d13c5-e194-4a5b-93f2-04c9f769c7b3/scratchpad/zed/crates/project" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e", default-features = false, features = ["image"] }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "ae352876787d0f3ec39592b7ba8fc6186eb4700e", default-features = false, features = ["wayland", "x11"] }
