@@ -3,11 +3,6 @@
 // changes: it drafts patches (`overbridge guard draft`) and the user applies them.
 import type { WorkspaceState } from "./state";
 
-/** Every admin workspace's name starts with this, so the tab says what it is. */
-const ADMIN_PREFIX = "admin-";
-
-export const adminName = (name: string): string => (name.startsWith(ADMIN_PREFIX) ? name : `${ADMIN_PREFIX}${name}`);
-
 export const isAdmin = (w: Pick<WorkspaceState, "admin"> | undefined): boolean => w?.admin !== undefined;
 
 /** The sidebar and tab mark. */

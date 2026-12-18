@@ -203,3 +203,7 @@ upguibad-default-not-boolean | - | up
 upguirun-opens-the-window | - | up
 upguifresh-skips-the-window | - | up --fresh
 upguinotheme-empty-theme | - | up
+# admin: refused for a bound caller before its arguments are read (the TypeScript also refuses an agent by its ancestors, which this port does not
+# read, so the cases that start one are pinned by e2e_admin.rs: the recording itself ran inside an agent)
+admin-refused-bound | w1 | admin start x
+admin-refused-before-usage | w1 | admin stop

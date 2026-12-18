@@ -19,7 +19,7 @@ mod precommit;
 mod scaffold;
 mod verify;
 
-pub use admin::admin_prompt;
+pub use admin::{admin_name, admin_prompt};
 pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,

@@ -188,6 +188,9 @@ mod tests {
     #[case(&["up", "--fresh"], Route::Rust)]
     #[case(&["up", "w1"], Route::Rust)]
     #[case(&["upgrade"], Route::TypeScript)]
+    #[case(&["admin", "start"], Route::Rust)]
+    #[case(&["admin", "start", "home", "-r", "app"], Route::Rust)]
+    #[case(&["administer"], Route::TypeScript)]
     fn the_lifecycle_commands_are_served_by_ob_life(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(LIFE, &args(words)), want);
     }

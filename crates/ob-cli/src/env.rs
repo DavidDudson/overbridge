@@ -78,7 +78,8 @@ pub(crate) fn absolute(cwd: &Path, part: &Path) -> PathBuf {
 }
 
 /// The first folder of `dir` under `root`, unless it is hidden.
-fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
+#[must_use]
+pub fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
     let rel = absolute(Path::new("/"), dir)
         .strip_prefix(root)
         .ok()?
