@@ -202,6 +202,7 @@ export function bundledModsSettings(dir = bundledModsDir(), overridden: Readonly
     return {};
   }
 }
+
 /** The bundled marketplace's entries, or why they can't be read. */
 function readBundledEntries(dir: string): MarketplaceEntry[] | string {
   try {
