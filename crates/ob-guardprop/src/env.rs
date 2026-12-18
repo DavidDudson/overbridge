@@ -24,6 +24,10 @@ pub struct Env<'env> {
     pub under_agent: bool,
     /// A new proposal id: 32 lowercase hex digits.
     pub new_id: fn() -> String,
+    /// Whether a terminal can answer a question.
+    pub interactive: bool,
+    /// Asks the user a question that ends in `[y/N] `; true for a yes.
+    pub confirm: fn(&str) -> bool,
 }
 
 /// What a command prints and how it exits.

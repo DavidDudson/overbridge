@@ -1,6 +1,7 @@
 //! Who a call speaks for: the workspace its folder and name agree on, or the orchestration tab at the root.
 
-use ob_proc::tree::is_orchestration_tab;
+use ob_proc::ProcFs;
+use ob_proc::tree::{ancestry, by_pid_of, is_orchestration_tab};
 use std::path::Path;
 
 /// The workspace a call is bound to, and whether it may draft any proposal.
@@ -10,6 +11,21 @@ pub struct Caller {
     pub ws: Option<String>,
     /// Whether that workspace is an admin workspace.
     pub admin: bool,
+}
+
+/// Whether an agent runs this process: `CLAUDECODE` is set, or an ancestor is `claude` or `agy`.
+#[must_use]
+pub fn under_agent() -> bool {
+    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
+        return true;
+    }
+    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
+        return false;
+    };
+
+    ancestry(&by_pid_of(&procs), std::process::id())
+        .iter()
+        .any(|proc| proc.comm == "claude" || proc.comm == "agy")
 }
 
 /// The first folder of `cwd` under `root`, unless it is hidden.

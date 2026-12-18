@@ -4,16 +4,20 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ob_guardprop::{Env, run};
 use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::Value;
 
-const SERVED: [&str; 4] = ["ls", "show", "propose", "draft"];
+const SERVED: [&str; 6] = ["ls", "show", "propose", "draft", "apply", "reject"];
 const FIXED_ID: &str = "0123456789abcdef0123456789abcdef";
 const PLACEHOLDER: &str = concat!("{", "dir", "}");
-const SERVED_CASES: usize = 44;
+const SERVED_CASES: usize = 61;
+
+/// What the user answers when asked; the cases run one after the other in a single test.
+static ANSWER: AtomicBool = AtomicBool::new(false);
 
 type Res<Item> = Result<Item, Box<dyn Error>>;
 
@@ -25,6 +29,13 @@ struct Golden {
     cases: Vec<Case>,
 }
 
+/// What the case says about the terminal.
+#[derive(Debug, Deserialize)]
+struct Terminal {
+    interactive: bool,
+    confirm: bool,
+}
+
 #[derive(Debug, Deserialize)]
 struct Case {
     name: String,
@@ -33,6 +44,8 @@ struct Case {
     admin: bool,
     #[serde(rename = "underAgent")]
     under_agent: bool,
+    #[serde(flatten)]
+    terminal: Terminal,
     config: Option<String>,
     proposals: Option<BTreeMap<String, Value>>,
     extra: BTreeMap<String, String>,
@@ -40,6 +53,10 @@ struct Case {
     code: i32,
     text: String,
     changed: BTreeMap<String, Option<String>>,
+}
+
+fn answer(_question: &str) -> bool {
+    ANSWER.load(Ordering::SeqCst)
 }
 
 fn fixed_id() -> String {
@@ -119,6 +136,7 @@ fn the_served_words_print_what_typescript_printed() -> Res<()> {
         write_world(dir.path(), case, &golden.default_world)?;
         let meta = dir.path().join("meta");
         let config = dir.path().join("config.yml");
+        ANSWER.store(case.terminal.confirm, Ordering::SeqCst);
         let before = snapshot(dir.path())?;
         let env = Env {
             meta: &meta,
@@ -128,6 +146,8 @@ fn the_served_words_print_what_typescript_printed() -> Res<()> {
             admin: case.admin,
             under_agent: case.under_agent,
             new_id: fixed_id,
+            interactive: case.terminal.interactive,
+            confirm: answer,
         };
         let reply =
             run(&argv, &env).ok_or_else(|| format!("{}: a served word replies", case.name))?;
