@@ -32,7 +32,7 @@ const errorHolds = (w: WorkspaceState, now: number): boolean => {
 export const AGENT_ACTIVE_MS = 15 * 60_000;
 
 /** What the sweep knows of a workspace's agent session. */
-export interface AgentFacts {
+interface AgentFacts {
   /** A turn is in progress, the agent waits on the user, or a subagent or background shell still runs. */
   busy: boolean;
   /** When the agent hook last wrote (ms). */
@@ -40,7 +40,7 @@ export interface AgentFacts {
 }
 
 /** Whether the agent is mid-turn, waiting, running tasks, or wrote within `AGENT_ACTIVE_MS`: removing its workspace would cut it off. */
-export const agentActive = (agent: AgentFacts | undefined, now: number): boolean =>
+const agentActive = (agent: AgentFacts | undefined, now: number): boolean =>
   agent !== undefined && (agent.busy || (agent.atMs !== undefined && now - agent.atMs < AGENT_ACTIVE_MS));
 
 /** What the merged-PR sweep does with one workspace. */
