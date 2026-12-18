@@ -35,7 +35,8 @@ fn update_projects(
     change: impl FnOnce(&Map<String, Json>, &str) -> Option<Map<String, Json>>,
 ) -> Result<(), ClaudeTrustError> {
     let path = real_path(dir).unwrap_or_else(|| dir.to_path_buf());
-    let own = path != root && path.starts_with(root);
+    let top = real_path(root).unwrap_or_else(|| root.to_path_buf());
+    let own = path != top && path.starts_with(&top);
 
     if !own {
         return Err(ClaudeTrustError::NotOwned {
@@ -223,6 +224,21 @@ mod tests {
             ));
         }
         assert_eq!(read(&fixture.config), json!({"projects": {}}));
+    }
+
+    #[test]
+    fn a_workspace_root_behind_a_symlink_still_owns_its_folders() {
+        let fixture = fixture();
+        let link = fixture.root.with_file_name("linked");
+        std::os::unix::fs::symlink(&fixture.root, &link).unwrap();
+        let key = fixture.root.join("a").display().to_string();
+
+        claude_trust(&fixture.config, &link, &link.join("a"), &|_| {}).unwrap();
+
+        assert_eq!(
+            read(&fixture.config),
+            json!({"projects": {key: {"hasTrustDialogAccepted": true}}})
+        );
     }
 
     #[test]

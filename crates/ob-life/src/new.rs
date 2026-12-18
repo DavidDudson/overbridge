@@ -1,5 +1,5 @@
-//! `overbridge new <name> [-r repo]... [--agent claude|agy]`: an empty workspace, its trust, files and worktrees, then its tab
-//! (`newWorkspace` and `createWorkspace` in `src/commands.ts`). `create_workspace` is shared with `admin` and `start`.
+//! `overbridge new <name> [-r repo]... [--agent claude|agy]`: an empty workspace, its trust, files and worktrees, then its
+//! background tab (`createWorkspace` in `src/commands.ts`).
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
