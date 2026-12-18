@@ -599,6 +599,11 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
     Ok((filter_by_org(sources, &orgs), notes))
 }
 
+/// What `refresh` says when a config, cache or reply is of a shape this port does not read. TypeScript wrote the engine's
+/// own error text there.
+const UNSUPPORTED: &str =
+    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+
 fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
     let (sources, plan_notes) = plan(env, git)?;
     let mut reads = Vec::new();
@@ -652,8 +657,11 @@ pub fn run_with(
         now,
     };
 
-    try_refresh(env, git, &ctx, now())
-        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
+    match try_refresh(env, git, &ctx, now()) {
+        Ok(line) => (Exit::Code(0), Some(line)),
+        Err(Fail::Failed(why)) => (Exit::Code(1), Some(format!("worklist: {why}"))),
+        Err(Fail::Unsupported) => (Exit::Code(1), Some(format!("worklist: {UNSUPPORTED}"))),
+    }
 }
 
 /// `overbridge worklist refresh`; the words after it are ignored, as TypeScript ignores them.

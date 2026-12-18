@@ -516,10 +516,32 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         .collect()
 }
 
-/// `overbridge worklist show`: the text TypeScript prints, or None to leave it to TypeScript. It reads no flag, as in
+/// Why `show` printed nothing.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Unserved {
+    /// `worklist.json` is not a cache this port reads (a row field of another type, an unpaired surrogate escape).
+    Cache,
+    /// A repo's queue rules or `repos.toml` could not be read or evaluated.
+    Queues,
+}
+
+impl std::fmt::Display for Unserved {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::Cache => "worklist: the cache is not one this command reads; run `overbridge worklist refresh`",
+            Self::Queues => "worklist: a repo's check-queue rules or repos.toml could not be read",
+        })
+    }
+}
+
+/// `overbridge worklist show`: the text TypeScript printed, or why it cannot. It reads no flag, as in
 /// TypeScript, so the caller drops whatever follows `show`.
-pub fn show(env: &Env, git: &dyn Git) -> Option<String> {
-    let (rows, notes) = read_cache(&env.meta().join("worklist.json"))?;
+///
+/// # Errors
+///
+/// [`Unserved`] when the cache or a queue rule is not one this port reads.
+pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
+    let (rows, notes) = read_cache(&env.meta().join("worklist.json")).ok_or(Unserved::Cache)?;
     let names: HashSet<String> = rows
         .iter()
         .flat_map(|result| result.repos().into_iter().map(str::to_owned))
@@ -527,14 +549,14 @@ pub fn show(env: &Env, git: &dyn Git) -> Option<String> {
     let queues = if rows.is_empty() {
         HashMap::new()
     } else {
-        load_queues(env, git, &names)?
+        load_queues(env, git, &names).ok_or(Unserved::Queues)?
     };
-    let classes = best_classes(&rows, &queues)?;
+    let classes = best_classes(&rows, &queues).ok_or(Unserved::Queues)?;
     let ranked = rank(&rows, &|result| {
         classes.get(&std::ptr::from_ref(result)).cloned().flatten()
     });
 
-    Some(render_ranked(&ranked, &notes))
+    Ok(render_ranked(&ranked, &notes))
 }
 
 /// The best class of each row over its repos' queues, by row address.
@@ -654,7 +676,7 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake(config)),
-            Some(
+            Ok(
                 "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
             )
@@ -673,7 +695,7 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake(config)),
-            Some(
+            Ok(
                 "1\tready\tapp#1\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
             )
@@ -686,27 +708,27 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake("")),
-            Some("nothing assigned to you\n".to_owned())
+            Ok("nothing assigned to you\n".to_owned())
         );
     }
 
     #[test]
-    fn a_pattern_regress_cannot_compile_is_left_to_typescript() {
+    fn a_pattern_regress_cannot_compile_fails_the_command() {
         let (_d, env) = root(ROWS);
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: \"(\"\n";
 
-        assert_eq!(show(&env, &Fake(config)), None);
+        assert_eq!(show(&env, &Fake(config)), Err(Unserved::Queues));
     }
 
     #[test]
-    fn a_cache_only_javascript_reads_is_left_to_typescript() {
+    fn a_cache_only_javascript_reads_fails_the_command() {
         for text in [
             r#"{"rows":[{"repo":"app","id":"\ud800","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x"}],"notes":[]}"#,
             r#"{"rows":[{"repo":"app","id":"1","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x","priority":1e999}],"notes":[]}"#,
         ] {
             let (_dir, env) = root(text);
 
-            assert_eq!(show(&env, &Fake("")), None, "{text}");
+            assert_eq!(show(&env, &Fake("")), Err(Unserved::Cache), "{text}");
         }
     }
 
@@ -721,7 +743,7 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake("")),
-            Some(
+            Ok(
                 "1\tready\tapp#2\thalf\tready, priority p0.5, class normal\n2\tready\tapp#1\tlabel p1\tready, priority p1, class normal\n"
                     .to_owned()
             )

@@ -79,7 +79,10 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
             return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)
                 .map_or_else(Outcome::Failed, Outcome::Done);
         }
-        ["worklist", "show", ..] => worklist::show(env, git),
+        ["worklist", "show", ..] => {
+            return worklist::show(env, git)
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
+        }
         ["logs", rest @ ..] => {
             return logs::run(env, rest)
                 .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
