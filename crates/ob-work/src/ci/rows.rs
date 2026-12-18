@@ -4,9 +4,9 @@ use ob_gh::CheckRow;
 use serde_json::{Value, json};
 
 use super::Unreadable;
-use ob_gh::GhOut;
 use crate::pr_checks::{View, parse_reply, report};
 use crate::pr_target::Target;
+use ob_gh::GhOut;
 
 /// The PR's checks. `served` is the server's answer to `GET /pr-checks`; `gh` runs `gh <args>` in the PR's worktree.
 pub(super) fn read_rows(

@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use super::rows::read_rows;
 use super::{Host, Reply, Unreadable};
 use crate::Server;
-use ob_gh::{Fetched, LogError, LogStore, Section, fetch_detail, gh_run};
 use crate::pr_target::Target;
+use ob_gh::{Fetched, LogError, LogStore, Section, fetch_detail, gh_run};
 
 /// The server to ask first and the meta folder the log cache lives in.
 pub(super) struct Real<'run> {

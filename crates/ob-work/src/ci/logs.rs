@@ -7,9 +7,9 @@ use ob_cli::{Env, Git};
 use ob_gh::{CheckBucket, LogTarget, run_ids};
 
 use super::{DEFAULT_TAIL, Host, Reply, refuse, slug_for_run, tail_of, target_of};
-use ob_gh::{Hint, render_hinted};
 use crate::pr_target::{Flags, Target};
 use crate::{Exit, Io};
+use ob_gh::{Hint, render_hinted};
 
 /// Failed jobs shown at once.
 const MAX_JOBS: usize = 5;

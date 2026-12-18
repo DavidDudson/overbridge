@@ -14,10 +14,10 @@ use std::path::Path;
 use ob_cli::{Env, Git};
 use ob_gh::{CheckRow, LogTarget};
 
-use ob_gh::{Fetched, LogError};
 use crate::gh::{claims, slug_of_dir};
 use crate::pr_target::{Flags, Refusal, parse_with, resolve};
 use crate::{Exit, Io, Server};
+use ob_gh::{Fetched, LogError};
 
 const USAGE: &str = "usage: overbridge ci rerun [repo] [--pr n] --check <name>\n       overbridge ci logs [repo] [--pr n | --run id] [--failed] [--tail n]";
 

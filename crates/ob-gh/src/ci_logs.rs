@@ -273,6 +273,7 @@ pub fn render_sections(sections: &[Section], tail: usize) -> String {
 }
 
 /// What one `gh` run printed.
+#[derive(Debug)]
 pub struct GhOut {
     pub ok: bool,
     pub code: Option<i32>,
@@ -293,6 +294,7 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<St
 }
 
 /// `gh <args>` (in `dir`, when given) with both streams kept; one that cannot start or runs past the limit is a failure.
+#[must_use]
 pub fn gh_run(dir: Option<&Path>, args: &[&str]) -> GhOut {
     let failed = |stderr: String| GhOut {
         ok: false,
@@ -492,11 +494,7 @@ pub fn fetch_logs(
 ///
 /// # Errors
 /// Why the log could not be read: what `gh` said, a rate limit among it.
-pub fn fetch_detail(
-    store: &LogStore,
-    slug: &str,
-    target: &LogTarget,
-) -> Result<Fetched, LogError> {
+pub fn fetch_detail(store: &LogStore, slug: &str, target: &LogTarget) -> Result<Fetched, LogError> {
     let (key, complete, conclusion) = match target {
         LogTarget::Job(job) => {
             let key = format!("job-{job}");
@@ -592,6 +590,7 @@ pub struct Hint<'name> {
 }
 
 /// [`render_sections`] and the rerun hint: a `ci rerun` per failed job when the PR is known (`check_of` names the check of a job), else `gh run rerun`.
+#[must_use]
 pub fn render_hinted(
     sections: &[Section],
     tail: usize,

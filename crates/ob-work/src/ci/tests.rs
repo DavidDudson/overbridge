@@ -14,9 +14,9 @@ use super::real::served;
 use super::rerun::{Settle, rerun_with};
 use super::rows::read_rows;
 use super::{Host, Reply, Unreadable, logs::logs_with, run, tail_of};
-use ob_gh::GhOut;
 use crate::pr_target::Target;
 use crate::{Io, NoServer};
+use ob_gh::GhOut;
 
 struct World {
     value: Value,
