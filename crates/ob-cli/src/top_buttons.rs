@@ -172,7 +172,9 @@ fn parse_status(out: &str) -> Option<Json> {
 
 /// `refreshButtons`: the `status` commands' output, run now or kept from the last cache.
 pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
-    let view = ask.view.map_or(Some(None), |found| json_of(found).map(Some))?;
+    let view = ask
+        .view
+        .map_or(Some(None), |found| json_of(found).map(Some))?;
 
     write_view_file(ask, view.as_ref());
     let key = run_key(ask.claim, view.as_ref(), ask.specs);
