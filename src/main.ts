@@ -23,7 +23,7 @@ import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
-import { showTab, startStack, startTask } from "./start";
+import { showTab, startStack } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -979,16 +979,6 @@ function startStackCmd(values: StartFlags, positionals: string[], agent: AgentKi
   return 0;
 }
 
-function startTaskCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): number {
-  if (positionals.length !== 1 || values.prompt === undefined || values.here) {
-    throw new OverbridgeError("usage: overbridge start <repo> --task <slug> --prompt <text>");
-  }
-
-  startTask(positionals[0]!, values.task!, values.prompt, { agent, zeroComments });
-
-  return 0;
-}
-
 async function runStart({ rest }: Ctx): Promise<number> {
   const { values, positionals } = parseStartArgs(rest);
   const agent = agentFlag(values.agent);
@@ -1002,9 +992,7 @@ async function runStart({ rest }: Ctx): Promise<number> {
 
   if (values.name !== undefined) throw new OverbridgeError("--name only goes with --stack");
 
-  if (values.task !== undefined) return startTaskCmd(values, positionals, agent, zeroComments);
-
-  // a single item is served by the native `start`; only --many, --stack and --task reach TypeScript
+  // a single item is served by the native `start`; only --many and --stack reach TypeScript
   throw new OverbridgeError(START_USAGE);
 }
 

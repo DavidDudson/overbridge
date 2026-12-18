@@ -1,5 +1,5 @@
 //! `start` over a real bare clone, fixture root, fake `gh` and tmux server: the new workspace and its tab, the focused existing one, the in-place
-//! re-bind and the rollback of a refused claim.
+//! re-bind, `--task` and the rollback of a refused claim.
 
 mod common;
 mod tmux;
@@ -178,6 +178,75 @@ fn a_refused_claim_leaves_no_workspace_behind() -> Res<()> {
     );
     assert!(state(&world)?["workspaces"]["gh-app-5"].is_null());
     assert!(!world.root.join("gh-app-5").exists());
+    assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+#[test]
+fn a_task_gets_a_workspace_on_its_own_branch_and_a_background_tab() -> Res<()> {
+    let server = Server::start("start-task");
+    session(&server)?;
+    let world = world("start")?;
+
+    let ran = start(
+        &world,
+        &server,
+        None,
+        &["app", "--task", "spike", "--prompt", "file the ticket"],
+    )?;
+
+    assert_eq!((ran.code, ran.out.as_str()), (0, "spike"), "{}", ran.err);
+    assert_eq!(
+        state(&world)?["workspaces"]["spike"]["repos"],
+        json!({"app": {"branch": "task/spike"}})
+    );
+    assert!(world.root.join("spike/app/.git").exists());
+    assert_eq!(windows(&server), ["@root", "spike"]);
+    assert_eq!(active(&server), "@root");
+
+    let again = start(
+        &world,
+        &server,
+        None,
+        &["app", "--task", "spike", "--prompt", "again"],
+    )?;
+
+    assert_eq!(
+        (again.code, again.out.as_str()),
+        (0, "spike"),
+        "{}",
+        again.err
+    );
+    assert!(again.err.contains("spike already exists"), "{}", again.err);
+    assert_eq!(active(&server), "spike");
+
+    Ok(())
+}
+
+#[test]
+fn a_task_branch_held_elsewhere_leaves_no_workspace_behind() -> Res<()> {
+    let server = Server::start("start-task-rollback");
+    session(&server)?;
+    let world = world("startrebind")?;
+
+    let ran = start(
+        &world,
+        &server,
+        None,
+        &["app", "--task", "spike", "--prompt", "x"],
+    )?;
+
+    assert_eq!(ran.code, 1);
+    assert!(
+        ran.err.ends_with(
+            "overbridge: app task/spike (or its stack or issue) is claimed by workspace w9"
+        ),
+        "{}",
+        ran.err
+    );
+    assert!(state(&world)?["workspaces"]["spike"].is_null());
+    assert!(!world.root.join("spike").exists());
     assert_eq!(windows(&server), ["@root"]);
 
     Ok(())
