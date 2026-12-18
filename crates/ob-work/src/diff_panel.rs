@@ -223,12 +223,14 @@ impl Tmux {
         ))
     }
 
-    /// The command that runs this CLI: `$OVERBRIDGE_SELF` split on spaces, else this program.
+    /// The command that runs the TypeScript CLI, `$OVERBRIDGE_SELF` split on spaces. `diff pane` is TypeScript's, and this
+    /// program reaches it only through its own fallback, so with no such command TypeScript runs the whole `diff panel`.
     fn own() -> Option<Vec<String>> {
-        match std::env::var("OVERBRIDGE_SELF") {
-            Ok(own) if !own.is_empty() => Some(own.split(' ').map(str::to_owned).collect()),
-            _ => Some(vec![std::env::current_exe().ok()?.to_str()?.to_owned()]),
-        }
+        let own = std::env::var("OVERBRIDGE_SELF")
+            .ok()
+            .filter(|own| !own.is_empty())?;
+
+        Some(own.split(' ').map(str::to_owned).collect())
     }
 }
 
