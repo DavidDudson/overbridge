@@ -2,6 +2,8 @@
 //! (`src/hooks.ts`) and the work item id a branch names (`itemIdOf` in `src/pm/index.ts`).
 
 mod agent_settings;
+mod brief;
+mod file_links;
 mod handoff;
 mod hooks;
 mod item;
@@ -14,6 +16,11 @@ pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
 };
+pub use brief::{
+    Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, orchestrator_prompt,
+    parse_gh_repos, render_brief, repo_table, wording_from_root, zero_comments_section,
+};
+pub use file_links::{Ide, file_link_section};
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
 pub use item::item_id_of;

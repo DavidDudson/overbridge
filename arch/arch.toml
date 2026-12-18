@@ -110,7 +110,7 @@ default = 0
 [pub-budget.crates]
 ob-job = 5
 ob-life = 4
-ob-ws = 74
+ob-ws = 89
 ob-meter = 9
 ob-cache = 27
 ob-check = 83
