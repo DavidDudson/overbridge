@@ -8,7 +8,11 @@
 mod fetch;
 mod key;
 mod slot;
+mod worklist;
 
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use slot::{Slot, compat_notice};
+pub use worklist::{
+    Query, Ready, Row, Sort, epic_text, has_epic, ready_of, row_key, rows, selected_after,
+};
