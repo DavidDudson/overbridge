@@ -197,6 +197,7 @@ impl PtydClient {
         Ok(Attachment {
             reader,
             decoder: FrameDecoder::new(self.config.max_frame_bytes),
+            chunk: vec![0_u8; READ_CHUNK],
         })
     }
 
@@ -242,6 +243,7 @@ fn checked(reply: Value) -> Result<Value, SessionError> {
 pub struct Attachment {
     reader: BufReader<UnixStream>,
     decoder: FrameDecoder,
+    chunk: Vec<u8>,
 }
 
 impl Attachment {
@@ -255,10 +257,11 @@ impl Attachment {
         self.reader
             .get_ref()
             .set_read_timeout(Some(wait.max(Duration::from_millis(1))))?;
-        let mut chunk = vec![0_u8; READ_CHUNK];
-        match self.reader.read(&mut chunk) {
+        match self.reader.read(&mut self.chunk) {
             Ok(0) => Err(SessionError::Closed),
-            Ok(count) => Ok(self.decoder.push(chunk.get(..count).unwrap_or_default())?),
+            Ok(count) => Ok(self
+                .decoder
+                .push(self.chunk.get(..count).unwrap_or_default())?),
             Err(err)
                 if matches!(
                     err.kind(),

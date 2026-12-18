@@ -30,6 +30,8 @@ pub struct Session {
     /// Whether replies to queries in the replay are written: only for a session this client just started, whose
     /// program has not been answered yet. A running one was answered by the previous client.
     answer_replay: bool,
+    /// The daemon sends the replay as the first output frame and none when its screen is empty, so a first frame
+    /// on a reattached session is taken for the replay even when it is live output.
     replay_pending: bool,
 }
 
@@ -91,10 +93,11 @@ impl Session {
         if (columns, rows) == (self.columns, self.rows) {
             return Ok(());
         }
+        self.client.resize(&self.id, columns, rows)?;
         self.columns = columns;
         self.rows = rows;
         self.screen.resize(usize::from(columns), usize::from(rows));
-        self.client.resize(&self.id, columns, rows)
+        Ok(())
     }
 
     /// Waits up to `wait` for output, feeds it to the screen, answers the terminal's queries and returns what the

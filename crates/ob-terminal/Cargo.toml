@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 alacritty_terminal.workspace = true
+# Not the workspace entry: its `preserve_order` feature adds indexmap and its dependencies to the GUI crate budget.
 serde_json = { version = "1.0", default-features = false, features = ["std"] }
 thiserror.workspace = true
 

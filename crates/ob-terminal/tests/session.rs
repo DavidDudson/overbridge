@@ -50,6 +50,10 @@ impl Daemon {
         Ok(Self { socket, requests })
     }
 
+    fn socket_path(&self) -> &std::path::Path {
+        &self.socket
+    }
+
     fn client(&self, config: ClientConfig) -> PtydClient {
         PtydClient::new(&self.socket, config)
     }
@@ -443,6 +447,28 @@ fn an_inline_redraw_replayed_after_a_reattach_matches_the_screen_before() -> Out
     assert_eq!(
         (row_text(&second, 1), row_text(&second, 2)),
         ("> final".to_owned(), "  done".to_owned())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_resize_the_daemon_refuses_is_not_remembered() -> Outcome {
+    let daemon = Daemon::start(
+        "rr",
+        Script {
+            running: true,
+            frames: vec![],
+            refuse: None,
+        },
+    )?;
+    let mut session = open(&daemon)?;
+    drop(std::fs::remove_file(daemon.socket_path()));
+
+    let refused = session.resize(40, 10);
+
+    assert_eq!(
+        (refused.is_err(), session.screen().snapshot().columns),
+        (true, 20)
     );
     Ok(())
 }
