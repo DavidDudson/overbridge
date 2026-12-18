@@ -107,7 +107,7 @@ function writeZeroCommentsMarker(ws: string, on: boolean) {
 }
 
 /** Whether workspace `ws` is in zero-comments mode: its own setting, else any of its repos' `agent.zero-comments`. A repo whose config does not load counts as off: the generated files must never block a launch. */
-export function workspaceZeroComments(ws: string): boolean {
+function workspaceZeroComments(ws: string): boolean {
   const w = getWorkspace(readState(), ws);
 
   if (w.zeroComments !== undefined) return w.zeroComments;

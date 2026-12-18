@@ -1,0 +1,240 @@
+//! `overbridge ship prepare` (`src/ship-prepare.ts`): what ship-pr's first two steps gather with a dozen commands, as one JSON document. Read-only.
+//!
+//! The reads sit behind [`Run`], [`Lookup`] and [`Plain`] so the shaping is pure and tested against the document the TypeScript printed.
+
+use std::cell::RefCell;
+
+use serde_json::{Map, Value, json};
+
+/// What one `git` or `gh` call said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Said {
+    pub ok: bool,
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Said {
+    /// Why it failed: its stderr, else its exit.
+    fn why(&self) -> String {
+        if self.stderr.is_empty() {
+            format!(
+                "exit {}",
+                self.code
+                    .map_or_else(|| "null".to_owned(), |code| code.to_string())
+            )
+        } else {
+            self.stderr.clone()
+        }
+    }
+}
+
+/// The programs the document is read through.
+pub(super) trait Run {
+    fn git(&self, args: &[&str]) -> Said;
+    fn gh(&self, args: &[&str]) -> Said;
+    /// The pre-commit replacement with the base filled in.
+    fn pre_commit(&self, base: &str) -> Option<String>;
+    /// The `gh` user's login.
+    fn viewer(&self) -> Option<String>;
+}
+
+/// What the claims, the stacks and the tracker say.
+pub(super) trait Lookup {
+    /// The branch this workspace has claimed in `repo`.
+    fn claimed_branch(&self, repo: &str) -> Option<String>;
+    /// The layers of the branch's local stack, bottom first.
+    fn stack_of(&self, branch: &str) -> Option<Vec<String>>;
+    fn item_from_branch(&self, branch: &str) -> Option<String>;
+    fn item_title(&self, id: &str) -> Option<String>;
+    fn item_link(&self, id: &str) -> String;
+}
+
+/// What config and state said, read before the document is shaped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Plain {
+    pub repo: Option<String>,
+    pub default_branch: String,
+    pub review_ship_pr: bool,
+    pub zero_comments: bool,
+    pub watch: bool,
+}
+
+/// `gh pr view` says this, with a failing exit, when the branch has no PR yet: that is an answer, not a failure.
+fn no_pr(stderr: &str) -> bool {
+    let lower = stderr.to_ascii_lowercase();
+
+    lower.contains("no pull request found") || lower.contains("no pull requests found")
+}
+
+fn is_pr(value: &Value) -> bool {
+    value.as_object().is_some_and(|map| {
+        ["number", "url", "isDraft", "baseRefName"]
+            .iter()
+            .all(|key| map.contains_key(*key))
+    })
+}
+
+fn read_pr(said: &Said, errors: &mut Vec<String>) -> Value {
+    if !said.ok {
+        if !no_pr(&said.stderr) {
+            errors.push(format!(
+                "gh pr view failed, so the PR is unknown: {}",
+                said.why()
+            ));
+        }
+
+        return Value::Null;
+    }
+
+    if said.stdout.is_empty() {
+        return Value::Null;
+    }
+
+    match serde_json::from_str::<Value>(&said.stdout) {
+        Ok(found) if is_pr(&found) => found,
+        Ok(_) => {
+            errors.push("gh pr view printed something that is not a PR".to_owned());
+
+            Value::Null
+        }
+        Err(_) => {
+            errors.push("gh pr view printed something that is not JSON".to_owned());
+
+            Value::Null
+        }
+    }
+}
+
+/// The `sha<TAB>subject` lines of `git log` as commits.
+fn parse_ahead(log: &str) -> Vec<Value> {
+    log.lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let (sha, subject) = line.split_once('\t').unwrap_or((line, ""));
+
+            json!({"sha": sha, "subject": subject})
+        })
+        .collect()
+}
+
+/// The layer below `branch` in a stack of more than one layer, bottom first.
+fn stack_base(branch: &str, stack: Option<&[String]>) -> Option<String> {
+    let layers = stack?;
+    let at = layers
+        .iter()
+        .position(|layer| layer == branch)
+        .filter(|at| *at > 0)?;
+
+    layers.get(at.saturating_sub(1)).cloned()
+}
+
+/// The document, keys in the order the TypeScript printed them.
+pub(super) fn prepare(run: &dyn Run, lookup: &dyn Lookup, plain: &Plain) -> Value {
+    let errors: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    let git = |args: &[&str]| {
+        let said = run.git(args);
+
+        if !said.ok {
+            errors.borrow_mut().push(format!(
+                "git {} failed: {}",
+                args.first().copied().unwrap_or_default(),
+                said.why()
+            ));
+        }
+
+        said.stdout
+    };
+    let name = git(&["branch", "--show-current"]);
+    let branch = Some(name).filter(|text| !text.is_empty());
+    let layers = branch
+        .as_deref()
+        .and_then(|current| lookup.stack_of(current));
+    let stack = layers.filter(|found| found.len() > 1);
+    let below = branch
+        .as_deref()
+        .and_then(|current| stack_base(current, stack.as_deref()));
+    let base = below
+        .clone()
+        .unwrap_or_else(|| format!("origin/{}", plain.default_branch));
+    let viewed = run.gh(&[
+        "repo",
+        "view",
+        "--json",
+        "viewerPermission",
+        "--jq",
+        ".viewerPermission",
+    ]);
+    let permission = viewed.stdout.clone();
+
+    if !viewed.ok {
+        errors.borrow_mut().push(format!(
+            "gh repo view failed, so ownership is unknown: {}",
+            viewed.why()
+        ));
+    }
+    let range = format!("{base}..HEAD");
+    let ahead = parse_ahead(&git(&["log", "--format=%h%x09%s", &range]));
+    let pre_commit = run.pre_commit(&base);
+    let pr = read_pr(
+        &run.gh(&[
+            "pr",
+            "view",
+            "--json",
+            "number,url,isDraft,baseRefName,author",
+        ]),
+        &mut errors.borrow_mut(),
+    );
+    let dirty = !git(&["status", "--porcelain"]).is_empty();
+    let repo = plain.repo.clone();
+    let claimed = match (&repo, &branch) {
+        (Some(name), Some(current)) => {
+            lookup.claimed_branch(name).as_deref() == Some(current.as_str())
+        }
+        _ => false,
+    };
+    let item = branch
+        .as_deref()
+        .and_then(|current| lookup.item_from_branch(current))
+        .map_or(
+            Value::Null,
+            |id| json!({"id": id, "title": lookup.item_title(&id), "url": lookup.item_link(&id)}),
+        );
+    let author = pr
+        .get("author")
+        .and_then(|who| who.get("login"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let watch = plain.watch && (pr.is_null() || author == run.viewer());
+    let mut out = Map::new();
+
+    out.insert("repo".to_owned(), json!(repo));
+    out.insert("branch".to_owned(), json!(branch));
+    out.insert("detached".to_owned(), json!(branch.is_none()));
+    out.insert(
+        "onDefault".to_owned(),
+        json!(branch.as_deref() == Some(plain.default_branch.as_str())),
+    );
+    out.insert("defaultBranch".to_owned(), json!(plain.default_branch));
+    out.insert("claimed".to_owned(), json!(claimed));
+    out.insert("stack".to_owned(), json!(stack));
+    out.insert("stackBase".to_owned(), json!(below));
+    out.insert("permission".to_owned(), json!(permission));
+    out.insert("own".to_owned(), json!(permission == "ADMIN"));
+    out.insert("item".to_owned(), item);
+    out.insert("ahead".to_owned(), Value::Array(ahead));
+    out.insert("dirty".to_owned(), json!(dirty));
+    out.insert("pr".to_owned(), pr);
+    out.insert("reviewShipPr".to_owned(), json!(plain.review_ship_pr));
+    out.insert("zeroComments".to_owned(), json!(plain.zero_comments));
+    out.insert("watch".to_owned(), json!(watch));
+
+    out.insert("errors".to_owned(), json!(errors.into_inner()));
+
+    if let Some(run) = pre_commit {
+        out.insert("preCommit".to_owned(), json!(run));
+    }
+
+    Value::Object(out)
+}

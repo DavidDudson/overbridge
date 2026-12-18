@@ -18,8 +18,8 @@ use std::path::PathBuf;
 use ob_cli::{Env, Git};
 use serde_json::Value;
 
-pub(crate) use pm::{Cli, Proc};
-use pm::{NewItem, Provider, Settings};
+use pm::NewItem;
+pub(crate) use pm::{Cli, Proc, Provider, Settings};
 
 use crate::{Exit, Io, Server};
 
