@@ -439,9 +439,9 @@ fn an_inline_redraw_replayed_after_a_reattach_matches_the_screen_before() -> Out
     )?;
 
     let mut first = open(&live)?;
-    first.pump(WAIT)?;
+    pump_all(&mut first)?;
     let mut second = open(&replayed)?;
-    second.pump(WAIT)?;
+    pump_all(&mut second)?;
 
     assert_eq!(first.screen().snapshot(), second.screen().snapshot());
     assert_eq!(
