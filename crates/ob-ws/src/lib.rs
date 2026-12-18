@@ -2,6 +2,7 @@
 //! (`src/hooks.ts`) and the work item id a branch names (`itemIdOf` in `src/pm/index.ts`).
 
 mod agent_settings;
+mod agy;
 mod brief;
 mod file_links;
 mod handoff;
@@ -15,6 +16,10 @@ mod verify;
 pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
+};
+pub use agy::{
+    AgyScaffold, AgySkill, REQUIRED_SKILLS, TrustError, agy_args, agy_hooks, agy_skills, agy_trust,
+    agy_untrust, copy_agy_skills, scaffold_agy,
 };
 pub use brief::{
     Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, orchestrator_prompt,
