@@ -681,11 +681,13 @@ fn every_route_has_a_golden_case() {
             // `ship prepare` is replayed from tests/golden/ship by the unit test in src/ship/tests.rs
             "ship",
             "prepare",
-            // `review status|show|toggle` are replayed from tests/golden/review.json by the unit test in src/review/tests.rs
+            // `review status|show|toggle|hold|post|approve` are replayed from tests/golden/review*.json by the unit tests in src/review
             "review",
             "show",
             "toggle",
             "hold",
+            "post",
+            "approve",
             // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
             "ci",
         ])

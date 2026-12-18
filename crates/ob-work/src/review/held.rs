@@ -21,6 +21,15 @@ impl Severity {
         }
     }
 
+    /// The tier as GitHub comments show it.
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::ChangeRequested => "Change requested",
+            Self::Nit => "Nit",
+            Self::Future => "Later",
+        }
+    }
+
     pub(super) fn from_name(text: &str) -> Option<Self> {
         [Self::ChangeRequested, Self::Nit, Self::Future]
             .into_iter()
