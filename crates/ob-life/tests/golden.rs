@@ -6,6 +6,7 @@ use common::{Res, drive, golden_dir, world};
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
+use std::fmt::Write as _;
 
 /// The package folder the recordings ran from: the repository root.
 fn package_dir() -> std::path::PathBuf {
@@ -158,10 +159,9 @@ fn frozen_files(root: &std::path::Path) -> Res<String> {
     shown.sort();
 
     for file in shown {
-        text.push_str(&format!(
-            "--- file {file}\n{}",
-            std::fs::read_to_string(root.join(&file))?
-        ));
+        let content = std::fs::read_to_string(root.join(&file))?;
+
+        write!(text, "--- file {file}\n{content}")?;
     }
 
     Ok(text)
@@ -194,6 +194,27 @@ fn words(line: &str) -> Vec<String> {
     }
 
     found
+}
+
+/// The files a case leaves behind that its golden shows: the scaffold of an add, the trust file of a new, the freeze leftovers.
+fn case_files(name: &str, root: &std::path::Path) -> Res<String> {
+    let is_new = name.starts_with("new");
+
+    if name.starts_with("add") || is_new || name.starts_with("thawdrop") {
+        let scaffold = scaffold_files(root)?;
+
+        return Ok(if is_new {
+            format!("{scaffold}{}", trust_files(root))
+        } else {
+            scaffold
+        });
+    }
+
+    if name.starts_with("frz") {
+        return frozen_files(root);
+    }
+
+    Ok(String::new())
 }
 
 #[test]
@@ -263,19 +284,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             &extra,
         )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-        let files = if is_add {
-            let scaffold = scaffold_files(&world.root)?;
-
-            if is_new {
-                format!("{scaffold}{}", trust_files(&world.root))
-            } else {
-                scaffold
-            }
-        } else if name.starts_with("frz") {
-            frozen_files(&world.root)?
-        } else {
-            String::new()
-        };
+        let files = case_files(name, &world.root)?;
         let text = redact(
             &format!(
                 "exit {}\n{}\n{}--- state\n{state}{files}",

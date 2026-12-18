@@ -34,7 +34,8 @@ fn open_tab(server: &Server, name: &str) {
     assert!(
         server
             .tmux(&["new-window", "-d", "-t", "ob", "-n", name, "cat"])
-            .ok
+            .ok,
+        "tmux could not open the tab {name}"
     );
 }
 
@@ -91,7 +92,11 @@ fn pruning_deletes_only_what_git_ignores_and_keeps_the_rest_with_its_reason() ->
     let ran = run(&server, &world, &["icebox", "w1", "--prune"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
-    assert!(ran.out.starts_with("iceboxed w1; handoff at "), "{}", ran.out);
+    assert!(
+        ran.out.starts_with("iceboxed w1; handoff at "),
+        "{}",
+        ran.out
+    );
     assert_eq!(
         ran.err,
         "kept app/tracked.txt: not ignored by git\nkept app/kept.md: not ignored by git\nkept app/ex/out.txt: outside the repo\npruned app/node_modules"

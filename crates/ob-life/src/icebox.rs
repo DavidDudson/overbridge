@@ -235,14 +235,13 @@ fn prune_paths(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> Result<PrunePaths, 
             let list = config
                 .pointer("/icebox/prune")
                 .and_then(Value::as_array)
-                .map(|items| {
+                .map_or_default(|items| {
                     items
                         .iter()
                         .filter_map(Value::as_str)
                         .map(str::to_owned)
                         .collect()
-                })
-                .unwrap_or_default();
+                });
 
             found.push((repo.clone(), list));
         }
@@ -260,22 +259,10 @@ fn prune(ctx: &mut Ctx<'_>, ws: &str, paths: &PrunePaths) -> Result<Vec<String>,
 
         for path in list {
             match prunable(&wt, path) {
-                Prunable::No(why) => {
-                    if why != NOT_THERE {
-                        log(ctx, &format!("kept {repo}/{path}: {why}"));
-                    }
-                }
+                Prunable::No(why) if why == NOT_THERE => {}
+                Prunable::No(why) => log(ctx, &format!("kept {repo}/{path}: {why}")),
                 Prunable::Yes(abs) => {
-                    let is_folder = std::fs::symlink_metadata(&abs)
-                        .map_err(|error| Failure::say(error.to_string()))?
-                        .is_dir();
-                    let gone = if is_folder {
-                        std::fs::remove_dir_all(&abs)
-                    } else {
-                        std::fs::remove_file(&abs)
-                    };
-
-                    gone.map_err(|error| Failure::say(format!("{error}, rm '{}'", abs.display())))?;
+                    remove_path(&abs)?;
                     removed.push(format!("{repo}/{path}"));
                 }
             }
@@ -283,6 +270,20 @@ fn prune(ctx: &mut Ctx<'_>, ws: &str, paths: &PrunePaths) -> Result<Vec<String>,
     }
 
     Ok(removed)
+}
+
+/// Remove a file or a folder tree, saying what failed as `rm` does.
+fn remove_path(abs: &Path) -> Result<(), Failure> {
+    let is_folder = std::fs::symlink_metadata(abs)
+        .map_err(|error| Failure::say(error.to_string()))?
+        .is_dir();
+    let gone = if is_folder {
+        std::fs::remove_dir_all(abs)
+    } else {
+        std::fs::remove_file(abs)
+    };
+
+    gone.map_err(|error| Failure::say(format!("{error}, rm '{}'", abs.display())))
 }
 
 /// Ignored top-level entries of `wt` outside `pruned`: removing the worktree would lose them, and git does not count them as unsaved.
@@ -324,8 +325,7 @@ fn refuse_ignored_loss(
             let pruned = paths
                 .iter()
                 .find(|(name, _list)| name == repo)
-                .map(|(_name, list)| list.as_slice())
-                .unwrap_or_default();
+                .map_or_default(|(_name, list)| list.as_slice());
 
             if wt.exists() {
                 ignored_left(&wt, pruned)
@@ -432,7 +432,7 @@ fn reclaim(
 }
 
 /// Leave the tab of `ws`: from inside it, first go to the tab that needs the user, else the neighbour; then close it.
-fn leave_tab(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
+fn leave_tab(ctx: &Ctx<'_>, ws: &str) -> Result<(), Failure> {
     if ctx.mux.current_tab().as_deref() == Some(ws)
         && let Some(target) = landing_tab(&attention_tabs(ctx)?, ws)
     {
