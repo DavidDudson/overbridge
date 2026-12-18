@@ -21,7 +21,10 @@ pub const GREEN_FILE: &str = "pr-green.json";
 pub fn green_at(view: &Value, observed: u64) -> Option<String> {
     let nodes = view.get("statusCheckRollup")?.as_array()?;
     let contexts = newest_per_name(nodes.iter().map(Context::from_node).collect());
-    let buckets: Vec<CheckBucket> = contexts.iter().map(|context| row_of(context).bucket).collect();
+    let buckets: Vec<CheckBucket> = contexts
+        .iter()
+        .map(|context| row_of(context).bucket)
+        .collect();
     let all_done = buckets
         .iter()
         .all(|bucket| matches!(bucket, CheckBucket::Pass | CheckBucket::Skipping));
@@ -140,7 +143,10 @@ mod tests {
         let queued = view(&[json!({ "name": "a", "status": "QUEUED" })]);
         let later = view(&[pass("a", "2026-03-01T00:00:00Z")]);
 
-        assert_eq!(record_greens(&file, "o/r", [(1, &first), (2, &queued)], 0), 1);
+        assert_eq!(
+            record_greens(&file, "o/r", [(1, &first), (2, &queued)], 0),
+            1
+        );
         assert_eq!(record_greens(&file, "o/r", [(1, &later)], 0), 0);
         assert_eq!(
             std::fs::read_to_string(&file).unwrap_or_default(),
