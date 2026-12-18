@@ -5,11 +5,15 @@
 //! frame on stderr, which is how CI and `just gui-bench` measure startup.
 
 mod controller;
+mod daemon;
 mod options;
 mod shell;
 mod sidebar;
 mod terminals;
 mod theme_file;
+mod top_host;
+mod top_view;
+mod worker;
 mod workspace_list;
 
 use std::io::Write as _;
@@ -25,7 +29,8 @@ use gpui::{App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowOptio
 
 use controller::Controller;
 use options::Options;
-use shell::Shell;
+use shell::{Launch, Shell};
+use worker::Settings;
 
 const WINDOW_WIDTH: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 700.0;
@@ -99,6 +104,7 @@ fn main() {
         ob_gui_api::Theme::darcula()
     });
     let mut controller = controller();
+    let settings = Settings::from_lookup(|name| std::env::var(name).ok());
     if options.report_first_frame {
         writeln!(
             std::io::stderr(),
@@ -118,7 +124,10 @@ fn main() {
                 ..WindowOptions::default()
             },
             move |_, cx| {
-                cx.new(|cx| Shell::new(started, options, theme, controller, cx.focus_handle()))
+                cx.new(|cx| {
+                    let launch = Launch { started, options, theme, settings };
+                    Shell::new(launch, controller, cx.focus_handle())
+                })
             },
         );
         opened.detach_and_log_err(cx);

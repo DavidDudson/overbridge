@@ -2,14 +2,21 @@ use std::collections::HashSet;
 use std::io::Write as _;
 use std::time::Instant;
 
-use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window, div, px, rgb};
+use gpui::{
+    App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle, Task, Window, div,
+    px, rgb,
+};
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
-use ob_gui_api::{Key, Modifiers, Palette, Theme, Token};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Theme, Token};
+use ob_gui_views::TopView;
 use ob_terminal_gpui::PaneKind;
 
 use crate::controller::{Controller, Outcome};
 use crate::options::Options;
 use crate::terminals::{Terminals, root_from};
+use crate::top_host::TopHost;
+use crate::top_view;
+use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
 
 const PALETTE_WIDTH: f32 = 520.0;
@@ -17,6 +24,54 @@ const PALETTE_TOP: f32 = 60.0;
 const PALETTE_ROWS: usize = 8;
 const PALETTE_PAD: f32 = 8.0;
 const LIST_WIDTH: f32 = 360.0;
+/// How tall the top pane is above the terminal pane.
+const TOP_HEIGHT: f32 = 300.0;
+
+/// The top pane of the workspace in focus, with the threads that feed it. Dropping it stops them.
+struct TopState {
+    host: TopHost,
+    scroll: ScrollHandle,
+    shown: Option<usize>,
+    _link: Option<Link>,
+    _listen: Option<Task<()>>,
+}
+
+/// Hands each event of the pane's threads to the shell, until the shell is gone or the threads end.
+fn listen(events: async_channel::Receiver<Event>, cx: &Context<'_, Shell>) -> Task<()> {
+    cx.spawn(async move |this, cx| {
+        while let Ok(event) = events.recv().await {
+            let sent = this.update(cx, |shell, cx| shell.on_event(event, cx));
+            if sent.is_err() {
+                break;
+            }
+        }
+    })
+}
+
+impl TopState {
+    /// What to draw now; the list scrolls to the cursor's row when the cursor moved.
+    fn prepare(&mut self) -> (TopView, Option<String>, ScrollHandle) {
+        let (view, note) = self.host.view();
+        let note = note.map(str::to_owned);
+        if view.selected != self.shown {
+            if let Some(index) = view.selected {
+                self.scroll.scroll_to_item(index);
+            }
+            self.shown = view.selected;
+        }
+
+        (view, note, self.scroll.clone())
+    }
+}
+
+/// What the window starts with.
+pub(crate) struct Launch {
+    pub(crate) started: Instant,
+    pub(crate) options: Options,
+    pub(crate) theme: Theme,
+    pub(crate) settings: Settings,
+}
+
 
 /// The root view of the window.
 pub(crate) struct Shell {
@@ -24,28 +79,28 @@ pub(crate) struct Shell {
     options: Options,
     theme: Theme,
     controller: Controller,
+    settings: Settings,
     focus: FocusHandle,
     reported: bool,
+    top: Option<TopState>,
+    top_focused: bool,
     terminals: Terminals,
     /// Workspaces whose tab shows the shell instead of the agent.
     shells: HashSet<String>,
 }
 
 impl Shell {
-    pub(crate) fn new(
-        started: Instant,
-        options: Options,
-        theme: Theme,
-        controller: Controller,
-        focus: FocusHandle,
-    ) -> Self {
+    pub(crate) fn new(launch: Launch, controller: Controller, focus: FocusHandle) -> Self {
         Self {
-            started,
-            options,
-            theme,
+            started: launch.started,
+            options: launch.options,
+            theme: launch.theme,
             controller,
+            settings: launch.settings,
             focus,
             reported: false,
+            top: None,
+            top_focused: false,
             shells: HashSet::new(),
             terminals: Terminals::new(root_from(|name| std::env::var(name).ok())),
         }
@@ -82,6 +137,74 @@ impl Shell {
         }
     }
 
+    /// Opens the top pane for the workspace the list just focused, unless it is already the one shown.
+    fn sync_top(&mut self, cx: &Context<'_, Self>) {
+        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
+            return;
+        }
+        let link = worker::start(&ws, self.settings.clone());
+        let host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
+        let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
+        self.top = Some(TopState {
+            host,
+            scroll: ScrollHandle::new(),
+            shown: None,
+            _link: link,
+            _listen: listen,
+        });
+        self.focus_top(false);
+    }
+
+    fn focus_top(&mut self, focused: bool) {
+        self.top_focused = focused;
+        if let Some(top) = self.top.as_mut() {
+            top.host.focus_changed(focused);
+        }
+    }
+
+    /// Alt-T: the keyboard goes to the top pane, or back to the tab's terminal.
+    fn toggle_top(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.top.is_none() {
+            return;
+        }
+        if self.top_focused {
+            self.focus_top(false);
+            self.focus_tab(window, cx);
+        } else {
+            self.focus_top(true);
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    /// A read or note from the pane's threads: redraw only when it changed something.
+    fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
+            cx.notify();
+        }
+    }
+
+    /// Whether the top pane used `key`: the pane's keys go to it while it has the keyboard.
+    fn route_to_top(&mut self, key: &Key) -> bool {
+        self.top_focused
+            && self.controller.palette().is_none()
+            && self
+                .top
+                .as_mut()
+                .is_some_and(|top| top.host.key(key) == KeyOutcome::Consumed)
+    }
+
+    /// A palette choice of a button goes to the pane that is open; with none it is only logged.
+    fn press_button(&mut self, button: &str) {
+        if let Some(top) = self.top.as_mut() {
+            top.host.press(button);
+        } else {
+            writeln!(std::io::stderr(), "ob-gui: press {button}").unwrap_or_default();
+        }
+    }
+
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<gpui::AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
@@ -113,14 +236,17 @@ impl Shell {
             name: keystroke.key.clone(),
             modifiers,
         };
+        if self.route_to_top(&key) {
+            cx.notify();
+            return;
+        }
         match self.controller.press(&key, keystroke.key_char.as_deref()) {
             Outcome::Idle => {}
             Outcome::Quit => cx.quit(),
-            Outcome::Press(button) => {
-                writeln!(std::io::stderr(), "ob-gui: press {button}").unwrap_or_default();
-            }
+            Outcome::Press(button) => self.press_button(&button),
         }
-        if self.controller.workspaces().focused().is_some() {
+        self.sync_top(cx);
+        if self.controller.workspaces().focused().is_some() && !self.top_focused {
             self.focus_tab(window, cx);
         }
         cx.notify();
@@ -169,6 +295,11 @@ fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
 }
 
+/// Alt-T hands the keyboard to the top pane and back.
+fn is_toggle_top(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "t"
+}
+
 /// Alt-S switches the tab between the agent and the shell.
 fn is_toggle_shell(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "s"
@@ -208,6 +339,11 @@ impl Render for Shell {
             window.focus(&self.focus, cx);
         }
         let pane = self.pane_area();
+        let prepared = self.top.as_mut().map(TopState::prepare);
+        let top = prepared.as_ref().map(|(view, note, scroll)| {
+            top_view::top(view, note.as_deref(), scroll, &self.theme)
+        });
+        let edge = if self.top_focused { Token::Accent } else { Token::Border };
         let palette = self
             .controller
             .palette()
@@ -218,7 +354,10 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if is_leave(event) {
+                    this.focus_top(false);
                     window.focus(&this.focus, cx);
+                } else if is_toggle_top(event) {
+                    this.toggle_top(window, cx);
                 } else if is_toggle_shell(event) {
                     this.toggle_shell();
                     this.focus_tab(window, cx);
@@ -246,7 +385,23 @@ impl Render for Shell {
                         &self.theme,
                     )),
             )
-            .children(pane.map(|pane| div().flex_1().h_full().child(pane)))
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .children(top.map(|element| {
+                        div()
+                            .h(px(TOP_HEIGHT))
+                            .flex_none()
+                            .overflow_hidden()
+                            .border_b_1()
+                            .border_color(rgb(self.theme.color(edge).hex()))
+                            .child(element)
+                    }))
+                    .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
+            )
             .children(palette)
     }
 }
