@@ -3079,7 +3079,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 }
 
 /** The GitHub owner of a registered repo's remote, lowercased; undefined when it is not registered or not on GitHub. */
-export function repoOwner(repo: string | undefined): string | undefined {
+function repoOwner(repo: string | undefined): string | undefined {
   if (repo === undefined) return undefined;
 
   try {

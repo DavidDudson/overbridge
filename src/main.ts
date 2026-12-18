@@ -813,12 +813,6 @@ async function runPr({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runShip({ rest }: Ctx): Promise<number> {
-  const { shipCommand } = await import("./ship-cmd");
-
-  return shipCommand(rest);
-}
-
 async function runPropose({ rest }: Ctx): Promise<number> {
   const { proposeCommand } = await import("./change-proposal-cmd");
   const { proposeKey, realDeps } = await import("./change-proposal-run");
@@ -1315,7 +1309,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["whoami", runWhoami],
   ["checkout", runCheckout],
   ["pr", runPr],
-  ["ship", runShip],
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
   ["request", runRequest],

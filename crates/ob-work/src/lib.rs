@@ -34,6 +34,7 @@ mod pr_target;
 mod registry;
 mod repo_unlock;
 mod scratch_tree;
+mod ship;
 mod silence;
 pub mod skill;
 mod skills;
@@ -70,6 +71,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["item", "brief"],
     &["item", "create"],
     &["item", "edit"],
+    &["ship", "prepare"],
     &["stack", "verify"],
     &["silence"],
     &["init"],
@@ -146,6 +148,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             ] => item::run(env, &GitCli, item::Seams::real(server), rest, io),
             _ => Exit::Fallback,
         },
+        ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
             decorators::run(env, &decorators_run::Host::system(), rest, io)
@@ -222,7 +225,7 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr and skill are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr, skill and ship are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
@@ -240,6 +243,7 @@ mod tests {
                 "sync-main",
                 "view",
                 "item",
+                "ship",
             ]
             .contains(&result[0])
         }) {
