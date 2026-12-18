@@ -756,6 +756,19 @@ async function runWhoami({ rest }: Ctx): Promise<number> {
   return await child.exited;
 }
 
+/** `logs` is served by `ob` alone: this forwards to it. */
+async function runLogs({ rest }: Ctx): Promise<number> {
+  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
+
+  if (!bin) {
+    fail("logs needs the ob binary: put ob on PATH or set OVERBRIDGE_OB");
+  }
+
+  const child = Bun.spawn({ cmd: [bin, "logs", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000 });
+
+  return await child.exited;
+}
+
 async function runCheckout({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, ws);
   cmd.checkout(positionals, values.ws);
@@ -1251,6 +1264,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["ahead", runAhead],
   ["phase", runPhase],
   ["whoami", runWhoami],
+  ["logs", runLogs],
   ["checkout", runCheckout],
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
