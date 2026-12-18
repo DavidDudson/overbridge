@@ -511,6 +511,21 @@ async function runDiffViewer({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
+async function runInbox({ sub, rest }: Ctx): Promise<number> {
+  const { inboxCommand } = await import("./inbox-cmd");
+  const out = inboxCommand([...(sub ? [sub] : []), ...rest], (name) => cmd.requireWs(name));
+
+  for (const line of out.lines) console.log(line);
+
+  if (out.error) {
+    console.error(out.error);
+
+    return 1;
+  }
+
+  return 0;
+}
+
 async function runLogs({ rest }: Ctx): Promise<number> {
   const { logsCommand } = await import("./logs-cmd");
 
@@ -1224,6 +1239,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
   ["logs", runLogs],
+  ["inbox", runInbox],
   ["perf", runPerf],
   ["requests", runRequests],
   ["explore", runExplore],

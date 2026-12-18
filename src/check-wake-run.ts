@@ -1,7 +1,9 @@
 import { isAdmin } from "./admin";
 import { readAgentAt, readAgentDetail, type AgentState } from "./agent-state";
 import { liveHolder } from "./check-hold-run";
-import { pendingCount, pendingEntries, readyBatches, sweepLost, type WakeBatch, type WakeCheck, type WakeFile, wakePrompt, WakeStep, wakeStep, withoutDelivered } from "./check-wake";
+import { pendingCount, pendingEntries, readyBatches, sweepLost, type WakeBatch, type WakeCheck, type WakeFile, wakeEvent, wakeEventId, wakePrompt, WakeStep, wakeStep, withoutDelivered } from "./check-wake";
+import { type InboxEvent, type InboxFile, markRead, patchEvent } from "./inbox";
+import { readInbox, updateInbox } from "./inbox-store";
 import { reportError } from "./engine-error";
 import { dropWake, readWake, updateWake, wakeWorkspaces, writeWakeReport } from "./check-wake-store";
 import { icebox, thaw } from "./icebox";
@@ -14,11 +16,6 @@ import { requireTab, TabFocus } from "./tab";
 import { errorMessage, log } from "./util";
 import { isResting } from "./watch";
 import { deliverTo } from "./watch-run";
-
-interface RefusedDelivery {
-  count: number;
-  retryAtMs: number;
-}
 
 export interface WakeDeps {
   config: () => CheckWakeConfig;
@@ -38,8 +35,8 @@ export interface WakeDeps {
   icebox: (ws: string, next: string) => Promise<void>;
   now: () => number;
   log: (line: string) => void;
-  /** workspaces whose last delivery was refused, so a dead pane is retried with growing gaps instead of every tick */
-  refused: Map<string, RefusedDelivery>;
+  /** The workspace's inbox: every finished batch is an event there before it is typed, and the backoff of refused deliveries lives in it, so it holds across the one process a tick is. */
+  inbox: { read: (ws: string) => InboxFile; update: (ws: string, fn: (file: InboxFile) => InboxFile) => boolean };
 }
 
 export interface WakeReport {
@@ -50,7 +47,10 @@ export interface WakeReport {
 
 const REFUSED_RETRY_MS = 30_000;
 const REFUSED_RETRY_MAX_MS = 15 * 60_000;
-const refusedDeliveries = new Map<string, RefusedDelivery>();
+
+/** Typing stops after this many refusals or this long since the batch finished: the event then waits in the inbox, and the wake entry is done. */
+export const GIVE_UP_ATTEMPTS = 8;
+export const GIVE_UP_AFTER_MS = 60 * 60_000;
 
 const pendingCommands = (file: WakeFile): string[] => pendingEntries(file).map((e) => `${e.repo}: ${e.command}`);
 
@@ -74,30 +74,80 @@ function stepFor(deps: WakeDeps, ws: string, w: WorkspaceState, file: WakeFile, 
   });
 }
 
-/** Types the ready batches into the agent's pane; a refused delivery is retried with growing gaps. */
-function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: number, report: WakeReport): void {
-  const held = deps.refused.get(ws);
+interface Attempt {
+  deps: WakeDeps;
+  ws: string;
+  ready: WakeBatch[];
+  id: string;
+  now: number;
+}
 
-  if (held && now < held.retryAtMs) {
+/** Writes the results out, makes the event and types it; throws when any of that fails, the event kept either way. */
+function typeResults(a: Attempt): void {
+  const { deps, ws, ready, id, now } = a;
+  let reportPath: string | undefined;
+  let reportFailure: unknown;
+
+  try {
+    reportPath = deps.report(ws, ready);
+  } catch (e) {
+    reportFailure = e;
+  }
+
+  deps.inbox.update(ws, (f) => (f.events.some((ev) => ev.id === id) ? f : { events: [...f.events, wakeEvent(ready, reportPath, now)] }));
+
+  if (reportFailure !== undefined || reportPath === undefined) {
+    throw reportFailure ?? new Error("the check results could not be written");
+  }
+
+  deps.log(deps.deliver(ws, wakePrompt(ready, reportPath)));
+}
+
+/** A refused delivery: back off on disk, or give up typing once it has failed `GIVE_UP_ATTEMPTS` times or for `GIVE_UP_AFTER_MS`. Returns the refusal count. */
+function noteRefusal(a: Attempt, known: InboxEvent | undefined, cause: unknown): number {
+  const { deps, ws, ready, id, now } = a;
+  const attempts = (known?.attempts ?? 0) + 1;
+  const gaveUp = attempts >= GIVE_UP_ATTEMPTS || now - (known?.atMs ?? now) >= GIVE_UP_AFTER_MS;
+  const retryAtMs = now + Math.min(REFUSED_RETRY_MAX_MS, REFUSED_RETRY_MS * 2 ** (attempts - 1));
+
+  deps.inbox.update(ws, (f) => patchEvent(f, id, gaveUp ? { attempts, gaveUpAtMs: now } : { attempts, retryAtMs }));
+
+  if (gaveUp) {
+    deps.update(ws, (f) => withoutDelivered(f, ready));
+    deps.log(`check wake for ${ws}: gave up typing the results after ${attempts} refusals (${errorMessage(cause)}); they wait in its inbox`);
+  }
+
+  return attempts;
+}
+
+/** Records the ready batches in the inbox, then types them into the agent's pane. A refusal is retried with growing gaps kept on disk; past `GIVE_UP_*` typing stops, the wake entry ends and the event stays unread in the inbox. */
+function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: number, report: WakeReport): void {
+  const id = wakeEventId(ready);
+  const known = deps.inbox.read(ws).events.find((ev) => ev.id === id);
+  const attempt: Attempt = { deps, ws, ready, id, now };
+
+  if (known?.gaveUpAtMs !== undefined) {
+    deps.update(ws, (f) => withoutDelivered(f, ready));
+
+    return;
+  }
+
+  if (known?.retryAtMs !== undefined && now < known.retryAtMs) {
     return;
   }
 
   try {
-    deps.log(deps.deliver(ws, wakePrompt(ready, deps.report(ws, ready))));
+    typeResults(attempt);
   } catch (e) {
-    const count = (held?.count ?? 0) + 1;
-    deps.refused.set(ws, { count, retryAtMs: now + Math.min(REFUSED_RETRY_MAX_MS, REFUSED_RETRY_MS * 2 ** (count - 1)) });
-
     // one error per streak: the same refusal every tick buried the error log
-    if (count === 1) {
+    if (noteRefusal(attempt, known, e) === 1) {
       throw e;
     }
 
     return;
   }
 
-  deps.refused.delete(ws);
-
+  deps.inbox.update(ws, (f) => markRead(f, [id], now));
   deps.update(ws, (f) => withoutDelivered(f, ready));
 
   report.delivered.push(ws);
@@ -107,8 +157,8 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
   const w = deps.state().workspaces[ws];
 
   if (!w || isRemoving(w)) {
+    deps.log(`check wake for ${ws}: dropped ${pendingCount(deps.read(ws))} queued checks and their results: it is no longer a workspace`);
     deps.drop(ws);
-    deps.refused.delete(ws);
 
     return;
   }
@@ -119,8 +169,9 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
   const ready = readyBatches(file);
   const step = stepFor(deps, ws, w, file, now);
 
-  if (step !== WakeStep.Deliver) {
-    deps.refused.delete(ws);
+  if (step !== WakeStep.Deliver && ready.length) {
+    // the agent is busy or away: a refusal streak ends, so the next delivery is tried at once
+    deps.inbox.update(ws, (f) => patchEvent(f, wakeEventId(ready), { retryAtMs: undefined }));
   }
 
   switch (step) {
@@ -196,7 +247,7 @@ export const defaultWakeDeps = (mux: Mux = defaultMux()): WakeDeps => ({
   },
   now: Date.now,
   log,
-  refused: refusedDeliveries,
+  inbox: { read: (ws) => readInbox(ws), update: (ws, fn) => updateInbox(ws, fn) },
 });
 
 export const runWakeTick = (): Promise<WakeReport> => wakeTick(defaultWakeDeps());

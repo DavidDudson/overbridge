@@ -1,4 +1,5 @@
 import { CheckExit } from "./check-queue";
+import { eventOf, InboxCategory, type InboxEvent } from "./inbox";
 import { WATCH_MARKER } from "./watch-turn";
 
 export const WakeOutcome = {
@@ -70,8 +71,11 @@ export function addWake(file: WakeFile, id: string, check: WakeCheck, nowMs: num
   };
 }
 
+/** An entry takes a result while it has none, and a real one replaces `lost`: the sweep only guessed that the run was gone. */
+export const awaitsResult = (e: WakeEntry): boolean => !e.result || e.result.outcome === WakeOutcome.Lost;
+
 export const settleWake = (file: WakeFile, check: WakeCheck, result: WakeResult): WakeFile => ({
-  batches: file.batches.map((b) => ({ ...b, entries: b.entries.map((e) => (!e.result && sameCheck(e, check) ? { ...e, result, missingSinceMs: undefined } : e)) })),
+  batches: file.batches.map((b) => ({ ...b, entries: b.entries.map((e) => (awaitsResult(e) && sameCheck(e, check) ? { ...e, result, missingSinceMs: undefined } : e)) })),
 });
 
 export const sweepLost = (file: WakeFile, live: (check: WakeCheck) => boolean, nowMs: number): WakeFile => ({
@@ -167,6 +171,29 @@ export function wakePrompt(batches: readonly WakeBatch[], reportPath: string): s
     : `. Every result is in ${reportPath}. Carry on from where you stopped.`;
 
   return `${head}${next} When a check says it is queued, end your turn again: the result is typed in here.`;
+}
+
+const hashOf = (text: string): string => {
+  let h = 5381;
+
+  for (const ch of text) {
+    h = (Math.imul(h, 33) + ch.codePointAt(0)!) | 0;
+  }
+
+  return (h >>> 0).toString(36);
+};
+
+/** Stable for the same finished entries, so a retried delivery never adds a second event; a batch that took more checks since gets a new one. */
+export const wakeEventId = (batches: readonly WakeBatch[]): string =>
+  `check-result:${batches.map((b) => b.id).join("+")}:${hashOf(entriesOf(batches).map((e) => `${e.repo}\0${e.command}\0${e.stamp}\0${e.result?.outcome ?? ""}`).join("\n"))}`;
+
+export function wakeEvent(batches: readonly WakeBatch[], reportPath: string | undefined, nowMs: number): InboxEvent {
+  const entries = entriesOf(batches);
+  const bad = entries.filter((e) => e.result?.outcome !== WakeOutcome.Passed);
+  const head = `queued checks finished: ${entries.length - bad.length}/${entries.length} passed`;
+  const list = bad.length ? `. Not passed: ${bad.slice(0, 5).map((e) => `${label(e)} \`${e.command}\``).join("; ")}${bad.length > 5 ? ` and ${bad.length - 5} more` : ""}` : "";
+
+  return eventOf({ id: wakeEventId(batches), category: InboxCategory.CheckResult, atMs: nowMs, summary: `${head}${list}`, body: wakeReport(batches), reportPath });
 }
 
 export const WakeStep = { Deliver: "deliver", Thaw: "thaw", Icebox: "icebox", Wait: "wait" } as const;

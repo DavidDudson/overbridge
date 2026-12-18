@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { EMPTY_INBOX, type InboxFile } from "../src/inbox";
 import { addWake, EMPTY_WAKE, settleWake, type WakeCheck, type WakeFile, WakeOutcome } from "../src/check-wake";
-import { type WakeDeps, wakeTick } from "../src/check-wake-run";
+import { GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, type WakeDeps, wakeTick } from "../src/check-wake-run";
 import { defaultCheckWake } from "../src/project-config";
 import { IceboxReason, type State } from "../src/state";
 import type { AgentState } from "../src/agent-state";
@@ -23,10 +24,12 @@ interface Fake {
   delivered: string[];
   thawed: string[];
   iceboxed: string[];
+  inbox: () => InboxFile;
 }
 
 function fake(o: { file: WakeFile; state?: State; agent?: AgentState; atMs?: number; paneOpen?: boolean; focused?: string; inSession?: boolean; live?: boolean; nowMs?: number }): Fake {
   const files = new Map([["ws1", o.file]]);
+  let inbox: InboxFile = EMPTY_INBOX;
   const delivered: string[] = [];
   const thawed: string[] = [];
   const iceboxed: string[] = [];
@@ -49,10 +52,10 @@ function fake(o: { file: WakeFile; state?: State; agent?: AgentState; atMs?: num
     icebox: async (ws) => void iceboxed.push(ws),
     now: () => o.nowMs ?? 1_000,
     log: () => {},
-    refused: new Map(),
+    inbox: { read: () => inbox, update: (_ws, fn) => ((inbox = fn(inbox)), true) },
   };
 
-  return { deps, files, delivered, thawed, iceboxed };
+  return { deps, files, delivered, thawed, iceboxed, inbox: () => inbox };
 }
 
 describe("wakeTick", () => {
@@ -104,27 +107,39 @@ describe("wakeTick", () => {
 });
 
 describe("wakeTick, delivery failures", () => {
-  test("a delivery that fails keeps the batch for the next tick", async () => {
-    const f = fake({ file: done });
+  const refuse = (f: Fake, onTry: () => void = () => {}) => {
     f.deps.deliver = () => {
+      onTry();
       throw new Error("tmux refused");
     };
+  };
 
-    expect((await wakeTick(f.deps)).delivered).toEqual([]);
+  test("a refused delivery keeps the batch and the event for the next tick", async () => {
+    const f = fake({ file: done });
+    refuse(f);
+
+    await expect(wakeTick(f.deps)).resolves.toMatchObject({ delivered: [] });
     expect(f.files.get("ws1")?.batches).toHaveLength(1);
+    expect(f.inbox().events).toHaveLength(1);
+    expect(f.inbox().events[0]?.readAtMs).toBeUndefined();
   });
 
-  test("a refused pane is retried with growing gaps until it takes the results", async () => {
+  test("a delivered batch is read in the inbox, so a second tick sends nothing", async () => {
+    const f = fake({ file: done });
+    await wakeTick(f.deps);
+
+    expect(f.inbox().events.map((e) => e.readAtMs !== undefined)).toEqual([true]);
+    expect(f.inbox().events[0]?.category).toBe("check-result");
+  });
+
+  test("the backoff lives in the inbox, so ticks that share nothing in memory still back off", async () => {
     let nowMs = 1_000;
     let attempts = 0;
     const logs: string[] = [];
     const f = fake({ file: done });
     f.deps.now = () => nowMs;
     f.deps.log = (line) => void logs.push(line);
-    f.deps.deliver = () => {
-      attempts++;
-      throw new Error("tmux refused");
-    };
+    refuse(f, () => attempts++);
 
     await wakeTick(f.deps);
     await wakeTick(f.deps);
@@ -133,50 +148,72 @@ describe("wakeTick, delivery failures", () => {
     nowMs += 30_000;
     await wakeTick(f.deps);
     expect(attempts).toBe(2);
-    expect(logs.filter((l) => l.includes("tmux refused"))).toHaveLength(1);
 
     nowMs += 30_000;
     await wakeTick(f.deps);
     expect(attempts).toBe(2);
-
-    nowMs += 30_000;
-    f.deps.deliver = (ws, prompt) => (f.delivered.push(`${ws}: ${prompt}`), "sent");
-    expect((await wakeTick(f.deps)).delivered).toEqual(["ws1"]);
-    expect(f.deps.refused.size).toBe(0);
   });
 
   test("a refusal streak ends when the agent is busy again, so the next delivery is tried at once", async () => {
-    let nowMs = 1_000;
+    let attempts = 0;
     const f = fake({ file: done });
-    f.deps.now = () => nowMs;
-    f.deps.deliver = () => {
-      throw new Error("tmux refused");
-    };
-
+    refuse(f, () => attempts++);
     await wakeTick(f.deps);
-    expect(f.deps.refused.size).toBe(1);
 
     f.deps.agent = () => ({ state: "busy", atMs: 0 });
     await wakeTick(f.deps);
-    expect(f.deps.refused.size).toBe(0);
+    f.deps.agent = () => ({ state: "idle", atMs: 0 });
+    await wakeTick(f.deps);
+
+    expect(attempts).toBe(2);
   });
 
-  test("a refused pane is retried at least every 15 minutes", async () => {
-    let nowMs = 1_000;
-    let attempts = 0;
-    const f = fake({ file: done });
-    f.deps.now = () => nowMs;
+});
+
+describe("wakeTick, giving up", () => {
+  const refuse = (f: Fake, onTry: () => void = () => {}) => {
     f.deps.deliver = () => {
-      attempts++;
+      onTry();
       throw new Error("tmux refused");
     };
+  };
 
-    for (let i = 0; i < 12; i++) {
+  test("typing stops after the give-up count: the wake entry ends, the event stays unread and a line says so", async () => {
+    let nowMs = 1_000;
+    let attempts = 0;
+    const logs: string[] = [];
+    const f = fake({ file: done });
+    f.deps.log = (line) => void logs.push(line);
+    f.deps.now = () => nowMs;
+    refuse(f, () => attempts++);
+
+    for (let i = 0; i < GIVE_UP_ATTEMPTS + 4; i++) {
       await wakeTick(f.deps);
-      nowMs += 15 * 60_000;
+      nowMs = f.inbox().events[0]?.retryAtMs ?? nowMs;
     }
 
-    expect(attempts).toBe(12);
+    expect(attempts).toBe(GIVE_UP_ATTEMPTS);
+    expect(f.files.get("ws1")?.batches ?? []).toEqual([]);
+    expect(f.inbox().events).toHaveLength(1);
+    expect(f.inbox().events[0]?.readAtMs).toBeUndefined();
+    expect(f.inbox().events[0]?.attempts).toBe(GIVE_UP_ATTEMPTS);
+    expect(logs.filter((l) => l.includes("gave up typing"))).toHaveLength(1);
+  });
+
+  test("typing stops once the batch is an hour old, however few the refusals", async () => {
+    let nowMs = 1_000;
+    const f = fake({ file: done });
+    f.deps.now = () => nowMs;
+    refuse(f);
+
+    await wakeTick(f.deps);
+    nowMs += GIVE_UP_AFTER_MS;
+    await wakeTick(f.deps);
+    nowMs += 15 * 60_000;
+    await wakeTick(f.deps);
+
+    expect(f.files.get("ws1")?.batches ?? []).toEqual([]);
+    expect(f.inbox().events[0]?.gaveUpAtMs).toBeDefined();
   });
 
   test("an agent with no readable state still gets its results", async () => {
@@ -190,5 +227,14 @@ describe("wakeTick, delivery failures", () => {
     const f = fake({ file: done });
     f.deps.config = () => ({ ...defaultCheckWake(), enabled: false });
     expect((await wakeTick(f.deps)).delivered).toEqual([]);
+  });
+
+  test("a workspace that is gone drops its wakes and says what it dropped", async () => {
+    const logs: string[] = [];
+    const f = fake({ file: pending, state: stateOf({}) });
+    f.deps.log = (line) => void logs.push(line);
+    await wakeTick(f.deps);
+
+    expect(logs.join("\n")).toContain("dropped 1 queued checks");
   });
 });
