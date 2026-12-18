@@ -476,7 +476,7 @@ mod tests {
     )]
     fn known_marketplaces_skip_what_is_not_a_full_row(
         #[case] stdout: &str,
-        #[case] want: &[MarketplaceRow],
+        #[case] want: &[MarketplaceRow<'_>],
     ) {
         let want: Vec<KnownMarketplace> = want
             .iter()
