@@ -75,6 +75,31 @@ impl InProcess {
         }
     }
 
+    /// `comment-recommend`, library code with no CLI form: always answered here, never by the child. Zero-comments mode is the
+    /// marker the scaffold writes for the workspace, as the agent hook reads it.
+    fn recommend(&self, argv: &[String]) -> Ran {
+        let Some(env) = self.env.as_ref() else {
+            return Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
+            };
+        };
+        let zero_comments = env.name.as_ref().is_some_and(|name| {
+            env.meta()
+                .join("agent")
+                .join(format!("{name}.zero-comments"))
+                .exists()
+        });
+        let reply = ob_recommend::run(argv.get(1..).unwrap_or_default(), zero_comments, &env.cwd);
+
+        Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        }
+    }
+
     fn on(&self, command: &str) -> bool {
         self.commands.iter().any(|ch| ch == command)
     }
@@ -110,6 +135,7 @@ impl Exec for InProcess {
             Some("status") if self.on("status") => self.cli(argv),
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),
+            Some("comment-recommend") => Some(self.recommend(argv)),
             _ => None,
         };
 
@@ -261,6 +287,45 @@ mod tests {
         assert_eq!(
             native("history").with_env(env).run(&words("repo ls")).code,
             9
+        );
+    }
+
+    #[test]
+    fn comment_recommend_is_answered_here_and_never_by_the_child() {
+        let (dir, env) = root_with("");
+        let agent = dir.path().join(".overbridge/agent");
+
+        std::fs::create_dir_all(&agent).unwrap();
+        std::fs::create_dir_all(dir.path().join("w")).unwrap();
+        std::fs::write(dir.path().join("w/p.json"), "[]").unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        )
+        .or(env);
+        let exec = native("").with_env(env);
+        let argv = words("comment-recommend table p.json");
+
+        assert_eq!(
+            exec.run(&argv).stdout,
+            "{\"ok\":false,\"error\":\"zero-comments mode is off for this workspace, so this step does not run\"}\n"
+        );
+
+        std::fs::write(agent.join("w.zero-comments"), "").unwrap();
+
+        assert_eq!(
+            exec.run(&argv),
+            Ran {
+                code: 0,
+                stdout: "{\"ok\":true,\"rows\":[],\"dropped\":0,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\"}\n".to_owned(),
+                stderr: String::new()
+            }
         );
     }
 

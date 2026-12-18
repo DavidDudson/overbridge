@@ -1,0 +1,24 @@
+[package]
+name = "ob-recommend"
+description = "Zero-comments mode's end-of-work step: cap the proposed comments per file, number them, and insert the chosen ones. Library code behind the comment_recommend_* tools; no CLI subcommand"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_recommend"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

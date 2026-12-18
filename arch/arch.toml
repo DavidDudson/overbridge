@@ -23,6 +23,7 @@ ob-diff = 0
 ob-fs = 0
 ob-gh = 1
 ob-prlist = 0
+ob-recommend = 1
 ob-git = 1
 ob-guard = 2
 ob-hook = 6
@@ -62,6 +63,7 @@ default = 3
 
 [fan-out.crates]
 ob = 9
+ob-mcp = 4
 ob-check = 7
 ob-cli = 6
 ob-guard = 4
@@ -132,6 +134,7 @@ ob-hook = 56
 ob-request = 25
 ob-ids = 5
 ob-mcp = 83
+ob-recommend = 2
 ob-mux = 44
 ob-proc = 85
 ob-proto = 117

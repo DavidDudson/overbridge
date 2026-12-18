@@ -1,9 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
 import { insertComments, MAX_PER_FILE, pick, problemWith, type Proposal, renderTable, rowsOf } from "../src/comment-recommend";
-import { recommendCommand } from "../src/comment-recommend-cmd";
 
 const p = (file: string, line: number, text = "why", why = "because"): Proposal => ({ file, line, text, why });
 
@@ -91,104 +87,5 @@ describe("problemWith", () => {
     expect(problemWith(p("a.html", 1, "a --> b"))).toContain("-->");
     expect(problemWith(p("a.css", 1, "a */ b"))).toContain("*/");
     expect(problemWith(p("a.vue", 1))).toContain("no comment syntax");
-  });
-});
-
-describe("recommendCommand", () => {
-  let dir: string;
-  let out: string[];
-  const log = console.log;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "overbridge-recommend-"));
-    out = [];
-    console.log = (s: string) => void out.push(s);
-    writeFileSync(join(dir, "a.ts"), "const a = 1;\nconst b = 2;\nconst c = 3;\n");
-    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1, "one"), p("a.ts", 2, "two"), p("a.ts", 3, "three")]));
-  });
-
-  afterEach(() => {
-    console.log = log;
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  const run = (args: string[], on = true) => recommendCommand(args, { on: () => on, cwd: dir });
-  const source = () => readFileSync(join(dir, "a.ts"), "utf8");
-
-  test("mode off: exits 1, says so and changes nothing", () => {
-    expect(run(["apply", "proposals.json", "--all"], false)).toBe(1);
-    expect(JSON.parse(out[0]!).error).toContain("mode is off");
-    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
-  });
-
-  test("table prints the rows and touches no file", () => {
-    expect(run(["table", "proposals.json"])).toBe(0);
-    expect(JSON.parse(out[0]!).rows).toHaveLength(3);
-    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
-  });
-
-  test("apply --pick writes exactly the chosen comments", () => {
-    expect(run(["apply", "proposals.json", "--pick", "1,3"])).toBe(0);
-    expect(source()).toBe("// one\nconst a = 1;\nconst b = 2;\n// three\nconst c = 3;\n");
-    expect(JSON.parse(out[0]!)).toEqual({ ok: true, applied: [1, 3], files: ["a.ts"] });
-  });
-
-  test("apply --all writes every row; none writes nothing", () => {
-    expect(run(["apply", "proposals.json", "--pick", ""])).toBe(0);
-    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
-    expect(run(["apply", "proposals.json", "--all"])).toBe(0);
-    expect(source().split("\n").filter((l) => l.startsWith("//"))).toHaveLength(3);
-  });
-
-  test("an unusable proposal refuses the whole run", () => {
-    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1), p("README.md", 1)]));
-    expect(run(["apply", "proposals.json", "--all"])).toBe(1);
-    expect(JSON.parse(out[0]!).problems).toHaveLength(1);
-    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
-  });
-
-  test("an absolute proposals path works", () => {
-    expect(run(["table", join(dir, "proposals.json")])).toBe(0);
-    expect(JSON.parse(out[0]!).rows).toHaveLength(3);
-  });
-
-  test("a missing, malformed or wrongly shaped proposals file names the file and the item", () => {
-    expect(() => run(["table", "nope.json"])).toThrow("nope.json: cannot read");
-    writeFileSync(join(dir, "proposals.json"), "{");
-    expect(() => run(["table", "proposals.json"])).toThrow("proposals.json: cannot read");
-    writeFileSync(join(dir, "proposals.json"), "{}");
-    expect(() => run(["table", "proposals.json"])).toThrow("expected a JSON array");
-    writeFileSync(join(dir, "proposals.json"), JSON.stringify([{ file: "a.ts", line: "1", text: "x", why: "y" }]));
-    expect(() => run(["table", "proposals.json"])).toThrow("item 1 needs");
-  });
-
-  test("--pick takes whole row numbers only", () => {
-    expect(() => run(["apply", "proposals.json", "--pick", "abc"])).toThrow("row numbers");
-    expect(() => run(["apply", "proposals.json", "--pick", "1.5"])).toThrow("row numbers");
-  });
-
-  test("a bad line in a later file leaves every file untouched; a symlink is refused", () => {
-    writeFileSync(join(dir, "b.ts"), "x\n");
-    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1, "one"), p("b.ts", 9, "bad")]));
-    expect(() => run(["apply", "proposals.json", "--all"])).toThrow("only 1 lines");
-    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
-    symlinkSync(join(dir, "a.ts"), join(dir, "l.ts"));
-    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("l.ts", 1, "one")]));
-    expect(() => run(["apply", "proposals.json", "--all"])).toThrow("symlink");
-    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
-  });
-
-  test("a proposal past the cap is dropped, not validated", () => {
-    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1), p("a.ts", 2), p("a.ts", 3), p("README.md", 1)].concat([p("a.ts", 0)])));
-    expect(run(["table", "proposals.json"])).toBe(1);
-    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1), p("a.ts", 2), p("a.ts", 3), p("a.ts", 0)]));
-    expect(run(["table", "proposals.json"])).toBe(0);
-    expect(JSON.parse(out[1]!).dropped).toBe(1);
-  });
-
-  test("apply needs --all or --pick, and an unknown row writes nothing", () => {
-    expect(() => run(["apply", "proposals.json"])).toThrow("--all or --pick");
-    expect(() => run(["apply", "proposals.json", "--pick", "7"])).toThrow("no such comment");
-    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
   });
 });
