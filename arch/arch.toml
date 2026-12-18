@@ -25,6 +25,7 @@ ob-diffview = 1
 ob-gui-diff = 2
 ob-fs = 0
 ob-gui-api = 0
+ob-gui-views = 2
 ob-request-policy = 0
 ob-request-cmd = 3
 ob-gh = 1
@@ -127,6 +128,7 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 36
+ob-gui-views = 14
 ob-apps = 25
 ob-browser = 41
 ob-job = 5
