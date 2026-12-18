@@ -126,6 +126,10 @@ syn = { version = "2.0", default-features = false, features = [
 # Spans carry line numbers when parsing text outside a proc macro.
 proc-macro2 = { version = "1.0", default-features = false, features = ["span-locations"] }
 
+# Terminal emulator core of the GUI panes (ob-terminal): grid, parser, scrollback and selection.
+# Default features (serde) off; its PTY and event loop stay unused. Pins vte to the version it brings.
+alacritty_terminal = { version = "0.26", default-features = false }
+
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"
 # Dev-only: readable assert_eq diffs (insta-free).

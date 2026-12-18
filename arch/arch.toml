@@ -57,6 +57,7 @@ ob-smoke = 0
 ob-stacks = 1
 ob-sweep = 3
 ob-work = 3
+ob-terminal = 0
 ob-testkit = 0
 ob-state = 1
 ob-turn = 1
