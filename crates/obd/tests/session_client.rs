@@ -2,6 +2,7 @@
 //! printed and ends with the code the host reports once the supervisor lets the session go.
 
 use std::cell::Cell;
+use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -22,30 +23,27 @@ impl Drop for Serving {
 }
 
 /// A short path: a unix socket path must fit `sockaddr_un`, and the default temp dir may not.
-fn short_tmp() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("obs")
-        .tempdir_in("/tmp")
-        .unwrap()
+fn short_tmp() -> Result<tempfile::TempDir, Box<dyn Error>> {
+    Ok(tempfile::Builder::new().prefix("obs").tempdir_in("/tmp")?)
 }
 
-fn serve(root: &Path) -> (Serving, PathBuf) {
+fn serve(root: &Path) -> Result<(Serving, PathBuf), Box<dyn Error>> {
     let child = Command::new(env!("CARGO_BIN_EXE_obd"))
         .arg("serve")
         .env("OVERBRIDGE_ROOT", root)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+        .spawn()?;
     let sock = root.join(".overbridge/obd.sock");
-    let end = Instant::now() + Duration::from_secs(20);
+    let now = Instant::now();
+    let end = now.checked_add(Duration::from_secs(20)).unwrap_or(now);
     while !sock.exists() {
         assert!(Instant::now() < end, "obd never listened");
         std::thread::park_timeout(Duration::from_millis(20));
     }
 
-    (Serving { child }, sock)
+    Ok((Serving { child }, sock))
 }
 
 #[derive(Default)]
@@ -64,9 +62,9 @@ impl Terminal for Screen {
 }
 
 #[test]
-fn a_hosted_agent_is_shown_until_the_session_ends() {
-    let root = short_tmp();
-    let (_serving, sock) = serve(root.path());
+fn a_hosted_agent_is_shown_until_the_session_ends() -> Result<(), Box<dyn Error>> {
+    let root = short_tmp()?;
+    let (_serving, sock) = serve(root.path())?;
     let api = SocketApi::new(sock, Vec::new());
     let meta = root.path().join(".overbridge");
     let env: Vars = std::env::vars().collect();
@@ -98,7 +96,7 @@ fn a_hosted_agent_is_shown_until_the_session_ends() {
     };
     let mut screen = Screen::default();
 
-    let code = run_hosted(&var, &api, &hosted, &mut screen, &wait).unwrap();
+    let code = run_hosted(&var, &api, &hosted, &mut screen, &wait)?;
 
     assert_eq!(code, Some(1));
     assert!(
@@ -106,11 +104,13 @@ fn a_hosted_agent_is_shown_until_the_session_ends() {
         "output: {:?}",
         String::from_utf8_lossy(&screen.out)
     );
+
+    Ok(())
 }
 
 #[test]
-fn no_daemon_means_the_caller_supervises() {
-    let root = short_tmp();
+fn no_daemon_means_the_caller_supervises() -> Result<(), Box<dyn Error>> {
+    let root = short_tmp()?;
     let api = SocketApi::new(root.path().join("none.sock"), Vec::new());
     let meta = root.path().join(".overbridge");
     let env = Vars::new();
@@ -130,7 +130,9 @@ fn no_daemon_means_the_caller_supervises() {
     };
     let var = |name: &str| (name == SESSION_HOST_ENV).then(|| "1".to_owned());
 
-    let code = run_hosted(&var, &api, &hosted, &mut Screen::default(), &|| {}).unwrap();
+    let code = run_hosted(&var, &api, &hosted, &mut Screen::default(), &|| {})?;
 
     assert_eq!(code, None);
+
+    Ok(())
 }

@@ -134,7 +134,7 @@ fn pr_badges(pr: &TopPr) -> Vec<String> {
     badges
 }
 
-fn openable(url: &str) -> Option<&str> {
+pub(crate) fn openable(url: &str) -> Option<&str> {
     let web = ["http://", "https://"].iter().any(|scheme| {
         url.get(..scheme.len())
             .is_some_and(|head| head.eq_ignore_ascii_case(scheme))

@@ -1,0 +1,48 @@
+{
+  "root-plain": {
+    "tab": "@root",
+    "extra": []
+  },
+  "root-flags": {
+    "tab": "@root",
+    "extra": [
+      "--model",
+      "opus"
+    ]
+  },
+  "root-prompt-word": {
+    "tab": "@root",
+    "extra": [
+      "fix it"
+    ]
+  },
+  "root-prompt-after-dashes": {
+    "tab": "@root",
+    "extra": [
+      "--model",
+      "opus",
+      "--",
+      "say hi"
+    ]
+  },
+  "root-continue": {
+    "tab": "@root",
+    "extra": [
+      "--continue"
+    ]
+  },
+  "root-ide-and-code-mode": {
+    "tab": "@root",
+    "extra": [],
+    "config": "version: 1\ndefaults:\n  ide: zed\nagent-launch:\n  claude:\n    env:\n      CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: \"0\"\n"
+  },
+  "root-bad-config": {
+    "tab": "@root",
+    "extra": [],
+    "config": "version: 2\n"
+  },
+  "other-tab": {
+    "tab": "@other",
+    "extra": []
+  }
+}

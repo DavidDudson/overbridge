@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CardFeed, type StateCard, type StateLine, cardLane, cardsFrom, colorOf, glyphOf } from "../src/state-card";
+import { CardFeed, type StateCard, type StateLine, type StateProgress, cardLane, cardsFrom, colorOf, glyphOf, progressOfCard } from "../src/state-card";
 import { ICON } from "../src/icons";
 import { type Entry, entryLines, Lane, laneOf, Section, wantsYou } from "../src/sidebar";
 
@@ -87,5 +87,27 @@ describe("the card feed", () => {
     await feed.refresh();
 
     expect({ changes, faults, kept: [...feed.current().keys()] }).toEqual({ changes: 1, faults: ["ob is down"], kept: ["a"] });
+  });
+});
+
+describe("the progress a card carries", () => {
+  const cells = ["done", "done", "done", "failed", "done", ...Array<string>(11).fill("pending")];
+  const bar = [{ glyph: "■", color: "green" }, { glyph: "│", color: "grey" }, { glyph: "■", color: "red" }];
+  const sent = { cells, current: "check-fix", mergeable: false, closed: false, text: "check fixes", bar };
+
+  test("reads as the sidebar's progress, one cell per stage in order", () => {
+    const progress = progressOfCard({ progress: sent });
+
+    expect([progress?.current, progress?.cells.plan, progress?.cells["check-fix"], progress?.cells.merged, progress?.text]).toEqual(["check-fix", "done", "failed", "pending", "check fixes"]);
+    expect(progress?.bar).toEqual([{ glyph: "■", color: "green" }, { glyph: "│", color: "grey" }, { glyph: "■", color: "red" }]);
+  });
+
+  test("a card from a server that predates it has none, and a malformed one is not a card", () => {
+    expect(progressOfCard({})).toBeUndefined();
+    const body = (progress: StateProgress) => ({ workspaces: [{ ws: "a", state: { headline: line("rest.idle"), chips: [], pending: [], progress } }] });
+
+    expect(cardsFrom(body(sent)).has("a")).toBe(true);
+    expect(cardsFrom(body({ ...sent, cells: ["done"] })).get("a")?.progress).toBeUndefined();
+    expect(cardsFrom(body({ ...sent, current: "nope" })).get("a")?.headline.key).toBe("rest.idle");
   });
 });

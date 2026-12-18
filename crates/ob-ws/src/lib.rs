@@ -19,7 +19,7 @@ mod precommit;
 mod scaffold;
 mod verify;
 
-pub use admin::admin_prompt;
+pub use admin::{admin_name, admin_prompt};
 pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
@@ -55,7 +55,10 @@ pub use plugins::{
     bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
 };
 pub use precommit::{Git, pre_commit_replacement, with_base};
-pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold, scaffold_plugins};
+pub use scaffold::{
+    ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,
+    scaffold_orchestration, scaffold_plugins,
+};
 pub use verify::{
     AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,
 };

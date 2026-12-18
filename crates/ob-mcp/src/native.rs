@@ -130,22 +130,44 @@ impl InProcess {
         }
     }
 
-    /// `findings taxonomy|dispose|add|link|ls|stats`, library code with no CLI form: answered here, never by the child. `ingest` is the
-    /// child's, so any other word is none.
+    /// `findings taxonomy|dispose|add|link|ls|stats|ingest`, library code with no CLI form: answered here, never by the child. `ingest`
+    /// asks the child only for the PR's context (`pr context --full --json`). Any other word is none.
     fn findings(&self, argv: &[String]) -> Option<Ran> {
         let env = self.env.as_ref()?;
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
         let meta = env.meta();
-        let reply = ob_findings::run(
-            argv,
-            &ob_findings::Env {
-                meta: &meta,
-                name: env.name.as_deref(),
-                now_ms,
-            },
-        )?;
+        let findings_env = ob_findings::Env {
+            meta: &meta,
+            name: env.name.as_deref(),
+            now_ms,
+        };
+
+        if let Some(asked) = ob_findings::ingest_request(argv, &findings_env) {
+            let reply = match asked {
+                Err(reply) => reply,
+                Ok(words) => {
+                    let read = self.fallback.run(&words);
+
+                    ob_findings::ingest_record(
+                        &ob_findings::Context {
+                            code: read.code,
+                            stdout: &read.stdout,
+                            stderr: &read.stderr,
+                        },
+                        &findings_env,
+                    )
+                }
+            };
+
+            return Some(Ran {
+                code: reply.code,
+                stdout: reply.stdout,
+                stderr: reply.stderr,
+            });
+        }
+        let reply = ob_findings::run(argv, &findings_env)?;
 
         Some(Ran {
             code: reply.code,
@@ -501,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn findings_are_answered_here_and_ingest_goes_to_the_child() {
+    fn findings_are_answered_here_and_ingest_asks_the_child_for_the_context() {
         let (dir, _env) = root_with("");
 
         std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
@@ -563,14 +585,64 @@ mod tests {
             "{}",
             listed.stdout
         );
+        // the child answers `pr context --full --json`; the findings of its bot threads are stored here
         assert_eq!(
             say(&["findings", "ingest"]),
             Ran {
-                code: 9,
-                stdout: "findings ingest".to_owned(),
-                stderr: String::new()
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: no PR context: pr context exited 9\n".to_owned()
             }
         );
+    }
+
+    #[derive(Debug)]
+    struct Context(&'static str);
+
+    impl Exec for Context {
+        fn run(&self, argv: &[String]) -> Ran {
+            assert_eq!(argv, words("pr context --full --json"));
+
+            Ran {
+                code: 0,
+                stdout: self.0.to_owned(),
+                stderr: String::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn ingest_stores_the_bot_threads_of_the_context_the_child_printed() {
+        let (dir, _env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        );
+        let context = r#"{"pr":"o/r#7","threads":[{"id":"T1","path":"a.ts","line":4,"bot":true,"comments":[{"author":"copilot-pull-request-reviewer[bot]","bot":true,"body":"Use a Set here."}]},{"id":"T2","path":"b.ts","line":1,"bot":false,"comments":[{"author":"alice","bot":false,"body":"ok"}]}]}"#;
+        let exec = InProcess::new(
+            Some(PathBuf::new()),
+            enabled(Some("")),
+            Box::new(Context(context)),
+        )
+        .with_env(env);
+        let ran = exec.run(&words("findings ingest"));
+
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        assert!(
+            ran.stdout
+                .starts_with("{\"recorded\":1,\"pr\":7,\"findings\":[{\"id\":\"b-"),
+            "{}",
+            ran.stdout
+        );
+        assert!(exec.run(&words("findings ls")).stdout.contains("copilot/"));
     }
 
     #[derive(Debug)]

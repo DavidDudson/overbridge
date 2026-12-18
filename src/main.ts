@@ -12,11 +12,10 @@ import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
 import { targetFromFlags } from "./diff-panel";
-import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
-import { showTab, start, startStack, startTask } from "./start";
+import { start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -264,8 +263,6 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]                      and records each reviewer's findings in the workspace history
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
-  overbridge findings ingest|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
-                                        (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
   overbridge propose add|add-comments|update|status|review|clear   the human approval gate for rules, docs, markdown and comment changes: submit each as a diff, the user steps through them (y approve, n deny, c change, e edit) in the diff pane, and review returns what to commit
@@ -731,12 +728,6 @@ async function runRequest({ rest }: Ctx): Promise<number> {
   return requestCommand(rest);
 }
 
-async function runFindings({ rest }: Ctx): Promise<number> {
-  const { findingsCommand } = await import("./findings-cmd");
-
-  return findingsCommand(rest);
-}
-
 async function runReview({ rest }: Ctx): Promise<number> {
   const { reviewCommand } = await import("./review-cmd");
 
@@ -753,27 +744,6 @@ async function runGh({ rest }: Ctx): Promise<number> {
   const { ghMain } = await import("./gh-bulk-run");
 
   return ghMain(rest);
-}
-
-async function runUp({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { fresh: { type: "boolean" } });
-
-  if (positionals.length > 1 || (positionals.length === 1 && values.fresh)) throw new OverbridgeError("usage: overbridge up [--fresh] | overbridge up <name>");
-
-  // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
-  if (positionals.length === 1) {
-    if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
-    showTab(cmd.requireWs(positionals[0]!));
-  }
-  else {
-    const { upInGui } = await import("./gui-cmd");
-    const opened = values.fresh || defaultMux().inSession() ? undefined : await upInGui();
-
-    if (opened !== undefined) return opened;
-    cmd.up(!!values.fresh);
-  }
-
-  return 0;
 }
 
 async function runWatch({ rest }: Ctx): Promise<number> {
@@ -868,21 +838,6 @@ async function runStart({ rest }: Ctx): Promise<number> {
   if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
 
   start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments, unique: values.unique });
-
-  return 0;
-}
-
-async function runClaude({ rest }: Ctx): Promise<number> {
-  const [name, ...extra] = rest;
-
-  if (!name) throw new OverbridgeError("usage: overbridge claude <name> [-- claude args]");
-  const args = extra[0] === "--" ? extra.slice(1) : extra;
-  const tab = orchestrationTab(name);
-
-  if (tab?.pane) throw new OverbridgeError(`${tab.tab} runs \`overbridge ${tab.pane}\`, not Claude`);
-
-  if (tab) cmd.claudeOrchestration(tab, args);
-  else await cmd.claude(name, args);
 
   return 0;
 }
@@ -1029,12 +984,6 @@ async function runCheck({ rest, ws }: Ctx): Promise<number> {
   return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
 }
 
-async function runAdmin({ rest }: Ctx): Promise<number> {
-  const { adminCommand } = await import("./admin-cmd");
-
-  return adminCommand(rest);
-}
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -1077,17 +1026,13 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
   ["request", runRequest],
-  ["findings", runFindings],
   ["review", runReview],
   ["artifacts", runArtifacts],
   ["gh", runGh],
-  ["up", runUp],
   ["watch", runWatch],
   ["start", runStart],
-  ["claude", runClaude],
   ["shell", runShell],
   ["check", runCheck],
-  ["admin", runAdmin],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {

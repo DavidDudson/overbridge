@@ -43,7 +43,7 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go | next* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layout* | go | next* | up* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
@@ -98,6 +98,47 @@ case "${2:-}" in
     jq '.workspaces.a_b = .workspaces.w1 | .workspaces["a.b"] = .workspaces.w2 | .workspaces["a-b"] = .workspaces.w2 | .workspaces.w01 = .workspaces.w2 | .workspaces["05"] = .workspaces.w2 | .workspaces["5"] = .workspaces.w2 | .workspaces.W10 = .workspaces.w2 | .workspaces.w2x = .workspaces.w2' \
       "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+esac
+
+# up variants: a tmux that logs its words to tmux.log (a session is alive while tmux.alive exists), a GUI that reports and exits 3
+case "${2:-}" in
+  up*)
+    mkdir -p "$root/bin" "$root/home" "$root/claude-config"
+    cat > "$root/bin/tmux" <<'SH'
+#!/bin/sh
+here="$(cd "$(dirname "$0")/.." && pwd)"
+printf '%s\n' "$*" >> "$here/tmux.log"
+if [ "$1" = has-session ] && [ ! -e "$here/tmux.alive" ]; then exit 1; fi
+exit 0
+SH
+    cat > "$root/bin/ob-gui" <<'SH'
+#!/bin/sh
+echo "gui theme=$OB_GUI_THEME args=$#" >> "$(dirname "$0")/../gui.log"
+exit 3
+SH
+    chmod +x "$root/bin/tmux" "$root/bin/ob-gui" ;;
+esac
+case "${2:-}" in
+  upfresh | upattach) : > "$root/tmux.alive" ;;
+  upleader)
+    printf '[keys]\nleader = "alt-x"\n' >> "$root/repos.toml"
+    printf 'version: 1\ntmux-conf: extra.conf\n' > "$root/config.yml" ;;
+  upinclude) printf 'version: 1\ntmux-conf: ~/tmux.extra\n' > "$root/config.yml" ;;
+  upoff) printf '[keys]\nleader = "off"\n' >> "$root/repos.toml" ;;
+  upbadleader) printf '[keys]\nleader = "ctrl-c"\n' >> "$root/repos.toml" ;;
+  upbadconfig) printf 'version: 1\nagent: nope\n' > "$root/config.yml" ;;
+  upwidth) printf '[sidebar]\nwidth = 80\n' >> "$root/repos.toml" ;;
+  upempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
+  upresume)
+    real="$(cd "$root" && pwd -P)"
+    for dir in "$real/w1/app" "$real/w3" "$real"; do
+      folder="$real/claude-config/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')"
+      mkdir -p "$folder" && : > "$folder/a.jsonl"
+    done ;;
+  upguioff) printf '[gui]\ndefault = true\n' >> "$root/repos.toml" ;;
+  upguibad) printf '[gui]\ndefault = "yes"\n' >> "$root/repos.toml" ;;
+  upguirun | upguifresh) printf '[gui]\nenabled = true\ndefault = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
+  upguinotheme) printf '[gui]\nenabled = true\ndefault = true\ntheme = ""\n' >> "$root/repos.toml" ;;
 esac
 
 # keys variants: the leader in repos.toml and the bindings block of the root config
@@ -268,6 +309,58 @@ case "${2:-}" in
     case "${2:-}" in
       cleanupitemdone*) echo CLOSED > "$root/bin/issue-12.state" ;;
       *) echo OPEN > "$root/bin/issue-12.state" ;;
+    esac ;;
+esac
+
+# rm variants: app tracks origin (so the HEAD of w1 and w2 is on a remote branch), the per-workspace files an agent leaves, and
+# Claude's and agy's trust of the folders. Variants add what each case needs: a dirty or unpushed w1, a locked worktree, the second repo
+# lib with the workspace w5, an orphan folder w9, a pre-remove hook.
+case "${2:-}" in
+  rm*)
+    git -C "$root/.bare/app.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    real="$(cd "$root" && pwd -P)"
+    meta="$root/.overbridge"
+    mkdir -p "$root/home" "$root/claude-config" "$root/w6" "$meta"/{agent/w1.sub,top,context,phase,progress,sidebars,workspaces,pr-view/w1,tmp/w1/scratch,artifacts/w1,propose}
+    printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"%s/w1":{"hasTrustDialogAccepted":true},"%s/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"%s/w9":{"hasTrustDialogAccepted":true}}}\n' "$real" "$real" "$real" > "$root/claude-config/.claude.json"
+    printf '{"theme":"dark","trustedWorkspaces":["/x","%s/w6"]}\n' "$real" > "$root/agy-settings.json"
+    for file in agent/w1.json agent/w1.launcher.json agent/w1.relaunch.json agent/w1.shell agent/w1.zero-comments agent/w1.zero-comments.seen.json agent/w1.turn.json agent/w1.sub/one context/w1.json phase/w1.json progress/w1.json progress/w1.stage.json sidebars/w1 workspaces/w1.settings.json pr-view/w1/a.json tmp/w1/scratch/note artifacts/w1/a.html propose/w1.json agent/w2.json agent/w9.json; do
+      # above Linux's pid_max (4194304) and macOS's (99999), so no process has them and nothing can be signalled
+      printf '{"pid":2000000000,"child":2000000001}\n' > "$meta/$file"
+    done
+    jq '.workspaces.w6 = {created: "2026-01-04T00:00:00.000Z", repos: {}, agent: "agy"}' "$meta/state.json" > "$meta/state.tmp"
+    mv "$meta/state.tmp" "$meta/state.json"
+    ;;
+esac
+case "${2:-}" in
+  rm) printf '{"links":[],"at":1700000000000}\n' > "$root/.overbridge/top/w1.json" ;;
+  rmdirty*) echo hi > "$root/w1/app/dirty.txt" ;;
+  rmunpushed*) git -C "$root/w1/app" commit -q --allow-empty -m two ;;
+  rmmerged*)
+    git -C "$root/w1/app" commit -q --allow-empty -m two
+    printf '{"links":[],"at":1700000000000,"merged":{"app":"%s"},"branches":{"app":"feat/x"}}\n' "$(git -C "$root/w1/app" rev-parse HEAD)" > "$root/.overbridge/top/w1.json" ;;
+  rmhook) printf 'defaults:\n  hooks:\n    pre-remove:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH" >&2'"'"'\n' > "$root/config.yml" ;;
+  rmhookfail*) printf 'defaults:\n  hooks:\n    pre-remove:\n      - '"'"'echo nope >&2; exit 3'"'"'\n' > "$root/config.yml" ;;
+  rmlocked*) git -C "$root/.bare/app.git" worktree lock "$root/w1/app" ;;
+  rmmulti*|rmpartial*)
+    git init -q -b main "$root.lib.src"
+    git -C "$root.lib.src" commit -q --allow-empty -m one
+    printf '[repos.lib]\nurl = "%s"\n' "$root.lib.src" >> "$root/repos.toml"
+    git clone -q --bare "$root.lib.src" "$root/.bare/lib.git"
+    git -C "$root/.bare/lib.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/lib.git" fetch -q origin --prune
+    mkdir -p "$root/w5"
+    git -C "$root/.bare/app.git" worktree add -q --detach "$root/w5/app" main
+    git -C "$root/.bare/lib.git" worktree add -q --detach "$root/w5/lib" main
+    jq '.workspaces.w5 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}, lib: {}}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+    case "${2:-}" in rmpartial*) git -C "$root/.bare/lib.git" worktree lock "$root/w5/lib" ;; esac ;;
+  rmorphan*)
+    mkdir -p "$root/w9/.claude"
+    case "${2:-}" in rmorphanbare*) ;; *) git -C "$root/.bare/app.git" worktree add -q --detach "$root/w9/app" main ;; esac
+    case "${2:-}" in
+      rmorphandirty*) echo hi > "$root/w9/app/dirty.txt" ;;
+      rmorphanstray*) echo hi > "$root/w9/notes.txt" ;;
     esac ;;
 esac
 

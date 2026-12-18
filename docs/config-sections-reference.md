@@ -36,3 +36,5 @@ Reload: hot. Set from: the root config.yml only.
 | `life.cleanup.concurrency` | integer | `24` | How many `gh` reads run at once. |
 | `life.cleanup.max-rounds` | integer | `6` | A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan. |
 | `life.cleanup.pr-search-limit` | integer | `30` | PRs searched per work item. |
+| `life.remove.git-timeout` | string (such as 30s) | `"15m"` | How long one git call (a worktree list, remove or prune) may run before it is killed. |
+| `life.remove.term-grace` | string (such as 30s) | `"3s"` | How long a process of the workspace gets to exit on SIGTERM before it is killed. |

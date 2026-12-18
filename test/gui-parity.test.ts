@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { BUILTIN_GUI_DEFAULT } from "../src/config";
 import { blockers, parseRows, renderTable, type ParityRow } from "../tools/gui-parity-lib";
+
+/** What `overbridge up` (Rust) opens when `[gui] default` is not set. */
+const BUILTIN_GUI_DEFAULT = /const BUILTIN_GUI_DEFAULT: bool = (true|false);/.exec(readFileSync("crates/ob-life/src/up.rs", "utf8"))?.[1] === "true";
 
 const rows = parseRows(readFileSync("docs/gui/parity.json", "utf8"));
 const row = (id: string, status: ParityRow["status"], blocking: boolean): ParityRow => ({ id, surface: id, status, note: "", blocking });

@@ -1,26 +1,15 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { leaderKey, SIDEBAR_WIDTH, sidebarWidth } from "./config";
-import { ORCHESTRATION_TABS, type OrchestrationTab } from "./orchestration";
-import { expandRootDir, sessionName, worktreePath, wsDir } from "./paths";
+import { SIDEBAR_WIDTH } from "./config";
+import type { OrchestrationTab } from "./orchestration";
+import { worktreePath, wsDir } from "./paths";
 import { turnsTitle } from "./pane-title";
 import { TOP_ROWS, TURNS_ROWS } from "./pane-widths";
 import { agentOf, readState } from "./state";
 import { AgentKind } from "./agent-kind";
-import { DEFAULT_LEADER } from "./leader";
-import { layoutScript, tmuxConf } from "./tmux-layout";
-import { errorMessage } from "./util";
 
 export { SIDEBAR_WIDTH };
-
-export interface LayoutOptions {
-  /** Workspaces whose agent should resume its last conversation (`claude --continue`). */
-  resume?: ReadonlySet<string>;
-  sidebarWidth?: number;
-  /** Where each workspace's agent starts (`agentDirs`); a workspace missing here uses its root. */
-  agentDirs?: Readonly<Record<string, string>>;
-}
 
 export interface TabOptions {
   /** Resume the agent's last conversation (`claude --continue`). */
@@ -126,38 +115,6 @@ export function orchestrationTabSpec(t: OrchestrationTab, self: string[], opts: 
 }
 
 
-/** The tabs of a fresh session in order: the orchestration tabs, then one per workspace. The first has focus. */
-export function layoutSpecs(workspaces: string[], self: string[], opts: LayoutOptions = {}): TabSpec[] {
-  const width = opts.sidebarWidth === undefined ? {} : { sidebarWidth: opts.sidebarWidth };
-
-  const orchestration = ORCHESTRATION_TABS.map((t, i) =>
-    orchestrationTabSpec(t, self, { resume: opts.resume?.has(t.tab) ?? false, ...width, focus: i === 0 }),
-  );
-
-  return [
-    ...orchestration,
-    ...workspaces.map((ws, i) => {
-      const tabOpts: TabOptions = { resume: opts.resume?.has(ws) ?? false, ...width, focus: orchestration.length + i === 0 };
-      const agentCwd = opts.agentDirs?.[ws];
-
-      if (agentCwd) tabOpts.agentCwd = agentCwd;
-
-      return workspaceTabSpec(ws, self, tabOpts);
-    }),
-  ];
-}
-
-/** The configured leader; a bad `[keys] leader` warns and falls back to the default, so it never stops the session from starting. */
-function leaderOrDefault() {
-  try {
-    return leaderKey();
-  } catch (e) {
-    process.stderr.write(`overbridge: ${errorMessage(e)}; using the default leader\n`);
-
-    return DEFAULT_LEADER;
-  }
-}
-
 /**
  * The directory Claude keeps transcripts in for sessions started in `dir`: under `$CLAUDE_CONFIG_DIR` when it is
  * set (Claude reads it too), else `<home>/.claude`. A `home` passed in always wins, so tests stay in their own folder.
@@ -204,34 +161,3 @@ export const canResume = (ws: string, home?: string) => {
 
   return agentOf(w) === AgentKind.Agy || hasTranscript(agentDirOf(ws, home), home);
 };
-
-/**
- * Workspaces and orchestration tabs with a Claude transcript to resume. Reads the disk, so callers pass the
- * result to `layoutSpecs`.
- */
-export function resumable(workspaces: string[], home?: string, agentDirs: Readonly<Record<string, string>> = {}, agyWorkspaces: ReadonlySet<string> = new Set()): Set<string> {
-  return new Set([
-    // agy keeps its conversations in its own store, and its --continue starts afresh when there is none
-    ...workspaces.filter((ws) => agyWorkspaces.has(ws) || hasTranscript(agentDirs[ws] ?? wsDir(ws), home)),
-    ...ORCHESTRATION_TABS.filter((t) => !t.pane && hasTranscript(t.dir(), home)).map((t) => t.tab),
-  ]);
-}
-
-/** The root `tmux-conf` as `up` sources it: absolute, `~/` or root-relative, resolved like `mods-dir`; unset stays unset. */
-export const tmuxInclude = (configured: string | undefined): string | undefined => (configured === undefined ? undefined : expandRootDir(configured));
-
-/** The generated tmux command script `up` sources, and the server `conf` it starts with. */
-export interface LayoutChoice {
-  text: string;
-  conf: string;
-}
-
-/** The layout `up` would use: always the generated script, since tmux has no layout file. `include` is the resolved root `tmux-conf`. */
-export function chooseLayout(workspaces: string[], self: string[], session = sessionName(), include?: string): LayoutChoice {
-  const agentDirs = Object.fromEntries(workspaces.map((ws) => [ws, agentDirOf(ws)]));
-  const state = readState();
-  const agyWorkspaces = new Set(workspaces.filter((ws) => agentOf(state.workspaces[ws]) === AgentKind.Agy));
-  const opts = { resume: resumable(workspaces, undefined, agentDirs, agyWorkspaces), sidebarWidth: sidebarWidth(), agentDirs };
-
-  return { text: layoutScript(session, layoutSpecs(workspaces, self, opts)), conf: tmuxConf(self, leaderOrDefault(), include) };
-}

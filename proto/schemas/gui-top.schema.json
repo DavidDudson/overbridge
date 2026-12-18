@@ -33,6 +33,23 @@
       ],
       "type": "string"
     },
+    "StateBarCell": {
+      "description": "One drawn cell of the progress bar, or the separator between two groups of stages.",
+      "properties": {
+        "color": {
+          "description": "The colour's name.",
+          "type": "string"
+        },
+        "glyph": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "glyph",
+        "color"
+      ],
+      "type": "object"
+    },
     "StateCard": {
       "description": "What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.",
       "properties": {
@@ -50,6 +67,17 @@
             "$ref": "#/$defs/StatePending"
           },
           "type": "array"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace's progress bar; absent from a server that predates it."
         }
       },
       "required": [
@@ -120,6 +148,50 @@
         "kind",
         "count",
         "since"
+      ],
+      "type": "object"
+    },
+    "StateProgress": {
+      "description": "Where the workspace is in its lifecycle: sixteen stages, each in one state, and the one line that says so.",
+      "properties": {
+        "bar": {
+          "description": "The bar drawn as cells, with a separator between groups.",
+          "items": {
+            "$ref": "#/$defs/StateBarCell"
+          },
+          "type": "array"
+        },
+        "cells": {
+          "description": "One state per stage, in lifecycle order: `pending`, `running`, `failed`, `done`, `clean`, `skipped` or `n/a`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "closed": {
+          "description": "The PR was closed without merging.",
+          "type": "boolean"
+        },
+        "current": {
+          "description": "The stage the bar is at: `plan`, `implement`, `check`, `check-fix`, `mob-review`, `review-fix`, `pr`, `ci`, `ci-fix`,\n`ai-review`, `ai-fix`, `human-review`, `human-fix`, `sync-main`, `mergeable` or `merged`.",
+          "type": "string"
+        },
+        "mergeable": {
+          "description": "Every stage before mergeable is settled and the PR is not merged yet.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "The stage and one detail, such as `check fixes · lint`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cells",
+        "current",
+        "mergeable",
+        "closed",
+        "text",
+        "bar"
       ],
       "type": "object"
     },
@@ -230,6 +302,29 @@
             "null"
           ]
         },
+        "ciAt": {
+          "description": "When the last check finished, epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ciFailedHead": {
+          "description": "The head commit CI last failed on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "claimed": {
+          "description": "False on a stacked PR the workspace does not claim; unset reads as claimed.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "decision": {
           "type": [
             "string",
@@ -238,6 +333,20 @@
         },
         "draft": {
           "type": "boolean"
+        },
+        "hasChecks": {
+          "description": "False when the PR has no checks at all.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "head": {
+          "description": "The PR's head commit.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "humanThreads": {
           "format": "uint64",
@@ -265,6 +374,15 @@
         "repo": {
           "type": "string"
         },
+        "reviewers": {
+          "items": {
+            "$ref": "#/$defs/TopReviewer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "stack": {
           "description": "Every PR of the stack, bottom first; empty when unstacked.",
           "items": {
@@ -284,6 +402,24 @@
         "title",
         "draft",
         "stack"
+      ],
+      "type": "object"
+    },
+    "TopReviewer": {
+      "description": "An AI reviewer on a PR and where it is.",
+      "properties": {
+        "name": {
+          "description": "`Copilot` or `CodeRabbit`.",
+          "type": "string"
+        },
+        "state": {
+          "description": "`reviewing`, `reviewed`, `changes`, `comments`, `limited`, `skipped`, `failed` or `none`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "state"
       ],
       "type": "object"
     }

@@ -2,7 +2,6 @@
 
 use ob_cli::Env;
 use ob_proc::model::ProcInfo;
-use obd::reap::Report;
 use obd::reap_run::{enabled, reaped_dir, run_reported};
 
 use crate::{Exit, Io, scan};
@@ -11,46 +10,6 @@ const USAGE: &str = "Usage: overbridge reap [--dry-run]";
 
 /// What the TS command threw for a process list it could not read, as its CLI printed it.
 const NO_PROCS: &str = "overbridge: overbridge reap: could not list processes (ps failed or timed out); nothing was stopped";
-
-const fn plural(count: usize) -> &'static str {
-    if count == 1 { "" } else { "es" }
-}
-
-/// What a pass found, one line each; `reaped` is where a husk's folder goes.
-pub(crate) fn format_reap(report: &Report, dry_run: bool, reaped: &str) -> String {
-    let kill = if dry_run { "would kill" } else { "killed" };
-    let mv = if dry_run { "would move" } else { "moved" };
-    let lines: Vec<String> = report
-        .orphans
-        .iter()
-        .map(|orphan| {
-            let pids: Vec<String> = orphan.pids.iter().map(u32::to_string).collect();
-
-            format!(
-                "{kill} {} process{} of gone workspace {} ({})",
-                orphan.pids.len(),
-                plural(orphan.pids.len()),
-                orphan.ws,
-                pids.join(", ")
-            )
-        })
-        .chain(report.husks.iter().map(|ws| {
-            format!("{mv} the folder of gone workspace {ws}, which held no workspace, to {reaped}")
-        }))
-        .chain(report.failed.iter().map(|failed| {
-            format!(
-                "could not move the folder of gone workspace {}: {}",
-                failed.ws, failed.error
-            )
-        }))
-        .collect();
-
-    if lines.is_empty() {
-        "nothing to reap".to_owned()
-    } else {
-        lines.join("\n")
-    }
-}
 
 /// What reads the process list: a real scan, or a fixed list in a test.
 pub(crate) type Lister<'list> = &'list mut dyn FnMut() -> Option<Vec<ProcInfo>>;
@@ -103,7 +62,7 @@ pub(crate) fn run_with(
     };
     let meta = env.meta();
     let report = run_reported(&env.root, &meta, rt, &procs, dry_run);
-    let text = format_reap(&report, dry_run, &reaped_dir(&meta).to_string_lossy());
+    let text = obd::reap_run::format_report(&report, dry_run, &reaped_dir(&meta).to_string_lossy());
 
     match writeln!(io.out, "{text}") {
         Ok(()) => Exit::Code(0),
@@ -113,7 +72,9 @@ pub(crate) fn run_with(
 
 /// Run `args` (the words after `reap`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+    // a handle's block_on drives no timer on a current-thread runtime, so the stop's grace wait needs a worker thread
+    let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
         .enable_all()
         .build()
     else {
@@ -133,7 +94,7 @@ mod tests {
     use std::path::Path;
 
     use ob_proc::tree::Orphans;
-    use obd::reap::Failed;
+    use obd::reap::{Failed, Report};
     use pretty_assertions::assert_eq;
     use serde_json::Value;
 
@@ -186,7 +147,7 @@ mod tests {
 
         for case in golden["cases"].as_array().into_iter().flatten() {
             assert_eq!(
-                format_reap(
+                obd::reap_run::format_report(
                     &report(&case["report"]),
                     case["dryRun"].as_bool().unwrap_or_default(),
                     reaped

@@ -1,4 +1,4 @@
-//! When the supervisor starts the agent again. Ports `src/agent-restart.ts` and `restartAfter` in `src/orchestration-keep.ts`.
+//! When the supervisor starts the agent again.
 
 use std::time::Duration;
 
@@ -6,6 +6,12 @@ use std::time::Duration;
 pub const QUICK_EXIT: Duration = Duration::from_secs(5);
 const QUICK_EXITS_BEFORE_BACKOFF: u32 = 3;
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
+
+/// How long a launch that failed to start (no process) waits before the next try.
+pub const SPAWN_RETRY: Duration = Duration::from_secs(2);
+
+/// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL.
+pub const RELAUNCH_KILL: Duration = Duration::from_secs(10);
 
 /// Signals that mean the tab or the session went away, so the loop stops instead of restarting.
 pub const STOP_SIGNALS: [&str; 3] = ["SIGHUP", "SIGTERM", "SIGKILL"];

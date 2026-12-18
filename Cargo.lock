@@ -4869,6 +4869,7 @@ version = "2.0.0"
 dependencies = [
  "ob-diff",
  "ob-diffview",
+ "ob-gui-api",
  "ob-proto",
  "pretty_assertions",
  "tempfile",
@@ -4990,6 +4991,7 @@ dependencies = [
  "ob-gh",
  "ob-git",
  "ob-mux",
+ "ob-proc",
  "ob-proto",
  "ob-pty",
  "ob-section",
@@ -4999,6 +5001,7 @@ dependencies = [
  "ob-units",
  "ob-watch",
  "ob-ws",
+ "obd",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -5008,6 +5011,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "toml 0.9.12+spec-1.1.0",
 ]
 

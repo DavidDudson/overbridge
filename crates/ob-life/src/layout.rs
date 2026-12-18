@@ -324,6 +324,9 @@ pub(crate) fn repos_table(ctx: &Ctx<'_>) -> Result<toml::Table, Failure> {
     }
 }
 
+/// The workspaces that get a tab: name, agent and where the agent starts.
+pub(crate) type Tabbed = Vec<(String, String, String)>;
+
 /// The repos a record claims as `Object.keys(record.repos ?? {})` lists them: a string or an array has one key per element.
 fn claimed_repos(record: &Record) -> Vec<String> {
     match record.get("repos") {
@@ -337,7 +340,7 @@ fn claimed_repos(record: &Record) -> Vec<String> {
 }
 
 /// Every workspace that gets a tab, in the sidebar's order, with the agent it runs and where that agent starts.
-fn tabbed(ctx: &Ctx<'_>) -> Result<Vec<(String, String, String)>, Failure> {
+pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
     let state = read_state_value(ctx)?;
     let all = state
         .as_ref()
@@ -367,10 +370,42 @@ fn tabbed(ctx: &Ctx<'_>) -> Result<Vec<(String, String, String)>, Failure> {
     Ok(out)
 }
 
-/// `overbridge layout`: print the tmux script of a fresh session.
-pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
-    drop(writeln!(ctx.err, "layout: generated tmux script"));
-    let tabs = tabbed(ctx)?;
+/// What a fresh session is built from.
+pub(crate) struct Planned {
+    /// The tmux script that opens every tab.
+    pub(crate) script: String,
+    /// The leader chord of the server config; none for `[keys] leader = "off"`.
+    pub(crate) leader: Option<Leader>,
+}
+
+/// The configured leader: `ctrl-space` unless `off`, or unless the setting is bad, which warns and uses the default.
+fn leader_of(table: &toml::Table) -> Option<Leader> {
+    let default = || Leader {
+        ctrl: true,
+        key: "space".to_owned(),
+    };
+
+    match table
+        .get("keys")
+        .and_then(toml::Value::as_table)
+        .and_then(|keys| keys.get("leader"))
+    {
+        Some(toml::Value::String(text)) if text == "off" => None,
+        Some(toml::Value::String(text)) => Some(Leader::parse(text).unwrap_or_else(default)),
+        Some(
+            toml::Value::Integer(_)
+            | toml::Value::Float(_)
+            | toml::Value::Boolean(_)
+            | toml::Value::Datetime(_)
+            | toml::Value::Array(_)
+            | toml::Value::Table(_),
+        )
+        | None => Some(default()),
+    }
+}
+
+/// The script of a fresh session over `tabs`, and its leader; a bad leader is warned about, not refused.
+pub(crate) fn plan(ctx: &mut Ctx<'_>, tabs: &Tabbed) -> Result<Planned, Failure> {
     let table = repos_table(ctx)?;
     let width = sidebar_width(&table)?;
     if bad_leader(&table) {
@@ -393,7 +428,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
         };
         specs.push(orchestration_tab(ctx, tab, *own_pane, width, &opts));
     }
-    for (name, agent, start) in &tabs {
+    for (name, agent, start) in tabs {
         let resume = agent == "agy" || has_transcript(ctx, start);
         let opts = Options {
             resume,
@@ -404,8 +439,19 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
         specs.push(workspace_tab(ctx, name, width, &opts));
     }
 
-    let script = render(&session_name(ctx.var), &specs);
+    Ok(Planned {
+        script: render(&session_name(ctx.var), &specs),
+        leader: leader_of(&table),
+    })
+}
+
+/// `overbridge layout`: print the tmux script of a fresh session.
+pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
+    drop(writeln!(ctx.err, "layout: generated tmux script"));
+    let tabs = tabbed(ctx)?;
+    let planned = plan(ctx, &tabs)?;
+
     // a closed stdout ends the script early and is not an error of the command
-    drop(write!(ctx.out, "{script}"));
+    drop(write!(ctx.out, "{}", planned.script));
     Ok(())
 }

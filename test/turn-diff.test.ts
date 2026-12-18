@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { headerLine, parseNumstat, parseView, toggled } from "../src/diff-view";
 import { emptyMessage, renderDiff } from "../src/panes";
 import { withState } from "../src/state";
-import { tmuxConf } from "../src/tmux-layout";
 import { NO_SNAPSHOT_ENV, readTurnSnapshot, snapshotTurn } from "../src/turn-snapshot";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -33,16 +32,6 @@ describe("diff view", () => {
     expect(line).toContain("\x1b[32m+68");
     expect(line).toContain("\x1b[31m−14");
     expect(strip(headerLine({ scope: "branch", mode: "full", relaxed: false }, { files: 1, added: 1, deleted: 0 }, "r"))).toContain("r · branch · full · 1 file +1 −0");
-  });
-});
-
-describe("tmux wheel", () => {
-  test("the wheel goes to the app when it wants the mouse, else arrows for an alternate screen, else copy mode", () => {
-    const conf = tmuxConf(["overbridge"]);
-    expect(conf).toContain("bind -n WheelUpPane");
-    expect(conf).toContain("bind -n WheelDownPane");
-    expect(conf).toContain("mouse_any_flag");
-    expect(conf).toContain("alternate_on");
   });
 });
 

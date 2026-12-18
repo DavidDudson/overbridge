@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { DEFAULT_LEADER, DEFAULT_LEADER_TEXT, type Leader, LEADER_OFF, parseLeader } from "./leader";
 import { reposFile } from "./paths";
 import { ownerRepo } from "./repo-slug";
 import { fail, isNumber, isRecord, isString, type Json } from "./util";
@@ -42,19 +41,6 @@ export function getRepo(name: string): RepoSpec {
   return loadRepos()[name] ?? fail(`unknown repo '${name}'; register it with \`overbridge repo add ${name} <url>\``);
 }
 
-/** `[keys] leader` in repos.toml: the chord that presses a top panel button from any pane (`ctrl-space` by default); null for `off`. */
-export function leaderKey(): Leader | null {
-  const data = existsSync(reposFile()) ? Bun.TOML.parse(readFileSync(reposFile(), "utf8")) : {};
-  const keys = isRecord(data) && isRecord(data.keys) ? data.keys : {};
-  const text = keys.leader;
-
-  if (text === undefined) return DEFAULT_LEADER;
-
-  if (text === LEADER_OFF) return null;
-
-  return (isString(text) ? parseLeader(text) : undefined) ?? fail(`repos.toml: keys.leader must be "off", or "ctrl-" or "alt-" and then "space" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as "${DEFAULT_LEADER_TEXT}"`);
-}
-
 /** `[sidebar] motion` in repos.toml: `off` keeps every glyph still, `while-active` animates a card only while its agent works. */
 export const Motion = { Off: "off", WhileActive: "while-active" } as const;
 
@@ -95,10 +81,7 @@ export function sidebarLayout(): SidebarLayout {
   return known ?? fail(`repos.toml: sidebar.layout must be one of ${SIDEBAR_LAYOUTS.join(", ")}`);
 }
 
-type GuiSection = { enabled?: Json; theme?: Json; default?: Json };
-
-/** Whether `overbridge up` opens the GUI when `[gui] default` is not set. Stays false until `just gui-parity` passes (docs/gui/cutover.md). */
-export const BUILTIN_GUI_DEFAULT = false;
+type GuiSection = { enabled?: Json; theme?: Json };
 
 /** The `[gui]` table of repos.toml; empty when the file or table is missing. */
 function readGuiSection(): GuiSection {
@@ -115,17 +98,6 @@ export function guiTheme(): string | undefined {
   if (theme === undefined) return undefined;
 
   return isString(theme) && theme !== "" ? theme : fail("repos.toml: gui.theme must be the path of a JSON file");
-}
-
-/** `[gui] default` in repos.toml: whether a bare `overbridge up` opens the GUI instead of tmux (it also needs `enabled`). */
-export function guiDefault(): boolean {
-  const value = readGuiSection().default;
-
-  if (value === undefined) return BUILTIN_GUI_DEFAULT;
-
-  if (value === true || value === false) return value;
-
-  return fail("repos.toml: gui.default must be true or false");
 }
 
 /** `[gui] enabled` in repos.toml: whether `overbridge gui` may open the native window. Off by default; tmux stays the interface until it is turned on. */

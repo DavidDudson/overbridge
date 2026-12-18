@@ -129,6 +129,8 @@ pub trait TabLayout {
     fn fit_widths(&self);
     /// Set the panels' heights to the rows they asked for; false with no attached client.
     fn fit_heights(&self) -> bool;
+    /// Run `cmd` (an attach or create command) on the user's terminal until it ends: its exit code.
+    fn attach(&self, cmd: &[String]) -> i32;
 }
 
 /// Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do.
@@ -374,6 +376,10 @@ impl<Runner: Exec> Client<Runner> {
 }
 
 impl<Runner: Exec> TabLayout for Client<Runner> {
+    fn attach(&self, cmd: &[String]) -> i32 {
+        self.exec.attach(cmd)
+    }
+
     fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult {
         let opened = self.tmux_owned(&tab_open(&self.opts.session, spec));
 

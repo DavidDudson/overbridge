@@ -31,7 +31,8 @@ pub(crate) trait RemoteDeps {
 /// What the scan reads from this machine's workspace folders and agent state.
 pub(crate) trait LocalDeps {
     fn agent(&self, ws: &str) -> Option<String>;
-    fn stray_files(&self, ws: &str, repos: &[String]) -> Vec<String>;
+    /// The folder's strays; a folder that cannot be read is a read that failed, so the workspace is kept with the reason.
+    fn stray_files(&self, ws: &str, repos: &[String]) -> Result<Vec<String>, ReadError>;
     fn open_proposals(&self, ws: &str) -> usize;
 }
 
@@ -499,7 +500,7 @@ pub(crate) fn gather_facts(target: &Target, deps: &dyn Deps) -> Result<Workspace
         mark: target.mark.clone(),
         agent_at_rest: ob_ws::at_rest(agent.as_deref()),
         agent,
-        stray_files: deps.stray_files(&target.ws, &folders),
+        stray_files: deps.stray_files(&target.ws, &folders)?,
         open_proposals: if target.orphan {
             0
         } else {
@@ -569,8 +570,8 @@ mod tests {
             None
         }
 
-        fn stray_files(&self, _ws: &str, _repos: &[String]) -> Vec<String> {
-            Vec::new()
+        fn stray_files(&self, _ws: &str, _repos: &[String]) -> Result<Vec<String>, ReadError> {
+            Ok(Vec::new())
         }
 
         fn open_proposals(&self, _ws: &str) -> usize {

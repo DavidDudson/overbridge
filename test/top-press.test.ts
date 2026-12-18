@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { metaDir } from "../src/paths";
-import { parseLeader, tmuxKey, tmuxLeaderLines } from "../src/leader";
 import { allBindings, PRESS_KEYS, RESERVED_KEYS } from "../src/keys";
 import { drainPresses, isPressKey, parsePresses, PRESS_MAX_AGE_MS } from "../src/top-press";
 
@@ -52,29 +51,4 @@ describe("the press queue", () => {
     expect(drainPresses("tab-c")).toEqual([]);
   });
 
-});
-
-describe("leader", () => {
-  test("parses ctrl- and alt- with space or a letter, and nothing else", () => {
-    expect(parseLeader("ctrl-space")).toEqual({ mod: "ctrl", key: "space" });
-    expect(parseLeader("Alt-X")).toEqual({ mod: "alt", key: "x" });
-    expect(parseLeader("super-a")).toBeUndefined();
-    expect(parseLeader("ctrl-")).toBeUndefined();
-    expect(parseLeader("ctrl-ab")).toBeUndefined();
-    expect(parseLeader("ctrl-c")).toBeUndefined();
-    expect(parseLeader("alt-w")).toBeUndefined();
-  });
-
-  test("names the tmux key for a leader", () => {
-    expect(tmuxKey({ mod: "ctrl", key: "space" })).toBe("C-Space");
-    expect(tmuxKey({ mod: "alt", key: "x" })).toBe("M-x");
-  });
-
-  test("tmux binds the leader to a key table with one binding per press key", () => {
-    const lines = tmuxLeaderLines(["ob"], { mod: "ctrl", key: "space" });
-
-    expect(lines[0]).toBe("bind -n C-Space switch-client -T overbridge");
-    expect(lines).toHaveLength(1 + PRESS_KEYS.length);
-    expect(lines).toContain('bind -T overbridge D run-shell -b "ob top press D"');
-  });
 });

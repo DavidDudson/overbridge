@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUILTIN_GUI_DEFAULT, guiDefault, guiEnabled, guiTheme } from "../src/config";
-import { chooseUp, resolveGui } from "../src/gui-cmd";
+import { guiEnabled, guiTheme } from "../src/config";
+import { resolveGui } from "../src/gui-cmd";
 import { reposFile } from "../src/paths";
 
 let tmp: string;
@@ -31,28 +31,6 @@ test("the GUI is off unless repos.toml turns it on", () => {
 test("a non-boolean gui.enabled is refused", () => {
   writeFileSync(reposFile(), '[gui]\nenabled = "yes"\n');
   expect(() => guiEnabled()).toThrow();
-});
-
-test("gui.default falls back to the built-in default and refuses a non-boolean", () => {
-  expect(guiDefault()).toBe(BUILTIN_GUI_DEFAULT);
-  writeFileSync(reposFile(), "[gui]\ndefault = true\n");
-  expect(guiDefault()).toBe(true);
-  writeFileSync(reposFile(), '[gui]\ndefault = "yes"\n');
-  expect(() => guiDefault()).toThrow();
-});
-
-test("a bare up opens the GUI only when it is the default and can run", () => {
-  const run = { kind: "run", bin: "ob-gui" } as const;
-
-  const cases: { defaultOn: boolean; launch: Parameters<typeof chooseUp>[1]; expected: ReturnType<typeof chooseUp> }[] = [
-    { defaultOn: false, launch: run, expected: "tmux" },
-    { defaultOn: false, launch: { kind: "disabled" } as const, expected: "tmux" },
-    { defaultOn: true, launch: run, expected: "gui" },
-    { defaultOn: true, launch: { kind: "disabled" } as const, expected: "fallback" },
-    { defaultOn: true, launch: { kind: "missing" } as const, expected: "fallback" },
-  ];
-
-  for (const { defaultOn, launch, expected } of cases) expect(chooseUp(defaultOn, launch)).toBe(expected);
 });
 
 test("gui.theme is the path of a theme file, or unset for Darcula", () => {

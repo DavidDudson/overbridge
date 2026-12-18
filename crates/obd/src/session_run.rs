@@ -15,10 +15,12 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use hyper::body::{Body, Frame};
-use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
+use ob_pty::policy::{
+    AfterExit, ExitFacts, RELAUNCH_KILL, SPAWN_RETRY, after_agent_exit, launch_args, restart_after,
+};
 use ob_pty::supervise::{
-    Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
-    write_launcher,
+    Launcher, RelaunchRequest, clear_launcher, ended_for_good, now_ms, relaunch_extra,
+    take_relaunch_request, write_launcher,
 };
 use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, error};
 use serde_json::{Value, json};
@@ -32,10 +34,6 @@ use crate::session_route::{
 
 /// How often a supervisor looks at its agent.
 const POLL: Duration = Duration::from_millis(100);
-/// How long a start that threw (no process) waits before the next try, as `SPAWN_RETRY_MS` in `src/commands.ts`.
-const SPAWN_RETRY: Duration = Duration::from_secs(2);
-/// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL (`RELAUNCH_KILL_MS` in `src/commands.ts`).
-const RELAUNCH_KILL: Duration = Duration::from_secs(10);
 /// Frames an attach stream may hold before the client counts as gone.
 const BACKLOG: usize = 256;
 
@@ -123,21 +121,6 @@ pub(crate) fn next_step(
             delay,
         },
     }
-}
-
-/// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit`.
-#[must_use]
-pub fn ended_for_good(meta: &Path, ws: &str) -> bool {
-    let file = meta.join("agent").join(format!("{ws}.json"));
-    let Some(record) = std::fs::read_to_string(file)
-        .ok()
-        .and_then(|time| serde_json::from_str::<Value>(&time).ok())
-    else {
-        return false;
-    };
-
-    record.get("state").and_then(Value::as_str) == Some("end")
-        && record.get("reason").and_then(Value::as_str) == Some("prompt_input_exit")
 }
 
 /// Whether a fresh, well-formed relaunch request waits. A stale or malformed file is removed, never obeyed: it would end a

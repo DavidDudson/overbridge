@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { layoutSpecs, workspaceTabSpec } from "../src/layout";
+import { orchestrationTabSpec, workspaceTabSpec } from "../src/layout";
+import { ORCHESTRATION_TABS } from "../src/orchestration";
 import { defaultMux, fitPause, metered, type MuxExec, TabFocus, tmuxMux } from "../src/mux";
-import { SIDEBAR_PERCENT } from "../src/pane-widths";
-import { layoutScript, tmuxConf, tmuxQuote } from "../src/tmux-layout";
+import { tabFill, tabOpen } from "../src/tmux-layout";
 
 const self = ["ob"];
 const ok = (stdout = ""): ReturnType<MuxExec> => ({ ok: true, stdout });
@@ -211,12 +211,8 @@ describe("tmuxMux panes, sessions and fit", () => {
     expect(t.calls).toHaveLength(1);
   });
 
-  test("sessions are named exactly, and `create` starts the server with the generated config", () => {
+  test("sessions are named exactly", () => {
     const t = mux();
-    expect(t.mux.attachCommand("s")).toEqual(["tmux", "attach-session", "-t", "=s"]);
-    expect(tmuxMux(recorder().exec, { session: "s", conf: () => "/c.conf" }).createCommand("s", "/l.tmux")).toEqual([
-      "tmux", "-f", "/c.conf", "start-server", ";", "source-file", "/l.tmux", ";", "attach-session", "-t", "=s",
-    ]);
     t.mux.killSession("s");
     expect(t.calls.at(-1)).toEqual(["tmux", "kill-session", "-t", "=s"]);
   });
@@ -225,12 +221,6 @@ describe("tmuxMux panes, sessions and fit", () => {
     expect(tmuxMux(recorder().exec, { env: { TMUX: "x", TMUX_PANE: "%2" } }).inSession()).toBe(true);
     expect(tmuxMux(recorder().exec, { env: { TMUX: "x", TMUX_PANE: "%2" } }).ownPaneId()).toBe("%2");
     expect(tmuxMux(recorder().exec, { env: {} }).inSession()).toBe(false);
-  });
-
-  test("the layout fits widths when a tab is shown, as well as on attach and resize", () => {
-    const conf = tmuxConf(self);
-
-    for (const hook of ["client-attached", "client-resized", "after-select-window", "client-session-changed"]) expect(conf).toContain(`set-hook -g ${hook}`);
   });
 
   test("a pane's wanted rows are kept in a pane option the fit reads", () => {
@@ -357,74 +347,6 @@ describe("tmuxMux fitWidths without a usable window", () => {
   });
 });
 
-describe("tmux layout script", () => {
-  const specs = layoutSpecs(["w1"], ["ob", "x y"], { sidebarWidth: 40 });
-  const script = layoutScript("workspaces", specs);
-  const lines = script.trimEnd().split("\n");
-  const w1Index = specs.findIndex((t) => t.name === "w1");
-
-  test("creates the session with @root, adds the other tabs, and selects the first by index", () => {
-    expect(lines[0]).toStartWith('"new-session" "-d" "-s" "workspaces" "-n" "@root"');
-    expect(lines.filter((l) => l.startsWith('"new-window"')).map((l) => l.split('" "')[5])).toEqual(specs.slice(1).map((t) => t.name));
-    expect(lines.at(-1)).toBe('"select-window" "-t" "workspaces:0"');
-  });
-
-  test("no command names a window, since tmux cannot address @root by name", () => {
-    expect(lines.filter((l) => /workspaces:=/.test(l))).toEqual([]);
-    expect(lines.filter((l) => l.startsWith('"split-window"')).every((l) => /"-t" "workspaces:\d"/.test(l))).toBe(true);
-  });
-
-  test("each tab gets the sidebar full-height at the left, the top panel above the agent, and titled panes", () => {
-    const w1 = lines.filter((l) => l.includes(`workspaces:${w1Index}`));
-    expect(w1.map((l) => l.split(" ")[0])).toEqual(['"select-pane"', '"set-option"', '"split-window"', '"select-pane"', '"set-option"', '"select-pane"', '"split-window"', '"select-pane"', '"set-option"', '"select-pane"', '"split-window"', '"select-pane"', '"split-window"', '"select-pane"']);
-    // the agent and the diff each get a border row of their own, the diff splits off the agent first, then the top panel spans both
-    expect(w1.filter((l) => l.startsWith('"set-option"')).every((l) => l.includes('"-p" "-t"') && l.includes('"pane-border-status" "top"'))).toBe(true);
-    expect(w1[2]).toContain('"-h" "-l" "50%"');
-    expect(w1[5]).toContain('"-L"');
-    expect(w1[6]).toContain('"-b" "-v" "-l" "6"');
-    expect(w1[9]).toContain('"-D"');
-    expect(w1[10]).toContain('"-f" "-b" "-v" "-l" "3"');
-    expect(w1[12]).toContain(`"-f" "-b" "-h" "-l" "${SIDEBAR_PERCENT}%"`);
-    expect(w1.filter((l) => l.startsWith('"select-pane"') && !l.includes('"-L"') && !l.includes('"-D"')).map((l) => l.split('"').at(-2))).toEqual(["w1 · claude", "w1 · diff", "w1 · turns", "top", "sidebar"]);
-  });
-
-  test("quotes what the shell and tmux would otherwise expand", () => {
-    expect(tmuxQuote('a"b$c\\d')).toBe('"a\\"b\\$c\\\\d"');
-    expect(script).toContain("'x y' sidebar --ws w1");
-  });
-
-  test("is a pure function of its arguments, and empty without tabs", () => {
-    expect(layoutScript("workspaces", layoutSpecs(["w1"], ["ob", "x y"], { sidebarWidth: 40 }))).toBe(script);
-    expect(layoutScript("workspaces", [])).toBe("");
-  });
-
-  test("the server config sets the border's title format but no border row of its own, so only the panes that ask for one lose a row", () => {
-    const conf = tmuxConf(["ob"]);
-    expect(conf).toContain("set -g pane-border-lines single\n");
-    expect(conf).not.toContain("pane-border-status");
-    expect(conf).toContain('set -g pane-border-format "╭─ #[bold]#{pane_title}#[nobold] ─╮"\n');
-  });
-
-  test("the server config has no prefix, no status bar, extended keys, fixed titles and only Alt root bindings", () => {
-    const conf = tmuxConf(["ob"]);
-
-    for (const line of ["set -g prefix None", "set -g status off", "set -g mouse on", "set -s extended-keys always", "set -g allow-set-title off", "set -g base-index 0"]) {
-      expect(conf).toContain(`${line}\n`);
-    }
-
-    expect(conf.split("\n").filter((l) => l.startsWith("bind -n")).every((l) => l.startsWith("bind -n M-") || l.startsWith("bind -n Wheel") || l === "bind -n C-Space switch-client -T overbridge")).toBe(true);
-    expect(conf).toContain('bind -T overbridge m run-shell -b "ob top press m"\n');
-    expect(conf).toContain("unbind -n MouseDrag1Border\n");
-
-    for (const hook of ["client-attached", "client-resized", "after-split-window", "after-kill-pane", "after-new-window"]) {
-      expect(conf).toContain(`set-hook -g ${hook} "run-shell -b \\"ob widths\\""\n`);
-    }
-
-    expect(conf).toContain('bind -n M-3 run-shell -b "ob go 3"');
-    expect(conf).toContain('bind -n M-w run-shell -b "ob next"');
-  });
-});
-
 // The same operations against a real tmux server, on a private socket directory. Skipped where tmux is not installed.
 describe.skipIf(!Bun.which("tmux"))("tmuxMux against a real tmux", () => {
   let tmp: string;
@@ -462,13 +384,22 @@ describe.skipIf(!Bun.which("tmux"))("tmuxMux against a real tmux", () => {
   });
 
   test("a generated layout builds, and every operation works on @-named tabs", () => {
-    const script = join(tmp, "layout.tmux");
-    const specs = layoutSpecs(["a", "b"], sleeper, { sidebarWidth: 30 });
-    const names = specs.map((t) => t.name);
+    const specs = [
+      ...ORCHESTRATION_TABS.slice(0, 2).map((tab) => orchestrationTabSpec(tab, sleeper, { sidebarWidth: 30 })),
+      ...["a", "b"].map((ws) => workspaceTabSpec(ws, sleeper, { sidebarWidth: 30 })),
+    ];
+
+    const names = specs.map((spec) => spec.name);
     const [root = "", work = "", ...rest] = names;
-    writeFileSync(script, layoutScript("t", specs));
     const mux = tmuxMux(privateExec, { session: "t", env: {} });
-    expect(privateExec(["tmux", "-f", "/dev/null", "start-server", ";", "source-file", script]).ok).toBe(true);
+
+    // the first tab starts the server and the session, the others are opened behind it
+    expect(privateExec(["tmux", "-f", "/dev/null", ...tabOpen("t", specs[0]!, { first: true })]).ok).toBe(true);
+
+    for (const cmd of tabFill("t:0", specs[0]!)) expect(privateExec(["tmux", ...cmd]).ok).toBe(true);
+
+    for (const spec of specs.slice(1)) expect(mux.openTab(spec, TabFocus.Background).ok).toBe(true);
+
     expect(mux.sessionExists("t")).toBe(true);
     expect(mux.tabs()).toEqual(names);
 

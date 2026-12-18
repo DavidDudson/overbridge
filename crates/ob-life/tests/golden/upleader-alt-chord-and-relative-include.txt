@@ -1,0 +1,130 @@
+exit 0
+
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy"
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    }
+  }
+}
+--- scaffolded
+.overbridge/workspaces/w1.settings.json
+.overbridge/workspaces/w2.settings.json
+.overbridge/workspaces/w3.settings.json
+w1/.claude/settings.json
+w1/CLAUDE.md
+w2/.claude/settings.json
+w2/CLAUDE.md
+w3/.agents/hooks.json
+w3/.claude/settings.json
+w3/AGENTS.md
+w3/CLAUDE.md
+--- file .overbridge/tmux.conf
+set -g base-index 0
+set -g prefix None
+unbind C-b
+set -g status off
+set -g mouse on
+set -g set-clipboard on
+set -s extended-keys always
+set -as terminal-features 'xterm*:extkeys'
+set -g allow-set-title off
+set -g default-terminal tmux-256color
+set -as terminal-overrides ',*:RGB'
+set -g pane-border-style fg=brightblack
+set -g pane-active-border-style fg=brightblack
+set -g pane-border-lines single
+set -g pane-border-format "╭─ #[bold]#{pane_title}#[nobold] ─╮"
+set -g escape-time 10
+unbind -n MouseDrag1Border
+set-hook -g client-attached "run-shell -b \"ob widths\""
+set-hook -g client-resized "run-shell -b \"ob widths\""
+set-hook -g client-session-changed "run-shell -b \"ob widths\""
+set-hook -g after-select-window "run-shell -b \"ob widths\""
+set-hook -g after-split-window "run-shell -b \"ob widths\""
+set-hook -g after-kill-pane "run-shell -b \"ob widths\""
+set-hook -g after-new-window "run-shell -b \"ob widths\""
+bind -n WheelUpPane if -F -t = "#{||:#{mouse_any_flag},#{pane_in_mode}}" "send-keys -M" "if -F -t = '#{alternate_on}' 'send-keys -N 3 Up' 'copy-mode -e ; send-keys -X -N 3 scroll-up'"
+bind -n WheelDownPane if -F -t = "#{||:#{mouse_any_flag},#{pane_in_mode}}" "send-keys -M" "if -F -t = '#{alternate_on}' 'send-keys -N 3 Down' 'send-keys -M'"
+bind -n M-1 run-shell -b "ob go 1"
+bind -n M-2 run-shell -b "ob go 2"
+bind -n M-3 run-shell -b "ob go 3"
+bind -n M-4 run-shell -b "ob go 4"
+bind -n M-5 run-shell -b "ob go 5"
+bind -n M-6 run-shell -b "ob go 6"
+bind -n M-7 run-shell -b "ob go 7"
+bind -n M-8 run-shell -b "ob go 8"
+bind -n M-9 run-shell -b "ob go 9"
+bind -n M-, run-shell -b "ob go prev"
+bind -n M-. run-shell -b "ob go next"
+bind -n M-w run-shell -b "ob next"
+bind -n M-x switch-client -T overbridge
+bind -T overbridge 1 run-shell -b "ob top press 1"
+bind -T overbridge 2 run-shell -b "ob top press 2"
+bind -T overbridge 3 run-shell -b "ob top press 3"
+bind -T overbridge 4 run-shell -b "ob top press 4"
+bind -T overbridge 5 run-shell -b "ob top press 5"
+bind -T overbridge 6 run-shell -b "ob top press 6"
+bind -T overbridge 7 run-shell -b "ob top press 7"
+bind -T overbridge 8 run-shell -b "ob top press 8"
+bind -T overbridge 9 run-shell -b "ob top press 9"
+bind -T overbridge i run-shell -b "ob top press i"
+bind -T overbridge p run-shell -b "ob top press p"
+bind -T overbridge u run-shell -b "ob top press u"
+bind -T overbridge w run-shell -b "ob top press w"
+bind -T overbridge c run-shell -b "ob top press c"
+bind -T overbridge e run-shell -b "ob top press e"
+bind -T overbridge t run-shell -b "ob top press t"
+bind -T overbridge D run-shell -b "ob top press D"
+bind -T overbridge C run-shell -b "ob top press C"
+bind -T overbridge b run-shell -b "ob top press b"
+bind -T overbridge y run-shell -b "ob top press y"
+bind -T overbridge m run-shell -b "ob top press m"
+bind -T overbridge r run-shell -b "ob top press r"
+bind -T overbridge o run-shell -b "ob top press o"
+source-file -q "@ROOT@/extra.conf"
+set -g base-index 0
+--- file .overbridge/launch.log
+<at> tmux ob-golden-none create pid=<pid> ppid=<ppid>
+--- file tmux.log
+has-session -t =ob-golden-none
+-f @ROOT@/.overbridge/tmux.conf start-server ; source-file @ROOT@/.overbridge/layout.tmux ; attach-session -t =ob-golden-none

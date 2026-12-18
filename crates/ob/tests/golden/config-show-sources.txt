@@ -15,3 +15,5 @@ life.cleanup.immutable-max-age: 30d  # default
 life.cleanup.concurrency: 24  # default
 life.cleanup.max-rounds: 6  # default
 life.cleanup.pr-search-limit: 30  # default
+life.remove.git-timeout: 15m  # default
+life.remove.term-grace: 3s  # default
