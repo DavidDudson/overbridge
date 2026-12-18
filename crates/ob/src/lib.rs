@@ -140,6 +140,17 @@ mod tests {
     }
 
     #[rstest]
+    #[case(&["send", "w3", "hi"], Route::Rust)]
+    #[case(&["send"], Route::Rust)]
+    #[case(&["release"], Route::Rust)]
+    #[case(&["cleanup", "mark"], Route::Rust)]
+    #[case(&["cleanup"], Route::TypeScript)]
+    #[case(&["sender"], Route::TypeScript)]
+    fn the_lifecycle_commands_are_served_by_ob_life(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(LIFE, &args(words)), want);
+    }
+
+    #[rstest]
     #[case(&["mcp"], true)]
     #[case(&["mcp", "--x"], false)]
     #[case(&["status"], false)]

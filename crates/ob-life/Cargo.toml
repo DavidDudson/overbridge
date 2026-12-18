@@ -15,12 +15,14 @@ name = "ob_life"
 [dependencies]
 ob-cli = { path = "../ob-cli" }
 ob-fs = { path = "../ob-fs" }
+ob-mux = { path = "../ob-mux" }
 ob-spawn = { path = "../ob-spawn" }
 serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+rstest.workspace = true
 regex.workspace = true
 tempfile.workspace = true
 

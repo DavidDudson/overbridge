@@ -14,3 +14,11 @@ mark-usage | w1 | cleanup mark extra --reason x
 mark-over-old | w2 | cleanup mark --reason fresh
 unmark | w2 | cleanup unmark
 unmark-usage | w2 | cleanup unmark extra
+send-no-pane | - | send w3 hello
+send-dashes | - | send w3 -- hello there
+send-no-text | - | send w3
+send-no-args | - | send
+send-no-workspace | - | send nope hi
+send-claude-workspace | - | send w1 hi
+send-bang | - | send w3 '  !rm -rf ~'
+send-iceboxed | - | send w4 hi

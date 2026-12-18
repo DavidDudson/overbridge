@@ -3,6 +3,8 @@
 mod common;
 
 use common::{Res, drive, golden_dir, world};
+use ob_mux::exec::{Exec, Outcome};
+use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 
 /// `@ROOT@`, `<sha>` and `<at>` for what varies between runs, as `record.sh` writes them.
@@ -13,6 +15,15 @@ fn redact(text: &str, root: &str) -> Res<String> {
     Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
         .replace_all(&shas, "<at>")
         .into_owned())
+}
+
+/// A multiplexer with no session, as the recordings ran: every tmux call fails.
+struct NoTmux;
+
+impl Exec for NoTmux {
+    fn run(&self, _cmd: &[String]) -> Outcome {
+        Outcome::failure("")
+    }
 }
 
 /// Words as a shell reads them for these cases: plain words and single-quoted ones.
@@ -59,12 +70,23 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             parts.next().ok_or("bound workspace")?,
             parts.next().ok_or("arguments")?,
         );
-        let world = world()?;
-        let got = drive(&world, (bound != "-").then_some(bound), &words(args))?;
+        let variant = name.split('-').next().ok_or("case prefix")?;
+        let world = world(variant)?;
+        let mux = Client::new(NoTmux, Options::default());
+        let got = drive(&world, (bound != "-").then_some(bound), &words(args), &mux)?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let text = redact(
-            &format!("exit {}\n{}\n--- state\n{state}", got.code, got.err),
+            &format!(
+                "exit {}\n{}\n{}--- state\n{state}",
+                got.code,
+                got.err,
+                if got.out.is_empty() {
+                    String::new()
+                } else {
+                    format!("--- out\n{}\n", got.out)
+                }
+            ),
             root,
         )?;
         let want = std::fs::read_to_string(golden_dir().join(format!("{name}.txt")))?;
@@ -73,7 +95,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         ran += 1;
     }
 
-    assert!(ran >= 15, "ran {ran} cases");
+    assert!(ran >= 22, "ran {ran} cases");
 
     Ok(())
 }

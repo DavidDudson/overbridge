@@ -33,6 +33,22 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
     }
 }
 
+/// A copy of workspace `name`'s record, read without the lock as `readState` does.
+pub(crate) fn read_workspace(ctx: &Ctx<'_>, name: &str) -> Result<Record, Failure> {
+    let state: Option<Value> =
+        read_json(&ctx.env.meta().join("state.json")).map_err(|_unreadable| Failure::Fallback)?;
+    let missing = || Failure::say(format!("no workspace '{name}'"));
+    let root = state.ok_or_else(missing)?;
+    let found = root
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .ok_or(Failure::Fallback)?
+        .get(name)
+        .ok_or_else(missing)?;
+
+    found.as_object().cloned().ok_or(Failure::Fallback)
+}
+
 /// The workspace record `name` in `state`, or TypeScript's `no workspace` failure.
 pub(crate) fn workspace<'state>(
     state: &'state mut Value,
