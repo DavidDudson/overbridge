@@ -94,9 +94,12 @@ pub fn row_key(work: &WorkRow) -> &str {
     }
 }
 
+/// Digits a number is padded to, so ids up to 40 digits sort in number order.
+const DIGIT_WIDTH: usize = 40;
+
 /// The id with each digit run padded, so it sorts as text in number order.
 fn natural_key(id: &str) -> String {
-    let mut key = String::with_capacity(id.len().saturating_add(12));
+    let mut key = String::with_capacity(id.len().saturating_add(DIGIT_WIDTH));
     let mut digits = String::new();
     for ch in id.chars() {
         if ch.is_ascii_digit() {
@@ -112,7 +115,7 @@ fn natural_key(id: &str) -> String {
 }
 
 fn pad_into(key: &mut String, digits: &mut String) {
-    for _fill in digits.len()..12 {
+    for _fill in digits.len()..DIGIT_WIDTH {
         if digits.is_empty() {
             break;
         }
@@ -237,6 +240,8 @@ mod tests {
             work("ENG-1000", WorkStatus::Todo),
             work("ENG-999", WorkStatus::Todo),
             work("ENG-12", WorkStatus::Todo),
+            work("ENG-1000000000000", WorkStatus::Todo),
+            work("ENG-999999999999", WorkStatus::Todo),
         ]);
         let query = Query {
             sort: Sort::Item,
@@ -245,7 +250,13 @@ mod tests {
 
         assert_eq!(
             ids(&rows(&model, &query)),
-            ["ENG-12", "ENG-999", "ENG-1000"]
+            [
+                "ENG-12",
+                "ENG-999",
+                "ENG-1000",
+                "ENG-999999999999",
+                "ENG-1000000000000"
+            ]
         );
     }
 
