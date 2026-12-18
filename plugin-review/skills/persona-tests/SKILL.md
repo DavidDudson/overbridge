@@ -119,8 +119,8 @@ Language-specific detail: [references/js-unit-tests.md](references/js-unit-tests
 
 ## Severity
 
-- **Change Requested:** design 1, 3; 4 and 6 when H; 8's reverse-direction bullet when the source guarantees the round-trip; 8's new-option bullet when H. Unit 10, 11 (real-time wait), 12, 13, 14, 15 (except the Nit cases below), 16, 17, 22 (disabled test).
-- **Nit:** design 5, 7, 9; 26; 4 and 6 when M; 8's table bullet; 8's new-option bullet when M. Unit 11 (unpinned schedule), 18 (incidental verification), 19, 20, 21 (first two), 22 (rewritten expectation), 23, 24, 25.
+- **Change Requested:** design 1, 3; 4 and 6 when H; 8's reverse-direction bullet when the source guarantees the round-trip; 8's new-option bullet when H. Unit 10, 11 (real-time wait), 12, 13, 14, 15 (except the Nit cases below), 16, 17, 22 (disabled test), 25 (a snapshot, or a spec over 2 s), 26 (a test that earns no place and also slows the suite).
+- **Nit:** design 5, 7, 9; 4 and 6 when M; 8's table bullet; 8's new-option bullet when M. Unit 11 (unpinned schedule), 18 (incidental verification), 19, 20, 21 (first two), 22 (rewritten expectation), 23, 24, 25 (other cases), 26 (any other test that earns no place).
 - **Future:** the overflow beyond the five-finding cap; L-risk gaps worth a follow-up; a suite-wide table-driven matrix; 21's helper-mocked and unverified-side-effect cases; a shared builder across a suite.
 
 In the design lane, severity comes from the **risk of the behaviour**, not the rule. The same missing boundary is Change Requested on a price and not reported at all on a tooltip.
