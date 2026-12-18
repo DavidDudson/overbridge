@@ -1,7 +1,7 @@
 # How many `#[expect(...)]` attributes and `// arch-allow(rule): reason` comments each crate may hold,
 # counted over src, tests, examples and benches. The count may go down; raising a number is a reviewed diff.
 [budget]
-ob-checkq = 1         # pass.rs: serde serialize_with fixes the by-reference signature
+ob-checkq = 1    # pass.rs: serde serialize_with fixes the by-reference signature
 ob-hook = 1
 ob-proto = 4
 ob-shellview = 1
