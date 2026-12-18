@@ -40,6 +40,7 @@ Used for every PR in every repo instead of the repo's own `PULL_REQUEST_TEMPLATE
 <summary>Testing: <Unit & Integration & E2E | None></summary>
 
 **Existing behaviour:** <how regressions are covered><br>
+**Tests kept:** <the tests this PR keeps and what each proves | None, with the proof that stood in: repro output or a before/after run><br>
 **Variations:** <dimensions and values; covered set and where; combinations left out and why>
 
 - [ ] 🧪 Unit tests
@@ -123,10 +124,15 @@ Always present, in this order. The change items are `Yes`/`No`, each with bullet
 
 Summary: the test levels this PR adds or changes, capitalised and joined with `&` (`Unit & Integration`, `None`).
 
+- **Tests kept:** the permanent tests this PR adds and what each catches. A repro that proved the change once is deleted, so `None` plus the proof is a normal answer for a narrow fix.
 - **Existing behaviour:** how regressions are covered (existing tests, or an e2e run with its outcome). No cover is a test gap: close it before the PR opens.
 - **Variations:** only when the change spans two or more dimensions (product, role, account type, flag, state, locale).
 - Risks, follow-ups or a rejected alternative a reviewer needs to know go on a **Notes:** line here. Skip it when the diff makes the reasoning obvious.
 - Tick the test boxes that match the tests this PR adds or changes.
+### Assumptions (visible, only when the plan had `assumed` lines)
+
+- One `**Assumptions:**` line per guess the work still rests on and was not verified, with what breaks if it is wrong. Drop the label when every assumption was verified or asked. A reviewer's decision may turn on these, so they stay out of the collapsed blocks.
+
 ### Related items (collapsed)
 
 - Source: the item's links, its parent, and any item the diff or commits mention. Read each one's title.

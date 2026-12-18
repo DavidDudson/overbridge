@@ -9,6 +9,9 @@ export const AssertionRule = {
   NoAssertions: "no-assertions",
   ThresholdLowered: "threshold-lowered",
   Weakened: "weakened",
+  Snapshot: "snapshot",
+  TestHeavy: "test-heavy",
+  MockHeavy: "mock-heavy",
 } as const;
 
 export type AssertionRule = (typeof AssertionRule)[keyof typeof AssertionRule];
@@ -37,6 +40,14 @@ const TEST_FILE = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 const COVERAGE_FILE = /(^|\/)(vitest|vite|jest)\.(config|workspace)\.[^/]*$|(^|\/)(bunfig\.toml|package\.json|\.nycrc[^/]*|\.c8rc[^/]*)$/;
 
 export const isTestFile = (path: string) => TEST_FILE.test(path);
+
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|rs|kt|java|py|go|vue|svelte)$/;
+const RUST_TEST = /(^|\/)tests?\.rs$|_tests?\.rs$|(^|\/)tests\/.*\.rs$/;
+
+/** A source or test code file: what the test-to-source ratio counts (fixtures, docs and configs are neither). */
+export const isCodeFile = (path: string) => CODE_FILE.test(path);
+
+const isTestCode = (path: string) => isCodeFile(path) && (TEST_FILE.test(path) || RUST_TEST.test(path));
 
 const isCoverageFile = (path: string) => COVERAGE_FILE.test(path);
 
@@ -333,6 +344,55 @@ function weakened(file: FileDiff): Finding[] {
   return out;
 }
 
+const SNAPSHOT = /\.(?:toMatchSnapshot|toThrowErrorMatchingSnapshot)\(|\binsta::|\bassert_(?:\w+_)?snapshot!/;
+const INLINE_SNAPSHOT = /\.toMatchInlineSnapshot\(|\bassert_(?:\w+_)?inline_snapshot!/;
+const MOCK = /\b(?:vi|jest)\.(?:mock|doMock|fn|spyOn)\b|\.mock(?:Implementation|ReturnValue|ResolvedValue|RejectedValue)(?:Once)?\(|#\[automock\]|\bmock!\s*\{/;
+
+/** Added lines of a file, counted. */
+const addedCount = (f: FileDiff) => addedLines(f).length;
+
+/** Tests that compare against a stored blob: they pass by construction and break on any change, so they pin the implementation. */
+function snapshots(file: FileDiff): Finding[] {
+  const added = addedLines(file);
+  const hard = added.find((l) => SNAPSHOT.test(l.text));
+  const inline = added.find((l) => INLINE_SNAPSHOT.test(l.text));
+  const out: Finding[] = [];
+
+  if (file.status === "added" && file.path.endsWith(".snap")) out.push({ rule: AssertionRule.Snapshot, severity: Severity.Fail, file: file.path, message: "new snapshot file: assert the observable values with literals instead" });
+
+  if (hard) out.push({ rule: AssertionRule.Snapshot, severity: Severity.Fail, file: file.path, line: hard.no, message: "a snapshot assertion was added: assert the observable values with literals instead" });
+
+  if (inline) out.push({ rule: AssertionRule.Snapshot, severity: Severity.Warn, file: file.path, line: inline.no, message: "an inline snapshot was added: keep it small (under 10 lines) or assert literals" });
+
+  return out;
+}
+
+/** More than this many added mock lines in a file, and more of them than assertions, means the test checks the mocks, not the code. */
+const MOCK_FLOOR = 8;
+
+function mockHeavy(file: FileDiff): Finding[] {
+  const added = addedLines(file);
+  const mocks = added.filter((l) => MOCK.test(l.text));
+
+  if (mocks.length < MOCK_FLOOR || mocks.length <= count(added, ANY_ASSERT)) return [];
+
+  return [{ rule: AssertionRule.MockHeavy, severity: Severity.Warn, file: file.path, line: mocks[0]!.no, message: `${mocks.length} mock lines against ${count(added, ANY_ASSERT)} assertions added: inject a fake, or test one layer up` }];
+}
+
+/** A branch's added test lines above this, and above twice its added source lines, is a test-heavy diff. */
+const TEST_LINE_FLOOR = 60;
+const TEST_TO_SOURCE = 2;
+
+function testHeavy(files: readonly FileDiff[]): Finding[] {
+  const live = files.filter((f) => !f.binary && f.status !== "deleted" && isCodeFile(f.path));
+  const tests = live.filter((f) => isTestCode(f.path)).reduce((n, f) => n + addedCount(f), 0);
+  const source = live.filter((f) => !isTestCode(f.path)).reduce((n, f) => n + addedCount(f), 0);
+
+  if (tests <= TEST_LINE_FLOOR || tests <= TEST_TO_SOURCE * source) return [];
+
+  return [{ rule: AssertionRule.TestHeavy, severity: Severity.Warn, file: "(diff)", message: `${tests} test lines added against ${source} source lines (over ${TEST_TO_SOURCE}x): drop tests that restate the code, or fold them into a table` }];
+}
+
 /** A new file git does not track yet, as a diff that adds every line. */
 export function addedFile(path: string, text: string): FileDiff {
   const lines = text.split("\n");
@@ -353,7 +413,11 @@ export function findAssertionProblems(files: readonly FileDiff[], opts: GateOpti
     if (isCoverageFile(f.path)) out.push(...thresholdsLowered(f));
 
     if (f.status !== "deleted" && isTestFile(f.path)) out.push(...noAssertions(f, opts), ...weakened(f));
+
+    if (f.status !== "deleted" && (isTestFile(f.path) || isTestCode(f.path) || f.path.endsWith(".snap"))) out.push(...snapshots(f), ...mockHeavy(f));
   }
+
+  out.push(...testHeavy(files));
 
   return out;
 }

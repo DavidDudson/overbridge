@@ -152,6 +152,54 @@ describe("C: weakened assertions", () => {
   });
 });
 
+describe("test budget", () => {
+  const lines = (n: number, text = "  x();") => Array.from({ length: n }, () => text);
+  const files = (...parts: [string, string[]][]) => parseDiff(parts.map(([p, a]) => diffOf(p, a)).join("\n"));
+  const gate = (f: ReturnType<typeof files>) => findAssertionProblems(f, { read: () => "" });
+
+  test.each([
+    ["a snapshot call fails", "test/a.test.ts", ["  expect(out).toMatchSnapshot();"], Severity.Fail],
+    ["an insta snapshot fails", "crates/x/tests/a.rs", ["    insta::assert_snapshot!(out);"], Severity.Fail],
+    ["an inline snapshot only warns", "test/a.test.ts", ["  expect(out).toMatchInlineSnapshot(`x`);"], Severity.Warn],
+  ])("%s", (_name, path, added, severity) => {
+    const f = gate(files([path, added])).filter((x) => x.rule === AssertionRule.Snapshot);
+
+    expect(f.map((x) => x.severity)).toEqual([severity]);
+  });
+
+  test("a snapshot call in source code is not a test finding", () => {
+    expect(gate(files(["src/a.ts", ["  return toMatchSnapshot(x);"]])).filter((x) => x.rule === AssertionRule.Snapshot)).toEqual([]);
+  });
+
+  test.each([
+    ["70 test lines over 30 source lines warns", 70, 30, 1],
+    ["70 test lines over 35 source lines is exactly 2x and passes", 70, 35, 0],
+    ["60 test lines over no source passes the floor", 60, 0, 0],
+    ["61 test lines over no source warns", 61, 0, 1],
+  ])("%s", (_name, tests, source, warns) => {
+    const parts: [string, string[]][] = [["test/a.test.ts", lines(tests)]];
+
+    if (source) parts.push(["src/a.ts", lines(source)]);
+
+    expect(gate(files(...parts)).filter((x) => x.rule === AssertionRule.TestHeavy)).toHaveLength(warns);
+  });
+
+  test("rust test files count as tests and fixtures count as neither", () => {
+    expect(gate(files(["crates/x/src/a_tests.rs", lines(61)], ["test/fixtures/big.json", lines(500)])).some((x) => x.rule === AssertionRule.TestHeavy)).toBe(true);
+    expect(gate(files(["test/fixtures/big.json", lines(500)])).some((x) => x.rule === AssertionRule.TestHeavy)).toBe(false);
+  });
+
+  test.each([
+    ["8 mocks and 2 assertions warn", 8, 2, 1],
+    ["7 mocks do not", 7, 0, 0],
+    ["8 mocks against 8 assertions do not", 8, 8, 0],
+  ])("%s", (_name, mocks, asserts, warns) => {
+    const added = [...lines(mocks, "  vi.fn();"), ...lines(asserts, "  expect(1).toBe(1);")];
+
+    expect(gate(files(["test/a.test.ts", added])).filter((x) => x.rule === AssertionRule.MockHeavy)).toHaveLength(warns);
+  });
+});
+
 describe("exit code and output", () => {
   const fail = { rule: AssertionRule.NoAssertions, severity: Severity.Fail, file: "t.test.ts", line: 3, message: "m" } as const;
   const warn = { ...fail, severity: Severity.Warn } as const;
