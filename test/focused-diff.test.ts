@@ -48,6 +48,9 @@ describe("parseDiff", () => {
   });
 });
 
+const FILLER = [" k1", " k2", " k3", " k4", " k5", " k6", " k7"];
+const MOVED_LINES = ["function helper1(a: number) { return a * 1; }","function helper2(a: number) { return a * 2; }","function helper3(a: number) { return a * 3; }"];
+
 describe("noise classification", () => {
   test("formatting: whitespace, semicolons, trailing commas, quote style, reflow", () => {
     expect(noises(hunkDiff("a.ts", ["-const a = {b: 1, c: 'x'};", "+const a = {", '+  b: 1,', '+  c: "x",', "+};"]))).toEqual([Noise.Format]);
@@ -83,9 +86,6 @@ describe("noise classification", () => {
     expect(noises(hunkDiff("a.ts", [" const o = {", "+  useState,", " };"]))).toEqual([undefined]);
   });
 
-  const FILLER = [" k1", " k2", " k3", " k4", " k5", " k6", " k7"];
-  const MOVED_LINES = ["function helper1(a: number) { return a * 1; }","function helper2(a: number) { return a * 2; }","function helper3(a: number) { return a * 3; }"];
-
   test("a run of lines that only moved within its file is hidden at both ends", () => {
     expect(noises(hunkDiff("a.ts", [...MOVED_LINES.map((l) => `-${l}`), ...FILLER, ...MOVED_LINES.map((l) => `+${l}`)]))).toEqual([Noise.Moved, Noise.Moved]);
   });
@@ -103,7 +103,9 @@ describe("noise classification", () => {
   test("short generic lines are never moved", () => {
     expect(noises(hunkDiff("a.ts", ["-  return;", " x", "+  return;"]))).toEqual([undefined, undefined]);
   });
+});
 
+describe("noise classification, languages and joined lines", () => {
   test("quote style and semicolons are cosmetic only where the language says so", () => {
     expect(noises(hunkDiff("a.rs", ["-let c = 'a';", '+let c = "a";']))).toEqual([undefined]);
     expect(noises(hunkDiff("a.go", ["-r := 'a'", '+r := "a"']))).toEqual([undefined]);

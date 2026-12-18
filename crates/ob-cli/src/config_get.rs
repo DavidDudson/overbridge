@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::env::{Env, absolute, repo_of};
 use crate::git::Git;
 
-/// The value text TypeScript prints, or None to leave it to TypeScript (an unset key, an error, an owner layer, a value
+/// The value text TypeScript prints, or None to leave it to TypeScript (an unset key, an error, a registry it cannot judge, a value
 /// whose JavaScript spelling differs from Rust's).
 pub fn get(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
     let (key, path) = match args {
@@ -22,7 +22,7 @@ pub fn get(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
 
 /// The value of `key` as the text `String(value)` or `JSON.stringify` gives, for the config of `path` (default: the git root of the working folder).
 ///
-/// The outer None leaves the answer to TypeScript (an error, an owner layer, a value whose JavaScript spelling differs from Rust's); the inner None is an unset key.
+/// The outer None leaves the answer to TypeScript (an error, a registry this cannot judge, a value whose JavaScript spelling differs from Rust's); the inner None is an unset key.
 pub fn lookup(env: &Env, git: &dyn Git, key: &str, path: Option<&str>) -> Option<Option<String>> {
     let given = path.map_or_else(
         || git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone()),
@@ -38,15 +38,11 @@ pub fn lookup(env: &Env, git: &dyn Git, key: &str, path: Option<&str>) -> Option
     let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
 
     // an owner layer applies by the repo's registered remote, which lives in repos.toml
-    if layers
-        .to_json()
-        .get("owners")
-        .and_then(Value::as_object)
-        .is_none_or(|obj| !obj.is_empty())
-    {
-        return None;
-    }
-    let config = load_config_file(&file, repo.as_deref(), &layers, None).ok()?;
+    let owner = match repo.as_deref() {
+        Some(name) => crate::repos::owner_of(env, &layers, name)?,
+        None => None,
+    };
+    let config = load_config_file(&file, repo.as_deref(), &layers, owner.as_deref()).ok()?;
 
     match get_config_value(&config, key) {
         None => Some(None),
@@ -130,7 +126,7 @@ mod tests {
     }
 
     #[test]
-    fn a_root_owner_layer_is_left_to_typescript() {
+    fn a_root_owner_layer_without_a_registered_owner_leaves_the_key_unset() {
         let (_d, env) = project("version: 1\n");
         std::fs::write(
             env.root.join("config.yml"),

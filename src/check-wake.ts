@@ -93,7 +93,7 @@ export const sweepLost = (file: WakeFile, live: (check: WakeCheck) => boolean, n
   })),
 });
 
-export const isReady = (b: WakeBatch): boolean => b.entries.every((e) => e.result !== undefined);
+const isReady = (b: WakeBatch): boolean => b.entries.every((e) => e.result !== undefined);
 
 export const readyBatches = (file: WakeFile): WakeBatch[] => file.batches.filter(isReady);
 

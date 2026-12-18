@@ -22,9 +22,9 @@ const SEVERITIES: readonly Severity[] = [Severity.ChangeRequested, Severity.Nit,
 export const LINE_WINDOW = 3;
 
 /** Personas whose nits are style, naming, comments, type tidy-ups or missing tests: dropped on someone else's code, where only what a user or production would notice stays. */
-export const STYLE_PERSONAS: ReadonlySet<string> = new Set(["readability", "structure", "tests"]);
+const STYLE_PERSONAS: ReadonlySet<string> = new Set(["readability", "structure", "tests"]);
 
-export const CODE_REVIEW = "code-review";
+const CODE_REVIEW = "code-review";
 
 export interface Finding {
   severity: Severity;
@@ -42,7 +42,7 @@ const EXTERNAL: readonly string[] = [CODE_REVIEW, CODERABBIT];
 /** What a reviewer that is not a persona may say about its own run: why it left no findings. */
 const RUN_STATUSES = ["ok", "failed", "timed-out", "skipped"] as const;
 
-export interface PersonaResult {
+interface PersonaResult {
   /** The persona's name without `persona-`; `code-review` for the built-in review, `coderabbit-cli` for the CodeRabbit CLI. */
   name: string;
   inScope: boolean;
@@ -59,7 +59,7 @@ export interface RankedFinding extends Finding {
 }
 
 /** A ranked finding as the aggregate reports it, with the `findingId` that history and a later `review outcome` name it by. */
-export interface IdentifiedFinding extends RankedFinding {
+interface IdentifiedFinding extends RankedFinding {
   id: string;
   reviewers?: string[];
 }
@@ -86,7 +86,7 @@ export interface AggregateInput {
   own: boolean;
 }
 
-export interface Unparsed {
+interface Unparsed {
   file: string;
   problem: string;
 }
@@ -124,6 +124,30 @@ export interface ParsedResult {
   problems: string[];
 }
 
+interface FindingsParse {
+  findings: Finding[];
+  problems: string[];
+}
+
+/** The findings of a persona output that have a known severity, and a message for each that has not. */
+function parseFindings(list: readonly Json[]): FindingsParse {
+  const problems: string[] = [];
+  const findings: Finding[] = [];
+
+  for (const [i, f] of list.entries()) {
+    const severity = isRecord(f) ? SEVERITIES.find((s) => s === f.severity) : undefined;
+
+    if (!isRecord(f) || severity === undefined) {
+      problems.push(`finding ${i + 1}: severity must be one of ${SEVERITIES.join(", ")}`);
+      continue;
+    }
+
+    findings.push({ severity, category: str(f, "category"), file: str(f, "file"), line: isNumber(f.line) ? f.line : 0, summary: str(f, "summary"), detail: str(f, "detail"), suggestion: str(f, "suggestion") });
+  }
+
+  return { findings, problems };
+}
+
 /** One persona output; a message for what is wrong with it, with the findings that were fine. */
 export function parseResult(file: string, text: string): ParsedResult {
   let raw: Json;
@@ -135,20 +159,7 @@ export function parseResult(file: string, text: string): ParsedResult {
   }
 
   if (!isRecord(raw) || !isString(raw.persona) || !Array.isArray(raw.findings)) return { problems: ["expected {persona, inScope, findings}"] };
-  const problems: string[] = [];
-  const findings: Finding[] = [];
-
-  for (const [i, f] of raw.findings.entries()) {
-    const severity = isRecord(f) ? SEVERITIES.find((s) => s === f.severity) : undefined;
-
-    if (!isRecord(f) || severity === undefined) {
-      problems.push(`finding ${i + 1}: severity must be one of ${SEVERITIES.join(", ")}`);
-      continue;
-    }
-
-    findings.push({ severity, category: str(f, "category"), file: str(f, "file"), line: isNumber(f.line) ? f.line : 0, summary: str(f, "summary"), detail: str(f, "detail"), suggestion: str(f, "suggestion") });
-  }
-
+  const { findings, problems } = parseFindings(raw.findings);
   const result: PersonaResult = { name: nameOf(raw.persona) || nameOf(file.replace(/\.json$/, "")), inScope: isBoolean(raw.inScope) ? raw.inScope : true, findings };
   const status = RUN_STATUSES.find((s) => s === raw.status);
 
@@ -161,7 +172,7 @@ export function parseResult(file: string, text: string): ParsedResult {
   return { result, problems };
 }
 
-export interface CopilotComment {
+interface CopilotComment {
   path: string;
   line: number;
 }
@@ -194,15 +205,15 @@ export function parseCopilot(text: string): ParsedCopilot {
 
 const near = (a: number, b: number) => Math.abs(a - b) <= LINE_WINDOW;
 
-export const SIMILAR_LINE_WINDOW = 8;
+const SIMILAR_LINE_WINDOW = 8;
 
-export const SIMILAR_SHARE = 0.6;
+const SIMILAR_SHARE = 0.6;
 
-export const SIMILAR_MIN_SHARED = 3;
+const SIMILAR_MIN_SHARED = 3;
 
 const STOP_WORDS: ReadonlySet<string> = new Set(["the", "and", "for", "this", "that", "with", "from", "into", "when", "not", "are", "but", "can", "has", "have", "its", "than", "then", "there", "which", "will", "would", "should", "could", "may", "might", "only", "also", "here", "one", "any", "all", "use", "uses", "used", "using", "via", "per", "out"]);
 
-export const summaryWords = (text: string): ReadonlySet<string> =>
+const summaryWords = (text: string): ReadonlySet<string> =>
   new Set(
     text
       .toLowerCase()
@@ -230,7 +241,7 @@ export function similarText(a: string, b: string): boolean {
   return shared >= SIMILAR_MIN_SHARED && shared / shorter >= SIMILAR_SHARE;
 }
 
-export const sameProblem = (a: Finding, b: Finding): boolean => a.file === b.file && Math.abs(a.line - b.line) <= SIMILAR_LINE_WINDOW && similarText(a.summary, b.summary);
+const sameProblem = (a: Finding, b: Finding): boolean => a.file === b.file && Math.abs(a.line - b.line) <= SIMILAR_LINE_WINDOW && similarText(a.summary, b.summary);
 
 const bump = (counts: Record<string, number>, key: string) => {
   counts[key] = (counts[key] ?? 0) + 1;
@@ -269,35 +280,121 @@ function groupProblems(candidates: readonly Candidate[], rank: (persona: string)
   }, []);
 }
 
-/** Merge, filter and rank. See the file comment for what is and is not decided here. */
-export function aggregate(input: AggregateInput): Aggregate {
+interface Survivor {
+  finding: Finding;
+  reviewers: string[];
+}
+
+interface Kept extends Survivor {
+  persona: string;
+}
+
+type Why = "copilot" | "style";
+
+type Recorder = (persona: string, f: Finding, outcome: FindingOutcome) => void;
+
+/** What the external-reviewer pass reads and updates. */
+interface ExternalState {
+  dropped: Aggregate["dropped"];
+  record: Recorder;
+  filter: (persona: string, f: Finding) => Why | undefined;
+  survivors: Survivor[];
+  kept: Kept[];
+}
+
+const whyOutcome = (why: Why): FindingOutcome => (why === "copilot" ? "copilot-duplicate" : "style-dropped");
+
+const bySeverityRank = (a: Finding, b: Finding): number => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity);
+
+interface Collected {
+  results: PersonaResult[];
+  unparsed: Unparsed[];
+  endedAt: Map<string, number>;
+}
+
+/** The parsed persona outputs, what could not be parsed, and when each persona's output was written. */
+function collectOutputs(outputs: AggregateInput["outputs"]): Collected {
   const unparsed: Unparsed[] = [];
   const results: PersonaResult[] = [];
   const endedAt = new Map<string, number>();
-  const recs = new Map<string, FindingRecord[]>();
-  const record = (persona: string, f: Finding, outcome: FindingOutcome) => recs.set(persona, [...(recs.get(persona) ?? []), findingRecord({ persona, ...f }, outcome)]);
 
-  for (const { file, text, mtimeMs } of input.outputs) {
+  for (const { file, text, mtimeMs } of outputs) {
     const { result, problems } = parseResult(file, text);
 
-    if (!result) unparsed.push({ file, problem: problems.join("; ") });
-    else {
-      results.push(result);
-
-      if (mtimeMs !== undefined) endedAt.set(result.name, mtimeMs);
-
-      for (const problem of problems) unparsed.push({ file, problem });
+    if (!result) {
+      unparsed.push({ file, problem: problems.join("; ") });
+      continue;
     }
+
+    results.push(result);
+
+    if (mtimeMs !== undefined) endedAt.set(result.name, mtimeMs);
+
+    for (const problem of problems) unparsed.push({ file, problem });
   }
 
+  return { results, unparsed, endedAt };
+}
 
+/** The survivor, if any, whose nearby finding of the same or higher severity already says `f`: a nit never hides a defect. */
+const findSaid = (survivors: readonly Survivor[], f: Finding): Survivor | undefined =>
+  survivors.find((p) => p.finding.file === f.file && (near(p.finding.line, f.line) || sameProblem(p.finding, f)) && SEVERITIES.indexOf(p.finding.severity) <= SEVERITIES.indexOf(f.severity));
+
+/** One finding of an external reviewer: folded into a survivor that says it, dropped by a filter, or kept (and added to `own`). */
+function placeExternal(name: string, f: Finding, st: ExternalState, own: Survivor[]): void {
+  const said = findSaid(st.survivors, f);
+
+  if (said) {
+    if (name === CODE_REVIEW) st.dropped.codeReview += 1;
+    else st.dropped.coderabbit = (st.dropped.coderabbit ?? 0) + 1;
+
+    if (!said.reviewers.includes(name)) said.reviewers.push(name);
+
+    st.record(name, f, "duplicate");
+
+    return;
+  }
+
+  const why = st.filter(name, f);
+
+  if (why) {
+    bump(st.dropped[why], name);
+    st.record(name, f, whyOutcome(why));
+
+    return;
+  }
+
+  const entry = { finding: f, reviewers: [name] };
+  own.push(entry);
+  st.kept.push({ persona: name, ...entry });
+  st.record(name, f, "open");
+}
+
+/** Code-review, then CodeRabbit: each is deduped against the personas' survivors and those of the external reviewer before it. */
+function dedupeExternal(results: readonly PersonaResult[], st: ExternalState): void {
+  for (const name of EXTERNAL) {
+    for (const r of results.filter((x) => x.name === name)) {
+      const own: Survivor[] = [];
+
+      for (const f of r.findings) placeExternal(name, f, st, own);
+
+      st.survivors.push(...own);
+    }
+  }
+}
+
+/** Merge, filter and rank. See the file comment for what is and is not decided here. */
+export function aggregate(input: AggregateInput): Aggregate {
+  const { results, unparsed, endedAt } = collectOutputs(input.outputs);
+  const recs = new Map<string, FindingRecord[]>();
+  const record: Recorder = (persona, f, outcome) => void recs.set(persona, [...(recs.get(persona) ?? []), findingRecord({ persona, ...f }, outcome)]);
   const dropped: Aggregate["dropped"] = { codeReview: 0, coderabbit: 0, copilot: {}, style: {} };
   const { inline, bodies } = parseCopilot(input.copilot);
   const order = [...(input.plan?.personas.map((p) => p.name) ?? []), ...EXTERNAL];
   const rank = (p: string) => (order.includes(p) ? order.indexOf(p) : order.length);
 
   // what filters a finding out on its own: a Copilot comment near it (a blocking finding stays), or a style nit on someone else's code
-  const filter = (persona: string, f: Finding): "copilot" | "style" | undefined => {
+  const filter = (persona: string, f: Finding): Why | undefined => {
     if (f.severity !== Severity.ChangeRequested && inline.some((c) => c.path === f.file && near(c.line, f.line))) return "copilot";
 
     return !input.own && f.severity === Severity.Nit && STYLE_PERSONAS.has(persona) ? "style" : undefined;
@@ -305,74 +402,35 @@ export function aggregate(input: AggregateInput): Aggregate {
 
   // persona findings first: code-review is deduped only against the ones that survive
   const personaResults = results.filter((x) => !EXTERNAL.includes(x.name));
-  const judged = personaResults.flatMap((r) => r.findings.map((f): Candidate & { why: "copilot" | "style" | undefined } => ({ persona: r.name, finding: f, why: filter(r.name, f) })));
+  const judged = personaResults.flatMap((r) => r.findings.map((f): Candidate & { why: Why | undefined } => ({ persona: r.name, finding: f, why: filter(r.name, f) })));
   const groups = groupProblems(judged.filter((c) => c.why === undefined), rank);
   const leadOf = new Map<Finding, Group>(groups.flatMap((g) => g.members.map((m): [Finding, Group] => [m.finding, g])));
 
   for (const c of judged) {
     if (c.why) {
       bump(dropped[c.why], c.persona);
-      record(c.persona, c.finding, c.why === "copilot" ? "copilot-duplicate" : "style-dropped");
+      record(c.persona, c.finding, whyOutcome(c.why));
     } else {
       record(c.persona, c.finding, leadOf.get(c.finding)?.lead.finding === c.finding ? "open" : "duplicate");
     }
   }
 
-  const kept: { persona: string; finding: Finding; reviewers: string[] }[] = groups.map((g) => ({ persona: g.lead.persona, finding: g.lead.finding, reviewers: g.members.map((m) => m.persona) }));
-  const survivors: { finding: Finding; reviewers: string[] }[] = [...kept];
-  const sev = (s: Severity) => SEVERITIES.indexOf(s);
+  const kept: Kept[] = groups.map((g) => ({ persona: g.lead.persona, finding: g.lead.finding, reviewers: g.members.map((m) => m.persona) }));
 
-  // code-review, then CodeRabbit: each is deduped against the personas' survivors and those of the external reviewer before it
-  for (const name of EXTERNAL) {
-    for (const r of results.filter((x) => x.name === name)) {
-      const own: { finding: Finding; reviewers: string[] }[] = [];
+  dedupeExternal(results, { dropped, record, filter, survivors: [...kept], kept });
 
-      for (const f of r.findings) {
-        // a nearby finding of the same or higher severity already says it; a nit never hides a defect
-        const said = survivors.find((p) => p.finding.file === f.file && (near(p.finding.line, f.line) || sameProblem(p.finding, f)) && sev(p.finding.severity) <= sev(f.severity));
-
-        if (said) {
-          if (name === CODE_REVIEW) dropped.codeReview += 1;
-          else dropped.coderabbit = (dropped.coderabbit ?? 0) + 1;
-
-          if (!said.reviewers.includes(r.name)) {
-            said.reviewers.push(r.name);
-          }
-
-          record(r.name, f, "duplicate");
-          continue;
-        }
-
-        const why = filter(r.name, f);
-
-        if (why) {
-          bump(dropped[why], r.name);
-          record(r.name, f, why === "copilot" ? "copilot-duplicate" : "style-dropped");
-        } else {
-          const entry = { finding: f, reviewers: [r.name] };
-          own.push(entry);
-          kept.push({ persona: r.name, ...entry });
-          record(r.name, f, "open");
-        }
-      }
-
-      survivors.push(...own);
-    }
-  }
-
-  const findings = kept
-    .map(({ persona, finding: f, reviewers }): IdentifiedFinding => {
-      const ranked: IdentifiedFinding = { ...f, persona, id: findingId(persona, f.severity, f.file, f.line) };
-
-      if (reviewers.length > 1) {
-        ranked.reviewers = [...reviewers];
-      }
-
-      return ranked;
-    })
-    .toSorted((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || rank(a.persona) - rank(b.persona) || a.persona.localeCompare(b.persona) || a.file.localeCompare(b.file) || a.line - b.line);
+  const findings = kept.map(identified).toSorted((a, b) => bySeverityRank(a, b) || rank(a.persona) - rank(b.persona) || a.persona.localeCompare(b.persona) || a.file.localeCompare(b.file) || a.line - b.line);
 
   return { findings, table: table(input.plan, results, findings, unparsed), notes: notes(dropped, findings), unparsed, dropped, copilotBodies: bodies, tally: tallies(input.plan, results, findings, endedAt, recs) };
+}
+
+/** A kept finding with its id, and the reviewers that raised it when more than one did. */
+function identified({ persona, finding: f, reviewers }: Kept): IdentifiedFinding {
+  const ranked: IdentifiedFinding = { ...f, persona, id: findingId(persona, f.severity, f.file, f.line) };
+
+  if (reviewers.length > 1) ranked.reviewers = [...reviewers];
+
+  return ranked;
 }
 
 const severityCounts = (severities: readonly Severity[]): SeverityCounts => ({
@@ -457,33 +515,49 @@ function notes(dropped: Aggregate["dropped"], findings: readonly IdentifiedFindi
 
 const count = (findings: readonly RankedFinding[], persona: string, severity: Severity) => findings.filter((f) => f.persona === persona && f.severity === severity).length;
 
+/** The reviewers a panel ran: the plan's personas, code-review unless the plan drops it, and CodeRabbit when planned or (with no plan) present. */
+function ranNames(plan: PlanLike | undefined, results: readonly PersonaResult[]): string[] {
+  const planned = plan?.personas.map((p) => p.name) ?? results.flatMap((r) => (EXTERNAL.includes(r.name) ? [] : [r.name]));
+  const codeReview = plan?.codeReview === false ? [] : [CODE_REVIEW];
+  const rabbit = plan ? plan.coderabbit : results.some((r) => r.name === CODERABBIT);
+
+  return [...planned, ...codeReview, ...(rabbit ? [CODERABBIT] : [])];
+}
+
+/** The table's status cell for a reviewer that left a result. */
+function resultStatus(name: string, result: PersonaResult): string {
+  switch (result.status) {
+    case "skipped":
+      return `skipped (${result.reason ?? "no reason given"})`;
+    case "timed-out":
+      return `timed out (${result.reason ?? "no result"})`;
+    case "failed":
+      return `failed (${result.reason ?? "no reason given"})`;
+    default:
+      break;
+  }
+
+  if (!result.inScope) return "ran (inScope:false)";
+
+  if (name === CODE_REVIEW) return "ran (medium)";
+
+  return result.findings.length === 0 ? "ran (clean)" : "ran";
+}
+
+const statusOf = (name: string, result: PersonaResult | undefined, unparsed: readonly Unparsed[]): string => {
+  if (result) return resultStatus(name, result);
+
+  return unparsed.some((u) => nameOf(u.file.replace(/\.json$/, "")) === name) ? "unparsed" : "no result";
+};
+
 /** The coverage table: one row per persona that ran or was skipped, counts after the filters. */
 function table(plan: PlanLike | undefined, results: readonly PersonaResult[], findings: readonly RankedFinding[], unparsed: readonly Unparsed[]): string {
-  const planned = plan?.personas.map((p) => p.name) ?? results.flatMap((r) => (EXTERNAL.includes(r.name) ? [] : [r.name]));
-  const ran = [...planned, ...(plan?.codeReview === false ? [] : [CODE_REVIEW]), ...(plan?.coderabbit || (!plan && results.some((r) => r.name === CODERABBIT)) ? [CODERABBIT] : [])];
+  const ran = ranNames(plan, results);
   const strays = results.flatMap((r) => (ran.includes(r.name) ? [] : [r.name]));
   const rows: string[][] = [["Persona", "CR", "Nit", "Future", "Status"]];
 
   for (const name of [...ran, ...strays]) {
-    const result = results.find((r) => r.name === name);
-
-    const status = !result
-      ? unparsed.some((u) => nameOf(u.file.replace(/\.json$/, "")) === name)
-        ? "unparsed"
-        : "no result"
-      : result.status === "skipped"
-        ? `skipped (${result.reason ?? "no reason given"})`
-        : result.status === "timed-out"
-          ? `timed out (${result.reason ?? "no result"})`
-          : result.status === "failed"
-            ? `failed (${result.reason ?? "no reason given"})`
-            : !result.inScope
-              ? "ran (inScope:false)"
-              : name === CODE_REVIEW
-                ? "ran (medium)"
-                : result.findings.length === 0
-                  ? "ran (clean)"
-                  : "ran";
+    const status = statusOf(name, results.find((r) => r.name === name), unparsed);
 
     rows.push([name, ...SEVERITIES.map((s) => String(count(findings, name, s))), status]);
   }

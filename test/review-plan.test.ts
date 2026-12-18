@@ -131,7 +131,9 @@ describe("planReview", () => {
     const f = fake({ stackBelow: "feat/below", answers: { "rev-list --count origin/dev..HEAD": ok("1"), "merge-base origin/dev HEAD": ok("mb") } });
     expect(planReview({ ...input, base: "origin/dev" }, f.deps).scope.base).toBe("origin/dev");
   });
+});
 
+describe("planReview, working tree and behind", () => {
   test("no commits ahead and a dirty tree reviews the working tree", () => {
     const f = fake({ answers: { "rev-list --count origin/main..HEAD": ok("0"), "status --porcelain": ok(" M src/a.ts"), "diff mb wt-tree": ok(PATCH.trimEnd()) } });
     const plan = planReview(input, f.deps);

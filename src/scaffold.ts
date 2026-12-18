@@ -22,7 +22,7 @@ const MCP_SERVER = "overbridge";
  * Commands the overbridge skills run that auto mode's classifier otherwise blocks as unrequested writes to a
  * connected app. Merging a PR (`gh pr merge`, `gh stack merge`) stays gated: the user merges.
  */
-export const ALLOWED_COMMANDS = [
+const ALLOWED_COMMANDS = [
   "Bash(overbridge:*)",
   `mcp__${MCP_SERVER}`,
   "Bash(gh pr create:*)",
@@ -53,7 +53,7 @@ export function mcpConfig(): string {
 }
 
 /** Intent rules for the classifier: actions a command pattern cannot express. */
-export const AUTO_MODE_ALLOW = [
+const AUTO_MODE_ALLOW = [
   "Requesting a Copilot review on the user's own PR (POST requested_reviewers) is allowed.",
   "Replying to and resolving review threads left by automated reviewers (Copilot and other bots) on the user's own PR is allowed. Never resolve a human's thread.",
   "Force-pushing with --force-with-lease to a feature branch of the user's own open PR, including through gh stack push, is allowed. Never force-push the default branch or another person's branch, and never use bare --force.",
@@ -97,7 +97,7 @@ export function scaffold(ws: string) {
 }
 
 /** The marker the agent hook reads for the mode: present while it is on, gone while it is off. */
-export function writeZeroCommentsMarker(ws: string, on: boolean) {
+function writeZeroCommentsMarker(ws: string, on: boolean) {
   const file = zeroCommentsMarker(metaDir(), ws);
 
   if (on) {
@@ -214,13 +214,13 @@ function permissionGateHook(seconds: number) {
 }
 
 /** Claude kills a hook at its timeout and carries on without it, so each gets one: a stuck hook must not stall a tool call for Claude's long default. */
-export const GUARD_TIMEOUT_SECONDS = 30;
+const GUARD_TIMEOUT_SECONDS = 30;
 
 /** The recorder after a tool call, which never blocks it. */
-export const HOOK_TIMEOUT_SECONDS = 15;
+const HOOK_TIMEOUT_SECONDS = 15;
 
 /** The state hooks (turn start and end, session start and end) snapshot or close a turn in git, which can take a while on a big worktree. */
-export const STATE_HOOK_TIMEOUT_SECONDS = 60;
+const STATE_HOOK_TIMEOUT_SECONDS = 60;
 
 /**
  * The hook binary: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined when no binary is installed: then the workspace gets no hooks (see `agentStateHooks`).
@@ -263,7 +263,7 @@ function agentStateHooks() {
 }
 
 /** An orchestration tab's Claude settings, kept in the meta dir so no Claude starting in a folder picks them up. */
-export const orchestrationSettingsPath = (tab: string) => join(metaDir(), "orchestration", `${tab}.settings.json`);
+const orchestrationSettingsPath = (tab: string) => join(metaDir(), "orchestration", `${tab}.settings.json`);
 
 /**
  * (Re)write the settings an orchestration tab's Claude loads with `--settings`: the agent-state hooks and the
@@ -287,7 +287,7 @@ export function scaffoldOrchestration(tab: string): string {
 }
 
 /** The plugin settings a workspace Claude loads with `--settings`, kept in the meta dir like the orchestration ones. */
-export const pluginSettingsPath = () => join(metaDir(), "plugins.settings.json");
+const pluginSettingsPath = () => join(metaDir(), "plugins.settings.json");
 
 /**
  * (Re)write the plugin settings and return their path. A workspace Claude gets them through `--settings` as well

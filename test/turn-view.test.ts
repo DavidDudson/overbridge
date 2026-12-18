@@ -28,8 +28,7 @@ describe("a diff view pinned to a turn", () => {
   });
 
   test("the header names a pinned turn, and the newest turn stays 'last turn'", () => {
-    // eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-    const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+    const strip = (s: string) => Bun.stripANSI(s);
     const n = { files: 1, added: 1, deleted: 0 };
 
     expect(strip(headerLine({ scope: "turn", mode: "focused", relaxed: false }, n))).toContain("last turn");

@@ -117,6 +117,9 @@ describe("lifecycle", () => {
     expect(r.err).toContain("post-checkout hooks skipped for w3/app");
   });
 
+});
+
+describe("hook env and reports", () => {
   test("post-pr is told the PR number", () => {
     rmSync(logFile, { force: true });
     writeRoot(`defaults:\n  hooks:\n    post-pr: '${record}'\n`);

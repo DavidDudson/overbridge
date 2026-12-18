@@ -71,6 +71,9 @@ describe("progressOf", () => {
     const p = progressOf(facts({ phase: { phase: "mob-review", at: T0 + 5 }, local: { review: { at: T0, findings: 0 } } }));
     expect(p.cells["mob-review"]).toBe(Cell.Running);
   });
+});
+
+describe("progressOf, pull request stages", () => {
   test("a draft PR is the current cell", () => {
     const p = progressOf(facts({ local: shipped(), pr: pr({ draft: true, status: "blocked" }) }));
     expect(p.current).toBe(Stage.Pr);

@@ -104,6 +104,25 @@ function messageSink() {
   };
 }
 
+/** The picker's frame for the list's current state. */
+function pickerView(state: { repos: string[]; selected: number; open: string | undefined; message: string | undefined }, width: number, height: number): PickerView {
+  const { repos, selected, open, message } = state;
+  const checkedOut = new Set(repos.filter((r) => existsSync(exploreDir(r))));
+  const view: PickerView = { repos, selected, checkedOut, width, height };
+
+  if (open !== undefined) view.open = open;
+
+  if (message) view.message = message;
+
+  return view;
+}
+
+function quitExplore(deps: TerminalDeps): never {
+  closeExplorePanes(deps);
+  process.stdout.write(LEAVE_SCREEN);
+  process.exit(0);
+}
+
 /** The repo list on the left of the @explore tab: Enter or a click opens that repo's panel beside it. */
 export async function exploreList() {
   guardPane("explore");
@@ -123,18 +142,13 @@ export async function exploreList() {
 
   const draw = () => {
     const width = process.stdout.columns ?? 80;
-    const checkedOut = new Set(repos.filter((r) => existsSync(exploreDir(r))));
-    const view: PickerView = { repos, selected, checkedOut, width, height: height() };
 
-    if (open !== undefined) {
-      view.open = open;
-    }
+    painter.paint(frame(renderPicker(pickerView({ repos, selected, open, message }, width, height())), height(), width));
+  };
 
-    if (message) {
-      view.message = message;
-    }
-
-    painter.paint(frame(renderPicker(view), height(), width));
+  const refreshOpen = () => {
+    open = openPanelRepo(deps.mux.listPanes());
+    draw();
   };
 
   const choose = async (repo: string) => {
@@ -154,8 +168,7 @@ export async function exploreList() {
       });
     } finally {
       choosing = false;
-      open = openPanelRepo(deps.mux.listPanes());
-      draw();
+      refreshOpen();
     }
 
     const next = queued;
@@ -190,11 +203,8 @@ export async function exploreList() {
       const current = repos[selected];
       const action = resolveKey(Keyset.explore, input.key);
 
-      if (action === Action.Quit) {
-        closeExplorePanes(deps);
-        process.stdout.write(LEAVE_SCREEN);
-        process.exit(0);
-      } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, repos.length);
+      if (action === Action.Quit) quitExplore(deps);
+      else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, repos.length);
       else if ((action === Action.Enter || input.key === " ") && current !== undefined) void choose(current);
     }
 
@@ -204,10 +214,7 @@ export async function exploreList() {
 
   // the open marker follows a panel closed with q
   setInterval(() => {
-    if (isFocused(EXPLORE_TAB, readView())) {
-      open = openPanelRepo(deps.mux.listPanes());
-      draw();
-    }
+    if (isFocused(EXPLORE_TAB, readView())) refreshOpen();
   }, LIST_POLL_MS);
 
   draw();

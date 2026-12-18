@@ -149,11 +149,25 @@ export function isStaleLock(owner: LockOwner | undefined, dirMtime: number, now:
   return isOlder(owner?.at ?? dirMtime, now, spec.timeoutSeconds * 1000 + RUN_MARGIN_MS + STALE_LOCK_MARGIN_MS);
 }
 
+/** Where and as whom `claimRun` claims: the meta directory, how a pid is checked for life, and the run's name (`runName`). */
+interface ClaimOptions {
+  meta?: string;
+  alive?: (pid: number) => boolean;
+  name?: string;
+}
+
+/** Where `startRun` writes the input, and the list the run decorates. */
+interface StartOptions {
+  meta?: string;
+  list?: DecoratorList;
+}
+
 /**
  * Claim `spec`'s run: take its lock (or a stale one over), record the claim's token as the lock's owner and stamp the start
  * on `key`. Returns the token, which the run releases the lock with; undefined when another run holds it.
  */
-export function claimRun(spec: DecoratorSpec, now: number, key: string, meta = metaDir(), alive: (pid: number) => boolean = pidAlive, name: string = spec.id): string | undefined {
+export function claimRun(spec: DecoratorSpec, now: number, key: string, opts: ClaimOptions = {}): string | undefined {
+  const { meta = metaDir(), alive = pidAlive, name = spec.id } = opts;
   const dir = lockDir(name, meta);
   mkdirSync(dirname(dir), { recursive: true });
 
@@ -199,7 +213,8 @@ function recordPid(id: string, token: string, pid: number, meta: string): void {
 export const runArgs = (id: string, list: DecoratorList, token: string): string[] => ["decorators", "run", id, ...(list === "workspaces" ? [] : ["--list", list]), "--token", token];
 
 /** Hand `input` to a detached, bounded `overbridge decorators run <id>` for `list`; the lock is released when it cannot start. */
-export function startRun(spec: DecoratorSpec, key: string, input: DecoratorStdin, token: string, meta = metaDir(), list: DecoratorList = "workspaces"): void {
+export function startRun(spec: DecoratorSpec, key: string, input: DecoratorStdin, token: string, opts: StartOptions = {}): void {
+  const { meta = metaDir(), list = "workspaces" } = opts;
   const name = runName(spec.id, list);
 
   try {
@@ -242,8 +257,8 @@ export const realDecorateDeps: DecorateDeps = {
   read: (name) => readRecord(name),
   started: (name) => readStarted(name),
   refreshAt: (id) => readRefresh(id),
-  claim: (spec, now, key, name) => claimRun(spec, now, key, undefined, undefined, name),
-  start: (spec, key, input, token, list) => startRun(spec, key, input, token, undefined, list),
+  claim: (spec, now, key, name) => claimRun(spec, now, key, { name }),
+  start: (spec, key, input, token, list) => startRun(spec, key, input, token, { list }),
   failed: (name, key, record, now) => recordStartFailure(name, key, record, now),
   now: Date.now,
 };
@@ -348,6 +363,67 @@ function failureOf(spec: DecoratorSpec, ran: Ran): string | undefined {
   return undefined;
 }
 
+/** What a run needs once its decorator and input are found. */
+interface RunTarget {
+  spec: DecoratorSpec;
+  given: RunInput;
+  name: string;
+  list: DecoratorList;
+  started: number;
+}
+
+/** The decorator `id` and the input its run was handed; prints why and returns undefined when either is missing. */
+function resolveRun(id: string, name: string, list: DecoratorList, deps: RunDeps): { spec: DecoratorSpec; given: RunInput } | undefined {
+  const spec = deps.specs().find((s) => s.id === id);
+
+  if (!spec) {
+    console.error(`overbridge decorators: no decorator '${id}' in ${rootConfigPath()}`);
+
+    return undefined;
+  }
+
+  if (!specsFor(list, [spec]).length) {
+    console.error(`overbridge decorators: '${id}' does not decorate the ${list} list`);
+
+    return undefined;
+  }
+
+  const given = deps.readInput(name, list);
+
+  if (!given) {
+    console.error(`overbridge decorators: no input for '${name}' yet; the pane showing the ${list} writes it when the decorator is due`);
+
+    return undefined;
+  }
+
+  return { spec, given };
+}
+
+/** Run the decorator and record its rows, or why it failed with the last good rows kept. Returns the exit code. */
+async function execAndRecord(deps: RunDeps, target: RunTarget): Promise<number> {
+  const { spec, given, name, list, started } = target;
+  let error: string | undefined;
+  let rows = deps.read(name)?.rows ?? {};
+
+  try {
+    const ran = await deps.exec(spec, JSON.stringify(given.input), list);
+    error = failureOf(spec, ran);
+
+    if (!error) {
+      const parsed = parseDecoratorOutput(ran.stdout);
+
+      if ("error" in parsed) error = parsed.error;
+      else rows = parsed.rows;
+    }
+  } catch (e) {
+    error = `could not run: ${errorMessage(e)}`;
+  }
+
+  deps.write(name, error ? { key: given.key, at: started, rows, error: cleanText(error, MAX_ERROR_COLS) } : { key: given.key, at: started, rows });
+
+  return error ? 1 : 0;
+}
+
 /**
  * `overbridge decorators run <id> [--list <list>] [--token <t>]`: run the decorator on the input the pane showing `list`
  * wrote and record the rows. A failed run records why and keeps the last good rows. `token` is the claim of the pane that
@@ -359,30 +435,11 @@ export async function runDecorator(id: string, token: string | undefined, deps: 
   let held = token;
 
   try {
-    const spec = deps.specs().find((s) => s.id === id);
+    const found = resolveRun(id, name, list, deps);
 
-    if (!spec) {
-      console.error(`overbridge decorators: no decorator '${id}' in ${rootConfigPath()}`);
-
-      return 1;
-    }
-
-    if (!specsFor(list, [spec]).length) {
-      console.error(`overbridge decorators: '${id}' does not decorate the ${list} list`);
-
-      return 1;
-    }
-
-    const given = deps.readInput(name, list);
-
-    if (!given) {
-      console.error(`overbridge decorators: no input for '${name}' yet; the pane showing the ${list} writes it when the decorator is due`);
-
-      return 1;
-    }
-
+    if (!found) return 1;
     const started = deps.now();
-    held ??= deps.claim(spec, started, given.key, name);
+    held ??= deps.claim(found.spec, started, found.given.key, name);
 
     if (held === undefined) {
       console.error(`overbridge decorators: '${name}' is running already`);
@@ -390,27 +447,7 @@ export async function runDecorator(id: string, token: string | undefined, deps: 
       return 1;
     }
 
-    const last = deps.read(name);
-    let error: string | undefined;
-    let rows = last?.rows ?? {};
-
-    try {
-      const ran = await deps.exec(spec, JSON.stringify(given.input), list);
-      error = failureOf(spec, ran);
-
-      if (!error) {
-        const parsed = parseDecoratorOutput(ran.stdout);
-
-        if ("error" in parsed) error = parsed.error;
-        else rows = parsed.rows;
-      }
-    } catch (e) {
-      error = `could not run: ${errorMessage(e)}`;
-    }
-
-    deps.write(name, error ? { key: given.key, at: started, rows, error: cleanText(error, MAX_ERROR_COLS) } : { key: given.key, at: started, rows });
-
-    return error ? 1 : 0;
+    return await execAndRecord(deps, { ...found, name, list, started });
   } finally {
     if (held !== undefined) deps.release(name, held);
   }
@@ -485,7 +522,7 @@ export const realRunDeps = (): RunDeps => ({
   read: (name) => readRecord(name),
   write: (name, record) => writeRecord(name, record),
   exec: (spec, stdin, list) => execDecorator(spec, stdin, undefined, list),
-  claim: (spec, now, key, name) => claimRun(spec, now, key, undefined, undefined, name),
+  claim: (spec, now, key, name) => claimRun(spec, now, key, { name }),
   release: (name, token) => releaseRun(name, token),
   now: Date.now,
 });

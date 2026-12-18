@@ -24,7 +24,7 @@ describe("recordTurn", () => {
   const turn = (ws: string, ...steps: [string, string?, string?][]) => {
     let now = 1000;
 
-    for (const [event, tool, source] of steps) recordTurn(meta, ws, event, tool, source, (now += 1000));
+    for (const [event, tool, source] of steps) recordTurn(meta, ws, { event, tool, source }, (now += 1000));
   };
 
   const receipt = (ws: string) => readReceipt(ws, meta);
@@ -44,8 +44,8 @@ describe("recordTurn", () => {
   });
 
   test("an ordinary tool call writes nothing", () => {
-    recordTurn(meta, "w", "PostToolUse", "Bash", undefined);
-    recordTurn(meta, "w", "PreToolUse", "Edit", undefined);
+    recordTurn(meta, "w", { event: "PostToolUse", tool: "Bash" });
+    recordTurn(meta, "w", { event: "PreToolUse", tool: "Edit" });
     expect(() => readFileSyncOrNull(turnPath(meta, "w"))).not.toThrow();
     expect(readFileSyncOrNull(turnPath(meta, "w"))).toBeNull();
   });
@@ -59,8 +59,8 @@ describe("recordTurn", () => {
 
   test("a compaction survives the next prompt", () => {
     writeContext("w", 40, Date.now());
-    recordTurn(meta, "w", "PreCompact", undefined, undefined, Date.now());
-    recordTurn(meta, "w", "UserPromptSubmit", undefined, undefined, Date.now());
+    recordTurn(meta, "w", { event: "PreCompact" }, Date.now());
+    recordTurn(meta, "w", { event: "UserPromptSubmit" }, Date.now());
     expect(readGauge("w", Date.now(), meta)?.compacted).toBe(true);
   });
 });
@@ -84,7 +84,7 @@ describe("readGauge", () => {
 
   test("the compaction marker lapses after its window", () => {
     const at = 1_000_000;
-    recordTurn(meta, "w", "PreCompact", undefined, undefined, at);
+    recordTurn(meta, "w", { event: "PreCompact" }, at);
     writeContext("w", 40, at + COMPACT_SHOWN_MS);
     expect(readGauge("w", at + COMPACT_SHOWN_MS - 1, meta)?.compacted).toBe(true);
     expect(readGauge("w", at + COMPACT_SHOWN_MS + 1, meta)?.compacted).toBe(false);

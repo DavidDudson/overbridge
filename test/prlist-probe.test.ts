@@ -140,10 +140,11 @@ describe("notification probe", () => {
   });
 });
 
-describe("refreshPrList", () => {
-  let tmp: string;
-  const savedRoot = process.env.OVERBRIDGE_ROOT;
+let tmp: string;
+const savedRoot = process.env.OVERBRIDGE_ROOT;
 
+/** A fresh `OVERBRIDGE_ROOT` for each test of the calling describe. */
+function useRefreshRoot() {
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), "overbridge-prlist-"));
     process.env.OVERBRIDGE_ROOT = tmp;
@@ -155,57 +156,66 @@ describe("refreshPrList", () => {
     else process.env.OVERBRIDGE_ROOT = savedRoot;
     rmSync(tmp, { recursive: true, force: true });
   });
+}
 
-  const fullNode = { ...probeNode(URL_A, T1, "SUCCESS"), number: 1, title: "Fix", isDraft: false, repository: { nameWithOwner: "o/r" }, author: { login: "me" } };
+const fullNode = { ...probeNode(URL_A, T1, "SUCCESS"), number: 1, title: "Fix", isDraft: false, repository: { nameWithOwner: "o/r" }, author: { login: "me" } };
 
-  let feedCalls: string[] = [];
-  let feed = (_cmd: string[]): RunResult => ({ ok: false, code: 1, stdout: "", stderr: "gh: not available" });
+let feedCalls: string[] = [];
+let feed = (_cmd: string[]): RunResult => ({ ok: false, code: 1, stdout: "", stderr: "gh: not available" });
 
+
+/** A runner that answers the probe and the full read, recording which ran. */
+function github(nodes: () => (typeof fullNode & { reviewRequests?: { nodes: never[] } })[]) {
+  const calls: string[] = [];
+
+  const runner = (cmd: string[]): RunResult => {
+    const query = cmd.find((a) => a.startsWith("query=")) ?? "";
+
+    // the conditional notifications read: not a GraphQL call, and answered per test through `feed`
+    if (cmd.includes("--include")) {
+      feedCalls.push(cmd.join(" "));
+
+      return feed(cmd);
+    }
+
+    if (cmd.includes("user")) {
+      calls.push("user");
+
+      return ok("me\n");
+    }
+
+    // @prs reads in two steps: a search for ids, then the details by id
+    if (query.includes("nodes(ids")) {
+      calls.push("detail");
+
+      return ok(JSON.stringify({ data: { nodes: nodes() } }));
+    }
+
+    if (query.includes("recent:")) {
+      calls.push(`full ${/first:(\d+)/.exec(query)?.[1]}`);
+
+      return ok(reply(nodes().map((n, i) => ({ id: `PR_${i}`, ...n }))));
+    }
+
+    calls.push(query.includes("reviewThreads") || query.includes("reviewRequests") ? `full ${/first: ?(\d+)/.exec(query)?.[1]}` : "probe");
+
+    return ok(reply(nodes()));
+  };
+
+  return { runner, calls };
+}
+
+/** Resets the notification feed double for each test of the calling describe. */
+function useFeedDouble() {
   beforeEach(() => {
     feedCalls = [];
     feed = () => ({ ok: false, code: 1, stdout: "", stderr: "gh: not available" });
   });
+}
 
-  /** A runner that answers the probe and the full read, recording which ran. */
-  function github(nodes: () => (typeof fullNode & { reviewRequests?: { nodes: never[] } })[]) {
-    const calls: string[] = [];
-
-    const runner = (cmd: string[]): RunResult => {
-      const query = cmd.find((a) => a.startsWith("query=")) ?? "";
-
-      // the conditional notifications read: not a GraphQL call, and answered per test through `feed`
-      if (cmd.includes("--include")) {
-        feedCalls.push(cmd.join(" "));
-
-        return feed(cmd);
-      }
-
-      if (cmd.includes("user")) {
-        calls.push("user");
-
-        return ok("me\n");
-      }
-
-      // @prs reads in two steps: a search for ids, then the details by id
-      if (query.includes("nodes(ids")) {
-        calls.push("detail");
-
-        return ok(JSON.stringify({ data: { nodes: nodes() } }));
-      }
-
-      if (query.includes("recent:")) {
-        calls.push(`full ${/first:(\d+)/.exec(query)?.[1]}`);
-
-        return ok(reply(nodes().map((n, i) => ({ id: `PR_${i}`, ...n }))));
-      }
-
-      calls.push(query.includes("reviewThreads") || query.includes("reviewRequests") ? `full ${/first: ?(\d+)/.exec(query)?.[1]}` : "probe");
-
-      return ok(reply(nodes()));
-    };
-
-    return { runner, calls };
-  }
+describe("refreshPrList", () => {
+  useRefreshRoot();
+  useFeedDouble();
 
   test("an unchanged probe keeps the rows and skips the full read until they are old", async () => {
     const { runner, calls } = github(() => [fullNode]);
@@ -248,6 +258,34 @@ describe("refreshPrList", () => {
     expect(calls.at(-1)).toBe("detail");
     expect(readPrList("prs").error).toBeUndefined();
   });
+
+  test("reviews probe each owner with the signed-in login and size each full search", async () => {
+    writeFileSync(join(tmp, "config.yml"), "github-orgs: [o, p]\n");
+    const { runner, calls } = github(() => [{ ...fullNode, reviewRequests: { nodes: [] } }]);
+    const cache = await refreshPrList("reviews", 1_000, runner);
+    expect(calls).toEqual(["user", "probe", "probe", `full ${1 + PAGE_HEADROOM}`, `full ${1 + PAGE_HEADROOM}`]);
+    expect(cache.rows).toHaveLength(1);
+  });
+
+  test("a PR waiting only on its repo's gates reads as passing, and the kept rows follow a config change", async () => {
+    writeFileSync(join(tmp, "config.yml"), "owners: { o: { ci: { gates: [\"^policy-bot\"] } } }\n");
+    const contexts = { nodes: [{ __typename: "StatusContext", context: "policy-bot: main", state: "PENDING" }, { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "SUCCESS" }] };
+    const gated = { ...fullNode, commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING", contexts } } }] } };
+    const { runner } = github(() => [gated]);
+
+    expect((await refreshPrList("prs", 1_000, runner)).rows[0]).toMatchObject({ ci: "success", gated: true, pending: ["policy-bot: main"] });
+
+    writeFileSync(join(tmp, "config.yml"), "");
+    const kept = await refreshPrList("prs", 2_000, runner);
+
+    expect(kept.fullAt).toBe(1_000);
+    expect(kept.rows[0]!.ci).toBe("pending");
+  });
+});
+
+describe("refreshPrList with the notification feed", () => {
+  useRefreshRoot();
+  useFeedDouble();
 
   test("a quiet notification feed skips the GraphQL probe until the reconcile cap", async () => {
     const { runner, calls } = github(() => [fullNode]);
@@ -315,6 +353,11 @@ describe("refreshPrList", () => {
     await refreshPrList("prs", 210_000, runner);
     expect(readNotifState().seen).toEqual({ "o/r#1": T2 });
   });
+});
+
+describe("refreshPrList with a corrupt state, hints and other hosts", () => {
+  useRefreshRoot();
+  useFeedDouble();
 
   test("PRs the feed cannot match (another host) and conditional-poll: false skip the feed", async () => {
     const { runner } = github(() => [{ ...fullNode, url: "https://ghe.example.com/o/r/pull/1" }]);
@@ -335,7 +378,6 @@ describe("refreshPrList", () => {
     writeFileSync(join(tmp, ".overbridge", "notif-probe.json"), JSON.stringify({ etag: 5, seen: { a: "x", b: 2 }, nextAt: "soon" }));
     expect(readNotifState()).toEqual({ ...emptyNotifState(), seen: { a: "x" } });
   });
-
 
   test("a failed read keeps the hints for the next one", async () => {
     writeFileSync(join(tmp, "config.yml"), "watch: { webhooks: { enabled: true } }\n");
@@ -371,27 +413,5 @@ describe("refreshPrList", () => {
     await refreshPrList("reviews", 2_000, runner);
     expect(feedCalls).toEqual([]);
   });
-
-  test("a PR waiting only on its repo's gates reads as passing, and the kept rows follow a config change", async () => {
-    writeFileSync(join(tmp, "config.yml"), "owners: { o: { ci: { gates: [\"^policy-bot\"] } } }\n");
-    const contexts = { nodes: [{ __typename: "StatusContext", context: "policy-bot: main", state: "PENDING" }, { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "SUCCESS" }] };
-    const gated = { ...fullNode, commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING", contexts } } }] } };
-    const { runner } = github(() => [gated]);
-
-    expect((await refreshPrList("prs", 1_000, runner)).rows[0]).toMatchObject({ ci: "success", gated: true, pending: ["policy-bot: main"] });
-
-    writeFileSync(join(tmp, "config.yml"), "");
-    const kept = await refreshPrList("prs", 2_000, runner);
-
-    expect(kept.fullAt).toBe(1_000);
-    expect(kept.rows[0]!.ci).toBe("pending");
-  });
-
-  test("reviews probe each owner with the signed-in login and size each full search", async () => {
-    writeFileSync(join(tmp, "config.yml"), "github-orgs: [o, p]\n");
-    const { runner, calls } = github(() => [{ ...fullNode, reviewRequests: { nodes: [] } }]);
-    const cache = await refreshPrList("reviews", 1_000, runner);
-    expect(calls).toEqual(["user", "probe", "probe", `full ${1 + PAGE_HEADROOM}`, `full ${1 + PAGE_HEADROOM}`]);
-    expect(cache.rows).toHaveLength(1);
-  });
 });
+

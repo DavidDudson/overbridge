@@ -7,16 +7,20 @@ import { fail, OverbridgeError } from "./util";
  * What an audited command writes to the workspace's history, allowed or refused. Never throws: the log must not turn a done action into a
  * failure; a record that could not be written is said on stderr instead.
  */
-export function audit(ws: string, action: AuditAction, target: string, ok: boolean, detail?: string, append: (ws: string, r: AuditRecord) => void = (w, r) => historyStore().append(w, r), now = Date.now()) {
-  try {
-    const record: AuditRecord = { kind: "audit", at: now, action, target, ok };
+const auditWith =
+  (append: (ws: string, r: AuditRecord) => void) =>
+  (ws: string, action: AuditAction, target: string, ok: boolean, detail?: string) => {
+    try {
+      const record: AuditRecord = { kind: "audit", at: Date.now(), action, target, ok };
 
-    if (detail) record.detail = detail;
-    append(ws, record);
-  } catch (e) {
-    console.error(`warning: audit record not written: ${e instanceof Error ? e.message : String(e)}`);
-  }
-}
+      if (detail) record.detail = detail;
+      append(ws, record);
+    } catch (e) {
+      console.error(`warning: audit record not written: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+export const audit = auditWith((ws, r) => historyStore().append(ws, r));
 
 export type Refuse = (why: string) => never;
 

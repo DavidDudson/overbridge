@@ -126,6 +126,9 @@ describe("rowLine", () => {
     );
   });
 
+});
+
+describe("rowLine, edits and files", () => {
   test("shows an edit's line counts", () => {
     const output = { filePath: "/repo/a.ts", structuredPatch: [{ lines: ["+x", "+y", "-z", " w"] }], originalFile: "" };
     expect(rowLine(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { output }), CWD)).toBe("Update  a.ts +2/-1");
