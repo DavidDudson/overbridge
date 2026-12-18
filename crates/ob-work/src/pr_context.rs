@@ -13,7 +13,7 @@ use ob_gh::{
     GhBulkPolicy, GhClient, PrContext, PrContextStore, RateGate, system_clock,
 };
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::pr_target::{Refusal, parse_flags, resolve};
 use crate::{Exit, Io, Server};
