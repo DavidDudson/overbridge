@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::time::Instant;
 
@@ -26,6 +27,8 @@ pub(crate) struct Shell {
     focus: FocusHandle,
     reported: bool,
     terminals: Terminals,
+    /// Workspaces whose tab shows the shell instead of the agent.
+    shells: HashSet<String>,
 }
 
 impl Shell {
@@ -43,7 +46,27 @@ impl Shell {
             controller,
             focus,
             reported: false,
+            shells: HashSet::new(),
             terminals: Terminals::new(root_from(|name| std::env::var(name).ok())),
+        }
+    }
+
+    /// The pane a workspace's tab shows: the agent, or the shell after Alt-S.
+    fn kind_of(&self, workspace: &str) -> PaneKind {
+        if self.shells.contains(workspace) {
+            PaneKind::Shell
+        } else {
+            PaneKind::Claude
+        }
+    }
+
+    /// Switch the focused tab between the agent and the shell.
+    fn toggle_shell(&mut self) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if !self.shells.remove(&workspace) {
+            self.shells.insert(workspace);
         }
     }
 
@@ -52,11 +75,9 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        self.terminals.ensure(&workspace, PaneKind::Claude, cx);
-        if let Some(handle) = self
-            .terminals
-            .focus_handle(&workspace, PaneKind::Claude, cx)
-        {
+        let kind = self.kind_of(&workspace);
+        self.terminals.ensure(&workspace, kind, cx);
+        if let Some(handle) = self.terminals.focus_handle(&workspace, kind, cx) {
             window.focus(&handle, cx);
         }
     }
@@ -64,7 +85,8 @@ impl Shell {
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<gpui::AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
-        Some(match self.terminals.view(&workspace, PaneKind::Claude) {
+        let kind = self.kind_of(&workspace);
+        Some(match self.terminals.view(&workspace, kind) {
             Ok(view) => view,
             Err(message) => div()
                 .p(px(PALETTE_PAD))
@@ -147,6 +169,11 @@ fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
 }
 
+/// Alt-S switches the tab between the agent and the shell.
+fn is_toggle_shell(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "s"
+}
+
 /// Alt-] and Alt-[ move to the next and the previous tab.
 fn tab_step(event: &KeyDownEvent) -> Option<bool> {
     let keystroke = &event.keystroke;
@@ -192,6 +219,9 @@ impl Render for Shell {
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if is_leave(event) {
                     window.focus(&this.focus, cx);
+                } else if is_toggle_shell(event) {
+                    this.toggle_shell();
+                    this.focus_tab(window, cx);
                 } else if let Some(forward) = tab_step(event) {
                     this.controller.cycle_tab(forward);
                     this.focus_tab(window, cx);
