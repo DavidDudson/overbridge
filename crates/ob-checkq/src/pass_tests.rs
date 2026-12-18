@@ -965,3 +965,28 @@ fn a_moved_ref_or_tree_is_another_stamp() {
         ref_stamp("t2", cmd, &at("c1"))
     );
 }
+
+#[test]
+fn a_configured_kept_passes_drops_the_oldest_entries() {
+    let cache = Cache {
+        kept_passes: 2,
+        ..Cache::default()
+    };
+    let store = ["a", "b", "c"].iter().fold(Passes::default(), |acc, name| {
+        pass::with_success(
+            acc,
+            entry("r", name, ""),
+            Pass {
+                tree: "t".to_owned(),
+                at_ms: 1.0,
+            },
+            &cache,
+        )
+    });
+
+    assert_eq!(store.len(), 2);
+    assert_eq!(
+        (passed_on(&store, "r", "a", "t", ""), passed_on(&store, "r", "c", "t", "")),
+        (false, true)
+    );
+}

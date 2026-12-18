@@ -369,6 +369,9 @@ export const defaultConfig = (): ProjectConfig => ({
   mcpServers: [],
 });
 
+/** The sections whose crates own their keys: the parser lets them through and `overbridge config check` validates them. */
+const SECTION_NAMES = ["checkq"];
+
 const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "pre-commit", "loop", "branch", "diff", "hooks", "buttons", "mcp-servers", "agent", "checkq"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
@@ -3172,10 +3175,13 @@ export function resolveConfig(
   const label = sources.join(" + ") || file;
   // a repo file's root-only check-queue keys are dropped here, so any left come from the root config
   const [base, owned, own, top] = [layers.defaults, under?.layer, withoutRootOnlyTimeout(repoRaw), over].map(ideAsMapping);
-  const config = validateConfig(overlay(overlay(overlay(base, owned), own), top), label, { root: true });
+  const merged = overlay(overlay(overlay(base, owned), own), top);
+  const config = validateConfig(merged, label, { root: true });
+  // the per-crate sections are validated by their crates; the resolved config carries them through untouched
+  const sections = Object.fromEntries(SECTION_NAMES.flatMap((name) => (isRecord(merged) && merged[name] !== undefined ? [[name, merged[name]]] : [])));
 
   // an unknown class name falls back to the default class (`classInfo`), so a repo file naming a class this user's root lacks never blocks loading; `overbridge config check` reports it
-  return { ...config, checkQueue: { ...config.checkQueue, classes: layers.checkClasses } };
+  return { ...config, ...sections, checkQueue: { ...config.checkQueue, classes: layers.checkClasses } };
 }
 
 /** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
