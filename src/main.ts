@@ -586,38 +586,6 @@ async function runPassTick({ rest }: Ctx): Promise<number> {
   return passTickCommand(rest);
 }
 
-async function runUpgrade({ rest }: Ctx): Promise<number> {
-  const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
-    import("./upgrade"),
-    import("./mods"),
-    import("./paths"),
-    import("./project-config"),
-    import("node:fs"),
-  ]);
-
-  if (rest.length > 1) {
-    throw new OverbridgeError(UPGRADE_USAGE);
-  }
-
-  return upgrade(rest[0], {
-    run: mods.safeRun,
-    out: (line) => console.log(line),
-    modsDir: mods.configuredModsDir(),
-    root: root(),
-    rootConfig: rootConfigPath(),
-    bun: process.execPath,
-    bundledEnabled: mods.bundledModsEnabled(),
-    modsRefusal: mods.agentModsRefusal(process.env, mods.ancestorNames()),
-    running: realpathSync(packageRoot()),
-  });
-}
-
-async function runMods({ rest }: Ctx): Promise<number> {
-  const { modsCommand } = await import("./mods-cmd");
-
-  return modsCommand(rest);
-}
-
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
@@ -1203,8 +1171,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["pass-tick", runPassTick],
-  ["upgrade", runUpgrade],
-  ["mods", runMods],
   ["top", runTop],
   ["server", runServer],
   ["serve", runServe],

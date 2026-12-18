@@ -4606,6 +4606,7 @@ dependencies = [
  "ob-job",
  "ob-life",
  "ob-mcp",
+ "ob-mods",
  "ob-proc",
  "ob-request",
  "ob-request-cmd",

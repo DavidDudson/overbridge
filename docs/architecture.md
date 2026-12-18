@@ -288,16 +288,20 @@ What each module does and the rules that come with it. Read the entry for a modu
   section and the README's phase table.
 - Neither `plugin.json` has a `version`, on purpose. Claude Code then versions each plugin by its git commit, so
   `claude plugin update` picks up every push to `main`. A fixed version makes it skip new commits until someone bumps it.
-- `src/mods.ts` is `overbridge mods` (thin arg parsing in `src/mods-cmd.ts`): Claude Code mods in the mods folder (root-only `mods-dir`, else
-  `$CLAUDE_CONFIG_DIR/mods` or `~/.claude/mods`). Only install/update/rm write `<mods>/.claude-plugin/marketplace.json` (`writeModsMarketplace`),
-  after `checkMod` (plugin name, `claude plugin validate`, name clash); a launch only reads it (`modsSettings`), so an unchecked folder never loads.
-  `workspacePluginSettings` in `src/plugins.ts` merges it with `pluginSettings` for workspace Claudes; orchestration tabs get no mods.
-  Bundled mods are the package's `mods/` folder (shipped in `package.json` `files` and the flake): its own `mods/.claude-plugin/marketplace.json`, loaded
-  in place as `BUNDLED_MODS_MARKETPLACE` (`bundledModsSettings`), so an upgrade brings new versions with no install step. A user mod with the same
-  marketplace name overrides one (`userModNames`); the root-only `bundled-mods: false` turns them off; `mods ls` lists them after the user's.
-  A new bundled mod needs an entry in that marketplace.json (`test/mods.test.ts` checks it).
-  An agent may only run `mods ls`: `agentModsRefusal` refuses on `CLAUDECODE` or a `claude` ancestor (`ancestorNames`), and the guard blocks the rest, since a mod's hooks run outside the guard. git and `claude plugin
-  validate` go through an injectable `Runner`. `rm` unlinks a linked mod and never deletes its target.
+- `crates/ob-mods` (layer 3) is `overbridge mods` and `overbridge upgrade` (epic #801, #805; `src/mods-cmd.ts` and `src/upgrade.ts` are deleted).
+  Claude Code mods live in the mods folder (root-only `mods-dir`, else `$CLAUDE_CONFIG_DIR/mods` or `~/.claude/mods`; `ob_ws::mods_dir`). Only install, update and rm
+  write `<mods>/.claude-plugin/marketplace.json` (`model::write_marketplace`, an atomic rename), after `install::check_mod` (plugin name, `claude plugin validate`, name clash);
+  a launch only reads it, so an unchecked folder never loads. `update.rs` pulls each cloned mod with `--ff-only` and resets a pull that then fails validation;
+  `list.rs` is `ls` and `rm` (a linked mod is unlinked and its target kept) and lists the bundled mods after the user's. `shadow.rs` moves a user mod that shadows a bundled
+  one into `.shadowed/<stamp>` when `upgrade` runs. `upgrade.rs` is `pnpm add -g` of the release, then `claude plugin marketplace` repointed at the installed package, each
+  plugin installed and updated, shadowing mods cleared and the new CLI's `mods ls` and `config check` run (the `ob` binary that is running, not `OVERBRIDGE_TS`). Every
+  process goes through the injected `Runner`; `tests/golden.rs` replays `tests/golden/cases.json`, recorded from the deleted TypeScript by `tests/golden/record-mods.ts`
+  (check out the commit before the port to run it). `mods` refuses all but `ls` under an agent (`ob_proc::under_agent`: `CLAUDECODE` or a `claude`/`agy` ancestor).
+- `src/mods.ts` is what is left of the TypeScript mods: the settings half (`modsSettings`, `bundledModsSettings`, `activeBundledModProblems`, `userModNames`) that
+  `workspacePluginSettings` in `src/plugins.ts` merges with `pluginSettings` for workspace Claudes (orchestration tabs get no mods), and `agentModsRefusal`/`ancestorNames` for
+  `admin`, `review` and `request`. Bundled mods are the package's `mods/` folder (shipped in `package.json` `files` and the flake): its own
+  `mods/.claude-plugin/marketplace.json`, loaded in place as `BUNDLED_MODS_MARKETPLACE`, so an upgrade brings new versions with no install step. A user mod with the same
+  marketplace name overrides one; the root-only `bundled-mods: false` turns them off. A new bundled mod needs an entry in that marketplace.json (`test/mods.test.ts` checks it).
 - Review panel is a second plugin, `plugin-review/` (`overbridge-review`): `mob-review` (its `checkout.md` stage claims a PR by handle first), `update-personas`,
   `persona-*`. A new persona needs a row in the panel table in `mob-review/panel.md`; keep its README list in sync.
 - Deterministic skill steps are commands, each pure with injected `git`/`gh`: `src/ci-checks.ts` (the gate regexes from `ci.gates` and the classing the server still uses). `overbridge ci rerun|logs|wait` is Rust (`crates/ob-work/src/ci/`): `mod.rs` parses the command line (Node's `parseArgs` words, `--tail` read as JavaScript's `Number` reads it) behind a `Host` seam (`rows`, `gh_ok`, `log`, `pause`), `rows.rs` reads a PR's checks (the server's `GET /pr-checks`, else `gh pr checks` tied to the local head), `rerun.rs` reruns one failed job within the budget of 2 per check and commit (`<meta>/ci-reruns.json`, newest 200 keys, then waits up to 12 x 5 s for the new attempt to show), `logs.rs` prints each failed check's log (5 jobs at most), through `ci_logs.rs` (the server's `POST /ci/logs`, else `gh run view --log-failed` into `<meta>/ci-logs`). Goldens `tests/golden/ci/<case>.{world.json,out}` were recorded from the removed `ciRerunMain` and `ciLogs`. `ci wait` is refused with the reason nothing waits on CI. `src/ci-logs-run.ts` keeps only the server's `serverLogsDeps`. Nothing waits on CI: the guard refuses `ci wait` (no such command), `gh pr checks --watch` and `gh run watch` everywhere (`waitsOnCi`), `ob-work`'s `skills` lint (`RETIRED` pattern) refuses `ci wait` in a skill, and every watch task ends `PUSH_AND_STOP`. `src/watch-turn.ts` still marks a watch-started turn (`<meta>/agent/<ws>.watch-turn`, from `WATCH_MARKER`) for the @prs panel;

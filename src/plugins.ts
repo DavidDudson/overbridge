@@ -14,7 +14,7 @@ type Marketplace = { name: string; plugins: { name: string; source: string }[] }
 export type KnownMarketplace = { name: string; source: string; path?: string; repo?: string; url?: string };
 
 /** Whether Claude's marketplace `m` is the directory install at `root`. */
-export const isMarketplaceAt = (m: KnownMarketplace, root: string) => m.source === "directory" && m.path === root;
+const isMarketplaceAt = (m: KnownMarketplace, root: string) => m.source === "directory" && m.path === root;
 
 /** The marketplace `value` describes, or undefined when it has no name or plugin list. */
 function decodeMarketplace(value: JsonValue | undefined): Marketplace | undefined {
@@ -29,7 +29,7 @@ function decodeMarketplace(value: JsonValue | undefined): Marketplace | undefine
 }
 
 /** The overbridge marketplace shipped in the package at `root`, or why it can't be read. */
-export function readMarketplace(root: string): Marketplace | string {
+function readMarketplace(root: string): Marketplace | string {
   const file = join(root, MARKETPLACE_FILE);
 
   if (!existsSync(file)) {
@@ -94,7 +94,7 @@ function knownMarketplaces(): KnownMarketplace[] {
 }
 
 /** The marketplaces in `claude plugin marketplace list --json` output; none when it is not JSON. */
-export function parseKnownMarketplaces(stdout: string): KnownMarketplace[] {
+function parseKnownMarketplaces(stdout: string): KnownMarketplace[] {
   try {
     const parsed: unknown = JSON.parse(stdout);
     const known: KnownMarketplace[] = [];
