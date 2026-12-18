@@ -154,7 +154,7 @@ describe("the built-in personas", () => {
   const load = (name: string) => parseGuard(frontmatter(readFileSync(join(dir, name, "SKILL.md"), "utf8")));
 
   test("every one declares a guard that parses cleanly", () => {
-    expect(personas.length).toBeGreaterThan(15);
+    expect(personas.length).toBeGreaterThan(13);
 
     for (const name of personas) {
       const { guard, errors } = load(name);

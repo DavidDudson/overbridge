@@ -36,7 +36,7 @@ Run only if the diff changes **shipped source** (any non-test, non-docs, non-CI 
 
 Not shipped: tests (`*.test.*`, `*.spec.*`, `*_test.*`, `test/`, `tests/`, `__tests__/`, `src/test/**`), docs (`*.md`, `docs/**`), mocks, fixtures, stories, and CI (`.github/**` and other pipeline config → `persona-github-actions`). For diffs of only those, return zero findings and stop.
 
-**One test-code exception.** Also run if a test/e2e diff provisions privileged accounts, grants roles, or writes state into a shared environment it does not own (users in a real tenant, admin roles, a database reused across runs). Ask what happens if the suite is pointed at a non-CI target, whether the code asserts it is talking to CI, and whether the state it creates can be undone. Nothing else about test quality is yours (`persona-tests` / `persona-integration-test`).
+**One test-code exception.** Also run if a test/e2e diff provisions privileged accounts, grants roles, or writes state into a shared environment it does not own (users in a real tenant, admin roles, a database reused across runs). Ask what happens if the suite is pointed at a non-CI target, whether the code asserts it is talking to CI, and whether the state it creates can be undone. Nothing else about test quality is yours (`persona-tests`).
 
 ## Scope
 
