@@ -93,10 +93,13 @@ impl TurnsPane {
 
     /// The turn a row belongs to: the row itself for a turn, the nearest turn above for a repo or file.
     fn turn_at(&self, rows: &[Row<'_>]) -> Option<u64> {
-        rows.get(..=self.cursor)?.iter().rev().find_map(|row| match row {
-            Row::Turn { turn, .. } => Some(turn.at),
-            Row::Repo { .. } | Row::File { .. } => None,
-        })
+        rows.get(..=self.cursor)?
+            .iter()
+            .rev()
+            .find_map(|row| match row {
+                Row::Turn { turn, .. } => Some(turn.at),
+                Row::Repo { .. } | Row::File { .. } => None,
+            })
     }
 
     fn set_open(&mut self, want_open: bool) {
@@ -207,7 +210,10 @@ fn row_line(row: &Row<'_>) -> ViewLine {
             spans.extend(counts(*added, *deleted));
         }
         Row::File { file, .. } => {
-            spans.push(Span::new(format!("        {}", file.path), Token::Foreground));
+            spans.push(Span::new(
+                format!("        {}", file.path),
+                Token::Foreground,
+            ));
             spans.extend(counts(file.added, file.deleted));
         }
     }
@@ -288,7 +294,10 @@ mod tests {
     #[test]
     fn turns_show_newest_first_and_enter_opens_files_down_to_a_diff_request() {
         let mut pane = loaded();
-        assert_eq!(texts(&mut pane), ["> now  running +0 -0", "> first  3.5s +5 -1"]);
+        assert_eq!(
+            texts(&mut pane),
+            ["> now  running +0 -0", "> first  3.5s +5 -1"]
+        );
 
         press(&mut pane, &["down", "enter", "down", "down"]);
         assert_eq!(

@@ -19,11 +19,11 @@ mod worklist;
 
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
+pub use lines::{Span, ViewLine};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
 };
-pub use lines::{Span, ViewLine};
 pub use slot::{Slot, compat_notice};
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
 pub use top::{
