@@ -13,6 +13,8 @@ publish.workspace = true
 name = "ob_browser"
 
 [dependencies]
+ob-fs = { path = "../ob-fs" }
+rustix.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
