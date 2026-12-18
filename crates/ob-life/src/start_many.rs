@@ -727,7 +727,7 @@ mod tests {
             rows[0].detail.as_deref(),
             Some("1 broke; could not check for a half-made workspace: state.json is unreadable")
         );
-        assert!(fake.removed.is_empty());
+        assert_eq!(fake.removed, Vec::<String>::new());
     }
 
     #[test]

@@ -90,10 +90,10 @@ fn workspaces(world: &World) -> Res<Vec<String>> {
         world.root.join(".overbridge/state.json"),
     )?)?;
 
-    Ok(state["workspaces"]
-        .as_object()
-        .map(|held| held.keys().cloned().collect())
-        .unwrap_or_default())
+    Ok(state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .map_or_else(Vec::new, |held| held.keys().cloned().collect()))
 }
 
 #[test]
