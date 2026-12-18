@@ -43,7 +43,7 @@ pub(super) struct Layers<'layers> {
 }
 
 /// The first of `words` that an earlier one repeats.
-fn repeated<'words, Word: PartialEq>(words: &'words [Word]) -> Option<&'words Word> {
+fn repeated<Word: PartialEq>(words: &[Word]) -> Option<&Word> {
     words
         .iter()
         .enumerate()
@@ -56,7 +56,7 @@ fn brief(repo: &str, items: &[(&str, &str)]) -> String {
     let layers = items
         .iter()
         .enumerate()
-        .map(|(at, (id, branch))| format!("{}. {id} ({branch})", at + 1))
+        .map(|(at, (id, branch))| format!("{}. {id} ({branch})", at.saturating_add(1)))
         .collect::<Vec<_>>()
         .join("; ");
 
@@ -85,7 +85,7 @@ fn undo_stack(ctx: &Ctx<'_>, tree: &Path, bare: &Path, made: &[String]) {
 /// Build the stack in `ws`'s worktree of `repo`, whose bottom branch is claimed: `gh stack init` adopts the bottom branch and makes the
 /// rest, then HEAD goes back to the bottom, which it leaves for the top. A failure undoes what was built.
 pub(super) fn build(
-    ctx: &mut Ctx<'_>,
+    ctx: &Ctx<'_>,
     (ws, repo): (&str, &str),
     layers: &Layers<'_>,
 ) -> Result<(), Failure> {
@@ -115,6 +115,72 @@ pub(super) fn build(
     }
 
     built
+}
+
+/// The branch of every item, each item resolved before anything exists, so a typo in the last id leaves nothing behind.
+fn resolve_branches(names: &ItemNames<'_>, ids: &[String]) -> Result<Vec<String>, Failure> {
+    let said = Failure::say;
+    let mut branches = Vec::new();
+
+    for id in ids {
+        let title = names
+            .title(id)
+            .map_err(said)?
+            .ok_or_else(|| said(format!("{id}: not found in {}", names.tracker())))?;
+
+        branches.push(names.branch_name(id, &title, None).map_err(said)?);
+    }
+
+    if let Some(same) = repeated(&branches) {
+        return Err(said(format!("two items map to branch {same}")));
+    }
+
+    Ok(branches)
+}
+
+/// The layers no local branch exists for yet: the ones a failed build must delete again.
+fn new_branches(probe: &Probe<'_>, branches: &[String]) -> Vec<String> {
+    branches
+        .iter()
+        .filter(|branch| !probe.has_ref(&format!("refs/heads/{branch}")))
+        .cloned()
+        .collect()
+}
+
+/// Refuse layers that exist on origin (they belong to checking out their PR or stack) or that another workspace claims.
+fn refuse_taken(
+    ctx: &Ctx<'_>,
+    probe: &Probe<'_>,
+    state: &serde_json::Value,
+    (name, repo): (&str, &str),
+    branches: &[String],
+) -> Result<(), Failure> {
+    let said = Failure::say;
+
+    if let Some(remote) = branches
+        .iter()
+        .find(|branch| probe.has_ref(&format!("refs/remotes/origin/{branch}")))
+    {
+        return Err(said(format!(
+            "{remote} already exists on origin; pull an existing stack with `overbridge checkout {repo} '#<pr>'`"
+        )));
+    }
+    let stacks = local_stacks(&ctx.env.root, repo).map_err(|fault| said(fault.to_string()))?;
+    let wanted: Vec<Option<&str>> = branches
+        .iter()
+        .map(|branch| Some(branch.as_str()))
+        .collect();
+    let want = cover(&stacks, &wanted, &[]);
+
+    if let Some(owner) = claim_owner(ctx, state, (name, repo), &stacks, &want)? {
+        return Err(said(format!(
+            "{repo} {} (or a stack or issue it touches) is claimed by workspace {owner}{}",
+            branches.join(" <- "),
+            holder_note(ctx, state, &owner)
+        )));
+    }
+
+    Ok(())
 }
 
 /// `overbridge start <repo> --stack <id>...`.
@@ -152,20 +218,7 @@ pub(super) fn start_stack(
     let names = ItemNames::new(block, &bare, path.as_deref()).map_err(said)?;
 
     // resolve every item before anything exists, so a typo in the last id leaves nothing behind
-    let mut branches = Vec::new();
-
-    for id in ids {
-        let title = names
-            .title(id)
-            .map_err(said)?
-            .ok_or_else(|| said(format!("{id}: not found in {}", names.tracker())))?;
-
-        branches.push(names.branch_name(id, &title, None).map_err(said)?);
-    }
-
-    if let Some(same) = repeated(&branches) {
-        return Err(said(format!("two items map to branch {same}")));
-    }
+    let branches = resolve_branches(&names, ids)?;
     let [bottom_id, ..] = ids else {
         return Err(Failure::say("a stack needs at least two items"));
     };
@@ -214,36 +267,10 @@ pub(super) fn start_stack(
         bare: &bare,
     };
 
-    // layers must be new: a branch already on origin belongs to checking out its existing PR or stack
-    if let Some(remote) = branches
-        .iter()
-        .find(|branch| probe.has_ref(&format!("refs/remotes/origin/{branch}")))
-    {
-        return Err(said(format!(
-            "{remote} already exists on origin; pull an existing stack with `overbridge checkout {repo} '#<pr>'`"
-        )));
-    }
-    let stacks = local_stacks(&ctx.env.root, repo).map_err(|fault| said(fault.to_string()))?;
-    let wanted: Vec<Option<&str>> = branches
-        .iter()
-        .map(|branch| Some(branch.as_str()))
-        .collect();
-    let want = cover(&stacks, &wanted, &[]);
-
-    if let Some(owner) = claim_owner(ctx, &state, (&name, repo), &stacks, &want)? {
-        return Err(said(format!(
-            "{repo} {} (or a stack or issue it touches) is claimed by workspace {owner}{}",
-            branches.join(" <- "),
-            holder_note(ctx, &state, &owner)
-        )));
-    }
+    refuse_taken(ctx, &probe, &state, (&name, repo), &branches)?;
     // after the cheap refusals, since agent-rules may read the bottom item and its parents
     let agent = new_agent(ctx, &name, flags.agent, &item)?;
-    let made: Vec<String> = branches
-        .iter()
-        .filter(|branch| !probe.has_ref(&format!("refs/heads/{branch}")))
-        .cloned()
-        .collect();
+    let made = new_branches(&probe, &branches);
     let pairs: Vec<(&str, &str)> = ids
         .iter()
         .map(String::as_str)

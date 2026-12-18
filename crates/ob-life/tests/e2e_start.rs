@@ -352,7 +352,10 @@ fn a_failed_stack_keeps_a_layer_branch_that_already_existed() -> Res<()> {
         before
     );
     assert_eq!(
-        git(&bare, &["rev-parse", "--verify", "refs/heads/5-fix-the-thing"])?,
+        git(
+            &bare,
+            &["rev-parse", "--verify", "refs/heads/5-fix-the-thing"]
+        )?,
         None
     );
 
