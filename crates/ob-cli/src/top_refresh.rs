@@ -14,21 +14,27 @@ use serde_json::Value;
 
 use crate::env::Env;
 use crate::git::Git;
+use crate::prlist_refresh::{CommandGh, Gh};
 use crate::refresh::Exit;
 use crate::top_json::{Json, parse};
+use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
 
-pub fn run(env: &Env, _git: &dyn Git, args: &[&str], _log: &mut dyn FnMut(&str)) -> Exit {
-    if refresh(env, args).is_some() {
-        Exit::Code(0)
-    } else {
-        Exit::Fallback
-    }
+pub fn run(env: &Env, _git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
+    run_with(env, args, &CommandGh, log)
 }
 
-/// One claimed repo: its name and branch (none when released).
-struct Claim {
-    repo: String,
-    branch: Option<String>,
+/// `run` over an injected `gh`.
+pub fn run_with(env: &Env, args: &[&str], gh: &dyn Gh, log: &mut dyn FnMut(&str)) -> Exit {
+    match refresh(env, gh, args) {
+        Some(message) => {
+            if let Some(line) = message {
+                log(&line);
+            }
+
+            Exit::Code(0)
+        }
+        None => Exit::Fallback,
+    }
 }
 
 /// A check queue class as the card carries it.
@@ -38,10 +44,12 @@ struct Class {
     icon: String,
 }
 
-fn refresh(env: &Env, args: &[&str]) -> Option<()> {
+/// The refresh's message row (what the refresh also prints), or none when it could not run here.
+fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
-    let old = old_cache(&env.meta().join("top").join(format!("{ws}.json")))?;
+    let file = env.meta().join("top").join(format!("{ws}.json"));
+    let old = old_cache(&file)?;
     let class = if claims.is_empty() {
         None
     } else {
@@ -56,27 +64,135 @@ fn refresh(env: &Env, args: &[&str]) -> Option<()> {
             _ => None,
         })
         .collect();
+    let links_before: &[Json] = match &old.links {
+        Json::Arr(items) => items,
+        Json::Null | Json::Bool(_) | Json::Int(_) | Json::Str(_) | Json::Obj(_) => &[],
+    };
+    let reader = Reader {
+        gh,
+        root: &env.root,
+        ws: &ws,
+        claims: &claims,
+        old: Previous {
+            links: links_before,
+            branches: old.branches.as_ref(),
+        },
+    };
+    let gathered = if claims.iter().any(|claim| claim.pr.is_some()) {
+        gather(&reader)?
+    } else {
+        Gathered::default()
+    };
+    let links = if gathered.links.is_empty() {
+        old.links.clone()
+    } else {
+        Json::Arr(
+            gathered
+                .links
+                .iter()
+                .chain(&gathered.kept)
+                .cloned()
+                .collect(),
+        )
+    };
     let mut cache = vec![
-        ("links".to_owned(), old.links),
-        ("branches".to_owned(), Json::Obj(claimed)),
+        ("links".to_owned(), links),
+        ("branches".to_owned(), Json::Obj(claimed.clone())),
         ("at".to_owned(), Json::Int(now_ms()?)),
     ];
 
-    for (key, text) in [("headline", old.headline), ("title", old.title)] {
-        if let Some(ticket) = text.filter(|ticket| !ticket.is_empty()) {
-            cache.push((key.to_owned(), Json::Str(ticket)));
+    cache.extend(identity(&old, class));
+    cache.extend(pr_facts(
+        &reader,
+        &gathered,
+        claimed.len(),
+        old.rest_checked_at,
+    ));
+
+    write_atomic(&file, &format!("{}\n", Json::Obj(cache).pretty()))?;
+
+    Some((!gathered.problems.is_empty()).then(|| gathered.problems.join("; ")))
+}
+
+/// What the previous cache carries over (the headline and title) and the check queue class.
+fn identity(old: &Old, class: Option<Class>) -> Vec<(String, Json)> {
+    let mut entries = Vec::new();
+
+    for (key, text) in [("headline", &old.headline), ("title", &old.title)] {
+        if let Some(ticket) = text.as_ref().filter(|ticket| !ticket.is_empty()) {
+            entries.push((key.to_owned(), Json::Str(ticket.clone())));
         }
     }
-    if let Some(ch) = class {
-        cache.push(("priority".to_owned(), Json::Str(ch.name)));
-        cache.push(("priorityIcon".to_owned(), Json::Str(ch.icon)));
-    }
-    cache.push(("prsOpen".to_owned(), Json::Bool(false)));
 
-    write_atomic(
-        &env.meta().join("top").join(format!("{ws}.json")),
-        &format!("{}\n", Json::Obj(cache).pretty()),
-    )
+    if let Some(ch) = class {
+        entries.push(("priority".to_owned(), Json::Str(ch.name)));
+        entries.push(("priorityIcon".to_owned(), Json::Str(ch.icon)));
+    }
+
+    entries
+}
+
+/// The cache entries the claimed PRs decide: `liveFacts`, `checkRestMerge` and the message row.
+fn pr_facts(
+    reader: &Reader<'_>,
+    gathered: &Gathered,
+    count: usize,
+    rest_checked_at: Option<i64>,
+) -> Vec<(String, Json)> {
+    let open = gathered.open;
+    let mut facts = vec![(
+        "prsOpen".to_owned(),
+        Json::Bool(count > 0 && open > 0 && open.saturating_add(gathered.merged) == count),
+    )];
+
+    if count > 0 && open == count && gathered.draft == count {
+        facts.push(("draftOnly".to_owned(), Json::Bool(true)));
+    }
+
+    if let Some(at) = gathered.active_at {
+        facts.push(("prActiveAt".to_owned(), Json::Int(at.to_string())));
+    }
+    let known = (count > 0 && gathered.merged_heads.len() == count && gathered.stack_unmerged == 0)
+        .then(|| gathered.merged_heads.clone());
+    let (merged, checked) = rest_merge(reader, gathered, known, rest_checked_at);
+
+    if let Some(heads) = merged {
+        let heads = heads.into_iter().map(|(repo, oid)| (repo, Json::Str(oid)));
+
+        facts.push(("merged".to_owned(), Json::Obj(heads.collect())));
+    }
+
+    if let Some(at) = checked {
+        facts.push(("restCheckedAt".to_owned(), Json::Int(at.to_string())));
+    }
+
+    if !gathered.problems.is_empty() {
+        facts.push((
+            "message".to_owned(),
+            Json::Str(gathered.problems.join("; ")),
+        ));
+    }
+
+    facts
+}
+
+/// `checkRestMerge`: GraphQL could not say whether the PRs merged, so ask REST, whose budget is separate. Returns the merged heads and the `restCheckedAt` to store.
+fn rest_merge(
+    reader: &Reader<'_>,
+    gathered: &Gathered,
+    known: Option<Vec<(String, String)>>,
+    rest_checked_at: Option<i64>,
+) -> (Option<Vec<(String, String)>>, Option<i64>) {
+    if known.is_some() || gathered.unread == 0 {
+        return (known, None);
+    }
+    let started = reader.gh.now();
+
+    if started.saturating_sub(rest_checked_at.unwrap_or(0)) < REST_CHECK_MS {
+        return (None, rest_checked_at);
+    }
+
+    rest_merged(reader).map_or((None, Some(started)), |heads| (Some(heads), None))
 }
 
 /// The workspace: `--ws` or the bound one; None for any other argument.
@@ -105,9 +221,13 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
         .iter()
         .map(|(repo, claim)| {
             claim.fields()?;
-            if claim.get("pr").is_some() {
-                return None;
-            }
+            let pr = match claim.get("pr") {
+                None => None,
+                Some(Json::Int(digits)) => {
+                    Some(digits.parse::<u64>().ok().filter(|number| *number > 0)?)
+                }
+                Some(_) => return None,
+            };
             let branch = match claim.get("branch") {
                 None | Some(Json::Null) => None,
                 Some(Json::Str(second)) => Some(second.clone()),
@@ -117,6 +237,7 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
             Some(Claim {
                 repo: repo.clone(),
                 branch,
+                pr,
             })
         })
         .collect()
@@ -125,6 +246,8 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
 /// What a refresh carries over from the previous cache.
 struct Old {
     links: Json,
+    branches: Option<Json>,
+    rest_checked_at: Option<i64>,
     headline: Option<String>,
     title: Option<String>,
 }
@@ -136,6 +259,8 @@ fn old_cache(file: &Path) -> Option<Old> {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Some(Old {
                 links: Json::Arr(Vec::new()),
+                branches: None,
+                rest_checked_at: None,
                 headline: None,
                 title: None,
             });
@@ -165,8 +290,15 @@ fn old_cache(file: &Path) -> Option<Old> {
     }
     let text_of = |key: &str| raw.get(key).and_then(Json::as_str).map(str::to_owned);
 
+    let rest_checked_at = match raw.get("restCheckedAt") {
+        Some(Json::Int(digits)) => Some(digits.parse::<i64>().ok()?),
+        Some(_) | None => None,
+    };
+
     Some(Old {
         links: raw.get("links")?.clone(),
+        branches: raw.get("branches").cloned(),
+        rest_checked_at,
         headline: text_of("headline"),
         title: text_of("title"),
     })
@@ -331,8 +463,7 @@ mod tests {
     #[test]
     fn what_needs_a_read_or_cannot_be_printed_back_is_left_alone() {
         let (_d, env) = fixture(STATE, None);
-        let cases: [(&[&str], &str); 4] = [
-            (&["--ws", "pr"], "a claimed PR"),
+        let cases: [(&[&str], &str); 3] = [
             (&["--ws", "missing"], "an unknown workspace"),
             (&["--bogus"], "an unknown flag"),
             (&["--ws"], "a flag with no value"),

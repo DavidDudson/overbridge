@@ -27,6 +27,7 @@ pub mod stack;
 pub mod status;
 pub mod table;
 pub mod top_json;
+mod top_prs;
 pub mod top_refresh;
 pub mod worklist;
 pub mod worklist_board;

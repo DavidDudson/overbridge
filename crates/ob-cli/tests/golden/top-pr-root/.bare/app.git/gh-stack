@@ -1,0 +1,30 @@
+{
+  "stacks": [
+    {
+      "number": 99,
+      "trunk": {
+        "branch": "main"
+      },
+      "branches": [
+        {
+          "branch": "feat/s1",
+          "pullRequest": {
+            "number": 11
+          }
+        },
+        {
+          "branch": "feat/s2",
+          "pullRequest": {
+            "number": 12
+          }
+        },
+        {
+          "branch": "feat/s3",
+          "pullRequest": {
+            "number": 13
+          }
+        }
+      ]
+    }
+  ]
+}

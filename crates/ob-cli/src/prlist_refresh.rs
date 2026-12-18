@@ -85,6 +85,11 @@ pub trait Gh: Sync {
     /// Run `cmd`, killing it after `limit`. None when the program cannot be started.
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done>;
 
+    /// Run `cmd` with `dir` as its working directory, killing it after `limit`; a fake that ignores the folder needs no override.
+    fn run_in(&self, cmd: &[String], _dir: &Path, limit: Duration) -> Option<Done> {
+        self.run(cmd, limit)
+    }
+
     /// The environment variable `key`, if it is set.
     fn var(&self, key: &str) -> Option<String>;
 
@@ -110,14 +115,29 @@ impl Gh for CommandGh {
     }
 
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
+        run_command(cmd, None, limit)
+    }
+
+    fn run_in(&self, cmd: &[String], dir: &Path, limit: Duration) -> Option<Done> {
+        run_command(cmd, Some(dir), limit)
+    }
+}
+
+/// Run `cmd` (in `dir` when given), killing it after `limit`.
+fn run_command(cmd: &[String], dir: Option<&Path>, limit: Duration) -> Option<Done> {
         let (program, args) = cmd.split_first()?;
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+
+        command
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .ok()?;
+            .stderr(Stdio::piped());
+
+        if let Some(folder) = dir {
+            command.current_dir(folder);
+        }
+        let mut child = command.spawn().ok()?;
         let (tx, rx) = mpsc::channel();
 
         if let Some(mut pipe) = child.stdout.take() {
@@ -169,7 +189,6 @@ impl Gh for CommandGh {
             stdout: js_trim(&String::from_utf8_lossy(&stdout)).to_owned(),
             stderr: js_trim(&String::from_utf8_lossy(&stderr)).to_owned(),
         })
-    }
 }
 
 fn call(gh: &dyn Gh, cmd: &[String], limit: Duration) -> Result<Done, Bad> {

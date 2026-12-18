@@ -1,0 +1,19 @@
+{
+  "url": "https://github.com/o/app/pull/11",
+  "title": "PR 11",
+  "isDraft": false,
+  "updatedAt": "2026-06-01T10:00:00Z",
+  "state": "MERGED",
+  "headRefOid": "head11",
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "UNKNOWN",
+  "reviewDecision": "APPROVED",
+  "statusCheckRollup": [],
+  "reviewRequests": [],
+  "latestReviews": [],
+  "comments": [],
+  "labels": [],
+  "author": {
+    "login": "dev"
+  }
+}

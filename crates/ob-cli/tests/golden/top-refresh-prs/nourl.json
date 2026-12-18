@@ -1,0 +1,12 @@
+{
+  "links": [],
+  "branches": {
+    "app": "feat/n"
+  },
+  "at": 0,
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": true,
+  "prActiveAt": 1780308000000,
+  "message": "app: no URL for PR #40"
+}

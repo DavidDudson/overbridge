@@ -1,0 +1,11 @@
+#!/bin/sh
+dir="$GH_FIXTURE"
+case "$1 $2" in
+  "pr view") file="$dir/view-$3.json" ;;
+  "api graphql")
+    for arg in "$@"; do case "$arg" in number=*) number="${arg#number=}" ;; esac; done
+    file="$dir/threads-$number.json" ;;
+  *) case "$2" in repos/*/pulls/*) file="$dir/rest-${2##*/}.json" ;; *) exit 1 ;; esac ;;
+esac
+[ -f "$file" ] || exit 1
+cat "$file"

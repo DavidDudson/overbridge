@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "workspaces": {
+    "single": {
+      "repos": {
+        "app": {
+          "branch": "feat/1-x",
+          "pr": 7
+        }
+      }
+    },
+    "failing": {
+      "repos": {
+        "app": {
+          "branch": "feat/2-y",
+          "pr": 8
+        }
+      }
+    },
+    "stack": {
+      "repos": {
+        "app": {
+          "branch": "feat/s2",
+          "pr": 12
+        }
+      }
+    },
+    "merged": {
+      "repos": {
+        "app": {
+          "branch": "feat/m",
+          "pr": 20
+        }
+      }
+    },
+    "two": {
+      "repos": {
+        "app": {
+          "branch": "feat/1-x",
+          "pr": 7
+        },
+        "lib": {
+          "branch": "feat/l",
+          "pr": 21
+        }
+      }
+    },
+    "restmerged": {
+      "repos": {
+        "app": {
+          "branch": "feat/u",
+          "pr": 30
+        }
+      }
+    },
+    "restopen": {
+      "repos": {
+        "app": {
+          "branch": "feat/v",
+          "pr": 31
+        }
+      }
+    },
+    "restrecent": {
+      "repos": {
+        "app": {
+          "branch": "feat/w",
+          "pr": 32
+        }
+      }
+    },
+    "nourl": {
+      "repos": {
+        "app": {
+          "branch": "feat/n",
+          "pr": 40
+        }
+      }
+    }
+  }
+}
