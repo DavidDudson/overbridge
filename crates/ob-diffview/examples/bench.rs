@@ -24,7 +24,7 @@ fn synthetic() -> Result<String, std::fmt::Error> {
         )?;
         for hunk in 0..HUNKS {
             let at = hunk.saturating_mul(40).saturating_add(1);
-            writeln!(text, "@@ -{at},12 +{at},13 @@")?;
+            writeln!(text, "@@ -{at},10 +{at},11 @@")?;
             for ctx in 0..3 {
                 writeln!(text, " let context_{ctx} = call(argument_{ctx}, other);")?;
             }
@@ -78,7 +78,7 @@ fn draw(layout: &Layout, files: &[FileDiff], start: usize, cache: &mut SpanCache
                 return None;
             };
             let (old, new) = (line_of(files, id, old)?, line_of(files, id, new)?);
-            Some(cache.pair(*row, &old.text, &new.text).0.len())
+            Some(cache.pair(&old.text, &new.text).0.len())
         })
         .sum()
 }

@@ -1,10 +1,10 @@
 //! Word-level emphasis inside one removed/added line pair.
 
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash as _, Hasher as _};
 
 use similar::{ChangeTag, TextDiff};
-
-use crate::layout::Row;
 
 /// A line longer than this (bytes, either side) is marked changed as a whole: a word diff of a minified bundle
 /// would stall the frame it is drawn in.
@@ -63,12 +63,21 @@ pub fn word_spans(old: &str, new: &str) -> (Vec<Span>, Vec<Span>) {
     (left, right)
 }
 
-/// Spans per row, computed on first draw. Keyed by [`Row`], so it survives a layout rebuild; it empties itself
-/// when full rather than evicting one by one.
+/// Spans per line pair, computed on first draw.
+///
+/// Keyed by a hash of both lines, so a cached entry can never describe other text after a refresh re-parses the
+/// diff. It empties itself at its cap rather than evicting one by one.
 #[derive(Debug)]
 pub struct SpanCache {
     cap: usize,
-    map: HashMap<Row, (Vec<Span>, Vec<Span>)>,
+    map: HashMap<u64, (Vec<Span>, Vec<Span>)>,
+}
+
+fn key_of(old: &str, new: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    old.hash(&mut hasher);
+    new.hash(&mut hasher);
+    hasher.finish()
 }
 
 impl SpanCache {
@@ -80,12 +89,13 @@ impl SpanCache {
         }
     }
 
-    /// The spans of `row`, computed from `old` and `new` the first time.
-    pub fn pair(&mut self, row: Row, old: &str, new: &str) -> &(Vec<Span>, Vec<Span>) {
-        if self.map.len() >= self.cap && !self.map.contains_key(&row) {
+    /// The spans of the pair `old`, `new`, computed the first time.
+    pub fn pair(&mut self, old: &str, new: &str) -> &(Vec<Span>, Vec<Span>) {
+        let key = key_of(old, new);
+        if self.map.len() >= self.cap && !self.map.contains_key(&key) {
             self.map.clear();
         }
-        self.map.entry(row).or_insert_with(|| word_spans(old, new))
+        self.map.entry(key).or_insert_with(|| word_spans(old, new))
     }
 
     #[must_use]
@@ -104,7 +114,6 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::layout::HunkId;
 
     fn marked<'a>(text: &'a str, spans: &[Span]) -> Vec<(&'a str, bool)> {
         spans
@@ -156,22 +165,21 @@ mod tests {
     }
 
     #[test]
-    fn cache_computes_once_and_empties_when_full() {
-        let at = |line| Row::Pair {
-            id: HunkId { file: 0, hunk: 0 },
-            removed: Some(line),
-            added: Some(line),
-        };
+    fn cache_keys_on_text_and_empties_when_full() {
         let mut cache = SpanCache::new(2);
-        cache.pair(at(0), "a b", "a c");
-        cache.pair(at(0), "ignored", "ignored");
-        cache.pair(at(1), "a", "b");
+        cache.pair("a b", "a c");
+        cache.pair("a b", "a c");
+        cache.pair("a", "b");
         assert_eq!(cache.len(), 2);
+        // The same pair of lines gives the same spans; different text at the same place never reuses them.
         assert_eq!(
-            marked("a b", &cache.pair(at(0), "x", "y").0),
+            marked("a b", &cache.pair("a b", "a c").0),
             [("a ", false), ("b", true)]
         );
-        cache.pair(at(2), "a", "b");
+        assert_eq!(
+            marked("a x", &cache.pair("a x", "a c").0),
+            [("a ", false), ("x", true)]
+        );
         assert_eq!(cache.len(), 1);
     }
 }

@@ -278,7 +278,6 @@ diff --git a/b.rs b/b.rs
     #[test]
     fn line_of_resolves_and_rejects_out_of_range() {
         let files = files();
-        let id = HunkId { file: 0, hunk: 0 };
         let got = |file, line| {
             line_of(&files, HunkId { file, hunk: 0 }, line).map(|got| got.text.as_str())
         };
@@ -286,6 +285,5 @@ diff --git a/b.rs b/b.rs
             (got(0, 1), got(0, 99), got(9, 0)),
             (Some("two"), None, None)
         );
-        assert_eq!(id.file, 0);
     }
 }
