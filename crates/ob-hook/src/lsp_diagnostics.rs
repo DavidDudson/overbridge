@@ -73,10 +73,10 @@ fn fresh_of(text: &str) -> Option<Fresh> {
         })
         .collect();
 
-    Some(Fresh {
-        errors,
-        age_ms: answer.get("ageMs")?.as_u64()?,
-    })
+    let age_ms = answer.get("ageMs")?.as_u64()?;
+
+    // an older list is what the server published before this edit (it did not answer in time), so it says nothing about it
+    (age_ms <= BOUND_MS).then_some(Fresh { errors, age_ms })
 }
 
 /// The file an Edit, Write or `MultiEdit` call changed, with its language, when it is Rust or TypeScript.
@@ -304,6 +304,7 @@ mod tests {
         );
         for silent in [
             None,
+            Some(json!({"state": "ready", "errors": [], "ageMs": 301}).to_string()),
             Some(json!({"state": "not-ready"}).to_string()),
             Some("not json".to_owned()),
         ] {
