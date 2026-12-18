@@ -1,6 +1,6 @@
 ---
 name: mob-review
-description: Run the full staff-engineer review panel over a PR or branch. Spawns every in-scope persona reviewer plus Claude's built-in /code-review at medium effort, and runs the CodeRabbit CLI locally when installed, in parallel against the diff, aggregates one ranked report, then applies the small clear-cut fixes when the branch is your own (report-only on someone else's). The panel comes from `review.personas` / `review.exclude` in overbridge.yml; with no config each persona's diff-signal guard decides. Use when the user says "mob review", "mob-review", "review this PR", "run the panel", "full review", or wants a broad multi-lens review of the current branch or a given PR.
+description: Run the full staff-engineer review panel over a PR or branch. Spawns every in-scope persona reviewer plus Claude's built-in /code-review at medium effort, and runs the CodeRabbit CLI locally when installed, in parallel against the diff, aggregates one ranked report, then applies the small clear-cut fixes when the branch is your own (report-only on someone else's). The panel comes from `review.personas` / `review.exclude` in overbridge.yml; with no config each persona's diff-signal guard decides. Given a handle (a PR URL, PR number, work item id or branch name) it first claims and checks out that PR in this workspace (the old review-pr skill). Use when the user says "mob review", "mob-review", "review this PR", "run the panel", "full review", "review-pr <thing>", "checkout and review this PR", "review ENG-123's PR", or wants a broad multi-lens review of the current branch or a given PR.
 requires: gh-stack
 ---
 
@@ -23,6 +23,7 @@ Each stage is a file beside this one (this skill's base directory, shown when it
 
 | Step | File | Read when |
 |---|---|---|
+| 0b Check out a PR from a handle (URL, number, item id, branch), claim it, then run the panel | `checkout.md` | when given a handle for a PR that is not checked out here; skip when reviewing the branch that is checked out |
 | 0 Clean thread | this file, below; `thread.md` | `thread.md` only when arriving from a long session that wrote the code |
 | 1 Resolve target and compute the diff scope (`overbridge review plan`) | `scope.md`; `scope-cases.md` | `scope.md` always; `scope-cases.md` on a dirty tree with no commits, a branch behind its base, or a PR |
 | 2 Select the panel (with the panel table of personas and guards) | `panel.md` | always |
@@ -34,7 +35,7 @@ Each stage is a file beside this one (this skill's base directory, shown when it
 
 ## Step 0: Run the panel in a clean thread
 
-A panel run at the tail of an implementation session pays for that whole history on every turn. **Arriving from a session that just wrote the code** (`loop-item`, or any long thread): read `thread.md` first. **Fresh or short thread** (`/review-pr`, a session opened to review): straight to Step 1 (`scope.md`).
+A panel run at the tail of an implementation session pays for that whole history on every turn. **Arriving from a session that just wrote the code** (`loop-item`, or any long thread): read `thread.md` first. **Fresh or short thread** (a review by handle, a session opened to review): straight to Step 1 (`scope.md`).
 
 ## Step 5: Report once
 

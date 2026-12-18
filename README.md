@@ -390,12 +390,12 @@ with `--settings`), so the skills always match the running version. `overbridge 
 install has no plugins, and warns when Claude has another `overbridge` marketplace registered, such as one added
 by hand. Remove that one with `claude plugin marketplace remove overbridge`.
 
-`plugin-review/` is a second plugin, `overbridge-review`, with the review panel: `mob-review`, `review-pr`,
+`plugin-review/` is a second plugin, `overbridge-review`, with the review panel: `mob-review` (given a PR URL, number, item id or branch it first claims and checks the PR out, as the retired `review-pr` skill did),
 `update-personas` and the `persona-*` reviewers (readability, structure, failure-paths, tests, ui, ui-input,
 performance, security, production-protector, ac-check, skills, github-actions, database).
 It reads `review.*` from `overbridge.yml` (see below). It is enabled in the same way as the first.
 
-`mob-review` uses only the built-in `code-review` skill. `review-pr` claims the PR with `overbridge checkout`.
+`mob-review` uses only the built-in `code-review` skill. Reviewing by handle claims the PR with `overbridge checkout`.
 `ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in it needs `resolve-feedback`; `merge-main` and
 `resolve-feedback` from `overbridge` are optional extras.
 
