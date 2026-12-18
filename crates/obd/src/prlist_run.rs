@@ -13,8 +13,8 @@ use std::time::Duration;
 use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_gh::{
-    ClientConfig, Clock, FullRead, GhBulk, GhClient, GraphQl, NotifSource, NotifVerdict,
-    PrListCache, PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
+    ClientConfig, Clock, ContextReads, FullRead, GhBulk, GhClient, GraphQl, NotifSource, NotifVerdict,
+    PrContextStore, PrListCache, PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
     handle_refresh_prlist, probe_notifs, read_full_rows, read_notif_state, read_prlist, read_probe,
     scan_mentions, system_clock, write_notif_state, write_prlist,
 };
@@ -24,7 +24,8 @@ use tokio::task::JoinSet;
 use crate::daemon::Config;
 use crate::events::Events;
 use crate::files::meta_dir;
-use crate::gh_run::{BULK_WINDOW, GhHandle, Settings};
+use crate::context_run::{ContextHandle, bare_of};
+use crate::gh_run::{BULK_WINDOW, GhHandle, Links, Settings};
 use crate::handler::{Core, Reply};
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
@@ -391,6 +392,17 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             )
         }
     };
+    let reads = ContextReads::new(
+        bulk(gh.clone()),
+        &meta_dir(&cfg.root),
+        {
+            let root = cfg.root.clone();
+            Box::new(move |slug: &str| bare_of(&root, slug))
+        },
+        Some(Arc::clone(&gate)),
+    );
+    let context = ContextHandle::new(PrContextStore::new(reads));
+    core.set_context(context.clone());
     core.set_gh(GhHandle::new(
         bulk(gh.clone()),
         {
@@ -398,8 +410,11 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             move || bulk(gh.clone())
         },
         settings,
-        cfg.root.clone(),
-        Some(up.clone()),
+        Links {
+            root: cfg.root.clone(),
+            upstream: Some(up.clone()),
+            also: Arc::new(move |repo, numbers| context.invalidate(repo, numbers)),
+        },
     ));
     let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, Some(up));
     let service = PrListService::new(deps);

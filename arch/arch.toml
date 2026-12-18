@@ -105,7 +105,7 @@ ob-guard = 6
 ob-history = 5
 ob-mcp = 2
 ob-mux = 2
-obd = 16
+obd = 17
 
 # `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
 # syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
@@ -154,7 +154,7 @@ ob-work = 12
 ob = 12
 obd-client = 14
 obd-cmd = 2
-obd = 472
+obd = 480
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -179,7 +179,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 0
-obd = 38
+obd = 39
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry

@@ -422,8 +422,9 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
-        Route::GhRead => gh_read(core, req).await,
-        Route::GhInvalidate => gh_invalidate(core, &req).await,
+        item @ (Route::GhRead | Route::GhInvalidate | Route::PrContext) => {
+            item_route(core, &item, req).await
+        }
         Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
@@ -518,6 +519,23 @@ async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
+/// The item routes: the item store reads and the PR context.
+async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
+    match route {
+        Route::GhInvalidate => gh_invalidate(core, &req).await,
+        Route::PrContext => pr_context(core, &req).await,
+        Route::GhRead => gh_read(core, req).await,
+        Route::Reply(_)
+        | Route::Status
+        | Route::Events
+        | Route::Publish
+        | Route::PrList
+        | Route::Silence
+        | Route::Session(_)
+        | Route::Proxy => reply(&Reply::json(404, &serde_json::json!({ "error": "not found" }))),
+    }
+}
+
 /// `POST /gh/read`: a request for items, lists or searches through the item store. Its own task, like the other reads.
 async fn gh_read(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let Ok(bytes) = Limited::new(req.into_body(), crate::gh_run::BODY_MAX)
@@ -542,6 +560,22 @@ async fn gh_read(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         &answered
             .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "read aborted" }))),
     )
+}
+
+/// `GET /pr-context?repo=&pr=[&fresh=1]`: a PR's bundle through the store. Its own task, so a client that goes away does not stop a build others wait on.
+async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let query = req.uri().query().map(str::to_owned);
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.context()?;
+        Some(crate::context_run::answer(handle, query.as_deref()).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(&answered.unwrap_or_else(|| {
+        Reply::json(500, &serde_json::json!({ "error": "context read aborted" }))
+    }))
 }
 
 /// `POST /gh/invalidate?repo=&ws=&numbers=`: drop what a write may have changed.

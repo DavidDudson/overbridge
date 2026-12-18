@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
 use ob_gh::{
-    GhBulk, GhBulkPolicy, GhRequest, GraphQl, handle_invalidate, parse_invalidation, parse_request,
-    request_problem, run_gh_request,
+    GhBulk, GhBulkPolicy, GhRequest, GraphQl, handle_invalidate_with, parse_invalidation,
+    parse_request, request_problem, run_gh_request,
 };
 use serde_json::{Value, json};
 
@@ -103,6 +103,29 @@ pub struct GhHandle {
     invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
 }
 
+/// What else a write drops, by repo and numbers: the PR context bundles. How many it touched.
+pub type Also = Arc<dyn Fn(&str, &[u64]) -> usize + Send + Sync>;
+
+/// Where an invalidation reaches besides the item store.
+#[derive(Clone)]
+pub struct Links {
+    /// The root, for the repos of a workspace.
+    pub root: PathBuf,
+    /// The TS server's socket, told about each invalidation.
+    pub upstream: Option<PathBuf>,
+    /// The PR context store.
+    pub also: Also,
+}
+
+impl std::fmt::Debug for Links {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Links")
+            .field("root", &self.root)
+            .field("upstream", &self.upstream)
+            .finish_non_exhaustive()
+    }
+}
+
 impl std::fmt::Debug for GhHandle {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         file.debug_struct("GhHandle").finish_non_exhaustive()
@@ -175,7 +198,7 @@ pub(crate) fn repos_of_workspace(root: &Path, name: &str) -> Vec<String> {
     out
 }
 
-fn query_value(query: Option<&str>, key: &str) -> Option<String> {
+pub(crate) fn query_value(query: Option<&str>, key: &str) -> Option<String> {
     let prefix = format!("{key}=");
     query?
         .split('&')
@@ -223,8 +246,7 @@ impl GhHandle {
         bulk: GhBulk<Transport>,
         fresh_bulk: impl Fn() -> GhBulk<Transport> + Send + Sync + 'static,
         settings: Settings,
-        root: PathBuf,
-        upstream: Option<PathBuf>,
+        links: Links,
     ) -> Self {
         let read_bulk = bulk.clone();
         let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
@@ -237,12 +259,7 @@ impl GhHandle {
         });
         let invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync> =
             Arc::new(move |query| {
-                Box::pin(invalidate_call(
-                    bulk.clone(),
-                    root.clone(),
-                    upstream.clone(),
-                    query,
-                ))
+                Box::pin(invalidate_call(bulk.clone(), links.clone(), query))
             });
         Self { read, invalidate }
     }
@@ -251,10 +268,14 @@ impl GhHandle {
 /// One invalidation: the store's entries, then the TS server's (best effort).
 async fn invalidate_call<Transport: GraphQl>(
     bulk: GhBulk<Transport>,
-    root: PathBuf,
-    upstream: Option<PathBuf>,
+    links: Links,
     query: Option<String>,
 ) -> Reply {
+    let Links {
+        root,
+        upstream,
+        also,
+    } = links;
     let raw = query.as_deref();
     let scope = match parse_invalidation(
         query_value(raw, "repo").as_deref(),
@@ -264,7 +285,12 @@ async fn invalidate_call<Transport: GraphQl>(
         Ok(scope) => scope,
         Err(problem) => return Reply::json(400, &json!({ "error": problem })),
     };
-    let answer = handle_invalidate(&bulk, &scope, |name| repos_of_workspace(&root, name));
+    let answer = handle_invalidate_with(
+        &bulk,
+        &scope,
+        |name| repos_of_workspace(&root, name),
+        |repo, numbers| also(repo, numbers),
+    );
     if let Some(sock) = upstream {
         let target = query.map_or_else(
             || INVALIDATE.to_owned(),
