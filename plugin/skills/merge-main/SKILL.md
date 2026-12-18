@@ -77,8 +77,9 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 **Merge:** `git commit` (default message, no AI attribution), then a plain `git push`. If rejected, fetch and merge again; never force.
 
 **Rebase:** compare with the backup so nothing was lost:
-`git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The user asked for the
-rebase, so push without asking: `git push --force-with-lease`. If rejected, fetch, read what they added and
+`git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The rewrite changes
+published history, so show the range-diff result and ask the user once before
+`git push --force-with-lease`. If rejected, fetch, read what they added and
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
