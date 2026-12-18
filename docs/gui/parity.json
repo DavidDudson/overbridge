@@ -86,8 +86,8 @@
   {
     "id": "browser",
     "surface": "Browser pane",
-    "status": "missing",
-    "note": "ob-browser exists; it is not mounted in the window.",
+    "status": "partial",
+    "note": "The palette toggles the diff slot to the browser and back (ob-browser DiffSlot); the window is not yet placed over the pane and the diff pane is not mounted.",
     "blocking": false
   }
 ]
