@@ -4794,6 +4794,7 @@ dependencies = [
  "ob-gui-api",
  "ob-proto",
  "pretty_assertions",
+ "serde",
  "serde_json",
 ]
 

@@ -3,8 +3,9 @@
 use std::fmt;
 use std::path::Path;
 
-use ob_gui_api::{Activity, Card, Ci, Claim};
-use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow};
+use ob_gui_api::{Activity, Card, Ci, Claim, Command, Target};
+use ob_proto::gui::{Prs, RepoClaim, Sidebar, SidebarRow, Top};
+use serde::de::DeserializeOwned;
 
 #[derive(Debug)]
 pub(crate) enum LoadError {
@@ -21,8 +22,8 @@ impl fmt::Display for LoadError {
     }
 }
 
-/// A `GET /gui/sidebar` body saved to a file, until the window reads the server itself.
-pub(crate) fn load(path: &Path) -> Result<Sidebar, LoadError> {
+/// A `GET /gui/sidebar` or `GET /gui/top/<ws>` body saved to a file, until the window reads the server itself.
+pub(crate) fn load<T: DeserializeOwned>(path: &Path) -> Result<T, LoadError> {
     let text = std::fs::read_to_string(path).map_err(LoadError::Read)?;
     serde_json::from_str(&text).map_err(LoadError::Json)
 }
@@ -33,6 +34,17 @@ pub(crate) fn cards(sidebar: &Sidebar, prs: Option<&Prs>) -> Vec<Card> {
         .workspaces
         .iter()
         .map(|row| card(row, prs))
+        .collect()
+}
+
+/// One palette command per configured button of the top panel, titled with its text or key.
+pub(crate) fn buttons(top: &Top) -> Vec<Command> {
+    top.buttons
+        .iter()
+        .map(|button| Command {
+            title: format!("Button: {}", button.text.as_deref().unwrap_or(&button.key)),
+            target: Target::Button(button.key.clone()),
+        })
         .collect()
 }
 
@@ -65,12 +77,14 @@ fn claim_of(claim: &RepoClaim, prs: Option<&Prs>) -> Claim {
 #[cfg(test)]
 mod tests {
     use ob_gui_api::{Activity, Ci};
-    use ob_proto::gui::{Prs, Sidebar};
+    use ob_gui_api::{Command, Target};
+    use ob_proto::gui::{Prs, Sidebar, Top};
     use pretty_assertions::assert_eq;
 
-    use super::cards;
+    use super::{buttons, cards};
 
     const SIDEBAR: &str = include_str!("../../../proto/fixtures/gui/gui-sidebar.full.json");
+    const TOP: &str = include_str!("../../../proto/fixtures/gui/gui-top.full.json");
     const PRS: &str = include_str!("../../../proto/fixtures/gui/gui-prs.full.json");
 
     #[test]
@@ -123,6 +137,19 @@ mod tests {
                 ("app".to_owned(), Some(Ci::Failing)),
                 ("lib".to_owned(), None)
             ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn each_top_button_becomes_a_palette_command() -> Result<(), serde_json::Error> {
+        let top: Top = serde_json::from_str(TOP)?;
+        assert_eq!(
+            buttons(&top),
+            [Command {
+                title: "Button: open".to_owned(),
+                target: Target::Button("app/open".to_owned()),
+            }]
         );
         Ok(())
     }
