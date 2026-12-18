@@ -211,3 +211,17 @@ fn a_synchronized_update_is_held_until_its_end_or_its_deadline() {
     );
     assert_eq!(row_text(&term, 0), "held");
 }
+
+#[test]
+fn a_reply_held_by_a_synchronized_update_is_returned_when_the_deadline_flushes_it() {
+    let mut term = screen(10, 1);
+    term.feed(b"\x1b[?2026h\x1b[5n");
+    assert_eq!(term.take_notices(), vec![]);
+
+    term.flush_sync_due(Instant::now() + Duration::from_secs(60));
+
+    assert_eq!(
+        term.take_notices(),
+        vec![Notice::Reply(b"\x1b[0n".to_vec())]
+    );
+}

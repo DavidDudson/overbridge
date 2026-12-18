@@ -193,3 +193,24 @@ fn a_selection_point_outside_the_grid_is_clamped() {
 
     assert_eq!(term.selected_text().as_deref(), Some("hello"));
 }
+
+#[test]
+fn a_huge_scroll_request_lands_at_the_end_of_the_history() {
+    let mut term = screen(10, 2);
+    term.feed(b"l1\r\nl2\r\nl3\r\nl4");
+
+    term.scroll(ScrollBy::Lines(i32::MAX));
+    let top = term.scrollback();
+    term.scroll(ScrollBy::Lines(i32::MIN));
+
+    assert_eq!(
+        (top, term.scrollback().offset),
+        (
+            Scrollback {
+                offset: 2,
+                history: 2
+            },
+            0
+        )
+    );
+}

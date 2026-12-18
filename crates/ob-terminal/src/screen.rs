@@ -24,6 +24,8 @@ use crate::snapshot::{Cursor, CursorShape, Intensity, Paint, Run, Snapshot, Styl
 
 /// Scrollback lines kept unless the caller says otherwise.
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
+/// The most lines one scroll request moves, so a huge delta cannot overflow the emulator's offset arithmetic.
+const MAX_SCROLL_LINES: i32 = 65_535;
 /// Notices kept for a pane nobody polls; the oldest go first.
 const MAX_PENDING_NOTICES: usize = 1024;
 
@@ -199,6 +201,10 @@ impl Screen {
     /// Runs output bytes through the emulator.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut self.term, bytes);
+        self.collect_notices();
+    }
+
+    fn collect_notices(&mut self) {
         self.notices
             .extend(self.events.try_iter().filter_map(notice_of));
         let excess = self.notices.len().saturating_sub(MAX_PENDING_NOTICES);
@@ -217,6 +223,7 @@ impl Screen {
         let due = self.sync_deadline().is_some_and(|deadline| deadline <= now);
         if due {
             self.parser.stop_sync(&mut self.term);
+            self.collect_notices();
         }
         due
     }
@@ -277,7 +284,9 @@ impl Screen {
     /// Scrolls the viewport through the history. Output that arrives while scrolled back does not move it.
     pub fn scroll(&mut self, by: ScrollBy) {
         self.term.scroll_display(match by {
-            ScrollBy::Lines(lines) => Scroll::Delta(lines),
+            ScrollBy::Lines(lines) => {
+                Scroll::Delta(lines.clamp(-MAX_SCROLL_LINES, MAX_SCROLL_LINES))
+            }
             ScrollBy::PageUp => Scroll::PageUp,
             ScrollBy::PageDown => Scroll::PageDown,
             ScrollBy::Top => Scroll::Top,
