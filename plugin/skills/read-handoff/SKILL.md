@@ -29,7 +29,7 @@ ls -t <handoff dir>/*.md
 
 Take the first. With `--list`, show the five newest instead (name, modified time, `Next:` line, and whether a `.picked-up` marker sits beside it), then stop.
 
-If there is none, say so and stop. Don't rebuild the context from git history unprompted. Offer `pickup` or `overbridge status` instead.
+If there is none, say so and stop. Don't rebuild the context from git history unprompted. Offer `resolve-feedback` (pickup) or `overbridge status` instead.
 
 If the newest file is more than a working day old, or already has a `.picked-up` marker, say so and ask before continuing from it.
 
@@ -64,7 +64,7 @@ This stops `--list` from offering the same handoff as unread.
 
 Give the user a short summary: item, branch, what is done, and the `Next:` line.
 
-With `--then <request>`, carry out the request (a slash command such as `/pickup #123` is a skill to invoke) in place of the `Next:` action, and say that the `Next:` line was set aside.
+With `--then <request>`, carry out the request (a slash command such as `/resolve-feedback #123` is a skill to invoke) in place of the `Next:` action, and say that the `Next:` line was set aside.
 
 Without `--then`, do the `Next:` action:
 

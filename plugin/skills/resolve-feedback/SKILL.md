@@ -1,6 +1,6 @@
 ---
 name: resolve-feedback
-description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, pushes and stops (the watch follows CI) and prints a summary table. Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", or passes a PR with reviews on it.
+description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, pushes and stops (the watch follows CI) and prints a summary table. Given a handle (a PR URL, PR number, work item id or branch name) it first claims that PR's branch in this workspace and syncs it with the remote (the old pickup skill). Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or passes a PR with reviews on it or a PR link, number, item id or branch to clean up.
 requires: gh-stack
 ---
 
@@ -27,7 +27,15 @@ the two conflict, the extension wins. Its phases: `fix`, `prose`.
 
 ## Arguments
 
-An optional PR number. Without one, `overbridge pr context` (below) reads this workspace's PR.
+An optional handle. Detect its kind:
+
+- **PR URL** (`github.com/<owner>/<repo>/pull/<n>`) or **PR number** (`123`, `#123`).
+- **Item id**: a key like `ENG-123`, when the repo's `project-management.name` is `jira` (`overbridge config get project-management.name`). Search open PRs for it. A bare number is a PR number, even on a Jira repo, unless the user says otherwise.
+- **Branch name**: anything else.
+
+Without one, `overbridge pr context` (below) reads this workspace's PR and you start at step 0. With a handle for a PR this workspace does not hold yet, run "Pick up a PR" first (it was the `pickup` skill); for only claiming a branch or PR without the clean-up, use the `workspace` skill. A handle for the PR this workspace already holds skips it.
+
+Pickup arrives with a task as well as a handle ("pickup #12 and ship it"): do what the rest of the request asks after the feedback steps.
 
 ## Where the facts come from
 
@@ -41,6 +49,65 @@ what woke you, then still run `overbridge pr context` once for the comment text 
 Add `--fresh` only when the bundle is stale: its `head` is not your `git rev-parse HEAD` (someone pushed), it was read before the event that woke
 you, or something changed on the same head since it was read (a check finished, a review you were waiting on landed). Add `--full` only when a comment body, hunk or log tail was cut
 (default cut: 600 characters, 8 hunk lines, 40 log lines). `--json` gives stable names (`threads[].id`, `.bot`, `.path`, `.line`).
+
+## Pick up a PR (a handle for a PR this workspace does not hold)
+
+Take whatever handle the user has, resolve it to one branch and PR, make the local branch match the remote, then carry on with step 0.
+
+### P1. Resolve to a branch and PR
+
+The repo comes from the URL, or from the user. A bare number, id or branch needs a repo: if you cannot tell, ask. Use `-R <owner>/<repo>` on every `gh` call.
+
+```sh
+overbridge gh issues <n> --repo <owner>/<repo> --json --fields number,kind,title,state,url,head,base
+overbridge gh prs --repo <owner>/<repo> --search "<id>" --json --fields number,title,state,url,head,base
+overbridge gh prs --repo <owner>/<repo> --head "<branch>" --json --fields number,title,state,url,head,base
+```
+
+These read through overbridge's shared cache in one GraphQL call and say how old each answer is; several numbers or branches go in one command. Add `--fresh` when you are about to act on the answer.
+
+- Exactly one open PR: take it.
+- More than one: list them and ask which.
+- None open: widen with `--state all`. A merged or closed match means its branch may be gone: say so and ask before going on.
+- A fork PR lands on a local branch named `pr-<n>`: say so.
+
+Show the title, branch and URL, and what you are about to do.
+
+### P2. Claim and check out
+
+Only through `overbridge`, never `git switch`, `git checkout <branch>` or `gh pr checkout`:
+
+```sh
+overbridge checkout <repo> '#<n>'      # or: overbridge checkout <repo> <branch>
+overbridge status                      # confirm the claim and the head
+```
+
+If the claim is refused because another workspace holds the branch, look it up in `overbridge status --all`:
+
+- Marked `iceboxed`: it has no Claude session to hand the PR to, so thaw it with this request, passing the PR URL from P1 so its Claude needs to ask nothing:
+  `overbridge thaw <workspace> --prompt "/resolve-feedback <pr-url> <anything else the user asked>"`.
+  Its Claude reads its handoff, then picks the PR up. Tell the user which workspace took it and stop here. If `thaw` refuses, report why and stop.
+- Marked `removing` (the refusal also says it is being removed): its claim goes once the removal ends. Run the same `overbridge checkout` again after a minute, up to three times, then report that it is still held and stop.
+- Held by the watch (a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR; `watch` has no tool yet, so run `overbridge watch ls` in Bash): the watch sends it a task when CI fails, a review bot comments or a conflict appears, and reopens its tab to do so, so a missing tab is not a dead end. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over: they open the workspace with `overbridge tab <workspace>` (or `W` on its `@prs` row to wake it now), or remove it with `overbridge rm <workspace>` so this checkout can run again. Do not try to wake or remove it yourself.
+- Otherwise: stop and tell the user which workspace holds it.
+
+A stacked PR pulls its whole stack. Say so, and treat the rest of this skill as running on the layer you were asked for.
+
+### P3. Match the remote
+
+```sh
+git fetch origin <branch>
+git status -sb
+git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>": which way local and remote differ
+overbridge pr status --fresh    # when the branch has a PR: pushed, base.behind/conflicts, checks, threads, next
+```
+
+- Behind only: fast-forward with `git merge --ff-only origin/<branch>`.
+- Ahead only: leave it. Those are unpushed commits. Tell the user.
+- Both: the local branch has diverged. Show `git log --oneline origin/<branch>..HEAD` and ask whether to rebase onto the remote or reset. Never reset without asking.
+- Dirty tree: stop and ask. Do not stash for the user.
+
+Then step 0 brings the branch up to date (`merge-main`, or `gh stack sync` on a stack; skip it when `git log --oneline HEAD..origin/<default>` is empty) and the steps after it deal with the review feedback. A PR with no review comments stops after a short note at step 1, which is fine.
 
 ## 0. Sync first
 
@@ -152,7 +219,7 @@ and fix what this branch caused, as `ship-pr`'s `ci.md` says. A pending gate (a 
 failure: tell the user it is waiting on them. Report failures from elsewhere (a broken default branch, a job still failing after its
 reruns) instead of chasing them. Say CI is left to the watch: it brings the workspace back when CI fails.
 When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
-follows CI for you: say so, and give the user the PR's checks link instead.
+follows CI for you: say so, and give the user the PR's checks link instead. Never report a build green you did not see green.
 
 ### Go round again
 
@@ -165,6 +232,8 @@ Pushing fixes can raise new bot comments:
   threads, so end the turn after the push and say in the summary which reviews may still come.
 
 ## 5. Summary
+
+When a pickup finds the PR already merged or closed and there is nothing to push, run `overbridge cleanup mark --reason "<PR state>, nothing to do"` first. After a pickup, follow the table with one short block: PR title and URL, branch, how it was brought up to date, what was done with feedback, and the CI status, listing anything that needs the user (a human thread to answer, an approval gate, a failure that is not from this branch).
 
 Print one table covering every comment:
 

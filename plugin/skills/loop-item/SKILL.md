@@ -101,7 +101,7 @@ Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or block
 clarification in the comments. Unlettered criteria on an older item: letter them in order for the
 plan, and offer to write the letters back with `overbridge item edit <id> --body-file -` (body on stdin, no shell quoting).
 
-If `prs` holds an open PR that covers it, stop and offer `pickup` instead of starting again.
+If `prs` holds an open PR that covers it, stop and offer `resolve-feedback` (it picks the PR up) instead of starting again.
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 

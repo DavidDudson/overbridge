@@ -372,7 +372,7 @@ Run `overbridge help` for every command.
 
 `plugin/` ships skills: `workspace`, `ship-pr` (commit, mob-review panel and fixes before the push, PR, stacked PRs and splitting a branch into a stack,
 green build, Copilot and CodeRabbit feedback (CodeRabbit is asked for a first review at most once, on a draft with none yet, and never again after a push: incremental review covers that); a single PR is watched by Claude Code's `/steward`), `workspace-admin`, and the dev loop (`loop-item`, the one entry point for a work item: scope gate, plan approval, implement, self-review, then PR and green build; `--no-pr` or `loop.pr: false` stops before the PR,
-`scope-item`, `comment-recommend` (zero-comments mode only), `pickup`, `resolve-feedback`, `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history: where time and context went, queue wait, hook and skill cost; propose cuts and queue or machine changes) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
+`scope-item`, `comment-recommend` (zero-comments mode only), `resolve-feedback` (also picks a PR up from a URL, number, item id or branch, as the retired `pickup` skill did), `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history: where time and context went, queue wait, hook and skill cost; propose cuts and queue or machine changes) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
 orchestration tab: find every workspace with work still outstanding, such as a draft PR, a conflict with main,
 review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, and message its Claude a
 plain "continue" naming what is left; done workspaces are skipped; it ends with a sent/skipped table and takes
@@ -396,7 +396,7 @@ performance, security, production-protector, ac-check, skills, github-actions, d
 It reads `review.*` from `overbridge.yml` (see below). It is enabled in the same way as the first.
 
 `mob-review` uses only the built-in `code-review` skill. `review-pr` claims the PR with `overbridge checkout`.
-`ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in it needs `pickup`; `merge-main` and
+`ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in it needs `resolve-feedback`; `merge-main` and
 `resolve-feedback` from `overbridge` are optional extras.
 
 Repo-local personas go in `review.local-dir` (default `.overbridge/personas`) as `<name>/SKILL.md` or `<name>.md`,
@@ -1782,11 +1782,11 @@ commands, check status, and start or remove workspaces. It blocks file edits, br
 pushes, and changes to PRs and issues, and its message tells Claude to start a workspace instead. The one file
 write it allows is a plan-mode plan: `plansDirectory` in its settings is `<meta>/orchestration/plans`. When you
 ask it for a task, it runs `overbridge start` with your request as `--prompt`, and the new workspace's
-Claude does the work. When you ask it to pick up, fix or resolve a PR (`pickup #127`, "there's a conflict
+Claude does the work. When you ask it to pick up, fix or resolve a PR (`/resolve-feedback #127`, "there's a conflict
 on PR 127"), it first checks `overbridge status --all` for a workspace that already claims the PR's head
-branch. If one exists, it sends that workspace's Claude `/pickup #<pr> <the rest of your request>` with
+branch. If one exists, it sends that workspace's Claude `/resolve-feedback #<pr> <the rest of your request>` with
 `SendMessage` (asking to be told when it goes idle) rather than opening a duplicate workspace; only when no
-workspace holds the branch does it run `overbridge start ... --prompt '/pickup #<pr> ...'`. `/whip` there
+workspace holds the branch does it run `overbridge start ... --prompt '/resolve-feedback #<pr> ...'`. `/whip` there
 messages every workspace whose work is still outstanding to continue, `/revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant, and `/cleanup` finds the workspaces
 that can go (see [Claude Code plugin](#claude-code-plugin)). The Workspaces frame is below it. Up, down, clicks, and `overbridge next` treat both frames as one list. Digits count
 the workspaces only, so `1` goes to the first workspace.
