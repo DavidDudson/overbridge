@@ -1,6 +1,6 @@
 //! `overbridge ci rerun|logs` (`src/ci-cmd.ts`, `src/ci-rerun-run.ts`, `src/ci-logs-run.ts`): rerun one failed check within the flake budget, or print the failing step output of a PR's checks or of a run.
 //!
-//! The reads and the pauses sit behind [`Host`] so the flows are tested against what the TypeScript printed; [`Real`] asks the server, then `gh`.
+//! The reads and the pauses sit behind [`Host`] so the flows are tested against what the TypeScript printed; [`real::Real`] asks the server, then `gh`.
 
 mod logs;
 mod real;
