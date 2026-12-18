@@ -7,6 +7,7 @@
 mod brief;
 mod brief_run;
 mod pm;
+mod start_names;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use serde_json::Value;
 
 use pm::NewItem;
 pub(crate) use pm::{Cli, Proc, Provider, Settings};
+pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
 
 use crate::{Exit, Io, Server};
 

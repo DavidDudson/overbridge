@@ -19,3 +19,10 @@ life.remove.git-timeout: 15m  # default
 life.remove.term-grace: 3s  # default
 life.remove.tab-gone-timeout: 5s  # default
 life.remove.tab-gone-poll: 100ms  # default
+life.start-many.max-jobs: 4  # default
+life.start-many.wait: 2m  # default
+life.start-many.stagger: 10s  # default
+life.start-many.max-queue-waiting: 6  # default
+life.start-many.child-timeout: 10m  # default
+life.start-many.poll: 1s  # default
+life.start-many.remove-timeout: 15m  # default

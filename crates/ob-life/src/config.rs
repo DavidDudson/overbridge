@@ -1,7 +1,6 @@
-//! The `life:` config section: the tunables of the workspace lifecycle commands (the cleanup report's limits and what `rm` waits for).
+//! The `life:` config section: the tunables of the workspace lifecycle commands (the cleanup report's limits, what `rm` waits for and `start --many`'s pacing).
 //!
-//! Every default is the constant the TypeScript scan hard-coded, written as a literal;
-//! `defaults_are_the_old_constants` pins them. Only the root `config.yml` sets it: the limits bound what a scan
+//! Every default is written as a literal and `defaults_are_pinned` pins them. Only the root `config.yml` sets it: the limits bound what a scan
 //! spawns, so a repo file must not loosen them.
 
 use ob_section::{Reload, Scope, Section};
@@ -17,6 +16,43 @@ pub struct LifeSection {
     pub cleanup: Cleanup,
     /// `overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.
     pub remove: Remove,
+    /// `overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.
+    pub start_many: StartMany,
+}
+
+/// The pacing of a `start --many` batch. `--jobs`, `--wait-seconds` and `--stagger-seconds` override the default jobs, `wait` and `stagger` for one run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct StartMany {
+    /// Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this.
+    #[schemars(range(min = 1))]
+    pub max_jobs: u32,
+    /// How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped.
+    pub wait: Duration,
+    /// Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back.
+    pub stagger: Duration,
+    /// Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds.
+    pub max_queue_waiting: u32,
+    /// How long one `overbridge start` child may run before it is killed and counted as failed.
+    pub child_timeout: Duration,
+    /// How long the scheduler sleeps between looks at the machine, the stagger gap and the queue.
+    pub poll: Duration,
+    /// How long `overbridge rm` may run when it removes a workspace a failed start left half made.
+    pub remove_timeout: Duration,
+}
+
+impl Default for StartMany {
+    fn default() -> Self {
+        Self {
+            max_jobs: 4,
+            wait: Duration::from(Millis::from(120_000)),
+            stagger: Duration::from(Millis::from(10_000)),
+            max_queue_waiting: 6,
+            child_timeout: Duration::from(Millis::from(600_000)),
+            poll: Duration::from(Millis::from(1_000)),
+            remove_timeout: Duration::from(Millis::from(900_000)),
+        }
+    }
 }
 
 /// The limits of a cleanup scan.
@@ -89,6 +125,20 @@ impl Section for LifeSection {
 }
 
 impl LifeSection {
+    /// This section from the root `config.yml` under `root`; the defaults when there is none.
+    ///
+    /// # Errors
+    /// The file does not parse, or its section does not fit.
+    pub fn from_root(root: &std::path::Path) -> Result<Self, ob_section::SectionError> {
+        let Ok(text) = std::fs::read_to_string(root.join("config.yml")) else {
+            return Ok(Self::default());
+        };
+        let top = ob_cli::parse_yaml(&text, "config.yml")
+            .map_err(|fault| ob_section::SectionError::new("life", fault.to_string()))?;
+
+        Self::from_config(&top)
+    }
+
     /// This section from the root config's top-level mapping; the defaults when it is absent.
     ///
     /// # Errors
@@ -96,9 +146,10 @@ impl LifeSection {
     pub fn from_config(root: &serde_json::Value) -> Result<Self, ob_section::SectionError> {
         let section = <Self as Section>::load(root)?;
         let zero = [
-            ("concurrency", section.cleanup.concurrency),
-            ("max-rounds", section.cleanup.max_rounds),
-            ("pr-search-limit", section.cleanup.pr_search_limit),
+            ("cleanup.concurrency", section.cleanup.concurrency),
+            ("cleanup.max-rounds", section.cleanup.max_rounds),
+            ("cleanup.pr-search-limit", section.cleanup.pr_search_limit),
+            ("start-many.max-jobs", section.start_many.max_jobs),
         ]
         .into_iter()
         .find(|(_key, value)| *value == 0);
@@ -106,7 +157,7 @@ impl LifeSection {
         match zero {
             Some((key, _value)) => Err(ob_section::SectionError::new(
                 "life",
-                format!("cleanup.{key}: must be at least 1"),
+                format!("{key}: must be at least 1"),
             )),
             None => Ok(section),
         }
@@ -122,7 +173,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_the_old_constants() {
+    fn defaults_are_pinned() {
         assert_eq!(
             serde_json::to_value(LifeSection::default()).unwrap_or_default(),
             json!({ "cleanup": {
@@ -130,6 +181,9 @@ mod tests {
                 "concurrency": 24, "max-rounds": 6, "pr-search-limit": 30,
             }, "remove": {
                 "git-timeout": "15m", "term-grace": "3s", "tab-gone-timeout": "5s", "tab-gone-poll": "100ms",
+            }, "start-many": {
+                "max-jobs": 4, "wait": "2m", "stagger": "10s", "max-queue-waiting": 6,
+                "child-timeout": "10m", "poll": "1s", "remove-timeout": "15m",
             } })
         );
     }
@@ -163,6 +217,8 @@ mod tests {
     #[case::unknown_remove_key(json!({ "remove": { "git-timeouts": "1s" } }))]
     #[case::bare_remove_number(json!({ "remove": { "term-grace": 3 } }))]
     #[case::bare_tab_number(json!({ "remove": { "tab-gone-timeout": 5 } }))]
+    #[case::zero_jobs(json!({ "start-many": { "max-jobs": 0 } }))]
+    #[case::unknown_start_key(json!({ "start-many": { "jobs": 2 } }))]
     fn a_bad_value_is_refused(#[case] section: serde_json::Value) {
         LifeSection::from_config(&json!({ "life": section })).unwrap_err();
     }

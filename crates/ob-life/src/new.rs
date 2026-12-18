@@ -17,13 +17,13 @@ use crate::state::{read_state_value, read_workspace, with_state};
 const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
 /// The agents a workspace can run.
-const AGENTS: [&str; 2] = ["claude", "agy"];
+pub(crate) const AGENTS: [&str; 2] = ["claude", "agy"];
 
 /// `agyTrust`'s settings file when `OVERBRIDGE_AGY_SETTINGS` does not name one, under the home folder.
 const AGY_SETTINGS: [&str; 3] = [".gemini", "antigravity-cli", "settings.json"];
 
 /// Whether `name` is a workspace name: `NAME_RE` of `src/paths.ts`.
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     let mut letters = name.chars();
 
     letters
@@ -32,7 +32,7 @@ fn valid_name(name: &str) -> bool {
         && letters.all(|rest| rest.is_ascii_alphanumeric() || matches!(rest, '.' | '_' | '-'))
 }
 
-fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+pub(crate) fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
     var(name).filter(|text| !text.is_empty())
 }
 
@@ -72,7 +72,7 @@ fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
 }
 
 /// Print what a trust change warned about, then fail with what it refused.
-fn trusted<Fault: std::fmt::Display>(
+pub(crate) fn trusted<Fault: std::fmt::Display>(
     ctx: &mut Ctx<'_>,
     change: impl FnOnce(&dyn Fn(&str)) -> Result<(), Fault>,
 ) -> Result<(), Failure> {
@@ -104,7 +104,7 @@ pub(crate) fn create_workspace(
         Some(state) => state
             .get("workspaces")
             .and_then(Value::as_object)
-            .ok_or(Failure::Fallback)?
+            .ok_or_else(|| Failure::say("state.json: \"workspaces\" is not an object"))?
             .contains_key(name),
     };
 
@@ -141,7 +141,7 @@ pub(crate) fn create_workspace(
     let created = i64::try_from(ctx.now_ms)
         .ok()
         .and_then(ob_cli::prlist_rows::iso)
-        .ok_or(Failure::Fallback)?;
+        .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
     with_state(ctx, |_ctx, state| {
         let mut record = Map::new();
@@ -158,7 +158,7 @@ pub(crate) fn create_workspace(
         state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
-            .ok_or(Failure::Fallback)?
+            .ok_or_else(|| Failure::say("state.json: \"workspaces\" is not an object"))?
             .insert(name.to_owned(), Value::Object(record));
 
         Ok(())
@@ -172,18 +172,24 @@ pub(crate) fn create_workspace(
     Ok(())
 }
 
+/// `--agent` must name an agent a workspace can run.
+pub(crate) fn check_agent(agent: Option<&str>) -> Result<(), Failure> {
+    if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
+        return Err(Failure::say(format!(
+            "--agent: unknown agent {kind:?}; use one of {}",
+            AGENTS.join(", ")
+        )));
+    }
+
+    Ok(())
+}
+
 /// `overbridge new`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse_strict_short(words, &[("repo", Some('r')), ("agent", None)], &[])?;
     let agent = parsed.value("agent");
 
-    if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
-        return Err(Failure::say(format!(
-            "--agent: unknown agent {}; use one of {}",
-            serde_json::to_string(kind).map_err(|_unwritable| Failure::Fallback)?,
-            AGENTS.join(", ")
-        )));
-    }
+    check_agent(agent)?;
     let Some(name) = parsed.positionals.first().filter(|text| !text.is_empty()) else {
         return Err(Failure::say(USAGE));
     };

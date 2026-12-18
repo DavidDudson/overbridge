@@ -282,7 +282,7 @@ fn remove_listed(
     })
     .map_err(|fault| match fault {
         Failure::Message(text) => failed(text),
-        Failure::Fallback => failed(format!(
+        Failure::Fallback | Failure::Reported => failed(format!(
             "{ws} is removed, but state.json could not be updated to drop it; run overbridge cleanup to see what is left"
         )),
     })?;

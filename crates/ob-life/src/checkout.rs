@@ -102,8 +102,25 @@ fn resolve_target(
     Ok(target)
 }
 
+/// What to add to a claim refusal when `owner` is being removed, which frees its claims once it is gone.
+pub(crate) fn holder_note(ctx: &Ctx<'_>, state: &Value, owner: &str) -> String {
+    let removing = state
+        .pointer(&format!(
+            "/workspaces/{}",
+            owner.replace('~', "~0").replace('/', "~1")
+        ))
+        .and_then(Value::as_object)
+        .is_some_and(|record| is_removing(record, ctx.now_ms));
+
+    if removing {
+        format!(" ({owner} is being removed: run the same command again once it is gone)")
+    } else {
+        String::new()
+    }
+}
+
 /// Another workspace whose claim on `repo`, widened to its worktree head and stacks, overlaps `want`.
-fn claim_owner(
+pub(crate) fn claim_owner(
     ctx: &Ctx<'_>,
     state: &Value,
     (ws, repo): (&str, &str),
@@ -141,11 +158,40 @@ fn claim_owner(
     Ok(None)
 }
 
+/// What a claim moved from, recorded when `start` re-binds a workspace to an item.
+#[derive(Clone, Debug)]
+pub(crate) struct ReboundFrom {
+    pub(crate) branch: String,
+    pub(crate) pr: Option<u64>,
+}
+
+/// What `start` changes about a checkout: the base a new branch is cut from, the claim it moved from, and whether to fetch first.
+#[derive(Clone, Debug)]
+pub(crate) struct Options<'opts> {
+    /// A new branch starts here instead of at origin's default branch.
+    pub(crate) base: Option<&'opts str>,
+    pub(crate) rebound_from: Option<ReboundFrom>,
+    /// Whether the bare clone is fetched first; a caller that just fetched says no.
+    pub(crate) fetch: bool,
+}
+
+impl Options<'_> {
+    /// What a plain `overbridge checkout` does.
+    pub(crate) const fn plain() -> Self {
+        Self {
+            base: None,
+            rebound_from: None,
+            fetch: true,
+        }
+    }
+}
+
 /// Claim `target` for `ws` and switch the worktree to it, in one state change so a rival claim is seen.
 fn claim_target(
     ctx: &mut Ctx<'_>,
     (ws, repo): (&str, &str),
     target: &Target,
+    rebound_from: Option<&ReboundFrom>,
 ) -> Result<(), Failure> {
     let tree = worktree_path(&ctx.env.root, ws, repo);
 
@@ -164,18 +210,7 @@ fn claim_target(
         let want = cover(&stacks, &branches, &[target.pr]);
 
         if let Some(owner) = claim_owner(ctx, state, (ws, repo), &stacks, &want)? {
-            let held = state
-                .pointer(&format!(
-                    "/workspaces/{}",
-                    owner.replace('~', "~0").replace('/', "~1")
-                ))
-                .and_then(Value::as_object)
-                .is_some_and(|record| is_removing(record, ctx.now_ms));
-            let note = if held {
-                format!(" ({owner} is being removed: run the same command again once it is gone)")
-            } else {
-                String::new()
-            };
+            let note = holder_note(ctx, state, &owner);
             let what = target.pr.map_or_else(
                 || target.branch.clone(),
                 |number| format!("PR #{number} ({})", target.branch),
@@ -204,6 +239,17 @@ fn claim_target(
 
         if let Some(number) = target.pr.or_else(|| gh.pr_for_branch(&target.branch)) {
             claim.insert("pr".to_owned(), Value::from(number));
+        }
+
+        if let Some(from) = rebound_from {
+            let mut origin = Map::new();
+
+            origin.insert("branch".to_owned(), Value::String(from.branch.clone()));
+
+            if let Some(number) = from.pr {
+                origin.insert("pr".to_owned(), Value::from(number));
+            }
+            claim.insert("reboundFrom".to_owned(), Value::Object(origin));
         }
         let record = workspace(state, ws)?;
 
@@ -259,11 +305,26 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if added {
         add_repo(ctx, repo, Some(&ws))?;
     }
-    let spec = get_repo(ctx, repo)?;
-    let tree = worktree_path(&ctx.env.root, &ws, repo);
-
     // an add just fetched
-    if !added {
+    let options = Options {
+        fetch: !added,
+        ..Options::plain()
+    };
+
+    checkout(ctx, (&ws, repo), reference, &options)
+}
+
+/// Claim `reference` of `repo` (which `ws` holds) for `ws`, switch its worktree to it and run the `post-checkout` hooks.
+pub(crate) fn checkout(
+    ctx: &mut Ctx<'_>,
+    (ws, repo): (&str, &str),
+    reference: &str,
+    options: &Options<'_>,
+) -> Result<(), Failure> {
+    let spec = get_repo(ctx, repo)?;
+    let tree = worktree_path(&ctx.env.root, ws, repo);
+
+    if options.fetch {
         let mut said = Vec::new();
         let fetched = ob_git::fetch(&ctx.env.root, &spec, GIT_LIMIT, &mut |line| {
             said.push(line.to_owned());
@@ -276,9 +337,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     }
     let default = ob_git::default_branch(&ctx.env.root, &spec, GIT_LIMIT)
         .map_err(|fault| git_said(&fault))?;
-    let target = resolve_target(ctx, &tree, reference, format!("origin/{default}"))?;
+    let base = options
+        .base
+        .map_or_else(|| format!("origin/{default}"), str::to_owned);
+    let target = resolve_target(ctx, &tree, reference, base)?;
 
-    claim_target(ctx, (&ws, repo), &target)?;
+    claim_target(ctx, (ws, repo), &target, options.rebound_from.as_ref())?;
     let stacks =
         display_stacks(&ctx.env.root, repo).map_err(|fault| Failure::say(fault.to_string()))?;
     let pr_note = target
@@ -291,13 +355,13 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ctx,
         &format!("{ws}/{repo} → {}{pr_note}{stack_note}", target.branch),
     );
-    let claimed = read_workspace(ctx, &ws)?
+    let claimed = read_workspace(ctx, ws)?
         .get("repos")
         .and_then(|repos| repos.get(repo))
         .and_then(|claim| claim.get("pr"))
         .and_then(Value::as_u64);
     let context = HookContext {
-        ws: &ws,
+        ws,
         repo,
         branch: Some(&target.branch),
         pr: claimed,

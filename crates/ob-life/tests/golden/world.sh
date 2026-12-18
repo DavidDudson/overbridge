@@ -130,7 +130,7 @@ esac
 # add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 (agy) and w7 (admin, zero-comments)
 # (the new variants share them)
 case "${2:-}" in
-  add*|new*)
+  add*|new*|start*)
     for extra in lib docs; do
       git init -q -b main "$root.$extra.src"
       git -C "$root.$extra.src" commit -q --allow-empty -m one
@@ -269,6 +269,136 @@ case "${2:-}" in
       cleanupitemdone*) echo CLOSED > "$root/bin/issue-12.state" ;;
       *) echo OPEN > "$root/bin/issue-12.state" ;;
     esac ;;
+esac
+
+# start variants: app commits an overbridge.yml that names GitHub issues of o/r, tracks origin, and a fake gh answers for issues 5 ("Fix the
+# thing"), 6 ("Add more things") and 7 (labelled bug); fake claude and agy programs, and the gh-stack skill the new tab's Claude needs.
+# The workspaces w9 (and gh-app-5) are the ones a variant adds.
+case "${2:-}" in
+  start*)
+    printf 'project-management:\n  name: github\n  project: o/r\n' > "$root.src/overbridge.yml"
+    git -C "$root.src" add overbridge.yml
+    git -C "$root.src" commit -q -m config
+    git -C "$root/.bare/app.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    mkdir -p "$root/bin" "$root/claude-config/skills/gh-stack"
+    : > "$root/claude-config/skills/gh-stack/SKILL.md"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$root/bin/agy"
+    cat > "$root/bin/claude" <<'CLAUDE'
+#!/usr/bin/env bash
+[ "$1 $2 $3" = "plugin marketplace list" ] && echo '[]'
+exit 0
+CLAUDE
+    cat > "$root/bin/gh" <<'GH'
+#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
+case "$1 $2" in
+  "issue view")
+    case "$3" in
+      5) echo "Fix the thing" ;;
+      6) echo "Add more things" ;;
+      7) echo "Rules item" ;;
+      *) echo "could not resolve to an issue" >&2; exit 1 ;;
+    esac ;;
+  "api repos/o/r/issues/7") echo '{"title":"Rules item","state":"open","labels":[{"name":"bug"}],"parent_issue_url":"https://api.github.com/repos/o/r/issues/70"}' ;;
+  "api repos/o/r/issues/70") echo '{"title":"Epic","state":"open","labels":[]}' ;;
+  "api repos/o/r/issues/5" | "api repos/o/r/issues/6") echo '{"title":"An item","state":"open","labels":[{"name":"docs"}]}' ;;
+  "pr view") echo "no pull requests found for branch \"$3\"" >&2; exit 1 ;;
+  "stack --version") [ -e "$here/no-stack" ] && exit 1; echo "gh-stack 1" ;;
+  "stack init")
+    [ -e "$here/init-fails" ] && { echo "init refused" >&2; exit 1; }
+    shift 2
+    for branch in "$@"; do git show-ref --verify --quiet "refs/heads/$branch" || git branch "$branch" HEAD; done
+    jq -nc '{stacks: [{number: 1, trunk: {branch: "main"}, branches: ($ARGS.positional | map({branch: .}))}]}' --args "$@" > "$(git rev-parse --path-format=absolute --git-common-dir)/gh-stack"
+    git switch -q "${@: -1}" ;;
+  "stack unstack") rm -f "$(git rev-parse --path-format=absolute --git-common-dir)/gh-stack" ;;
+  *) echo "fake gh: $*" >&2; exit 2 ;;
+esac
+GH
+    chmod +x "$root/bin/gh" "$root/bin/claude" "$root/bin/agy"
+    ;;
+esac
+# start --many: the children are `ob start <repo> <id> ...`, so `ob` is a stub in bin/ that answers by item id: 5 and 6 start gh-app-5 and gh-app-6,
+# 4 prints the words it was given, 8 is refused, 9 fails with noise and exit 3, 7 makes its workspace in state.json and then fails. `ob rm` drops
+# a workspace from state.json. startmanypressure adds a pressure.json whose loop stopped a workspace.
+many_world() {
+  local real
+  real="$(cd "$root" && pwd -P)"
+  cat > "$root/bin/ob" <<STUB
+#!/usr/bin/env bash
+state="$real/.overbridge/state.json"
+case "\$1" in
+  start)
+    case "\$3" in
+      5) echo "gh-app-5" ;;
+      6) echo "gh-app-6" ;;
+      4) echo "args: \$*" ;;
+      8) echo "overbridge: 8: not found in github" >&2; exit 1 ;;
+      9) echo "noise" >&2; echo "partial" ; echo "overbridge: explosion" >&2; exit 3 ;;
+      7)
+        jq '.workspaces["gh-app-7"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "\$state" > "\$state.tmp"
+        mv "\$state.tmp" "\$state"
+        echo "overbridge: gh-app-7 died" >&2
+        exit 1 ;;
+      *) echo "stub: unknown item \$3" >&2; exit 1 ;;
+    esac ;;
+  rm)
+    jq --arg name "\$2" 'del(.workspaces[\$name])' "\$state" > "\$state.tmp"
+    mv "\$state.tmp" "\$state"
+    echo "removed \$2" >&2 ;;
+esac
+STUB
+  chmod +x "$root/bin/ob"
+  case "${1:-}" in
+    startmanypressure) printf '{"at":1,"hot":3,"clear":0,"level":2,"actedAt":1,"deprioritised":[],"asleep":[],"paused":[],"pauseFailed":[],"reasons":[]}\n' > "$root/.overbridge/pressure.json" ;;
+  esac
+}
+# a worktree of app on a branch off main, for the workspace named: w9 <branch> [claim]
+holds() {
+  mkdir -p "$root/w9"
+  git -C "$root/.bare/app.git" worktree add -q --no-track -b "$1" "$root/w9/app" origin/main
+  jq --arg branch "$1" '.workspaces.w9 = {created: "2026-01-07T00:00:00.000Z", repos: {app: {branch: $branch}}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+  mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+}
+case "${2:-}" in
+  startrebind)
+    holds task/spike
+    printf 'carried\n' > "$root/w9/app/spike.txt"
+    git -C "$root/w9/app" add spike.txt
+    git -C "$root/w9/app" commit -q -m spike
+    printf 'uncommitted\n' > "$root/w9/app/wip.txt" ;;
+  startclean) holds feat/clean ;;
+  startdirty) holds feat/dirty; printf 'dirty\n' > "$root/w9/app/wip.txt"; git -C "$root/w9/app" add wip.txt ;;
+  startheld) holds 5-fix-the-thing ;;
+  startconflict)
+    holds 5-fix-the-thing
+    git -C "$root/w9/app" commit -q --allow-empty -m ahead
+    jq '.workspaces.w9.repos.app = {}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startnamed)
+    jq '.workspaces["gh-app-5"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startrules) printf 'version: 1\nagent-rules:\n  - agent: agy\n    labels: [bug]\n' > "$root/config.yml" ;;
+  startnoskill | startstacknoskill) rm -r "$root/claude-config/skills" ;;
+  startstacknogh) : > "$root/bin/no-stack" ;;
+  startstackfail) : > "$root/bin/init-fails" ;;
+  startstackrules) printf 'version: 1\nagent-rules:\n  - agent: agy\n    labels: [bug]\n' > "$root/config.yml" ;;
+  startstackexists)
+    jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startstackremote)
+    git -C "$root.src" branch 6-add-more-things
+    git -C "$root/.bare/app.git" fetch -q origin --prune ;;
+  startstackheld) holds 5-fix-the-thing ;;
+  startstackheldtop) holds 6-add-more-things ;;
+  startstackcover)
+    holds feat/other
+    printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"5-fix-the-thing"},{"branch":"feat/other"}]}]}\n' > "$root/.bare/app.git/gh-stack" ;;
+  startstackremoving)
+    holds 5-fix-the-thing
+    jq '.workspaces.w9.removing = {since: "2100-01-01T00:00:00.000Z"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startmany*) many_world "${2:-}" ;;
 esac
 
 # rm variants: app tracks origin (so the HEAD of w1 and w2 is on a remote branch), the per-workspace files an agent leaves, and

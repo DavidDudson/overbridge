@@ -78,7 +78,7 @@ pub(crate) struct Gh<'gh> {
 
 impl Gh<'_> {
     /// `run`: what `gh` printed, or none when it could not run.
-    fn run(&self, args: &[&str]) -> std::io::Result<Captured> {
+    pub(crate) fn run(&self, args: &[&str]) -> std::io::Result<Captured> {
         let mut gh = Command::new("gh");
         gh.args(args).current_dir(self.dir);
 
@@ -201,6 +201,15 @@ impl Gh<'_> {
     pub(crate) fn has_stack(&self) -> bool {
         self.run(&["stack", "--version"])
             .is_ok_and(|done| done.success)
+    }
+
+    /// `gh stack init <branches>`: a local stack of one layer per branch, adopting those that exist.
+    pub(crate) fn stack_init(&self, branches: &[String]) -> Result<(), Failure> {
+        let mut args = vec!["stack", "init"];
+
+        args.extend(branches.iter().map(String::as_str));
+
+        self.must(&args).map(drop)
     }
 
     /// `gh stack checkout <url>`, which pulls every layer of the stack `url` is in.

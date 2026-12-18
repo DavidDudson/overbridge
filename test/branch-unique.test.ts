@@ -1,35 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { type BranchFacts, branchStamp, needsStamp, type UniqueMode } from "../src/branch-unique";
 import { githubProvider } from "../src/pm/github";
 import { jiraProvider } from "../src/pm/jira";
 import { defaultConfig, parseConfig } from "../src/project-config";
-
-const facts = (o: Partial<BranchFacts> = {}): BranchFacts => ({ exists: true, openPr: false, mergedPr: false, claimed: false, ahead: 0, ...o });
-
-describe("branchStamp", () => {
-  test.each([
-    [1_800_000_000_000, "0hv05c"],
-    [0, "000000"],
-    [59_999, "000000"],
-    [60_000, "000001"],
-  ])("%d ms -> %s", (ms, stamp) => expect(branchStamp(ms)).toBe(stamp));
-});
-
-describe("needsStamp", () => {
-  test.each<[string, UniqueMode, BranchFacts, boolean, boolean]>([
-    ["free name", "collision", facts({ exists: false }), false, false],
-    ["stale branch, nothing ahead", "collision", facts(), false, true],
-    ["stale branch, squash-merged under a PR", "collision", facts({ ahead: 40, mergedPr: true }), false, true],
-    ["open PR", "collision", facts({ openPr: true, ahead: 3 }), false, false],
-    ["claimed", "collision", facts({ claimed: true }), false, false],
-    ["commits ahead, no PR", "collision", facts({ ahead: 2 }), false, false],
-    ["git cannot tell", "collision", facts({ ahead: undefined }), false, false],
-    ["always, free name", "always", facts({ exists: false }), false, true],
-    ["always, live branch", "always", facts({ openPr: true }), false, true],
-    ["never, stale branch", "never", facts(), false, false],
-    ["--unique over never", "never", facts({ exists: false }), true, true],
-  ])("%s", (_name, mode, f, force, want) => expect(needsStamp(mode, f, force)).toBe(want));
-});
 
 describe("stamped names", () => {
   const gh = githubProvider({ name: "github", project: "acme/app" }, "/w");

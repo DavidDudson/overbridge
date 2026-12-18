@@ -101,6 +101,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "go: an argument or a state.json record of a shape this command does not read",
         ),
         Failure::Message(text) => Failure::Message(text),
+        Failure::Reported => Failure::Reported,
     })
 }
 
@@ -114,6 +115,7 @@ fn go(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         match failure {
             Failure::Message(text) => Failure::say(format!("{text}{}", tabless_hint(ctx, arg))),
             Failure::Fallback => Failure::Fallback,
+            Failure::Reported => Failure::Reported,
         }
     })?;
     let moved = ctx.mux.go_to_tab(&tab, None);

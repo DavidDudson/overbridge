@@ -1,0 +1,55 @@
+exit 1
+adding app to gh-app-5-stack
+gh-app-5-stack/app → 5-fix-the-thing
+removed gh-app-5-stack
+overbridge: `gh stack init 5-fix-the-thing 6-add-more-things` failed:
+init refused
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {},
+      "agent": "agy"
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      },
+      "zeroComments": true
+    }
+  }
+}
+--- file claude-config/.claude.json
+{
+  "projects": {}
+}

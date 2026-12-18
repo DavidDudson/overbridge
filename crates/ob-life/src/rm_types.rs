@@ -41,6 +41,7 @@ pub(crate) fn from_failure(failure: Failure) -> RemoveError {
         Failure::Fallback => {
             failed("state.json or repos.toml cannot be read or written; nothing was changed")
         }
+        Failure::Reported => failed("the removal reported its own failure"),
     }
 }
 

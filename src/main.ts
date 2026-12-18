@@ -4,7 +4,6 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { item } from "./item";
 import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
@@ -15,7 +14,7 @@ import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
 import { sweepWithServer } from "./merge-sweep";
-import { showTab, start, startStack, startTask } from "./start";
+import { showTab } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -25,16 +24,6 @@ import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
 
-
-const START_USAGE =
-  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
-
-/** `--agent` as an agent kind, or undefined when it was not given (the root config's `agent` applies). */
-export function agentFlag(v: string | undefined): AgentKind | undefined {
-  if (v === undefined || isAgentKind(v)) return v;
-
-  throw new OverbridgeError(`--agent: unknown agent ${JSON.stringify(v)}; use one of ${AGENT_KINDS.join(", ")}`);
-}
 
 const HELP = `overbridge (alias: ws) — multi-repo workspaces with bound Claude sessions in tmux
 
@@ -759,96 +748,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-function parseStartArgs(rest: string[]) {
-  return opts(rest, {
-    prompt: { type: "string" },
-    task: { type: "string" },
-    stack: { type: "boolean" },
-    name: { type: "string" },
-    here: { type: "boolean" },
-    agent: { type: "string" },
-    many: { type: "boolean" },
-    jobs: { type: "string" },
-    "wait-seconds": { type: "string" },
-    "stagger-seconds": { type: "string" },
-    "zero-comments": { type: "boolean" },
-    "no-zero-comments": { type: "boolean" },
-    unique: { type: "boolean" },
-  });
-}
-
-type StartFlags = ReturnType<typeof parseStartArgs>["values"];
-
-function startManyLimits(values: StartFlags, sm: typeof import("./start-many")) {
-  const jobs = values.jobs === undefined ? sm.defaultMax() : Number(values.jobs);
-  const waitSeconds = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
-  const staggerSeconds = values["stagger-seconds"] === undefined ? sm.DEFAULT_STAGGER_SECONDS : Number(values["stagger-seconds"]);
-
-  if (!Number.isInteger(jobs) || jobs < 1) throw new OverbridgeError("--jobs must be a whole number of at least 1");
-
-  if (!Number.isFinite(waitSeconds) || waitSeconds < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
-
-  if (!Number.isFinite(staggerSeconds) || staggerSeconds < 0) throw new OverbridgeError("--stagger-seconds must be a number of at least 0");
-
-  return { jobs, waitSeconds, staggerSeconds };
-}
-
-async function startManyCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): Promise<number> {
-  if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
-  const sm = await import("./start-many");
-  const { jobs, waitSeconds, staggerSeconds } = startManyLimits(values, sm);
-
-  // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
-  if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
-  const [repo, ...ids] = positionals;
-  const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : []), ...(zeroComments === undefined ? [] : [zeroComments ? "--zero-comments" : "--no-zero-comments"])];
-  const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000, staggerMs: staggerSeconds * 1000, maxQueueWaiting: sm.DEFAULT_MAX_QUEUE_WAITING });
-  console.log(sm.renderOutcomes(rows));
-
-  return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
-}
-
-function startStackCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): number {
-  if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);
-  startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent, zeroComments });
-
-  return 0;
-}
-
-function startTaskCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): number {
-  if (positionals.length !== 1 || values.prompt === undefined || values.here) {
-    throw new OverbridgeError("usage: overbridge start <repo> --task <slug> --prompt <text>");
-  }
-
-  startTask(positionals[0]!, values.task!, values.prompt, { agent, zeroComments });
-
-  return 0;
-}
-
-async function runStart({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = parseStartArgs(rest);
-  const agent = agentFlag(values.agent);
-
-  if (values["zero-comments"] && values["no-zero-comments"]) throw new OverbridgeError("--zero-comments and --no-zero-comments cannot be combined");
-  const zeroComments = values["zero-comments"] ? true : values["no-zero-comments"] ? false : undefined;
-
-  if (values.many) return startManyCmd(values, positionals, agent, zeroComments);
-
-  if (values.stack) return startStackCmd(values, positionals, agent, zeroComments);
-
-  if (values.name !== undefined) throw new OverbridgeError("--name only goes with --stack");
-
-  if (values.task !== undefined) return startTaskCmd(values, positionals, agent, zeroComments);
-
-  if (positionals.length !== 2) throw new OverbridgeError(START_USAGE);
-
-  if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
-
-  start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments, unique: values.unique });
-
-  return 0;
-}
-
 async function runClaude({ rest }: Ctx): Promise<number> {
   const [name, ...extra] = rest;
 
@@ -1058,7 +957,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["gh", runGh],
   ["up", runUp],
   ["watch", runWatch],
-  ["start", runStart],
   ["claude", runClaude],
   ["shell", runShell],
   ["check", runCheck],

@@ -15,6 +15,7 @@ mod keep;
 mod launch;
 mod plugins;
 mod precommit;
+mod problems;
 mod scaffold;
 mod verify;
 
@@ -53,6 +54,10 @@ pub use plugins::{
     bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
 };
 pub use precommit::{Git, pre_commit_replacement, with_base};
+pub use problems::{
+    KnownMarketplace, PluginProblems, agy_plugin_problems, bundled_mod_problems,
+    parse_known_marketplaces, plugin_problems, required_skill_problems, skill_dirs,
+};
 pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold};
 pub use verify::{
     AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,

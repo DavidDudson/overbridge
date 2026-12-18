@@ -172,6 +172,8 @@ mod tests {
     #[case(&["new", "fresh", "-r", "app"], Route::Rust)]
     #[case(&["newer"], Route::TypeScript)]
     #[case(&["checkout", "app", "feat/x"], Route::Rust)]
+    #[case(&["start", "app", "5"], Route::Rust)]
+    #[case(&["start", "app", "--task", "spike", "--prompt", "x"], Route::Rust)]
     #[case(&["checkouts"], Route::TypeScript)]
     #[case(&["pr"], Route::Rust)]
     #[case(&["pr", "app", "--ws", "w1"], Route::Rust)]

@@ -35,8 +35,8 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
     [ -s "$work/out" ] && { echo "--- out"; cat "$work/out"; }
     echo "--- state"
     cat "$root/.overbridge/state.json"
-    # the add, new and thawdrop cases also keep the files the scaffold writes, in this order
-    case "$name" in add*|new*|thawdrop*)
+    # the add, new, start and thawdrop cases also keep the files the scaffold writes, in this order
+    case "$name" in add*|new*|start*|thawdrop*)
       for file in $(cd "$root" && LC_ALL=C ls -d */CLAUDE.md */AGENTS.md */.claude/settings.json */.agents/hooks.json .overbridge/workspaces/*.settings.json .overbridge/agent/*.zero-comments 2>/dev/null); do
         echo "--- file $file"
         cat "$root/$file"
@@ -57,7 +57,7 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
       done ;;
     esac
     # the new cases also keep the trust files, after the scaffold
-    case "$name" in new*)
+    case "$name" in new*|start*)
       for file in claude-config/.claude.json agy-settings.json; do
         if [ -f "$root/$file" ]; then echo "--- file $file"; cat "$root/$file"; fi
       done ;;

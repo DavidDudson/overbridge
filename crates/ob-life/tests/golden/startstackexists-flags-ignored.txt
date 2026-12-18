@@ -1,0 +1,55 @@
+exit 0
+gh-app-5-stack already exists
+gh-app-5-stack runs claude; --agent agy applies only to a new workspace
+gh-app-5-stack has no tab outside tmux; run `overbridge up` to open it
+--- out
+gh-app-5-stack
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {},
+      "agent": "agy"
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      },
+      "zeroComments": true
+    },
+    "gh-app-5-stack": {
+      "created": "<at>",
+      "repos": {}
+    }
+  }
+}

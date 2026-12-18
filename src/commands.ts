@@ -304,12 +304,6 @@ function removeOrphan(name: string, force: boolean) {
   log(`removed orphan ${name}${worktrees.length ? ` (worktrees: ${worktrees.map((w) => w.repo).join(", ")})` : ""}`);
 }
 
-/**
- * `overbridge checkout <repo> <branch|#pr>`: claim `ref` for the workspace and switch its worktree to it.
- * A branch that exists neither locally nor on origin is created from `opts.base` (default: the remote default
- * branch); `start` passes `HEAD` to carry a task branch's work onto the item's branch, and `reboundFrom` to record
- * what the claim moved from (a plain checkout leaves no lineage).
- */
 interface CheckoutTarget {
   branch: string;
   pr: number | undefined;
@@ -355,7 +349,7 @@ function resolveTarget(ref: string, wt: string, defaultBase: string): CheckoutTa
 }
 
 /** Claims the target for `ws` and switches the worktree to it, in one state change so a rival claim is seen. */
-function claimTarget(ws: string, repo: string, target: CheckoutTarget, reboundFrom: ReboundFrom | undefined) {
+function claimTarget(ws: string, repo: string, target: CheckoutTarget) {
   const { branch, pr, prUrl, base, remote } = target;
   const wt = worktreePath(ws, repo);
 
@@ -372,14 +366,17 @@ function claimTarget(ws: string, repo: string, target: CheckoutTarget, reboundFr
     else git.switchTo(wt, branch, base);
     const claimed: Claim = { branch, pr: pr ?? git.prForBranch(wt, branch) };
 
-    if (reboundFrom) claimed.reboundFrom = reboundFrom;
     getWorkspace(s, ws).repos[repo] = claimed;
     delete getWorkspace(s, ws).cleanup;
     delete getWorkspace(s, ws).localReview;
   });
 }
 
-export function checkout(args: string[], wsOpt?: string, opts: { base?: string; reboundFrom?: ReboundFrom } = {}) {
+/**
+ * `overbridge checkout <repo> <branch|#pr>`: claim `ref` for the workspace and switch its worktree to it. A branch that exists
+ * neither locally nor on origin is created from the remote default branch.
+ */
+export function checkout(args: string[], wsOpt?: string) {
   const ws = requireWs(wsOpt);
   let [repo, ref] = args;
   const owned = Object.keys(getWorkspace(readState(), ws).repos);
@@ -397,8 +394,8 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   const wt = worktreePath(ws, repo);
   git.fetchOnce(spec);
 
-  const target = resolveTarget(ref, wt, opts.base ?? `origin/${git.defaultBranch(spec)}`);
-  claimTarget(ws, repo, target, opts.reboundFrom);
+  const target = resolveTarget(ref, wt, `origin/${git.defaultBranch(spec)}`);
+  claimTarget(ws, repo, target);
   const { branch, pr } = target;
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);

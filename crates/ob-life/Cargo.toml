@@ -16,6 +16,7 @@ name = "ob_life"
 ob-apps = { path = "../ob-apps" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
+ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
@@ -30,6 +31,7 @@ ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-units = { path = "../ob-units" }
 ob-watch = { path = "../ob-watch" }
+ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 rustix.workspace = true
 schemars.workspace = true

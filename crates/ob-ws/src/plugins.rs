@@ -93,7 +93,7 @@ impl PluginSettings {
 /// A marketplace.json that cannot be read as one.
 #[derive(Debug, thiserror::Error)]
 #[error("{file} is not valid JSON ({reason}); {fix}")]
-struct MarketplaceFault {
+pub(crate) struct MarketplaceFault {
     file: Box<str>,
     reason: Box<str>,
     fix: &'static str,
@@ -103,10 +103,10 @@ struct MarketplaceFault {
 const REBUILD_HINT: &str = "delete it and run 'overbridge mods update' to rebuild it";
 
 /// How to repair the bundled mods' marketplace.json.
-const REINSTALL_HINT: &str = "reinstall overbridge";
+pub(crate) const REINSTALL_HINT: &str = "reinstall overbridge";
 
 /// The `(name, source)` of each plugin `dir`'s marketplace.json lists; none when it has no such file.
-fn marketplace_entries(
+pub(crate) fn marketplace_entries(
     dir: &Path,
     fix: &'static str,
 ) -> Result<Vec<(String, String)>, MarketplaceFault> {

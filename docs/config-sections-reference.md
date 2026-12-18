@@ -40,3 +40,10 @@ Reload: hot. Set from: the root config.yml only.
 | `life.remove.term-grace` | string (such as 30s) | `"3s"` | How long a process of the workspace gets to exit on SIGTERM before it is killed. |
 | `life.remove.tab-gone-timeout` | string (such as 30s) | `"5s"` | How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree. |
 | `life.remove.tab-gone-poll` | string (such as 30s) | `"100ms"` | How often the worker looks at the tab list while it waits for the tab to close. |
+| `life.start-many.max-jobs` | integer | `4` | Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this. |
+| `life.start-many.wait` | string (such as 30s) | `"2m"` | How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped. |
+| `life.start-many.stagger` | string (such as 30s) | `"10s"` | Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back. |
+| `life.start-many.max-queue-waiting` | integer | `6` | Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds. |
+| `life.start-many.child-timeout` | string (such as 30s) | `"10m"` | How long one `overbridge start` child may run before it is killed and counted as failed. |
+| `life.start-many.poll` | string (such as 30s) | `"1s"` | How long the scheduler sleeps between looks at the machine, the stagger gap and the queue. |
+| `life.start-many.remove-timeout` | string (such as 30s) | `"15m"` | How long `overbridge rm` may run when it removes a workspace a failed start left half made. |

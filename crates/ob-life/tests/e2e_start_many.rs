@@ -1,0 +1,177 @@
+//! `start --many` over real child processes: a fake `overbridge` program stands in for the children, over a real fixture root, so the
+//! scheduling, the config section, the timeout and the cleanup of a half-made workspace run for real.
+
+mod common;
+mod tmux;
+
+use std::os::unix::fs::PermissionsExt as _;
+
+use common::{Ran, Res, World, drive, world};
+use pretty_assertions::assert_eq;
+use serde_json::Value;
+use tmux::{Server, args};
+
+/// A program for the children: `start <repo> <id>` notes how many are running, takes `TAKES` seconds and prints `gh-app-<id>` (item 5
+/// makes its workspace first and then hangs when `hang` exists); `rm <name>` drops the workspace from `state.json`.
+fn fake_self(world: &World) -> Res<String> {
+    let root = world.root.to_string_lossy().into_owned();
+    let path = world.root.join("fake-ob");
+    let script = format!(
+        r#"#!/bin/sh
+root="{root}"
+state="$root/.overbridge/state.json"
+case "$1" in
+  start)
+    id="$3"
+    echo "$id" >> "$root/started.log"
+    if [ -e "$root/hang" ]; then
+      jq '.workspaces["gh-app-5"] = {{created: "2026-01-07T00:00:00.000Z", repos: {{}}}}' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
+      exec sleep 30
+    fi
+    mkdir -p "$root/running"
+    : > "$root/running/$id"
+    ls "$root/running" | wc -l >> "$root/peak.log"
+    sleep 0.3
+    rm "$root/running/$id"
+    echo "gh-app-$id" ;;
+  rm)
+    jq --arg name "$2" 'del(.workspaces[$name])' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
+    echo "removed $2" >&2 ;;
+esac
+"#
+    );
+
+    std::fs::write(&path, script)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn many(world: &World, server: &Server, config: Option<&str>, words: &[&str]) -> Res<Ran> {
+    let root = world.root.to_string_lossy().into_owned();
+    let own = fake_self(world)?;
+    let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
+    let home = format!("{root}/home");
+    let mut all = vec!["start", "app"];
+
+    all.extend_from_slice(words);
+    all.extend(["--many", "--stagger-seconds", "0"]);
+
+    if let Some(text) = config {
+        std::fs::write(world.root.join("config.yml"), text)?;
+    }
+
+    drive(
+        world,
+        None,
+        &args(&all),
+        &server.client("ob"),
+        &[
+            ("HOME", home.as_str()),
+            ("OVERBRIDGE_SELF", own.as_str()),
+            ("PATH", path.as_str()),
+        ],
+    )
+}
+
+/// The most children that ran at once, as the fake program counted them.
+fn peak(world: &World) -> Res<usize> {
+    let log = std::fs::read_to_string(world.root.join("peak.log"))?;
+
+    Ok(log
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .max()
+        .unwrap_or(0))
+}
+
+fn workspaces(world: &World) -> Res<Vec<String>> {
+    let state: Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
+
+    Ok(state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .map_or_else(Vec::new, |held| held.keys().cloned().collect()))
+}
+
+#[test]
+fn jobs_runs_that_many_children_at_once() -> Res<()> {
+    let server = Server::start("many-jobs");
+    let world = world("start")?;
+
+    let ran = many(&world, &server, None, &["5", "6", "7", "8", "--jobs", "2"])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(
+        ran.out,
+        "5   started gh-app-5\n6   started gh-app-6\n7   started gh-app-7\n8   started gh-app-8\n4 started, 0 failed, 0 skipped"
+    );
+    assert_eq!(peak(&world)?, 2);
+
+    Ok(())
+}
+
+#[test]
+fn the_configured_max_jobs_caps_the_default() -> Res<()> {
+    let server = Server::start("many-config");
+    let world = world("start")?;
+
+    let ran = many(
+        &world,
+        &server,
+        Some("life:\n  start-many:\n    max-jobs: 1\n"),
+        &["5", "6", "7"],
+    )?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(peak(&world)?, 1);
+
+    Ok(())
+}
+
+#[test]
+fn a_stopped_machine_starts_no_child_and_skips_every_item() -> Res<()> {
+    let server = Server::start("many-pressure");
+    let world = world("start")?;
+
+    std::fs::write(
+        world.root.join(".overbridge/pressure.json"),
+        r#"{"level":2,"hot":3,"asleep":[]}"#,
+    )?;
+    let ran = many(&world, &server, None, &["5", "6", "--wait-seconds", "0"])?;
+
+    assert_eq!(ran.code, 1);
+    assert_eq!(
+        ran.out,
+        "5   skipped: machine under pressure; not started\n6   skipped: machine under pressure; not started\n0 started, 0 failed, 2 skipped"
+    );
+    assert!(!world.root.join("started.log").exists());
+
+    Ok(())
+}
+
+#[test]
+fn a_child_past_the_timeout_is_killed_and_its_half_made_workspace_removed() -> Res<()> {
+    let server = Server::start("many-timeout");
+    let world = world("start")?;
+
+    std::fs::write(world.root.join("hang"), "")?;
+    let ran = many(
+        &world,
+        &server,
+        Some("life:\n  start-many:\n    child-timeout: 1s\n"),
+        &["5"],
+    )?;
+
+    assert_eq!(ran.code, 1);
+    assert_eq!(
+        ran.out,
+        "5   failed: start did not finish in 1s (removed half-made gh-app-5)\n0 started, 1 failed, 0 skipped"
+    );
+    assert!(ran.err.contains("removed gh-app-5"), "{}", ran.err);
+    assert!(!workspaces(&world)?.contains(&"gh-app-5".to_owned()));
+
+    Ok(())
+}
