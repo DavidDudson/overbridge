@@ -187,9 +187,9 @@ fn is_toggle_shell(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "s"
 }
 
-/// Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
+/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
 fn is_resume(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "c"
+    event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
 }
 
 /// Alt-] and Alt-[ move to the next and the previous tab.
