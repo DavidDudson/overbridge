@@ -54,6 +54,25 @@ pub(crate) fn one_line(text: &str) -> String {
     out
 }
 
+/// `text.replace(/<!--[\s\S]*?-->/g, with)`: each comment, up to the first `-->` after it, replaced.
+pub(crate) fn strip_comments(text: &str, with: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+
+    while let Some((before, after_open)) = rest.split_once("<!--") {
+        let Some((_, after_close)) = after_open.split_once("-->") else {
+            break;
+        };
+
+        out.push_str(before);
+        out.push_str(with);
+        rest = after_close;
+    }
+    out.push_str(rest);
+
+    out
+}
+
 /// Whether a number is an integer (`Number.isInteger`).
 pub(crate) const fn is_whole(number: f64) -> bool {
     number.is_finite() && number.fract().abs().to_bits() == 0
@@ -130,6 +149,12 @@ mod tests {
             assert_eq!(one_line(given), want, "{given:?}");
         }
         assert_eq!(trim("\u{2028} x \u{3000}"), "x");
+    }
+
+    #[test]
+    fn a_comment_ends_at_the_first_close() {
+        assert_eq!(strip_comments("a<!-- x -->b<!-- y --> --> c<!-- open", "_"), "a_b_ --> c<!-- open");
+        assert_eq!(strip_comments("<!-->x", "_"), "<!-->x");
     }
 
     #[test]

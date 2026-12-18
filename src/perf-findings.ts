@@ -1,5 +1,5 @@
 import { actionedRate, findingsStats, type FindingsStats, noiseRate, overlapRate, percent, type StatsRow, topReasons, uniqueRate } from "./findings";
-import { readFindings } from "./findings-cmd";
+import { readFindings } from "./findings-store";
 import { Action, Keyset, legendOf } from "./keys";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
@@ -37,7 +37,7 @@ export interface FindingsView {
 
 /** The stats for the window that starts at `sinceMs` (0 for all). */
 export function findingsView(sinceMs: number, now = Date.now()): FindingsView {
-  const { findings, links } = readFindings({ days: sinceMs === 0 ? 36_500 : Math.max(1, Math.ceil((now - sinceMs) / 86_400_000)) }, now);
+  const { findings, links } = readFindings(sinceMs === 0 ? 36_500 : Math.max(1, Math.ceil((now - sinceMs) / 86_400_000)), now);
 
   return { stats: findingsStats(findings, links) };
 }
