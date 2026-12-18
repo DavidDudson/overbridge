@@ -28,6 +28,7 @@ const LIST_KEYS: [Action; 9] = [
 const CHROME_ROWS: usize = 5;
 const EMPTY_REVIEW: &str = "no committed changes against the branch base";
 const LOADING: &str = "loading the branch diff";
+const LOADING_WAIT: &str = "the branch diff is still loading";
 
 /// What the shell does for the pane; each is the caller's, the pane runs nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +99,7 @@ pub struct ChunkView {
 
 #[derive(Debug)]
 enum Pending {
-    Approve,
+    Approve { ws: String, since: String },
     Notes(Vec<String>),
 }
 
@@ -208,14 +209,12 @@ impl ReviewPane {
             return;
         }
         match pending {
-            Pending::Approve => {
-                self.list.approved();
+            Pending::Approve { ws, since } => {
+                self.list.mark_approved(&ws, &since);
                 let rows = self.list.rows().to_vec();
                 self.list.replace(rows);
-                if let Some(open) = self.open.take() {
-                    self.notice =
-                        format!("approved: {} runs {}", open.ws, crate::review::SHIP_PROMPT);
-                }
+                self.open = None;
+                self.notice = format!("approved: {ws} runs {}", crate::review::SHIP_PROMPT);
             }
             Pending::Notes(keys) => {
                 if let Some(open) = self.open.as_mut() {
@@ -388,7 +387,9 @@ impl ReviewPane {
             return;
         };
         let unsent = notes_in(&open.chunks, &open.notes).len();
-        if open.failed.is_some() {
+        if open.loading {
+            self.say(LOADING_WAIT);
+        } else if open.failed.is_some() {
             self.say("part of the diff did not load, so it cannot be approved: r reloads");
         } else if unsent > 0 {
             self.notice = format!(
@@ -401,7 +402,10 @@ impl ReviewPane {
                 open.ws
             );
         } else if let Some(out) = self.list.approve() {
-            self.pending = Some(Pending::Approve);
+            self.pending = Some(Pending::Approve {
+                ws: open.ws.clone(),
+                since: open.since.clone(),
+            });
             self.effects.push(Effect::Run(out));
         }
     }
@@ -476,12 +480,17 @@ impl ReviewPane {
     }
 
     fn reload(&mut self) {
-        let Some(open) = self.open.as_mut() else {
+        let Some(open) = self.open.as_ref() else {
             return;
         };
         let (ws, notes) = (open.ws.clone(), open.notes.clone());
         self.list.keep_notes(&ws, notes);
-        self.open_selected();
+        if self.list.select_ws(&ws) {
+            self.open_selected();
+        } else {
+            self.open = None;
+            self.notice = format!("{ws} is no longer waiting for review");
+        }
     }
 
     fn chunk_view(&self, open: &Open) -> ReviewView {
@@ -783,6 +792,71 @@ mod tests {
         press(&mut pane, &["c", "x", "escape"]);
         assert_eq!(counts(&mut pane), "chunk 2 of 2 · 1 risky · 0 notes");
         press(&mut pane, &["q"]);
+        assert_eq!(pane.title(), "local review");
+    }
+
+    #[test]
+    fn approval_waits_for_the_diff_and_results_land_on_the_workspace_they_were_sent_for() {
+        let mut pane = ReviewPane::new();
+        pane.resized(Size {
+            width: 80,
+            height: 20,
+        });
+        pane.set_rows(vec![
+            row("w1", "t1", false, Vec::new()),
+            row("w2", "t1", false, Vec::new()),
+        ]);
+        press(&mut pane, &["enter", "y"]);
+        assert_eq!(
+            pane.take_effects(),
+            vec![Effect::LoadDiff {
+                ws: "w1".to_owned()
+            }]
+        );
+        let chunks = chunks_of("repo", &parse_diff(DIFF).unwrap_or_default());
+        pane.loaded("w1", Ok(chunks));
+        press(&mut pane, &["y"]);
+        assert_eq!(pane.take_effects().len(), 1);
+
+        pane.set_rows(vec![row("w2", "t1", false, Vec::new())]);
+        pane.delivered(Ok(()));
+        pane.set_rows(vec![
+            row("w1", "t1", false, Vec::new()),
+            row("w2", "t1", false, Vec::new()),
+        ]);
+        let ReviewView::List { lines, .. } = pane.view() else {
+            panic!("the review stayed open");
+        };
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| line.ws.as_str())
+                .collect::<Vec<_>>(),
+            vec!["w2"]
+        );
+    }
+
+    #[test]
+    fn a_reload_reads_the_workspace_under_review_and_closes_when_its_row_is_gone() {
+        let mut pane = opened(vec![
+            row("w1", "t1", false, Vec::new()),
+            row("w2", "t1", false, Vec::new()),
+        ]);
+        pane.set_rows(vec![
+            row("w0", "t1", false, Vec::new()),
+            row("w1", "t2", false, Vec::new()),
+        ]);
+        press(&mut pane, &["r"]);
+        assert_eq!(
+            pane.take_effects(),
+            vec![Effect::LoadDiff {
+                ws: "w1".to_owned()
+            }]
+        );
+
+        pane.set_rows(vec![row("w2", "t1", false, Vec::new())]);
+        press(&mut pane, &["r"]);
+        assert_eq!(pane.take_effects(), Vec::new());
         assert_eq!(pane.title(), "local review");
     }
 }
