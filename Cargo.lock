@@ -5140,6 +5140,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-propose"
+version = "2.0.0"
+dependencies = [
+ "ob-comments",
+ "ob-fs",
+ "pretty_assertions",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-proto"
 version = "2.0.0"
 dependencies = [
