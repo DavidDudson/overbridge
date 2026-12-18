@@ -1,0 +1,226 @@
+//! `findings dispose`: what became of findings, checked as `dispositionFrom` and `dispose` did.
+
+use serde_json::{Map, Value};
+
+use crate::failure::Failure;
+use crate::js;
+use crate::reasons;
+use crate::record::Disposition;
+use crate::store::Store;
+
+/// What a disposition looks like, for the message that names a wrong one.
+pub(crate) const EXAMPLE: &str = r#"{"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller already validates the input"}"#;
+
+const SHAPE: &str = r#"expected an object like {"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the call site already validates"}"#;
+
+const OUTCOMES: [&str; 2] = ["actioned", "not-actioned"];
+
+const FIX_KINDS: [&str; 2] = ["as-suggested", "different"];
+
+const NOTE_MAX: usize = 240;
+
+const NOTE_MIN: usize = 8;
+
+const IGNORED_NOTE_MIN: usize = 24;
+
+fn text<'obj>(object: &'obj Map<String, Value>, key: &str) -> Option<&'obj str> {
+    object.get(key).and_then(Value::as_str)
+}
+
+/// `JSON.stringify(value ?? "")`: a missing or null value prints as an empty string.
+fn shown_or_empty(value: Option<&Value>) -> String {
+    match value {
+        None | Some(Value::Null) => "\"\"".to_owned(),
+        Some(other) => js::stringify(Some(other)),
+    }
+}
+
+fn pick(options: &[&'static str], value: Option<&Value>) -> Option<&'static str> {
+    let wanted = value.and_then(Value::as_str)?;
+
+    options.iter().copied().find(|option| *option == wanted)
+}
+
+fn basics(
+    object: &Map<String, Value>,
+    id: &str,
+    outcome: Option<&'static str>,
+    note: &str,
+) -> Option<String> {
+    let length = js::utf16_len(note);
+
+    if id.is_empty() {
+        Some(format!(
+            "a disposition needs an id (the finding's id or its thread id), got {}",
+            js::stringify(object.get("id"))
+        ))
+    } else if outcome.is_none() {
+        Some(format!(
+            "{id}: outcome must be actioned or not-actioned, got {}",
+            js::stringify(object.get("outcome"))
+        ))
+    } else if length < NOTE_MIN {
+        Some(format!(
+            "{id}: note is required, one line saying why (at least {NOTE_MIN} characters), got {}",
+            shown_or_empty(object.get("note"))
+        ))
+    } else if length > NOTE_MAX {
+        Some(format!(
+            "{id}: note is {length} characters; keep it to one line of at most {NOTE_MAX}"
+        ))
+    } else {
+        None
+    }
+}
+
+fn reason_fault(
+    object: &Map<String, Value>,
+    outcome: &str,
+    reason: Option<&'static str>,
+    id: &str,
+    note: &str,
+) -> Option<String> {
+    if outcome == "actioned" {
+        let given = object
+            .get("reason")
+            .filter(|value| value.as_str() != Some(""));
+
+        return given.map(|value| {
+            format!(
+                "{id}: an actioned finding takes no reason, got {}; use fix as-suggested|different if you want to say how",
+                js::stringify(Some(value))
+            )
+        });
+    }
+
+    match reason {
+        None => Some(format!(
+            "{id}: a not-actioned finding needs a reason; reason must be one of: {} (overbridge findings taxonomy explains each), got {}",
+            reasons::REASON_IDS.join(", "),
+            shown_or_empty(object.get("reason"))
+        )),
+        Some("ignored") if js::utf16_len(note) < IGNORED_NOTE_MIN => Some(format!(
+            "{id}: ignored is the last resort; the note must say (at least {IGNORED_NOTE_MIN} characters) why no more specific reason fits, or pick one that does"
+        )),
+        Some(_) => None,
+    }
+}
+
+fn apply_extras(
+    disposition: &mut Disposition,
+    object: &Map<String, Value>,
+    reason: Option<&'static str>,
+) -> Option<String> {
+    if let Some(given) = object.get("fix") {
+        let fix = pick(&FIX_KINDS, Some(given));
+
+        if fix.is_none() || disposition.outcome != "actioned" {
+            return Some(format!(
+                "{}: fix is as-suggested or different and goes with actioned, got {}",
+                disposition.id,
+                js::stringify(Some(given))
+            ));
+        }
+        disposition.fix = fix;
+    }
+
+    let duplicate_of = js::trim(text(object, "duplicateOf").unwrap_or_default());
+
+    if duplicate_of.is_empty() {
+        return None;
+    }
+
+    if reason != Some("duplicate") {
+        return Some(format!(
+            "{}: duplicateOf goes with reason duplicate",
+            disposition.id
+        ));
+    }
+    disposition.duplicate_of = Some(duplicate_of.to_owned());
+
+    None
+}
+
+/// A disposition from loose input, or why it is not one.
+fn disposition_from(raw: &Value, ws: &str, now: u64) -> Result<Disposition, Failure> {
+    let Some(object) = raw.as_object() else {
+        return Err(Failure(format!(
+            "{SHAPE}, got {}",
+            js::stringify(Some(raw))
+        )));
+    };
+    let id = js::trim(text(object, "id").unwrap_or_default());
+    let outcome = pick(&OUTCOMES, object.get("outcome"));
+    let reason = object
+        .get("reason")
+        .and_then(Value::as_str)
+        .and_then(reasons::find);
+    let note = js::one_line(text(object, "note").unwrap_or_default());
+
+    if let Some(error) = basics(object, id, outcome, &note) {
+        return Err(Failure(error));
+    }
+    let Some(outcome) = outcome else {
+        return Err(Failure(String::new()));
+    };
+    let mut disposition = Disposition {
+        kind: "disposition",
+        at: now,
+        ws: ws.to_owned(),
+        id: id.to_owned(),
+        outcome,
+        note: note.clone(),
+        by: "agent",
+        fix: None,
+        duplicate_of: None,
+        reason: None,
+    };
+
+    if let Some(fault) = reason_fault(object, outcome, reason, id, &note)
+        .or_else(|| apply_extras(&mut disposition, object, reason))
+    {
+        return Err(Failure(fault));
+    }
+
+    if outcome == "not-actioned" {
+        disposition.reason = reason;
+    }
+
+    Ok(disposition)
+}
+
+/// Records the dispositions of every item, or none when any is wrong. The reply is the line the command printed.
+pub(crate) fn dispose(
+    items: &[Value],
+    ws: &str,
+    now: u64,
+    store: &Store,
+) -> Result<String, Failure> {
+    let known = store.known(ws);
+    let mut done: Vec<Disposition> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
+
+    for raw in items {
+        match disposition_from(raw, ws, now) {
+            Err(Failure(error)) => problems.push(error),
+            Ok(found) if !known.contains(&found.id) => problems.push(format!(
+                "{}: no such finding in {ws}; ids come from review aggregate's summary or findings ingest (findings ls lists them)",
+                found.id
+            )),
+            Ok(found) => done.push(found),
+        }
+    }
+
+    if !problems.is_empty() {
+        return Err(Failure(problems.join("\n")));
+    }
+    store.append(ws, &done)?;
+    let count = |outcome: &str| done.iter().filter(|found| found.outcome == outcome).count();
+
+    Ok(format!(
+        "recorded {} disposition(s): {} actioned, {} not actioned",
+        done.len(),
+        count("actioned"),
+        count("not-actioned")
+    ))
+}
