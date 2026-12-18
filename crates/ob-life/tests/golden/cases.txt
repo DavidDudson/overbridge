@@ -238,6 +238,37 @@ startnoskill-task-skill-missing | - | start app --task spike --prompt x
 startnamed-task-exists | - | start app --task gh-app-5 --prompt hello
 startnamed-task-agent-ignored | - | start app --task gh-app-5 --prompt hello --agent agy
 startrebind-task-claimed-rolls-back | - | start app --task spike --prompt x
+# start --stack: the fake gh also answers `gh stack init` and `unstack`; w9 and gh-app-5-stack are what a variant adds
+start-stack-no-ids | - | start app --stack
+start-stack-one-id | - | start app --stack 5
+start-stack-task-clash | - | start app --stack 5 6 --task x --prompt y
+start-stack-here | - | start app --stack 5 6 --here
+start-stack-dup | - | start app --stack 5 6 5
+start-stack-bad-agent | - | start app --stack 5 6 --agent nope
+start-stack-zero-comments-clash | - | start app --stack 5 6 --zero-comments --no-zero-comments
+startstacknogh-not-installed | - | start app --stack 5 6
+start-stack-unknown-repo | - | start nope --stack 5 6
+start-stack-unknown-item | - | start app --stack 5 99
+start-stack-bad-name | - | start app --stack 5 6 --name 'bad name'
+start-stack-plain | - | start app --stack 5 6
+start-stack-named | - | start app --stack 5 6 --name pair
+start-stack-prompt | - | start app --stack 5 6 --prompt 'do it'
+start-stack-three | - | start app --stack 5 6 7
+start-stack-agent-agy | - | start app --stack 5 6 --agent agy
+start-stack-zero-comments | - | start app --stack 5 6 --zero-comments
+start-stack-no-zero-comments | - | start app --stack 5 6 --no-zero-comments
+startstackrules-bottom-picks-agy | - | start app --stack 7 6
+startstackrules-flag-wins | - | start app --stack 7 6 --agent claude
+startstacknoskill-skill-missing | - | start app --stack 5 6
+startstackexists-opens-existing | - | start app --stack 5 6
+startstackexists-prompt-not-sent | - | start app --stack 5 6 --prompt hello
+startstackexists-flags-ignored | - | start app --stack 5 6 --agent agy --zero-comments
+startstackremote-layer-on-origin | - | start app --stack 5 6
+startstackheld-bottom-claimed | - | start app --stack 5 6
+startstackheldtop-top-claimed | - | start app --stack 5 6
+startstackcover-stack-touched | - | start app --stack 5 6
+startstackremoving-note | - | start app --stack 5 6
+startstackfail-init-undone | - | start app --stack 5 6
 rm-usage-none | - | rm
 rm-usage-two | - | rm w1 w2
 rm-bad-flag | - | rm w1 --x

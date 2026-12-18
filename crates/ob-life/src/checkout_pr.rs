@@ -203,6 +203,15 @@ impl Gh<'_> {
             .is_ok_and(|done| done.success)
     }
 
+    /// `gh stack init <branches>`: a local stack of one layer per branch, adopting those that exist.
+    pub(crate) fn stack_init(&self, branches: &[String]) -> Result<(), Failure> {
+        let mut args = vec!["stack", "init"];
+
+        args.extend(branches.iter().map(String::as_str));
+
+        self.must(&args).map(drop)
+    }
+
     /// `gh stack checkout <url>`, which pulls every layer of the stack `url` is in.
     pub(crate) fn stack_checkout(&self, url: &str) -> Result<(), Failure> {
         self.must(&["stack", "checkout", url]).map(drop)

@@ -176,8 +176,7 @@ pub(crate) fn create_workspace(
 pub(crate) fn check_agent(agent: Option<&str>) -> Result<(), Failure> {
     if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
         return Err(Failure::say(format!(
-            "--agent: unknown agent {}; use one of {}",
-            format!("{kind:?}"),
+            "--agent: unknown agent {kind:?}; use one of {}",
             AGENTS.join(", ")
         )));
     }

@@ -291,6 +291,7 @@ exit 0
 CLAUDE
     cat > "$root/bin/gh" <<'GH'
 #!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
 case "$1 $2" in
   "issue view")
     case "$3" in
@@ -303,7 +304,14 @@ case "$1 $2" in
   "api repos/o/r/issues/70") echo '{"title":"Epic","state":"open","labels":[]}' ;;
   "api repos/o/r/issues/5" | "api repos/o/r/issues/6") echo '{"title":"An item","state":"open","labels":[{"name":"docs"}]}' ;;
   "pr view") echo "no pull requests found for branch \"$3\"" >&2; exit 1 ;;
-  "stack --version") echo "gh-stack 1" ;;
+  "stack --version") [ -e "$here/no-stack" ] && exit 1; echo "gh-stack 1" ;;
+  "stack init")
+    [ -e "$here/init-fails" ] && { echo "init refused" >&2; exit 1; }
+    shift 2
+    for branch in "$@"; do git show-ref --verify --quiet "refs/heads/$branch" || git branch "$branch" HEAD; done
+    jq -nc '{stacks: [{number: 1, trunk: {branch: "main"}, branches: ($ARGS.positional | map({branch: .}))}]}' --args "$@" > "$(git rev-parse --path-format=absolute --git-common-dir)/gh-stack"
+    git switch -q "${@: -1}" ;;
+  "stack unstack") rm -f "$(git rev-parse --path-format=absolute --git-common-dir)/gh-stack" ;;
   *) echo "fake gh: $*" >&2; exit 2 ;;
 esac
 GH
@@ -336,7 +344,25 @@ case "${2:-}" in
     jq '.workspaces["gh-app-5"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
   startrules) printf 'version: 1\nagent-rules:\n  - agent: agy\n    labels: [bug]\n' > "$root/config.yml" ;;
-  startnoskill) rm -r "$root/claude-config/skills" ;;
+  startnoskill | startstacknoskill) rm -r "$root/claude-config/skills" ;;
+  startstacknogh) : > "$root/bin/no-stack" ;;
+  startstackfail) : > "$root/bin/init-fails" ;;
+  startstackrules) printf 'version: 1\nagent-rules:\n  - agent: agy\n    labels: [bug]\n' > "$root/config.yml" ;;
+  startstackexists)
+    jq '.workspaces["gh-app-5-stack"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startstackremote)
+    git -C "$root.src" branch 6-add-more-things
+    git -C "$root/.bare/app.git" fetch -q origin --prune ;;
+  startstackheld) holds 5-fix-the-thing ;;
+  startstackheldtop) holds 6-add-more-things ;;
+  startstackcover)
+    holds feat/other
+    printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"5-fix-the-thing"},{"branch":"feat/other"}]}]}\n' > "$root/.bare/app.git/gh-stack" ;;
+  startstackremoving)
+    holds 5-fix-the-thing
+    jq '.workspaces.w9.removing = {since: "2100-01-01T00:00:00.000Z"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
 # rm variants: app tracks origin (so the HEAD of w1 and w2 is on a remote branch), the per-workspace files an agent leaves, and

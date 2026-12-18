@@ -102,8 +102,25 @@ fn resolve_target(
     Ok(target)
 }
 
+/// What to add to a claim refusal when `owner` is being removed, which frees its claims once it is gone.
+pub(crate) fn holder_note(ctx: &Ctx<'_>, state: &Value, owner: &str) -> String {
+    let removing = state
+        .pointer(&format!(
+            "/workspaces/{}",
+            owner.replace('~', "~0").replace('/', "~1")
+        ))
+        .and_then(Value::as_object)
+        .is_some_and(|record| is_removing(record, ctx.now_ms));
+
+    if removing {
+        format!(" ({owner} is being removed: run the same command again once it is gone)")
+    } else {
+        String::new()
+    }
+}
+
 /// Another workspace whose claim on `repo`, widened to its worktree head and stacks, overlaps `want`.
-fn claim_owner(
+pub(crate) fn claim_owner(
     ctx: &Ctx<'_>,
     state: &Value,
     (ws, repo): (&str, &str),
@@ -193,18 +210,7 @@ fn claim_target(
         let want = cover(&stacks, &branches, &[target.pr]);
 
         if let Some(owner) = claim_owner(ctx, state, (ws, repo), &stacks, &want)? {
-            let held = state
-                .pointer(&format!(
-                    "/workspaces/{}",
-                    owner.replace('~', "~0").replace('/', "~1")
-                ))
-                .and_then(Value::as_object)
-                .is_some_and(|record| is_removing(record, ctx.now_ms));
-            let note = if held {
-                format!(" ({owner} is being removed: run the same command again once it is gone)")
-            } else {
-                String::new()
-            };
+            let note = holder_note(ctx, state, &owner);
             let what = target.pr.map_or_else(
                 || target.branch.clone(),
                 |number| format!("PR #{number} ({})", target.branch),
