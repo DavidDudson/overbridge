@@ -38,10 +38,12 @@ pub struct MachineConfig {
     pub protect: Vec<String>,
 }
 
-/// What a victim is, in the order it is taken: a check, lint, test or benchmark before other build tools before anything else.
+/// What a victim is, in the order it is taken: a browser panel, a check, lint, test or benchmark before other build tools before anything else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VictimKind {
+    /// A browser panel's tree: restartable, so it is killed before anything else and never stopped.
+    Browser,
     Check,
     Heavy,
     Other,
@@ -53,6 +55,7 @@ impl VictimKind {
     /// Where the kind sorts: `Idle` is not in the ladder's order and sorts first, as `indexOf` gives -1.
     const fn rank(self) -> i8 {
         match self {
+            Self::Browser => -2,
             Self::Idle => -1,
             Self::Check => 0,
             Self::Heavy => 1,
@@ -218,6 +221,13 @@ fn is_bench(label: &str) -> bool {
     lower_has(label, &["bench", "perf-test", "lighthouse"])
 }
 
+/// The window class every browser panel is started with (`overbridge-browser-<workspace>` of `ob_browser::launch::window_class`).
+const BROWSER_CLASS_FLAG: &str = "--class=overbridge-browser-";
+
+fn is_browser_panel(label: &str) -> bool {
+    label.contains(BROWSER_CLASS_FLAG)
+}
+
 fn is_generic(label: &str) -> bool {
     lower_has(label, &["claude", "agy", "tmux", "zellij", "overbridge"])
 }
@@ -255,6 +265,34 @@ fn unprotected(node: &ProcNode) -> Vec<&ProcNode> {
         .collect()
 }
 
+/// The whole tree of a browser panel, whatever its size: it is cheap to start again, so no share is too small to take.
+fn browser_victim(node: &ProcNode, ws: &str, machine: Machine) -> Option<Victim> {
+    let members = unprotected(node);
+    if members.is_empty() {
+        return None;
+    }
+    let cores = f64::from(machine.cores.max(1));
+    let cpu = members.iter().map(|entry| entry.cpu_percent).sum::<f64>() / cores;
+    let mem = if machine.mem_kb > 0.0 {
+        members.iter().map(|entry| kb(entry.rss_kb)).sum::<f64>() / machine.mem_kb * 100.0
+    } else {
+        0.0
+    };
+    let pids: Vec<u32> = members.iter().map(|entry| entry.pid).collect();
+    Some(Victim {
+        ws: ws.to_owned(),
+        pid: node.pid,
+        label: node.label.clone(),
+        kind: VictimKind::Browser,
+        stop_pids: pids.clone(),
+        pids,
+        cpu_share: cpu,
+        mem_share: mem,
+        elapsed_seconds: node.elapsed_seconds,
+        rerun: None,
+    })
+}
+
 fn victims_below(
     node: &ProcNode,
     wrapper: Option<&ProcNode>,
@@ -262,6 +300,9 @@ fn victims_below(
     machine: Machine,
     min_share: f64,
 ) -> Vec<Victim> {
+    if is_browser_panel(&node.label) {
+        return browser_victim(node, ws, machine).into_iter().collect();
+    }
     let program = program_of(&node.label).unwrap_or_else(|| node.comm.clone());
     if program == "overbridge" && is_check_label(&node.label) {
         return node
@@ -415,7 +456,7 @@ pub fn deprioritise_targets(
 ) -> Vec<Victim> {
     let fresh: Vec<Victim> = all_victims(item)
         .into_iter()
-        .filter(|value| !already.contains(&value.ws))
+        .filter(|value| !already.contains(&value.ws) && value.kind != VictimKind::Browser)
         .collect();
     let by_ws = rank_victims(&fresh, item, memory).into_iter().fold(
         Vec::<Victim>::new(),
@@ -675,6 +716,28 @@ fn awake_victims(victims: &[Victim], asleep_pids: &HashSet<u32>) -> Vec<Victim> 
         .collect()
 }
 
+/// A browser is restartable: it is killed before any workspace is paused or any tree stopped, and is never stopped.
+fn kill_browser(
+    index: &Input<'_>,
+    running: &[Victim],
+    memory: bool,
+    state: &mut PressureState,
+    actions: &mut Vec<Action>,
+) -> bool {
+    let Some(victim) = rank_victims(running, &index.candidates, memory)
+        .into_iter()
+        .find(|value| value.kind == VictimKind::Browser)
+    else {
+        return false;
+    };
+    let action = Action::Kill {
+        victim,
+        was_asleep: false,
+    };
+    stepped(state, actions, action, index.now, 3);
+    true
+}
+
 /// One step up the ladder, cheapest first: renice, pause, stop, kill.
 fn climb(
     index: &Input<'_>,
@@ -708,6 +771,10 @@ fn climb(
         return;
     }
 
+    if kill_browser(index, &running, memory, state, actions) {
+        return;
+    }
+
     let can_pause = |ws: &str| {
         index.pausable.is_some_and(|file| file(ws))
             && !state.pause_failed.iter().any(|file| file == ws)
@@ -721,7 +788,8 @@ fn climb(
                     rank_victims(&victims, cand, memory)
                         .into_iter()
                         .find(|value| {
-                            can_pause(&value.ws)
+                            value.kind != VictimKind::Browser
+                                && can_pause(&value.ws)
                                 && !state.paused.iter().any(|entry| entry.ws == value.ws)
                         })
                 })
@@ -738,7 +806,9 @@ fn climb(
     }
 
     if !left.memory.critical
-        && let Some(sleeper) = rank_victims(&running, cand, memory).into_iter().next()
+        && let Some(sleeper) = rank_victims(&running, cand, memory)
+            .into_iter()
+            .find(|value| value.kind != VictimKind::Browser)
     {
         state.asleep.push(Sleeper {
             ws: sleeper.ws.clone(),
