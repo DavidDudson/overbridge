@@ -100,29 +100,54 @@ fn choice_of(flags: &[String]) -> Result<Choice, Failure> {
         .map(text::js_trim)
         .filter(|part| !part.is_empty())
         .map(|part| {
-            part.parse()
-                .map_err(|_err| Failure::from("--pick takes row numbers, such as 1,3".to_owned()))
+            row_number(part)
+                .ok_or_else(|| Failure::from("--pick takes row numbers, such as 1,3".to_owned()))
         })
         .collect::<Result<_, _>>()?;
 
     Ok(Choice::Ids(ids))
 }
 
+/// A row number as JavaScript's `Number` reads it, when that is a whole number: `1`, `1.0` and `1e0` all pick row 1.
+fn row_number(part: &str) -> Option<i64> {
+    let number: f64 = part.parse().ok()?;
+
+    if !number.is_finite() || number.fract() != 0.0 || number.abs() > 9e15 {
+        return None;
+    }
+
+    format!("{number:.0}").parse().ok()
+}
+
 struct Command<'arg> {
     verb: &'arg str,
     file: &'arg str,
-    flags: &'arg [String],
+    flags: Vec<String>,
 }
 
+/// Splits the words into the verb, the file and the flags, wherever the flags stand (the MCP server puts them first).
 fn parse(args: &[String]) -> Option<Command<'_>> {
-    let split = args
-        .iter()
-        .position(|arg| arg.starts_with("--"))
-        .unwrap_or(args.len());
-    let (positionals, flags) = args.split_at(split);
+    let mut positionals: Vec<&String> = Vec::new();
+    let mut flags: Vec<String> = Vec::new();
+    let mut words = args.iter();
 
-    match positionals {
-        [verb, file] if verb == "table" || verb == "apply" => Some(Command { verb, file, flags }),
+    while let Some(word) = words.next() {
+        if word == "--pick" {
+            flags.push(word.clone());
+            flags.extend(words.next().cloned());
+        } else if word.starts_with("--") {
+            flags.push(word.clone());
+        } else {
+            positionals.push(word);
+        }
+    }
+
+    match positionals.as_slice() {
+        [verb, file] if *verb == "table" || *verb == "apply" => Some(Command {
+            verb: verb.as_str(),
+            file: file.as_str(),
+            flags,
+        }),
         _ => None,
     }
 }
@@ -182,7 +207,7 @@ fn answer(command: &Command<'_>, cwd: &Path) -> Result<Reply, Failure> {
         ));
     }
 
-    let chosen = match choice_of(command.flags)? {
+    let chosen = match choice_of(&command.flags)? {
         Choice::All => capped.rows,
         Choice::Ids(ids) => pick(&capped.rows, &ids)?,
     };
@@ -244,4 +269,71 @@ fn apply(cwd: &Path, chosen: &[Row]) -> Result<Reply, Failure> {
             files,
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn words(text: &str) -> Vec<String> {
+        text.split(' ').map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn flags_may_come_before_or_after_the_file() {
+        let table = [
+            ("apply p.json --all", "apply", "p.json", vec!["--all"]),
+            ("apply --all p.json", "apply", "p.json", vec!["--all"]),
+            (
+                "apply --pick 1,3 p.json",
+                "apply",
+                "p.json",
+                vec!["--pick", "1,3"],
+            ),
+            (
+                "apply p.json --pick 1,3",
+                "apply",
+                "p.json",
+                vec!["--pick", "1,3"],
+            ),
+            ("table p.json", "table", "p.json", vec![]),
+        ];
+
+        for (given, verb, file, flags) in table {
+            let args = words(given);
+            let parsed = parse(&args).map(|command| (command.verb, command.file, command.flags));
+
+            assert_eq!(
+                parsed,
+                Some((
+                    verb,
+                    file,
+                    flags.iter().map(|flag| (*flag).to_owned()).collect()
+                )),
+                "{given}"
+            );
+        }
+        assert!(parse(&words("apply --all")).is_none());
+        assert!(parse(&words("edit p.json")).is_none());
+    }
+
+    #[test]
+    fn a_row_number_reads_as_javascript_reads_a_whole_number() {
+        let table = [
+            ("1", Some(1)),
+            ("1.0", Some(1)),
+            ("1e0", Some(1)),
+            ("3E0", Some(3)),
+            ("1.5", None),
+            ("x", None),
+            ("inf", None),
+            ("NaN", None),
+        ];
+
+        for (given, want) in table {
+            assert_eq!(row_number(given), want, "{given}");
+        }
+    }
 }

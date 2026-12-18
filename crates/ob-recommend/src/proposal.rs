@@ -155,9 +155,12 @@ fn text_problem(file: &str, line: i64, text: &str, family: Option<Family>) -> Op
 }
 
 fn has_extension(file: &str, ext: &str) -> bool {
-    Path::new(file)
-        .extension()
-        .is_some_and(|found| found.eq_ignore_ascii_case(ext))
+    let suffix = format!(".{ext}");
+
+    file.len() >= suffix.len()
+        && file
+            .get(file.len().saturating_sub(suffix.len())..)
+            .is_some_and(|tail| tail.eq_ignore_ascii_case(&suffix))
 }
 
 pub(crate) fn is_css(file: &str) -> bool {
@@ -261,4 +264,28 @@ pub(crate) fn pick(rows: &[Row], chosen: &[i64]) -> Result<Vec<Row>, Failure> {
         })
         .cloned()
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_suffix_counts_on_a_dotfile_and_in_any_case() {
+        let table = [
+            (".css", true, false),
+            ("a/b.CSS", true, false),
+            ("a.css.map", false, false),
+            ("css", false, false),
+            (".vue", false, true),
+            ("a/App.Svelte", false, true),
+            ("a.ts", false, false),
+        ];
+
+        for (file, css, mixed) in table {
+            assert_eq!((is_css(file), is_mixed(file)), (css, mixed), "{file}");
+        }
+    }
 }
