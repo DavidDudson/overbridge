@@ -254,6 +254,7 @@ min_ident_chars = "deny"              # threshold 1 and an empty allow-list in e
 iter_over_hash_type = "deny"          # hash iteration order is unspecified; iterate a BTreeMap or sort first
 assertions_on_result_states = "deny"  # assert on the Result itself so a failure prints the value
 deref_by_slicing = "deny"  # use &*v, not &v[..]
+semicolon_outside_block = "deny"  # a block that ends a statement takes the semicolon outside
 
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"
