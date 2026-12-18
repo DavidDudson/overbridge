@@ -68,7 +68,7 @@
           '';
           meta.mainProgram = "ob";
         });
-        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly. No wrapper: it finds the TypeScript CLI through OVERBRIDGE_TS or `overbridge` on PATH.
+        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly. No wrapper: it runs `ob` (or OVERBRIDGE_SELF) for its own commands.
         ob-hook = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "ob-hook";
