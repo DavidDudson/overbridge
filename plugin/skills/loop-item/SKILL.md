@@ -1,12 +1,10 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end: read it, run the scope check, claim the branch, plan and stop for approval (unless `loop.approve: auto`), implement, self-review, then open the PR for overbridge's watch (unless `--no-pr`). With `--tech-debt "<problem>"` it first investigates the problem and files it as a tech-debt item (the old loop-tech-debt skill), then runs it. Use for "start 123", "work on ENG-123", "loop 123", an item id the user wants to begin, or "loop tech debt", "there's tech debt in X, fix it and track it", "file a tech-debt item for this and do it", "clean this up under an item".
+description: Run a work item (GitHub issue or Jira ticket) end to end: read it, scope check, claim the branch, plan and stop for approval (unless `loop.approve: auto`), implement, self-review, open the PR for overbridge's watch (unless `--no-pr`). With `--tech-debt "<problem>"` it first files the problem as a tech-debt item (the old loop-tech-debt skill). Use for "start 123", "work on ENG-123", "loop 123", "loop tech debt", "there's tech debt in X, fix it and track it", or an item id the user wants to begin.
 requires: gh-stack
 ---
 
 # Loop an item
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
@@ -18,8 +16,8 @@ Two modes, set per run:
 
 | mode | after self-review |
 | --- | --- |
-| **full** (default) | `ship-pr`: open the PR, then leave it to the watch |
-| **stop before PR** (`--no-pr`, or `loop.pr: false` in `overbridge.yml` / the root `config.yml`) | stop with the reviewed work committed on the claimed branch; push nothing and open no PR |
+| full (default) | `ship-pr`: open the PR, then leave it to the watch |
+| stop before PR (`--no-pr`, or `loop.pr: false` in `overbridge.yml` / the root `config.yml`) | stop with the reviewed work committed on the claimed branch; push nothing and open no PR |
 
 Both modes stop for the user at the scope gate (`SPLIT`/`CLARIFY`) and at plan approval, and again only if the work outgrows its scope (step 6) or a review finding cannot be fixed (step 7). Approving the
 plan is the point of starting an item, so it is never skipped, and approving it continues straight into the work. The one exception is `loop.approve: auto` (default `ask`), for runs nobody watches: the loop then treats its own plan and scope as approved and carries on; the scope gate still stops it.
@@ -33,7 +31,7 @@ Extension files can add to this skill without changing it. At each step marked `
 
 ## Arguments
 
-An item id (`123`, `#123`, `ENG-123`), then optional flags. Ask for the id if missing. With `--tech-debt` the argument is instead a **problem description** in free text (ask what the tech-debt problem is if none is given), and step 1a files the item and supplies the id.
+An item id (`123`, `#123`, `ENG-123`), then optional flags. Ask for the id if missing. With `--tech-debt` the argument is instead a problem description in free text (ask what the tech-debt problem is if none is given), and step 1a files the item and supplies the id.
 
 - `--tech-debt`: the argument is a described problem, not an id. Investigate it, file it as a tech-debt item (step 1a), then run the item as below.
 - `--no-pr`: stop before the PR (mode 2).
@@ -122,7 +120,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
 - When the diff grows past the plan's files or approach, stop and say so before going on.
 - Write only the tests the plan says you will keep. If that changes while you work, tell the user.
 - Match the surrounding code and the repo's `CLAUDE.md`.
-- **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits; leave existing comments alone unless the code they describe is deleted. Do not add them to satisfy a reviewer either.
+- Zero-comments mode (`"zeroComments": true` in `overbridge ship prepare`, or a section in the workspace's `CLAUDE.md`): add no comments, commented-out code or README/docs edits, not even to satisfy a reviewer.
 - Verify with the repo's own commands once the change for this push is done (not after each edit), cheap affected typecheck and lint first and the slow test run last, so a failure stops early:
   ```sh
   overbridge config get commands.test        # unset: the repo has none, say so
@@ -130,7 +128,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
   overbridge config get commands.lint
   overbridge config get commands.format
   ```
-  Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode (such as `nx affected -t <target> --base=origin/<base>` or `vitest run --changed origin/<base>`, where `<base>` is the PR's base: the stack base on a stacked layer, else the default branch; use the local branch name of the layer below when it is not on origin yet). CI runs the full suite, and `overbridge check` refuses an unscoped run: `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`. When it refuses the repo's configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or the changed spec paths) rather than working around the check.
+  Scope every run to what the branch changed: one file, one project, or an affected-only mode (`nx affected -t <target> --base=origin/<base>`, `vitest run --changed origin/<base>`), where `<base>` is the PR's base: the stack base on a stacked layer, else the default branch; the local branch of the layer below when it is not on origin yet. When `overbridge check` refuses a run as unscoped, scope it as its message says rather than working around it.
   Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` through `overbridge shell <repo> -- <command>`.
   When the change touches tests, run `overbridge check <repo> --assertions` too: it fails a test with no assertion or a lowered coverage threshold, and warns on skipped or weakened tests. Fix the finding; never lower a threshold to pass.
   Exit 124 means a check hit the hard time limit: split it into smaller, tighter-scoped checks and run each, and report it only
@@ -185,7 +183,5 @@ spun off follow-up items, name them and say where each should run, per the table
 - With `--tech-debt`, always file through `overbridge item create --tech-debt`, never a stray item; the step 1a investigation is a measurement, not a guess; do not ask before filing or before coding (the only stops are the scope gate and plan approval); commit messages and code comments are exempt from the humanizer pass.
 - Never skip the scope gate, in any mode and however the run started. Never skip plan approval either, unless `loop.approve` is `auto`. Apart from those, do not stop to ask: not for the PR, or for
   the build.
-- Never implement before the plan is approved (or self-approved under `loop.approve: auto`), and never end the turn once it is: approval continues into step 6.
 - Never push or open the PR before the self-review, and never in stop-before-PR mode.
-- Never switch branches with `git switch` or `git checkout`; use `overbridge checkout`.
 - Write files and commands for the shell the user runs, and do not assume bash.
