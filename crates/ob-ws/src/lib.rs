@@ -1,6 +1,7 @@
 //! Building blocks the workspace lifecycle commands share: the handoff file (`src/handoff.ts`), the repo hooks
 //! (`src/hooks.ts`) and the work item id a branch names (`itemIdOf` in `src/pm/index.ts`).
 
+mod admin;
 mod agent_settings;
 mod agent_state;
 mod agy;
@@ -18,6 +19,7 @@ mod precommit;
 mod scaffold;
 mod verify;
 
+pub use admin::admin_prompt;
 pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
@@ -52,7 +54,7 @@ pub use plugins::{
     bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
 };
 pub use precommit::{Git, pre_commit_replacement, with_base};
-pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold};
+pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold, scaffold_plugins};
 pub use verify::{
     AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,
 };

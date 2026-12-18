@@ -80,7 +80,7 @@ fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 /// `name` as a path, or the first executable of that name on `PATH`.
-fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+pub(crate) fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     if name.contains('/') {
         return Some(PathBuf::from(name));
     }
@@ -102,38 +102,76 @@ fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {
     })
 }
 
+/// What `ScaffoldSite` borrows: the folders and variables the agent's files are made from.
+pub(crate) struct SiteFiles {
+    home: PathBuf,
+    package: Option<PathBuf>,
+    hook_bin: Option<String>,
+    claude_config: Option<String>,
+    cache_home: Option<String>,
+    ide_env: Option<String>,
+}
+
+impl SiteFiles {
+    pub(crate) fn of(ctx: &Ctx<'_>) -> Self {
+        Self {
+            home: PathBuf::from((ctx.var)("HOME").unwrap_or_default()),
+            package: package_dir(ctx.var),
+            hook_bin: (ctx.var)("OVERBRIDGE_HOOK_BIN")
+                .filter(|text| !text.is_empty())
+                .or_else(|| {
+                    on_path("ob-hook", ctx.var).map(|path| path.to_string_lossy().into_owned())
+                }),
+            claude_config: (ctx.var)("CLAUDE_CONFIG_DIR"),
+            cache_home: (ctx.var)("XDG_CACHE_HOME"),
+            ide_env: (ctx.var)("OVERBRIDGE_IDE"),
+        }
+    }
+
+    /// The site for an agent that starts in `start`.
+    pub(crate) fn site<'site>(
+        &'site self,
+        root: &'site Path,
+        start: &'site Path,
+    ) -> ScaffoldSite<'site> {
+        ScaffoldSite {
+            root,
+            home: &self.home,
+            package: self.package.as_deref().unwrap_or_else(|| Path::new("")),
+            agent_dir: start,
+            hook_bin: self.hook_bin.as_deref(),
+            claude_config: self.claude_config.as_deref(),
+            cache_home: self.cache_home.as_deref(),
+            ide_env: self.ide_env.as_deref(),
+        }
+    }
+
+    /// The warning for a package that cannot be found, which the plugins it holds are then missing for.
+    pub(crate) const fn package_warning(&self) -> Option<&'static str> {
+        if self.package.is_none() {
+            Some(
+                "warning: cannot find the overbridge package (set OVERBRIDGE_PACKAGE); this workspace loads no overbridge plugins",
+            )
+        } else {
+            None
+        }
+    }
+}
+
 /// Write the files the agent reads for `ws`; what could not be read is reported on stderr.
 pub(crate) fn scaffold(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
     let record = read_workspace(ctx, ws)?;
     let repos = repo_names(&record)?;
     let agent = agent_of(&record)?;
     let start = PathBuf::from(agent_dir(ctx, ws, &repos, &agent));
-    let home = PathBuf::from((ctx.var)("HOME").unwrap_or_default());
-    let package = package_dir(ctx.var);
-    let hook_bin = (ctx.var)("OVERBRIDGE_HOOK_BIN")
-        .filter(|text| !text.is_empty())
-        .or_else(|| on_path("ob-hook", ctx.var).map(|path| path.to_string_lossy().into_owned()));
-    let claude_config = (ctx.var)("CLAUDE_CONFIG_DIR");
-    let cache_home = (ctx.var)("XDG_CACHE_HOME");
-    let ide_env = (ctx.var)("OVERBRIDGE_IDE");
+    let files = SiteFiles::of(ctx);
     let warned = RefCell::new(Vec::new());
     let warn = |text: &str| warned.borrow_mut().push(text.to_owned());
 
-    if package.is_none() {
-        warn(
-            "warning: cannot find the overbridge package (set OVERBRIDGE_PACKAGE); this workspace loads no overbridge plugins",
-        );
+    if let Some(text) = files.package_warning() {
+        warn(text);
     }
-    let site = ScaffoldSite {
-        root: &ctx.env.root,
-        home: &home,
-        package: package.as_deref().unwrap_or_else(|| Path::new("")),
-        agent_dir: &start,
-        hook_bin: hook_bin.as_deref(),
-        claude_config: claude_config.as_deref(),
-        cache_home: cache_home.as_deref(),
-        ide_env: ide_env.as_deref(),
-    };
+    let site = files.site(&ctx.env.root, &start);
     let facts = ScaffoldWorkspace {
         name: ws,
         repos: &repos,

@@ -233,6 +233,12 @@ pub(crate) fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String], agent: &str
     }
 }
 
+/// Whether `ws`'s agent has a conversation to `--continue`: agy starts afresh by itself when it has nothing to continue, and Claude
+/// exits at once with "no conversation found" when there is none (`canResume` in `src/layout.ts`).
+pub(crate) fn can_resume(ctx: &Ctx<'_>, ws: &str, repos: &[String], agent: &str) -> bool {
+    agent == "agy" || has_transcript(ctx, &agent_dir(ctx, ws, repos, agent))
+}
+
 /// The tab `overbridge tab` opens for workspace `name`: its agent starts on `prompt`, and in the folder it keeps its conversation in.
 pub(crate) fn tab_spec(
     ctx: &Ctx<'_>,
