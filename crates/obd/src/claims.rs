@@ -11,10 +11,10 @@ use ob_proto::state::State;
 use ob_stacks::{Stack, containing, display_stacks};
 
 /// How long the state and the stack catalogs are read once for every repo.
-pub const CLAIMED_TTL_MS: u64 = 5_000;
+pub(crate) const CLAIMED_TTL_MS: u64 = 5_000;
 
 /// The claimed PRs by lower-cased `owner/name`.
-pub type ClaimedMap = BTreeMap<String, BTreeSet<u64>>;
+pub(crate) type ClaimedMap = BTreeMap<String, BTreeSet<u64>>;
 
 /// `claimPrs`: the PR itself, with the other layers' PRs when its branch is in a stack of several that holds the PR.
 fn claim_prs(pr: u64, branch: Option<&str>, stacks: &[Stack]) -> BTreeSet<u64> {
@@ -34,7 +34,7 @@ fn claim_prs(pr: u64, branch: Option<&str>, stacks: &[Stack]) -> BTreeSet<u64> {
 ///
 /// A repo that is not registered, a state that cannot be read and a catalog that fails read as nothing.
 #[must_use]
-pub fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
+pub(crate) fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
     let state: State = std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -63,7 +63,7 @@ pub fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
 }
 
 /// Reads the claims at most once per `ttl_ms`, whatever the repo asked for.
-pub struct ClaimedCache {
+pub(crate) struct ClaimedCache {
     load: Box<dyn Fn() -> ClaimedMap + Send + Sync>,
     now: Arc<dyn Fn() -> u64 + Send + Sync>,
     ttl_ms: u64,
@@ -81,7 +81,7 @@ impl std::fmt::Debug for ClaimedCache {
 impl ClaimedCache {
     /// A cache over `load`, aged by `now` (ms).
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         load: impl Fn() -> ClaimedMap + Send + Sync + 'static,
         now: Arc<dyn Fn() -> u64 + Send + Sync>,
         ttl_ms: u64,
@@ -96,7 +96,7 @@ impl ClaimedCache {
 
     /// The claimed PRs of `slug` (`owner/name`, any case), ascending.
     #[must_use]
-    pub fn of(&self, slug: &str) -> Vec<u64> {
+    pub(crate) fn of(&self, slug: &str) -> Vec<u64> {
         let now = (self.now)();
         let mut held = self
             .held

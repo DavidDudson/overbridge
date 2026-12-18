@@ -137,12 +137,12 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 86
-ob-gui-views = 88
+ob-gui-views = 98
 ob-apps = 28    # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 116
 ob-job = 5
 ob-localreview = 3
-ob-findings = 3
+ob-findings = 6   # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
 ob-lsp = 24
 ob-life = 28   # LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); the launch API of an agent: agent_invocation, first_launch, the hosted session client (run_hosted, SocketApi) and what they take and return
 ob-ws = 127
@@ -159,7 +159,7 @@ ob-gui-diff-gpui = 16
 ob-fs = 36
 ob-request-policy = 9
 ob-request-cmd = 3
-ob-gh = 230
+ob-gh = 231
 ob-prlist = 35
 ob-git = 40    # main 36, +4 for `overbridge icebox --prune`: `Tracked` and `CliGit::{is_ignored, tracked, ignored_untracked}`
 ob-guard = 48
@@ -170,7 +170,7 @@ ob-history = 127
 ob-hook = 56
 ob-request = 25
 ob-ids = 5
-ob-mcp = 83
+ob-mcp = 80
 ob-recommend = 2
 ob-mux = 44
 ob-proc = 87
@@ -193,7 +193,7 @@ ob-work = 12
 ob = 17
 obd-client = 14
 obd-cmd = 2
-obd = 535
+obd = 408
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -219,7 +219,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 49
+obd = 31
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry

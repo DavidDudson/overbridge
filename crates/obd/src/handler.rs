@@ -145,90 +145,90 @@ impl Core {
     }
 
     /// Let obd answer `GET /pr-checks` from now on. The first handle set stays.
-    pub fn set_batch(&self, handle: BatchHandle) {
+    pub(crate) fn set_batch(&self, handle: BatchHandle) {
         let _first = self.batch.set(handle).is_ok();
     }
 
     /// Let obd answer `POST /ci/logs` from now on. The first handle set stays.
-    pub fn set_ci(&self, handle: CiHandle) {
+    pub(crate) fn set_ci(&self, handle: CiHandle) {
         let _first = self.ci.set(handle).is_ok();
     }
 
     /// Let obd refresh the work list from now on. The first handle set stays.
-    pub fn set_worklist(&self, handle: WorklistHandle) {
+    pub(crate) fn set_worklist(&self, handle: WorklistHandle) {
         let _first = self.worklist.set(handle).is_ok();
     }
 
     /// Let obd refresh the top caches from now on. The first handle set stays.
-    pub fn set_top(&self, handle: TopHandle) {
+    pub(crate) fn set_top(&self, handle: TopHandle) {
         let _first = self.top.set(handle).is_ok();
     }
 
     /// Let obd rebuild the perf views from now on. The first handle set stays.
-    pub fn set_perf(&self, handle: PerfHandle) {
+    pub(crate) fn set_perf(&self, handle: PerfHandle) {
         let _first = self.perf.set(handle).is_ok();
     }
 
     /// Let obd build the views from now on. The first handle set stays.
-    pub fn set_view(&self, handle: ViewHandle) {
+    pub(crate) fn set_view(&self, handle: ViewHandle) {
         let _first = self.view.set(handle).is_ok();
     }
 
     /// Let obd run the merged-PR sweep from now on. The first handle set stays.
-    pub fn set_sweep(&self, handle: SweepHandle) {
+    pub(crate) fn set_sweep(&self, handle: SweepHandle) {
         let _first = self.sweep.set(handle).is_ok();
     }
 
     /// Let obd wake the watch from now on. The first handle set stays.
-    pub fn set_wake(&self, handle: WakeHandle) {
+    pub(crate) fn set_wake(&self, handle: WakeHandle) {
         let _first = self.wake.set(handle).is_ok();
     }
 
     /// The watch waker, when obd answers the route.
     #[must_use]
-    pub fn wake(&self) -> Option<&WakeHandle> {
+    pub(crate) fn wake(&self) -> Option<&WakeHandle> {
         self.wake.get()
     }
 
     /// The sweep timer, when obd runs the sweep.
     #[must_use]
-    pub fn sweep(&self) -> Option<&SweepHandle> {
+    pub(crate) fn sweep(&self) -> Option<&SweepHandle> {
         self.sweep.get()
     }
 
     /// The view reader, when obd answers the route.
     #[must_use]
-    pub fn view(&self) -> Option<&ViewHandle> {
+    pub(crate) fn view(&self) -> Option<&ViewHandle> {
         self.view.get()
     }
 
     /// The perf refresher, when obd answers the route.
     #[must_use]
-    pub fn perf(&self) -> Option<&PerfHandle> {
+    pub(crate) fn perf(&self) -> Option<&PerfHandle> {
         self.perf.get()
     }
 
     /// The top refresher, when obd answers the route.
     #[must_use]
-    pub fn top(&self) -> Option<&TopHandle> {
+    pub(crate) fn top(&self) -> Option<&TopHandle> {
         self.top.get()
     }
 
     /// The work list refresher, when obd answers the route.
     #[must_use]
-    pub fn worklist(&self) -> Option<&WorklistHandle> {
+    pub(crate) fn worklist(&self) -> Option<&WorklistHandle> {
         self.worklist.get()
     }
 
     /// The CI logs route, when obd answers it.
     #[must_use]
-    pub fn ci(&self) -> Option<&CiHandle> {
+    pub(crate) fn ci(&self) -> Option<&CiHandle> {
         self.ci.get()
     }
 
     /// The PR checks route, when obd answers it.
     #[must_use]
-    pub fn batch(&self) -> Option<&BatchHandle> {
+    pub(crate) fn batch(&self) -> Option<&BatchHandle> {
         self.batch.get()
     }
 
