@@ -1,45 +1,12 @@
 //! `overbridge view <sidebar|requests|agent <ws>|turns <ws>>`: the GUI view models of `GET /view/<path>` as one line of JSON,
 //! built by `ob-view` over the files the panes read. The requests view is the user's inbox, never an agent tool.
 
-use std::process::{Command, Stdio};
-
 use ob_cli::Env;
-use ob_view::read::{Probe, view};
+use ob_view::read::{Probe, pid_alive, view};
 
 use crate::{Exit, Io};
 
 const USAGE: &str = "usage: overbridge view sidebar|requests|agent <workspace>|turns <workspace>";
-
-/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`. Pid 0 is never a process.
-fn pid_alive(pid: u32) -> bool {
-    if pid == 0 {
-        return false;
-    }
-
-    let stat = std::path::Path::new("/proc")
-        .join(pid.to_string())
-        .join("stat");
-
-    if let Ok(text) = std::fs::read_to_string(&stat) {
-        // the state letter follows the parenthesised command name, which may itself hold parentheses
-        return text
-            .rsplit_once(')')
-            .and_then(|(_, rest)| rest.trim_start().chars().next())
-            .is_some_and(|state| state != 'Z');
-    }
-
-    if std::path::Path::new("/proc/self").exists() {
-        return false;
-    }
-
-    Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
 
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if args.is_empty() || args.len() > 2 {

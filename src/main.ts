@@ -273,7 +273,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]                      and records each reviewer's findings in the workspace history
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
-  overbridge findings taxonomy|ingest|dispose|add|link|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
+  overbridge findings ingest|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
                                         (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
@@ -507,6 +507,21 @@ async function runDiffViewer({ rest, ws }: Ctx): Promise<number> {
   const { diffViewer } = await import("./diff-viewer-run");
 
   await diffViewer(cmd.requireWs(values.ws), values.pane ?? false);
+
+  return 0;
+}
+
+async function runInbox({ sub, rest }: Ctx): Promise<number> {
+  const { inboxCommand } = await import("./inbox-cmd");
+  const out = inboxCommand([...(sub ? [sub] : []), ...rest], (name) => cmd.requireWs(name));
+
+  for (const line of out.lines) console.log(line);
+
+  if (out.error) {
+    console.error(out.error);
+
+    return 1;
+  }
 
   return 0;
 }
@@ -1224,6 +1239,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
   ["logs", runLogs],
+  ["inbox", runInbox],
   ["perf", runPerf],
   ["requests", runRequests],
   ["explore", runExplore],

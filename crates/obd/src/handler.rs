@@ -10,15 +10,23 @@ use hyper::header::HeaderMap;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
+use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
+use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
+use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
+use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
+use crate::view_run::{ViewHandle, view_of};
+use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
+use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 
 pub const VERSION_HEADER: &str = "x-overbridge-version";
 /// The caller's build time (seconds since epoch), sent only when it has one.
@@ -43,6 +51,22 @@ pub struct Core {
     gh: OnceLock<GhHandle>,
     /// `GET /pr-context`, once obd holds the bundle store.
     context: OnceLock<ContextHandle>,
+    /// `GET /pr-checks`, once obd holds the PR batcher.
+    batch: OnceLock<BatchHandle>,
+    /// `POST /ci/logs`, once obd holds the rate gate it reads behind.
+    ci: OnceLock<CiHandle>,
+    /// `POST /refresh/worklist`, once obd holds the rate gate it reads behind.
+    worklist: OnceLock<WorklistHandle>,
+    /// `POST /refresh/top/<ws>`, once obd holds the rate gate it reads behind.
+    top: OnceLock<TopHandle>,
+    /// `POST /refresh/perf`, once obd rebuilds the perf views.
+    perf: OnceLock<PerfHandle>,
+    /// `GET /view/<path>`, once obd reads the views.
+    view: OnceLock<ViewHandle>,
+    /// The merged-PR sweep timer and `GET /sweep`, once obd runs the sweep.
+    sweep: OnceLock<SweepHandle>,
+    /// `POST /watch/wake`, once obd can move the watch tick.
+    wake: OnceLock<WakeHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -83,6 +107,14 @@ impl Core {
             silence: OnceLock::new(),
             gh: OnceLock::new(),
             context: OnceLock::new(),
+            batch: OnceLock::new(),
+            ci: OnceLock::new(),
+            worklist: OnceLock::new(),
+            top: OnceLock::new(),
+            perf: OnceLock::new(),
+            view: OnceLock::new(),
+            sweep: OnceLock::new(),
+            wake: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -110,6 +142,94 @@ impl Core {
     /// Let obd answer `GET /pr-context` from now on. The first handle set stays.
     pub fn set_context(&self, handle: ContextHandle) {
         let _first = self.context.set(handle).is_ok();
+    }
+
+    /// Let obd answer `GET /pr-checks` from now on. The first handle set stays.
+    pub fn set_batch(&self, handle: BatchHandle) {
+        let _first = self.batch.set(handle).is_ok();
+    }
+
+    /// Let obd answer `POST /ci/logs` from now on. The first handle set stays.
+    pub fn set_ci(&self, handle: CiHandle) {
+        let _first = self.ci.set(handle).is_ok();
+    }
+
+    /// Let obd refresh the work list from now on. The first handle set stays.
+    pub fn set_worklist(&self, handle: WorklistHandle) {
+        let _first = self.worklist.set(handle).is_ok();
+    }
+
+    /// Let obd refresh the top caches from now on. The first handle set stays.
+    pub fn set_top(&self, handle: TopHandle) {
+        let _first = self.top.set(handle).is_ok();
+    }
+
+    /// Let obd rebuild the perf views from now on. The first handle set stays.
+    pub fn set_perf(&self, handle: PerfHandle) {
+        let _first = self.perf.set(handle).is_ok();
+    }
+
+    /// Let obd build the views from now on. The first handle set stays.
+    pub fn set_view(&self, handle: ViewHandle) {
+        let _first = self.view.set(handle).is_ok();
+    }
+
+    /// Let obd run the merged-PR sweep from now on. The first handle set stays.
+    pub fn set_sweep(&self, handle: SweepHandle) {
+        let _first = self.sweep.set(handle).is_ok();
+    }
+
+    /// Let obd wake the watch from now on. The first handle set stays.
+    pub fn set_wake(&self, handle: WakeHandle) {
+        let _first = self.wake.set(handle).is_ok();
+    }
+
+    /// The watch waker, when obd answers the route.
+    #[must_use]
+    pub fn wake(&self) -> Option<&WakeHandle> {
+        self.wake.get()
+    }
+
+    /// The sweep timer, when obd runs the sweep.
+    #[must_use]
+    pub fn sweep(&self) -> Option<&SweepHandle> {
+        self.sweep.get()
+    }
+
+    /// The view reader, when obd answers the route.
+    #[must_use]
+    pub fn view(&self) -> Option<&ViewHandle> {
+        self.view.get()
+    }
+
+    /// The perf refresher, when obd answers the route.
+    #[must_use]
+    pub fn perf(&self) -> Option<&PerfHandle> {
+        self.perf.get()
+    }
+
+    /// The top refresher, when obd answers the route.
+    #[must_use]
+    pub fn top(&self) -> Option<&TopHandle> {
+        self.top.get()
+    }
+
+    /// The work list refresher, when obd answers the route.
+    #[must_use]
+    pub fn worklist(&self) -> Option<&WorklistHandle> {
+        self.worklist.get()
+    }
+
+    /// The CI logs route, when obd answers it.
+    #[must_use]
+    pub fn ci(&self) -> Option<&CiHandle> {
+        self.ci.get()
+    }
+
+    /// The PR checks route, when obd answers it.
+    #[must_use]
+    pub fn batch(&self) -> Option<&BatchHandle> {
+        self.batch.get()
     }
 
     /// The PR context route, when obd answers it.
@@ -247,6 +367,24 @@ pub enum Route {
     GhInvalidate,
     /// `GET /pr-context`, the bundle read in obd; only once the store is installed.
     PrContext,
+    /// `GET /pr-checks`, the PR batch read in obd; only once the batcher is installed.
+    PrChecks,
+    /// `POST /ci/logs`, a CI log read in obd; only once the gate is installed.
+    CiLogs,
+    /// `POST /refresh/worklist`, the work list refresh in obd; only once the refresher is installed.
+    Worklist,
+    /// `POST /refresh/top/<ws>`, a top refresh in obd; only once the refresher is installed.
+    Top,
+    /// `POST /refresh/perf`, a perf rebuild in obd; only once the refresher is installed.
+    Perf,
+    /// `GET /view/<path>` for a view obd builds, once the reader is installed.
+    View,
+    /// `GET /sweep`, whether obd runs the sweep; only once the timer is installed.
+    Sweep,
+    /// `POST /watch/expire`, once obd holds the PR list refresh.
+    WatchExpire,
+    /// `POST /watch/wake`, once obd can move the watch tick.
+    WatchWake,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -301,6 +439,34 @@ fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
+/// The reads and refreshes obd answers once it holds what each needs.
+fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    match (method, path) {
+        (&Method::GET, PR_CONTEXT) if core.context().is_some() => Some(Route::PrContext),
+        (&Method::GET, PR_CHECKS) if core.batch().is_some() => Some(Route::PrChecks),
+        (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
+        (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
+        (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
+        (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
+        (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
+            Some(Route::View)
+        }
+        (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {
+            Some(Route::Top)
+        }
+        _ => None,
+    }
+}
+
+/// The webhook hints obd answers once it holds what each needs.
+fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    match (method, path) {
+        (&Method::POST, WATCH_EXPIRE) if core.prlist().is_some() => Some(Route::WatchExpire),
+        (&Method::POST, WATCH_WAKE) if core.wake().is_some() => Some(Route::WatchWake),
+        _ => None,
+    }
+}
+
 /// Pick the route.
 ///
 /// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
@@ -313,7 +479,10 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         return refused;
     }
 
-    if let Some(found) = gh_route(core, method, path) {
+    if let Some(found) = gh_route(core, method, path)
+        .or_else(|| read_route(core, method, path))
+        .or_else(|| watch_hint_route(core, method, path))
+    {
         return found;
     }
 
@@ -323,7 +492,6 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
-        (&Method::GET, PR_CONTEXT) if core.context().is_some() => Route::PrContext,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

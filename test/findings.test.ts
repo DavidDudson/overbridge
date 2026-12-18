@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clusters, dispositionFrom, type Disposition, findingFrom, findingsStats, noiseRate, REASON_IDS, renderFindingsStats, type Resolved, resolve, sameIssue, severityOfBot, sourceOfLogin, type StoredFinding, summaryOf, threadFindings } from "../src/findings";
-import { jsonItems } from "../src/findings-cmd";
+import { clusters, type Disposition, findingsStats, noiseRate, REASONS, renderFindingsStats, type Resolved, resolve, sameIssue, severityOfBot, sourceOfLogin, type StoredFinding, summaryOf, threadFindings } from "../src/findings";
 import { fileFindingsStore } from "../src/findings-store";
 import { panelRecords } from "../src/findings-panel";
 import { aggregate } from "../src/review-aggregate";
@@ -12,54 +11,18 @@ const f = (o: Partial<StoredFinding> & { id: string }): StoredFinding => ({ kind
 
 const dis = (id: string, o: Partial<Disposition> = {}): Disposition => ({ kind: "disposition", at: 2, ws: "w", id, outcome: "actioned", note: "applied the fix", by: "agent", ...o });
 
-describe("dispositionFrom", () => {
-  const ok = { id: "a", outcome: "not-actioned", reason: "incorrect-claim", note: "the caller validates the input" };
+/** The two sentences and the blank line before the reason rows. */
+const TAXONOMY_HEADER_LINES = 3;
 
-  test("accepts a reason and a note", () => {
-    const d = dispositionFrom(ok, "w", 5);
-    expect(d.ok && d.value).toMatchObject({ kind: "disposition", id: "a", reason: "incorrect-claim", ws: "w", at: 5, by: "agent" });
-  });
+describe("the Rust writers' taxonomy", () => {
+  test("lists the reasons of the TypeScript table that the stats still read", () => {
+    const cases: { name: string; stdout: string }[] = JSON.parse(readFileSync(join(import.meta.dir, "../crates/ob-findings/tests/golden/cases.json"), "utf8"));
+    const printed = cases.find((c) => c.name === "taxonomy")?.stdout.split("\n").slice(TAXONOMY_HEADER_LINES, -1);
 
-  test("not-actioned needs a reason from the taxonomy", () => {
-    expect(dispositionFrom({ ...ok, reason: undefined }, "w", 1)).toMatchObject({ ok: false, error: expect.stringContaining("needs a reason") });
-    expect(dispositionFrom({ ...ok, reason: "meh" }, "w", 1)).toMatchObject({ ok: false, error: expect.stringContaining('got "meh"') });
-  });
-
-  test("every outcome needs a one-line note", () => {
-    expect(dispositionFrom({ ...ok, note: "" }, "w", 1).ok).toBe(false);
-    expect(dispositionFrom({ ...ok, note: "short" }, "w", 1).ok).toBe(false);
-    expect(dispositionFrom({ ...ok, note: "x".repeat(300) }, "w", 1).ok).toBe(false);
-    expect(dispositionFrom({ id: "a", outcome: "actioned" }, "w", 1).ok).toBe(false);
-  });
-
-  test("ignored is the last resort and needs a real justification", () => {
-    expect(dispositionFrom({ ...ok, reason: "ignored", note: "not useful" }, "w", 1)).toMatchObject({ ok: false, error: expect.stringContaining("last resort") });
-    expect(dispositionFrom({ ...ok, reason: "ignored", note: "no category fits: a design remark about the product" }, "w", 1).ok).toBe(true);
-  });
-
-  test("an actioned finding takes no reason; fix and duplicateOf only go where they belong", () => {
-    expect(dispositionFrom({ id: "a", outcome: "actioned", note: "applied the fix", reason: "duplicate" }, "w", 1).ok).toBe(false);
-    expect(dispositionFrom({ id: "a", outcome: "actioned", note: "applied the fix", fix: "different" }, "w", 1).ok).toBe(true);
-    expect(dispositionFrom({ ...ok, fix: "different" }, "w", 1).ok).toBe(false);
-    expect(dispositionFrom({ ...ok, duplicateOf: "b" }, "w", 1).ok).toBe(false);
-    expect(dispositionFrom({ ...ok, reason: "duplicate", duplicateOf: "b" }, "w", 1)).toMatchObject({ ok: true, value: { duplicateOf: "b" } });
-  });
-
-  test("the taxonomy has no repeated id and keeps ignored", () => {
-    expect(new Set(REASON_IDS).size).toBe(REASON_IDS.length);
-    expect(REASON_IDS).toContain("ignored");
+    expect(printed).toEqual(REASONS.map((r) => `${r.id.padEnd(22)} ${r.noise ? "noise    " : "not noise"}  ${r.meaning}`));
   });
 });
 
-describe("findingFrom", () => {
-  test("needs a source and the full text, and makes an id", () => {
-    expect(findingFrom({ recommendation: "x" }, "w", 1).ok).toBe(false);
-    expect(findingFrom({ source: "copilot" }, "w", 1).ok).toBe(false);
-    const r = findingFrom({ source: "copilot", reviewer: "Copilot", file: "a.ts", line: 3, recommendation: "Use a Set here.\nIt is faster." }, "w", 1);
-    expect(r.ok && r.value).toMatchObject({ source: "copilot", severity: "unrated", summary: "Use a Set here.", line: 3 });
-    expect(r.ok && r.value.id).toMatch(/^b-/);
-  });
-});
 
 describe("bots", () => {
   test("the source comes from the login", () => {
@@ -215,7 +178,7 @@ describe("store", () => {
   });
 });
 
-describe("renderFindingsStats and jsonItems", () => {
+describe("renderFindingsStats", () => {
   test("text shows sources, reviewers, matrix and reasons; empty says how to fill it", () => {
     const rows: Resolved[] = [
       { ...f({ id: "1", source: "coderabbit", reviewer: "c", summary: "null check missing", recommendation: "add a null check" }), disposition: dis("1") },
@@ -230,12 +193,6 @@ describe("renderFindingsStats and jsonItems", () => {
     expect(renderFindingsStats(findingsStats([]), 30)).toContain("No review findings");
   });
 
-  test("jsonItems takes one object or an array and says what it got when it is not JSON", () => {
-    expect(jsonItems('{"a":1}', "x")).toEqual([{ a: 1 }]);
-    expect(jsonItems("[1,2]", "x")).toEqual([1, 2]);
-    expect(() => jsonItems("{nope", "{}")).toThrow(/not valid JSON.*\{nope/);
-    expect(() => jsonItems(undefined, "{}")).toThrow(/--items is required/);
-  });
 });
 
 describe("panelRecords", () => {

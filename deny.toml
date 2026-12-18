@@ -20,6 +20,7 @@ allow = [
   "CC0-1.0",
   "MPL-2.0",
   "CDLA-Permissive-2.0",
+  "GPL-3.0-or-later",
 ]
 confidence-threshold = 0.93
 unused-allowed-license = "allow"

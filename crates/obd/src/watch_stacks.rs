@@ -189,6 +189,6 @@ mod tests {
     #[case::empty_url("[repos.a]\nurl = \"\"\n")]
     #[case::not_toml("[repos")]
     fn a_registry_loadrepos_rejects_is_an_error(#[case] text: &str) {
-        assert!(slugs_of(text).is_err());
+        slugs_of(text).unwrap_err();
     }
 }

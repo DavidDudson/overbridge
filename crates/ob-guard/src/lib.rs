@@ -16,6 +16,7 @@ mod refusals;
 pub mod rm_allow;
 mod rules;
 pub mod scope;
+mod shared_git;
 pub mod ship_ask;
 mod suggest;
 pub mod tools;

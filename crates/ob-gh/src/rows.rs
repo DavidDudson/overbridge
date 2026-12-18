@@ -4,7 +4,9 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::gates::{ci_from_rollup, failing_checks, pending_checks};
+use ob_prlist::is_rabbit_check;
+
+use crate::gates::{ci_of_checks, failing_checks, pending_checks};
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reviewers::{
     Author, Check, Comment, Request, Review, ReviewerView, Thread, count_bot_unresolved,
@@ -148,6 +150,7 @@ pub fn activity_of(view: &PrView) -> Map<String, Value> {
         .reviewer
         .comments
         .iter()
+        .filter(|check| !is_rabbit_check(check.author.login.as_deref().unwrap_or("")))
         .map(|check| (&check.author, check.created_at.as_deref()));
     let mut events: Vec<(&str, &str)> = reviews
         .chain(comments)
@@ -203,7 +206,8 @@ pub fn open_row_of(node: &Value) -> Option<Value> {
         "updatedAt".into(),
         str_of(node, "updatedAt").unwrap_or("").into(),
     );
-    row.insert("ci".into(), ci_from_rollup(rollup_state(node)).into());
+    let ci = ci_of_checks(rollup_state(node), &view.reviewer.checks);
+    row.insert("ci".into(), ci.into());
     row.insert(
         "decision".into(),
         str_of(node, "reviewDecision").unwrap_or("").into(),
@@ -230,7 +234,7 @@ pub fn open_row_of(node: &Value) -> Option<Value> {
     put("failing", (!failing.is_empty()).then(|| json!(failing)));
     put(
         "pending",
-        (rollup_state(node) == Some("PENDING"))
+        (ci == "pending" && rollup_state(node) == Some("PENDING"))
             .then(|| json!(pending_checks(&view.reviewer.checks))),
     );
     put("humanThreads", count(view.human_unresolved));
@@ -278,4 +282,75 @@ pub fn merged_row_of(node: &Value) -> Option<Value> {
     row.insert("updatedAt".into(), at.into());
     row.insert("merged".into(), true.into());
     Some(Value::Object(row))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::pr_batch::settled;
+
+    const LIMITED: &str = "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n> [!WARNING]\n> ## Review limit reached\n> **Next included review available in 59 minutes.**\n";
+
+    fn node(rabbit: &Value, comments: &Value, rollup: &str) -> Value {
+        json!({
+            "url": "https://github.com/a/b/pull/7", "number": 7, "state": "OPEN", "mergeable": "MERGEABLE",
+            "isDraft": false, "updatedAt": "2026-12-18T09:00:00Z", "reviewDecision": "",
+            "commits": { "nodes": [{ "commit": { "committedDate": "2026-12-18T08:00:00Z", "statusCheckRollup": {
+                "state": rollup,
+                "contexts": { "pageInfo": { "hasNextPage": false }, "nodes": [
+                    { "__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-12-18T08:01:00Z" },
+                    rabbit
+                ] } } } }] },
+            "comments": { "nodes": comments },
+        })
+    }
+
+    fn rabbit_comment() -> Value {
+        json!({ "author": { "login": "coderabbitai", "__typename": "Bot" }, "body": LIMITED, "createdAt": "2026-12-18T09:10:00Z", "url": "c" })
+    }
+
+    #[test]
+    fn a_rabbit_that_is_not_done_never_holds_a_pr() {
+        let cases = [
+            (
+                "review in progress",
+                json!({ "__typename": "CheckRun", "name": "CodeRabbit", "status": "IN_PROGRESS", "conclusion": null, "startedAt": "2026-12-18T09:15:00Z" }),
+                json!([]),
+                "PENDING",
+            ),
+            (
+                "rate limited",
+                json!({ "__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "NEUTRAL", "startedAt": "2026-12-18T09:10:00Z" }),
+                json!([rabbit_comment()]),
+                "SUCCESS",
+            ),
+            (
+                "review failed",
+                json!({ "__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2026-12-18T09:10:00Z" }),
+                json!([]),
+                "FAILURE",
+            ),
+        ];
+        for (name, rabbit, comments, rollup) in cases {
+            let pr = node(&rabbit, &comments, rollup);
+            let row = open_row_of(&pr).unwrap_or_default();
+            assert_eq!(row["ci"], "success", "{name}: ci");
+            assert_eq!(row.get("pending"), None, "{name}: pending list");
+            assert_eq!(row.get("failing"), None, "{name}: failing list");
+            assert_eq!(row.get("activity"), None, "{name}: wakes the watch");
+            assert!(settled(&pr), "{name}: settled");
+        }
+    }
+
+    #[test]
+    fn the_rate_limit_still_shows_as_a_badge() {
+        let rabbit = json!({ "__typename": "CheckRun", "name": "CodeRabbit", "status": "COMPLETED", "conclusion": "NEUTRAL", "startedAt": "2026-12-18T09:10:00Z" });
+        let row =
+            open_row_of(&node(&rabbit, &json!([rabbit_comment()]), "SUCCESS")).unwrap_or_default();
+        assert_eq!(row["bots"][1]["name"], "CodeRabbit");
+        assert_eq!(row["bots"][1]["state"], "limited");
+        assert_eq!(row["bots"][1]["detail"], "59m");
+    }
 }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addWake, EMPTY_WAKE, sameCheck, settleWake, WakeOutcome, type WakeBatch, type WakeCheck, type WakeEntry, type WakeFile, type WakeResult, wakeReport } from "./check-wake";
+import { addWake, awaitsResult, EMPTY_WAKE, sameCheck, settleWake, WakeOutcome, type WakeBatch, type WakeCheck, type WakeEntry, type WakeFile, type WakeResult, wakeReport } from "./check-wake";
 import { metaDir, wsTmpPath } from "./paths";
 import { withLock, writeJsonAtomic } from "./progress-facts";
 import { withState } from "./state";
@@ -84,7 +84,7 @@ export const registerWake = (ws: string, batch: string, check: WakeCheck, nowMs:
 const SETTLE_ATTEMPTS = 8;
 
 export function recordWakeResult(ws: string, check: WakeCheck, result: WakeResult): void {
-  const awaited = readWake(ws).batches.some((b) => b.entries.some((e) => !e.result && sameCheck(e, check)));
+  const awaited = readWake(ws).batches.some((b) => b.entries.some((e) => awaitsResult(e) && sameCheck(e, check)));
 
   if (!awaited) {
     return;
