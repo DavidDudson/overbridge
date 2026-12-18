@@ -7,6 +7,9 @@ mod held;
 mod hold;
 #[cfg(test)]
 mod hold_tests;
+mod post;
+#[cfg(test)]
+mod post_tests;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -206,7 +209,9 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
-        ["toggle", ..] if under_agent() => Exit::Fallback,
+        ["toggle" | "post" | "approve", ..] if under_agent() => Exit::Fallback,
+        ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),
+        ["approve", rest @ ..] => post::run(env, true, rest, io, &post::process),
         ["toggle", rest @ ..] => toggle(env, rest, io),
         _ => Exit::Fallback,
     }
