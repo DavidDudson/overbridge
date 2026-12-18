@@ -388,7 +388,7 @@ mod tests {
         assert!(pane.refresh(&Served(Ok(short.to_owned()))));
         press(&mut pane, &["enter"]);
 
-        assert_eq!(texts(&mut pane), ["> pq  running +0 -0"]);
+        assert_eq!(texts(&mut pane), ["v pq  running +0 -0"]);
     }
 
     #[rstest]
