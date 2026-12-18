@@ -175,3 +175,33 @@ fn the_claude_pane_takes_focus_and_next_wraps_past_the_orchestration_tabs() -> R
 
     Ok(())
 }
+
+#[test]
+fn next_switches_to_the_waiting_tab_and_wraps_past_the_current_one() -> Res<()> {
+    let server = Server::start("attention");
+    open_tabs(&server, &["@root", "w1", "w2", "w3"])?;
+    let world = world("go")?;
+    let agent = world.root.join(".overbridge/agent");
+    std::fs::create_dir_all(&agent)?;
+    // a far-future time never goes stale
+    for tab in ["w1", "w3"] {
+        std::fs::write(
+            agent.join(format!("{tab}.json")),
+            r#"{"state":"waiting","at":4102444800000}"#,
+        )?;
+    }
+    let first = drive(&world, None, &args(&["next"]), &server.client("ob"), &[])?;
+    let on_first = shown(&server);
+    let second = drive(&world, None, &args(&["next"]), &server.client("ob"), &[])?;
+    let on_second = shown(&server);
+    let third = drive(&world, None, &args(&["next"]), &server.client("ob"), &[])?;
+
+    assert_eq!(
+        (first.out.as_str(), on_first.as_str(), first.err.as_str()),
+        ("→ w1", "w1", "")
+    );
+    assert_eq!((second.out.as_str(), on_second.as_str()), ("→ w3", "w3"));
+    assert_eq!((third.out.as_str(), shown(&server).as_str()), ("→ w1", "w1"));
+
+    Ok(())
+}
