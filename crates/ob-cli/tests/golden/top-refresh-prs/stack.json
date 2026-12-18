@@ -1,0 +1,81 @@
+{
+  "links": [
+    {
+      "label": "PR #11",
+      "url": "https://github.com/o/app/pull/11",
+      "status": "merged",
+      "pr": {
+        "repo": "app",
+        "number": 11,
+        "title": "PR 11",
+        "draft": false,
+        "dir": "<root>/stack/app",
+        "stack": [
+          11,
+          12,
+          13
+        ],
+        "reviewers": [
+          {
+            "name": "Copilot",
+            "state": "none",
+            "url": "https://github.com/o/app/pull/11"
+          }
+        ],
+        "checksPending": false,
+        "hasChecks": false,
+        "decision": "APPROVED",
+        "humanThreads": 0,
+        "head": "head11",
+        "layer": {
+          "n": 1,
+          "of": 3
+        },
+        "claimed": false
+      }
+    },
+    {
+      "label": "PR #12",
+      "url": "https://github.com/o/app/pull/12",
+      "status": "pending",
+      "pr": {
+        "repo": "app",
+        "number": 12,
+        "title": "PR 12",
+        "draft": false,
+        "dir": "<root>/stack/app",
+        "stack": [
+          11,
+          12,
+          13
+        ],
+        "reviewers": [
+          {
+            "name": "Copilot",
+            "state": "none",
+            "url": "https://github.com/o/app/pull/12"
+          }
+        ],
+        "checksPending": true,
+        "hasChecks": true,
+        "decision": "APPROVED",
+        "humanThreads": 0,
+        "head": "head12",
+        "layer": {
+          "n": 2,
+          "of": 3
+        },
+        "claimed": true
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/s2"
+  },
+  "at": 0,
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": true,
+  "prActiveAt": 1780308000000,
+  "message": "app: no URL for PR #13"
+}

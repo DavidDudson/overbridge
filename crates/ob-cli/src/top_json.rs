@@ -61,6 +61,33 @@ impl Json {
         out
     }
 
+    /// `JSON.stringify(self)`.
+    #[must_use]
+    pub fn compact(&self) -> String {
+        match self {
+            Self::Null => "null".to_owned(),
+            Self::Bool(flag) => flag.to_string(),
+            Self::Int(digits) => digits.clone(),
+            Self::Str(text) => quoted(text),
+            Self::Arr(items) => format!(
+                "[{}]",
+                items
+                    .iter()
+                    .map(Self::compact)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            Self::Obj(fields) => format!(
+                "{{{}}}",
+                fields
+                    .iter()
+                    .map(|(name, val)| format!("{}:{}", quoted(name), val.compact()))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+        }
+    }
+
     fn write(&self, indent: usize, out: &mut String) {
         let pad = |name: usize| " ".repeat(name);
 

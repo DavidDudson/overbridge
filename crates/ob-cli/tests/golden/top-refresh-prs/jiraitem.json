@@ -1,0 +1,31 @@
+{
+  "links": [
+    {
+      "label": "ENG-1",
+      "url": "https://j.example.com/browse/ENG-1",
+      "item": {
+        "id": "ENG-1",
+        "title": "The epic",
+        "status": "Open"
+      }
+    },
+    {
+      "label": "ENG-5",
+      "url": "https://j.example.com/browse/ENG-5",
+      "item": {
+        "id": "ENG-5",
+        "title": "Do z",
+        "status": "In Progress"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/ENG-5-z"
+  },
+  "at": 0,
+  "headline": "ENG-5 Do z",
+  "title": "Do z",
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false
+}

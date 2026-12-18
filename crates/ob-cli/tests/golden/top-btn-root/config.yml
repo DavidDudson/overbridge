@@ -1,0 +1,46 @@
+{
+  "defaults": {
+    "buttons": [
+      {
+        "id": "s1",
+        "label": "S1",
+        "status": "echo '{\"text\":\"3 open\",\"color\":\"green\"}'"
+      },
+      {
+        "id": "s2",
+        "label": "S2",
+        "status": "printf 'plain\\nsecond\\n'"
+      },
+      {
+        "id": "s3",
+        "label": "S3",
+        "status": "echo \"$OVERBRIDGE_NAME|$OVERBRIDGE_REPO|$OVERBRIDGE_BRANCH|$OVERBRIDGE_PR|$OVERBRIDGE_ITEM\""
+      },
+      {
+        "id": "s4",
+        "label": "S4",
+        "status": "head -c 60 \"$OVERBRIDGE_PR_JSON\""
+      },
+      {
+        "id": "s5",
+        "label": "S5",
+        "status": "true"
+      },
+      {
+        "id": "s6",
+        "label": "S6",
+        "status": "echo '{\"color\":\"mauve\"}'"
+      },
+      {
+        "id": "s7",
+        "label": "S7",
+        "run": "true"
+      },
+      {
+        "id": "s8",
+        "label": "S8",
+        "status": "echo no; exit 3"
+      }
+    ]
+  }
+}

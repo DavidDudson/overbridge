@@ -1,0 +1,20 @@
+{
+  "github:o/app:20": {
+    "title": "Cached",
+    "at": 0
+  }
+}
+---
+{
+  "github:o/app:20:https://github.com/o/app/issues/20": {
+    "nodes": [
+      {
+        "id": "20",
+        "title": "Cached",
+        "status": "open",
+        "url": "https://github.com/o/app/issues/20"
+      }
+    ],
+    "at": 0
+  }
+}

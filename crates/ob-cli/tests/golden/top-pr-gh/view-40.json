@@ -1,0 +1,18 @@
+{
+  "title": "PR 40",
+  "isDraft": false,
+  "updatedAt": "2026-06-01T10:00:00Z",
+  "state": "OPEN",
+  "headRefOid": "head40",
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "CLEAN",
+  "reviewDecision": "APPROVED",
+  "statusCheckRollup": [],
+  "reviewRequests": [],
+  "latestReviews": [],
+  "comments": [],
+  "labels": [],
+  "author": {
+    "login": "dev"
+  }
+}

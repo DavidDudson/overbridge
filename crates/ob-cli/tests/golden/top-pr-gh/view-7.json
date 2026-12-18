@@ -1,0 +1,46 @@
+{
+  "url": "https://github.com/o/app/pull/7",
+  "title": "Add x",
+  "isDraft": false,
+  "updatedAt": "2026-06-01T10:00:00Z",
+  "state": "OPEN",
+  "headRefOid": "head7",
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "CLEAN",
+  "reviewDecision": "APPROVED",
+  "statusCheckRollup": [
+    {
+      "name": "build",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "completedAt": "2026-06-01T09:00:00Z"
+    },
+    {
+      "name": "CodeRabbit",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "completedAt": "2026-06-01T09:30:00Z",
+      "detailsUrl": "https://coderabbit.ai/x"
+    }
+  ],
+  "reviewRequests": [
+    {
+      "login": "copilot-pull-request-reviewer"
+    }
+  ],
+  "latestReviews": [
+    {
+      "author": {
+        "login": "coderabbitai"
+      },
+      "state": "COMMENTED",
+      "submittedAt": "2026-06-01T09:40:00Z",
+      "url": "https://github.com/o/app/pull/7#r1"
+    }
+  ],
+  "comments": [],
+  "labels": [],
+  "author": {
+    "login": "dev"
+  }
+}

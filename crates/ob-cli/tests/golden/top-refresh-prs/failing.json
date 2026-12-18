@@ -1,0 +1,41 @@
+{
+  "links": [
+    {
+      "label": "PR #8",
+      "url": "https://github.com/o/app/pull/8",
+      "status": "failing",
+      "pr": {
+        "repo": "app",
+        "number": 8,
+        "title": "PR 8",
+        "draft": true,
+        "dir": "<root>/failing/app",
+        "stack": [],
+        "reviewers": [
+          {
+            "name": "Copilot",
+            "state": "none",
+            "url": "https://github.com/o/app/pull/8"
+          }
+        ],
+        "checksPending": false,
+        "hasChecks": true,
+        "ciAt": 1780300800000,
+        "decision": "",
+        "humanThreads": 3,
+        "behind": true,
+        "head": "head8",
+        "ciFailedHead": "head8"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/2-y"
+  },
+  "at": 0,
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": true,
+  "draftOnly": true,
+  "prActiveAt": 1780308000000
+}

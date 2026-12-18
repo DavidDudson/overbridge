@@ -1,0 +1,20 @@
+{
+  "github:o/app:12": {
+    "title": "Fix the thing",
+    "at": 0
+  }
+}
+---
+{
+  "github:o/app:12:https://github.com/o/app/issues/12": {
+    "nodes": [
+      {
+        "id": "12",
+        "title": "Fix the thing",
+        "status": "open",
+        "url": "https://github.com/o/app/issues/12"
+      }
+    ],
+    "at": 0
+  }
+}

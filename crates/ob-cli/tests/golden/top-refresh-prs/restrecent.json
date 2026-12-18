@@ -1,0 +1,27 @@
+{
+  "links": [
+    {
+      "label": "PR #32",
+      "url": "https://github.com/o/app/pull/32",
+      "status": "pending",
+      "pr": {
+        "repo": "app",
+        "number": 32,
+        "title": "old",
+        "draft": false,
+        "dir": "/old",
+        "stack": [],
+        "reviewers": []
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/w"
+  },
+  "at": 0,
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false,
+  "restCheckedAt": 99999999999999,
+  "message": "app: no URL for PR #32"
+}

@@ -1,0 +1,12 @@
+{
+  "links": [],
+  "branches": {
+    "app": "feat/v"
+  },
+  "at": 0,
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false,
+  "restCheckedAt": 0,
+  "message": "app: no URL for PR #31"
+}

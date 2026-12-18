@@ -1,0 +1,22 @@
+{
+  "links": [
+    {
+      "label": "7",
+      "url": "https://github.com/o/app/issues/7",
+      "item": {
+        "id": "7",
+        "title": "Seven",
+        "status": "closed"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/7-x"
+  },
+  "at": 0,
+  "headline": "7 Seven",
+  "title": "Seven",
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false
+}

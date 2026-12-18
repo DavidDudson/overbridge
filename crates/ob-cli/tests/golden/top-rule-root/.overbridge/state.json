@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "workspaces": {
+    "rbranch": {
+      "repos": {
+        "app": {
+          "branch": "hot/x"
+        }
+      }
+    },
+    "ritem": {
+      "repos": {
+        "app": {
+          "branch": "feat/12-x"
+        }
+      }
+    },
+    "rtype": {
+      "repos": {
+        "app": {
+          "branch": "feat/13-x"
+        }
+      }
+    },
+    "rlabel": {
+      "repos": {
+        "app": {
+          "branch": "feat/7-x"
+        }
+      }
+    },
+    "rnone": {
+      "repos": {
+        "app": {
+          "branch": "plain"
+        }
+      }
+    }
+  }
+}

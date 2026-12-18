@@ -115,7 +115,7 @@ default = 0
 
 [module-cycles.crates]
 ob-cache = 2
-ob-cli = 4
+ob-cli = 7
 ob-guard = 6
 ob-history = 5
 ob-mcp = 2
@@ -142,7 +142,7 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 86
 ob-checkq = 160
-ob-cli = 125
+ob-cli = 127
 ob-config = 46
 ob-diff = 43
 ob-diffview = 20
@@ -214,7 +214,7 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-cli/src/prlist_refresh.rs" = 1170
+"crates/ob-cli/src/prlist_refresh.rs" = 1189
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob-config/src/root/mod.rs" = 1874

@@ -1,0 +1,29 @@
+{
+  "at": 1,
+  "rows": [
+    {
+      "repo": "app",
+      "id": "13",
+      "title": "T13",
+      "status": "todo",
+      "url": "https://github.com/o/app/issues/13",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "labels": [],
+      "blockedBy": [],
+      "type": "bug"
+    },
+    {
+      "repo": "app",
+      "id": "7",
+      "title": "T7",
+      "status": "todo",
+      "url": "https://github.com/o/app/issues/7",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "labels": [
+        "urgent"
+      ],
+      "blockedBy": []
+    }
+  ],
+  "notes": []
+}

@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "summary": "Do z",
+    "status": {
+      "name": "In Progress"
+    },
+    "parent": {
+      "key": "ENG-1"
+    }
+  }
+}
