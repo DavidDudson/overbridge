@@ -1,0 +1,12 @@
+//! The GPUI side of the GUI terminal pane: colours, keys and cell geometry in terms of GPUI, over the toolkit-free
+//! `ob-terminal`. It links GPUI, so it builds apart from the rest of the workspace like `ob-gui`.
+
+mod grid;
+mod keys;
+mod palette;
+mod view;
+
+pub use grid::{Metrics, advance_cells};
+pub use keys::key_event;
+pub use palette::Palette;
+pub use view::{PointerPhase, TerminalConfig, TerminalEvent, TerminalView};

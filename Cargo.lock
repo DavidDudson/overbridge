@@ -5259,6 +5259,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-terminal-gpui"
+version = "2.0.0"
+dependencies = [
+ "gpui",
+ "ob-terminal",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "ob-testkit"
 version = "2.0.0"
 dependencies = [
