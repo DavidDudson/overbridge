@@ -402,7 +402,10 @@ impl<Sp: Spawner> Host<Sp> {
             .collect();
 
         slot.server
-            .tell("workspace/didChangeWatchedFiles", &json!({"changes": changes}))
+            .tell(
+                "workspace/didChangeWatchedFiles",
+                &json!({"changes": changes}),
+            )
             .is_ok()
     }
 

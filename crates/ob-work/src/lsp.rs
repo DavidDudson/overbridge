@@ -61,7 +61,10 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
     } else {
         fail(
             io,
-            &format!("language server host answered {status}: {}", text.trim_end()),
+            &format!(
+                "language server host answered {status}: {}",
+                text.trim_end()
+            ),
         )
     }
 }
@@ -187,12 +190,18 @@ mod tests {
 
     impl Server for Fake {
         fn post(&self, path: &str, body: &str) -> Option<(u16, String)> {
-            self.seen.lock().unwrap().push((path.to_owned(), body.to_owned()));
+            self.seen
+                .lock()
+                .unwrap()
+                .push((path.to_owned(), body.to_owned()));
             self.reply.clone()
         }
 
         fn get(&self, path: &str) -> Option<(u16, String)> {
-            self.seen.lock().unwrap().push((path.to_owned(), String::new()));
+            self.seen
+                .lock()
+                .unwrap()
+                .push((path.to_owned(), String::new()));
             self.reply.clone()
         }
     }
@@ -204,13 +213,29 @@ mod tests {
             name: None,
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let exit = run(&env, fake, words, &mut Io { now_ms: 0, out: &mut out, err: &mut err });
+        let exit = run(
+            &env,
+            fake,
+            words,
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
 
-        (exit, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+        (
+            exit,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
     }
 
     fn ok(text: &str) -> Fake {
-        Fake { reply: Some((200, text.to_owned())), ..Fake::default() }
+        Fake {
+            reply: Some((200, text.to_owned())),
+            ..Fake::default()
+        }
     }
 
     #[rstest]
@@ -272,11 +297,17 @@ mod tests {
 
     #[test]
     fn a_refusal_or_a_silent_daemon_fails_with_its_words() {
-        let refused = Fake { reply: Some((403, "{\"error\":\"iceboxed\"}".into())), ..Fake::default() };
+        let refused = Fake {
+            reply: Some((403, "{\"error\":\"iceboxed\"}".into())),
+            ..Fake::default()
+        };
 
         let (exit, out, err) = ask(&["symbols", "a.rs"], &refused);
         assert_eq!((exit, out.as_str()), (Exit::Code(1), ""));
-        assert_eq!(err, "overbridge: language server host answered 403: {\"error\":\"iceboxed\"}\n");
+        assert_eq!(
+            err,
+            "overbridge: language server host answered 403: {\"error\":\"iceboxed\"}\n"
+        );
 
         let (exit, _out, err) = ask(&["status"], &Fake::default());
         assert_eq!(exit, Exit::Code(1));
