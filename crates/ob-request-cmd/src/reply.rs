@@ -42,4 +42,6 @@ pub(crate) struct Facts<'a> {
     /// Shows a question to the person at the terminal and says whether they answered `y`; None when no one is at a terminal, and then no
     /// request can be decided.
     pub(crate) confirm: Option<&'a dyn Fn(&str) -> bool>,
+    /// What running a request reads and spawns.
+    pub(crate) runner: &'a crate::run::RunCtx<'a>,
 }

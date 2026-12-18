@@ -13,8 +13,11 @@ publish.workspace = true
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-guard = { path = "../ob-guard" }
 ob-proc = { path = "../ob-proc" }
 ob-request-policy = { path = "../ob-request-policy" }
+regex.workspace = true
+rustix.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

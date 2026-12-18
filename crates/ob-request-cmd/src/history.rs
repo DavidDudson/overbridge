@@ -37,6 +37,8 @@ pub(crate) struct Event<'a> {
     pub(crate) program: &'a str,
     pub(crate) tainted: bool,
     pub(crate) decision: Option<&'a str>,
+    /// The exit code and milliseconds of a finished run.
+    pub(crate) ran: Option<(Option<i64>, i64)>,
 }
 
 /// Append the event to `ws`'s history under `meta`. A failed write is dropped: history never stops a request.
@@ -53,6 +55,10 @@ pub(crate) fn record(meta: &Path, ws: &str, at: i64, event: &Event<'_>) {
 
     if let (Some(decision), Some(map)) = (event.decision, line.as_object_mut()) {
         map.insert("decision".to_owned(), Value::String(decision.to_owned()));
+    }
+    if let (Some((exit, ms)), Some(map)) = (event.ran, line.as_object_mut()) {
+        map.insert("exit".to_owned(), json!(exit));
+        map.insert("ms".to_owned(), json!(ms));
     }
     if !dir.exists()
         && fs::DirBuilder::new()

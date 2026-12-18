@@ -17,9 +17,12 @@ use ob_proc::tree::{ancestry, by_pid_of};
 mod cmd;
 mod decide;
 mod history;
+mod outcome;
+mod redact;
 #[cfg(test)]
 mod replay;
 mod reply;
+mod run;
 mod store;
 mod view;
 
@@ -98,11 +101,21 @@ fn bound_workspace(env: &Env) -> Option<String> {
     }
 }
 
-/// Whether `request.enabled` is on in the root config; None when the config cannot be judged here.
-fn enabled(env: &Env) -> Option<bool> {
+/// The root config's `request` block; None when the config cannot be read here.
+fn request_config(env: &Env) -> Option<serde_json::Value> {
     let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
 
-    layers.to_json().get("request")?.get("enabled")?.as_bool()
+    layers.to_json().get("request").cloned()
+}
+
+const HOUR_MS: i64 = 3_600_000;
+
+/// A whole-number setting of the `request` block, or its default.
+fn setting(config: &serde_json::Value, key: &str, default: i64) -> i64 {
+    config
+        .get(key)
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(default)
 }
 
 /// Show `question` and read one line: only `y` agrees.
@@ -128,15 +141,48 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
         ));
     };
     let confirm: &dyn Fn(&str) -> bool = &ask;
+    let config = request_config(env)?;
+    let root = env.root.to_string_lossy();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let lookup = |name: &str| std::env::var(name).ok();
+    let real = |path: &str| {
+        ob_guard::paths::real_path(Path::new(path))
+            .to_string_lossy()
+            .into_owned()
+    };
+    let pass_env: Vec<String> = config
+        .get("env")
+        .and_then(serde_json::Value::as_array)
+        .map_or_else(Vec::new, |names| {
+            names
+                .iter()
+                .filter_map(|name| name.as_str().map(str::to_owned))
+                .collect()
+        });
+    let spawn: &dyn Fn(&run::ExecInput) -> store::Finished = &run::execute;
+    let git_keys: &dyn Fn(&str, &str, &run::RequestEnv) -> Vec<String> = &run::local_config_keys;
+    let runner = run::RunCtx {
+        root: &root,
+        meta: &meta,
+        home: &home,
+        env: &lookup,
+        real: &real,
+        pass_env: &pass_env,
+        output_bytes: usize::try_from(setting(&config, "outputBytes", 65_536)).unwrap_or(65_536),
+        grant_ms: setting(&config, "grantHours", 12).saturating_mul(HOUR_MS),
+        exec: spawn,
+        config_keys: git_keys,
+    };
     let facts = reply::Facts {
         meta: &meta,
         ws: ws.as_deref(),
         now: &epoch_ms,
         sleep: &sleep,
-        enabled: enabled(env)?,
+        enabled: config.get("enabled").and_then(serde_json::Value::as_bool)?,
         under_agent: under_agent(),
         admin: is_admin(&meta, ws.as_deref()),
         confirm: std::io::stdin().is_terminal().then_some(confirm),
+        runner: &runner,
     };
     let args = words.get(1..)?;
     let reply = cmd::route(args, &facts)?.ok()?;

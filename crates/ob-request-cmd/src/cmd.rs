@@ -1,6 +1,7 @@
 //! `overbridge request`: what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes
 //! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
 
+use crate::outcome::{EXIT_REFUSED, outcome_reply};
 use crate::reply::{Facts, Reply, USER_USAGE, reply, reply_owned};
 use crate::store::{
     Record, Status, StoreError, find_by_prefix, list_grants, list_requests, read_request,
@@ -10,119 +11,8 @@ use crate::view::{age_text, describe_request, short_id};
 
 const USAGE: &str = "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]";
 
-/// Exit codes an agent can branch on, besides the command's own.
-const EXIT_PENDING: i32 = 75;
-const EXIT_EXPIRED: i32 = 76;
-const EXIT_REFUSED: i32 = 77;
-
 const DEFAULT_WAIT_SECONDS: i64 = 100;
 const POLL_MS: i64 = 500;
-
-/// The bracketed tail of a finished request: its exit, time and why its output may be cut.
-fn finish_note(record: &Record) -> String {
-    let Some(result) = &record.result else {
-        return "exit none".to_owned();
-    };
-    let cut = if result.timed_out {
-        ", timed out and was killed"
-    } else if result.truncated {
-        ", output cut at the limit"
-    } else {
-        ""
-    };
-    let exit = result
-        .exit
-        .map_or_else(|| "none".to_owned(), |code| code.to_string());
-
-    format!("exit {exit}, {} ms{cut}", result.ms)
-}
-
-fn finished_reply(record: &Record, status: Status, id: &str) -> Reply {
-    let code = record.result.as_ref().map_or(1, |result| {
-        if result.timed_out {
-            124
-        } else {
-            result
-                .exit
-                .and_then(|exit| i32::try_from(exit).ok())
-                .unwrap_or(1)
-        }
-    });
-    let mut lines: Vec<String> = Vec::new();
-
-    if let Some(result) = record
-        .result
-        .as_ref()
-        .filter(|result| !result.output.is_empty())
-    {
-        lines.push(
-            result
-                .output
-                .strip_suffix('\n')
-                .unwrap_or(&result.output)
-                .to_owned(),
-        );
-    }
-    lines.push(format!(
-        "[request {id}: {}, {}]",
-        status.name(),
-        finish_note(record)
-    ));
-
-    reply_owned(code, &lines)
-}
-
-/// What an agent sees for a request in `record`'s state: its output and the command's own exit code when it ran.
-pub(crate) fn outcome_reply(record: &Record, now: i64) -> Reply {
-    let status = record.status_at(now);
-    let id = short_id(&record.id);
-
-    match status {
-        Status::Done | Status::Failed => finished_reply(record, status, id),
-        Status::Denied => reply(
-            EXIT_REFUSED,
-            &[&format!(
-                "[request {id}: the user denied it; do not ask again, and do not look for another way to run it]"
-            )],
-        ),
-        Status::Expired => reply(
-            EXIT_EXPIRED,
-            &[&format!(
-                "[request {id}: expired with no decision; ask the user in chat if it is still needed]"
-            )],
-        ),
-        Status::Refused => reply(
-            EXIT_REFUSED,
-            &[&format!(
-                "[request {id}: refused: {}]",
-                record.refusal.as_deref().unwrap_or("policy")
-            )],
-        ),
-        Status::Manual => {
-            let quoted: Vec<String> = record
-                .argv
-                .iter()
-                .map(|arg| serde_json::Value::String(arg.clone()).to_string())
-                .collect();
-
-            reply(
-                EXIT_REFUSED,
-                &[&format!(
-                    "[request {id}: a sudo command never runs from a request. The user can run it themselves from a terminal: {}]",
-                    quoted.join(" ")
-                )],
-            )
-        }
-        Status::Pending | Status::Running => reply(
-            EXIT_PENDING,
-            &[&format!(
-                "[request {id}: {}; check again with: overbridge request wait {}]",
-                status.name(),
-                record.id
-            )],
-        ),
-    }
-}
 
 fn wait_for(facts: &Facts<'_>, id: &str, seconds: i64) -> Option<Record> {
     let until = (facts.now)().saturating_add(seconds.saturating_mul(1000));
@@ -285,6 +175,7 @@ fn user_command(
         "show" => Some(Ok(show_command(args, facts, now))),
         "revoke" => Some(revoke_command(args, facts, now)),
         "deny" => Some(Ok(crate::decide::deny(args, facts, now))),
+        "approve" => Some(Ok(crate::decide::approve(args, facts, now))),
         _ => None,
     }
 }
@@ -332,7 +223,7 @@ pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Option<Result<Reply, 
 
     match first {
         Some(sub @ ("status" | "wait")) => follow_up_command(sub == "wait", rest, facts).map(Ok),
-        Some(sub @ ("ls" | "show" | "grants" | "revoke" | "deny")) => {
+        Some(sub @ ("ls" | "show" | "approve" | "grants" | "revoke" | "deny")) => {
             user_command(sub, rest, facts)
         }
         None => Some(Ok(reply(1, &[USAGE, USER_USAGE]))),
