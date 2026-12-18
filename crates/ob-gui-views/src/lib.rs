@@ -7,12 +7,14 @@
 
 mod fetch;
 mod key;
+mod lines;
 mod prs;
 mod requests;
 mod slot;
 mod stats;
 mod top;
 mod turns;
+mod turns_pane;
 mod worklist;
 
 pub use fetch::{Fetch, FetchError, LoadError, load};
@@ -21,12 +23,14 @@ pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace
 pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
 };
+pub use lines::{Span, ViewLine};
 pub use slot::{Slot, compat_notice};
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
 };
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
+pub use turns_pane::{DiffTarget, TurnsPane};
 pub use worklist::{
     Query, Ready, Row, Sort, epic_text, has_epic, ready_of, row_key, rows, selected_after,
 };
