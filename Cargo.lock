@@ -2483,10 +2483,12 @@ dependencies = [
  "ob-gh",
  "ob-mux",
  "ob-proto",
+ "ob-shellview",
  "pretty_assertions",
  "rstest",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

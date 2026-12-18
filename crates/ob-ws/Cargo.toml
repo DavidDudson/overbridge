@@ -14,7 +14,9 @@ ob-config = { path = "../ob-config" }
 ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
 ob-proto = { path = "../ob-proto" }
+ob-shellview = { path = "../ob-shellview" }
 serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
