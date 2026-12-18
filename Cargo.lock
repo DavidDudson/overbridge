@@ -4608,7 +4608,6 @@ dependencies = [
  "ob-mcp",
  "ob-mods",
  "ob-proc",
- "ob-request",
  "ob-request-cmd",
  "ob-testkit",
  "ob-work",
@@ -5201,7 +5200,6 @@ name = "ob-section"
 version = "2.0.0"
 dependencies = [
  "ob-units",
- "rstest",
  "schemars",
  "serde",
  "serde_json",
