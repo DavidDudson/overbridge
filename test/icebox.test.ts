@@ -16,7 +16,7 @@ import { rootConfigPath } from "../src/project-config";
 import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
-import { checkout, createWorkspace } from "../src/commands";
+import { checkout } from "../src/commands";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
 import { initRoot, registerRepo } from "./helpers/register-repo";
@@ -122,7 +122,7 @@ describe("renderHandoff", () => {
 
 describe("icebox and thaw", () => {
   test("refuses a workspace with uncommitted changes and changes nothing", async () => {
-    createWorkspace("dirty", ["app"]);
+    ob(["new", "dirty", "-r", "app"]);
     writeFileSync(join(root, "dirty", "app", "scratch.txt"), "wip");
     const { deps, calls, stopped } = fakeDeps("");
     await expect(icebox("dirty", {}, deps)).rejects.toThrow("uncommitted");
@@ -131,16 +131,8 @@ describe("icebox and thaw", () => {
     expect(stopped.apps).toEqual([]);
   });
 
-<<<<<<< HEAD
-  test("a check wait keeps unsaved work and queued checks, and refuses to prune", async () => {
-    createWorkspace("waiting", ["app"]);
-||||||| f80781c69
-  test("a check wait keeps unsaved work and queued checks, and refuses to prune", async () => {
-    ob(["new", "waiting", "-r", "app"]);
-=======
   test("a check wait keeps unsaved work and queued checks", async () => {
     ob(["new", "waiting", "-r", "app"]);
->>>>>>> origin/main
     writeFileSync(join(root, "waiting", "app", "scratch.txt"), "wip");
     const { deps, stopped } = fakeDeps("");
     await icebox("waiting", { reason: IceboxReason.CheckWait }, deps);
@@ -157,7 +149,7 @@ describe("icebox and thaw", () => {
   });
 
   test("pauses a clean workspace: stops work, writes a handoff, keeps claims, closes the tab", async () => {
-    createWorkspace("calm", ["app"]);
+    ob(["new", "calm", "-r", "app"]);
     const before = readState().workspaces.calm!.repos;
     const { deps, calls, stopped } = fakeDeps("@5|||calm");
     const handoff = await icebox("calm", {}, deps);
@@ -210,7 +202,7 @@ describe("icebox and thaw", () => {
 
 /** A workspace with a committed `keep/tracked.txt`, an ignored `node_modules` and an `overbridge.yml` listing both. */
 function seeded(ws: string, branch: string): string {
-  createWorkspace(ws, ["app"]);
+  ob(["new", ws, "-r", "app"]);
   checkout(["app", branch], ws);
   const wt = join(root, ws, "app");
   mkdirSync(join(wt, "keep"), { recursive: true });
@@ -310,41 +302,9 @@ describe("opt-in reclaim: marks and config", () => {
 });
 
 describe("opt-in reclaim: thaw and CLI", () => {
-<<<<<<< HEAD
-  test("a bad icebox config refuses before anything is stopped or deleted", async () => {
-    createWorkspace("badcfg", ["app"]);
-    checkout(["app", "feat/badcfg"], "badcfg");
-    const wt = join(root, "badcfg", "app");
-    writeFileSync(join(wt, "overbridge.yml"), 'version: 1\nicebox:\n  prune: ["../x"]\n');
-    sh(["git", "add", "-A"], wt);
-    sh(["git", "commit", "-q", "-m", "bad"], wt);
-    sh(["git", "push", "-q", "origin", "feat/badcfg"], wt);
-    const { deps, stopped } = fakeDeps("");
-    await expect(icebox("badcfg", { prune: true }, deps)).rejects.toThrow("icebox.prune");
-    expect(stopped).toEqual({ apps: [], checks: [] });
-    expect(isIceboxed(readState().workspaces.badcfg)).toBe(false);
-  });
-
-||||||| f80781c69
-  test("a bad icebox config refuses before anything is stopped or deleted", async () => {
-    ob(["new", "badcfg", "-r", "app"]);
-    checkout(["app", "feat/badcfg"], "badcfg");
-    const wt = join(root, "badcfg", "app");
-    writeFileSync(join(wt, "overbridge.yml"), 'version: 1\nicebox:\n  prune: ["../x"]\n');
-    sh(["git", "add", "-A"], wt);
-    sh(["git", "commit", "-q", "-m", "bad"], wt);
-    sh(["git", "push", "-q", "origin", "feat/badcfg"], wt);
-    const { deps, stopped } = fakeDeps("");
-    await expect(icebox("badcfg", { prune: true }, deps)).rejects.toThrow("icebox.prune");
-    expect(stopped).toEqual({ apps: [], checks: [] });
-    expect(isIceboxed(readState().workspaces.badcfg)).toBe(false);
-  });
-
-=======
->>>>>>> origin/main
   test("thaw undoes the worktrees it made when a later repo fails, and stays iceboxed", async () => {
     registerRepo("lib", join(tmp, "remote.git"), undefined, root);
-    createWorkspace("duo", ["app", "lib"]);
+    ob(["new", "duo", "-r", "app", "-r", "lib"]);
 
     for (const [repo, branch] of [["app", "feat/duo-a"], ["lib", "feat/duo-b"]] as const) {
       checkout([repo, branch], "duo");

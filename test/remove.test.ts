@@ -13,7 +13,7 @@ import { cleanable, gitClean, taskWithoutCommits } from "../src/top";
 import { entries, entryLines } from "../src/sidebar";
 import { isRemoving, readState, REMOVING_GRACE_MS, watchState, withState, type WorkspaceState } from "../src/state";
 import type { RunResult } from "../src/util";
-import { checkout, createWorkspace } from "../src/commands";
+import { checkout } from "../src/commands";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 import { tsCli } from "./helpers/new-workspace";
 
@@ -33,14 +33,8 @@ function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
-<<<<<<< HEAD
-||||||| f80781c69
-const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
-
-=======
 const ob = (args: string[]) => sh(tsCli(args), tmp);
 
->>>>>>> origin/main
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 
 /** `id|||name` rows as `tmux list-windows` prints them. */
@@ -169,8 +163,8 @@ describe("watchState", () => {
 
 describe("beginRemoval", () => {
   test("marks the workspace, starts the worker, lands on the neighbour and closes the tab by id", () => {
-    createWorkspace("b1", ["app"]);
-    createWorkspace("b2", ["app"]);
+    ob(["new", "b1", "-r", "app"]);
+    ob(["new", "b2", "-r", "app"]);
     const { deps, calls, spawned } = fakeDeps(windows(["@0", "@root"], ["@3", "b1"], ["@5", "b2"]));
 
     expect(beginRemoval("b1", { deps })).toBeUndefined();
@@ -184,14 +178,14 @@ describe("beginRemoval", () => {
   });
 
   test("lands on the tab the user came from when it is given", () => {
-    createWorkspace("c1", ["app"]);
+    ob(["new", "c1", "-r", "app"]);
     const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@5", "b2"], ["@6", "c1"]));
     beginRemoval("c1", { deps, previous: "b2" });
     expect(calls.find((c) => c[1] === "select-window")).toEqual(["tmux", "select-window", "-t", "@5"]);
   });
 
   test("records what started the removal, for the cleanup log", () => {
-    createWorkspace("m1", ["app"]);
+    ob(["new", "m1", "-r", "app"]);
     markEmpty("m1");
     const { deps } = fakeDeps("");
     expect(beginRemoval("m1", { deps, cause: CleanupCause.Merged })).toBeUndefined();
@@ -215,7 +209,7 @@ describe("beginRemoval", () => {
   });
 
   test("refuses at once, without hiding anything, when a repo has uncommitted changes", () => {
-    createWorkspace("d1", ["app"]);
+    ob(["new", "d1", "-r", "app"]);
     writeFileSync(join(root, "d1", "app", "dirty.txt"), "x");
     const { deps, calls, spawned } = fakeDeps("");
     expect(beginRemoval("d1", { deps })).toContain("uncommitted changes or unpushed commits");
@@ -225,7 +219,7 @@ describe("beginRemoval", () => {
   });
 
   test("Landing.IfFocused closes another tab without pulling the user off theirs", () => {
-    createWorkspace("g1", ["app"]);
+    ob(["new", "g1", "-r", "app"]);
     const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@7", "g1"]), "@root");
     expect(beginRemoval("g1", { deps, landing: Landing.IfFocused })).toBeUndefined();
     expect(calls.some((c) => c[1] === "select-window")).toBe(false);
@@ -233,7 +227,7 @@ describe("beginRemoval", () => {
   });
 
   test("Landing.IfFocused still lands elsewhere when the removed tab has focus", () => {
-    createWorkspace("g2", ["app"]);
+    ob(["new", "g2", "-r", "app"]);
     const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@8", "g2"], ...entries().map((e, i): [string, string] => [`@${20 + i}`, e.tab])), "g2");
     expect(beginRemoval("g2", { deps, landing: Landing.IfFocused })).toBeUndefined();
     expect(calls.some((c) => c[1] === "select-window")).toBe(true);
@@ -248,7 +242,7 @@ describe("a task workspace with a running session", () => {
   };
 
   test("is cleanable while it has no commits, no PR and a clean tree", () => {
-    createWorkspace("t1", ["app"]);
+    ob(["new", "t1", "-r", "app"]);
     busy("t1");
     expect(cleanable("t1")).toBe(false);
     checkout(["app", "task/t1"], "t1");
@@ -259,7 +253,7 @@ describe("a task workspace with a running session", () => {
   });
 
   test("a commit keeps it, even once pushed", () => {
-    createWorkspace("t2", ["app"]);
+    ob(["new", "t2", "-r", "app"]);
     checkout(["app", "task/t2"], "t2");
     busy("t2");
     const wt = join(root, "t2", "app");
@@ -270,7 +264,7 @@ describe("a task workspace with a running session", () => {
   });
 
   test("an item branch with no PR is not a task", () => {
-    createWorkspace("t3", ["app"]);
+    ob(["new", "t3", "-r", "app"]);
     checkout(["app", "feat/9-thing"], "t3");
     busy("t3");
     expect(taskWithoutCommits("t3")).toBe(false);
@@ -278,7 +272,7 @@ describe("a task workspace with a running session", () => {
   });
 
   test("a task branch that has a PR waits for the PR", () => {
-    createWorkspace("t4", ["app"]);
+    ob(["new", "t4", "-r", "app"]);
     checkout(["app", "task/t4"], "t4");
     busy("t4");
     withState((s) => {
@@ -306,20 +300,20 @@ describe("a session closed on purpose", () => {
   };
 
   test("makes a clean workspace cleanable, without a PR", () => {
-    createWorkspace("h1", ["app"]);
+    ob(["new", "h1", "-r", "app"]);
     expect(cleanable("h1")).toBe(false);
     endSession("h1", EndReason.PromptInputExit);
     expect(cleanable("h1")).toBe(true);
   });
 
   test("any other end leaves it alone", () => {
-    createWorkspace("h2", ["app"]);
+    ob(["new", "h2", "-r", "app"]);
     endSession("h2", EndReason.Other);
     expect(cleanable("h2")).toBe(false);
   });
 
   test("unsaved work keeps it, until the work is gone", () => {
-    createWorkspace("h3", ["app"]);
+    ob(["new", "h3", "-r", "app"]);
     endSession("h3", EndReason.PromptInputExit);
     const wt = join(root, "h3", "app");
     writeFileSync(join(wt, "dirty.txt"), "x");
@@ -337,8 +331,8 @@ describe("a session closed on purpose", () => {
   });
 
   test("the sidebar reaper removes it in the background and marks a dirty one", async () => {
-    createWorkspace("i1", ["app"]);
-    createWorkspace("i2", ["app"]);
+    ob(["new", "i1", "-r", "app"]);
+    ob(["new", "i2", "-r", "app"]);
     endSession("i1", EndReason.PromptInputExit);
     endSession("i2", EndReason.PromptInputExit);
     writeFileSync(join(root, "i2", "app", "dirty.txt"), "x");
@@ -377,7 +371,7 @@ describe("the background worker", () => {
   const noTmux = (): RemovalDeps => ({ mux: tmuxMux(() => ok(), { session: "s", env: {} }), spawnWorker: realSpawn });
 
   test("finishes the removal after the caller returns", async () => {
-    createWorkspace("e1", ["app"]);
+    ob(["new", "e1", "-r", "app"]);
     markEmpty("e1");
     mkdirSync(dirname(stageFile("e1")), { recursive: true });
     writeFileSync(stageFile("e1"), JSON.stringify({ stage: Stage.Ci, at: Date.now() }));
@@ -391,7 +385,7 @@ describe("the background worker", () => {
   });
 
   test("a failure brings the workspace back with the error on its card and nothing removed", async () => {
-    createWorkspace("f1", ["app"]);
+    ob(["new", "f1", "-r", "app"]);
     markEmpty("f1");
     writeFileSync(join(root, "config.yml"), "defaults:\n  hooks:\n    pre-remove: 'exit 1'\n");
 
@@ -415,7 +409,7 @@ describe("the background worker", () => {
   });
 
   test("a kill removes a workspace with uncommitted changes, unpushed commits and no PR", async () => {
-    createWorkspace("k1", ["app"]);
+    ob(["new", "k1", "-r", "app"]);
     checkout(["app", "feat/77-kill"], "k1");
     const wt = join(root, "k1", "app");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "unpushed"], wt);

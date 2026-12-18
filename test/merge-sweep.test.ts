@@ -11,12 +11,7 @@ import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/
 import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { refreshTop } from "../src/top";
 import { initRoot, registerRepo } from "./helpers/register-repo";
-<<<<<<< HEAD
-import { createWorkspace } from "../src/commands";
-||||||| f80781c69
-=======
 import { tsCli } from "./helpers/new-workspace";
->>>>>>> origin/main
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -38,7 +33,7 @@ const ob = (args: string[]) => sh(tsCli(args), tmp);
 
 /** A workspace whose `app` repo sits on a branch with one commit, claimed with PR 1. Returns that commit. */
 function mergedWorkspace(ws: string): string {
-  createWorkspace(ws, ["app"]);
+  ob(["new", ws, "-r", "app"]);
   const wt = join(root, ws, "app");
   sh(["git", "switch", "-q", "-c", `feat/${ws}`], wt);
   sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
@@ -52,7 +47,7 @@ function mergedWorkspace(ws: string): string {
 /** Cache what `refreshTop` records once every PR merged at `head`. */
 function cacheMerged(ws: string, head: string, at = Date.now()) {
   mkdirSync(join(root, ".overbridge", "top"), { recursive: true });
-  writeFileSync(join(root, ".overbridge", "top", `${ws}.json`), JSON.stringify({ links: [], merged: { app: head }, branches: { app: `feat/${ws}` }, at }));
+  writeFileSync(join(root, ".overbridge", "top", `${ws}.json`), JSON.stringify({ links: [], merged: { app: head }, at }));
 }
 
 /** Record `state` as the agent hook last wrote it `agoMs` ago. */
@@ -360,7 +355,7 @@ describe("sweepMerged keeps live agents and unfinished stacks", () => {
 describe("sweepMerged with a cleanup mark", () => {
   /** A task workspace with no PR whose agent marked it ready for cleanup at its current HEAD. */
   function markedWorkspace(ws: string) {
-    createWorkspace(ws, ["app"]);
+    ob(["new", ws, "-r", "app"]);
     const wt = join(root, ws, "app");
     sh(["git", "switch", "-q", "-c", `task/${ws}`], wt);
     withState((s) => {
