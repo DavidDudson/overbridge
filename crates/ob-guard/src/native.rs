@@ -158,8 +158,21 @@ fn flag_named<'s>(state: &'s Spec, name: &str) -> Option<&'s Flag> {
     find(name).or_else(|| if name == "a" { find("all") } else { None })
 }
 
+/// Why a CLI call's words do not become tool arguments.
+#[derive(Debug, thiserror::Error)]
+enum ArgError {
+    #[error("missing {0}")]
+    Missing(String),
+    #[error("extra words {0}")]
+    Extra(String),
+    #[error("the flag {0} has no tool argument")]
+    UnknownFlag(String),
+    #[error("{0} needs a value")]
+    NeedsValue(String),
+}
+
 /// The positionals of `state` bound to `words`, or why they do not fit.
-fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>, String> {
+fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>, ArgError> {
     let mut args = Map::new();
     let required = state
         .positionals
@@ -208,19 +221,18 @@ fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>
             args.insert(path.name.clone(), Value::String(ws.clone()));
             used = used.saturating_add(1);
         } else if path.required {
-            return Err(format!("missing {}", path.name));
+            return Err(ArgError::Missing(path.name.clone()));
         }
     }
 
     if used < words.len() {
-        return Err(format!(
-            "extra words {}",
+        return Err(ArgError::Extra(
             words
                 .iter()
                 .skip(used)
                 .cloned()
                 .collect::<Vec<_>>()
-                .join(" ")
+                .join(" "),
         ));
     }
 
@@ -228,7 +240,7 @@ fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>
 }
 
 /// Why `rest` could not become tool arguments, or the arguments, in the order `toArgs` builds them: positionals, then flags as typed.
-fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
+fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, ArgError> {
     let mut flagged = Map::new();
     let mut words: Vec<String> = Vec::new();
     let mut idx = 0;
@@ -261,7 +273,7 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
         }
 
         let Some(file) = found else {
-            return Err(format!("the flag {raw} has no tool argument"));
+            return Err(ArgError::UnknownFlag(raw.to_owned()));
         };
 
         if file.boolean {
@@ -276,7 +288,7 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
         });
 
         let Some(value) = value else {
-            return Err(format!("{raw} needs a value"));
+            return Err(ArgError::NeedsValue(raw.to_owned()));
         };
 
         flagged.insert(file.name.clone(), Value::String(value.to_owned()));
