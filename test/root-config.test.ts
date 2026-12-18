@@ -887,6 +887,12 @@ describe("root prices and perf", () => {
     expect(rootLayersFrom(parseYaml("perf: { live-export: false }\n", "config.yml"), "config.yml").perf.liveExport).toBe(false);
   });
 
+  test("pty.scrollback-kib is unset by default and read when given", () => {
+    expect(rootLayersFrom(undefined, "config.yml").pty).toBeUndefined();
+    expect(rootLayersFrom(parseYaml("pty: { scrollback-kib: 64 }\n", "config.yml"), "config.yml").pty).toEqual({ scrollbackKib: 64 });
+    expect(() => rootLayersFrom(parseYaml("pty: { scrollback-kib: 0 }\n", "config.yml"), "config.yml")).toThrow(/pty.scrollback-kib/);
+  });
+
   test("idle-days defaults to 7", () => {
     expect(rootLayersFrom(undefined, "config.yml").perf.idleDays).toBe(7);
     expect(() => rootLayersFrom(parseYaml("perf: { idle-days: 0 }\n", "config.yml"), "config.yml")).toThrow("perf.idle-days");

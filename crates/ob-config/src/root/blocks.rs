@@ -1,5 +1,7 @@
 //! The pieces of `root_layers_from`: the blocks it parses in order, and how the parsed root file is assembled and checked.
 
+use serde_json::json;
+
 use super::{
     ConfigError, Obj, Options, Problems, RootLayers, Value, not_false, parse_agent_gate,
     parse_agent_launch, parse_bindings, parse_check_wake, parse_decorators, parse_gh_bulk,
@@ -98,6 +100,26 @@ pub(super) fn parse_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
     out.insert("logs".into(), parse_logs(pred, raw.get("logs")));
 }
 
+const PTY_KEYS: &[&str] = &["scrollback-kib"];
+
+/// `pty`: the scrollback each hosted terminal keeps; none when the block is absent or sets nothing.
+fn parse_pty(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    let raw = raw.filter(|result| !result.is_null())?;
+    let Value::Object(raw) = raw else {
+        pred.add(
+            "pty",
+            &format!("expected a mapping with {}", PTY_KEYS.join(", ")),
+        );
+
+        return None;
+    };
+
+    pred.unknown_keys(raw, PTY_KEYS, "pty");
+    let kib = pred.positive_int(raw, "scrollback-kib", "pty", None)?;
+
+    Some(json!({ "scrollbackKib": kib }))
+}
+
 /// The blocks from `working-hours` to `perf`.
 pub(super) fn parse_more(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
     if let Some(hours) = parse_working_hours(pred, raw.get("working-hours")) {
@@ -110,6 +132,10 @@ pub(super) fn parse_more(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
 
     if let Some(bindings) = parse_bindings(pred, raw.get("bindings")) {
         out.insert("bindings".into(), bindings);
+    }
+
+    if let Some(pty) = parse_pty(pred, raw.get("pty")) {
+        out.insert("pty".into(), pty);
     }
 
     out.insert("perf".into(), parse_perf(pred, raw));
