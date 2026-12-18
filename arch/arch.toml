@@ -80,7 +80,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 15   # +ob-lsp: the `lsp` config section
+ob = 16   # +ob-state: the `state` config section; +ob-lsp: the `lsp` config section
 ob-gui-diff = 4
 ob-mcp = 7
 ob-check = 7
