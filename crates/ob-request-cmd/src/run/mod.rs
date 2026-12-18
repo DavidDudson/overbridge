@@ -19,12 +19,14 @@ use serde_json::json;
 use crate::history::{self, Event};
 use crate::redact::{nocase, redact_output};
 use crate::store::{
-    Finished, Record, Status, add_grant, argv_key_of, audit, read_request, transition,
+    Finished, Limits, Record, Status, add_grant, argv_key_of, audit, read_request, transition,
 };
 
 /// The environment of a request's process.
 pub(crate) type RequestEnv = BTreeMap<String, String>;
 
+#[cfg(test)]
+pub(crate) mod testkit;
 #[cfg(test)]
 mod tests;
 
@@ -33,6 +35,8 @@ mod tests;
 pub(crate) enum Decision {
     Once,
     Workspace,
+    /// The root config's `request.allow` lists this argv.
+    Allowed,
 }
 
 impl Decision {
@@ -40,6 +44,7 @@ impl Decision {
         match self {
             Self::Once => "once",
             Self::Workspace => "workspace",
+            Self::Allowed => "allowed",
         }
     }
 }
@@ -70,6 +75,16 @@ pub(crate) struct RunCtx<'a> {
     pub(crate) pass_env: &'a [String],
     pub(crate) output_bytes: usize,
     pub(crate) grant_ms: i64,
+    /// The folder the command was run from, symlinks resolved.
+    pub(crate) cwd: &'a str,
+    /// What the store caps.
+    pub(crate) limits: Limits,
+    /// The longest a command may run, in seconds (`request.timeoutSeconds`).
+    pub(crate) timeout_seconds: i64,
+    /// Commands the root config lets run with no one to ask (`request.allow`).
+    pub(crate) allow: &'a [Vec<String>],
+    /// A new request id.
+    pub(crate) new_id: &'a dyn Fn() -> String,
     pub(crate) exec: &'a dyn Fn(&ExecInput) -> Finished,
     pub(crate) config_keys: &'a dyn Fn(&str, &str, &RequestEnv) -> Vec<String>,
 }
@@ -170,16 +185,16 @@ pub(crate) fn scrubbed_env(ctx: &RunCtx<'_>, ws: &str) -> RequestEnv {
     out
 }
 
-/// The policy's view of a request's workspace and folder.
+/// The policy's view of workspace `ws` and its folder `cwd`.
 fn with_policy<Out>(
-    record: &Record,
+    (ws, cwd): (&str, &str),
     ctx: &RunCtx<'_>,
     resolved: Option<&str>,
     then: impl FnOnce(&PolicyCtx<'_>) -> Out,
 ) -> Out {
     let meta = ctx.meta.to_string_lossy();
-    let ws_dir = (ctx.real)(&format!("{}/{}", ctx.root, record.ws));
-    let tmp = format!("{meta}/tmp/{}", record.ws);
+    let ws_dir = (ctx.real)(&format!("{}/{ws}", ctx.root));
+    let tmp = format!("{meta}/tmp/{ws}");
 
     then(&PolicyCtx {
         home: ctx.home,
@@ -187,15 +202,22 @@ fn with_policy<Out>(
         meta: &meta,
         ws_dir: &ws_dir,
         tmp: &tmp,
-        cwd: &record.cwd,
+        cwd,
         real: ctx.real,
         resolved,
     })
 }
 
 /// The verdict on an argv the way it is judged at submit and at run time.
-pub(crate) fn judge(record: &Record, argv: &[String], ctx: &RunCtx<'_>, program: &str) -> Verdict {
-    with_policy(record, ctx, Some(program), |policy| classify(argv, policy))
+pub(crate) fn judge(
+    (ws, cwd): (&str, &str),
+    argv: &[String],
+    ctx: &RunCtx<'_>,
+    program: &str,
+) -> Verdict {
+    with_policy((ws, cwd), ctx, Some(program), |policy| {
+        classify(argv, policy)
+    })
 }
 
 /// What a request may do now.
@@ -318,7 +340,7 @@ pub(crate) fn preflight(record: &Record, ctx: &RunCtx<'_>) -> Plan {
         return deny(format!("{first} is not an executable on a safe PATH"));
     };
 
-    match judge(record, &record.argv, ctx, &program) {
+    match judge((&record.ws, &record.cwd), &record.argv, ctx, &program) {
         Verdict::Ok => git_config_plan(record, ctx, program),
         Verdict::Deny(reason) => deny(reason),
         Verdict::Manual(reason) => Plan::Stop {

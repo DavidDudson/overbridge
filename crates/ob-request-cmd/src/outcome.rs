@@ -1,14 +1,36 @@
 //! What an agent is told of a request in its current state: the command's own output and exit code once it ran, else a bracketed note
 //! (`finishedReply` and `outcomeReply` in `src/request-cmd.ts`).
 
-use crate::reply::{Reply, reply, reply_owned};
-use crate::store::{Record, Status};
+use crate::reply::{Facts, Reply, reply, reply_owned};
+use crate::store::{Record, Status, read_request};
 use crate::view::short_id;
 
 /// Exit codes an agent can branch on, besides the command's own.
 pub(crate) const EXIT_PENDING: i32 = 75;
 pub(crate) const EXIT_EXPIRED: i32 = 76;
 pub(crate) const EXIT_REFUSED: i32 = 77;
+
+/// How long an agent waits for the user when it gives no `--wait`.
+pub(crate) const DEFAULT_WAIT_SECONDS: i64 = 100;
+const POLL_MS: i64 = 500;
+
+/// The request as it is once it settles or `seconds` pass, polling the store. None when it vanished.
+pub(crate) fn wait_for(facts: &Facts<'_>, id: &str, seconds: i64) -> Option<Record> {
+    let until = (facts.now)().saturating_add(seconds.saturating_mul(1000));
+
+    loop {
+        let record = read_request(facts.meta, id);
+        let now = (facts.now)();
+
+        if record
+            .as_ref()
+            .is_none_or(|found| found.status_at(now).is_terminal() || now >= until)
+        {
+            return record;
+        }
+        (facts.sleep)(POLL_MS);
+    }
+}
 
 /// The bracketed tail of a finished request: its exit, time and why its output may be cut.
 fn finish_note(record: &Record) -> String {

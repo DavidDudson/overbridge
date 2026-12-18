@@ -1,0 +1,765 @@
+[
+ {
+  "args": [
+   "--why",
+   "x",
+   "--",
+   "git",
+   "status"
+  ],
+  "parsed": {
+   "argv": [
+    "git",
+    "status"
+   ],
+   "why": "x"
+  }
+ },
+ {
+  "args": [
+   "--why=x",
+   "--",
+   "git"
+  ],
+  "parsed": {
+   "argv": [
+    "git"
+   ],
+   "why": "x"
+  }
+ },
+ {
+  "args": [
+   "git",
+   "status",
+   "--why",
+   "x"
+  ],
+  "parsed": {
+   "argv": [
+    "git",
+    "status"
+   ],
+   "why": "x"
+  }
+ },
+ {
+  "args": [
+   "git",
+   "--why",
+   "x"
+  ],
+  "parsed": {
+   "argv": [
+    "git"
+   ],
+   "why": "x"
+  }
+ },
+ {
+  "args": [
+   "--",
+   "git"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "   ",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "a\tb\nc",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "a b c"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "a\u0001\u0002bc",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "a b c"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "\u0001lead",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "lead"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "﻿v ",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "v"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "v",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "v"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--cwd",
+   "sub",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "cwd": "sub"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--cwd=/abs",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "cwd": "/abs"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--cwd",
+   "",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "cwd": ""
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "30",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "timeoutSeconds": 30
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout=30",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "timeoutSeconds": 30
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "0",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "-1",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "1.5",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "abc",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "1e2",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "timeoutSeconds": 100
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "0x10",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "timeoutSeconds": 16
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   " 5 ",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "timeoutSeconds": 5
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "007",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "timeoutSeconds": 7
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--timeout",
+   "",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--wait",
+   "0",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "waitSeconds": 0
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--wait",
+   "5",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "waitSeconds": 5
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--wait=-1",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--no-wait",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "waitSeconds": 0
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--no-wait",
+   "--wait",
+   "9",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "waitSeconds": 0
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--wait",
+   "9",
+   "--no-wait",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "waitSeconds": 0
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--no-wait=1",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--why",
+   "y",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "y"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--unknown",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "-x",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "stray",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "-x",
+   "--",
+   "ls"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why=-x",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "-x"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--cwd"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "--",
+    "ls"
+   ],
+   "why": "x"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--",
+   "ls",
+   "--why",
+   "y"
+  ],
+  "parsed": {
+   "argv": [
+    "ls",
+    "--why",
+    "y"
+   ],
+   "why": "x"
+  }
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--",
+   "ls",
+   "--",
+   "a"
+  ],
+  "parsed": {
+   "argv": [
+    "ls",
+    "--",
+    "a"
+   ],
+   "why": "x"
+  }
+ },
+ {
+  "args": [
+   "git",
+   "status"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "git",
+   "log",
+   "--no-wait"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "git",
+   "--why=x",
+   "--wait",
+   "3"
+  ],
+  "parsed": {
+   "argv": [
+    "git"
+   ],
+   "why": "x",
+   "waitSeconds": 3
+  }
+ },
+ {
+  "args": [
+   "git",
+   "-C",
+   "x",
+   "--why",
+   "y"
+  ],
+  "parsed": {
+   "argv": [
+    "git",
+    "-C",
+    "x"
+   ],
+   "why": "y"
+  }
+ },
+ {
+  "args": [
+   "--no-wait",
+   "--why",
+   "x",
+   "--",
+   "ls"
+  ],
+  "parsed": {
+   "argv": [
+    "ls"
+   ],
+   "why": "x",
+   "waitSeconds": 0
+  }
+ },
+ {
+  "args": [],
+  "error": true
+ },
+ {
+  "args": [
+   "--help"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--wait",
+   "5",
+   "git",
+   "--why",
+   "x"
+  ],
+  "error": true
+ },
+ {
+  "args": [
+   "--why",
+   "x",
+   "--cwd",
+   "a b",
+   "--",
+   "ls",
+   "a b",
+   ""
+  ],
+  "parsed": {
+   "argv": [
+    "ls",
+    "a b",
+    ""
+   ],
+   "why": "x",
+   "cwd": "a b"
+  }
+ }
+]
