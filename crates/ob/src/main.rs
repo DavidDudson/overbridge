@@ -299,6 +299,27 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let ws = env.name.as_deref()?;
     let ws_dir = env.root.join(ws);
     let read_file = |path: &std::path::Path| std::fs::read_to_string(path).ok();
+    let var = |key: &str| std::env::var(key).ok();
+    let mux = ob_life::tmux(&var);
+    let own = std::env::var("OVERBRIDGE_SELF")
+        .ok()
+        .filter(|own| !own.is_empty())
+        .map_or_else(
+            || vec![std::env::current_exe().map_or_else(|_unknown| "ob".to_owned(), |path| path.to_string_lossy().into_owned())],
+            |own| own.split(' ').map(str::to_owned).collect(),
+        );
+    let open = || ob_propose::show_review(ws, &mux, &own, if ws_dir.exists() { &ws_dir } else { &env.cwd });
+    let now_ms = || epoch_ms();
+    let alive = |pid: u32| {
+        rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
+            .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
+    };
+    let pause = |wait: std::time::Duration| {
+        use ob_fs::Pace as _;
+
+        ob_fs::SystemPace.pause(wait);
+    };
+    let clock = ob_propose::Clock { pid: std::process::id(), now_ms: &now_ms, alive: &alive, pause: &pause, open: &open };
     let reply = ob_propose::run(
         &words,
         &ob_propose::Env {
@@ -309,6 +330,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
             repo_root: &ob_propose::repo_root,
             apply: &|dir, diff, mode| ob_propose::apply_diff(dir, diff, mode),
             read_file: &read_file,
+            clock: &clock,
         },
     )?;
 

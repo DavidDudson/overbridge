@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ob_propose::{ApplyMode, Env, run};
+use ob_propose::{ApplyMode, Clock, Env, run};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -15,6 +15,7 @@ fn words(parts: &[&str]) -> Vec<String> {
 fn call(meta: &Path, parts: &[&str], apply: &dyn Fn(&Path, &str, ApplyMode) -> Option<String>) -> (i32, Value, String) {
     let root = |dir: &Path| Some(dir.to_path_buf());
     let read = |_: &Path| None;
+    let clock = Clock { pid: 1, now_ms: &|| 0, alive: &|_| true, pause: &|_| {}, open: &|| None };
     let env = Env {
         meta,
         ws: "work",
@@ -23,6 +24,7 @@ fn call(meta: &Path, parts: &[&str], apply: &dyn Fn(&Path, &str, ApplyMode) -> O
         repo_root: &root,
         apply,
         read_file: &read,
+        clock: &clock,
     };
     let Some(reply) = run(&words(parts), &env) else {
         return (-1, Value::Null, "word not served".to_owned());
