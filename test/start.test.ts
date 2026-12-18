@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
-import { checkout, createWorkspace, newWorkspace, removeWorkspace } from "../src/commands";
+import { checkout, createWorkspace, removeWorkspace } from "../src/commands";
 import { registerRepo } from "./helpers/register-repo";
 import { scaffold } from "../src/scaffold";
 import { localStacks } from "../src/stack";
@@ -426,14 +426,6 @@ describe("tabs", () => {
     start("app", "12", "fix the build", { provider: provider(), mux: z.mux, plugins: noProblems });
     expect(z.actions()).not.toContain("new-window");
     expect(errors).toContain("gh-app-12 already has a tab; prompt not sent");
-  });
-
-  test("new opens the workspace's tab in the background with a bare agent", () => {
-    const z = fakeTmux("mine");
-    newWorkspace("fresh", [], z.mux);
-    expect(z.actions()).toEqual(["new-window"]);
-    expect(z.newWindow()).toContain("fresh");
-    expect(z.newWindow()).toContain("claude fresh");
   });
 
   test("showTab refuses a workspace being removed and opens nothing", () => {

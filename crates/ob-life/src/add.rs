@@ -103,7 +103,7 @@ fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {
 }
 
 /// Write the files the agent reads for `ws`; what could not be read is reported on stderr.
-fn scaffold(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
+pub(crate) fn scaffold(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
     let record = read_workspace(ctx, ws)?;
     let repos = repo_names(&record)?;
     let agent = agent_of(&record)?;

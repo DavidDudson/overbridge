@@ -645,13 +645,6 @@ async function runServe({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runNew({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { repo: { type: "string", short: "r", multiple: true }, agent: { type: "string" } });
-  cmd.newWorkspace(positionals[0], values.repo ?? [], undefined, agentFlag(values.agent));
-
-  return 0;
-}
-
 async function runRm({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
 
@@ -1226,7 +1219,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["server", runServer],
   ["serve", runServe],
-  ["new", runNew],
   ["rm", runRm],
   ["local-review-pane", runLocalReviewPane],
   ["cleanup", runCleanup],
