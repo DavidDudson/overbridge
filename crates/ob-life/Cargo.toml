@@ -13,9 +13,12 @@ publish.workspace = true
 name = "ob_life"
 
 [dependencies]
+ob-apps = { path = "../ob-apps" }
+ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
+ob-git = { path = "../ob-git" }
 ob-mux = { path = "../ob-mux" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
