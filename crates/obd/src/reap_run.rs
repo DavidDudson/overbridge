@@ -322,9 +322,16 @@ pub fn run_reported(
     );
 
     if !dry_run {
-        record(meta, &log_lines(&report, &reaped_dir(meta).to_string_lossy()));
+        record(
+            meta,
+            &log_lines(&report, &reaped_dir(meta).to_string_lossy()),
+        );
         // a hook killed at its timeout between write and rename leaves its temp file behind
-        sweep_dead_tmp(&meta.join("agent"), &pid_alive, ob_history::num::to_f64(now_ms()));
+        sweep_dead_tmp(
+            &meta.join("agent"),
+            &pid_alive,
+            ob_history::num::to_f64(now_ms()),
+        );
     }
 
     report

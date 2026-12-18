@@ -13,8 +13,8 @@ use std::time::Duration;
 use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_gh::{
-    ClientConfig, Clock, FullRead, GhBulk, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
-    PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
+    ClientConfig, Clock, FullRead, GhBulk, GhClient, GraphQl, NotifSource, NotifVerdict,
+    PrListCache, PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
     handle_refresh_prlist, probe_notifs, read_full_rows, read_notif_state, read_prlist, read_probe,
     scan_mentions, system_clock, write_notif_state, write_prlist,
 };

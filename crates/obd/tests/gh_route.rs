@@ -173,7 +173,9 @@ async fn a_read_is_served_from_the_store_until_a_write_drops_it() -> Res {
     let _again = rig.read(&items(&[7])).await?;
     assert_eq!(rig.world.queries(), 1);
 
-    let (status, dropped) = rig.post("/gh/invalidate?repo=o%2Fweb&numbers=7", "").await?;
+    let (status, dropped) = rig
+        .post("/gh/invalidate?repo=o%2Fweb&numbers=7", "")
+        .await?;
     assert_eq!((status, dropped), (200, json!({ "touched": 1 })));
     let _third = rig.read(&items(&[7])).await?;
     assert_eq!(rig.world.queries(), 2);
@@ -226,21 +228,17 @@ async fn bad_requests_are_refused_with_the_text_the_ts_server_gave() -> Res {
             r#"{"op":"items","repo":"o/web","numbers":[],"need":"meta"}"#,
             "numbers must be 1 to 200 positive integers",
         ),
-        (
-            "/gh/invalidate?repo=bad",
-            "",
-            "repo must be owner/name",
-        ),
-        (
-            "/gh/invalidate?ws=a%20b",
-            "",
-            "ws is not a workspace name",
-        ),
+        ("/gh/invalidate?repo=bad", "", "repo must be owner/name"),
+        ("/gh/invalidate?ws=a%20b", "", "ws is not a workspace name"),
     ];
 
     for (target, body, error) in cases {
         let (status, reply) = rig.post(target, body).await?;
-        assert_eq!((status, reply), (400, json!({ "error": error })), "{target}");
+        assert_eq!(
+            (status, reply),
+            (400, json!({ "error": error })),
+            "{target}"
+        );
     }
     assert_eq!(rig.world.queries(), 0);
     rig.stop();

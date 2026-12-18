@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
 use ob_gh::{
-    GhBulk, GhBulkPolicy, GhRequest, GraphQl, handle_invalidate, parse_invalidation,
-    parse_request, request_problem, run_gh_request,
+    GhBulk, GhBulkPolicy, GhRequest, GraphQl, handle_invalidate, parse_invalidation, parse_request,
+    request_problem, run_gh_request,
 };
 use serde_json::{Value, json};
 
@@ -198,7 +198,10 @@ fn decode(text: &str) -> String {
             b'+' => out.push(b' '),
             b'%' => {
                 let mut ahead = bytes.clone();
-                let pair = ahead.next().and_then(hex_digit).zip(ahead.next().and_then(hex_digit));
+                let pair = ahead
+                    .next()
+                    .and_then(hex_digit)
+                    .zip(ahead.next().and_then(hex_digit));
                 if let Some((high, low)) = pair {
                     out.push(high.wrapping_shl(4) | low);
                     bytes = ahead;
