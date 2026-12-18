@@ -1,6 +1,6 @@
 //! sway and i3, driven with `swaymsg` and `i3-msg`: one command line per call, windows chosen by a criteria prefix.
 
-use crate::compositor::{Compositor, CompositorError, Runner, placeable, plain};
+use crate::compositor::{Compositor, CompositorError, Runner, has_area, not_keyword, plain};
 use crate::geometry::Rect;
 
 /// What names a window: sway's `app_id` for a Wayland window, `class` for i3 and for a window under `XWayland`.
@@ -52,6 +52,17 @@ impl<R: Runner> Swaymsg<R> {
         Ok(format!("[{key}=\"^{}$\"]", class.replace('.', "\\.")))
     }
 
+    /// A workspace name in quotes, so "2: code" works; a quote, backslash, `;`, `,` or control character could end the command.
+    fn workspace(name: &str) -> Result<String, CompositorError> {
+        let bad = |part: char| part.is_control() || matches!(part, '"' | '\\' | ';' | ',');
+
+        if name.is_empty() || !not_keyword(name) || name.chars().any(bad) {
+            Err(CompositorError(format!("not a workspace: {name}")))
+        } else {
+            Ok(format!("\"{name}\""))
+        }
+    }
+
     fn command(&mut self, line: String) -> Result<(), CompositorError> {
         self.runner.run(self.program, &[line])
     }
@@ -61,7 +72,8 @@ impl<R: Runner> Compositor for Swaymsg<R> {
     fn show(&mut self, class: &str, workspace: &str, rect: Rect) -> Result<(), CompositorError> {
         let criteria = self.criteria(class)?;
 
-        placeable(workspace, rect)?;
+        has_area(rect)?;
+        let workspace = Self::workspace(workspace)?;
 
         self.command(format!(
             "{criteria} move to workspace {workspace}, floating enable, resize set {} px {} px, move absolute position {} px {} px",
@@ -130,7 +142,7 @@ mod tests {
             [(
                 program.to_owned(),
                 vec![format!(
-                    "[{key}=\"^overbridge-browser-a\\.b$\"] move to workspace 3, floating enable, resize set 500 px 600 px, move absolute position 600 px 50 px"
+                    "[{key}=\"^overbridge-browser-a\\.b$\"] move to workspace \"3\", floating enable, resize set 500 px 600 px, move absolute position 600 px 50 px"
                 )]
             )]
         );
@@ -145,6 +157,18 @@ mod tests {
         assert_eq!(
             calls.borrow()[0].1,
             ["[app_id=\"^overbridge-browser-ws1$\"] move scratchpad"]
+        );
+    }
+
+    #[test]
+    fn a_workspace_named_with_a_space_is_quoted() {
+        let (mut compositor, calls) = calls_of(Swaymsg::sway);
+
+        compositor.show("ok", "2: code", RECT).unwrap();
+
+        assert_eq!(
+            calls.borrow()[0].1[0].contains("move to workspace \"2: code\","),
+            true
         );
     }
 
@@ -164,6 +188,7 @@ mod tests {
     #[case::empty("", "1")]
     #[case::bad_workspace("ok", "1, exec reboot")]
     #[case::keyword("ok", "next")]
+    #[case::quote_in_workspace("ok", "a\"b")]
     fn a_name_that_could_end_the_command_runs_nothing(
         #[case] class: &str,
         #[case] workspace: &str,
