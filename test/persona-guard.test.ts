@@ -171,9 +171,9 @@ describe("the built-in personas", () => {
     expect(runs([file("docs/guide.md", "words")])).toEqual(["ac-check"]);
   });
 
-  test("a workflow diff runs the actions and shell personas", () => {
+  test("a workflow diff runs the actions persona", () => {
     const got = runs([file(".github/workflows/ci.yml", "run: echo $(date)")]);
-    expect(got).toEqual(expect.arrayContaining(["github-actions", "shell"]));
+    expect(got).toEqual(expect.arrayContaining(["github-actions"]));
     expect(got).not.toContain("typing");
   });
 

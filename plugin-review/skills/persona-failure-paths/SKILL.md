@@ -118,9 +118,8 @@ Each finding names the event and what the user then sees: "let the token expire 
 - **Query keys, invalidation, `staleTime`/`gcTime`, `enabled`, optimistic-update mechanics, `watch` that should be `computed`, duplicate downloads and polling cost** → `persona-performance`. You own what the screen shows while pending, after failure, or after its context is gone, plus `retry`, `networkMode` and polling under failure.
 - **Losing the URL on the login redirect, a query param read once in setup, push vs replace, a failed submit that wipes the form, error-message wording and translation keys** → `persona-ui-input` / `persona-ui`. You review whether a message fires, not what it says.
 - **Announcing a session timeout warning to screen readers** → `persona-ui`.
-- **Whether a failure path, race or resilience case has a test** → `persona-tests` (unit) / `persona-integration-test`.
+- **Whether a failure path, race or resilience case has a test** → `persona-tests`.
 - **Which status codes a backend returns, backend API currency** (deprecated Spring APIs): out of scope.
-- **Swallowed exit statuses in shell or a workflow `run:` block** → `persona-shell`.
 - **`console.*` inside a test or a console spy silencing a real warning**: out of scope (non-test source only).
 - Anything on an unchanged line, including pre-existing `console.*` calls and app-wide gaps the diff doesn't touch.
 
