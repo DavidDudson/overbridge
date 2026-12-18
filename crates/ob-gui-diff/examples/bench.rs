@@ -54,7 +54,7 @@ fn p50(mut times: Vec<f64>) -> f64 {
     times.get(times.len() / 2).copied().unwrap_or(f64::NAN)
 }
 
-fn timed<T>(mut work: impl FnMut() -> T) -> f64 {
+fn timed<Output>(mut work: impl FnMut() -> Output) -> f64 {
     p50((0..RUNS)
         .map(|_| {
             let start = Instant::now();

@@ -477,6 +477,131 @@ rename to new.rs
         );
     }
 
+    fn hunk_chunk(file: &str, new_start: u64, new_end: u64, lines: &[&str]) -> Chunk {
+        Chunk {
+            repo: "repo".to_owned(),
+            file: file.to_owned(),
+            kind: ChunkKind::Hunk,
+            header: "@@ h @@".to_owned(),
+            lines: lines.iter().map(|line| (*line).to_owned()).collect(),
+            new_start,
+            new_end,
+        }
+    }
+
+    #[test]
+    fn change_request_caps_quoted_lines_and_characters() {
+        let long = format!("+{}", "x".repeat(200));
+        let chunk = hunk_chunk(
+            "a.rs",
+            1,
+            9,
+            &[" ctx", "-one", "+two", "-three", "-four", &long],
+        );
+        let asked = change_request(&[ChunkNote {
+            chunk,
+            note: "n".to_owned(),
+        }]);
+        assert_eq!(
+            asked,
+            "The user's local review asks for changes. (1) repo/a.rs @@ h @@ [-one | +two | -three]: n Make them, commit, then mark the work with local_review_ready again."
+        );
+        let chunk = hunk_chunk("a.rs", 1, 9, &[&long]);
+        let cut = change_request(&[ChunkNote {
+            chunk,
+            note: "n".to_owned(),
+        }]);
+        let quoted = cut.split(['[', ']']).nth(1).unwrap_or("");
+        assert_eq!(quoted.chars().count(), 80);
+    }
+
+    #[test]
+    fn risk_lines_overlap_at_the_edges_and_repo_must_match() {
+        let chunk = hunk_chunk("a.rs", 21, 21, &[]);
+        let cases = [
+            (Some((1, 20)), false),
+            (Some((1, 21)), true),
+            (Some((21, 21)), true),
+            (Some((22, 30)), false),
+            (None, true),
+        ];
+        for (lines, want) in cases {
+            assert_eq!(
+                risk_of(&chunk, &[risk("a.rs", lines)]).is_some(),
+                want,
+                "{lines:?}"
+            );
+        }
+        let mut other = risk("a.rs", None);
+        other.repo = "elsewhere".to_owned();
+        assert!(risk_of(&chunk, &[other]).is_none());
+    }
+
+    #[test]
+    fn new_range_of_headers() {
+        let cases = [
+            ("@@ -1,3 +4,2 @@", (4, 5)),
+            ("@@ -1,3 +7 @@", (7, 7)),
+            ("@@ -1,3 +0,0 @@", (1, 1)),
+            ("not a header", (1, 1)),
+        ];
+        for (header, want) in cases {
+            assert_eq!(new_range(header), want, "{header}");
+        }
+    }
+
+    #[test]
+    fn file_headers_name_status_and_flags() {
+        let added = "diff --git a/n.rs b/n.rs
+new file mode 100644
+--- /dev/null
++++ b/n.rs
+";
+        let deleted = "diff --git a/d.rs b/d.rs
+deleted file mode 100644
+--- a/d.rs
++++ /dev/null
+";
+        let found: Vec<String> = [added, deleted]
+            .iter()
+            .flat_map(|text| chunks_of("repo", &parse_diff(text).unwrap_or_default()))
+            .map(|chunk| chunk.header)
+            .collect();
+        assert_eq!(found, vec!["new file".to_owned(), "deleted".to_owned()]);
+    }
+
+    #[test]
+    fn list_edges_thaw_send_and_kept_notes() {
+        let mut list = ReviewList::default();
+        assert_eq!(list.thaw(), Err(ThawError::NoRow));
+        assert_eq!(list.approve(), None);
+        list.replace(vec![
+            row("a", "t", true),
+            row("b", "t", false),
+            row("c", "t", false),
+        ]);
+        list.select(Move::Down(2));
+        list.replace(vec![row("a", "t", true)]);
+        assert_eq!(list.current().map(|found| found.ws.as_str()), Some("a"));
+        assert_eq!(list.thaw(), Ok("a".to_owned()));
+        let notes = [ChunkNote {
+            chunk: hunk_chunk("a.rs", 1, 1, &["+x"]),
+            note: "fix".to_owned(),
+        }];
+        assert_eq!(
+            list.send(&notes),
+            Some(Outbound::Thaw {
+                ws: "a".to_owned(),
+                prompt: change_request(&notes)
+            })
+        );
+        list.replace(Vec::new());
+        assert_eq!((list.current(), list.send(&notes)), (None, None));
+        list.keep_notes("a", BTreeMap::from([("k".to_owned(), "v".to_owned())]));
+        assert_eq!(list.notes_of("a").get("k").map(String::as_str), Some("v"));
+        assert!(list.notes_of("b").is_empty());
+    }
+
     #[test]
     fn approved_row_stays_hidden_until_marked_again() {
         let mut list = ReviewList::default();
