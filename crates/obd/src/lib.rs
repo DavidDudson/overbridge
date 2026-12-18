@@ -16,6 +16,7 @@ pub mod export_run;
 pub mod export_status;
 pub mod files;
 pub mod gh_run;
+pub mod gui_watch;
 pub mod handler;
 pub mod job_record;
 pub mod mux_run;

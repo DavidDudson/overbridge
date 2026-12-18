@@ -1191,8 +1191,9 @@ function frontWithObd(behindObd: boolean, log: Logger): void {
   log(`fronted by ${obd}`);
 }
 
-function startGuards(handler: ReturnType<typeof createHandler>, log: Logger) {
-  const guiWatch = startGuiWatch(metaDir(), (key) => handler.publish(key), log);
+function startGuards(handler: ReturnType<typeof createHandler>, behindObd: boolean, log: Logger) {
+  // obd watches the meta dir itself while it fronts this server: a second watch would publish every change twice
+  const guiWatch = behindObd ? () => undefined : startGuiWatch(metaDir(), (key) => handler.publish(key), log);
 
   // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
   const watchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });
@@ -1293,7 +1294,7 @@ async function runServer(id: ServeIdentity): Promise<void> {
 
   front();
 
-  const stops = startGuards(handler, log);
+  const stops = startGuards(handler, behindObd, log);
 
   life.shutdown = makeShutdown(life, { handler, exporter, server, stopWatchdog: stops.watchdog, stopGuiWatch: stops.guiWatch, files: { sock, pidFile: pid, boundInode, pid: process.pid } });
 
