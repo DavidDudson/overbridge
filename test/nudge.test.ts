@@ -242,7 +242,7 @@ function world(over: {
 
   const tick = (sentBefore: ReadonlySet<string> = new Set()) => {
     const report = emptyNudgeReport();
-    nudgeTick(deps, { rows: over.rows }, config, report, sentBefore);
+    nudgeTick(deps, { rows: over.rows }, config, report, { sent: sentBefore });
 
     return report;
   };
@@ -252,9 +252,9 @@ function world(over: {
 
 const ws = (branch: string, pr: number, over: Partial<WorkspaceState> = {}): WorkspaceState => ({ created: "t", repos: { app: { branch, pr } }, ...over });
 
-describe("nudgeTick", () => {
-  const conflicting = row(7, { mergeable: "CONFLICTING", mergeState: "DIRTY" });
+const conflicting = row(7, { mergeable: "CONFLICTING", mergeState: "DIRTY" });
 
+describe("nudgeTick", () => {
   test("nudges an idle workspace once, then not within the cooldown", () => {
     const w = world({ workspaces: { w1: ws("b7", 7) }, rows: [conflicting] });
     expect(w.tick().nudged).toHaveLength(1);
@@ -333,6 +333,9 @@ describe("nudgeTick", () => {
     expect(on.thawed).toEqual(["w1"]);
   });
 
+});
+
+describe("nudgeTick routing", () => {
   test("a review environment, a departing workspace and nudge: false get nothing", () => {
     // SAFETY: a partial fixture; the code under test reads only the fields set here
     expect(world({ workspaces: { w1: ws("b7", 7, { review: {} as WorkspaceState["review"] }) }, rows: [conflicting] }).tick().nudged).toHaveLength(0);

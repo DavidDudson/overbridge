@@ -9,7 +9,7 @@ import { CheckBucket, type CheckRow } from "./pr-checks";
 export const RERUN_BUDGET = 2;
 
 /** Lines of a failed run's log kept for the report. */
-export const LOG_TAIL_LINES = 40;
+const LOG_TAIL_LINES = 40;
 
 export const FailClass = { Infra: "infra", Fail: "fail", Cancel: "cancel" } as const;
 

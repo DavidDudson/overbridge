@@ -33,19 +33,19 @@ export const NOISE_KINDS: readonly string[] = Object.values(Noise);
 
 export const isNoise = (s: string): s is Noise => NOISE_KINDS.includes(s);
 
-export interface DiffLine {
+interface DiffLine {
   kind: " " | "+" | "-";
   text: string;
   /** 1-based line number: in the old file for `-`, in the new file for `+` and context. */
   no: number;
 }
 
-export interface Hunk {
+interface Hunk {
   header: string;
   lines: DiffLine[];
 }
 
-export type FileStatus = "modified" | "added" | "deleted" | "renamed";
+type FileStatus = "modified" | "added" | "deleted" | "renamed";
 
 export interface FileDiff {
   path: string;
@@ -58,7 +58,7 @@ export interface FileDiff {
 }
 
 /** Unchanged lines between change blocks. */
-export interface Context {
+interface Context {
   context: true;
   lines: string[];
 }
@@ -79,9 +79,9 @@ export interface Change {
   layout?: number;
 }
 
-export type Part = Context | Change;
+type Part = Context | Change;
 
-export interface AnalyzedHunk {
+interface AnalyzedHunk {
   header: string;
   parts: Part[];
 }
@@ -142,69 +142,114 @@ export function parseDiff(text: string): FileDiff[] {
     const l = lines[i]!;
 
     if (l.startsWith("diff --git ")) {
-      const rest = l.slice("diff --git ".length);
-      const at = rest.indexOf(" b/");
-      const oldPath = at < 0 ? rest : rest.slice(2, at);
-      const path = at < 0 ? rest : rest.slice(at + 3);
-      file = { path, oldPath, status: "modified", modeChange: false, binary: false, hunks: [] };
+      file = startFile(l);
       files.push(file);
       continue;
     }
 
-    if (!file) continue;
+    if (!file || applyHeaderLine(file, l)) continue;
+    const m = HUNK_HEADER.exec(l);
 
-    if (l.startsWith("new file mode")) file.status = "added";
-    else if (l.startsWith("deleted file mode")) file.status = "deleted";
-    else if (l.startsWith("rename from ")) {
-      file.status = "renamed";
-      file.oldPath = l.slice("rename from ".length);
-    } else if (l.startsWith("rename to ")) file.path = l.slice("rename to ".length);
-    else if (l.startsWith("similarity index ")) file.similarity = Number.parseInt(l.slice("similarity index ".length), 10);
-    else if (l.startsWith("old mode ") || l.startsWith("new mode ")) file.modeChange = true;
-    else if (l.startsWith("Binary files ") || l.startsWith("GIT binary patch")) file.binary = true;
-    else if (l.startsWith("--- ") && file.hunks.length === 0) {
-      if (l !== "--- /dev/null") file.oldPath = l.slice(l.startsWith("--- a/") ? 6 : 4);
-    } else if (l.startsWith("+++ ") && file.hunks.length === 0) {
-      if (l !== "+++ /dev/null") file.path = l.slice(l.startsWith("+++ b/") ? 6 : 4);
-      else file.path = file.oldPath;
-    } else {
-      const m = HUNK_HEADER.exec(l);
+    if (!m) continue;
+    const { hunk, last } = readHunk(lines, i, m);
 
-      if (!m) continue;
-
-      let oldLeft = m[2] === undefined ? 1 : Number(m[2]);
-      let newLeft = m[4] === undefined ? 1 : Number(m[4]);
-      let oldNo = Number(m[1]);
-      let newNo = Number(m[3]);
-      const hunk: Hunk = { header: l, lines: [] };
-
-      while ((oldLeft > 0 || newLeft > 0) && i + 1 < lines.length) {
-        const b = lines[i + 1]!;
-        const k = b === "" ? " " : b[0];
-
-        if (k === " ") {
-          oldLeft--;
-          newLeft--;
-          hunk.lines.push({ kind: " ", text: clean(b.slice(1)), no: newNo });
-          oldNo++;
-          newNo++;
-        } else if (k === "-") {
-          oldLeft--;
-          hunk.lines.push({ kind: "-", text: clean(b.slice(1)), no: oldNo++ });
-        } else if (k === "+") {
-          newLeft--;
-          hunk.lines.push({ kind: "+", text: clean(b.slice(1)), no: newNo++ });
-        } else if (k !== "\\") break;
-
-        i++;
-      }
-
-      if (lines[i + 1]?.startsWith("\\")) i++;
-      file.hunks.push(hunk);
-    }
+    file.hunks.push(hunk);
+    i = last;
   }
 
   return files;
+}
+
+/** The file a `diff --git a/x b/y` line opens. */
+function startFile(l: string): FileDiff {
+  const rest = l.slice("diff --git ".length);
+  const at = rest.indexOf(" b/");
+  const oldPath = at < 0 ? rest : rest.slice(2, at);
+  const path = at < 0 ? rest : rest.slice(at + 3);
+
+  return { path, oldPath, status: "modified", modeChange: false, binary: false, hunks: [] };
+}
+
+const HEADERS: readonly (readonly [string, (file: FileDiff, l: string) => void])[] = [
+  ["new file mode", (file) => void (file.status = "added")],
+  ["deleted file mode", (file) => void (file.status = "deleted")],
+  [
+    "rename from ",
+    (file, l) => {
+      file.status = "renamed";
+      file.oldPath = l.slice("rename from ".length);
+    },
+  ],
+  ["rename to ", (file, l) => void (file.path = l.slice("rename to ".length))],
+  ["similarity index ", (file, l) => void (file.similarity = Number.parseInt(l.slice("similarity index ".length), 10))],
+  ["old mode ", (file) => void (file.modeChange = true)],
+  ["new mode ", (file) => void (file.modeChange = true)],
+  ["Binary files ", (file) => void (file.binary = true)],
+  ["GIT binary patch", (file) => void (file.binary = true)],
+];
+
+/** Applies a header line (mode, rename, binary, `---`, `+++`) to `file`; false when the line is none of those. */
+function applyHeaderLine(file: FileDiff, l: string): boolean {
+  const header = HEADERS.find(([prefix]) => l.startsWith(prefix));
+
+  if (header) {
+    header[1](file, l);
+
+    return true;
+  }
+
+  if (file.hunks.length > 0) return false;
+
+  if (l.startsWith("--- ")) {
+    if (l !== "--- /dev/null") file.oldPath = l.slice(l.startsWith("--- a/") ? 6 : 4);
+
+    return true;
+  }
+
+  if (!l.startsWith("+++ ")) return false;
+  file.path = l === "+++ /dev/null" ? file.oldPath : l.slice(l.startsWith("+++ b/") ? 6 : 4);
+
+  return true;
+}
+
+interface ReadHunk {
+  hunk: Hunk;
+  last: number;
+}
+
+/** The hunk whose header is `lines[at]`, and the index of its last line (a trailing `\ No newline` marker included). */
+function readHunk(lines: readonly string[], at: number, m: RegExpExecArray): ReadHunk {
+  let oldLeft = m[2] === undefined ? 1 : Number(m[2]);
+  let newLeft = m[4] === undefined ? 1 : Number(m[4]);
+  let oldNo = Number(m[1]);
+  let newNo = Number(m[3]);
+  const hunk: Hunk = { header: lines[at]!, lines: [] };
+  let i = at;
+
+  while ((oldLeft > 0 || newLeft > 0) && i + 1 < lines.length) {
+    const b = lines[i + 1]!;
+    const k = b === "" ? " " : b[0];
+
+    if (k === " ") {
+      oldLeft--;
+      newLeft--;
+      hunk.lines.push({ kind: " ", text: clean(b.slice(1)), no: newNo });
+      oldNo++;
+      newNo++;
+    } else if (k === "-") {
+      oldLeft--;
+      hunk.lines.push({ kind: "-", text: clean(b.slice(1)), no: oldNo++ });
+    } else if (k === "+") {
+      newLeft--;
+      hunk.lines.push({ kind: "+", text: clean(b.slice(1)), no: newNo++ });
+    } else if (k !== "\\") break;
+
+    i++;
+  }
+
+  if (lines[i + 1]?.startsWith("\\")) i++;
+
+  return { hunk, last: i };
 }
 
 interface Lang {
@@ -472,85 +517,120 @@ function bump<K>(m: Map<K, number>, k: K) {
   m.set(k, (m.get(k) ?? 0) + 1);
 }
 
-function analyzeHunk(file: FileDiff, hunk: Hunk, lang: Lang, removedPool: Pool, addedPool: Pool, keep: ReadonlySet<Noise>, facts: FileFacts | undefined, hideImports: boolean): AnalyzedHunk {
+/** What analysing a hunk needs to know about its file. */
+interface HunkEnv {
+  file: FileDiff;
+  lang: Lang;
+  removedPool: Pool;
+  addedPool: Pool;
+  keep: ReadonlySet<Noise>;
+  facts: FileFacts | undefined;
+  hideImports: boolean;
+}
+
+/** The removed and added lines of one change block. */
+interface Sides {
+  removed: readonly DiffLine[];
+  added: readonly DiffLine[];
+}
+
+const textsOf = (ls: readonly DiffLine[]) => ls.map((l) => l.text);
+
+function analyzeHunk(hunk: Hunk, env: HunkEnv): AnalyzedHunk {
   const parts: Part[] = [];
   const seen: string[] = []; // the new-side lines before the current part, for imports inside braces
   const lines = hunk.lines;
+  let i = 0;
 
-  for (let i = 0; i < lines.length; ) {
-    if (lines[i]!.kind === " ") {
-      const ctx: string[] = [];
+  while (i < lines.length) {
+    const context = lines[i]!.kind === " ";
+    const start = i;
 
-      for (; i < lines.length && lines[i]!.kind === " "; i++) ctx.push(lines[i]!.text);
-      parts.push({ context: true, lines: ctx });
-      seen.push(...ctx);
+    while (i < lines.length && (lines[i]!.kind === " ") === context) i++;
+    const run = lines.slice(start, i);
+
+    if (context) {
+      parts.push({ context: true, lines: textsOf(run) });
+      seen.push(...textsOf(run));
       continue;
     }
 
-    const removedLines: DiffLine[] = [];
-    const addedLines: DiffLine[] = [];
+    const sides: Sides = { removed: run.filter((l) => l.kind === "-"), added: run.filter((l) => l.kind !== "-") };
 
-    for (; i < lines.length && lines[i]!.kind !== " "; i++) (lines[i]!.kind === "-" ? removedLines : addedLines).push(lines[i]!);
-
-    const removed = removedLines.map((l) => l.text);
-    const added = addedLines.map((l) => l.text);
-    const change: Change = { removed, added };
-    const wholeFile = file.status === "added" || file.status === "deleted";
-    let noise = wholeFile ? undefined : (facts && factsVerdict(facts, removedLines, addedLines)) ?? classify(removed, added, lines[i]?.text ?? "", seen, lang, removedPool, addedPool, !facts);
-
-    const tokensFor = (gone: readonly DiffLine[], came: readonly DiffLine[]) => ({
-      removed: gone.flatMap((l) => facts?.oldTokens?.get(l.no) ?? []),
-      added: came.flatMap((l) => facts?.newTokens?.get(l.no) ?? []),
-      paired: removedLines.length > 0 && addedLines.length > 0,
-    });
-
-    if (facts?.oldTokens && facts.newTokens && !wholeFile) {
-      change.tokens = tokensFor(removedLines, addedLines);
-
-      if (!noise && modifiersOnly(change.tokens.removed, change.tokens.added)) noise = Noise.Modifiers;
-    }
-
-    if (hideImports && !wholeFile && lang.imports) {
-      const removedImports = importLines(removed, seen, lang);
-      const addedImports = importLines(added, seen, lang);
-
-      if (noise === Noise.Imports || (noise === undefined && (removedImports.size || addedImports.size))) {
-        // keep only what is not an import; with nothing left the whole block is silent
-        const rest = { removed: removedLines.filter((_, n) => !removedImports.has(n)), added: addedLines.filter((_, n) => !addedImports.has(n)) };
-        const left = nonBlank([...rest.removed, ...rest.added].map((l) => l.text));
-
-        if (!left.length) {
-          change.noise = Noise.Imports;
-          change.silent = true;
-          parts.push(change);
-          seen.push(...added);
-          continue;
-        }
-
-        if (noise === undefined) {
-          change.removed = rest.removed.map((l) => l.text);
-          change.added = rest.added.map((l) => l.text);
-
-          if (facts) trimLayout(change, rest.removed, rest.added, facts);
-
-          // the tokens follow the lines that stay, so the cross-block rules never see an import
-          if (change.tokens) change.tokens = tokensFor(rest.removed, rest.added);
-
-          parts.push(change);
-          seen.push(...added);
-          continue;
-        }
-      }
-    }
-
-    if (noise && !keep.has(noise)) change.noise = noise;
-    else if (!noise && facts && !wholeFile) trimLayout(change, removedLines, addedLines, facts);
-
-    parts.push(change);
-    seen.push(...added);
+    parts.push(analyzeChange(sides, lines[i]?.text ?? "", seen, env));
+    seen.push(...textsOf(sides.added));
   }
 
   return { header: hunk.header, parts };
+}
+
+/** The verdict on one change block: format, imports, moved, comments (or what the syntax-aware differ says), else undefined. */
+function noiseOf(sides: Sides, next: string, seen: readonly string[], env: HunkEnv): Noise | undefined {
+  const { facts } = env;
+
+  return (facts && factsVerdict(facts, sides.removed, sides.added)) ?? classify(textsOf(sides.removed), textsOf(sides.added), next, seen, env);
+}
+
+const tokensFor = (facts: FileFacts, sides: Sides, paired: boolean) => ({
+  removed: sides.removed.flatMap((l) => facts.oldTokens?.get(l.no) ?? []),
+  added: sides.added.flatMap((l) => facts.newTokens?.get(l.no) ?? []),
+  paired,
+});
+
+/** Adds difftastic's tokens to a change block; a block of nothing but modifiers is noise. */
+function tokenNoise(change: Change, noise: Noise | undefined, sides: Sides, facts: FileFacts): Noise | undefined {
+  const tokens = tokensFor(facts, sides, sides.removed.length > 0 && sides.added.length > 0);
+
+  change.tokens = tokens;
+
+  return !noise && modifiersOnly(tokens.removed, tokens.added) ? Noise.Modifiers : noise;
+}
+
+function analyzeChange(sides: Sides, next: string, seen: readonly string[], env: HunkEnv): Change {
+  const { file, lang, keep, facts } = env;
+  const change: Change = { removed: textsOf(sides.removed), added: textsOf(sides.added) };
+
+  // a whole file added or deleted is outlined, never judged block by block
+  if (file.status === "added" || file.status === "deleted") return change;
+  let noise = noiseOf(sides, next, seen, env);
+
+  if (facts?.oldTokens && facts.newTokens) noise = tokenNoise(change, noise, sides, facts);
+
+  if (env.hideImports && lang.imports && hideImportLines(change, noise, sides, seen, env)) return change;
+
+  if (noise && !keep.has(noise)) change.noise = noise;
+  else if (!noise && facts) trimLayout(change, sides.removed, sides.added, facts);
+
+  return change;
+}
+
+/** Hides the import lines of a change block; true when the block is settled (silent, or trimmed to what is not an import). */
+function hideImportLines(change: Change, noise: Noise | undefined, sides: Sides, seen: readonly string[], env: HunkEnv): boolean {
+  const removedImports = importLines(change.removed, seen, env.lang);
+  const addedImports = importLines(change.added, seen, env.lang);
+
+  if (noise !== Noise.Imports && (noise !== undefined || !(removedImports.size || addedImports.size))) return false;
+
+  // keep only what is not an import; with nothing left the whole block is silent
+  const rest = { removed: sides.removed.filter((_, n) => !removedImports.has(n)), added: sides.added.filter((_, n) => !addedImports.has(n)) };
+
+  if (!nonBlank(textsOf([...rest.removed, ...rest.added])).length) {
+    change.noise = Noise.Imports;
+    change.silent = true;
+
+    return true;
+  }
+
+  if (noise !== undefined) return false;
+  change.removed = textsOf(rest.removed);
+  change.added = textsOf(rest.added);
+
+  if (env.facts) trimLayout(change, rest.removed, rest.added, env.facts);
+
+  // the tokens follow the lines that stay, so the cross-block rules never see an import
+  if (change.tokens && env.facts) change.tokens = tokensFor(env.facts, rest, sides.removed.length > 0 && sides.added.length > 0);
+
+  return true;
 }
 
 const STAR_LINE = /^\*(\s|$)/;
@@ -635,7 +715,9 @@ function factsVerdict(facts: FileFacts, removed: readonly DiffLine[], added: rea
 }
 
 /** With `lexComments` off the syntax-aware differ owns the comment call, so the lexer's guess at it is skipped. */
-function classify(removed: string[], added: string[], next: string, before: readonly string[], lang: Lang, removedPool: Pool, addedPool: Pool, lexComments: boolean): Noise | undefined {
+function classify(removed: string[], added: string[], next: string, before: readonly string[], env: HunkEnv): Noise | undefined {
+  const { lang, removedPool, addedPool } = env;
+
   if (formatOnly(removed, added, next, lang)) return Noise.Format;
 
   if (onlyImports([...removed, ...added], before, lang)) return Noise.Imports;
@@ -646,7 +728,7 @@ function classify(removed: string[], added: string[], next: string, before: read
 
   if (moved && keys.filter((k) => k.length >= MOVED_MIN_KEY).length >= MOVED_MIN_LINES) return Noise.Moved;
 
-  if (lexComments && onlyComments(nonBlank([...removed, ...added]), before, lang)) return Noise.Comments;
+  if (!env.facts && onlyComments(nonBlank([...removed, ...added]), before, lang)) return Noise.Comments;
 }
 
 /** Tags the noise in each file. Whole-file noise first (generated, rename, mode), then block by block. */
@@ -682,6 +764,15 @@ function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFi
 
   if (!blocks.length) return files;
 
+  hideRenames(blocks, keep);
+  hideThreaded(blocks, keep);
+  hideMirrors(files, keep);
+
+  return files;
+}
+
+/** One name changed to another, the same way at enough places, and the old name gone from every added line. */
+function hideRenames(blocks: readonly TokenChange[], keep: ReadonlySet<Noise>) {
   const addedText = new Set(blocks.flatMap((c) => c.tokens.added.map((t) => t.text)));
   const removedText = new Set(blocks.flatMap((c) => c.tokens.removed.map((t) => t.text)));
   const uses = new Map<string, number>();
@@ -709,7 +800,10 @@ function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFi
   for (const [c, pairs] of pairsOf) {
     if ([...pairs].every(([from, to]) => valid(from, to))) hideBlock(c, Noise.Identifiers, [...pairs].map(([from, to]) => `${from}\u2192${to}`).join(" "), keep);
   }
+}
 
+/** The same token run added to or removed from enough blocks: the first is shown, the rest are hidden. */
+function hideThreaded(blocks: readonly TokenChange[], keep: ReadonlySet<Noise>) {
   const threaded = new Map<string, Change[]>();
 
   for (const c of blocks) {
@@ -723,7 +817,10 @@ function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFi
   for (const [key, group] of threaded) {
     if (group.length >= THREADED_MIN) for (const c of group.slice(1)) hideBlock(c, Noise.Threaded, `${key} (as above)`, keep);
   }
+}
 
+/** A schema or example file restating a setting that another changed file names. */
+function hideMirrors(files: readonly AnalyzedFile[], keep: ReadonlySet<Noise>) {
   const elsewhere = new Set(files.flatMap((f) => (f.noise || isMirrorFile(f.path) ? [] : changes(f).flatMap((c) => (c.tokens ? [...c.tokens.removed, ...c.tokens.added].map((t) => normalizeKey(t.text)) : [])))));
 
   for (const f of files) {
@@ -735,8 +832,6 @@ function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFi
       if (keys?.every((k) => k.length >= 3 && elsewhere.has(k))) hideBlock(c, Noise.Mirrors, keys.slice(0, 3).join(" "), keep);
     }
   }
-
-  return files;
 }
 
 /** Files that carry the same edit, line for line, as a file above show it once; this many make a group. */
@@ -786,38 +881,63 @@ function groupRepeats(files: AnalyzedFile[], keep: ReadonlySet<Noise>): Analyzed
   });
 }
 
+/** Whole-file noise that needs no look at the hunks: generated files, new test files and documentation. */
+const WHOLE_FILE_NOISE: readonly { kind: Noise; applies: (file: FileDiff, globs: readonly Bun.Glob[]) => boolean }[] = [
+  { kind: Noise.Generated, applies: (file, globs) => !file.binary && isGenerated(file, globs) },
+  { kind: Noise.Tests, applies: (file) => file.status === "added" && !file.binary && isTestFile(file.path) },
+  { kind: Noise.Docs, applies: (file) => !file.binary && isDocsFile(file.path) },
+];
+
+/** A file with no hunks that is noise anyway: a pure rename, or a mode change. */
+function hunklessNoise(file: FileDiff): Noise | undefined {
+  if (file.hunks.length || file.binary) return undefined;
+
+  if (file.status === "renamed" && !file.modeChange) return Noise.Renamed;
+
+  return file.modeChange ? Noise.Mode : undefined;
+}
+
+interface Pools {
+  removedPool: Pool;
+  addedPool: Pool;
+}
+
+/** How often each non-blank changed line occurs on each side of the file: a line that occurs equally often on both sides only moved. */
+function poolsOf(file: FileDiff, lang: Lang): Pools {
+  const removedPool: Pool = new Map();
+  const addedPool: Pool = new Map();
+
+  for (const h of file.hunks) {
+    for (const l of h.lines) if (l.kind !== " " && l.text.trim()) bump(l.kind === "-" ? removedPool : addedPool, lineKey(l.text, lang));
+  }
+
+  return { removedPool, addedPool };
+}
+
 function analyzeFiles(files: FileDiff[], options: FocusOptions, keep: ReadonlySet<Noise>, globs: readonly Bun.Glob[]): AnalyzedFile[] {
   return files.map((file): AnalyzedFile => {
     const lang = langOf(file.path);
     const unlessKept = (kind: Noise) => (keep.has(kind) ? undefined : kind);
     const noHunks: AnalyzedHunk[] = [];
     const base = { ...file, hunks: noHunks };
+    const whole = WHOLE_FILE_NOISE.find((w) => w.applies(file, globs));
 
-    if (!file.binary && isGenerated(file, globs)) return { ...base, noise: unlessKept(Noise.Generated), hunks: analyzeAll(file, lang, new Map(), new Map(), keep, undefined, false) };
+    if (whole) {
+      const env: HunkEnv = { file, lang, removedPool: new Map(), addedPool: new Map(), keep, facts: undefined, hideImports: false };
 
-    if (file.status === "added" && !file.binary && isTestFile(file.path)) return { ...base, noise: unlessKept(Noise.Tests), hunks: analyzeAll(file, lang, new Map(), new Map(), keep, undefined, false) };
-
-    if (!file.binary && isDocsFile(file.path)) return { ...base, noise: unlessKept(Noise.Docs), hunks: analyzeAll(file, lang, new Map(), new Map(), keep, undefined, false) };
-
-    if (!file.hunks.length && !file.binary) {
-      if (file.status === "renamed" && !file.modeChange) return { ...base, noise: unlessKept(Noise.Renamed) };
-
-      if (file.modeChange) return { ...base, noise: unlessKept(Noise.Mode) };
+      return { ...base, noise: unlessKept(whole.kind), hunks: file.hunks.map((h) => analyzeHunk(h, env)) };
     }
 
-    const removedPool: Pool = new Map();
-    const addedPool: Pool = new Map();
+    const bare = hunklessNoise(file);
 
-    for (const h of file.hunks) {
-      for (const l of h.lines) if (l.kind !== " " && l.text.trim()) bump(l.kind === "-" ? removedPool : addedPool, lineKey(l.text, lang));
-    }
+    if (bare) return { ...base, noise: unlessKept(bare) };
+    const env: HunkEnv = { file, lang, ...poolsOf(file, lang), keep, facts: options.facts?.get(file.path), hideImports: !!options.hideImports };
 
-    return { ...base, hunks: analyzeAll(file, lang, removedPool, addedPool, keep, options.facts?.get(file.path), !!options.hideImports) };
+    return { ...base, hunks: file.hunks.map((h) => analyzeHunk(h, env)) };
   });
 }
 
-const analyzeAll = (file: FileDiff, lang: Lang, removedPool: Pool, addedPool: Pool, keep: ReadonlySet<Noise>, facts: FileFacts | undefined, hideImports: boolean) =>
-  file.hunks.map((h) => analyzeHunk(file, h, lang, removedPool, addedPool, keep, facts, hideImports));
+
 
 const DIM = "\x1b[2m";
 const BOLD = "\x1b[1m";
@@ -828,7 +948,7 @@ const RESET = "\x1b[0m";
 
 const CONTEXT_LINES = 2;
 const MAX_TARGETS = 4;
-export const MAX_WHOLE_FILE_LINES = 20;
+const MAX_WHOLE_FILE_LINES = 20;
 
 export const changes = (file: AnalyzedFile): Change[] => file.hunks.flatMap((h) => h.parts.filter((p): p is Change => !p.context));
 
@@ -857,16 +977,24 @@ function marker(c: Change, kind: Noise): string {
   return `⋯ ${kind}${c.note ? ` ${c.note}` : ""} +${c.added.length} −${c.removed.length}`;
 }
 
+/** The context lines of `parts[i]` worth showing: `context` either side of a change, none at the ends of the hunk. */
+function keptContext(parts: readonly Part[], i: number, context: number): string[] {
+  const p = parts[i];
+
+  if (!p?.context) return [];
+  const head = i > 0 ? p.lines.slice(0, context) : [];
+  const tail = i < parts.length - 1 ? p.lines.slice(Math.max(head.length, p.lines.length - context)) : [];
+
+  return [...head, ...tail];
+}
+
 function renderHunk(hunk: AnalyzedHunk, context = CONTEXT_LINES): string[] {
   const out = [`${DIM}${hunk.header}${RESET}`];
   const { parts } = hunk;
 
   parts.forEach((p, i) => {
     if (p.context) {
-      const head = i > 0 ? p.lines.slice(0, context) : [];
-      const tail = i < parts.length - 1 ? p.lines.slice(Math.max(head.length, p.lines.length - context)) : [];
-
-      for (const l of [...head, ...tail]) out.push(` ${noCr(l)}`);
+      for (const l of keptContext(parts, i, context)) out.push(` ${noCr(l)}`);
     } else if (p.silent) {
       return;
     } else if (p.noise) {
@@ -937,77 +1065,104 @@ const fileName = (f: AnalyzedFile) => (f.status === "renamed" ? `${f.oldPath} \u
 
 const tally = (kinds: Map<Noise, number>) => [...kinds].map(([k, n]) => `${k} ${n}`).join(" · ");
 
-/** The mini diff: files with real changes first, then one line per file that was all noise. */
-export function renderFocused(files: AnalyzedFile[], options: FocusOptions = {}): string {
-  if (!files.length) return "";
+/** What the file loop of `renderFocused` builds up. */
+interface Rendered {
+  hidden: Map<Noise, number>;
+  body: string[];
+  collapsed: string[];
+  shownFiles: number;
+  shownChanges: number;
+}
 
-  const maxWhole = options.maxWholeFileLines ?? MAX_WHOLE_FILE_LINES;
-  const hidden = new Map<Noise, number>();
-  const hide = (k: Noise) => hidden.set(k, (hidden.get(k) ?? 0) + 1);
-  const body: string[] = [];
-  const collapsed: string[] = [];
-  let shownFiles = 0;
-  let shownChanges = 0;
+/** The lines a hunk list prints for a file that has signal: the hunks with a signal block, and one line for the noise of the others. */
+function hunkLines(f: AnalyzedFile, context: number | undefined): string[] {
+  const out: string[] = [];
+  const quiet = new Map<Noise, number>();
 
-  for (const f of files) {
-    const cs = changes(f);
-
-    if (f.noise) {
-      hide(f.noise);
-      const { added, removed } = countChangedLines(cs);
-      const name = fileName(f);
-      collapsed.push(`  ${name}  ${f.noise}${f.sameAs ? ` of ${f.sameAs}` : ""}${added + removed ? ` +${added} −${removed}` : ""}`);
-      continue;
-    }
-
-    for (const c of cs) if (c.noise && !c.silent) hide(c.noise);
-
-    if (!showsFile(f)) {
-      if (cs.every((c) => c.silent)) continue; // nothing but silent blocks: not even a collapsed line
-
-      // nothing here but noise blocks; reported as one collapsed line
-      collapsed.push(`  ${fileName(f)}  ${tally(countKinds(cs))}`);
-      continue;
-    }
-
-    shownFiles++;
-    shownChanges += cs.filter(isSignal).length;
-
-    const shown = countChangedLines(cs.filter(isSignal));
-    const same = f.repeats?.length ? ` (the same change in ${f.repeats.length} more file${f.repeats.length === 1 ? "" : "s"}, listed below)` : "";
-    const tag = same || (f.status === "modified" ? "" : f.status === "renamed" ? ` (renamed from ${f.oldPath}${f.similarity !== undefined ? `, ${f.similarity}%` : ""})` : ` (${f.status})`);
-    body.push(`${BOLD}── ${f.path}${RESET}${DIM}${tag} ${RESET}${GREEN}+${shown.added}${RESET} ${RED}−${shown.removed}${RESET}`);
-
-    if (f.binary) body.push(`${DIM} binary file differs${RESET}`);
-
-    if (f.status === "added" || f.status === "deleted") {
-      const sign = f.status === "added" ? "+" : "-";
-      const color = f.status === "added" ? GREEN : RED;
-      const lines = cs.flatMap((c) => (f.status === "added" ? c.added : c.removed));
-      const outlined = outline(lines, langOf(f.path), maxWhole);
-
-      for (const l of outlined) body.push(`${color}${sign}${noCr(l)}${RESET}`);
-
-      if (lines.length > outlined.length) body.push(`${DIM} ⋯ ${lines.length - outlined.length} more lines${lines.length > maxWhole ? " (outline)" : ""}${RESET}`);
-      body.push("");
-      continue;
-    }
-
-    const quiet = new Map<Noise, number>();
-
-    for (const h of f.hunks) {
-      if (h.parts.some((p) => !p.context && isSignal(p))) body.push(...renderHunk(h, options.context));
-      else for (const p of h.parts) if (!p.context && p.noise && !p.silent) quiet.set(p.noise, (quiet.get(p.noise) ?? 0) + 1);
-    }
-
-    if (quiet.size) body.push(`${DIM} ⋯ also hidden: ${tally(quiet)}${RESET}`);
-    body.push("");
+  for (const h of f.hunks) {
+    if (hasSignal(h)) out.push(...renderHunk(h, context));
+    else countQuiet(h, quiet);
   }
 
-  const summary = `${BOLD}focused diff${RESET} ${CYAN}${shownFiles} of ${files.length} file${files.length === 1 ? "" : "s"}, ${shownChanges} change${shownChanges === 1 ? "" : "s"}${RESET}${hidden.size ? `${DIM} · hidden: ${tally(hidden)}${RESET}` : ""}`;
-  const tail = collapsed.length ? [`${DIM}collapsed${RESET}`, ...collapsed.map((l) => `${DIM}${l}${RESET}`), ""] : [];
+  if (quiet.size) out.push(`${DIM} ⋯ also hidden: ${tally(quiet)}${RESET}`);
 
-  return [summary, "", ...body, ...tail].join("\n");
+  return out;
+}
+
+const hasSignal = (h: AnalyzedHunk) => h.parts.some((p) => !p.context && isSignal(p));
+
+/** Counts the noise blocks of a hunk that has no signal, by kind. */
+function countQuiet(h: AnalyzedHunk, quiet: Map<Noise, number>) {
+  for (const p of h.parts) if (!p.context && p.noise && !p.silent) bump(quiet, p.noise);
+}
+
+/** An added or deleted file, outlined down one side. */
+function wholeFileLines(f: AnalyzedFile, cs: readonly Change[], maxWhole: number): string[] {
+  const sign = f.status === "added" ? "+" : "-";
+  const color = f.status === "added" ? GREEN : RED;
+  const lines = cs.flatMap((c) => (f.status === "added" ? c.added : c.removed));
+  const outlined = outline(lines, langOf(f.path), maxWhole);
+  const out = outlined.map((l) => `${color}${sign}${noCr(l)}${RESET}`);
+
+  if (lines.length > outlined.length) out.push(`${DIM} ⋯ ${lines.length - outlined.length} more lines${lines.length > maxWhole ? " (outline)" : ""}${RESET}`);
+
+  return out;
+}
+
+const tagOf = (f: AnalyzedFile): string => {
+  if (f.repeats?.length) return ` (the same change in ${f.repeats.length} more file${f.repeats.length === 1 ? "" : "s"}, listed below)`;
+
+  if (f.status === "modified") return "";
+
+  return f.status === "renamed" ? ` (renamed from ${f.oldPath}${f.similarity !== undefined ? `, ${f.similarity}%` : ""})` : ` (${f.status})`;
+};
+
+function renderFile(f: AnalyzedFile, options: FocusOptions, r: Rendered) {
+  const cs = changes(f);
+
+  if (f.noise) {
+    bump(r.hidden, f.noise);
+    const { added, removed } = countChangedLines(cs);
+    r.collapsed.push(`  ${fileName(f)}  ${f.noise}${f.sameAs ? ` of ${f.sameAs}` : ""}${added + removed ? ` +${added} −${removed}` : ""}`);
+
+    return;
+  }
+
+  for (const c of cs) if (c.noise && !c.silent) bump(r.hidden, c.noise);
+
+  if (!showsFile(f)) {
+    // nothing but silent blocks: not even a collapsed line; else nothing here but noise blocks, reported as one collapsed line
+    if (!cs.every((c) => c.silent)) r.collapsed.push(`  ${fileName(f)}  ${tally(countKinds(cs))}`);
+
+    return;
+  }
+
+  r.shownFiles++;
+  r.shownChanges += cs.filter(isSignal).length;
+
+  const shown = countChangedLines(cs.filter(isSignal));
+
+  r.body.push(`${BOLD}── ${f.path}${RESET}${DIM}${tagOf(f)} ${RESET}${GREEN}+${shown.added}${RESET} ${RED}−${shown.removed}${RESET}`);
+
+  if (f.binary) r.body.push(`${DIM} binary file differs${RESET}`);
+
+  const whole = f.status === "added" || f.status === "deleted";
+
+  r.body.push(...(whole ? wholeFileLines(f, cs, options.maxWholeFileLines ?? MAX_WHOLE_FILE_LINES) : hunkLines(f, options.context)), "");
+}
+
+/** The mini diff: files with real changes first, then one line per file that was all noise. */
+function renderFocused(files: AnalyzedFile[], options: FocusOptions = {}): string {
+  if (!files.length) return "";
+
+  const r: Rendered = { hidden: new Map(), body: [], collapsed: [], shownFiles: 0, shownChanges: 0 };
+
+  for (const f of files) renderFile(f, options, r);
+
+  const summary = `${BOLD}focused diff${RESET} ${CYAN}${r.shownFiles} of ${files.length} file${files.length === 1 ? "" : "s"}, ${r.shownChanges} change${r.shownChanges === 1 ? "" : "s"}${RESET}${r.hidden.size ? `${DIM} · hidden: ${tally(r.hidden)}${RESET}` : ""}`;
+  const tail = r.collapsed.length ? [`${DIM}collapsed${RESET}`, ...r.collapsed.map((l) => `${DIM}${l}${RESET}`), ""] : [];
+
+  return [summary, "", ...r.body, ...tail].join("\n");
 }
 
 /** One row of a side-by-side view: a full-width note, or the old line on the left and the new one on the right. */
@@ -1027,48 +1182,14 @@ export function sideRows(f: AnalyzedFile, maxWhole = MAX_WHOLE_FILE_LINES, conte
 
   if (f.binary) return [{ note: "binary file differs" }];
 
-  if (f.status === "added" || f.status === "deleted") {
-    const added = f.status === "added";
-    const lines = cs.flatMap((c) => (added ? c.added : c.removed));
-    const shown = outline(lines, langOf(f.path), maxWhole).map(noCr);
-    const rows: SideRow[] = shown.map((text) => (added ? { right: { text, added: true } } : { left: { text, removed: true } }));
-
-    if (lines.length > shown.length) rows.push({ note: `\u22ef ${lines.length - shown.length} more lines` });
-
-    return rows;
-  }
+  if (f.status === "added" || f.status === "deleted") return wholeFileRows(f, cs, maxWhole);
 
   const rows: SideRow[] = [];
   const quiet = new Map<Noise, number>();
 
   for (const h of f.hunks) {
-    if (!h.parts.some((p) => !p.context && isSignal(p))) {
-      for (const p of h.parts) if (!p.context && p.noise && !p.silent) quiet.set(p.noise, (quiet.get(p.noise) ?? 0) + 1);
-      continue;
-    }
-
-    rows.push({ note: h.header });
-
-    h.parts.forEach((p, i) => {
-      if (p.context) {
-        const head = i > 0 ? p.lines.slice(0, context) : [];
-        const tail = i < h.parts.length - 1 ? p.lines.slice(Math.max(head.length, p.lines.length - context)) : [];
-
-        for (const l of [...head, ...tail]) rows.push({ left: { text: noCr(l), removed: false }, right: { text: noCr(l), added: false } });
-      } else if (p.silent) {
-        return;
-      } else if (p.noise) {
-        rows.push({ note: marker(p, p.noise) });
-      } else {
-        for (let k = 0; k < Math.max(p.removed.length, p.added.length); k++) {
-          const old = p.removed[k];
-          const now = p.added[k];
-          rows.push({ left: old === undefined ? undefined : { text: noCr(old), removed: true }, right: now === undefined ? undefined : { text: noCr(now), added: true } });
-        }
-
-        if (p.layout) rows.push({ note: `\u22ef ${Noise.Format} ${p.layout} more line${p.layout === 1 ? "" : "s"} re-indented or reflowed` });
-      }
-    });
+    if (hasSignal(h)) rows.push({ note: h.header }, ...hunkRows(h, context));
+    else countQuiet(h, quiet);
   }
 
   if (quiet.size) rows.push({ note: `\u22ef also hidden: ${tally(quiet)}` });
@@ -1076,10 +1197,47 @@ export function sideRows(f: AnalyzedFile, maxWhole = MAX_WHOLE_FILE_LINES, conte
   return rows;
 }
 
+/** An added or deleted file, outlined down one side. */
+function wholeFileRows(f: AnalyzedFile, cs: readonly Change[], maxWhole: number): SideRow[] {
+  const added = f.status === "added";
+  const lines = cs.flatMap((c) => (added ? c.added : c.removed));
+  const shown = outline(lines, langOf(f.path), maxWhole).map(noCr);
+  const rows: SideRow[] = shown.map((text) => (added ? { right: { text, added: true } } : { left: { text, removed: true } }));
+
+  if (lines.length > shown.length) rows.push({ note: `\u22ef ${lines.length - shown.length} more lines` });
+
+  return rows;
+}
+
+/** The rows of one hunk with a signal block: context beside the changes, a removed run beside the added run that replaced it. */
+function hunkRows(h: AnalyzedHunk, context: number): SideRow[] {
+  const rows: SideRow[] = [];
+
+  h.parts.forEach((p, i) => {
+    if (p.context) {
+      for (const l of keptContext(h.parts, i, context)) rows.push({ left: { text: noCr(l), removed: false }, right: { text: noCr(l), added: false } });
+    } else if (p.silent) {
+      return;
+    } else if (p.noise) {
+      rows.push({ note: marker(p, p.noise) });
+    } else {
+      for (let k = 0; k < Math.max(p.removed.length, p.added.length); k++) {
+        const old = p.removed[k];
+        const now = p.added[k];
+        rows.push({ left: old === undefined ? undefined : { text: noCr(old), removed: true }, right: now === undefined ? undefined : { text: noCr(now), added: true } });
+      }
+
+      if (p.layout) rows.push({ note: `\u22ef ${Noise.Format} ${p.layout} more line${p.layout === 1 ? "" : "s"} re-indented or reflowed` });
+    }
+  });
+
+  return rows;
+}
+
 /** Unified diff text in, mini diff out. */
 export const focusedDiff = (diffText: string, options: FocusOptions = {}): string => renderFocused(analyze(parseDiff(diffText), options), options);
 
-export interface HiddenStats {
+interface HiddenStats {
   /** Files hidden whole (generated, new tests, renames, mode changes). */
   files: number;
   blocks: number;

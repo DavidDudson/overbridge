@@ -19,7 +19,7 @@ export const START_LOCK_MS = 30_000;
 export const VERSION_HEADER = "x-overbridge-version";
 
 /** When the calling process started (ms since epoch). Servers of older builds used it to decide who may replace them; kept so they still can. */
-export const CLIENT_START_HEADER = "x-overbridge-client-start";
+const CLIENT_START_HEADER = "x-overbridge-client-start";
 
 /** The caller's build time (seconds since epoch), sent only when it has one: only a client of a newer build may replace the server. */
 export const BUILD_HEADER = "x-overbridge-build";

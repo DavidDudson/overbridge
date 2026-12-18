@@ -21,10 +21,10 @@ export const codeModeDefault = (inherited: Record<string, string | undefined> = 
 /** Starts Claude Code with Claude in Chrome. */
 export const CHROME_ARG = "--chrome";
 
-export const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** overbridge sets these itself; a launch setting may not, or the agent could bind to another workspace. */
-export const RESERVED_ENV_PREFIX = "OVERBRIDGE_";
+const RESERVED_ENV_PREFIX = "OVERBRIDGE_";
 
 /** Why `name` cannot be a launch env variable, or undefined when it can. */
 export function envNameFault(name: string): string | undefined {
@@ -83,7 +83,7 @@ export const onlyShorthands = (l: AgentLaunch): boolean =>
   Object.entries(l.env).every(([k, v]) => k === CODE_MODE_ENV && v === "0") && l.args.every((a) => a === CHROME_ARG);
 
 /** The agent flag that picks its model; Claude Code and agy both take it. */
-export const MODEL_ARG = "--model";
+const MODEL_ARG = "--model";
 
 /** As a model name, clears the workspace's model, so the agent starts on the root config's or its own default. */
 export const DEFAULT_MODEL = "default";

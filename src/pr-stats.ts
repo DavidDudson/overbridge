@@ -18,7 +18,7 @@ const ms = (iso: string | undefined): number | undefined => {
 };
 
 /** `to - from` in ms, or undefined when either is unknown or `to` is before `from`. */
-export function between(from: string | undefined, to: string | undefined): number | undefined {
+function between(from: string | undefined, to: string | undefined): number | undefined {
   const a = ms(from);
   const b = ms(to);
 
@@ -84,7 +84,7 @@ interface Candidate {
 }
 
 /** The PR a thing at `at` belongs to: the last opened by then, else the first; with unknown open times, the claimed PR. */
-export function owner(cands: readonly Candidate[], at: number): Candidate | undefined {
+function owner(cands: readonly Candidate[], at: number): Candidate | undefined {
   if (cands.length <= 1) return cands[0];
   const dated = cands.map((c) => ({ c, t: ms(c.pr.createdAt) }));
 
@@ -94,42 +94,45 @@ export function owner(cands: readonly Candidate[], at: number): Candidate | unde
   return (sorted.filter((d) => d.t! <= at).pop() ?? sorted[0])!.c;
 }
 
+const DATE_KEYS = ["url", "commits", "commitsAfterOpen", "createdAt", "readyAt", "firstGreenAt", "firstReviewAt", "approvedAt", "mergedAt"] as const;
+
+/** The time-between fields of a row: its key, and the two PR timestamps it spans. */
+const SPANS = [
+  ["openToGreenMs", "createdAt", "firstGreenAt"],
+  ["greenToMergeMs", "firstGreenAt", "mergedAt"],
+  ["openToMergeMs", "createdAt", "mergedAt"],
+  ["reviewWaitMs", "readyAt", "firstReviewAt"],
+  ["reviewResolveMs", "firstReviewAt", "approvedAt"],
+] as const;
+
+/** One PR as a row, before its turns and check reruns are counted. */
+function prRow(ws: string, links: WorkspaceLinks, c: Candidate): PrRow {
+  const p = c.pr;
+  const row: PrRow = { ws, repo: c.repo.slug ?? c.repo.repo, number: p.number, state: p.state ?? "unknown", turns: 0, unpricedTurns: 0, checkReruns: 0 };
+  const item = links.items[0]?.id;
+
+  if (item) row.item = item;
+
+  for (const k of DATE_KEYS) {
+    if (p[k] !== undefined) Object.assign(row, { [k]: p[k] });
+  }
+
+  for (const [key, from, to] of SPANS) {
+    const span = between(p[from], p[to]);
+
+    if (span !== undefined) row[key] = span;
+  }
+
+  return row;
+}
+
 /** One workspace's PR rows. `prices` is the root config's price table. */
 export function prRows(ws: string, records: readonly HistoryRecord[], links: WorkspaceLinks | undefined, prices?: PriceTable): PrRow[] {
   if (!links) return [];
   const cands: Candidate[] = links.repos.flatMap((repo) => repo.prs.map((pr) => ({ repo, pr })));
 
   if (!cands.length) return [];
-  const rows = new Map<Candidate, PrRow>();
-
-  for (const c of cands) {
-    const p = c.pr;
-    const row: PrRow = { ws, repo: c.repo.slug ?? c.repo.repo, number: p.number, state: p.state ?? "unknown", turns: 0, unpricedTurns: 0, checkReruns: 0 };
-    const item = links.items[0]?.id;
-
-    if (item) row.item = item;
-
-    for (const k of ["url", "commits", "commitsAfterOpen", "createdAt", "readyAt", "firstGreenAt", "firstReviewAt", "approvedAt", "mergedAt"] as const) {
-      if (p[k] !== undefined) Object.assign(row, { [k]: p[k] });
-    }
-
-    const open = between(p.createdAt, p.firstGreenAt);
-    const toMerge = between(p.firstGreenAt, p.mergedAt);
-    const total = between(p.createdAt, p.mergedAt);
-    const wait = between(p.readyAt, p.firstReviewAt);
-    const resolve = between(p.firstReviewAt, p.approvedAt);
-
-    if (open !== undefined) row.openToGreenMs = open;
-
-    if (toMerge !== undefined) row.greenToMergeMs = toMerge;
-
-    if (total !== undefined) row.openToMergeMs = total;
-
-    if (wait !== undefined) row.reviewWaitMs = wait;
-
-    if (resolve !== undefined) row.reviewResolveMs = resolve;
-    rows.set(c, row);
-  }
+  const rows = new Map<Candidate, PrRow>(cands.map((c) => [c, prRow(ws, links, c)]));
 
   for (const t of foldHistory(records, undefined, prices).turns) {
     const row = rows.get(owner(cands, t.start)!);
@@ -203,14 +206,3 @@ export function cycleRow(links: WorkspaceLinks | undefined): CycleRow | undefine
   return row;
 }
 
-/** Means over the rows that have the value: `n` of them, and their mean in ms. */
-export interface Mean {
-  n: number;
-  meanMs: number;
-}
-
-export function meanOf(values: readonly (number | undefined)[]): Mean | undefined {
-  const v = values.filter((x): x is number => x !== undefined);
-
-  return v.length ? { n: v.length, meanMs: v.reduce((a, b) => a + b, 0) / v.length } : undefined;
-}

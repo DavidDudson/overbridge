@@ -9,7 +9,7 @@ import { Kind } from "./change-proposal-classify";
 import { withLock } from "./diff-focus";
 import { isJsonBoolean, isJsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
 
-export const batchPath = (meta: string, ws: string): string => join(meta, "propose", `${ws}.json`);
+const batchPath = (meta: string, ws: string): string => join(meta, "propose", `${ws}.json`);
 
 const kindOf = (s: string | undefined): Kind | undefined => Object.values(Kind).find((k) => k === s);
 
@@ -44,7 +44,7 @@ function proposalOf(v: JsonValue): ChangeProposal | undefined {
 }
 
 /** The batch in `text`; an empty one when it is not a batch. */
-export function parseBatch(text: string): Batch {
+function parseBatch(text: string): Batch {
   const raw = parseJson(text);
 
   if (!isJsonObject(raw) || raw.v !== 1 || !Array.isArray(raw.proposals)) return emptyBatch();

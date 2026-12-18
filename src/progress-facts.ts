@@ -42,7 +42,7 @@ function parseOutcome(raw: Json): CheckOutcome | undefined {
 }
 
 /** The file's facts; anything misshapen is dropped field by field. */
-export function parseLocalFacts(raw: Json): LocalFacts | undefined {
+function parseLocalFacts(raw: Json): LocalFacts | undefined {
   if (!isRecord(raw)) {
     return undefined;
   }
@@ -174,13 +174,13 @@ export const withCheck = (f: LocalFacts, key: string, result: CheckResult, at: n
 });
 
 /** A mob-review panel ran and kept `findings` to fix. */
-export const withReview = (f: LocalFacts, findings: number, at: number): LocalFacts => ({ ...f, review: { at, findings } });
+const withReview = (f: LocalFacts, findings: number, at: number): LocalFacts => ({ ...f, review: { at, findings } });
 
 /** Adds `fixed` to how many of the last panel's findings were fixed (`review outcome`, once per call). */
-export const withFixed = (f: LocalFacts, fixed: number): LocalFacts => (f.review ? { ...f, review: { ...f.review, fixed: (f.review.fixed ?? 0) + fixed } } : f);
+const withFixed = (f: LocalFacts, fixed: number): LocalFacts => (f.review ? { ...f, review: { ...f.review, fixed: (f.review.fixed ?? 0) + fixed } } : f);
 
 /** The panel's fixes are in (`review mark`). */
-export const withMarked = (f: LocalFacts, at: number): LocalFacts => ({ ...f, markedAt: at });
+const withMarked = (f: LocalFacts, at: number): LocalFacts => ({ ...f, markedAt: at });
 
 export const recordCheckOutcome = (ws: string, group: string, result: CheckResult, at = Date.now(), meta = metaDir()) =>
   updateLocalFacts(ws, (f) => withCheck(f, group, result, at), meta);

@@ -6,17 +6,22 @@ import { COMMAND_DEFAULT, dashboardLines, listCommands, nextView, renderCommands
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 
-const call = (at: number, ms: number, id: string, tool: string, extra: Partial<ClaudeRecord> = {}, fail = false): HistoryRecord[] => [
-  { kind: "claude", at, event: "PreToolUse", tool, id, ...extra },
-  { kind: "claude", at: at + ms, event: fail ? "PostToolUseFailure" : "PostToolUse", tool, id },
-];
+const callEnding =
+  (end: "PostToolUse" | "PostToolUseFailure") =>
+  (at: number, ms: number, id: string, tool: string, extra: Partial<ClaudeRecord> = {}): HistoryRecord[] => [
+    { kind: "claude", at, event: "PreToolUse", tool, id, ...extra },
+    { kind: "claude", at: at + ms, event: end, tool, id },
+  ];
+
+const call = callEnding("PostToolUse");
+const failedCall = callEnding("PostToolUseFailure");
 
 const records: HistoryRecord[] = [
   { kind: "claude", at: 0, event: "SessionStart" },
   { kind: "claude", at: 1, event: "UserPromptSubmit" },
   ...call(10, 5000, "a", "Bash", { cls: "test", label: "bun test" }),
   ...call(6000, 100, "b", "Bash", { cls: "git", label: "git status" }),
-  ...call(7000, 4000, "c", "Bash", { cls: "test", label: "bun test" }, true),
+  ...failedCall(7000, 4000, "c", "Bash", { cls: "test", label: "bun test" }),
   ...call(12000, 10, "d", "Skill", { label: "overbridge:ship-pr" }),
   { kind: "claude", at: 20_000, event: "Stop" },
   { kind: "check", at: 30, repo: "r", command: "just check", group: "check", cls: "test", queuedMs: 100, runMs: 60_000, exit: 0 },
@@ -154,13 +159,13 @@ describe("dashboard and commands", () => {
   });
 
   test("renders both views to the frame height", () => {
-    const d = renderDashboard(dashboardLines(s, 1, commandRows(s)), 0, 30, 100, "7d").map(strip);
+    const d = renderDashboard(dashboardLines(s, 1, commandRows(s)), 0, { height: 30, width: 100, windowLabel: "7d" }).map(strip);
     expect(d.length).toBe(30);
     expect(d.join("\n")).toContain("Time in each tool");
     expect(d.join("\n")).toContain("1 session start");
-    const c = renderCommands(commandRows(s), 0, 0, 20, 110, "7d", "all", COMMAND_DEFAULT).map(strip);
+    const c = renderCommands(commandRows(s), { selected: 0, offset: 0 }, { height: 20, width: 110, windowLabel: "7d", sort: COMMAND_DEFAULT }, "all").map(strip);
     expect(c.length).toBe(20);
     expect(c.join("\n")).toContain("bun test");
-    expect(renderDashboard(dashboardLines(summarize([]), 0, []), 0, 12, 80, "1h").map(strip)[1]).toContain("no history yet");
+    expect(renderDashboard(dashboardLines(summarize([]), 0, []), 0, { height: 12, width: 80, windowLabel: "1h" }).map(strip)[1]).toContain("no history yet");
   });
 });

@@ -244,10 +244,10 @@ export function waitArg(args: readonly string[]): number | undefined {
 }
 
 /** A wait this long gets a message when it ends. */
-export const WAIT_NOTICE_MS = 3_000;
+const WAIT_NOTICE_MS = 3_000;
 
 /** What Claude shows the user when the gate held a subagent back and then let it start. */
-export const waitNotice = (waitedMs: number): string => `overbridge agent gate: this subagent waited ${Math.round(waitedMs / 1000)}s for a free slot (every workspace's subagents share one limit), then started.`;
+const waitNotice = (waitedMs: number): string => `overbridge agent gate: this subagent waited ${Math.round(waitedMs / 1000)}s for a free slot (every workspace's subagents share one limit), then started.`;
 
 /** The hook: exit 2 with the reason refuses the `Agent` call; exit 0 lets it start. */
 export async function agentGateMain(args: readonly string[] = []): Promise<number> {

@@ -22,7 +22,7 @@ import { ENTER_SCREEN, LEAVE_SCREEN, decodeInput, frame } from "./term";
 import { ALT_COMMANDS, editorFromEnv, editorIde, IDE_COMMANDS } from "./top";
 import { folderFor, landingFor, launchesFor, type Editor, type EditorKind } from "./turn-editor";
 import { readTurnRing, turnRingPath } from "./turn-snapshot";
-import { entriesOf, keyOfRow, renderCategories, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, wantedRows as wantedRowsFor, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
+import { entriesOf, keyOfRow, renderCategories, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, wantedRows as wantedRowsFor, type Row, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
 import { run, spawnCwd } from "./util";
 
 const POLL_MS = 1_000;
@@ -113,191 +113,213 @@ const mtime = (path: string) => {
   }
 };
 
+/** The running pane: what it shows, where the cursor is and what it asked the terminal for. */
+class TurnsApp {
+  private readonly meta = metaDir();
+  private readonly painter = createPanePainter();
+  private readonly mux = defaultMux();
+  private readonly ownPane = this.mux.ownPaneId();
+  private entries: TurnEntry[] = [];
+  private state: TurnsState = { sel: undefined, expanded: new Set() };
+  private top = 0;
+  private note: string | undefined;
+  private signature = "";
+  /** The cursor is on the newest turn: a new turn takes it, so the panel keeps following the agent. */
+  private followNewest = true;
+  private appliedFile: string | undefined;
+  /** The "Turn categories" panel is showing in place of the turn list. */
+  private categories = false;
+  private wantedRows: number | undefined;
+  /** Wipe the screen on the next frame: tmux keeps old cells where a pane grows. */
+  private wipe = false;
+
+  constructor(private readonly ws: string) {}
+
+  private size = () => ({ cols: process.stdout.columns ?? 80, rows: process.stdout.rows ?? 12 });
+  private rows = () => rowsOf(this.entries, this.state.expanded);
+
+  /** Point the diff column at the selection. */
+  private apply() {
+    const target = targetOf(this.rows(), this.state.sel, this.entries);
+
+    if (!target) return;
+
+    const view = readDiffView(this.meta, this.ws) ?? DEFAULT_VIEW;
+    const next: DiffView = { scope: "turn", mode: view.mode, relaxed: view.relaxed };
+
+    if (target.at !== undefined) next.at = target.at;
+
+    if (!sameView(view, next)) writeDiffView(this.meta, this.ws, next);
+
+    if (target.file) {
+      const path = join(wsDir(this.ws), target.file.repo, target.file.path);
+
+      if (path !== this.appliedFile) writeFocus(this.meta, this.ws, path);
+      this.appliedFile = path;
+    } else this.appliedFile = undefined;
+  }
+
+  private load() {
+    const ring = readTurnRing(this.meta, this.ws);
+    const since = ring[0]?.at ?? Date.now();
+
+    this.entries = entriesOf(ring, historyStore().read(this.ws, since), Date.now());
+
+    // a file row of the newest turn stays selected while the turn runs; a newer turn takes the cursor
+    const newest = this.entries[0];
+
+    if (this.followNewest && newest && this.state.sel?.at !== newest.at) this.state = { ...this.state, sel: { at: newest.at } };
+  }
+
+  /** Ask for the rows the list needs; `fitHeights` sets the height and Claude below keeps the rest. */
+  private wantRows(want: number) {
+    if (!this.ownPane || want === this.wantedRows) return;
+
+    // remembered only once it took, so a call that could not (no client attached yet) is made again by the next draw
+    if (this.mux.setPaneRows(this.ownPane, want) && this.mux.fitHeights()) this.wantedRows = want;
+  }
+
+  private lines(all: readonly Row[], size: { cols: number; rows: number }): string[] {
+    if (!this.entries.length) return ["", `  no turns yet: they appear once the agent has been prompted`];
+
+    if (this.categories) return renderCategories(this.entries, size.cols, size.rows);
+
+    return renderTurns(all, this.state, { width: size.cols, height: size.rows }, this.top, this.note);
+  }
+
+  private draw = () => {
+    const size = this.size();
+    const all = this.rows();
+
+    this.wantRows(this.categories ? TURNS_MAX_ROWS : wantedRowsFor(this.entries.length ? all.length : 1));
+    const body = Math.max(1, size.rows - HEADER_ROWS - 1);
+
+    this.top = topFor(selectedIndex(all, this.state.sel), this.top, body, all.length);
+
+    this.painter.paint((this.wipe ? "\x1b[2J" : "") + frame(this.lines(all, size), size.rows, size.cols));
+    this.wipe = false;
+  };
+
+  private poll = () => {
+    if (!isFocused(this.ws, readView())) return;
+
+    const next = `${mtime(turnRingPath(this.meta, this.ws))}:${mtime(historyFile(this.ws))}:${this.entries.some((t) => t.running) ? Math.floor(Date.now() / 1000) : 0}`;
+
+    if (next === this.signature) return;
+
+    this.signature = next;
+    this.load();
+    this.draw();
+  };
+
+  private selected() {
+    const row = this.rows()[selectedIndex(this.rows(), this.state.sel)];
+
+    return row ? { turn: row.turn, file: row.kind === "file" ? row.file : undefined } : undefined;
+  }
+
+  /** A movement or expand key: moves the cursor and points the diff at it. */
+  private move(key: string, action: TurnsKey) {
+    const row = this.rows()[selectedIndex(this.rows(), this.state.sel)];
+
+    // Enter on a file row (re)points the diff at it; on a turn it expands
+    this.state = key === "enter" && row?.kind === "file" ? this.state : stepTurns(this.state, this.rows(), action);
+    this.followNewest = (targetOf(this.rows(), this.state.sel, this.entries)?.at ?? undefined) === undefined;
+    this.note = undefined;
+    this.apply();
+  }
+
+  private async press(key: string) {
+    if (key === "t") {
+      this.categories = !this.categories;
+
+      return;
+    }
+
+    if (this.categories) return;
+
+    const action = KEYS.get(key) ?? (key === "enter" ? "toggle" : undefined);
+
+    if (action) this.move(key, action);
+    else await this.pressOther(key);
+  }
+
+  private async pressOther(key: string) {
+    if (key === "e" || key === "o") {
+      const pick = this.selected();
+
+      if (pick) this.note = await openInEditor(this.ws, pick.turn, pick.file);
+    } else if (key === "d") {
+      this.note = openDiffOverlay(this.ws) ?? undefined;
+    } else if (key === "f") {
+      const pane = findPane(this.mux.listPanes(), this.ws, "diff");
+
+      if (pane) this.mux.focusPane(pane.id);
+    } else if (key === "m" || key === "c") {
+      const view = readDiffView(this.meta, this.ws) ?? DEFAULT_VIEW;
+
+      writeDiffView(this.meta, this.ws, toggled(view, key === "m" ? "mode" : "context"));
+    }
+  }
+
+  private click(line: number) {
+    const at = this.top + line - HEADER_ROWS;
+    const all = this.rows();
+    const row = all[at];
+
+    if (at < 0 || !row || row.kind === "detail") return;
+
+    this.state = { ...this.state, sel: keyOfRow(row) };
+    this.followNewest = targetOf(all, this.state.sel, this.entries)?.at === undefined;
+    this.apply();
+  }
+
+  private async handle(inputs: ReturnType<typeof decodeInput>) {
+    for (const input of inputs) {
+      if (input.kind !== "click") await this.press(input.key);
+      else if (!this.categories) this.click(input.row);
+    }
+  }
+
+  async run(): Promise<void> {
+    process.stdout.write(ENTER_SCREEN);
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+
+    // a failure shows in the footer: an unhandled rejection would skip the redraw and leave the key looking dead
+    process.stdin.on("data", (buf: Buffer) => {
+      void (async () => {
+        try {
+          await this.handle(decodeInput(buf.toString()));
+        } catch (e) {
+          this.note = `failed: ${e instanceof Error ? e.message : String(e)}`;
+        }
+
+        this.draw();
+      })();
+    });
+    onResize(process.stdout, this.draw, () => {
+      this.painter.invalidate();
+      this.wipe = true;
+    });
+
+    this.load();
+    this.apply();
+    this.draw();
+    setInterval(this.poll, POLL_MS);
+
+    // the pane runs until its tab closes
+    await new Promise<never>(() => {});
+
+    process.stdout.write(LEAVE_SCREEN);
+  }
+}
+
 export async function turnsPane(ws: string): Promise<void> {
   guardPane("turns");
 
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("overbridge turns needs a terminal");
 
-  const meta = metaDir();
-  const painter = createPanePainter();
-  const mux = defaultMux();
-  let entries: TurnEntry[] = [];
-  let state: TurnsState = { sel: undefined, expanded: new Set() };
-  let top = 0;
-  let note: string | undefined;
-  let signature = "";
-  /** The cursor is on the newest turn: a new turn takes it, so the panel keeps following the agent. */
-  let followNewest = true;
-  let appliedFile: string | undefined;
-  /** The "Turn categories" panel is showing in place of the turn list. */
-  let categories = false;
-
-  const size = () => ({ cols: process.stdout.columns ?? 80, rows: process.stdout.rows ?? 12 });
-  const rows = () => rowsOf(entries, state.expanded);
-
-  /** Point the diff column at the selection. */
-  const apply = () => {
-    const target = targetOf(rows(), state.sel, entries);
-
-    if (!target) return;
-
-    const view = readDiffView(meta, ws) ?? DEFAULT_VIEW;
-    const next: DiffView = { scope: "turn", mode: view.mode, relaxed: view.relaxed };
-
-    if (target.at !== undefined) next.at = target.at;
-
-    if (!sameView(view, next)) writeDiffView(meta, ws, next);
-
-    if (target.file) {
-      const path = join(wsDir(ws), target.file.repo, target.file.path);
-
-      if (path !== appliedFile) writeFocus(meta, ws, path);
-      appliedFile = path;
-    } else appliedFile = undefined;
-  };
-
-  const load = () => {
-    const ring = readTurnRing(meta, ws);
-    const since = ring[0]?.at ?? Date.now();
-
-    entries = entriesOf(ring, historyStore().read(ws, since), Date.now());
-
-    // a file row of the newest turn stays selected while the turn runs; a newer turn takes the cursor
-    if (followNewest && entries[0] && state.sel?.at !== entries[0].at) state = { ...state, sel: { at: entries[0].at } };
-  };
-
-  const ownPane = mux.ownPaneId();
-  let wantedRows: number | undefined;
-  /** Wipe the screen on the next frame: tmux keeps old cells where a pane grows. */
-  let wipe = false;
-
-  /** Ask for the rows the list needs; `fitHeights` sets the height and Claude below keeps the rest. */
-  const wantRows = (want: number) => {
-    if (!ownPane || want === wantedRows) return;
-
-    // remembered only once it took, so a call that could not (no client attached yet) is made again by the next draw
-    if (mux.setPaneRows(ownPane, want) && mux.fitHeights()) wantedRows = want;
-  };
-
-  const draw = () => {
-    const { cols, rows: height } = size();
-    const all = rows();
-
-    wantRows(categories ? TURNS_MAX_ROWS : wantedRowsFor(entries.length ? all.length : 1));
-    const body = Math.max(1, height - HEADER_ROWS - 1);
-
-    top = topFor(selectedIndex(all, state.sel), top, body, all.length);
-
-    const lines = categories && entries.length ? renderCategories(entries, cols, height) : entries.length ? renderTurns(all, state, cols, height, top, note) : ["", `  no turns yet: they appear once the agent has been prompted`];
-
-    painter.paint((wipe ? "\x1b[2J" : "") + frame(lines, height, cols));
-    wipe = false;
-  };
-
-  const poll = () => {
-    if (!isFocused(ws, readView())) return;
-
-    const next = `${mtime(turnRingPath(meta, ws))}:${mtime(historyFile(ws))}:${entries.some((t) => t.running) ? Math.floor(Date.now() / 1000) : 0}`;
-
-    if (next === signature) return;
-
-    signature = next;
-    load();
-    draw();
-  };
-
-  const selected = () => {
-    const row = rows()[selectedIndex(rows(), state.sel)];
-
-    return row ? { turn: row.turn, file: row.kind === "file" ? row.file : undefined } : undefined;
-  };
-
-  const press = async (key: string) => {
-    if (key === "t") {
-      categories = !categories;
-
-      return;
-    }
-
-    if (categories) return;
-
-    const action = KEYS.get(key) ?? (key === "enter" ? "toggle" : undefined);
-
-    if (action) {
-      const row = rows()[selectedIndex(rows(), state.sel)];
-
-      // Enter on a file row (re)points the diff at it; on a turn it expands
-      state = key === "enter" && row?.kind === "file" ? state : stepTurns(state, rows(), action);
-      followNewest = (targetOf(rows(), state.sel, entries)?.at ?? undefined) === undefined;
-      note = undefined;
-      apply();
-    } else if (key === "e" || key === "o") {
-      const pick = selected();
-
-      if (pick) note = await openInEditor(ws, pick.turn, pick.file);
-    } else if (key === "d") {
-      note = openDiffOverlay(ws) ?? undefined;
-    } else if (key === "f") {
-      const pane = findPane(mux.listPanes(), ws, "diff");
-
-      if (pane) mux.focusPane(pane.id);
-    } else if (key === "m" || key === "c") {
-      const view = readDiffView(meta, ws) ?? DEFAULT_VIEW;
-
-      writeDiffView(meta, ws, toggled(view, key === "m" ? "mode" : "context"));
-    }
-  };
-
-  process.stdout.write(ENTER_SCREEN);
-  process.stdin.setRawMode(true);
-  process.stdin.resume();
-
-  const handle = async (inputs: ReturnType<typeof decodeInput>) => {
-    for (const input of inputs) {
-      if (input.kind === "click" && categories) continue;
-
-      if (input.kind === "click") {
-        const at = top + input.row - HEADER_ROWS;
-        const all = rows();
-
-        if (at >= 0 && at < all.length && all[at]!.kind !== "detail") {
-          state = { ...state, sel: keyOfRow(all[at]!) };
-          followNewest = targetOf(all, state.sel, entries)?.at === undefined;
-          apply();
-        }
-
-        continue;
-      }
-
-      await press(input.key);
-    }
-  };
-
-  // a failure shows in the footer: an unhandled rejection would skip the redraw and leave the key looking dead
-  process.stdin.on("data", (buf: Buffer) => {
-    void (async () => {
-      try {
-        await handle(decodeInput(buf.toString()));
-      } catch (e) {
-        note = `failed: ${e instanceof Error ? e.message : String(e)}`;
-      }
-
-      draw();
-    })();
-  });
-  onResize(process.stdout, draw, () => {
-    painter.invalidate();
-    wipe = true;
-  });
-
-  load();
-  apply();
-  draw();
-  setInterval(poll, POLL_MS);
-
-  // the pane runs until its tab closes
-  await new Promise<never>(() => {});
-
-  process.stdout.write(LEAVE_SCREEN);
+  await new TurnsApp(ws).run();
 }
 

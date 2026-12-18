@@ -75,6 +75,9 @@ describe("createSweeper", () => {
     expect(seen.get("a")?.message).toBe("gh down");
   });
 
+});
+
+describe("createSweeper under overlap and failure", () => {
   test("a tick during a running sweep is skipped, never stacked", async () => {
     let release = () => {};
     let claims = 0;
