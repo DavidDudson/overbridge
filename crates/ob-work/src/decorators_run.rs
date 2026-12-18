@@ -52,7 +52,7 @@ pub(crate) struct Spec {
     pub(crate) id: String,
     pub(crate) lists: Vec<String>,
     pub(crate) run: String,
-    pub(crate) timeout: u64,
+    pub(crate) timeout_secs: u64,
 }
 
 /// `<id>` for the sidebar's list, `<id>@<list>` for another.
@@ -224,8 +224,8 @@ fn is_stale(
     {
         return true;
     }
-    let limit =
-        ob_fs::f64_from_u64(spec.timeout).mul_add(1000.0, RUN_MARGIN_MS + STALE_LOCK_MARGIN_MS);
+    let limit = ob_fs::f64_from_u64(spec.timeout_secs)
+        .mul_add(1000.0, RUN_MARGIN_MS + STALE_LOCK_MARGIN_MS);
     let at = owner.map_or(dir_mtime, |held| held.at);
 
     now - at > limit || at - now > limit
@@ -525,7 +525,7 @@ fn first_line(text: &str) -> &str {
 /// Why a run failed, in one line, or None when it worked.
 fn failure_of(spec: &Spec, ran: &Ran) -> Option<String> {
     if ran.code == TIMED_OUT_CODE {
-        return Some(format!("timed out after {}s", spec.timeout));
+        return Some(format!("timed out after {}s", spec.timeout_secs));
     }
 
     if ran.code != 0 {
@@ -591,7 +591,7 @@ fn execute(env: &Env, host: &Host, target: &Target<'_>, started: u64, io: &mut I
         input,
     } = target;
     let mut rows = last_rows(env, name);
-    let limit = Duration::from_secs(spec.timeout);
+    let limit = Duration::from_secs(spec.timeout_secs);
     let error = match exec(&mut command(env, host, spec, list), &js_json(input), limit) {
         Err(err) => Some(format!("could not run: {err}")),
         Ok(ran) => failure_of(spec, &ran).or_else(|| match parse_output(&ran.stdout) {
@@ -723,12 +723,12 @@ mod tests {
 
     use super::*;
 
-    fn spec(run: &str, timeout: u64) -> Spec {
+    fn spec(run: &str, timeout_secs: u64) -> Spec {
         Spec {
             id: "lint".to_owned(),
             lists: vec!["workspaces".to_owned()],
             run: run.to_owned(),
-            timeout,
+            timeout_secs,
         }
     }
 

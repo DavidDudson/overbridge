@@ -76,7 +76,7 @@ fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
                 id: span.get("id")?.as_str()?.to_owned(),
                 lists,
                 run: span.get("run")?.as_str()?.to_owned(),
-                timeout: span.get("timeoutSeconds")?.as_u64()?,
+                timeout_secs: span.get("timeoutSeconds")?.as_u64()?,
             })
         })
         .collect::<Option<Vec<_>>>()

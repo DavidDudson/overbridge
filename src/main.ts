@@ -234,7 +234,7 @@ Workspaces
                                         moved, subjects, the Claude session name to message); the revisit skill reads it
   overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear
                                         record where this workspace's work is, for the sidebar's task status
-  overbridge decorators [ls | refresh [id]]     the root config's decorators: last run, rows, error; refresh asks for
+  overbridge decorators [ls | refresh [id] | run <id>]     the root config's decorators: last run, rows, error; refresh asks for
                                         a run on the next sidebar poll (your own overbridge-<name> command
                                         calls it after it changes what its decorator prints)
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
