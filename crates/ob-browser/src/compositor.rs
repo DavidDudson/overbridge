@@ -116,8 +116,14 @@ impl<R: Runner> Compositor for Hyprland<R> {
 
         placeable(workspace, rect)?;
 
+        let target = if workspace.chars().all(|part| part.is_ascii_digit()) {
+            workspace.to_owned()
+        } else {
+            format!("name:{workspace}")
+        };
+
         self.batch(&[
-            format!("movetoworkspacesilent {workspace},{window}"),
+            format!("movetoworkspacesilent {target},{window}"),
             format!("setfloating {window}"),
             format!(
                 "resizewindowpixel exact {} {},{window}",

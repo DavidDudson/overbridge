@@ -14,7 +14,9 @@ mod detect;
 mod driver;
 mod geometry;
 mod host;
+mod input;
 mod launch;
+mod pane;
 mod runner;
 mod screencast;
 mod sway;
@@ -31,7 +33,12 @@ pub use detect::{Missing, Session, detect};
 pub use driver::{Driver, Process, ProcessError, Surface};
 pub use geometry::{CellSize, PaneCells, Rect, pane_rect};
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
+pub use input::{
+    Button, KeyEvent, KeyKind, Modifiers, MouseEvent, MouseKind, Request, Viewport, cast_request,
+    copy_request, key_request, mouse_request, normalize_url, paste_request,
+};
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
+pub use pane::{BrowserPane, BrowserView, Frame};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
 pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 pub use sway::Swaymsg;
