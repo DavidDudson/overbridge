@@ -94,6 +94,9 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__lsp_hover` | `overbridge lsp hover` | `file`, `line`, `col`, `?lang` | workspace |
 | `mcp__overbridge__lsp_symbols` | `overbridge lsp symbols` | `file`, `?query`, `?lang` | workspace |
 | `mcp__overbridge__lsp_rename_preview` | `overbridge lsp rename-preview` | `file`, `line`, `col`, `new-name`, `?lang` | workspace |
+| `mcp__overbridge__browser_status` | `overbridge browser status` | `?repo` | workspace |
+| `mcp__overbridge__browser_open` | `overbridge browser open` | `?page`, `?repo`, `?headless` | workspace |
+| `mcp__overbridge__browser_close` | `overbridge browser close` | `?repo` | workspace |
 
 Stays Bash:
 
