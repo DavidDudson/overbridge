@@ -67,7 +67,7 @@ pub fn minimap(layout: &Layout, buckets: usize) -> Vec<Mark> {
 #[cfg(test)]
 mod tests {
     use ob_diff::parse_diff;
-    use ob_diffview::{Folds, Mode};
+    use ob_diffview::{Folds, HunkId, Mode};
     use pretty_assertions::assert_eq;
 
     use super::Mark::{Added, Changed, None, Removed};
@@ -121,6 +121,19 @@ mod tests {
         );
         assert_eq!(minimap(&layout, 99).len(), 11);
         assert_eq!(minimap(&Layout::default(), 4), Vec::<Mark>::new());
+    }
+
+    #[test]
+    fn gutter_of_removed_only_rows() {
+        let at = HunkId { file: 0, hunk: 0 };
+        let pair = Row::Pair {
+            id: at,
+            removed: Some(0),
+            added: Option::None,
+        };
+        assert_eq!(gutter(&pair), Removed);
+        assert_eq!(gutter(&Row::Removed { id: at, line: 0 }), Removed);
+        assert_eq!(gutter(&Row::Added { id: at, line: 0 }), Added);
     }
 
     #[test]
