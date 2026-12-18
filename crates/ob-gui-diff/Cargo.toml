@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-diff = { path = "../ob-diff" }
 ob-diffview = { path = "../ob-diffview" }
+ob-gui-api = { path = "../ob-gui-api" }
 ob-proto = { path = "../ob-proto" }
 
 [dev-dependencies]
