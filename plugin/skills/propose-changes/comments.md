@@ -1,11 +1,4 @@
----
-name: comment-recommend
-description: Zero-comments mode's last step before shipping. List the few comments that would earn their place in this branch's diff as a capped list, and send them through the propose-changes review, where the user approves, denies, changes or edits each one. Runs only while the workspace is in zero-comments mode. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, or when the user says "recommend comments", "which comments are worth adding" or "comment-recommend".
----
-
-# Recommend comments
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+# Comments mode: recommend comments (zero-comments mode)
 
 In zero-comments mode the agent adds no comments while it works, so the diff a reviewer sees is free of comment noise. This step is the one
 place a comment can still get in: you propose the few that earn their place, the user decides, and only the chosen ones are written.
@@ -38,7 +31,7 @@ Call `propose_add_comments` with the file. It caps the proposals at three per fi
 
 ## 4. Review
 
-Run the [propose-changes](../propose-changes/SKILL.md) review: `propose_review`, then `propose_update` for each change the user asks for, until `done`. The user approves, denies, changes or edits each comment in the diff pane; there is no separate table or question.
+Run the review from `SKILL.md` (steps 2 and 3): `propose_review`, then `propose_update` for each change the user asks for, until `done`. The user approves, denies, changes or edits each comment in the diff pane; there is no separate table or question.
 
 ## 5. Leave the edit uncommitted
 

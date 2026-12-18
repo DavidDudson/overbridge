@@ -1,6 +1,6 @@
 ---
 name: propose-changes
-description: The human approval gate for rules, docs, markdown and comment changes. Submit each as a diff with the propose tools; the user steps through them in the workspace's diff pane (y approve, n deny, c ask for a change, e edit by hand) and you get back what to commit. Use when ship-pr or comment-recommend calls it, when you want to change CLAUDE.md, AGENTS.md, a skill, a README or docs file, any markdown file or a code comment, or when the user says "propose changes" or "propose this".
+description: The human approval gate for rules, docs, markdown and comment changes. Submit each as a diff with the propose tools; the user steps through them in the workspace's diff pane (y approve, n deny, c ask for a change, e edit by hand) and you get back what to commit. In zero-comments mode its comments mode (the old comment-recommend skill) lists the few comments worth adding to the branch's diff and sends them through the same review. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, when you want to change CLAUDE.md, AGENTS.md, a skill, a README or docs file, any markdown file or a code comment, or when the user says "propose changes", "propose this", "recommend comments", "which comments are worth adding" or "comment-recommend".
 ---
 
 # Propose changes
@@ -26,7 +26,7 @@ A diff that mixes a comment into a code change is code. Keep the comment out of 
 
 - A change you have not made yet: write it as a unified diff of **one file** in the current repo (or folder; pass `dir` for another one, such as a dotfiles repo), read from the file as it is now (read it first, so the context lines match), and call `propose_add` with `why` (what the user gains; they read it beside the diff) and `diff`. A diff you wrote to a file in your scratch folder goes in `patch`. Do not edit the file: nothing is applied until the user approves.
 - A change already in the working tree (a doc edit made earlier in the session): send `git diff -- <file>` with `applied: true`. Approving keeps it, denying reverts it.
-- Comments: write the proposals file as `comment-recommend` describes and call `propose_add_comments` with it.
+- Comments (zero-comments mode, the last step before shipping): read `comments.md` (beside this file) and follow it: it gates on the mode, picks the few comments worth adding, writes the proposals file and calls `propose_add_comments` with it, then comes back to steps 2 to 4 here.
 
 One proposal per file and topic; several small ones review faster than one large one. A refusal names the reason (code, a diff that does not apply, a diff that does not apply): fix that and submit again.
 
