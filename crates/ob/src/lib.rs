@@ -143,6 +143,7 @@ mod tests {
     #[case(&["send", "w3", "hi"], Route::Rust)]
     #[case(&["send"], Route::Rust)]
     #[case(&["tab", "w1", "--prompt", "hi"], Route::Rust)]
+    #[case(&["thaw", "w1"], Route::Rust)]
     #[case(&["tabs"], Route::TypeScript)]
     #[case(&["layout"], Route::Rust)]
     #[case(&["layouts"], Route::TypeScript)]

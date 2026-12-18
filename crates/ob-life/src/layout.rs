@@ -240,12 +240,13 @@ pub(crate) fn tab_spec(
     name: &str,
     record: &serde_json::Map<String, Value>,
     prompt: Option<&str>,
+    resume: bool,
 ) -> Result<TabSpec, Failure> {
     let width = sidebar_width(&repos_table(ctx)?)?;
     let agent = agent_of(record)?;
     let repos = repo_names(record)?;
     let opts = Options {
-        resume: false,
+        resume,
         focus: true,
         agent_dir: Some(agent_dir(ctx, name, &repos, &agent)),
         prompt: prompt.map(str::to_owned),

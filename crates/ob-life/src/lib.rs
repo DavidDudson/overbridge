@@ -17,11 +17,13 @@ mod go;
 mod heads;
 mod host;
 mod layout;
+mod opening;
 mod order;
 mod release;
 mod send;
 mod state;
 mod tab;
+mod thaw;
 
 pub use host::tmux;
 
@@ -36,6 +38,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["layout"],
     &["go"],
     &["tab"],
+    &["thaw"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -92,6 +95,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),
+        ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };
 
