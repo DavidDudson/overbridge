@@ -7,16 +7,20 @@
 
 mod cdp;
 mod child;
+mod compositor;
 mod config;
 mod driver;
+mod geometry;
 mod host;
 mod launch;
 
 pub use cdp::{DecodeError, Decoder, MAX_MESSAGE_BYTES, Message, encode};
 pub use child::ChildProcess;
+pub use compositor::{Compositor, CompositorError, CompositorSurface, Hyprland, Runner};
 pub use config::{
     BrowserConfig, BrowserMode, ConfigError, DEFAULT_IDLE_CLOSE_MINUTES, ProfileScope,
 };
 pub use driver::{Driver, Process, ProcessError, Surface};
+pub use geometry::{CellSize, PaneCells, Rect, pane_rect};
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
