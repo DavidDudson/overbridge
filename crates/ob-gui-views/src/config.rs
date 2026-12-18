@@ -1,0 +1,88 @@
+//! The `gui-views:` config section: how the GUI shell reads the data views from the server.
+//!
+//! Every default is written as a literal and `defaults_are_pinned` pins them. Only the root `config.yml` sets it: the limits bound what
+//! the shell spawns and waits on, so a repo file must not loosen them.
+
+use std::time::Duration as StdDuration;
+
+use ob_section::{Reload, Scope, Section};
+use ob_units::{Duration, Millis};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// How the GUI shell reads and refreshes the data views.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct GuiViewsSection {
+    /// How long one read or refresh request to the server may take before it is given up as failed.
+    pub request_timeout: Duration,
+    /// How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`.
+    pub reconnect_delay: Duration,
+    /// The longest wait between two attempts to open the change stream while the server is away.
+    pub reconnect_max: Duration,
+    /// How long `overbridge config show` may run when the shell reads the settings and a button's command.
+    pub config_timeout: Duration,
+}
+
+impl Default for GuiViewsSection {
+    fn default() -> Self {
+        Self {
+            request_timeout: Duration::from(Millis::from(5_000)),
+            reconnect_delay: Duration::from(Millis::from(1_000)),
+            reconnect_max: Duration::from(Millis::from(30_000)),
+            config_timeout: Duration::from(Millis::from(10_000)),
+        }
+    }
+}
+
+impl Section for GuiViewsSection {
+    const NAME: &'static str = "gui-views";
+    const RELOAD: Reload = Reload::Restart;
+    const SCOPE: Scope = Scope::Root;
+    const ENV: bool = false;
+}
+
+/// `value` as a std duration.
+#[must_use]
+pub fn std_duration(value: Duration) -> StdDuration {
+    StdDuration::from_millis(u64::from(Millis::from(value)))
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn defaults_are_pinned() {
+        assert_eq!(
+            serde_json::to_value(GuiViewsSection::default()).unwrap_or_default(),
+            json!({
+                "request-timeout": "5s",
+                "reconnect-delay": "1s",
+                "reconnect-max": "30s",
+                "config-timeout": "10s",
+            })
+        );
+    }
+
+    #[test]
+    fn a_set_key_overrides_one_default_only() {
+        let got = GuiViewsSection::load(&json!({ "gui-views": { "reconnect-max": "2m" } }))
+            .expect("loads");
+
+        assert_eq!(std_duration(got.reconnect_max), StdDuration::from_secs(120));
+        assert_eq!(got.request_timeout, GuiViewsSection::default().request_timeout);
+    }
+
+    #[rstest]
+    #[case::bare_number(json!({ "request-timeout": 5 }))]
+    #[case::unknown_key(json!({ "poll": "1s" }))]
+    #[case::bad_unit(json!({ "config-timeout": "10x" }))]
+    fn a_bad_value_is_refused(#[case] section: serde_json::Value) {
+        let _error = GuiViewsSection::load(&json!({ "gui-views": section })).unwrap_err();
+    }
+}

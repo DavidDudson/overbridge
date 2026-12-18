@@ -16,7 +16,7 @@ use crate::validate::validate;
 ///
 /// The legacy parsers let these top-level keys through untouched and the [`Registry`] validates them.
 /// `ob`'s `sections::all()` must list the same names (a test there checks it).
-pub const SECTION_NAMES: &[&str] = &["checkq", "life", "lsp", "state"];
+pub const SECTION_NAMES: &[&str] = &["checkq", "life", "lsp", "state", "gui-views"];
 
 /// Where a value came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
