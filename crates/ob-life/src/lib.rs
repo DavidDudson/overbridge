@@ -11,6 +11,8 @@ use ob_cli::Env;
 use ob_mux::{Mux, TabLayout};
 
 mod args;
+mod block;
+mod caller;
 mod cleanup_mark;
 mod failure;
 mod go;
@@ -43,6 +45,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["thaw"],
     &["next"],
     &["icebox"],
+    &["block"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -102,6 +105,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
         ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
+        ["block", rest @ ..] => block::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };
 

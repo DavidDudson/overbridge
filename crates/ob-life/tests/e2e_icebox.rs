@@ -1,4 +1,4 @@
-//! `icebox` against a real tmux server and a fixture root: the workspace is marked, its handoff written and its tab closed.
+//! `icebox` and `block` against a real tmux server and a fixture root: the workspace is marked, its handoff written and its tab closed.
 
 mod common;
 mod tmux;
@@ -31,7 +31,11 @@ fn session(server: &Server) -> Res<()> {
 }
 
 fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
-    drive(world, None, &args(words), &server.client("ob"), &[])
+    run_as(server, world, words, &[])
+}
+
+fn run_as(server: &Server, world: &World, words: &[&str], vars: &[(&str, &str)]) -> Res<Ran> {
+    drive(world, None, &args(words), &server.client("ob"), vars)
 }
 
 fn state(world: &World) -> Res<Value> {
@@ -168,6 +172,100 @@ fn a_flag_or_the_callers_own_tab_is_left_to_typescript() -> Res<()> {
     assert_eq!((pruned.code, dropped.code, own.code), (-1, -1, -1));
     assert_eq!(std::fs::read_to_string(&file)?, before);
     assert_eq!(windows(&server), ["@root", "w1"]);
+
+    Ok(())
+}
+
+#[test]
+fn a_blocked_workspace_records_what_it_waits_on_and_the_handoff_says_so() -> Res<()> {
+    let server = Server::start("block");
+    session(&server)?;
+    assert!(
+        server
+            .tmux(&["new-window", "-d", "-t", "ob", "-n", "w2", "cat"])
+            .ok
+    );
+    let world = world("go")?;
+    pushed(&world)?;
+
+    let ran = run(&server, &world, &["block", "w2", "--on", "w1"])?;
+    let mark = state(&world)?["workspaces"]["w2"]["iceboxed"].clone();
+    let handoff = mark["handoff"].as_str().unwrap_or_default().to_owned();
+    let text = std::fs::read_to_string(&handoff)?;
+
+    assert_eq!(ran.code, 0);
+    assert_eq!(
+        ran.out,
+        format!("blocked w2 on w1; handoff at {handoff}; it thaws when w1 merges")
+    );
+    assert_eq!(mark["reason"], "blocked");
+    assert_eq!(
+        mark["blocked"],
+        serde_json::json!({"on": {"ws": "w1", "repo": "app", "branch": "feat/x"}})
+    );
+    assert!(
+        text.contains("You are blocked on w1 (app:feat/x); overbridge thaws you when it merges."),
+        "{text}"
+    );
+    assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+#[test]
+fn a_block_that_would_never_thaw_is_refused() -> Res<()> {
+    let server = Server::start("block-refused");
+    session(&server)?;
+    let world = world("go")?;
+    pushed(&world)?;
+    assert_eq!(
+        run(&server, &world, &["block", "w1", "--on", "w3"])?.code,
+        0
+    );
+    let file = world.root.join(".overbridge/state.json");
+    let before = std::fs::read_to_string(&file)?;
+    let said = |ran: Ran| (ran.code, ran.err);
+    let agent = [("CLAUDECODE", "1"), ("OVERBRIDGE_NAME", "w2")];
+
+    let own = run(&server, &world, &["block", "w2", "--on", "w2"])?;
+    let cycle = run(&server, &world, &["block", "w3", "--on", "w1"])?;
+    let again = run(&server, &world, &["block", "w1", "--on", "w2"])?;
+    let other = run_as(&server, &world, &["block", "w3", "--on", "w2"], &agent)?;
+    let usage = run(&server, &world, &["block", "w2"])?;
+    let by_pr = run(&server, &world, &["block", "w2", "--on-pr", "acme/app#4"])?;
+
+    assert_eq!(
+        said(own),
+        (1, "overbridge: w2 cannot be blocked on itself".to_owned())
+    );
+    assert_eq!(
+        said(cycle),
+        (
+            1,
+            "overbridge: w1 is itself waiting on w3: a cycle would never thaw".to_owned()
+        )
+    );
+    assert_eq!(
+        said(again),
+        (1, "overbridge: w1 is already blocked".to_owned())
+    );
+    assert_eq!(
+        said(other),
+        (
+            1,
+            "overbridge: an agent can block only its own workspace".to_owned()
+        )
+    );
+    assert_eq!(
+        said(usage),
+        (
+            1,
+            "overbridge: usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>"
+                .to_owned()
+        )
+    );
+    assert_eq!(by_pr.code, -1);
+    assert_eq!(std::fs::read_to_string(&file)?, before);
 
     Ok(())
 }

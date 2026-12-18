@@ -146,6 +146,7 @@ mod tests {
     #[case(&["next"], Route::Rust)]
     #[case(&["nexts"], Route::TypeScript)]
     #[case(&["icebox", "w1"], Route::Rust)]
+    #[case(&["block", "w1", "--on", "w2"], Route::Rust)]
     #[case(&["tabs"], Route::TypeScript)]
     #[case(&["layout"], Route::Rust)]
     #[case(&["layouts"], Route::TypeScript)]
