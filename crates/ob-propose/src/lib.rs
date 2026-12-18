@@ -1,0 +1,13 @@
+//! `overbridge propose`: the human approval gate for rules, docs, markdown and comment changes. An agent submits each change as a
+//! unified diff; the user steps through them and the agent gets a structured result saying what to commit.
+
+mod classify;
+mod model;
+mod store;
+
+pub use classify::{Kind, ParsedPatch, PatchError, PatchLine, classify, code_refusal, parse_patch};
+pub use model::{
+    Batch, ChangeProposal, ChangedNote, CommitDir, Decision, ModelError, NewProposal, Outcome, Status, add, decide,
+    result_of, revise,
+};
+pub use store::{UpdateError, read_batch, update_batch};

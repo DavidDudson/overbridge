@@ -1,0 +1,590 @@
+[
+ {
+  "name": "claude md",
+  "file": "CLAUDE.md",
+  "diff": "diff --git a/CLAUDE.md b/CLAUDE.md\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1,2 +1,3 @@\n a\n+b\n c\n",
+  "kind": "rules",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "CLAUDE.md",
+    "created": false,
+    "lines": [
+     {
+      "sign": " ",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 2
+     },
+     {
+      "sign": " ",
+      "text": "c",
+      "line": 3
+     }
+    ],
+    "firstChange": 2
+   }
+  }
+ },
+ {
+  "name": "skill",
+  "file": "plugin/skills/x/SKILL.md",
+  "diff": "diff --git a/plugin/skills/x/SKILL.md b/plugin/skills/x/SKILL.md\n--- a/plugin/skills/x/SKILL.md\n+++ b/plugin/skills/x/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "rules",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "plugin/skills/x/SKILL.md",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "readme docs",
+  "file": "README.md",
+  "diff": "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "docs",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "README.md",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "docs dir",
+  "file": "docs/x.txt",
+  "diff": "diff --git a/docs/x.txt b/docs/x.txt\n--- a/docs/x.txt\n+++ b/docs/x.txt\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "docs",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "docs/x.txt",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "rst",
+  "file": "notes.rst",
+  "diff": "diff --git a/notes.rst b/notes.rst\n--- a/notes.rst\n+++ b/notes.rst\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "docs",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "notes.rst",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "markdown",
+  "file": "src/a.md",
+  "diff": "diff --git a/src/a.md b/src/a.md\n--- a/src/a.md\n+++ b/src/a.md\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "src/a.md",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "comment add ts",
+  "file": "a.ts",
+  "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,3 @@\n let a = 1;\n+// why a\n let b = 2;\n",
+  "kind": "comments",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.ts",
+    "created": false,
+    "lines": [
+     {
+      "sign": " ",
+      "text": "let a = 1;",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "// why a",
+      "line": 2
+     },
+     {
+      "sign": " ",
+      "text": "let b = 2;",
+      "line": 3
+     }
+    ],
+    "firstChange": 2
+   }
+  }
+ },
+ {
+  "name": "comment edit ts",
+  "file": "a.ts",
+  "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,3 @@\n let a = 1;\n-// old\n+// new\n let b = 2;\n",
+  "kind": "comments",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.ts",
+    "created": false,
+    "lines": [
+     {
+      "sign": " ",
+      "text": "let a = 1;",
+      "line": 1
+     },
+     {
+      "sign": "-",
+      "text": "// old",
+      "line": 2
+     },
+     {
+      "sign": "+",
+      "text": "// new",
+      "line": 2
+     },
+     {
+      "sign": " ",
+      "text": "let b = 2;",
+      "line": 3
+     }
+    ],
+    "firstChange": 2
+   }
+  }
+ },
+ {
+  "name": "comment and code",
+  "file": "a.ts",
+  "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,3 @@\n let a = 1;\n+// why\n+let c = 3;\n let b = 2;\n",
+  "kind": "code",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.ts",
+    "created": false,
+    "lines": [
+     {
+      "sign": " ",
+      "text": "let a = 1;",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "// why",
+      "line": 2
+     },
+     {
+      "sign": "+",
+      "text": "let c = 3;",
+      "line": 3
+     },
+     {
+      "sign": " ",
+      "text": "let b = 2;",
+      "line": 4
+     }
+    ],
+    "firstChange": 2
+   }
+  }
+ },
+ {
+  "name": "code",
+  "file": "a.ts",
+  "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-let a = 1;\n+let a = 2;\n",
+  "kind": "code",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.ts",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "let a = 1;",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "let a = 2;",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "directive",
+  "file": "a.ts",
+  "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,2 @@\n+// @ts-ignore\n let a = 1;\n",
+  "kind": "code",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.ts",
+    "created": false,
+    "lines": [
+     {
+      "sign": "+",
+      "text": "// @ts-ignore",
+      "line": 1
+     },
+     {
+      "sign": " ",
+      "text": "let a = 1;",
+      "line": 2
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "hash comment py",
+  "file": "a.py",
+  "diff": "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n+# note\n x = 1\n",
+  "kind": "comments",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.py",
+    "created": false,
+    "lines": [
+     {
+      "sign": "+",
+      "text": "# note",
+      "line": 1
+     },
+     {
+      "sign": " ",
+      "text": "x = 1",
+      "line": 2
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "new file",
+  "file": "n.md",
+  "diff": "--- /dev/null\n+++ b/n.md\n@@ -0,0 +1,2 @@\n+a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "n.md",
+    "created": true,
+    "lines": [
+     {
+      "sign": "+",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 2
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "deleted file",
+  "file": "a.ts",
+  "diff": "--- a/a.ts\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n",
+  "kind": "code",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.ts",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "-",
+      "text": "b",
+      "line": 2
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "two files",
+  "file": "a.md",
+  "diff": "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/b.md b/b.md\n--- a/b.md\n+++ b/b.md\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": false,
+   "error": "the diff covers more than one file"
+  }
+ },
+ {
+  "name": "rename header",
+  "file": "a.md",
+  "diff": "diff --git a/a.md b/b.md\nsimilarity index 90%\nrename from a.md\nrename to b.md\n--- a/a.md\n+++ b/b.md\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": false,
+   "error": "unsupported line before the first hunk: similarity index 90%"
+  }
+ },
+ {
+  "name": "outside repo",
+  "file": "../x.md",
+  "diff": "--- a/../x.md\n+++ b/../x.md\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": false,
+   "error": "../x.md: the path must be inside the repo"
+  }
+ },
+ {
+  "name": "absolute",
+  "file": "/etc/x",
+  "diff": "--- /etc/x\n+++ /etc/x\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "code",
+  "parsed": {
+   "ok": false,
+   "error": "/etc/x: the path must be inside the repo"
+  }
+ },
+ {
+  "name": "changes nothing",
+  "file": "a.md",
+  "diff": "--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n a\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": false,
+   "error": "the diff changes nothing"
+  }
+ },
+ {
+  "name": "no headers",
+  "file": "a.md",
+  "diff": "@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": false,
+   "error": "the diff names no file: it needs --- and +++ headers"
+  }
+ },
+ {
+  "name": "junk",
+  "file": "a.md",
+  "diff": "hello\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": false,
+   "error": "unsupported line before the first hunk: hello"
+  }
+ },
+ {
+  "name": "bad body line",
+  "file": "a.md",
+  "diff": "--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-a\n+b\n?x\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": false,
+   "error": "unexpected line in the diff: ?x"
+  }
+ },
+ {
+  "name": "no newline marker and blank context",
+  "file": "a.md",
+  "diff": "--- a/a.md\n+++ b/a.md\n@@ -3,3 +3,3 @@\n a\n\n-b\n+c\n\\ No newline at end of file\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.md",
+    "created": false,
+    "lines": [
+     {
+      "sign": " ",
+      "text": "a",
+      "line": 3
+     },
+     {
+      "sign": " ",
+      "text": "",
+      "line": 4
+     },
+     {
+      "sign": "-",
+      "text": "b",
+      "line": 5
+     },
+     {
+      "sign": "+",
+      "text": "c",
+      "line": 5
+     }
+    ],
+    "firstChange": 5
+   }
+  }
+ },
+ {
+  "name": "tab in header",
+  "file": "a.md",
+  "diff": "--- a/a.md\t2020\n+++ b/a.md\t2020\n@@ -1 +1 @@\n-a\n+b\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.md",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "removed dashes line",
+  "file": "a.sql",
+  "diff": "--- a/a.sql\n+++ b/a.sql\n@@ -1,2 +1,1 @@\n--- old note\n x\n",
+  "kind": "comments",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.sql",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "-- old note",
+      "line": 1
+     },
+     {
+      "sign": " ",
+      "text": "x",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ },
+ {
+  "name": "crlf end",
+  "file": "a.md",
+  "diff": "--- a/a.md\r\n+++ b/a.md\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n",
+  "kind": "markdown",
+  "parsed": {
+   "ok": true,
+   "value": {
+    "file": "a.md\r",
+    "created": false,
+    "lines": [
+     {
+      "sign": "-",
+      "text": "a\r",
+      "line": 1
+     },
+     {
+      "sign": "+",
+      "text": "b",
+      "line": 1
+     }
+    ],
+    "firstChange": 1
+   }
+  }
+ }
+]
