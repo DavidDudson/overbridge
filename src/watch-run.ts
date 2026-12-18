@@ -869,9 +869,9 @@ export async function runReviewTick(): Promise<void> {
 }
 
 /** What the last tick left unwatched and why, for `overbridge watch ls`. */
-export const watchStatusPath = () => join(metaDir(), "watch-status.json");
+const watchStatusPath = () => join(metaDir(), "watch-status.json");
 
-export interface WatchStatus {
+interface WatchStatus {
   at: string;
   watched: number;
   notWatched: WatchReport["notWatched"];

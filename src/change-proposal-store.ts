@@ -2,11 +2,10 @@
  * The proposal batch of one workspace, `<meta>/propose/<ws>.json`. The agent (add, update) and the review pane (decisions) both write
  * it, so every change is a read-modify-write under an mkdir lock, written by atomic rename.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Batch, type ChangeProposal, emptyBatch, isOpen, Status } from "./change-proposal";
 import { Kind } from "./change-proposal-classify";
-import { withLock } from "./diff-focus";
 import { isJsonBoolean, isJsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
 
 const batchPath = (meta: string, ws: string): string => join(meta, "propose", `${ws}.json`);
@@ -66,32 +65,6 @@ export function readBatch(meta: string, ws: string): Batch {
   } catch {
     return emptyBatch();
   }
-}
-
-/** Applies `f` to the stored batch and writes what it returns; hands back that batch. A throw writes nothing. */
-export function updateBatch(meta: string, ws: string, f: (b: Batch) => Batch): Batch {
-  const file = batchPath(meta, ws);
-
-  mkdirSync(join(meta, "propose"), { recursive: true, mode: 0o700 });
-
-  return withLock(
-    `${file}.lock`,
-    () => {
-      const next = f(readBatch(meta, ws));
-      const tmp = `${file}.${process.pid}.tmp`;
-
-      try {
-        writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 });
-        renameSync(tmp, file);
-      } catch (e) {
-        rmSync(tmp, { force: true });
-        throw e;
-      }
-
-      return next;
-    },
-    "propose",
-  );
 }
 
 export const openProposals = (meta: string, ws: string): number => readBatch(meta, ws).proposals.filter(isOpen).length;
