@@ -27,7 +27,7 @@ pub(crate) struct Mod {
 }
 
 /// The `name` and `version` of the plugin.json in `dir`; each is none unless it is a string.
-fn read_manifest(dir: &Path) -> (Option<String>, Option<String>) {
+pub(crate) fn read_manifest(dir: &Path) -> (Option<String>, Option<String>) {
     let parsed = fs::read_to_string(dir.join(MANIFEST))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok());

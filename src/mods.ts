@@ -1,6 +1,6 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { isJsonObject, isJsonString } from "./json";
 import { NAME_RE, packageRoot, root } from "./paths";
 import type { PluginSettings } from "./plugins";
@@ -239,14 +239,6 @@ export function bundledModsSettings(dir = bundledModsDir(), overridden: Readonly
   }
 }
 
-/** Whether `source` is a git URL rather than a local folder. */
-export const isGitUrl = (source: string) => /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source);
-
-/** The folder name a source installs to when no `--name` is given: its last path segment, without `.git`. */
-export function defaultModName(source: string): string {
-  return basename(source.replace(/\/+$/, "").replace(/^.*:/, "")).replace(/\.git$/, "");
-}
-
 export interface ModsDeps {
   dir: string;
   run: Runner;
@@ -262,183 +254,8 @@ export const safeRun: Runner = (cmd, opts) => {
   }
 };
 
-const defaultDeps = (): ModsDeps => ({ dir: configuredModsDir(), run: safeRun, out: (line) => console.log(line) });
-
-function validate(deps: ModsDeps, dir: string): RunResult {
-  return deps.run(["claude", "plugin", "validate", dir]);
-}
-
 /** A command's stdout and stderr, trimmed and joined, for an error message. */
 export const combinedOutput = (r: RunResult) => [r.stdout, r.stderr].flatMap((s) => (s.trim() ? [s.trim()] : [])).join("\n");
-
-function removeModFolder(path: string) {
-  if (isLink(path)) {
-    unlinkSync(path);
-  } else {
-    rmSync(path, { recursive: true, force: true });
-  }
-}
-
-/** Why the mod in `dir` may not load (no plugin name, a rejected validation, a plugin name another mod has), or undefined. */
-function checkMod(deps: ModsDeps, dir: string, folder: string): string | undefined {
-  const { name: plugin } = readManifest(dir);
-
-  if (plugin === undefined) {
-    return `it has no ${MANIFEST} with a name, so it is not a Claude Code plugin`;
-  }
-
-  const validation = validate(deps, dir);
-
-  if (!validation.ok) {
-    return `claude plugin validate rejects it:\n${combinedOutput(validation)}`;
-  }
-
-  const clash = listMods(deps.dir).find((m) => m.folder !== folder && m.plugin === plugin);
-
-  return clash ? `the mod in ${clash.dir} already has the plugin name '${plugin}'; remove one with 'overbridge mods rm ${clash.folder}'` : undefined;
-}
-
-/** Clone or link `source` to `dest`, or say why it could not. */
-function fetchMod(source: string, dest: string, deps: ModsDeps): string | undefined {
-  if (!isGitUrl(source)) {
-    symlinkSync(resolve(source), dest);
-
-    return undefined;
-  }
-
-  const clone = deps.run(["git", "clone", source, dest]);
-
-  return clone.ok ? undefined : `git clone ${source} failed:\n${combinedOutput(clone)}`;
-}
-
-/** `overbridge mods install <git-url|path> [--name x]`: clone or link a mod, check it, and add it to the marketplace. */
-export function installMod(source: string, name: string | undefined, deps: ModsDeps = defaultDeps()): Mod {
-  const folder = name ?? defaultModName(source);
-
-  if (!NAME_RE.test(folder)) {
-    throw new OverbridgeError(`'${folder}' is not a valid mod name: use letters, digits, '.', '_' and '-', starting with a letter or digit. Pass one with --name.`);
-  }
-
-  const dest = join(deps.dir, folder);
-
-  if (existsOrIsLink(dest)) {
-    throw new OverbridgeError(`a mod named '${folder}' is already installed at ${dest}. Remove it with 'overbridge mods rm ${folder}' or pick another --name.`);
-  }
-
-  if (!isGitUrl(source) && !existsSync(resolve(source))) {
-    throw new OverbridgeError(`${resolve(source)} does not exist: pass a git URL or a folder holding ${MANIFEST}`);
-  }
-
-  mkdirSync(deps.dir, { recursive: true });
-
-  try {
-    const problem = fetchMod(source, dest, deps) ?? checkMod(deps, dest, folder);
-
-    if (problem) {
-      throw new OverbridgeError(`${source} was not installed: ${problem}`);
-    }
-  } catch (e) {
-    removeModFolder(dest);
-
-    try {
-      writeModsMarketplace(deps.dir, { drop: [folder] });
-    } catch (cleanup) {
-      deps.out(`warning: could not update the marketplace after removing ${dest}: ${errorMessage(cleanup)}`);
-    }
-
-    throw e;
-  }
-
-  writeModsMarketplace(deps.dir, { add: [folder] });
-  const mod = listMods(deps.dir).find((m) => m.folder === folder);
-
-  if (!mod) {
-    throw new OverbridgeError(`${dest} vanished while it was being installed`);
-  }
-
-  deps.out(`installed ${folder} (${mod.plugin}@${MODS_MARKETPLACE}) from ${source}; each workspace Claude started from now on loads it`);
-
-  return mod;
-}
-
-/** The outcome of updating one mod. `Kept` failed but stays on the version that passed (a failed pull, or a reset); `Failed` no longer loads. */
-const UpdateOutcome = { Updated: "updated", Skipped: "skipped", Kept: "kept", Failed: "failed" } as const;
-
-type UpdateOutcome = (typeof UpdateOutcome)[keyof typeof UpdateOutcome];
-
-/** What updating one mod did, and the line that explains it. */
-interface UpdateResult {
-  outcome: UpdateOutcome;
-  detail: string;
-}
-
-/** Check a mod that has no git history to pull (a link or a plain folder), so the marketplace can list it. */
-function recheck(mod: Mod, deps: ModsDeps): UpdateResult {
-  const why = mod.source === ModSource.Link ? `linked to ${readlinkSync(mod.dir)}; edit it there` : "not a git checkout";
-  const problem = checkMod(deps, mod.dir, mod.folder);
-
-  return problem === undefined ? { outcome: UpdateOutcome.Skipped, detail: why } : { outcome: UpdateOutcome.Failed, detail: `${why}, and ${problem}` };
-}
-
-/** Pull a git mod and check it again; a pull that fails the checks is reset to the commit that passed. */
-function updateOne(mod: Mod, deps: ModsDeps): UpdateResult {
-  if (mod.source !== ModSource.Git) {
-    return recheck(mod, deps);
-  }
-
-  const before = deps.run(["git", "rev-parse", "HEAD"], { cwd: mod.dir });
-  const pull = deps.run(["git", "pull", "--ff-only"], { cwd: mod.dir });
-
-  if (!pull.ok) {
-    return { outcome: UpdateOutcome.Kept, detail: `git pull --ff-only failed, so it stays on the commit that passed: ${combinedOutput(pull)}` };
-  }
-
-  const problem = checkMod(deps, mod.dir, mod.folder);
-
-  if (problem === undefined) {
-    return { outcome: UpdateOutcome.Updated, detail: pull.stdout.trim().split("\n").at(-1) ?? "" };
-  }
-
-  const head = before.stdout.trim();
-  const after = deps.run(["git", "rev-parse", "HEAD"], { cwd: mod.dir }).stdout.trim();
-  const moved = before.ok && head !== "" && head !== after;
-
-  if (!moved) {
-    return { outcome: UpdateOutcome.Failed, detail: `${problem}; it no longer loads` };
-  }
-
-  // --keep moves HEAD back but keeps local edits to the clone, and refuses when they would conflict
-  const reset = deps.run(["git", "reset", "--keep", head], { cwd: mod.dir });
-
-  if (reset.ok) {
-    return { outcome: UpdateOutcome.Kept, detail: `pulled, but ${problem}; reset to ${head}, the last commit that passed` };
-  }
-
-  return { outcome: UpdateOutcome.Failed, detail: `pulled, but ${problem}; could not reset it, so it no longer loads` };
-}
-
-/** `overbridge mods update [name]`: fast-forward each git mod (or only `name`) and check it again. Returns the failures. */
-export function updateMods(name: string | undefined, deps: ModsDeps = defaultDeps()): number {
-  const mods = listMods(deps.dir).filter((m) => name === undefined || m.folder === name);
-
-  if (name !== undefined && !mods.length) {
-    throw new OverbridgeError(`no mod named '${name}' in ${deps.dir}; 'overbridge mods ls' lists them`);
-  }
-
-  const results = mods.map((m) => ({ mod: m, ...updateOne(m, deps) }));
-  results.forEach((r) => deps.out(`${r.mod.folder}: ${r.outcome}${r.detail ? ` (${r.detail})` : ""}`));
-
-  const passed = results.filter((r) => r.outcome === UpdateOutcome.Updated || r.outcome === UpdateOutcome.Skipped).map((r) => r.mod.folder);
-  const failed = results.filter((r) => r.outcome === UpdateOutcome.Failed).map((r) => r.mod.folder);
-
-  if (mods.length) {
-    writeModsMarketplace(deps.dir, { add: passed, drop: failed });
-  } else {
-    deps.out(`no mods installed in ${deps.dir}`);
-  }
-
-  return results.filter((r) => r.outcome === UpdateOutcome.Failed || r.outcome === UpdateOutcome.Kept).length;
-}
 
 /** The bundled marketplace's entries, or why they can't be read. */
 function readBundledEntries(dir: string): MarketplaceEntry[] | string {

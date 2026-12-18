@@ -54,14 +54,21 @@ fn marketplace(mods: &[Mod]) -> Marketplace<'_> {
     }
 }
 
-/// Rewrite marketplace.json to the folders it lists now, minus `drop`, so it only ever holds mods that passed their checks.
-/// A rename keeps tabs launching at once from reading a half-written file.
-pub(crate) fn drop_from(dir: &Path, drop: &str) -> Result<(), Failure> {
+/// The folders marketplace.json is rewritten to list: those it lists now plus `add`, minus `drop`.
+pub(crate) struct Change<'folders> {
+    pub(crate) add: &'folders [String],
+    pub(crate) drop: &'folders [String],
+}
+
+/// Rewrite marketplace.json to the folders it lists now, plus `change.add` and minus `change.drop`, so it only ever holds mods that
+/// passed their checks. A rename keeps tabs launching at once from reading a half-written file.
+pub(crate) fn rewrite(dir: &Path, change: &Change<'_>) -> Result<(), Failure> {
     let listed = ob_ws::mods_entries(dir).map_err(|fault| Failure::new(fault.to_string()))?;
     let keep: Vec<&str> = listed
         .iter()
         .map(|(_, source)| source.strip_prefix("./").unwrap_or(source))
-        .filter(|folder| *folder != drop)
+        .chain(change.add.iter().map(String::as_str))
+        .filter(|folder| !change.drop.iter().any(|dropped| dropped == folder))
         .collect();
     let kept: Vec<Mod> = list_mods(dir)
         .into_iter()

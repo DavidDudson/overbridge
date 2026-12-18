@@ -1,11 +1,15 @@
-//! `overbridge mods`: the commands that list and remove the Claude Code mods every workspace Claude loads (`src/mods-cmd.ts`
-//! and `src/mods.ts`, layer by layer, epic #801, #805). Served so far: `mods`, `mods ls` and `mods rm`.
+//! `overbridge mods`: the commands that list, install, update and remove the Claude Code mods every workspace Claude loads
+//! (`src/mods-cmd.ts` and `src/mods.ts`, epic #801, #805).
 
+mod args;
+mod check;
 mod failure;
 mod folder;
+mod install;
 mod ls;
 mod market;
 mod rm;
+mod update;
 
 use std::path::Path;
 
@@ -56,14 +60,23 @@ pub struct Env<'env> {
     pub bundled: Option<&'env Path>,
     /// Whether an agent runs this process: it may list mods, not change them.
     pub under_agent: bool,
+    /// Where a relative install source is resolved from.
+    pub cwd: &'env Path,
     pub runner: &'env dyn Runner,
 }
 
 impl Reply {
     fn said(text: &str) -> Self {
+        Self::lines(&[text.to_owned()], 0)
+    }
+
+    fn lines(lines: &[String], code: i32) -> Self {
         Self {
-            code: 0,
-            stdout: format!("{text}\n"),
+            code,
+            stdout: lines
+                .iter()
+                .flat_map(|line| [line.as_str(), "\n"])
+                .collect(),
             stderr: String::new(),
         }
     }
@@ -77,26 +90,31 @@ impl Reply {
     }
 }
 
-/// Run `overbridge mods <argv>`; none for a command this crate does not serve, nothing printed.
+/// Run `overbridge mods <argv>`: every word is served here, so nothing falls back.
 #[must_use]
-pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
-    let sub = argv.first().map_or("ls", String::as_str);
+pub fn run(argv: &[String], env: &Env<'_>) -> Reply {
+    let parsed = match args::parse(argv) {
+        Ok(parsed) => parsed,
+        Err(failure) => return Reply::failed(&failure),
+    };
+    let mut words = parsed.words.iter();
+    let sub = words.next().map_or("ls", String::as_str);
+    let word = words.next().map(String::as_str);
 
-    if !matches!(sub, "ls" | "rm") || argv.iter().skip(1).any(|word| word.starts_with('-')) {
-        return None;
-    }
-    if argv.len() > 2 {
-        return Some(Reply::failed(&Failure::new(USAGE)));
+    if words.next().is_some() || (parsed.name.is_some() && sub != "install") {
+        return Reply::failed(&Failure::new(USAGE));
     }
     if sub != "ls" && env.under_agent {
-        return Some(Reply::failed(&Failure::new(REFUSED)));
+        return Reply::failed(&Failure::new(REFUSED));
     }
 
-    Some(match (sub, argv.get(1)) {
+    match (sub, word) {
         ("ls", None) => ls(env),
         ("rm", Some(name)) => rm(env, name),
+        ("install", Some(source)) => install(env, source, parsed.name.as_deref()),
+        ("update", name) => update(env, name),
         _ => Reply::failed(&Failure::new(USAGE)),
-    })
+    }
 }
 
 /// The mods folder and whether the bundled mods are on, from the root config.
@@ -139,5 +157,32 @@ fn rm(env: &Env<'_>, name: &str) -> Reply {
     match folders(env).and_then(|(dir, _)| rm::remove(&dir, name)) {
         Ok(line) => Reply::said(&line),
         Err(failure) => Reply::failed(&failure),
+    }
+}
+
+fn install(env: &Env<'_>, source: &str, name: Option<&str>) -> Reply {
+    let mut out = Vec::new();
+    let result =
+        folders(env).and_then(|(dir, _)| install::install(env, &dir, source, name, &mut out));
+
+    match result {
+        Ok(()) => Reply::lines(&out, 0),
+        Err(failure) => Reply {
+            stdout: Reply::lines(&out, 0).stdout,
+            ..Reply::failed(&failure)
+        },
+    }
+}
+
+fn update(env: &Env<'_>, name: Option<&str>) -> Reply {
+    let mut out = Vec::new();
+    let result = folders(env).and_then(|(dir, _)| update::update(env, &dir, name, &mut out));
+
+    match result {
+        Ok(failures) => Reply::lines(&out, i32::from(failures > 0)),
+        Err(failure) => Reply {
+            stdout: Reply::lines(&out, 0).stdout,
+            ..Reply::failed(&failure)
+        },
     }
 }

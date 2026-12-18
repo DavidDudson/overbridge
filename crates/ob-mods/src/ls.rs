@@ -4,9 +4,9 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+use crate::Env;
 use crate::failure::Failure;
 use crate::folder::{Mod, Source, list_mods};
-use crate::{Env, Run};
 
 /// Where the bundled mods come from.
 #[derive(Clone, Copy)]
@@ -20,16 +20,6 @@ struct Look<'text> {
     source: String,
     loaded: &'text HashSet<String>,
     not_loaded: &'text str,
-}
-
-/// A command's stdout and stderr, trimmed and joined, for an error message.
-fn combined(run: &Run) -> String {
-    [run.stdout.trim(), run.stderr.trim()]
-        .iter()
-        .filter(|text| !text.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn source_of(env: &Env<'_>, found: &Mod) -> String {
@@ -68,7 +58,7 @@ fn row(env: &Env<'_>, found: &Mod, look: &Look<'_>) -> String {
     } else {
         format!(
             "invalid: {}",
-            combined(&validation).split('\n').next().unwrap_or_default()
+            validation.combined().split('\n').next().unwrap_or_default()
         )
     };
 
