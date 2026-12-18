@@ -41,6 +41,7 @@ mod session;
 
 use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
+use crate::error::{CaptureError, NestedError};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, workspace_class};
 use session::queued;
@@ -270,7 +271,7 @@ const fn ignore(_: &str) {}
 fn swallow<Item, ErrorKind>(_: Result<Item, ErrorKind>) {}
 
 impl shell::Deps for Deps<'_> {
-    fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
+    fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError> {
         self.inner.capture(command, dir)
     }
 
@@ -703,18 +704,15 @@ const fn has_view(pred: &Parsed) -> bool {
 }
 
 /// A nested check inside a held run: the command runs at once, with no ticket and no history.
-fn run_nested(plan: &Plan) -> Result<Outcome, String> {
+fn run_nested(plan: &Plan) -> Result<Outcome, NestedError> {
     let inv = &plan.inv;
-    let (program, rest) = inv
-        .cmd
-        .split_first()
-        .ok_or_else(|| "empty command".to_owned())?;
+    let (program, rest) = inv.cmd.split_first().ok_or(NestedError::Empty)?;
     let status = Command::new(program)
         .args(rest)
         .current_dir(&inv.cwd)
         .envs(inv.env.iter().map(|(kind, val)| (kind, val)))
         .status()
-        .map_err(|err| format!("{program}: {err}"))?;
+        .map_err(|err| NestedError::Spawn(program.clone(), err))?;
 
     Ok(Outcome {
         code: exit_code_of(status),
@@ -934,7 +932,7 @@ fn finish(
     };
     let started = system_clock_ms();
     let outcome = if set(vars, HELD_ENV) {
-        run_nested(plan).map_err(|err| refused(log, &err))?
+        run_nested(plan).map_err(|err| refused(log, &err.to_string()))?
     } else {
         queued(&ctx, log)?
     };

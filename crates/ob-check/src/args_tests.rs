@@ -8,6 +8,7 @@ use super::shell::{
     Deps, EnvVars, Invocation, Spec, cache_key, env_diff, invocation, leading_program, parse_env0,
 };
 use super::*;
+use crate::error::CaptureError;
 
 fn argv(words: &[&str]) -> Vec<String> {
     words.iter().map(|writer| (*writer).to_owned()).collect()
@@ -312,10 +313,8 @@ fn grep_takes_what_javascript_takes() {
         assert_eq!(compile_grep(source).is_ok(), true, "{source}");
     }
     assert_eq!(
-        compile_grep("(").err(),
-        Some(format!(
-            "--grep expects a regular expression (got '(')\n{USAGE}"
-        ))
+        compile_grep("(").err().map(|err| err.to_string()),
+        Some("--grep expects a regular expression (got '(')".to_owned())
     );
 }
 
@@ -347,7 +346,7 @@ impl Fake {
 }
 
 impl Deps for Fake {
-    fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
+    fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError> {
         self.captured
             .borrow_mut()
             .push(format!("{command}@{}", dir.display()));

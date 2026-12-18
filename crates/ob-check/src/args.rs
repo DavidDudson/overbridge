@@ -9,6 +9,8 @@ use std::path::{Component, Path, PathBuf};
 use ob_cli::Env;
 use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
+use crate::error::GrepError;
+
 /// What the arguments after `check` ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Parse {
@@ -45,10 +47,11 @@ pub const USAGE: &str = "usage: overbridge check [repo] [--ws name] [--dir path]
 ///
 /// # Errors
 /// The text TypeScript fails with, usage included.
-pub fn compile_grep(source: &str) -> Result<regress::Regex, String> {
-    regress::Regex::new(source)
-        .ok()
-        .ok_or_else(|| format!("--grep expects a regular expression (got '{source}')\n{USAGE}"))
+pub fn compile_grep(source: &str) -> Result<regress::Regex, GrepError> {
+    regress::Regex::new(source).map_err(|cause| GrepError {
+        pattern: source.to_owned(),
+        cause,
+    })
 }
 
 const BOOLEANS: [&str; 3] = ["force", "fresh", "quiet"];
@@ -225,9 +228,9 @@ pub fn parse(args: &[String]) -> Parse {
     };
 
     if let Some(source) = &flags.grep
-        && let Err(text) = compile_grep(source)
+        && let Err(err) = compile_grep(source)
     {
-        return Parse::Refuse(text);
+        return Parse::Refuse(format!("{err}\n{USAGE}"));
     }
     let command = cut
         .and_then(|ch| args.get(ch.saturating_add(1)..))
@@ -596,6 +599,7 @@ pub mod shell {
     use sha2::{Digest as _, Sha256};
 
     use super::{Stop, js_join};
+    use crate::error::CaptureError;
 
     /// How to enter a repo's dev shell: the `shell` block of its config.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -650,7 +654,7 @@ pub mod shell {
         /// # Errors
         ///
         /// Returns the text TypeScript fails with when the command cannot run or exits unsuccessfully.
-        fn capture(&self, command: &str, dir: &Path) -> Result<String, String>;
+        fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError>;
         fn read(&self, file: &Path) -> Option<String>;
         /// Write `text` to `file` through a temp file and a rename, creating its folder.
         ///
@@ -763,7 +767,9 @@ pub mod shell {
         if let Some(cached) = deps.read(&file).as_deref().and_then(parse_cached_env) {
             return Ok(cached);
         }
-        let captured = deps.capture(command, dir).map_err(Stop::Refuse)?;
+        let captured = deps
+            .capture(command, dir)
+            .map_err(|err| Stop::Refuse(err.to_string()))?;
         let env = env_diff(&deps.base(), parse_env0(&captured));
         let json: Map<String, Value> = env
             .iter()
@@ -876,18 +882,24 @@ pub mod shell {
     }
 
     impl Deps for System {
-        fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
-            let failed =
-                |why: &str| format!("shell.env `{command}` failed in {}:\n{why}", dir.display());
+        fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError> {
             let out = std::process::Command::new("sh")
                 .args(["-c", command])
                 .current_dir(dir)
                 .stdin(Stdio::null())
                 .output()
-                .map_err(|error| failed(&error.to_string()))?;
+                .map_err(|source| CaptureError::Spawn {
+                    command: command.to_owned(),
+                    dir: dir.to_path_buf(),
+                    source,
+                })?;
 
             if !out.status.success() {
-                return Err(failed(js::trim(&String::from_utf8_lossy(&out.stderr))));
+                return Err(CaptureError::Failed {
+                    command: command.to_owned(),
+                    dir: dir.to_path_buf(),
+                    stderr: js::trim(&String::from_utf8_lossy(&out.stderr)).to_owned(),
+                });
             }
 
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())

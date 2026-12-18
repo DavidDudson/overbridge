@@ -5,8 +5,10 @@ pub mod flow;
 pub mod queue;
 pub mod record;
 
+mod error;
 mod flow_git;
 mod flow_heavy;
 mod flow_view;
 
+pub use error::{CaptureError, GrepError};
 pub use flow::{Exit, run};

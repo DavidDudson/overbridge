@@ -116,7 +116,7 @@ ob-life = 5
 ob-ws = 103
 ob-meter = 9
 ob-cache = 27
-ob-check = 83
+ob-check = 85
 ob-checkq = 154
 ob-cli = 114
 ob-config = 27
@@ -184,7 +184,7 @@ max = 1000
 
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1149
-"crates/ob-check/src/flow/mod.rs" = 1010
+"crates/ob-check/src/flow/mod.rs" = 1008
 "crates/ob-config/src/repo/mod.rs" = 1269
 "crates/ob-config/src/root/mod.rs" = 1879
 "crates/ob-mux/src/tmux.rs" = 1049
@@ -206,7 +206,6 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-check = 3
 ob-work = 5
 ob-cli = 6
 ob-gh = 46
