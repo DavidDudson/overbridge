@@ -93,11 +93,8 @@ impl TurnContext {
                 opts.insert("tool".to_owned(), Value::from(text.as_str()));
             }
 
-            for (key, value) in [("after", ch.after), ("added", ch.added)] {
-                if let Some(value) = value {
-                    opts.insert(key.to_owned(), num(value));
-                }
-            }
+            put_opt(&mut opts, "after", ch.after);
+            put_opt(&mut opts, "added", ch.added);
 
             Value::Object(opts)
         });
@@ -125,6 +122,12 @@ impl TurnContext {
         }
 
         Value::Object(opts)
+    }
+}
+
+fn put_opt(opts: &mut Map<String, Value>, key: &str, value: Option<f64>) {
+    if let Some(value) = value {
+        opts.insert(key.to_owned(), num(value));
     }
 }
 
@@ -187,28 +190,30 @@ fn make(kind: LoadKind, src: String, chars: usize) -> Load {
     }
 }
 
+fn memory_loads(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
+    att.get("files")
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |files| {
+            files
+                .iter()
+                .filter_map(Value::as_object)
+                .filter_map(|file| {
+                    str_field(file, "path").map(|path| {
+                        make(
+                            LoadKind::Memory,
+                            shorten(path, home),
+                            size_of(file.get("content")),
+                        )
+                    })
+                })
+                .collect()
+        })
+}
+
 /// The loads one attachment line stands for; none for the kinds that are not context additions.
 fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
     match str_field(att, "type") {
-        Some("instructions") => {
-            att.get("files")
-                .and_then(Value::as_array)
-                .map_or_else(Vec::new, |files| {
-                    files
-                        .iter()
-                        .filter_map(Value::as_object)
-                        .filter_map(|file| {
-                            str_field(file, "path").map(|path| {
-                                make(
-                                    LoadKind::Memory,
-                                    shorten(path, home),
-                                    size_of(file.get("content")),
-                                )
-                            })
-                        })
-                        .collect()
-                })
-        }
+        Some("instructions") => memory_loads(att, home),
         Some("nested_memory") => {
             let body = match att.get("content") {
                 Some(Value::Object(ch)) => ch.get("content"),
@@ -252,6 +257,17 @@ fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
         }
         _ => Vec::new(),
     }
+}
+
+/// One call's part of the context growth: by result size, or evenly when no result had a size.
+fn share(growth: f64, weight: f64, total: f64, n_tools: f64) -> f64 {
+    let part = if total > 0.0 {
+        (growth * weight) / total
+    } else {
+        growth / n_tools
+    };
+
+    part.round()
 }
 
 fn tools_of(message: &Map<String, Value>) -> Vec<(String, String)> {
@@ -489,14 +505,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
                 tool: (!name.is_empty()).then(|| name.clone()),
                 before: found.ctx,
                 after: next.map(|num| num.ctx),
-                added: result.map(|rule| {
-                    if total > 0.0 {
-                        (rule * word) / total
-                    } else {
-                        rule / n_tools
-                    }
-                    .round()
-                }),
+                added: result.map(|rule| share(rule, *word, total, n_tools)),
             });
         }
     }

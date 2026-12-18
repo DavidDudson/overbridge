@@ -528,6 +528,28 @@ impl<T: Clone + Send + 'static> Cache<T> {
         }
     }
 
+    /// Counts a failed fetch against `cell` and schedules the next retry with exponential backoff.
+    fn record_failure(&self, cell: &SharedEntry<T>, key: &str, message: &str) {
+        let now = self.now();
+        let mut entry = lock(cell);
+        entry.failures += 1;
+        entry.error = Some(message.to_owned());
+        entry.last_error = Some(message.to_owned());
+        entry.last_error_at_ms = Some(now);
+        let opts = &self.inner.opts;
+        let backoff = opts
+            .backoff_base_ms
+            .saturating_mul(1_i64 << (entry.failures - 1).min(32))
+            .min(opts.backoff_max_ms);
+        entry.retry_at_ms = now.saturating_add(backoff);
+        entry.flight = None;
+        drop(entry);
+
+        if let Some(on_error) = &opts.on_error {
+            on_error(key, message);
+        }
+    }
+
     fn start(&self, key: &str, cell: &SharedEntry<T>, fetch: Fetch<T>) -> Flight<T> {
         let started_at_ms = self.now();
         self.inner.fetches.fetch_add(1, Ordering::SeqCst);
@@ -550,25 +572,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
                     Ok(value)
                 }
                 Err(message) => {
-                    let now = cache.now();
-                    {
-                        let mut entry = lock(&cell2);
-                        entry.failures += 1;
-                        entry.error = Some(message.clone());
-                        entry.last_error = Some(message.clone());
-                        entry.last_error_at_ms = Some(now);
-                        let opts = &cache.inner.opts;
-                        let backoff = opts
-                            .backoff_base_ms
-                            .saturating_mul(1_i64 << (entry.failures - 1).min(32))
-                            .min(opts.backoff_max_ms);
-                        entry.retry_at_ms = now.saturating_add(backoff);
-                        entry.flight = None;
-                    }
-
-                    if let Some(on_error) = &cache.inner.opts.on_error {
-                        on_error(&key, &message);
-                    }
+                    cache.record_failure(&cell2, &key, &message);
 
                     Err(CacheError(message))
                 }

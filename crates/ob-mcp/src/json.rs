@@ -98,28 +98,8 @@ impl Json {
             Self::Num(name) if name.is_finite() => out.push_str(&js::number_to_string(*name)),
             Self::Null | Self::Num(_) => out.push_str("null"),
             Self::Str(string) => write_string(string, out),
-            Self::Arr(items) => {
-                out.push('[');
-                for (index, item) in items.iter().enumerate() {
-                    if index > 0 {
-                        out.push(',');
-                    }
-                    item.write(out);
-                }
-                out.push(']');
-            }
-            Self::Obj(pairs) => {
-                out.push('{');
-                for (index, (kind, val)) in pairs.iter().enumerate() {
-                    if index > 0 {
-                        out.push(',');
-                    }
-                    write_string(kind, out);
-                    out.push(':');
-                    val.write(out);
-                }
-                out.push('}');
-            }
+            Self::Arr(items) => write_array(items, out),
+            Self::Obj(pairs) => write_object(pairs, out),
         }
     }
 }
@@ -130,6 +110,30 @@ pub fn insert_pair(pairs: &mut Vec<(String, Json)>, key: String, value: Json) {
         Some(slot) => slot.1 = value,
         None => pairs.push((key, value)),
     }
+}
+
+fn write_array(items: &[Json], out: &mut String) {
+    out.push('[');
+    for (index, item) in items.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        item.write(out);
+    }
+    out.push(']');
+}
+
+fn write_object(pairs: &[(String, Json)], out: &mut String) {
+    out.push('{');
+    for (index, (kind, val)) in pairs.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        write_string(kind, out);
+        out.push(':');
+        val.write(out);
+    }
+    out.push('}');
 }
 
 fn write_string(string: &str, out: &mut String) {

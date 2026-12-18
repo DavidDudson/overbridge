@@ -22,25 +22,26 @@ const OFFENDERS: usize = 10;
 #[derive(Debug, Default, Clone)]
 pub struct Stages<'a>(pub Vec<(Cow<'a, str>, f64)>);
 
+struct Val<'a>(std::marker::PhantomData<&'a ()>);
+
+impl<'de: 'a, 'a> Visitor<'de> for Val<'a> {
+    type Value = Stages<'a>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a map of stage name to milliseconds")
+    }
+
+    fn visit_map<First: MapAccess<'de>>(self, mut map: First) -> Result<Stages<'a>, First::Error> {
+        let mut out = Vec::new();
+        while let Some((label, value)) = map.next_entry::<Cow<'a, str>, f64>()? {
+            out.push((label, value));
+        }
+        Ok(Stages(out))
+    }
+}
+
 impl<'de: 'a, 'a> Deserialize<'de> for Stages<'a> {
     fn deserialize<De: Deserializer<'de>>(data: De) -> Result<Self, De::Error> {
-        struct Val<'a>(std::marker::PhantomData<&'a ()>);
-        impl<'de: 'a, 'a> Visitor<'de> for Val<'a> {
-            type Value = Stages<'a>;
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a map of stage name to milliseconds")
-            }
-            fn visit_map<First: MapAccess<'de>>(
-                self,
-                mut map: First,
-            ) -> Result<Stages<'a>, First::Error> {
-                let mut out = Vec::new();
-                while let Some((label, value)) = map.next_entry::<Cow<'a, str>, f64>()? {
-                    out.push((label, value));
-                }
-                Ok(Stages(out))
-            }
-        }
         data.deserialize_map(Val(std::marker::PhantomData))
     }
 }

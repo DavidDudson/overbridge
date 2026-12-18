@@ -462,6 +462,13 @@ impl Served {
 
 type Flighted = Option<Result<u64, String>>;
 
+/// How one refresh starts: the list, whether the user forced it, and when it began.
+struct Launch {
+    kind: PrListKind,
+    force: bool,
+    now: u64,
+}
+
 struct Flight {
     id: u64,
     rx: watch::Receiver<Flighted>,
@@ -581,33 +588,8 @@ impl<Deps: PrListDeps> PrListService<Deps> {
                 let why = err.error.clone().unwrap_or_else(|| "backing off".into());
                 return stale_or_err(err, why);
             } else {
-                let prev = err.flight.take().map(|field| field.rx);
-                state.next_flight += 1;
-                let id = state.next_flight;
                 let (tx, rx) = watch::channel(None);
-                let queued_forced = Arc::new(AtomicBool::new(force && prev.is_some()));
-                if let Some(entry) = state.entries.get_mut(name) {
-                    entry.flight = Some(Flight {
-                        id,
-                        rx: rx.clone(),
-                        queued_forced: Arc::clone(&queued_forced),
-                    });
-                }
-                let (this, started) = (self.clone(), now);
-                tokio::spawn(async move {
-                    // a forced read starts after the one already out, never joined to it
-                    if let Some(mut part) = prev {
-                        drop(part.wait_for(Option::is_some).await);
-                    }
-                    queued_forced.store(false, Ordering::SeqCst);
-                    // its own task, so a panic in a dependency ends this read as a failure instead of orphaning the flight
-                    let runner = this.clone();
-                    let result = tokio::spawn(async move { runner.run(kind, force).await })
-                        .await
-                        .unwrap_or_else(|_| Err("read aborted".into()));
-                    this.finish(name, id, started, &result);
-                    tx.send_replace(Some(result));
-                });
+                self.launch(&mut state, Launch { kind, force, now }, tx);
                 (rx, Served::Fresh)
             }
         };
@@ -623,6 +605,47 @@ impl<Deps: PrListDeps> PrListService<Deps> {
                 stale_or_err(err, why)
             }
         }
+    }
+
+    /// Start a read of `kind` as the flight of its entry, after any flight already out; the receiver for its result.
+    fn launch(
+        &self,
+        state: &mut State,
+        Launch { kind, force, now }: Launch,
+        tx: watch::Sender<Option<Result<u64, String>>>,
+    ) {
+        let name = kind.name();
+        let prev = state
+            .entries
+            .entry(name)
+            .or_default()
+            .flight
+            .take()
+            .map(|field| field.rx);
+        state.next_flight += 1;
+        let id = state.next_flight;
+        let rx = tx.subscribe();
+        let queued_forced = Arc::new(AtomicBool::new(force && prev.is_some()));
+        state.entries.entry(name).or_default().flight = Some(Flight {
+            id,
+            rx,
+            queued_forced: Arc::clone(&queued_forced),
+        });
+        let this = self.clone();
+        tokio::spawn(async move {
+            // a forced read starts after the one already out, never joined to it
+            if let Some(mut part) = prev {
+                drop(part.wait_for(Option::is_some).await);
+            }
+            queued_forced.store(false, Ordering::SeqCst);
+            // its own task, so a panic in a dependency ends this read as a failure instead of orphaning the flight
+            let runner = this.clone();
+            let result = tokio::spawn(async move { runner.run(kind, force).await })
+                .await
+                .unwrap_or_else(|_| Err("read aborted".into()));
+            this.finish(name, id, now, &result);
+            tx.send_replace(Some(result));
+        });
     }
 
     fn finish(&self, name: &'static str, id: u64, started: u64, result: &Result<u64, String>) {

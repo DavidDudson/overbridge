@@ -89,6 +89,22 @@ pub struct TurnUsage {
     pub session: Option<String>,
 }
 
+fn compaction_json(note: &CompactionNote) -> Value {
+    let mut name = Map::new();
+
+    if let Some(text) = &note.trigger {
+        name.insert("trigger".to_owned(), Value::from(text.as_str()));
+    }
+
+    for (key, value) in [("before", note.before), ("after", note.after)] {
+        if let Some(value) = value {
+            name.insert(key.to_owned(), num(value));
+        }
+    }
+
+    Value::Object(name)
+}
+
 impl TurnUsage {
     pub fn to_json(&self) -> Value {
         let mut opts = Map::new();
@@ -107,25 +123,7 @@ impl TurnUsage {
         opts.insert("sidechainCalls".to_owned(), num(self.sidechain_calls));
 
         if !self.compactions.is_empty() {
-            let notes = self
-                .compactions
-                .iter()
-                .map(|ch| {
-                    let mut name = Map::new();
-
-                    if let Some(text) = &ch.trigger {
-                        name.insert("trigger".to_owned(), Value::from(text.as_str()));
-                    }
-
-                    for (key, value) in [("before", ch.before), ("after", ch.after)] {
-                        if let Some(value) = value {
-                            name.insert(key.to_owned(), num(value));
-                        }
-                    }
-
-                    Value::Object(name)
-                })
-                .collect();
+            let notes = self.compactions.iter().map(compaction_json).collect();
             opts.insert("compactions".to_owned(), Value::Array(notes));
         }
 

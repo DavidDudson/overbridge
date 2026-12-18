@@ -173,11 +173,11 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-cli/src/prlist_refresh.rs" = 1229
+"crates/ob-cli/src/prlist_refresh.rs" = 1227
 "crates/ob-check/src/args.rs" = 1791
 "crates/ob-check/src/flow/mod.rs" = 1186
 "crates/ob-config/src/repo/mod.rs" = 1488
-"crates/ob-config/src/root/mod.rs" = 1973
+"crates/ob-config/src/root/mod.rs" = 1879
 "crates/ob-mux/src/tmux.rs" = 1052
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a

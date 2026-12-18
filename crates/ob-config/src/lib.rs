@@ -18,6 +18,7 @@ mod repo;
 mod repo_buttons;
 mod root;
 mod root_classes;
+mod root_logs;
 
 pub use error::ConfigError;
 pub use gates::{gate_lookup, registry};

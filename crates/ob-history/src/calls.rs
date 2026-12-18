@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::filter::Criteria;
 use crate::num::num;
-use crate::record::{ContextCall, Record};
+use crate::record::{Claude, ContextCall, Record};
 use crate::report::{added_text, clock, pad_end, pad_start};
 use crate::views::Tool;
 
@@ -116,6 +116,56 @@ fn keep_tool(tool: Tool, name: &str) -> bool {
     }
 }
 
+/// The call a `PreToolUse` row starts.
+fn opened(ws: &str, name: &str, id: &str, turn: u32, row: &Claude) -> Call {
+    Call {
+        ws: ws.to_owned(),
+        tool: name.to_owned(),
+        start: row.at,
+        end: None,
+        failed: false,
+        cls: row.cls.clone().filter(|value| !value.is_empty()),
+        label: row.label.clone().filter(|value| !value.is_empty()),
+        id: id.to_owned(),
+        turn,
+        pattern: row.pattern.clone().filter(|value| !value.is_empty()),
+        out: None,
+        err: None,
+        fail: None,
+        ctx: None,
+    }
+}
+
+/// A repeated id replaces the call it opened in place, as a Map.set does.
+fn open_call(open: &mut Vec<Call>, call: Call) {
+    if let Some(slot) = open.iter_mut().find(|ch| ch.id == call.id) {
+        *slot = call;
+    } else {
+        open.push(call);
+    }
+}
+
+/// The open call a `PostToolUse` or `PostToolUseFailure` row finishes, if there is one.
+fn closed(
+    open: &mut Vec<Call>,
+    row: &Claude,
+    id: &str,
+    ctx: &HashMap<&str, &ContextCall>,
+) -> Option<Call> {
+    if row.event != "PostToolUse" && row.event != "PostToolUseFailure" {
+        return None;
+    }
+    let at = open.iter().position(|ch| ch.id == id)?;
+    let mut done = open.remove(at);
+    done.end = Some(row.at);
+    done.failed = row.event == "PostToolUseFailure";
+    done.out = row.out;
+    done.err = row.err;
+    done.fail = row.fail.clone().filter(|value| !value.is_empty());
+    done.ctx = ctx.get(id).map(|ch| (*ch).clone());
+    Some(done)
+}
+
 /// Every call of `tool` in `all` (records already limited to the window), newest first. A call still open shows only when young.
 #[must_use]
 pub fn recent_calls(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<Call> {
@@ -127,9 +177,7 @@ pub fn recent_calls(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<
         for row in records {
             let Record::Claude(row) = row else { continue };
             if row.event == "Stop" || row.event == "UserPromptSubmit" {
-                if row.event == "UserPromptSubmit" {
-                    turn += 1;
-                }
+                turn += u32::from(row.event == "UserPromptSubmit");
                 open.clear();
                 continue;
             }
@@ -140,39 +188,8 @@ pub fn recent_calls(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<
                 continue;
             }
             if row.event == "PreToolUse" {
-                let call = Call {
-                    ws: ws.clone(),
-                    tool: name.to_owned(),
-                    start: row.at,
-                    end: None,
-                    failed: false,
-                    cls: row.cls.clone().filter(|value| !value.is_empty()),
-                    label: row.label.clone().filter(|value| !value.is_empty()),
-                    id: id.to_owned(),
-                    turn,
-                    pattern: row.pattern.clone().filter(|value| !value.is_empty()),
-                    out: None,
-                    err: None,
-                    fail: None,
-                    ctx: None,
-                };
-                // a repeated id replaces the call it opened in place, as a Map.set does
-                if let Some(slot) = open.iter_mut().find(|ch| ch.id == id) {
-                    *slot = call;
-                } else {
-                    open.push(call);
-                }
-            } else if row.event == "PostToolUse" || row.event == "PostToolUseFailure" {
-                let Some(at) = open.iter().position(|ch| ch.id == id) else {
-                    continue;
-                };
-                let mut done = open.remove(at);
-                done.end = Some(row.at);
-                done.failed = row.event == "PostToolUseFailure";
-                done.out = row.out;
-                done.err = row.err;
-                done.fail = row.fail.clone().filter(|value| !value.is_empty());
-                done.ctx = ctx.get(id).map(|ch| (*ch).clone());
+                open_call(&mut open, opened(ws, name, id, turn, row));
+            } else if let Some(done) = closed(&mut open, row, id, &ctx) {
                 calls.push(done);
             }
         }

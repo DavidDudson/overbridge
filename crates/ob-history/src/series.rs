@@ -56,31 +56,35 @@ pub fn read(dir: &Path) -> Series {
         if key == LIMITS_KEY {
             series.limits = records
                 .into_iter()
-                .filter_map(|row| {
-                    if let Record::LimitSample(string) = row {
-                        Some(string)
-                    } else {
-                        None
-                    }
-                })
+                .filter_map(|row| limit_sample(&row))
                 .collect();
-        } else {
-            let samples: Vec<UsageSample> = records
-                .into_iter()
-                .filter_map(|row| {
-                    if let Record::UsageSample(string) = row {
-                        Some(string)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            if !samples.is_empty() {
-                series.workspaces.push((key, samples));
-            }
+            continue;
+        }
+        let samples: Vec<UsageSample> = records
+            .into_iter()
+            .filter_map(|row| usage_sample(&row))
+            .collect();
+        if !samples.is_empty() {
+            series.workspaces.push((key, samples));
         }
     }
     series
+}
+
+fn limit_sample(row: &Record) -> Option<LimitSample> {
+    if let Record::LimitSample(sample) = row {
+        Some(*sample)
+    } else {
+        None
+    }
+}
+
+fn usage_sample(row: &Record) -> Option<UsageSample> {
+    if let Record::UsageSample(sample) = row {
+        Some(*sample)
+    } else {
+        None
+    }
 }
 
 fn read_machine(dir: &Path, series: &mut Series) {

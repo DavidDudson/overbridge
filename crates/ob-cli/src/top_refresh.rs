@@ -290,22 +290,18 @@ mod tests {
         (dir, env)
     }
 
+    fn mask_at(line: &str) -> &str {
+        if line.starts_with("  \"at\": ") {
+            "  \"at\": 0,"
+        } else {
+            line
+        }
+    }
+
     fn refreshed(env: &Env, args: &[&str]) -> (Exit, Option<String>) {
         let exit = run(env, &GitCli, args, &mut |_| {});
         let text = std::fs::read_to_string(env.meta().join("top/ws.json")).ok();
-        let masked = text.map(|ticket| {
-            ticket
-                .lines()
-                .map(|line| {
-                    if line.starts_with("  \"at\": ") {
-                        "  \"at\": 0,"
-                    } else {
-                        line
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        });
+        let masked = text.map(|ticket| ticket.lines().map(mask_at).collect::<Vec<_>>().join("\n"));
 
         (exit, masked)
     }

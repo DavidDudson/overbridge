@@ -141,6 +141,18 @@ fn digits(text_s: &str) -> Option<u64> {
         .flatten()
 }
 
+/// Push `from..=to` when both ends parsed, stopping at 200 numbers in all.
+fn push_span(out: &mut Vec<u64>, from: Option<u64>, to: Option<u64>) {
+    let (Some(from), Some(to)) = (from, to) else {
+        return;
+    };
+    let mut count = from;
+    while count <= to && out.len() < 200 {
+        out.push(count);
+        count += 1;
+    }
+}
+
 /// The numbers a loop's list names: `for n in 1 2 3`, `{4..9}`, `$(seq 4 9)`.
 #[must_use]
 pub fn loop_numbers(cmd: &str) -> Vec<u64> {
@@ -155,15 +167,7 @@ pub fn loop_numbers(cmd: &str) -> Vec<u64> {
         if let Some(result) = RANGE.find(tok) {
             let from = group(&result, tok, 1).and_then(digits);
             let to = group(&result, tok, 2).and_then(digits);
-
-            if let (Some(from), Some(to)) = (from, to) {
-                let mut count = from;
-
-                while count <= to && out.len() < 200 {
-                    out.push(count);
-                    count += 1;
-                }
-            }
+            push_span(&mut out, from, to);
         } else if let Some(count) = digits(tok.strip_prefix('#').unwrap_or(tok)) {
             out.push(count);
         }
@@ -172,15 +176,7 @@ pub fn loop_numbers(cmd: &str) -> Vec<u64> {
     if let Some(text_s) = SEQ.find(list) {
         let from = group(&text_s, list, 1).and_then(digits);
         let to = group(&text_s, list, 2).and_then(digits);
-
-        if let (Some(from), Some(to)) = (from, to) {
-            let mut count = from;
-
-            while count <= to && out.len() < 200 {
-                out.push(count);
-                count += 1;
-            }
-        }
+        push_span(&mut out, from, to);
     }
 
     out

@@ -58,32 +58,41 @@ pub struct TailBuffer {
     pending: Vec<u8>,
 }
 
+/// Decode as much of `bytes` as is valid, replacing bad bytes; the unfinished tail of a split character is returned undecoded.
+fn decode_lossy(bytes: &[u8]) -> (String, &[u8]) {
+    let mut decoded = String::new();
+    let mut rest = bytes;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(string) => {
+                decoded.push_str(string);
+                return (decoded, &[]);
+            }
+            Err(error) => {
+                let (valid, after) = rest.split_at(error.valid_up_to());
+                decoded.push_str(&String::from_utf8_lossy(valid));
+                let Some(len) = error.error_len() else {
+                    return (decoded, after);
+                };
+                decoded.push('\u{fffd}');
+                rest = after.get(len..).unwrap_or(&[]);
+            }
+        }
+    }
+}
+
+/// Append `chunk`, keeping only the last `KEEP_BYTES` bytes.
+fn append_capped(all: &mut Vec<u8>, chunk: &[u8]) {
+    all.extend_from_slice(chunk);
+    let excess = all.len().saturating_sub(KEEP_BYTES);
+    all.drain(..excess);
+}
+
 impl TailBuffer {
     /// Add output bytes; a multi-byte character split across chunks is held until its rest arrives.
     pub fn push_bytes(&mut self, chunk: &[u8]) {
         self.pending.extend_from_slice(chunk);
-        let mut decoded = String::new();
-        let mut rest: &[u8] = &self.pending;
-        loop {
-            match std::str::from_utf8(rest) {
-                Ok(string) => {
-                    decoded.push_str(string);
-                    rest = &[];
-                    break;
-                }
-                Err(error) => {
-                    let (valid, after) = rest.split_at(error.valid_up_to());
-                    decoded.push_str(&String::from_utf8_lossy(valid));
-                    if let Some(len) = error.error_len() {
-                        decoded.push('\u{fffd}');
-                        rest = after.get(len..).unwrap_or(&[]);
-                    } else {
-                        rest = after;
-                        break;
-                    }
-                }
-            }
-        }
+        let (decoded, rest) = decode_lossy(&self.pending);
         self.pending = rest.to_vec();
         self.push(&decoded);
     }
@@ -345,11 +354,7 @@ fn tee(
             if let Some(all) = keep.as_ref()
                 && let Ok(mut all) = all.lock()
             {
-                all.extend_from_slice(chunk);
-                if all.len() > KEEP_BYTES {
-                    let cut = all.len() - KEEP_BYTES;
-                    all.drain(..cut);
-                }
+                append_capped(&mut all, chunk);
             }
         }
     })

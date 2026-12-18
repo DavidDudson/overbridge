@@ -523,47 +523,46 @@ fn denial_lines(within: &[WsRecords<'_>]) -> Vec<Value> {
 
 fn error_lines(records: &[Record], since: f64) -> Vec<Value> {
     let rows = reclaims::errors(records, since);
-    rows.as_array().map_or_else(Vec::new, |rows| {
-        rows.iter()
-            .map(|row| {
-                let names: Vec<Value> = list(row, "workspaces").to_vec();
-                let mut table = Map::new();
-                let mut put = |key_x: &str, val: Value| {
-                    table.insert(key_x.to_owned(), val);
-                };
-                put(
-                    "component",
-                    row.get("component").cloned().unwrap_or(Value::Null),
-                );
-                put(
-                    "message",
-                    row.get("message").cloned().unwrap_or(Value::Null),
-                );
-                put("fingerprint", row.get("fp").cloned().unwrap_or(Value::Null));
-                put("count", row.get("count").cloned().unwrap_or(Value::Null));
-                put(
-                    "first_seen",
-                    Value::String(iso(number(row, "firstAt").unwrap_or(0.0))),
-                );
-                put(
-                    "last_seen",
-                    Value::String(iso(number(row, "lastAt").unwrap_or(0.0))),
-                );
-                put("workspaces", json!(names.len()));
-                put("workspace_names", Value::Array(names));
-                put(
-                    "fatal",
-                    row.get("fatal").cloned().unwrap_or(Value::Bool(false)),
-                );
-                for (key_x, from) in [("build", "build"), ("frame", "frame"), ("stack", "stack")] {
-                    if let Some(val) = field(row, from).filter(|string| !string.is_empty()) {
-                        put(key_x, text(val));
-                    }
-                }
-                json!({"error": Value::Object(table)})
-            })
-            .collect()
-    })
+    rows.as_array()
+        .map_or_else(Vec::new, |rows| rows.iter().map(error_line).collect())
+}
+
+fn error_line(row: &Value) -> Value {
+    let names: Vec<Value> = list(row, "workspaces").to_vec();
+    let mut table = Map::new();
+    let mut put = |key_x: &str, val: Value| {
+        table.insert(key_x.to_owned(), val);
+    };
+    put(
+        "component",
+        row.get("component").cloned().unwrap_or(Value::Null),
+    );
+    put(
+        "message",
+        row.get("message").cloned().unwrap_or(Value::Null),
+    );
+    put("fingerprint", row.get("fp").cloned().unwrap_or(Value::Null));
+    put("count", row.get("count").cloned().unwrap_or(Value::Null));
+    put(
+        "first_seen",
+        Value::String(iso(number(row, "firstAt").unwrap_or(0.0))),
+    );
+    put(
+        "last_seen",
+        Value::String(iso(number(row, "lastAt").unwrap_or(0.0))),
+    );
+    put("workspaces", json!(names.len()));
+    put("workspace_names", Value::Array(names));
+    put(
+        "fatal",
+        row.get("fatal").cloned().unwrap_or(Value::Bool(false)),
+    );
+    for (key_x, from) in [("build", "build"), ("frame", "frame"), ("stack", "stack")] {
+        if let Some(val) = field(row, from).filter(|string| !string.is_empty()) {
+            put(key_x, text(val));
+        }
+    }
+    json!({"error": Value::Object(table)})
 }
 
 /// The manifest line: version, export time, workspaces, and the optional window start and generator.
@@ -756,23 +755,27 @@ fn usage_lines(series: &Series, now: f64, since: Option<f64>, gap_ms: f64) -> Ve
 fn review_lines(ws: &str, records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
     reviews::enriched(records, prices)
         .into_iter()
-        .map(|rec| {
-            let mut table = Map::new();
-            table.insert("workspace".to_owned(), text(ws));
-            table.insert(
-                "time".to_owned(),
-                Value::String(iso(number(&rec, "at").unwrap_or(0.0))),
-            );
-            if let Value::Object(map) = rec {
-                for (key_x, val) in map {
-                    if key_x != "kind" && key_x != "at" {
-                        table.insert(key_x, val);
-                    }
-                }
-            }
-            json!({"review": Value::Object(table)})
-        })
+        .map(|rec| review_line(ws, rec))
         .collect()
+}
+
+fn review_line(ws: &str, rec: Value) -> Value {
+    let mut table = Map::new();
+    table.insert("workspace".to_owned(), text(ws));
+    table.insert(
+        "time".to_owned(),
+        Value::String(iso(number(&rec, "at").unwrap_or(0.0))),
+    );
+    let Value::Object(map) = rec else {
+        return json!({"review": Value::Object(table)});
+    };
+    for (key_x, val) in map
+        .into_iter()
+        .filter(|(key_x, _)| key_x != "kind" && key_x != "at")
+    {
+        table.insert(key_x, val);
+    }
+    json!({"review": Value::Object(table)})
 }
 
 /// Whether two recorded times are equal, as the TypeScript's `===` finds a run by them.
@@ -797,19 +800,18 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     let mut runs: Vec<Run<'_>> = Vec::new();
     for (ws, records) in &windows {
         for rc in records {
-            if let Record::Check(ch) = rc {
-                let run_start = ch.at - ch.run_ms;
-                runs.push(Run {
-                    ws: ws.ws,
-                    repo: &ch.repo,
-                    span: Span {
-                        start: run_start - ch.queued_ms,
-                        run_start,
-                        end: ch.at,
-                        waits: ch.waits_ms.as_ref(),
-                    },
-                });
-            }
+            let Record::Check(ch) = rc else { continue };
+            let run_start = ch.at - ch.run_ms;
+            runs.push(Run {
+                ws: ws.ws,
+                repo: &ch.repo,
+                span: Span {
+                    start: run_start - ch.queued_ms,
+                    run_start,
+                    end: ch.at,
+                    waits: ch.waits_ms.as_ref(),
+                },
+            });
         }
     }
     let spans: Vec<Span<'_>> = runs
@@ -825,21 +827,20 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     for (ws, records) in &windows {
         lines.extend(trace_lines(ws, records, prices));
         for rc in records {
-            if let Record::Check(ch) = rc {
-                let run_start = ch.at - ch.run_ms;
-                let me = runs.iter().position(|string| {
-                    string.ws == ws.ws
-                        && string.repo == ch.repo
-                        && same_time(string.span.end, ch.at)
-                        && same_time(string.span.run_start, run_start)
-                });
-                let wait = me.filter(|_| ch.queued_ms > 0.0).and_then(|idx| {
-                    let run = spans.get(idx)?;
-                    let (depth, waited, cap) = wait_facts(&spans, idx, run, input.max_parallel);
-                    Some((depth, cap, cap.map(|ch| (waited - ch).max(0.0))))
-                });
-                lines.push(ctrf_report(ws.ws, ch, input.now, input.full_commands, wait));
-            }
+            let Record::Check(ch) = rc else { continue };
+            let run_start = ch.at - ch.run_ms;
+            let me = runs.iter().position(|string| {
+                string.ws == ws.ws
+                    && string.repo == ch.repo
+                    && same_time(string.span.end, ch.at)
+                    && same_time(string.span.run_start, run_start)
+            });
+            let wait = me.filter(|_| ch.queued_ms > 0.0).and_then(|idx| {
+                let run = spans.get(idx)?;
+                let (depth, waited, cap) = wait_facts(&spans, idx, run, input.max_parallel);
+                Some((depth, cap, cap.map(|ch| (waited - ch).max(0.0))))
+            });
+            lines.push(ctrf_report(ws.ws, ch, input.now, input.full_commands, wait));
         }
         lines.extend(review_lines(ws.ws, records, prices));
         let whole: Vec<&Record> = ws.all.iter().collect();

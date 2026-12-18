@@ -43,6 +43,28 @@ fn half(bytes: &[u8], at: usize) -> u64 {
     word(bytes, at) & 0xffff_ffff
 }
 
+/// Mixes the leading 48-byte blocks of a long input into `state`; the offset reached.
+fn absorb_blocks(input: &[u8], state: &mut [u64; 3]) -> usize {
+    let length = input.len();
+    let mut at = 0;
+
+    if length < 48 {
+        return at;
+    }
+    while at + 48 < length {
+        for (lane, slot) in state.iter_mut().enumerate() {
+            *slot = mix(
+                word(input, at + 16 * lane) ^ SECRET.get(lane + 1).copied().unwrap_or_default(),
+                word(input, at + 16 * lane + 8) ^ *slot,
+            );
+        }
+        at += 48;
+    }
+    state[0] ^= state[1] ^ state[2];
+
+    at
+}
+
 /// Wyhash (final version 4) of `input` with seed 0.
 pub fn wyhash(input: &[u8]) -> u64 {
     let length = input.len();
@@ -67,21 +89,8 @@ pub fn wyhash(input: &[u8]) -> u64 {
             right = 0;
         }
     } else {
-        let mut at = 0;
+        let mut at = absorb_blocks(input, &mut state);
 
-        if length >= 48 {
-            while at + 48 < length {
-                for (lane, slot) in state.iter_mut().enumerate() {
-                    *slot = mix(
-                        word(input, at + 16 * lane)
-                            ^ SECRET.get(lane + 1).copied().unwrap_or_default(),
-                        word(input, at + 16 * lane + 8) ^ *slot,
-                    );
-                }
-                at += 48;
-            }
-            state[0] ^= state[1] ^ state[2];
-        }
         while at + 16 < length {
             state[0] = mix(word(input, at) ^ SECRET[1], word(input, at + 8) ^ state[0]);
             at += 16;

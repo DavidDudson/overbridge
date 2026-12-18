@@ -80,6 +80,21 @@ fn in_scope(path: &Path, gitdir: &Path, worktree: &Path) -> bool {
     inside(&resolve(Path::new("/"), path)) || real_path(path).is_some_and(|real| inside(&real))
 }
 
+/// Whether a path the process names (env or argument) is in scope; one with no cwd to resolve it against counts.
+fn names_in_scope(proc: &ProcInfo, gitdir: &Path, worktree: &Path) -> bool {
+    named_paths(proc).iter().any(|named| {
+        let path = Path::new(named);
+
+        if path.is_absolute() {
+            return in_scope(path, gitdir, worktree);
+        }
+
+        proc.cwd
+            .as_ref()
+            .is_none_or(|cwd| in_scope(&resolve(Path::new(cwd), path), gitdir, worktree))
+    })
+}
+
 /// The processes that may hold the lock; fails closed on a git whose cwd is unknown.
 fn holders_of<'procs>(
     procs: &'procs [ProcInfo],
@@ -89,20 +104,8 @@ fn holders_of<'procs>(
     procs
         .iter()
         .filter(|proc| {
-            for named in named_paths(proc) {
-                let path = Path::new(&named);
-
-                if path.is_absolute() {
-                    if in_scope(path, gitdir, worktree) {
-                        return true;
-                    }
-                } else if let Some(cwd) = &proc.cwd {
-                    if in_scope(&resolve(Path::new(cwd), path), gitdir, worktree) {
-                        return true;
-                    }
-                } else {
-                    return true;
-                }
+            if names_in_scope(proc, gitdir, worktree) {
+                return true;
             }
 
             is_git(proc)

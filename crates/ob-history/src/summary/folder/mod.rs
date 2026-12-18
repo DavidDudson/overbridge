@@ -118,9 +118,7 @@ impl<'a> Folder<'a> {
         let cost = usage_cost(usage, prices);
         if let Some(row) = self.subs.get_mut(at) {
             row.usage = Some(usage.clone());
-            if cost.is_some() {
-                row.cost_usd = cost;
-            }
+            row.cost_usd = cost.or(row.cost_usd);
         }
         let row_type = self.subs.get(at).and_then(|row| row.ty.clone());
         let ty = row_type.as_deref().or(atype).unwrap_or("unknown");
@@ -150,9 +148,7 @@ impl<'a> Folder<'a> {
             last.has_usage = true;
             if let Some(row) = self.rows.last_mut() {
                 row.usage = Some(user.clone());
-                if cost.is_some() {
-                    row.cost_usd = cost;
-                }
+                row.cost_usd = cost.or(row.cost_usd);
             }
             let size = f64::from(u32::try_from(last.skills.len()).unwrap_or(u32::MAX));
             for name in &last.skills {
@@ -376,12 +372,7 @@ impl<'a> Folder<'a> {
             self.totals.tool_calls += self.cur.calls;
             self.totals.max_calls_per_turn = self.totals.max_calls_per_turn.max(self.cur.calls);
             self.totals.tool_failures += self.cur.failed;
-            let mut skills: Vec<&'a str> = Vec::new();
-            for name in &self.cur.skills {
-                if !skills.contains(name) {
-                    skills.push(name);
-                }
-            }
+            let skills = distinct(&self.cur.skills);
             let tool_ms = union_ms(&self.cur.spans);
             let cur = std::mem::take(&mut self.cur);
             let session = rec.session.clone().or_else(|| self.session.clone());
@@ -490,6 +481,19 @@ impl<'a> Folder<'a> {
     }
 }
 
+/// The names once each, in the order they first appear.
+fn distinct<'a>(names: &[&'a str]) -> Vec<&'a str> {
+    let mut out: Vec<&'a str> = Vec::new();
+
+    for name in names {
+        if !out.contains(name) {
+            out.push(name);
+        }
+    }
+
+    out
+}
+
 /// `summarize(records, undefined, prices)`: the records need not be sorted.
 #[must_use]
 pub(crate) fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
@@ -501,11 +505,11 @@ pub(crate) fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
 pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
     let mut file = Folder::default();
     for rec in records {
-        if let Record::Context(ch) = rec {
-            for call in &ch.calls {
-                if let Some(added) = call.added {
-                    file.added.insert(&call.id, added);
-                }
+        let Record::Context(ch) = rec else { continue };
+
+        for call in &ch.calls {
+            if let Some(added) = call.added {
+                file.added.insert(&call.id, added);
             }
         }
     }

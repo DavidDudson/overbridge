@@ -82,16 +82,7 @@ impl StateLock {
                     });
                 }
                 Err(err) if err.kind() == ErrorKind::AlreadyExists => {
-                    if is_stale(path, policy.stale, pace.now()) {
-                        remove(path).map_err(io_err)?;
-                        continue;
-                    }
-                    if pace.now() > deadline {
-                        return Err(LockError::Held {
-                            path: path.to_path_buf(),
-                        });
-                    }
-                    pace.pause(policy.poll);
+                    contend(path, policy, deadline, pace)?;
                 }
                 Err(err) => return Err(io_err(err)),
             }
@@ -103,6 +94,29 @@ impl Drop for StateLock {
     fn drop(&mut self) {
         drop(fs::remove_file(&self.path));
     }
+}
+
+/// One round after finding the lock held: clear it if stale, else give up past the deadline or pause.
+fn contend(
+    path: &Path,
+    policy: LockPolicy,
+    deadline: SystemTime,
+    pace: &impl Pace,
+) -> Result<(), LockError> {
+    if is_stale(path, policy.stale, pace.now()) {
+        return remove(path).map_err(|source| LockError::Io {
+            path: path.to_path_buf(),
+            source,
+        });
+    }
+    if pace.now() > deadline {
+        return Err(LockError::Held {
+            path: path.to_path_buf(),
+        });
+    }
+    pace.pause(policy.poll);
+
+    Ok(())
 }
 
 /// Whether the lock file was last touched more than `stale` before `now`; a vanished or future-dated file is not stale.

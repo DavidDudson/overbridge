@@ -250,35 +250,46 @@ fn config_reads_the_ts_servers_environment() {
 fn fake_upstream(sock: &Path) -> tokio::task::JoinHandle<()> {
     let listener = UnixListener::bind(sock).unwrap();
     tokio::spawn(async move {
-        loop {
-            let Ok((stream, _)) = listener.accept().await else {
-                break;
-            };
-            tokio::spawn(async move {
-                let svc = service_fn(|req: Request<Incoming>| async move {
-                    let body = if req.uri().path() == "/status" {
-                        r#"{"version":"v0","pid":7,"hits":3}"#.to_owned()
-                    } else {
-                        let value = req
-                            .headers()
-                            .get("x-overbridge-version")
-                            .and_then(|value| value.to_str().ok())
-                            .unwrap_or("-");
-                        format!(
-                            r#"{{"echo":"{} {}","v":"{value}"}}"#,
-                            req.method(),
-                            req.uri().path_and_query().map_or("", |item| item.as_str())
-                        )
-                    };
-                    Ok::<_, std::convert::Infallible>(Response::new(Full::new(Bytes::from(body))))
-                });
-                let _served = http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), svc)
-                    .await
-                    .is_ok();
-            });
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(serve_fake(stream));
         }
     })
+}
+
+/// The stand-in server's answer body for one request.
+fn fake_body(req: &Request<Incoming>) -> String {
+    if req.uri().path() == "/status" {
+        return r#"{"version":"v0","pid":7,"hits":3}"#.to_owned();
+    }
+    let value = req
+        .headers()
+        .get("x-overbridge-version")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("-");
+    format!(
+        r#"{{"echo":"{} {}","v":"{value}"}}"#,
+        req.method(),
+        req.uri().path_and_query().map_or("", |item| item.as_str())
+    )
+}
+
+/// Serve one connection of the stand-in server.
+async fn serve_fake(stream: UnixStream) {
+    let svc = service_fn(|req: Request<Incoming>| async move {
+        let body = fake_body(&req);
+        Ok::<_, std::convert::Infallible>(Response::new(Full::new(Bytes::from(body))))
+    });
+    let _served = http1::Builder::new()
+        .serve_connection(TokioIo::new(stream), svc)
+        .await
+        .is_ok();
+}
+
+/// Wait until `path` exists.
+async fn wait_for_path(path: &Path) {
+    while !path.exists() {
+        tokio::task::yield_now().await;
+    }
 }
 
 fn front_cfg(root: &Path, pid: u32) -> Config {
@@ -392,12 +403,7 @@ async fn a_status_call_with_the_upstream_down_starts_it() {
     let (status, _) = call(&item.sock(), "GET", "/status", "", "").await;
     assert_eq!(status, 200);
     assert!(core.upstream().is_some(), "fronted");
-    let seen = tokio::time::timeout(Duration::from_secs(10), async {
-        while !marker.exists() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await;
+    let seen = tokio::time::timeout(Duration::from_secs(10), wait_for_path(&marker)).await;
     assert!(seen.is_ok(), "the start command ran");
     task.abort();
 }

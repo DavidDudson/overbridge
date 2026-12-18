@@ -166,6 +166,17 @@ struct Walker<'a> {
 }
 
 impl Walker<'_> {
+    /// What the fragment a `...name` spread names costs; nothing when it names none.
+    fn spread(&self, name: &str, mult: u64) -> Result<u64, Failure> {
+        let file = self
+            .patterns
+            .spread
+            .captures(name)
+            .and_then(|stream| stream.get(1))
+            .and_then(|key| self.fragments.get(key.as_str()));
+        file.map_or(Ok(0), |file| self.walk(file, mult))
+    }
+
     fn walk(&self, text: &str, mult: u64) -> Result<u64, Failure> {
         let patterns = self.patterns;
         let trimmed = text.trim();
@@ -201,14 +212,7 @@ impl Walker<'_> {
                 index = (end + 1).min(body.len());
             }
             if name.starts_with("...") && !patterns.on.is_match(name) {
-                if let Some(file) = patterns
-                    .spread
-                    .captures(name)
-                    .and_then(|stream| stream.get(1))
-                    .and_then(|key| self.fragments.get(key.as_str()))
-                {
-                    total += self.walk(file, mult)?;
-                }
+                total += self.spread(name, mult)?;
                 continue;
             }
             let count = match patterns.count.captures(args) {
@@ -258,6 +262,17 @@ struct World {
     state: Arc<Mutex<State>>,
 }
 
+/// One probe node: the PR's url, `updatedAt` and bare rollup state.
+fn probe_node(count: &Value) -> Value {
+    let rollup = at(count, "/commits/nodes/0/commit/statusCheckRollup");
+    let rollup = if rollup.is_object() {
+        json!({ "state": at(rollup, "/state") })
+    } else {
+        Value::Null
+    };
+    json!({ "url": at(count, "/url"), "updatedAt": at(count, "/updatedAt"), "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
+}
+
 impl World {
     fn start(&self) -> Result<u64, Failure> {
         num(at(&self.script, "/startMs"))
@@ -287,36 +302,7 @@ impl World {
         let when = self.start()? + num(at(event, "/at"))?;
         if let Some(raw) = at(event, "/pr").as_u64() {
             let item = usize::try_from(raw)?;
-            let node = text.nodes.get_mut(item).ok_or("an event names no PR")?;
-            if let Some(unit) = at(event, "/updatedAt").as_str() {
-                set(node, "updatedAt", json!(unit))?;
-            }
-            if let Some(reply) = at(event, "/rollup").as_str() {
-                let commit = node
-                    .pointer_mut("/commits/nodes/0/commit")
-                    .ok_or("a PR has no commit")?;
-                match commit.get_mut("statusCheckRollup") {
-                    Some(rollup) if rollup.is_object() => set(rollup, "state", json!(reply))?,
-                    _ => set(commit, "statusCheckRollup", json!({ "state": reply }))?,
-                }
-            }
-            let number = num(at(node, "/number"))?;
-            if at(event, "/notify").as_bool() == Some(true) {
-                text.feed.push((
-                    text_of(at(event, "/updatedAt"))?.to_owned(),
-                    "o/r".into(),
-                    number,
-                ));
-            }
-            if at(event, "/hint").as_bool() == Some(true) {
-                use std::io::Write as _;
-                let line = json!({ "repo": "o/r", "at": when, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", text.next) });
-                let mut file = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(self.meta.join("watch-hints.jsonl"))?;
-                writeln!(file, "{line}")?;
-            }
+            self.apply_pr(text, event, item, when)?;
         }
         let burst = at(event, "/burst").as_u64().unwrap_or(0);
         for index in 0..burst {
@@ -328,6 +314,46 @@ impl World {
         }
         if at(event, "/notify").as_bool() == Some(true) || burst > 0 {
             text.version += 1;
+        }
+        Ok(())
+    }
+
+    fn apply_pr(
+        &self,
+        text: &mut State,
+        event: &Value,
+        item: usize,
+        when: u64,
+    ) -> Result<(), Failure> {
+        let node = text.nodes.get_mut(item).ok_or("an event names no PR")?;
+        if let Some(unit) = at(event, "/updatedAt").as_str() {
+            set(node, "updatedAt", json!(unit))?;
+        }
+        if let Some(reply) = at(event, "/rollup").as_str() {
+            let commit = node
+                .pointer_mut("/commits/nodes/0/commit")
+                .ok_or("a PR has no commit")?;
+            match commit.get_mut("statusCheckRollup") {
+                Some(rollup) if rollup.is_object() => set(rollup, "state", json!(reply))?,
+                _ => set(commit, "statusCheckRollup", json!({ "state": reply }))?,
+            }
+        }
+        let number = num(at(node, "/number"))?;
+        if at(event, "/notify").as_bool() == Some(true) {
+            text.feed.push((
+                text_of(at(event, "/updatedAt"))?.to_owned(),
+                "o/r".into(),
+                number,
+            ));
+        }
+        if at(event, "/hint").as_bool() == Some(true) {
+            use std::io::Write as _;
+            let line = json!({ "repo": "o/r", "at": when, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", text.next) });
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(self.meta.join("watch-hints.jsonl"))?;
+            writeln!(file, "{line}")?;
         }
         Ok(())
     }
@@ -357,11 +383,7 @@ impl World {
             let nodes: Vec<Value> = if reviews {
                 Vec::new()
             } else {
-                text.nodes.iter().map(|count| {
-                    let rollup = at(count, "/commits/nodes/0/commit/statusCheckRollup");
-                    let rollup = if rollup.is_object() { json!({ "state": at(rollup, "/state") }) } else { Value::Null };
-                    json!({ "url": at(count, "/url"), "updatedAt": at(count, "/updatedAt"), "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
-                }).collect()
+                text.nodes.iter().map(probe_node).collect()
             };
             return Ok(json!({ "data": { "search": { "nodes": nodes } } }));
         }

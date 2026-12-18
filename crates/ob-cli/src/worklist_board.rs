@@ -89,9 +89,7 @@ impl Runner for CommandRunner {
         for _ in 0..2 {
             let Ok((is_stdout, buf)) = rx.recv_timeout(RUN_LIMIT) else {
                 child.kill().unwrap_or_default();
-                match child.wait() {
-                    Ok(_) | Err(_) => {}
-                }
+                drop(child.wait());
 
                 return failed(format!(
                     "{program} timed out after {}s",

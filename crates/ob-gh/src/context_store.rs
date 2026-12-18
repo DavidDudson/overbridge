@@ -109,6 +109,13 @@ pub struct ContextStats {
     pub dirty: usize,
 }
 
+/// Wait for the read that was out before this one, if any.
+async fn wait_for(prev: Option<watch::Receiver<Option<ContextReply>>>) {
+    if let Some(mut part) = prev {
+        drop(part.wait_for(Option::is_some).await);
+    }
+}
+
 struct Flight {
     id: u64,
     rx: watch::Receiver<Option<ContextReply>>,
@@ -210,42 +217,57 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
 
     /// The bundle of `slug#pr`: the held one while it answers, else read again (always, with `fresh`).
     pub async fn get(&self, slug: &str, pr: u64, fresh: bool) -> ContextReply {
-        let key = key_of(slug, pr);
-        let mut rx = {
-            let mut state = self.lock();
-            match state.flights.get(&key) {
-                Some(field) if !fresh => field.rx.clone(),
-                _ => {
-                    state.next_flight += 1;
-                    let id = state.next_flight;
-                    let (tx, rx) = watch::channel(None);
-                    // a forced read starts after the call already out, never joined to it
-                    let prev = state
-                        .flights
-                        .insert(key.clone(), Flight { id, rx: rx.clone() })
-                        .map(|field| field.rx);
-                    let (this, slug) = (self.clone(), slug.to_owned());
-                    tokio::spawn(async move {
-                        if let Some(mut part) = prev {
-                            drop(part.wait_for(Option::is_some).await);
-                        }
-                        let reply = this.resolve(&slug, pr, fresh).await;
-                        tx.send_replace(Some(reply));
-                        let mut text = this.lock();
-                        if text.flights.get(&key).is_some_and(|field| field.id == id) {
-                            text.flights.remove(&key);
-                        }
-                    });
-                    rx
-                }
-            }
-        };
+        let mut rx = self.flight_of(slug, pr, fresh);
         match rx.wait_for(Option::is_some).await {
             Ok(value) => value
                 .clone()
                 .unwrap_or_else(|| failed("read dropped".into(), false)),
             Err(_) => failed("read dropped".into(), false),
         }
+    }
+
+    /// The read of `slug#pr` to wait on: the one already out unless `fresh`, else a new one.
+    fn flight_of(&self, slug: &str, pr: u64, fresh: bool) -> watch::Receiver<Option<ContextReply>> {
+        let key = key_of(slug, pr);
+        let mut state = self.lock();
+        match state.flights.get(&key) {
+            Some(field) if !fresh => field.rx.clone(),
+            _ => {
+                state.next_flight += 1;
+                let id = state.next_flight;
+                let (tx, rx) = watch::channel(None);
+                // a forced read starts after the call already out, never joined to it
+                let prev = state
+                    .flights
+                    .insert(key.clone(), Flight { id, rx: rx.clone() })
+                    .map(|field| field.rx);
+                let (this, slug) = (self.clone(), slug.to_owned());
+                tokio::spawn(async move {
+                    wait_for(prev).await;
+                    let reply = this.resolve(&slug, pr, fresh).await;
+                    tx.send_replace(Some(reply));
+                    this.land(&key, id);
+                });
+                rx
+            }
+        }
+    }
+
+    /// Forget flight `id` of `key` once it has answered, unless a newer one replaced it.
+    fn land(&self, key: &str, id: u64) {
+        let mut state = self.lock();
+        if state.flights.get(key).is_some_and(|field| field.id == id) {
+            state.flights.remove(key);
+        }
+    }
+
+    /// Mark a finished build: the write mark clears unless a write landed while the read was out (after `seen`).
+    fn settle(&self, key: &str, seen: u64) {
+        let mut state = self.lock();
+        if state.dirty.get(key).copied().unwrap_or(0) <= seen {
+            state.dirty.remove(key);
+        }
+        state.builds += 1;
     }
 
     async fn resolve(&self, slug: &str, pr: u64, fresh: bool) -> ContextReply {
@@ -278,14 +300,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
                     .write(&bundle)
                     .err()
                     .map(|err| format!("bundle built but not saved: {err}"));
-                {
-                    let mut state = self.lock();
-                    // a write that landed while this read was out is not covered by it
-                    if state.dirty.get(&key).copied().unwrap_or(0) <= seen {
-                        state.dirty.remove(&key);
-                    }
-                    state.builds += 1;
-                }
+                self.settle(&key, seen);
                 ContextReply::Ok(Box::new(ContextOk {
                     ok: true,
                     bundle,

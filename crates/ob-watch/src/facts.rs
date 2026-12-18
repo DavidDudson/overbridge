@@ -55,10 +55,8 @@ impl<'de> Deserialize<'de> for Activity {
                 self,
                 mut map: Access,
             ) -> Result<Activity, Access::Error> {
-                let mut pairs = Vec::new();
-                while let Some(pair) = map.next_entry::<String, String>()? {
-                    pairs.push(pair);
-                }
+                let pairs = std::iter::from_fn(|| map.next_entry::<String, String>().transpose())
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok(Activity(pairs))
             }
         }

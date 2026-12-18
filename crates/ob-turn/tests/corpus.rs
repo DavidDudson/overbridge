@@ -231,13 +231,11 @@ fn transcript_offsets_match_typescript() {
         for op in case["ops"].as_array().unwrap() {
             match op["op"].as_str().unwrap() {
                 "write" => {
-                    let text = op["text"].as_str().map_or_else(
-                        || {
-                            format!("{}\n", op["line"].as_str().unwrap())
-                                .repeat(usize::try_from(op["times"].as_u64().unwrap()).unwrap())
-                        },
-                        str::to_owned,
-                    );
+                    let text = match op["text"].as_str() {
+                        Some(text) => text.to_owned(),
+                        None => format!("{}\n", op["line"].as_str().unwrap())
+                            .repeat(usize::try_from(op["times"].as_u64().unwrap()).unwrap()),
+                    };
                     fs::write(&file, text).unwrap();
                 }
                 "append" => {

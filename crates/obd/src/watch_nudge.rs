@@ -149,11 +149,11 @@ fn dedupe(
             .collect();
         // one holder per workspace and repo: the same workspace holding two units of one repo is not a duplicate of itself
         for (ws, of) in duplicates_of(&holders) {
-            for (index, unit) in &mine {
-                if unit.ws == ws {
-                    dropped.insert(*index);
-                }
-            }
+            dropped.extend(
+                mine.iter()
+                    .filter(|(_, unit)| unit.ws == ws)
+                    .map(|(index, _)| *index),
+            );
             report.duplicates.push((ws, of));
         }
     }
@@ -419,15 +419,17 @@ fn forget_gone<Param: WatchPort>(port: &mut Param, state: &State, live: &BTreeSe
         .filter(|kind| !live.contains(*kind))
         .cloned()
         .collect();
-    if !gone.is_empty() {
-        port.update(&mut |text| {
-            if let Some(count) = text.nudges.as_mut() {
-                for kind in &gone {
-                    count.remove(kind);
-                }
-            }
-        });
+    if gone.is_empty() {
+        return;
     }
+    port.update(&mut |text| {
+        let Some(count) = text.nudges.as_mut() else {
+            return;
+        };
+        for kind in &gone {
+            count.remove(kind);
+        }
+    });
 }
 
 fn main_role(
@@ -452,6 +454,25 @@ fn main_role(
             branch: main.branch.clone(),
         }
     })
+}
+
+/// Drop the nudge record under `key`.
+fn forget_nudge(port: &mut impl WatchPort, key: &str) {
+    port.update(&mut |stream| {
+        if let Some(num) = stream.nudges.as_mut() {
+            num.remove(key);
+        }
+    });
+}
+
+/// Mark the nudge record under `key` as flagged at `flagged`, over `prs`.
+fn flag_nudge(port: &mut impl WatchPort, key: &str, flagged: &str, prs: &[String]) {
+    port.update(&mut |stream| {
+        if let Some(current) = stream.nudges.as_mut().and_then(|num| num.get_mut(key)) {
+            current.flagged = Some(flagged.to_owned());
+            current.prs = Some(prs.to_vec());
+        }
+    });
 }
 
 /// What one unit with needs would be nudged about.
@@ -530,16 +551,7 @@ fn flag_stuck<Param: WatchPort>(
     });
     if rec.is_some_and(|reply| reply.flagged.is_none()) {
         let flagged = ctx.now_iso.clone();
-        port.update(&mut |stream| {
-            if let Some(current) = stream
-                .nudges
-                .as_mut()
-                .and_then(|num| num.get_mut(&unit.key))
-            {
-                current.flagged = Some(flagged.clone());
-                current.prs = Some(prs.clone());
-            }
-        });
+        flag_nudge(port, &unit.key, &flagged, prs);
         port.log(&format!(
             "{}: still needs the same after {} nudges; flagged in @prs, not nudged again",
             unit.key,
@@ -641,11 +653,7 @@ fn nudge_unit<Param: WatchPort>(
 
     if needy.is_empty() {
         if rec.is_some() {
-            port.update(&mut |stream| {
-                if let Some(num) = stream.nudges.as_mut() {
-                    num.remove(&unit.key);
-                }
-            });
+            forget_nudge(port, &unit.key);
         }
         return;
     }

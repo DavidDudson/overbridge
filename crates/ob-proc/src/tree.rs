@@ -237,7 +237,7 @@ pub fn workspace_owners(procs: &[ProcInfo]) -> HashMap<u32, String> {
                 return None;
             }
             if let Some(ws) = own_workspace(ancestor, by_pid.get(&ancestor.ppid).copied()) {
-                return if ws.is_empty() { None } else { Some(ws) };
+                return Some(ws).filter(|name| !name.is_empty());
             }
         }
         None

@@ -365,6 +365,16 @@ fn text_of(opts: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
     opts.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
+fn columns_of(config: &Value) -> Columns {
+    object(config, "boardColumns").map_or_else(Columns::new, |cols| {
+        cols.iter()
+            .filter_map(|(key_k, value)| {
+                value.as_str().map(|text| (key_k.clone(), text.to_owned()))
+            })
+            .collect()
+    })
+}
+
 fn pm_of(config: &Value) -> Option<Pm> {
     let pm = object(config, "projectManagement")?;
 
@@ -473,15 +483,7 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
                     repo: name.clone(),
                     url: url.to_owned(),
                     pm: pm_of(&config),
-                    columns: object(&config, "boardColumns").map_or_else(Columns::new, |ch| {
-                        ch.iter()
-                            .filter_map(|(key_k, value)| {
-                                value
-                                    .as_str()
-                                    .map(|value| (key_k.clone(), value.to_owned()))
-                            })
-                            .collect()
-                    }),
+                    columns: columns_of(&config),
                 }),
                 Err(why) => notes.push(format!("{name}: {why}")),
             }

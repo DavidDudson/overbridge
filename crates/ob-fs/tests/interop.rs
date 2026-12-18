@@ -12,6 +12,18 @@ type Failure = Box<dyn Error + Send + Sync>;
 
 const WRITES: u32 = 10_000;
 
+/// Adds one to the `hammer.rs` counter of the state file.
+fn bump_hammer(state: &mut Value) {
+    let Some(root) = state.as_object_mut() else {
+        return;
+    };
+    let hammer = root.entry("hammer").or_insert_with(|| json!({}));
+    let seen = hammer.get("rs").and_then(Value::as_u64).unwrap_or(0);
+    if let Some(counts) = hammer.as_object_mut() {
+        counts.insert("rs".to_owned(), json!(seen + 1));
+    }
+}
+
 /// Rust's share of the work: `WRITES` locked counter updates and `WRITES` appended lines.
 fn rust_writer(meta: &MetaDir) -> Result<(), Failure> {
     let log = meta.as_ref().join("hammer.jsonl");
@@ -22,13 +34,7 @@ fn rust_writer(meta: &MetaDir) -> Result<(), Failure> {
             &SystemPace,
             || json!({"version": 1, "workspaces": {}}),
             |state: &mut Value| {
-                if let Some(root) = state.as_object_mut() {
-                    let hammer = root.entry("hammer").or_insert_with(|| json!({}));
-                    let seen = hammer.get("rs").and_then(Value::as_u64).unwrap_or(0);
-                    if let Some(counts) = hammer.as_object_mut() {
-                        counts.insert("rs".to_owned(), json!(seen + 1));
-                    }
-                }
+                bump_hammer(state);
                 Ok::<(), std::convert::Infallible>(())
             },
         )?;
