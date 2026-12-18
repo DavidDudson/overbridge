@@ -2221,8 +2221,12 @@ version = "0.0.0"
 dependencies = [
  "ob-cli",
  "ob-fs",
+ "ob-gh",
  "ob-mux",
+ "ob-proto",
  "ob-spawn",
+ "ob-stacks",
+ "ob-watch",
  "pretty_assertions",
  "regex",
  "rstest",

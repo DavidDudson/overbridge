@@ -15,8 +15,12 @@ name = "ob_life"
 [dependencies]
 ob-cli = { path = "../ob-cli" }
 ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
+ob-proto = { path = "../ob-proto" }
 ob-spawn = { path = "../ob-spawn" }
+ob-stacks = { path = "../ob-stacks" }
+ob-watch = { path = "../ob-watch" }
 serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true

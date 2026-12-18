@@ -29,3 +29,14 @@ layoutoff-no-leader | - | layout
 layoutbadleader-warns | - | layout
 layoutresume-continues | - | layout
 layoutempty-no-workspaces | - | layout
+go-no-args | - | go
+go-two-args | - | go w1 w3
+go-number | - | go 1
+go-number-past-end | - | go 9
+go-zero | - | go 0
+go-name | - | go w1
+go-iceboxed | - | go w4
+go-ghost | - | go nope
+go-orchestration | - | go root
+go-next-off-session | - | go next
+go-leading-zeros | - | go 007
