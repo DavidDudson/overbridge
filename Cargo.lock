@@ -2602,6 +2602,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "num-traits",
+ "ob-cache",
  "ob-config",
  "ob-fs",
  "ob-gh",

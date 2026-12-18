@@ -422,7 +422,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
-        item @ (Route::GhRead | Route::GhInvalidate | Route::PrContext) => {
+        item @ (Route::GhRead | Route::GhInvalidate | Route::PrContext | Route::PrChecks) => {
             item_route(core, &item, req).await
         }
         Route::Session(call) => session(core, call, req).await,
@@ -524,6 +524,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
     match route {
         Route::GhInvalidate => gh_invalidate(core, &req).await,
         Route::PrContext => pr_context(core, &req).await,
+        Route::PrChecks => pr_checks(core, &req).await,
         Route::GhRead => gh_read(core, req).await,
         Route::Reply(_)
         | Route::Status
@@ -578,6 +579,22 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
     .flatten();
     reply(&answered.unwrap_or_else(|| {
         Reply::json(500, &serde_json::json!({ "error": "context read aborted" }))
+    }))
+}
+
+/// `GET /pr-checks?repo=&pr=[&head=]`: a PR's view from the batch. Its own task, so a client that goes away does not stop a call others wait on.
+async fn pr_checks(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let query = req.uri().query().map(str::to_owned);
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.batch()?;
+        Some(crate::batch_run::answer(handle, query.as_deref()).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(&answered.unwrap_or_else(|| {
+        Reply::json(500, &serde_json::json!({ "error": "checks read aborted" }))
     }))
 }
 

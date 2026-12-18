@@ -67,7 +67,7 @@ pub fn bare_of(root: &Path, slug: &str) -> Option<PathBuf> {
     Some(root.join(".bare").join(format!("{name}.git")))
 }
 
-fn is_slug(text: &str) -> bool {
+pub(crate) fn is_slug(text: &str) -> bool {
     let word = |part: &str| {
         !part.is_empty()
             && part
