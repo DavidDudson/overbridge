@@ -1606,6 +1606,15 @@ overbridge app web log         # print the log path
 
 Use `--repo <name>` when two repos declare the same id and `--no-wait` to skip the ready check.
 
+### Browser
+
+`overbridge browser open [<url>]` starts the repo's browser panel: Chromium in app mode (no tabs or address bar), sandbox on, with a
+profile of its own under `.overbridge/browser/` (one per workspace, or per repo with `browser.profile: repo`), a window class
+`overbridge-browser-<workspace>` a compositor rule can match, and no debugging port. `close` ends it and every process it
+started; `status` says whether it is open. With more than one repo in the workspace, name it with `--repo`; `--headless` runs
+without a window. The binary is `chromium`, or whatever `OVERBRIDGE_BROWSER_BIN` names. `browser.mode: off` makes `open` refuse.
+Nothing opens a browser by itself yet: `auto` and the idle close come with the window layers.
+
 ### History
 
 Each workspace keeps a history of where its time went, in `.overbridge/history/<workspace>.jsonl` (capped at 4 MB,

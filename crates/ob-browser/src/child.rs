@@ -35,6 +35,11 @@ impl ChildProcess {
         }
     }
 
+    /// Lets go of the child without ending it: the browser outlives the process that started it.
+    pub fn release(&mut self) {
+        self.child = None;
+    }
+
     fn exited(&mut self) -> bool {
         self.child
             .as_mut()
@@ -167,6 +172,22 @@ mod tests {
         assert!(!group_alive(first));
         assert!(group_alive(second));
         process.terminate(second);
+    }
+
+    #[test]
+    fn a_released_program_keeps_running_when_the_runner_goes() {
+        let mut process = ChildProcess::new(
+            "sh".to_owned(),
+            vec!["-c".to_owned(), "sleep 30 & wait".to_owned()],
+            Vec::new(),
+        );
+        let pid = process.launch().unwrap();
+
+        process.release();
+        drop(process);
+
+        assert!(group_alive(pid));
+        signal_group(pid, Signal::KILL);
     }
 
     #[test]

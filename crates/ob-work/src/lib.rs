@@ -15,6 +15,7 @@ use ob_cli::GitCli;
 mod ahead;
 mod app;
 mod audited;
+mod browser;
 mod ci;
 mod decor_text;
 mod decorators;
@@ -56,6 +57,7 @@ pub use skills::run as skills_lint;
 pub const ROUTES: &[&[&str]] = &[
     &["gh"],
     &["app"],
+    &["browser"],
     &["decorators"],
     &["diff", "focus"],
     &["diff", "open"],
@@ -182,6 +184,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", "panel", rest @ ..] => diff_panel::run(env, &diff_panel::Tmux, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
+        ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
