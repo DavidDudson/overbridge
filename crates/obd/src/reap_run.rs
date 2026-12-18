@@ -235,7 +235,12 @@ pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<
 }
 
 /// Whether the root config still has `reap` on (`reap: false` turns the pass off).
-fn enabled(root: &Path) -> Result<bool, pass::Failure> {
+/// Whether the root config leaves the reap pass on (`reap: false` turns it off).
+///
+/// # Errors
+///
+/// Returns `Err` when the root config cannot be read.
+pub fn enabled(root: &Path) -> Result<bool, pass::Failure> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     Ok(layers
@@ -277,9 +282,29 @@ fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
 ///
 /// Returns `Err` when the root config cannot be read.
 pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), pass::Failure> {
-    if !enabled(root)? {
-        return Ok(());
+    if enabled(root)? {
+        let _report = run_reported(root, meta, rt, procs, false);
     }
+
+    Ok(())
+}
+
+/// `<meta>/reaped`: where a pass moves the folder of a gone workspace.
+#[must_use]
+pub fn reaped_dir(meta: &Path) -> PathBuf {
+    meta.join("reaped")
+}
+
+/// One reap over `procs` whether or not the root config leaves the pass on: kill, move aside, log and sweep. A dry run
+/// stops nothing and writes nothing.
+#[must_use]
+pub fn run_reported(
+    root: &Path,
+    meta: &Path,
+    rt: &Handle,
+    procs: &[ProcInfo],
+    dry_run: bool,
+) -> reap::Report {
     let mut deps = SystemReap {
         root: root.to_path_buf(),
         meta: meta.to_path_buf(),
@@ -291,15 +316,18 @@ pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<
             procs: &procs,
             root: &root.to_string_lossy(),
             self_pid: std::process::id(),
-            dry_run: false,
+            dry_run,
         },
         &mut deps,
     );
-    let reaped = deps.reaped();
-    record(meta, &log_lines(&report, &reaped.to_string_lossy()));
-    let now = ob_history::num::to_f64(now_ms());
-    sweep_dead_tmp(&meta.join("agent"), &pid_alive, now);
-    Ok(())
+
+    if !dry_run {
+        record(meta, &log_lines(&report, &reaped_dir(meta).to_string_lossy()));
+        // a hook killed at its timeout between write and rename leaves its temp file behind
+        sweep_dead_tmp(&meta.join("agent"), &pid_alive, ob_history::num::to_f64(now_ms()));
+    }
+
+    report
 }
 
 #[cfg(test)]

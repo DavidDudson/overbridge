@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Bindings } from "../src/binding-types";
-import { bindingConflicts, bindingEntries, bindingEnv, bindingFault, bindingFor, bindingLegend, bindingLines, branchNamesItem, keyOwner, newConflicts, paneBindings, prTarget, runOutcome, sendTargetOf, sendTextOf, sidebarTarget, ticketTarget, workspaceForItem } from "../src/bindings";
+import { bindingConflicts, bindingEntries, bindingEnv, bindingFault, bindingFor, bindingLegend, branchNamesItem, keyOwner, newConflicts, paneBindings, prTarget, runOutcome, sendTargetOf, sendTextOf, sidebarTarget, ticketTarget, workspaceForItem } from "../src/bindings";
 import { type BindingRunDeps, bindingSource, hasBindingsBlock, runBinding, spawnBounded } from "../src/bindings-run";
 import { TIMED_OUT_CODE } from "../src/bounded";
 import { helpGroups } from "../src/help-keys";
@@ -64,19 +64,6 @@ describe("bindingConflicts and paneBindings", () => {
     expect(bindingLegend(paneBindings(BINDINGS, "prs"))).toBe("C copy link");
     expect(bindingLegend([])).toBe("");
     expect(bindingEntries(sidebar)).toEqual([{ key: "N", word: "note" }]);
-  });
-
-  test("overbridge keys lists every binding and marks a clash as ignored", () => {
-    expect(bindingLines(BINDINGS)).toEqual([
-      "bindings (root config.yml):",
-      '  sidebar  N  note             run: my-notes set "$OVERBRIDGE_INPUT" (asks: Note)',
-      "  sidebar  p  shadowed         ignored: 'p' is taken by the Stats tab",
-      "  tickets  T  ticket sync      send: /ticket-sync → @root",
-      "  prs      m  mine             ignored: 'm' is taken by merge",
-      '  prs      C  copy link        run: printf %s "$OVERBRIDGE_PR_URL"',
-    ]);
-    expect(bindingLines(undefined)).toEqual([]);
-    expect(bindingLines({})).toEqual([]);
   });
 
   test("a clash already in the file is not new; one an edit adds is", () => {

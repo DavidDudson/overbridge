@@ -13,7 +13,7 @@ use std::time::Duration;
 use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_gh::{
-    ClientConfig, Clock, FullRead, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
+    ClientConfig, Clock, FullRead, GhBulk, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
     PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
     handle_refresh_prlist, probe_notifs, read_full_rows, read_notif_state, read_prlist, read_probe,
     scan_mentions, system_clock, write_notif_state, write_prlist,
@@ -24,6 +24,7 @@ use tokio::task::JoinSet;
 use crate::daemon::Config;
 use crate::events::Events;
 use crate::files::meta_dir;
+use crate::gh_run::{BULK_WINDOW, GhHandle, Settings};
 use crate::handler::{Core, Reply};
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
@@ -377,6 +378,29 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
             return;
         }
     };
+    let settings = Settings::load(&cfg.root);
+    let bulk = {
+        let gate = Arc::clone(&gate);
+        move |transport: GhClient| {
+            GhBulk::new(
+                transport,
+                Arc::clone(&gate),
+                system_clock(),
+                settings.policy,
+                BULK_WINDOW,
+            )
+        }
+    };
+    core.set_gh(GhHandle::new(
+        bulk(gh.clone()),
+        {
+            let gh = gh.clone();
+            move || bulk(gh.clone())
+        },
+        settings,
+        cfg.root.clone(),
+        Some(up.clone()),
+    ));
     let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, Some(up));
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone()));

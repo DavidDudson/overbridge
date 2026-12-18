@@ -9,7 +9,8 @@ pub(crate) fn session_name(var: &dyn Fn(&str) -> Option<String>) -> String {
     var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned())
 }
 
-/// The tmux client for the process whose variables `var` reads.#[must_use]
+/// The tmux client for the process whose variables `var` reads.
+#[must_use]
 pub fn tmux(var: &dyn Fn(&str) -> Option<String>) -> Client<System> {
     let session = session_name(var);
 

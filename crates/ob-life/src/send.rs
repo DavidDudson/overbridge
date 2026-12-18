@@ -24,7 +24,7 @@ const fn is_js_space(letter: char) -> bool {
 }
 
 /// `flatLine`: `text` as one line, each run of control characters (newline, carriage return, escape) one space, trimmed.
-fn flat_line(text: &str) -> String {
+pub(crate) fn flat_line(text: &str) -> String {
     let mut flat = String::new();
     let mut in_run = false;
 
