@@ -148,9 +148,9 @@ ob-life = 28   # LifeSection and its Cleanup group, which `ob` registers (`ob::s
 ob-ws = 127
 ob-meter = 9
 ob-cache = 27
-ob-check = 86
-ob-checkq = 160
-ob-cli = 127
+ob-check = 88
+ob-checkq = 161
+ob-cli = 129
 ob-config = 46
 ob-diff = 43
 ob-diffview = 20
@@ -162,7 +162,7 @@ ob-request-cmd = 3
 ob-gh = 303
 ob-prlist = 35
 ob-git = 40    # main 36, +4 for `overbridge icebox --prune`: `Tracked` and `CliGit::{is_ignored, tracked, ignored_untracked}`
-ob-guard = 46
+ob-guard = 48
 ob-guardprop = 7
 ob-mods = 7
 ob-history-native = 7
@@ -251,17 +251,10 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-check = 3
-ob-checkq = 1
-ob-work = 5
-ob-cli = 6
+ob-cli = 1
 ob-gh = 47
-ob-guard = 4
-ob-hook = 1
-ob-mcp = 7
 ob-testkit = 2
 obd = 18
-ob = 1
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]

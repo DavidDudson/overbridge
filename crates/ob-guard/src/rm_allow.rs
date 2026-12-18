@@ -130,22 +130,48 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
         .count()
 }
 
+/// Why removing a workspace still needs the prompt.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// The state names no such workspace.
+    #[error("no workspace named {0}")]
+    Unknown(String),
+    /// An admin workspace.
+    #[error("an admin workspace is removed by the user")]
+    Admin,
+    /// A review environment.
+    #[error("a review environment is removed by the user")]
+    Review,
+    /// A removal is under way.
+    #[error("it is already being removed")]
+    Removing,
+    /// No live cleanup mark.
+    #[error("it is not marked ready for cleanup, or a commit, push or PR since cleared the mark")]
+    NotMarked,
+    /// Uncommitted or unpushed work in these repos.
+    #[error("it has unsaved work in {0}")]
+    Unsaved(String),
+    /// Proposals the user has not answered.
+    #[error("{} proposal{} still wait on the user", .0, if *.0 == 1 { "" } else { "s" })]
+    Proposals(usize),
+}
+
 /// `rmVerdict` over facts read from `<meta>/state.json` and git: `Ok` when removing `ws` is safe enough to skip the prompt, else why not.
 ///
 /// # Errors
 ///
 /// Returns the reason removing `ws` still needs the prompt: no such workspace, or it is not marked ready for cleanup,
 /// or it has uncommitted or unpushed work.
-pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
+pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), Refusal> {
     let state: Value = std::fs::read_to_string(meta.join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| format!("no workspace named {ws}"))?;
+        .ok_or_else(|| Refusal::Unknown(ws.to_owned()))?;
     let workspace = state
         .get("workspaces")
         .and_then(|all| all.get(ws))
         .and_then(Value::as_object)
-        .ok_or_else(|| format!("no workspace named {ws}"))?;
+        .ok_or_else(|| Refusal::Unknown(ws.to_owned()))?;
     let repos = workspace
         .get("repos")
         .and_then(Value::as_object)
@@ -153,15 +179,15 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
         .unwrap_or_default();
 
     if present(workspace, "admin") {
-        return Err("an admin workspace is removed by the user".to_owned());
+        return Err(Refusal::Admin);
     }
 
     if present(workspace, "review") {
-        return Err("a review environment is removed by the user".to_owned());
+        return Err(Refusal::Review);
     }
 
     if present(workspace, "removing") {
-        return Err("it is already being removed".to_owned());
+        return Err(Refusal::Removing);
     }
 
     let live = workspace
@@ -171,24 +197,18 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
         .is_some_and(|heads| mark_live(heads, &repos, root, ws));
 
     if !live {
-        return Err(
-            "it is not marked ready for cleanup, or a commit, push or PR since cleared the mark"
-                .to_owned(),
-        );
+        return Err(Refusal::NotMarked);
     }
 
     let unsaved = unsaved(root, ws, &repos);
 
     if !unsaved.is_empty() {
-        return Err(format!("it has unsaved work in {}", unsaved.join(", ")));
+        return Err(Refusal::Unsaved(unsaved.join(", ")));
     }
 
     match open_proposals(meta, ws) {
         0 => Ok(()),
-        count => Err(format!(
-            "{count} proposal{} still wait on the user",
-            if count == 1 { "" } else { "s" }
-        )),
+        count => Err(Refusal::Proposals(count)),
     }
 }
 
@@ -342,7 +362,10 @@ mod tests {
     fn a_kind_or_stale_mark_is_refused(#[case] extra: Value, #[case] reason: &str) {
         let (_d, root, meta, _wt) = world(&extra);
 
-        assert_eq!(verdict(&root, &meta, "ws1"), Err(reason.to_owned()));
+        assert_eq!(
+            verdict(&root, &meta, "ws1").map_err(|why| why.to_string()),
+            Err(reason.to_owned())
+        );
     }
 
     #[test]
@@ -353,7 +376,7 @@ mod tests {
 
         assert_eq!(
             verdict(&root, &meta, "ws1"),
-            Err("it has unsaved work in app".to_owned())
+            Err(Refusal::Unsaved("app".to_owned()))
         );
     }
 
@@ -374,7 +397,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(verdict(&root, &meta, "ws1"), Err(reason.to_owned()));
+        assert_eq!(
+            verdict(&root, &meta, "ws1").map_err(|why| why.to_string()),
+            Err(reason.to_owned())
+        );
     }
 
     #[test]
@@ -383,7 +409,7 @@ mod tests {
 
         assert_eq!(
             verdict(&root, &meta, "nope"),
-            Err("no workspace named nope".to_owned())
+            Err(Refusal::Unknown("nope".to_owned()))
         );
     }
 

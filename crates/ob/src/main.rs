@@ -45,7 +45,7 @@ fn main() -> Result<()> {
 
     // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
-        return ob_mcp::run_child().map_err(anyhow::Error::msg);
+        return ob_mcp::run_child().map_err(anyhow::Error::from);
     }
 
     if let Some(code) = rust_command(&args) {
@@ -53,7 +53,7 @@ fn main() -> Result<()> {
     }
 
     match native(&args) {
-        Some(Ok((text, notes))) => {
+        Some(Native::Printed { text, notes }) => {
             // a closed stderr cannot be reported anywhere
             write!(std::io::stderr(), "{notes}").unwrap_or_default();
 
@@ -61,7 +61,7 @@ fn main() -> Result<()> {
                 .write_all(text.as_bytes())
                 .context("cannot write to stdout");
         }
-        Some(Err(message)) => {
+        Some(Native::Failed(message)) => {
             // a closed stderr cannot be reported anywhere
             writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
             std::process::exit(1);
@@ -503,8 +503,16 @@ impl ob_work::Server for Daemon {
     }
 }
 
+/// What a ported command did when Rust answered it.
+enum Native {
+    /// It printed `text` to stdout and `notes` to stderr.
+    Printed { text: String, notes: String },
+    /// It failed with this message.
+    Failed(String),
+}
+
 /// What a ported command prints, or the message it fails with, when Rust can answer it; None runs the TypeScript CLI.
-fn native(args: &[std::ffi::OsString]) -> Option<Result<(String, String), String>> {
+fn native(args: &[std::ffi::OsString]) -> Option<Native> {
     let words: Vec<String> = args
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
@@ -514,7 +522,13 @@ fn native(args: &[std::ffi::OsString]) -> Option<Result<(String, String), String
         && first == "native-tools"
     {
         let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
-        return Some(ob_cli::native_tools::run(&rest).map(|text| (text, String::new())));
+        return Some(match ob_cli::native_tools::run(&rest) {
+            Ok(text) => Native::Printed {
+                text,
+                notes: String::new(),
+            },
+            Err(failure) => Native::Failed(failure.to_string()),
+        });
     }
 
     let env = Env::from_process()?;
@@ -524,9 +538,15 @@ fn native(args: &[std::ffi::OsString]) -> Option<Result<(String, String), String
     }
 
     match ob_cli::run_with_sections(&env, &GitCli, &words, &ob::sections::registry()) {
-        Outcome::Done(text) => Some(Ok((text, String::new()))),
-        Outcome::Logged { stdout, stderr } => Some(Ok((stdout, stderr))),
-        Outcome::Failed(message) => Some(Err(message)),
+        Outcome::Done(text) => Some(Native::Printed {
+            text,
+            notes: String::new(),
+        }),
+        Outcome::Logged { stdout, stderr } => Some(Native::Printed {
+            text: stdout,
+            notes: stderr,
+        }),
+        Outcome::Failed(message) => Some(Native::Failed(message)),
         Outcome::Fallback => None,
     }
 }
