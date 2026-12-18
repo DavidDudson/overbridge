@@ -111,7 +111,7 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 83
 ob-checkq = 153
-ob-cli = 113
+ob-cli = 114
 ob-config = 20
 ob-diff = 43
 ob-fs = 36
@@ -151,7 +151,7 @@ default = 0
 [pub-mod.crates]
 ob-check = 5
 ob-checkq = 10
-ob-cli = 22
+ob-cli = 24
 ob-guard = 11
 ob-history = 31
 ob-hook = 5
@@ -200,13 +200,15 @@ default = 0
 [stringly-error.crates]
 ob-check = 3
 ob-checkq = 1
-ob-cli = 1
+ob-work = 5
+ob-cli = 6
 ob-gh = 46
 ob-guard = 4
 ob-hook = 1
 ob-mcp = 7
 ob-testkit = 2
 obd = 7
+ob = 1
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
