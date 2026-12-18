@@ -243,7 +243,7 @@ export function toggleTerminal(repo: string, deps: TerminalDeps): string | undef
 }
 
 /** Rows above and below the repo list in `renderPicker`. */
-export const PICKER_CHROME = 4;
+const PICKER_CHROME = 4;
 
 /** Rows the repo list gets in a picker `height` rows tall. */
 const pickerBody = (height: number) => Math.max(1, height - PICKER_CHROME);

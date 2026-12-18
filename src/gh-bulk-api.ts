@@ -20,8 +20,8 @@ export interface GhReply {
   error?: string;
 }
 
-export const MAX_NUMBERS = 200;
-export const MAX_LIST = 100;
+const MAX_NUMBERS = 200;
+const MAX_LIST = 100;
 
 /** The GitHub states a `--state` flag names, as `pullRequests(states:)` takes them. */
 const PR_STATES = new Map<string, string[]>([["open", ["OPEN"]], ["closed", ["CLOSED"]], ["merged", ["MERGED"]], ["all", []]]);

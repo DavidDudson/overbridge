@@ -48,8 +48,16 @@ export function writePerfCache(views: PerfViews, file = perfCacheFile()): void {
  * A window holds its workspace and repo summaries, the dashboard and the commands; the summaries themselves are trusted, as
  * `writePerfCache` alone writes the file. A file from before the dashboard and commands views lacks them: compute instead.
  */
+const hasArrays = (value: JsonObject, keys: readonly string[]): boolean => keys.every((key) => Array.isArray(value[key]));
+
+const hasObjects = (value: JsonObject, keys: readonly string[]): boolean => keys.every((key) => isJsonObject(value[key]));
+
 const isWindowView = (value: JsonObject): value is JsonObject & WindowView =>
-  "workspaces" in value && Array.isArray(value.workspaces) && "repos" in value && Array.isArray(value.repos) && "dashboard" in value && isJsonObject(value.dashboard) && numberField(value.dashboard, "blockedMs") !== undefined && isJsonObject(value.dashboard.cost) && isJsonObject(value.dashboard.human) && "commands" in value && Array.isArray(value.commands) && Array.isArray(value.prs) && isJsonObject(value.pressure) && Array.isArray(value.stages) && Array.isArray(value.reclaims) && Array.isArray(value.denials) && Array.isArray(value.errors) && Array.isArray(value.reviews) && Array.isArray(value.usage) && isJsonObject(value.limits);
+  hasArrays(value, ["workspaces", "repos", "commands", "prs", "stages", "reclaims", "denials", "errors", "reviews", "usage"]) &&
+  hasObjects(value, ["dashboard", "pressure", "limits"]) &&
+  isJsonObject(value.dashboard) &&
+  numberField(value.dashboard, "blockedMs") !== undefined &&
+  hasObjects(value.dashboard, ["cost", "human"]);
 
 /** The idle rows of a cache file; an odd row is dropped. */
 function decodeIdle(list: JsonValue[]): IdleWorkspace[] {

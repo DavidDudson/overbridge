@@ -15,7 +15,7 @@ import { withLock, writeJsonAtomic } from "./progress-facts";
 export const stageFile = (ws: string, meta = metaDir()) => join(meta, "progress", `${ws}.stage.json`);
 
 /** What `stageFile` holds: the stage last recorded and when. */
-export interface StageMark {
+interface StageMark {
   stage: Stage;
   at: number;
 }

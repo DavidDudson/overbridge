@@ -1,0 +1,1 @@
+{"ok":false,"step":"ext","error":"invalid skill name 'Bad'","done":["prereqs","whoami","claim"],"next":"overbridge ext Bad plan"}

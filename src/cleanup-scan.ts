@@ -125,7 +125,7 @@ export interface WorkspaceFacts {
   problems: string[];
 }
 
-export interface Blocker {
+interface Blocker {
   kind: CleanupBlocker;
   repo?: string;
   detail?: string;
@@ -146,7 +146,7 @@ const repoBlockers = (r: RepoFacts): Blocker[] => [
 ];
 
 /** Everything in `f` that removing it would lose or cut off. */
-export function blockersOf(f: WorkspaceFacts): Blocker[] {
+function blockersOf(f: WorkspaceFacts): Blocker[] {
   return [
     ...f.repos.flatMap(repoBlockers),
     ...(f.strayFiles.length ? [{ kind: CleanupBlocker.StrayFiles, detail: f.strayFiles.join(", ") }] : []),

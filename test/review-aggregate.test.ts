@@ -125,6 +125,11 @@ describe("aggregate", () => {
     expect(r.table).not.toContain("code-review");
   });
 
+});
+
+describe("aggregate code-review, tally and timing", () => {
+  const base = { own: true, plan: PLAN, copilot: "" };
+
   test("code-review is dropped only by a nearby persona finding of the same or higher severity", () => {
     const base = { own: true, plan: PLAN, copilot: "" };
     const nit = aggregate({ ...base, outputs: [out("readability", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "change-requested", line: 12 })])] });

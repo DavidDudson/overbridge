@@ -114,34 +114,37 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
  * wide as the client is left alone, as in `planWidths`; a step is left out when the pane already has that height.
  */
 export function planHeights(panes: PaneBox[], clientWidth?: number): HeightStep[] {
-  const steps: HeightStep[] = [];
   const windows = new Map<string, PaneBox[]>();
 
   for (const p of panes) windows.set(p.window, [...(windows.get(p.window) ?? []), p]);
 
-  for (const group of windows.values()) {
-    const sidebar = group.find((p) => p.title === SIDEBAR_TITLE && p.left === 0);
-    const top = group.find((p) => p.title === TOP_TITLE && p.left > 0);
-    const turns = group.find((p) => p.title.endsWith(" · turns"));
-    const claude = group.find((p) => isKind(p, "claude"));
+  return [...windows.values()].flatMap((group) => windowHeights(group, clientWidth));
+}
 
-    if (!sidebar || !top || !claude || !top.windowHeight) continue;
+/** The height steps of one window's panes, empty when it lacks a panel or is not as wide as the client. */
+function windowHeights(group: PaneBox[], clientWidth: number | undefined): HeightStep[] {
+  const sidebar = group.find((p) => p.title === SIDEBAR_TITLE && p.left === 0);
+  const top = group.find((p) => p.title === TOP_TITLE && p.left > 0);
+  const turns = group.find((p) => p.title.endsWith(" · turns"));
+  const claude = group.find((p) => isKind(p, "claude"));
 
-    if (clientWidth !== undefined && sidebar.windowWidth !== clientWidth) continue;
+  if (!sidebar || !top || !claude || !top.windowHeight) return [];
 
-    const rows = top.windowHeight;
-    // a panel that has not said what it needs keeps the size it opened with
-    const topWant = clamp(top.wantRows ?? top.height ?? TOP_ROWS, 1, Math.max(1, Math.floor(rows / 3)));
+  if (clientWidth !== undefined && sidebar.windowWidth !== clientWidth) return [];
 
-    if (top.wantRows !== undefined && top.height !== topWant) steps.push({ id: top.id, height: topWant });
+  const steps: HeightStep[] = [];
+  const rows = top.windowHeight;
+  // a panel that has not said what it needs keeps the size it opened with
+  const topWant = clamp(top.wantRows ?? top.height ?? TOP_ROWS, 1, Math.max(1, Math.floor(rows / 3)));
 
-    if (!turns || turns.wantRows === undefined) continue;
-    // the turns panel's border row and the agent's each take one row of what is left
-    const room = rows - topWant - CLAUDE_MIN_ROWS - 2;
-    const turnsWant = clamp(turns.wantRows, 1, Math.max(1, Math.min(TURNS_MAX_ROWS, room)));
+  if (top.wantRows !== undefined && top.height !== topWant) steps.push({ id: top.id, height: topWant });
 
-    if (turns.height !== turnsWant) steps.push({ id: turns.id, height: turnsWant });
-  }
+  if (!turns || turns.wantRows === undefined) return steps;
+  // the turns panel's border row and the agent's each take one row of what is left
+  const room = rows - topWant - CLAUDE_MIN_ROWS - 2;
+  const turnsWant = clamp(turns.wantRows, 1, Math.max(1, Math.min(TURNS_MAX_ROWS, room)));
+
+  if (turns.height !== turnsWant) steps.push({ id: turns.id, height: turnsWant });
 
   return steps;
 }

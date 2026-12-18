@@ -44,7 +44,7 @@ export interface PathFs {
   list: (p: string) => string[];
 }
 
-export const realFs: PathFs = {
+const realFs: PathFs = {
   exists: existsSync,
   list: (p) => {
     try {
@@ -112,6 +112,35 @@ function underRepos(abs: string, repos: readonly string[], fs: PathFs): string |
   return undefined;
 }
 
+/** A relative `path` that exists under a repo or root instead of the call's folder. */
+function relativeElsewhere(path: string, scope: PathScope, fs: PathFs): Missing | undefined {
+  for (const base of [...scope.repos, ...scope.roots]) {
+    const candidate = resolve(base, path);
+
+    if (fs.exists(candidate)) return { cause: Cause.Relative, hint: `Relative path \`${path}\` is read from ${scope.cwd}; it exists at ${candidate}. Pass absolute paths.` };
+  }
+
+  return undefined;
+}
+
+/** The hint for an `abs` whose nearest existing folder is listed, `cause` overriding the cause it would have. */
+function nearestListing(abs: string, cause: Missing["cause"] | undefined, fs: PathFs): Missing {
+  // walk up to the folder that exists
+  let dir = dirname(abs);
+
+  while (dir !== dirname(dir) && !fs.exists(dir)) dir = dirname(dir);
+  const entries = fs.list(dir);
+  const shown = entries.slice(0, MAX_LISTED_NAMES).join(", ") + (entries.length > MAX_LISTED_NAMES ? ", ..." : "");
+
+  if (dir !== dirname(abs)) return { cause: cause ?? Cause.NoDir, hint: `Not found; nearest folder that does is ${dir} (holds: ${shown || "nothing"}).` };
+
+  const close = nearest(basename(abs), entries.slice(0, MAX_SCANNED));
+
+  if (close) return { cause: cause ?? Cause.Near, hint: `Not found; did you mean ${join(dir, close)}?` };
+
+  return { cause: cause ?? Cause.Gone, hint: `Not found; ${dir} holds: ${shown || "nothing"}.` };
+}
+
 /** The cause and a hint for a missing `path`, or undefined when it exists. */
 export function missingPath(path: string, scope: PathScope, fs: PathFs = realFs): Missing | undefined {
   if (path === "" || fs.exists(isAbsolute(path) ? path : resolve(scope.cwd, path))) return undefined;
@@ -119,13 +148,9 @@ export function missingPath(path: string, scope: PathScope, fs: PathFs = realFs)
   const abs = resolve(scope.cwd, path);
   const relative = !isAbsolute(path);
 
-  if (relative) {
-    for (const base of [...scope.repos, ...scope.roots]) {
-      const candidate = resolve(base, path);
+  const elsewhere = relative ? relativeElsewhere(path, scope, fs) : undefined;
 
-      if (fs.exists(candidate)) return { cause: Cause.Relative, hint: `Relative path \`${path}\` is read from ${scope.cwd}; it exists at ${candidate}. Pass absolute paths.` };
-    }
-  }
+  if (elsewhere) return elsewhere;
 
   const found = underRepos(abs, scope.repos, fs);
   const outside = !scope.roots.some((r) => inside(abs, r));
@@ -137,20 +162,7 @@ export function missingPath(path: string, scope: PathScope, fs: PathFs = realFs)
   // the guard refuses reads here: do not list a folder the agent may not read
   if (outside) return { cause: forcedCause ?? Cause.Outside, hint: `${abs} does not exist and is outside the workspace (${scope.roots[0]}); reads there are refused. Use a path inside the workspace.` };
 
-  // walk up to the folder that exists
-  let dir = dirname(abs);
-
-  while (dir !== dirname(dir) && !fs.exists(dir)) dir = dirname(dir);
-  const entries = fs.list(dir);
-  const shown = entries.slice(0, MAX_LISTED_NAMES).join(", ") + (entries.length > MAX_LISTED_NAMES ? ", ..." : "");
-
-  if (dir !== dirname(abs)) return { cause: forcedCause ?? Cause.NoDir, hint: `Not found; nearest folder that does is ${dir} (holds: ${shown || "nothing"}).` };
-
-  const close = nearest(basename(abs), entries.slice(0, MAX_SCANNED));
-
-  if (close) return { cause: forcedCause ?? Cause.Near, hint: `Not found; did you mean ${join(dir, close)}?` };
-
-  return { cause: forcedCause ?? Cause.Gone, hint: `Not found; ${dir} holds: ${shown || "nothing"}.` };
+  return nearestListing(abs, forcedCause, fs);
 }
 
 /** The scope of workspace `ws`, with `cwd` as the call's working folder (the workspace folder when Claude sent none). */

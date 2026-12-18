@@ -101,6 +101,9 @@ describe("wakeTick", () => {
     expect(f.files.has("ws1")).toBe(false);
   });
 
+});
+
+describe("wakeTick, delivery failures", () => {
   test("a delivery that fails keeps the batch for the next tick", async () => {
     const f = fake({ file: done });
     f.deps.deliver = () => {

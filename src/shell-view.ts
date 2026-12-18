@@ -55,7 +55,7 @@ function terminatorAt(lines: readonly string[], from: number, word: string, tabs
 }
 
 /** `cmd` with the bodies of heredocs that feed data (`cat`, `python3 -`, `git commit -F -`) removed; the terminator line stays. */
-export function stripHeredocs(cmd: string): string {
+function stripHeredocs(cmd: string): string {
   const lines = cmd.split("\n");
   const out: string[] = [];
 
@@ -106,19 +106,6 @@ function blank(span: string): string {
   return `"${(span.match(SUBSTITUTION) ?? []).join(" ")}"`;
 }
 
-/**
- * The first message flag (`-m`, `--body`, `--title`...) whose double-quoted value holds a backtick pair, or undefined. The shell runs
- * what is between backticks, so Markdown code spans in `--body "uses \`foo\`"` execute `foo` and paste its output into the text. An
- * escaped backtick, a single-quoted value, a `$(...)` (the `$(cat <<'EOF'` form) and a heredoc body are fine.
- */
-export function backtickedData(cmd: string): string | undefined {
-  const quoted = new RegExp(String.raw`(${DATA_FLAGS})(?:=|\s+)"((?:[^"\\]|\\[\s\S])*)"`, "g");
-
-  for (const m of stripHeredocs(cmd).matchAll(quoted)) if (/\x60[^\x60]*\x60/.test(m[2]!.replace(/\\[\s\S]/g, ""))) return m[1];
-
-  return undefined;
-}
-
 /** `cmd` read as the guard's text rules should: heredoc data bodies, message flags' values and `echo`/`printf` strings removed. */
 export function shellView(cmd: string): string {
   const flagged = new RegExp(String.raw`(${DATA_FLAGS}(?:=|\s+))(${QUOTED})`, "g");
@@ -131,38 +118,3 @@ export function shellView(cmd: string): string {
     );
 }
 
-/** The folder a leading `cd` in one simple command moves to, as written, or undefined for no `cd`, an option-only one or a target that expands (`$X`, `*`, `-`). */
-export function cdTarget(piece: string): string | undefined {
-  const m = /^\s*cd\s+(?:--\s+)?("[^"]*"|'[^']*'|[^\s;&|]+)\s*$/.exec(piece);
-
-  if (!m) return undefined;
-
-  const target = m[1]!.replace(/^(["'])(.*)\1$/, "$2");
-
-  return target === "" || target === "-" || /[$\x60*?{}]/.test(target) ? undefined : target;
-}
-
-/** Words after which a quoted string is itself a command line, so its paths count. */
-const SCRIPT_CARRIER = /^(?:-[A-Za-z]*c|--run|--command|eval|exec)$/;
-
-/**
- * `view` for the path scan only: a quoted phrase (a search pattern, a sed or perl script, a message) is no path, so it is blanked.
- * Kept: a string with no space (`"../x"`), one that starts like a path (`"/a b/c"`), the script after `-c`, `--run` or `eval`, and any
- * command substitution inside it.
- */
-export function pathView(view: string): string {
-  return view.replace(new RegExp(QUOTED, "g"), (span: string, offset: number) => {
-    const inner = span.slice(1, -1);
-
-    const first = inner.trim().split(/\s+/)[0] ?? "";
-
-    if (!/\s/.test(inner) || /^(?:~|\/)/.test(first) || /(?:^|\/)\.\.(?:\/|$)/.test(first)) return span;
-
-    // a phrase piped into a shell runs
-    if (new RegExp(String.raw`^[^;&|\n]*${CODE_PIPE.source}`).test(view.slice(offset + span.length))) return span;
-
-    const previous = view.slice(0, offset).trimEnd().split(/\s+/).at(-1) ?? "";
-
-    return SCRIPT_CARRIER.test(previous) ? span : blank(span);
-  });
-}

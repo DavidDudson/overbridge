@@ -6,7 +6,7 @@ import { currentWorkspace, root, selfCommand } from "./paths";
  * External subcommands, git-style: `overbridge <name>` for a name overbridge does not know runs the
  * first `overbridge-<name>` executable on PATH. Built-in commands always win.
  */
-export const EXTERNAL_PREFIX = "overbridge-";
+const EXTERNAL_PREFIX = "overbridge-";
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 const isExecutableFile = (file: string) => {

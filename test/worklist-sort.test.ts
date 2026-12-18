@@ -71,7 +71,7 @@ describe("the sort keys", () => {
   });
 
   test("the pane's own legend names s sort and still fits 120 columns with every key it showed before", () => {
-    const legend = renderWorklist(list, 0, 0, 12, 120).map(strip).at(-2) ?? "";
+    const legend = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 120 }).map(strip).at(-2) ?? "";
 
     expect(legend).toContain("s sort");
     expect(legend).toContain("x silence");
@@ -124,29 +124,29 @@ describe("sorting Tickets", () => {
 
 describe("renderWorklist with a sort", () => {
   test("unsorted, the header and title are exactly today's", () => {
-    const rows = renderWorklist(list, 0, 0, 12, 100).map(strip);
+    const rows = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 100 }).map(strip);
     expect(rows[0]).toMatch(/^╭─ Tickets ─+╮$/);
     expect(rows[1]).toBe(`│ ${"   #   ready stream item           epic                     title".padEnd(96)} │`);
   });
 
   test.each(WORK_COLUMNS.map((c) => [c.id, c.label] as const))("sorted by %s, the header has one ▲ and the title says by %s ▲", (id, label) => {
     const sort = { column: id, desc: false };
-    const rows = renderWorklist(sortRows(list, WORK_COLUMNS, sort), 0, 0, 12, 100, "", [], "", 0, new Set(), "", sort).map(strip);
+    const rows = renderWorklist(sortRows(list, WORK_COLUMNS, sort), { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort }).map(strip);
 
     expect(rows[1]?.split("▲").length).toBe(2);
     expect(rows[0]).toContain(`Tickets · by ${label} ▲`);
   });
 
   test("marks the sorted column without moving the others, and names the sort in the title", () => {
-    const rows = renderWorklist(sortRows(list, WORK_COLUMNS, { column: "epic", desc: false }), 0, 0, 12, 100, "", [], "", 0, new Set(), "", { column: "epic", desc: false }).map(strip);
+    const rows = renderWorklist(sortRows(list, WORK_COLUMNS, { column: "epic", desc: false }), { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "epic", desc: false } }).map(strip);
     expect(rows[0]).toContain("Tickets · by epic ▲");
     expect(rows[1]).toBe(`│ ${"   #   ready stream item           epic▲                    title".padEnd(96)} │`);
     expect(rows[2]).toMatch(/3\s+yes\s+s\d+\s+ob#3\s+Auth\s+title 3/);
   });
 
   test("sorted by priority, no header cell is marked, and the title names the sort both ways", () => {
-    const up = renderWorklist(sortRows(list, SORT_COLUMNS, { column: "priority", desc: false }), 0, 0, 12, 100, "", [], "", 0, new Set(), "", { column: "priority", desc: false }).map(strip);
-    const down = renderWorklist(list, 0, 0, 12, 100, "", [], "", 0, new Set(), "", { column: "priority", desc: true }).map(strip);
+    const up = renderWorklist(sortRows(list, SORT_COLUMNS, { column: "priority", desc: false }), { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "priority", desc: false } }).map(strip);
+    const down = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "priority", desc: true } }).map(strip);
 
     expect(up[1]).toBe(`│ ${"   #   ready stream item           epic                     title".padEnd(96)} │`);
     expect(up[0]).toContain("Tickets · by priority ▲");
@@ -155,7 +155,7 @@ describe("renderWorklist with a sort", () => {
   });
 
   test("a narrow pane without the epic column still says how it is sorted", () => {
-    const rows = renderWorklist(list, 0, 0, 12, 60, "", [], "", 0, new Set(), "", { column: "epic", desc: true }).map(strip);
+    const rows = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 60, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "epic", desc: true } }).map(strip);
     expect(rows[0]).toContain("by epic ▼");
     expect(rows[1]).not.toContain("epic");
   });

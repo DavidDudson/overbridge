@@ -7,7 +7,7 @@ export interface CheckHold extends TicketHold {
   queuedAtMs: number;
 }
 
-export const JOIN_MARGIN_SECONDS = 30;
+const JOIN_MARGIN_SECONDS = 30;
 
 export function parseHold(raw: string | undefined): CheckHold | undefined {
   if (!raw) {
@@ -23,7 +23,7 @@ export function parseHold(raw: string | undefined): CheckHold | undefined {
   }
 }
 
-export const holdsFor = (t: Ticket, who: Pick<Ticket, "ws" | "repo" | "command">, stamp: string, passDir: string): boolean =>
+const holdsFor = (t: Ticket, who: Pick<Ticket, "ws" | "repo" | "command">, stamp: string, passDir: string): boolean =>
   t.hold !== undefined && t.ws === who.ws && t.repo === who.repo && t.command === who.command && t.hold.stamp === stamp && t.hold.passDir === passDir;
 
 export const holderFor = (live: readonly Ticket[], who: Pick<Ticket, "ws" | "repo" | "command">, stamp: string, passDir: string): Ticket | undefined =>

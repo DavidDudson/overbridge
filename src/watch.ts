@@ -109,18 +109,26 @@ export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegE
 export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[], gate: TriggerGate = OPEN_GATE): Trigger[] {
   const head = row.head ?? "";
   const unheld = gate.draft === DraftHold.Open;
-  const activity = newBotActivity(row, bots, entry.noticedAt);
-  const threads = row.botThreads ?? 0;
-  const newThreads = threads > 0 && entry.fired?.threads !== String(threads);
-  const why = [activity ? `${activity.login} reviewed or commented` : undefined, newThreads ? `${threads} unresolved bot review thread${threads === 1 ? "" : "s"}` : undefined].filter((w) => w !== undefined).join(", ");
-  const feedbackTrigger: Trigger = { kind: TriggerKind.Feedback, key: activity?.at ?? "", why };
-
-  if (threads > 0) feedbackTrigger.threads = threads;
-  const feedback: Trigger[] = activity || newThreads ? [feedbackTrigger] : [];
   const conflict: Trigger[] = unheld && row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
   const ci: Trigger[] = unheld && row.ci === "failure" && !failsOnlyWithMain(row, gate.mainFailing) && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
 
-  return [...feedback, ...conflict, ...ci];
+  return [...feedbackTriggers(entry, row, bots), ...conflict, ...ci];
+}
+
+/** The feedback trigger for new bot activity or a new count of open bot threads; none when neither. */
+function feedbackTriggers(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[]): Trigger[] {
+  const activity = newBotActivity(row, bots, entry.noticedAt);
+  const threads = row.botThreads ?? 0;
+  const newThreads = threads > 0 && entry.fired?.threads !== String(threads);
+
+  if (!activity && !newThreads) return [];
+
+  const why = [activity ? `${activity.login} reviewed or commented` : undefined, newThreads ? `${threads} unresolved bot review thread${threads === 1 ? "" : "s"}` : undefined].filter((w) => w !== undefined).join(", ");
+  const trigger: Trigger = { kind: TriggerKind.Feedback, key: activity?.at ?? "", why };
+
+  if (threads > 0) trigger.threads = threads;
+
+  return [trigger];
 }
 
 /** `fired` minus what the PR no longer shows, so the same state coming back fires again; `fired` itself when nothing changes. */

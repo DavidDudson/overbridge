@@ -160,7 +160,7 @@ export function reviewPlan(base: string | undefined, out: string | undefined, tr
 
   // a plan that finds the tree already reviewed, or nothing to review, ends the run here: record it, apart from the panels that ran
   if (ws && config.review.record && (plan.alreadyReviewed || plan.empty)) {
-    appendHistory(ws, reviewRecord(plan, [], plan.own, Date.now(), repo, plan.alreadyReviewed ? "mark-reused" : "skipped"));
+    appendHistory(ws, reviewRecord(plan, [], { own: plan.own, at: Date.now(), repo, status: plan.alreadyReviewed ? "mark-reused" : "skipped" }));
   }
 
   return plan;
@@ -217,7 +217,7 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
   if (ws) {
     const top = run(["git", "rev-parse", "--show-toplevel"]).stdout;
 
-    const record = reviewRecord(plan, result.tally, input.own, Date.now(), top ? repoOf(top) : undefined);
+    const record = reviewRecord(plan, result.tally, { own: input.own, at: Date.now(), repo: top ? repoOf(top) : undefined });
 
     // a panel whose outputs did not parse says nothing about the code, so the bar keeps its last review
     if (!result.unparsed.length && record.reviewers.length) {

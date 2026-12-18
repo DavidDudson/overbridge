@@ -59,7 +59,7 @@ export function writeCachedDiff(meta: string, base: string, target: string, cont
 }
 
 /** A cached diff untouched this long is dropped: its turn has left the ring. */
-export const CACHE_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const CACHE_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
 export function pruneDiffCache(meta: string, now = Date.now(), maxAgeMs = CACHE_MAX_AGE_MS) {
   try {

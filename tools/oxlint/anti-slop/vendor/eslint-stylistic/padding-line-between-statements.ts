@@ -50,7 +50,7 @@ export interface NodeTestObject {
  * A policy entry may name a caller-defined statement type (registered through
  * `createPaddingLineRule`) anywhere the upstream statement types are accepted.
  */
-export type PolicyStatementOption<Extra extends string = never> =
+type PolicyStatementOption<Extra extends string = never> =
   | StatementMatcher
   | Extra
   | [StatementMatcher | Extra, ...(StatementMatcher | Extra)[]]
@@ -604,6 +604,294 @@ const StatementTypes: Record<string, NodeTestObject> = {
   ),
 }
 
+type PolicyState = {
+  sourceCode: SourceCode
+  options: PolicyOptions<string>
+  customStatementTypes: Partial<Record<string, NodeTestObject>>
+  selectorMatchedNodes: Map<string, Set<ASTNode>>
+  pendingPairs: { prevNode: ASTNode, nextNode: ASTNode }[]
+  scopeInfo: Scope
+}
+
+type Scope = {
+  upper: Scope
+  prevNode: ASTNode | null
+} | null
+
+const SCOPE_PARENT_TYPES = [
+  'BlockStatement',
+  'Program',
+  'StaticBlock',
+  'SwitchCase',
+  'SwitchStatement',
+  'TSInterfaceBody',
+  'TSModuleBlock',
+  'TSTypeLiteral',
+]
+
+function collectSelectorOption(
+  selectorMatchedNodes: Map<string, Set<ASTNode>>,
+  option: PolicyStatementOption<string>,
+): void {
+  if (Array.isArray(option)) {
+    for (const item of option)
+      collectSelectorOption(selectorMatchedNodes, item)
+    return
+  }
+
+  if (!isSelectorOption(option))
+    return
+
+  selectorMatchedNodes.set(option.selector, new Set())
+}
+
+/**
+ * Processes to enter to new scope.
+ * This manages the current previous statement.
+ */
+function enterScope(state: PolicyState): void {
+  state.scopeInfo = {
+    upper: state.scopeInfo,
+    prevNode: null,
+  }
+}
+
+/** Processes to exit from the current scope. */
+function exitScope(state: PolicyState): void {
+  if (state.scopeInfo)
+    state.scopeInfo = state.scopeInfo.upper
+}
+
+/**
+ * Checks whether the given node matches the given type.
+ * @param state The rule state.
+ * @param node The statement node to check.
+ * @param type The statement type to check.
+ * @returns `true` if the statement node matched the type.
+ */
+function matchStatement(
+  state: PolicyState,
+  node: ASTNode,
+  type: PolicyStatementOption<string>,
+): boolean {
+  let innerStatementNode = node
+
+  while (innerStatementNode.type === 'LabeledStatement')
+    innerStatementNode = innerStatementNode.body
+
+  if (Array.isArray(type))
+    return type.some(item => matchStatement(state, innerStatementNode, item))
+
+  if (isSelectorOption(type)) {
+    const matchedNodes = state.selectorMatchedNodes.get(type.selector)
+    if (!matchedNodes?.has(innerStatementNode))
+      return false
+
+    const lineMode = type.lineMode
+
+    if (lineMode === 'singleline')
+      return isSingleLine(innerStatementNode)
+    else if (lineMode === 'multiline')
+      return !isSingleLine(innerStatementNode)
+
+    return true
+  }
+
+  const statementType = state.customStatementTypes[type] ?? StatementTypes[type]
+  if (statementType === undefined)
+    throw new Error(`Padding rule invariant: unsupported statement type ${type}`)
+  return statementType.test(innerStatementNode, state.sourceCode)
+}
+
+/**
+ * Finds the last matched configure from options.
+ * @param state The rule state.
+ * @param prevNode The previous statement to match.
+ * @param nextNode The current statement to match.
+ * @returns The tester of the last matched configure.
+ */
+function getPaddingType(
+  state: PolicyState,
+  prevNode: ASTNode,
+  nextNode: ASTNode,
+): (typeof PaddingTypes)[keyof typeof PaddingTypes] {
+  const { options } = state
+  for (let i = options.length - 1; i >= 0; --i) {
+    const configure = options[i]
+    if (configure === undefined)
+      throw new Error('Padding rule invariant: configuration entry is missing')
+    if (
+      matchStatement(state, prevNode, configure.prev)
+      && matchStatement(state, nextNode, configure.next)
+    ) {
+      return PaddingTypes[configure.blankLine]
+    }
+  }
+  return PaddingTypes.any
+}
+
+/**
+ * Gets padding line sequences between the given 2 statements.
+ * Comments are separators of the padding line sequences.
+ * @param sourceCode The source code.
+ * @param prevNode The previous statement to count.
+ * @param nextNode The current statement to count.
+ * @returns The array of token pairs.
+ */
+function getPaddingLineSequences(
+  sourceCode: SourceCode,
+  prevNode: ASTNode,
+  nextNode: ASTNode,
+): [Token, Token][] {
+  const pairs: [Token, Token][] = []
+  let prevToken: Token = getActualLastToken(prevNode, sourceCode)!
+
+  if (nextNode.loc.start.line - prevToken.loc.end.line >= 2) {
+    do {
+      const token: Token = sourceCode.getTokenAfter(prevToken, {
+        includeComments: true,
+      })!
+
+      if (token.loc.start.line - prevToken.loc.end.line >= 2)
+        pairs.push([prevToken, token])
+
+      prevToken = token
+    } while (prevToken.range[0] < nextNode.range[0])
+  }
+
+  return pairs
+}
+
+/** Record the given node as a pending pair with the previous statement. */
+function verifyStatement(state: PolicyState, node: ASTNode): void {
+  if (!node.parent || !SCOPE_PARENT_TYPES.includes(node.parent.type))
+    return
+
+  // Save this node as the current previous statement.
+  const prevNode = state.scopeInfo!.prevNode
+
+  // Verify.
+  if (prevNode)
+    state.pendingPairs.push({ prevNode, nextNode: node })
+
+  state.scopeInfo!.prevNode = node
+}
+
+function verifyPendingPairs(context: RuleContext, state: PolicyState): void {
+  for (const { prevNode, nextNode } of state.pendingPairs) {
+    const type = getPaddingType(state, prevNode, nextNode)
+    const paddingLines = getPaddingLineSequences(state.sourceCode, prevNode, nextNode)
+
+    type.verify(context, prevNode, nextNode, paddingLines)
+  }
+}
+
+function createListeners(context: RuleContext, state: PolicyState) {
+  const enter = (): void => enterScope(state)
+  const exit = (): void => exitScope(state)
+  const verifyThenEnterScope = (node: ASTNode): void => {
+    verifyStatement(state, node)
+    enterScope(state)
+  }
+
+  const selectorMatchListeners = Object.fromEntries(
+    Array.from(state.selectorMatchedNodes.keys(), selector => [
+      selector,
+      (node: ASTNode): void => {
+        state.selectorMatchedNodes.get(selector)?.add(node)
+      },
+    ]),
+  )
+
+  return {
+    'Program': enter,
+    'Program:exit': () => {
+      verifyPendingPairs(context, state)
+      exit()
+    },
+    'BlockStatement': enter,
+    'BlockStatement:exit': exit,
+    'SwitchStatement': enter,
+    'SwitchStatement:exit': exit,
+    'SwitchCase': verifyThenEnterScope,
+    'SwitchCase:exit': exit,
+    'StaticBlock': enter,
+    'StaticBlock:exit': exit,
+
+    'TSInterfaceBody': enter,
+    'TSInterfaceBody:exit': exit,
+    'TSModuleBlock': enter,
+    'TSModuleBlock:exit': exit,
+    'TSTypeLiteral': enter,
+    'TSTypeLiteral:exit': exit,
+    'TSDeclareFunction': verifyThenEnterScope,
+    'TSDeclareFunction:exit': exit,
+    'TSMethodSignature': verifyThenEnterScope,
+    'TSMethodSignature:exit': exit,
+
+    ':statement': (node: ASTNode): void => verifyStatement(state, node),
+    ...selectorMatchListeners,
+  }
+}
+
+// This is intentionally an array schema as you can pass 0..n config objects
+const PADDING_SCHEMA = {
+  $defs: {
+    paddingType: {
+      type: 'string',
+      enum: Object.keys(PaddingTypes),
+    },
+    statementType: {
+      type: 'string',
+      enum: Object.keys(StatementTypes),
+    },
+    selectorOption: {
+      type: 'object',
+      properties: {
+        selector: {
+          type: 'string',
+        },
+        lineMode: {
+          type: 'string',
+          enum: ['any', 'singleline', 'multiline'],
+        },
+      },
+      required: ['selector'],
+      additionalProperties: false,
+    },
+    statementMatcher: {
+      anyOf: [
+        { $ref: '#/$defs/statementType' },
+        { $ref: '#/$defs/selectorOption' },
+      ],
+    },
+    statementOption: {
+      anyOf: [
+        { $ref: '#/$defs/statementMatcher' },
+        {
+          type: 'array',
+          items: { $ref: '#/$defs/statementMatcher' },
+          minItems: 1,
+          uniqueItems: true,
+          additionalItems: false,
+        },
+      ],
+    },
+  },
+  type: 'array',
+  additionalItems: false,
+  items: {
+    type: 'object',
+    properties: {
+      blankLine: { $ref: '#/$defs/paddingType' },
+      prev: { $ref: '#/$defs/statementOption' },
+      next: { $ref: '#/$defs/statementOption' },
+    },
+    additionalProperties: false,
+    required: ['blankLine', 'prev', 'next'],
+  },
+}
+
 /**
  * Build the vendored padding rule with caller-owned, typed policy options.
  * `statementTypes` registers caller-defined statement types, looked up before
@@ -613,317 +901,35 @@ export default function createPaddingLineRule<Extra extends string = never>(
   options: PolicyOptions<NoInfer<Extra>>,
   statementTypes?: Record<Extra, NodeTestObject>,
 ): CreateRule {
-const customStatementTypes: Partial<Record<string, NodeTestObject>> = statementTypes ?? {}
-return {
-  meta: {
-    type: 'layout',
-    docs: {
-      description: 'Require or disallow padding lines between statements',
-    },
-    fixable: 'whitespace',
-    hasSuggestions: false,
-    // This is intentionally an array schema as you can pass 0..n config objects
-    schema: {
-      $defs: {
-        paddingType: {
-          type: 'string',
-          enum: Object.keys(PaddingTypes),
-        },
-        statementType: {
-          type: 'string',
-          enum: Object.keys(StatementTypes),
-        },
-        selectorOption: {
-          type: 'object',
-          properties: {
-            selector: {
-              type: 'string',
-            },
-            lineMode: {
-              type: 'string',
-              enum: ['any', 'singleline', 'multiline'],
-            },
-          },
-          required: ['selector'],
-          additionalProperties: false,
-        },
-        statementMatcher: {
-          anyOf: [
-            { $ref: '#/$defs/statementType' },
-            { $ref: '#/$defs/selectorOption' },
-          ],
-        },
-        statementOption: {
-          anyOf: [
-            { $ref: '#/$defs/statementMatcher' },
-            {
-              type: 'array',
-              items: { $ref: '#/$defs/statementMatcher' },
-              minItems: 1,
-              uniqueItems: true,
-              additionalItems: false,
-            },
-          ],
-        },
+  const customStatementTypes: Partial<Record<string, NodeTestObject>> = statementTypes ?? {}
+  return {
+    meta: {
+      type: 'layout',
+      docs: {
+        description: 'Require or disallow padding lines between statements',
       },
-      type: 'array',
-      additionalItems: false,
-      items: {
-        type: 'object',
-        properties: {
-          blankLine: { $ref: '#/$defs/paddingType' },
-          prev: { $ref: '#/$defs/statementOption' },
-          next: { $ref: '#/$defs/statementOption' },
-        },
-        additionalProperties: false,
-        required: ['blankLine', 'prev', 'next'],
+      fixable: 'whitespace',
+      hasSuggestions: false,
+      schema: PADDING_SCHEMA,
+      messages: {
+        unexpectedBlankLine: 'Unexpected blank line before this statement.',
+        expectedBlankLine: 'Expected blank line before this statement.',
       },
     },
-    messages: {
-      unexpectedBlankLine: 'Unexpected blank line before this statement.',
-      expectedBlankLine: 'Expected blank line before this statement.',
+    create(context) {
+      const state: PolicyState = {
+        sourceCode: context.sourceCode,
+        options,
+        customStatementTypes,
+        selectorMatchedNodes: new Map(),
+        pendingPairs: [],
+        scopeInfo: null,
+      }
+      for (const configure of options) {
+        collectSelectorOption(state.selectorMatchedNodes, configure.prev)
+        collectSelectorOption(state.selectorMatchedNodes, configure.next)
+      }
+      return createListeners(context, state)
     },
-  },
-  create(context) {
-    const sourceCode = context.sourceCode
-
-    const selectorMatchedNodes = new Map<string, Set<ASTNode>>()
-    const pendingPairs: { prevNode: ASTNode, nextNode: ASTNode }[] = []
-
-    function collectSelectorOption(option: PolicyStatementOption<Extra>): void {
-      if (Array.isArray(option)) {
-        for (const item of option)
-          collectSelectorOption(item)
-        return
-      }
-
-      if (!isSelectorOption(option))
-        return
-
-      selectorMatchedNodes.set(option.selector, new Set())
-    }
-
-    for (const configure of options) {
-      collectSelectorOption(configure.prev)
-      collectSelectorOption(configure.next)
-    }
-
-    type Scope = {
-      upper: Scope
-      prevNode: ASTNode | null
-    } | null
-
-    let scopeInfo: Scope = null
-
-    /**
-     * Processes to enter to new scope.
-     * This manages the current previous statement.
-     *
-     * @private
-     */
-    function enterScope(): void {
-      scopeInfo = {
-        upper: scopeInfo,
-        prevNode: null,
-      }
-    }
-
-    /**
-     * Processes to exit from the current scope.
-     *
-     * @private
-     */
-    function exitScope(): void {
-      if (scopeInfo)
-        scopeInfo = scopeInfo.upper
-    }
-
-    /**
-     * Checks whether the given node matches the given type.
-     * @param node The statement node to check.
-     * @param type The statement type to check.
-     * @returns `true` if the statement node matched the type.
-     * @private
-     */
-    function match(node: ASTNode, type: PolicyStatementOption<Extra>): boolean {
-      let innerStatementNode = node
-
-      while (innerStatementNode.type === 'LabeledStatement')
-        innerStatementNode = innerStatementNode.body
-
-      if (Array.isArray(type))
-        return type.some(match.bind(null, innerStatementNode))
-
-      if (isSelectorOption(type)) {
-        const matchedNodes = selectorMatchedNodes.get(type.selector)
-        if (!matchedNodes?.has(innerStatementNode))
-          return false
-
-        const lineMode = type.lineMode
-
-        if (lineMode === 'singleline')
-          return isSingleLine(innerStatementNode)
-        else if (lineMode === 'multiline')
-          return !isSingleLine(innerStatementNode)
-
-        return true
-      }
-      else {
-        const statementType = customStatementTypes[type] ?? StatementTypes[type]
-        if (statementType === undefined)
-          throw new Error(`Padding rule invariant: unsupported statement type ${type}`)
-        return statementType.test(innerStatementNode, sourceCode)
-      }
-    }
-
-    /**
-     * Finds the last matched configure from options.
-     * @param prevNode The previous statement to match.
-     * @param nextNode The current statement to match.
-     * @returns The tester of the last matched configure.
-     * @private
-     */
-    function getPaddingType(
-      prevNode: ASTNode,
-      nextNode: ASTNode,
-    ): (typeof PaddingTypes)[keyof typeof PaddingTypes] {
-      for (let i = options.length - 1; i >= 0; --i) {
-        const configure = options[i]
-        if (configure === undefined)
-          throw new Error('Padding rule invariant: configuration entry is missing')
-        if (
-          match(prevNode, configure.prev)
-          && match(nextNode, configure.next)
-        ) {
-          return PaddingTypes[configure.blankLine]
-        }
-      }
-      return PaddingTypes.any
-    }
-
-    /**
-     * Gets padding line sequences between the given 2 statements.
-     * Comments are separators of the padding line sequences.
-     * @param prevNode The previous statement to count.
-     * @param nextNode The current statement to count.
-     * @returns The array of token pairs.
-     * @private
-     */
-    function getPaddingLineSequences(
-      prevNode: ASTNode,
-      nextNode: ASTNode,
-    ): [Token, Token][] {
-      const pairs: [Token, Token][] = []
-      let prevToken: Token = getActualLastToken(prevNode, sourceCode)!
-
-      if (nextNode.loc.start.line - prevToken.loc.end.line >= 2) {
-        do {
-          const token: Token = sourceCode.getTokenAfter(prevToken, {
-            includeComments: true,
-          })!
-
-          if (token.loc.start.line - prevToken.loc.end.line >= 2)
-            pairs.push([prevToken, token])
-
-          prevToken = token
-        } while (prevToken.range[0] < nextNode.range[0])
-      }
-
-      return pairs
-    }
-
-    /**
-     * Verify padding lines between the given node and the previous node.
-     * @param node The node to verify.
-     *
-     * @private
-     */
-    function verify(node: ASTNode): void {
-      if (
-        !node.parent
-        || ![
-          'BlockStatement',
-          'Program',
-          'StaticBlock',
-          'SwitchCase',
-          'SwitchStatement',
-          'TSInterfaceBody',
-          'TSModuleBlock',
-          'TSTypeLiteral',
-        ].includes(node.parent.type)
-      ) {
-        return
-      }
-
-      // Save this node as the current previous statement.
-      const prevNode = scopeInfo!.prevNode
-
-      // Verify.
-      if (prevNode)
-        pendingPairs.push({ prevNode, nextNode: node })
-
-      scopeInfo!.prevNode = node
-    }
-
-    function verifyPendingPairs(): void {
-      for (const { prevNode, nextNode } of pendingPairs) {
-        const type = getPaddingType(prevNode, nextNode)
-        const paddingLines = getPaddingLineSequences(prevNode, nextNode)
-
-        type.verify(context, prevNode, nextNode, paddingLines)
-      }
-    }
-
-    /**
-     * Verify padding lines between the given node and the previous node.
-     * Then process to enter to new scope.
-     * @param node The node to verify.
-     *
-     * @private
-     */
-    function verifyThenEnterScope(node: ASTNode): void {
-      verify(node)
-      enterScope()
-    }
-
-    const selectorMatchListeners = Object.fromEntries(
-      Array.from(selectorMatchedNodes.keys(), selector => [
-        selector,
-        (node: ASTNode): void => {
-          selectorMatchedNodes.get(selector)?.add(node)
-        },
-      ]),
-    )
-
-    return {
-      'Program': enterScope,
-      'Program:exit': () => {
-        verifyPendingPairs()
-        exitScope()
-      },
-      'BlockStatement': enterScope,
-      'BlockStatement:exit': exitScope,
-      'SwitchStatement': enterScope,
-      'SwitchStatement:exit': exitScope,
-      'SwitchCase': verifyThenEnterScope,
-      'SwitchCase:exit': exitScope,
-      'StaticBlock': enterScope,
-      'StaticBlock:exit': exitScope,
-
-      'TSInterfaceBody': enterScope,
-      'TSInterfaceBody:exit': exitScope,
-      'TSModuleBlock': enterScope,
-      'TSModuleBlock:exit': exitScope,
-      'TSTypeLiteral': enterScope,
-      'TSTypeLiteral:exit': exitScope,
-      'TSDeclareFunction': verifyThenEnterScope,
-      'TSDeclareFunction:exit': exitScope,
-      'TSMethodSignature': verifyThenEnterScope,
-      'TSMethodSignature:exit': exitScope,
-
-      ':statement': verify,
-      ...selectorMatchListeners,
-    }
-  },
-}
+  }
 }

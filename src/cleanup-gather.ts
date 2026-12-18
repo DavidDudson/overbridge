@@ -138,7 +138,7 @@ export function saveFacts(store: Map<string, PrFactEntry>, now: number = Date.no
   }
 }
 
-export const defaultDeps = (exec: Exec = cachedExec((cmd, cwd) => run(cmd, { cwd }))): GatherDeps => ({
+const defaultDeps = (exec: Exec = cachedExec((cmd, cwd) => run(cmd, { cwd }))): GatherDeps => ({
   exec,
   provider: (repo, wt) => {
     try {
@@ -340,7 +340,8 @@ function commitFacts(repo: string, wt: string, deps: GatherDeps): Read<Pick<Repo
   return read({ ...base, ahead: Number(aheadRun.stdout), unpushed });
 }
 
-function repoFacts(repo: string, wt: string, claim: Claim, itemId: string | undefined, provider: Provider | undefined, deps: GatherDeps): Read<RepoFacts> {
+function repoFacts(target: Target["repos"][number], itemId: string | undefined, provider: Provider | undefined, deps: GatherDeps): Read<RepoFacts> {
+  const { repo, wt, claim } = target;
   const commits = commitFacts(repo, wt, deps);
   const selector = claim.pr !== undefined ? String(claim.pr) : claim.branch;
   const pr = selector ? readPr(selector, wt, deps, provider) : read(undefined);
@@ -412,7 +413,7 @@ export function gatherFacts(target: Target, deps: GatherDeps): WorkspaceFacts {
 
   const item = fact(itemId);
   const named = namedId === itemId ? item : fact(namedId);
-  const repos = target.repos.map((r) => repoFacts(r.repo, r.wt, r.claim, itemId ?? namedId, deps.provider(r.repo, r.wt), deps));
+  const repos = target.repos.map((r) => repoFacts(r, itemId ?? namedId, deps.provider(r.repo, r.wt), deps));
   const agent = orphan ? undefined : deps.agent(ws);
 
   const facts: WorkspaceFacts = {
@@ -472,7 +473,7 @@ const unreadable = (target: Target, error: Error | string): Finding => ({
 });
 
 /** One finding per workspace and orphan. Each is read in its own guard, so one bad workspace never hides the rest. */
-export function scan(deps: GatherDeps = defaultDeps(), state: State = readState()): Finding[] {
+function scan(deps: GatherDeps = defaultDeps(), state: State = readState()): Finding[] {
   return targets(state).map((target) => {
     try {
       return classify(gatherFacts(target, deps));

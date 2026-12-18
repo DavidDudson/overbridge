@@ -26,18 +26,18 @@ export interface Proposal {
 }
 
 /** The `overbridge guard` words that are not the PreToolUse hook. */
-export const GUARD_SUBCOMMANDS = ["propose", "draft", "ls", "show", "apply", "reject"] as const;
+const GUARD_SUBCOMMANDS = ["propose", "draft", "ls", "show", "apply", "reject"] as const;
 
 export const isGuardSubcommand = (s: string | undefined): boolean => GUARD_SUBCOMMANDS.some((c) => c === s);
 
-export const WHY_LIMIT = 2_000;
-export const PATCH_LIMIT = 64 * 1024;
+const WHY_LIMIT = 2_000;
+const PATCH_LIMIT = 64 * 1024;
 export const OPEN_LIMIT = 20;
 
 /** The one file a patch may name. */
-export const CONFIG_NAME = "config.yml";
+const CONFIG_NAME = "config.yml";
 
-export const proposalsDir = (meta: string): string => join(meta, "proposals");
+const proposalsDir = (meta: string): string => join(meta, "proposals");
 
 const fileOf = (meta: string, id: string): string => join(proposalsDir(meta), `${id}.json`);
 
@@ -46,7 +46,7 @@ const ID_RE = /^[0-9a-f]{32}$/;
 const isStatus = (v: Json | undefined): v is ProposalStatus => Object.values(ProposalStatus).some((s) => s === v);
 
 /** A stored proposal, or undefined when the file is not one: nothing here trusts what is on disk. */
-export function parseProposal(raw: Json): Proposal | undefined {
+function parseProposal(raw: Json): Proposal | undefined {
   if (!isRecord(raw) || raw.v !== 1 || !isString(raw.id) || !ID_RE.test(raw.id) || !isString(raw.ws) || !isString(raw.why) || !isStatus(raw.status) || !isNumber(raw.createdAt)) return undefined;
   const out: Proposal = { v: 1, id: raw.id, ws: raw.ws, why: raw.why, status: raw.status, createdAt: raw.createdAt };
 
