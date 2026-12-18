@@ -3,10 +3,14 @@
 //! Anything that is not a plain, valid use of these three (an unknown flag, a missing review environment, an id that is not a plain number,
 //! a held file this port reads differently) is `Exit::Fallback`: the TypeScript CLI words the error.
 
+mod facts;
 mod held;
 mod hold;
 #[cfg(test)]
 mod hold_tests;
+mod mark;
+#[cfg(test)]
+mod mark_tests;
 mod post;
 #[cfg(test)]
 mod post_tests;
@@ -210,6 +214,7 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
         ["show", rest @ ..] => show(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
         ["toggle" | "post" | "approve", ..] if under_agent() => Exit::Fallback,
+        ["mark", rest @ ..] => mark::run(env, rest, io, &mark::process()),
         ["post", rest @ ..] => post::run(env, false, rest, io, &post::process),
         ["approve", rest @ ..] => post::run(env, true, rest, io, &post::process),
         ["toggle", rest @ ..] => toggle(env, rest, io),

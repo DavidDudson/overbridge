@@ -22,6 +22,7 @@ ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-spawn = { path = "../ob-spawn" }
 ob-view = { path = "../ob-view" }
+ob-turn = { path = "../ob-turn" }
 ob-watch = { path = "../ob-watch" }
 ob-ws = { path = "../ob-ws" }
 regex.workspace = true
