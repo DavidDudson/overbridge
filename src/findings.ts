@@ -1,4 +1,3 @@
-
 /**
  * Review findings from every source (the mob-review panel, CodeRabbit, Copilot, other bots) with their full text, what an agent did
  * with each (a disposition with a reason category) and which of them say the same thing (overlap). Pure: records in, rows and text out;

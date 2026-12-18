@@ -155,7 +155,7 @@ fn text<'val>(object: &'val Value, key: &str) -> &'val str {
 }
 
 /// One finding per bot-opened thread, from its first comment; a human's thread, or a first comment with no text, is none.
-fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now: u64) -> Option<Stored> {
+fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now_ms: u64) -> Option<Stored> {
     let first = thread.get("comments")?.as_array()?.first()?;
     let body = text(first, "body");
 
@@ -174,7 +174,7 @@ fn stored_from(thread: &Value, ws: &str, repo: &str, pr: u64, now: u64) -> Optio
     Some(Stored {
         kind: "finding",
         id: bot_id(source, author, file, &line.to_string(), body),
-        at: now,
+        at: now_ms,
         ws: ws.to_owned(),
         source,
         reviewer: author.to_owned(),
@@ -201,7 +201,12 @@ fn target(pr: &str) -> Option<(&str, u64)> {
 }
 
 /// Records the bot threads of the context JSON that `pr context --full --json` printed; the reply is the JSON line the command printed.
-pub(crate) fn record(context: &str, ws: &str, now: u64, store: &Store) -> Result<String, Failure> {
+pub(crate) fn record(
+    context: &str,
+    ws: &str,
+    now_ms: u64,
+    store: &Store,
+) -> Result<String, Failure> {
     let bundle: Value = serde_json::from_str(context)
         .map_err(|err| Failure(format!("no PR context: not JSON ({err})")))?;
     let Some((repo, pr)) = target(text(&bundle, "pr")) else {
@@ -213,7 +218,7 @@ pub(crate) fn record(context: &str, ws: &str, now: u64, store: &Store) -> Result
         .map_or(&[][..], Vec::as_slice);
     let found: Vec<Stored> = threads
         .iter()
-        .filter_map(|thread| stored_from(thread, ws, repo, pr, now))
+        .filter_map(|thread| stored_from(thread, ws, repo, pr, now_ms))
         .collect();
     let have = store.finding_ids(ws);
     let fresh: Vec<&Stored> = found

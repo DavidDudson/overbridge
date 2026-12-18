@@ -1,4 +1,4 @@
-//! Replays `golden/ingest.json` (recorded from the TypeScript `threadFindings` by `golden/record-ingest.ts`): the reply and the lines stored.
+//! Replays `golden/ingest.json` (recorded from the removed TypeScript `threadFindings`; new cases are written by hand): the reply and the lines stored.
 
 use std::error::Error;
 use std::fs;
@@ -39,11 +39,7 @@ fn every_case_is_what_the_typescript_command_stored() -> Res<()> {
         "/tests/golden/ingest.json"
     ))?)?;
 
-    assert_eq!(
-        cases.len(),
-        7,
-        "a case was added or lost: record it from TypeScript"
-    );
+    assert_eq!(cases.len(), 7, "a case was added or lost");
 
     for case in cases {
         let dir = tempfile::tempdir()?;
@@ -179,5 +175,80 @@ fn a_context_that_did_not_read_is_the_failure() {
             stderr: "overbridge: no context for o/r#7: rate limit reached\n".to_owned()
         }
     );
+    assert!(!dir.path().join("findings").exists());
+}
+
+#[test]
+fn a_second_read_adds_only_the_new_thread() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let env = env_in(dir.path(), Some("w"));
+    let thread = |id: &str, body: &str| {
+        serde_json::json!({"id": id, "path": "a.ts", "line": 1, "bot": true,
+            "comments": [{"author": "copilot-pull-request-reviewer[bot]", "bot": true, "body": body}]})
+    };
+    let read = |threads: Vec<Value>| {
+        let printed = serde_json::json!({"pr": "o/r#1", "threads": threads}).to_string();
+
+        ingest_record(
+            &Context {
+                code: 0,
+                stdout: &printed,
+                stderr: "",
+            },
+            &env,
+        )
+    };
+
+    assert_eq!(read(vec![thread("T1", "first")]).code, 0);
+    let second = read(vec![thread("T1", "first"), thread("T2", "second")]);
+
+    assert!(
+        second.stdout.starts_with("{\"recorded\":2,"),
+        "{}",
+        second.stdout
+    );
+    let stored = fs::read_to_string(dir.path().join("findings/w.jsonl")).unwrap_or_default();
+
+    assert_eq!(stored.lines().count(), 2, "{stored}");
+}
+
+#[test]
+fn an_answer_that_is_not_a_context_records_nothing() {
+    let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
+    let env = env_in(dir.path(), Some("w"));
+    let table = [
+        (
+            "not json",
+            "overbridge: no PR context: not JSON (expected ident at line 1 column 2)\n",
+        ),
+        ("{}", "overbridge: no PR context: the answer names no PR\n"),
+        (
+            r#"{"pr":"o/r"}"#,
+            "overbridge: no PR context: the answer names no PR\n",
+        ),
+        (
+            r#"{"pr":"o/r#x"}"#,
+            "overbridge: no PR context: the answer names no PR\n",
+        ),
+    ];
+
+    for (stdout, stderr) in table {
+        assert_eq!(
+            ingest_record(
+                &Context {
+                    code: 0,
+                    stdout,
+                    stderr: ""
+                },
+                &env
+            ),
+            Reply {
+                code: 1,
+                stdout: String::new(),
+                stderr: stderr.to_owned()
+            },
+            "{stdout}"
+        );
+    }
     assert!(!dir.path().join("findings").exists());
 }
