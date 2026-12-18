@@ -196,14 +196,6 @@ Workspaces
                                         agent: this workspace ended with no PR to ship (split, tickets filed,
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it. cleanup unmark takes it back
-  overbridge local-review ready --summary "<one line>"
-                                        agent: the work is done and committed, and waits for the user's local
-                                        review in the sidebar instead of a "should I ship?" question. Idle past
-                                        watch.local-review-idle-minutes, it is iceboxed into the Local review tab.
-                                        A commit or PR clears it; local-review clear takes it back
-  overbridge local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r]
-                                        agent: after ready, mark a chunk with the most risk; the Local review
-                                        tab shows the mark and jumps between marked chunks
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
@@ -704,20 +696,6 @@ async function runRm({ rest }: Ctx): Promise<number> {
   } else {
     cmd.removeWorkspace(positionals[0]!, !!values.force);
   }
-
-  return 0;
-}
-
-async function runLocalReview({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" }, file: { type: "string" }, lines: { type: "string" }, why: { type: "string" }, repo: { type: "string" } });
-
-  if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear" && rest[0] !== "risk")) {
-    throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r] | local-review clear');
-  }
-
-  if (rest[0] === "ready") cmd.localReviewReady(values.summary, values.ws);
-  else if (rest[0] === "risk") cmd.localReviewRisk({ file: values.file, lines: values.lines, why: values.why, repo: values.repo }, values.ws);
-  else cmd.localReviewClear(values.ws);
 
   return 0;
 }
@@ -1336,7 +1314,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["new", runNew],
   ["add", runAdd],
   ["rm", runRm],
-  ["local-review", runLocalReview],
   ["local-review-pane", runLocalReviewPane],
   ["cleanup", runCleanup],
   ["status", runStatus],

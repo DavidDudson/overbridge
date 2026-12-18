@@ -2257,6 +2257,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-localreview"
+version = "2.0.0"
+dependencies = [
+ "ob-fs",
+ "ob-gh",
+ "ob-git",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-mcp"
 version = "2.0.0"
 dependencies = [
@@ -2264,6 +2278,7 @@ dependencies = [
  "getrandom 0.4.4",
  "ob-cli",
  "ob-history-native",
+ "ob-localreview",
  "ob-recommend",
  "ob-testkit",
  "ob-units",

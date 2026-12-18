@@ -147,14 +147,6 @@ Workspaces
                                         agent: this workspace ended with no PR to ship (split, tickets filed,
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it. cleanup unmark takes it back
-  overbridge local-review ready --summary "<one line>"
-                                        agent: the work is done and committed, and waits for the user's local
-                                        review in the sidebar instead of a "should I ship?" question. Idle past
-                                        watch.local-review-idle-minutes, it is iceboxed into the Local review tab.
-                                        A commit or PR clears it; local-review clear takes it back
-  overbridge local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r]
-                                        agent: after ready, mark a chunk with the most risk; the Local review
-                                        tab shows the mark and jumps between marked chunks
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
