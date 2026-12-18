@@ -12,9 +12,6 @@
     "src/**/*.ts",
     "tools/**/*.ts"
   ],
-  "ignore": [
-    "tools/oxlint/anti-slop/effect/**"
-  ],
   "ignoreIssues": {
     "src/admin.ts": [
       "exports"
