@@ -61,7 +61,7 @@ Reload: restart. Set from: the root config.yml only.
 | `lsp.on-full` | mapping | `"refuse"` | What a call that needs a new server does when `max-servers` are already running. |
 | `lsp.idle-timeout` | string (such as 30s) | `"3m"` | How long a server may go without a query before obd stops it and frees its memory. |
 | `lsp.max-target-size` | string (such as 64MiB) | `"12GiB"` | All servers' build folders together may take this much disk; the quietest workspace's folder goes first. |
-| `lsp.max-rss` | string (such as 64MiB) | `"3GiB"` | A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language. |
+| `lsp.max-rss` | string (such as 64MiB) | `"4GiB"` | A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language. |
 | `lsp.start-wait` | string (such as 30s) | `"5s"` | How long a call that has to start a server waits for it to be ready before it answers "not ready". |
 | `lsp.query-timeout` | string (such as 30s) | `"30s"` | How long one query to a ready server may take. |
 | `lsp.restart.backoff` | string (such as 30s) | `"2s"` | The wait before the first restart; it doubles after each crash. |

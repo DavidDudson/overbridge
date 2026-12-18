@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 use crate::handler::Reply;
 use crate::lsp_life::{
-    is_gone, locate, marker_plan, plain_segment, project_root, refusal, target_dir,
+    is_gone, is_unserved, locate, marker_plan, plain_segment, project_root, refusal, target_dir,
 };
 use crate::lsp_route::{Call, QueryBody, init_options, reply_of};
 use crate::pressure_state::read_pressure;
@@ -212,9 +212,9 @@ impl LspHandle {
         if state.is_none() {
             return;
         }
-        let stopped = self.lock().stop_where(|key| {
-            locate(&self.root, &key.root).is_none_or(|found| refusal(&found.ws, state).is_some())
-        });
+        let stopped = self
+            .lock()
+            .stop_where(|key| is_unserved(&self.root, key, state));
         for key in stopped {
             tracing::info!(lang = %key.lang, root = %key.root.display(), "lsp server stopped with its workspace");
         }

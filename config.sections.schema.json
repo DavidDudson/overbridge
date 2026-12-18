@@ -437,7 +437,7 @@
           "examples": [
             "64MiB"
           ],
-          "default": "3GiB"
+          "default": "4GiB"
         },
         "start-wait": {
           "description": "How long a call that has to start a server waits for it to be ready before it answers \"not ready\".",

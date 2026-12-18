@@ -90,7 +90,7 @@ lsp:
   # All servers' build folders together may take this much disk; the quietest workspace's folder goes first.
   max-target-size: "12GiB"
   # A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language.
-  max-rss: "3GiB"
+  max-rss: "4GiB"
   # How long a call that has to start a server waits for it to be ready before it answers "not ready".
   start-wait: "5s"
   # How long one query to a ready server may take.

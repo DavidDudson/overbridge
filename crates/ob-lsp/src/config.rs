@@ -134,7 +134,7 @@ impl Default for LspSection {
             on_full: OnFull::Refuse,
             idle_timeout: Duration::from(Millis::from(180_000)),
             max_target_size: ByteSize::from(Bytes::from(12 * 1024 * 1024 * 1024)),
-            max_rss: ByteSize::from(Bytes::from(3 * 1024 * 1024 * 1024)),
+            max_rss: ByteSize::from(Bytes::from(4 * 1024 * 1024 * 1024)),
             start_wait: Duration::from(Millis::from(5_000)),
             query_timeout: Duration::from(Millis::from(30_000)),
             restart: Restart::default(),
@@ -298,7 +298,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(LspSection::default()).unwrap_or_default(),
             json!({
-                "enabled": false, "max-servers": 2, "on-full": "refuse", "idle-timeout": "3m", "max-rss": "3GiB", "max-target-size": "12GiB",
+                "enabled": false, "max-servers": 2, "on-full": "refuse", "idle-timeout": "3m", "max-rss": "4GiB", "max-target-size": "12GiB",
                 "start-wait": "5s", "query-timeout": "30s", "polite": true,
                 "restart": {"backoff": "2s", "backoff-max": "1m", "give-up-after": 5, "window": "10m"},
                 "servers": [{"lang": "rust", "init-options": {"checkOnSave": false,
