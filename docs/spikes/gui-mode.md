@@ -81,6 +81,26 @@ still on the path for views until M8, and that is fine for a first slice. Still 
 Consequences: a hidden terminal cannot keep a `Term` (25 of them is 1.2 GB), so only the visible one is parsed and the rest stay as rings; replay needs a mode snapshot or
 a parsed grid in the host, which is the decision [#615 spike(gui): PTY host daemon, reattach and scrollback memory](https://github.com/DavidDudson/overbridge/issues/615) was meant to make; and the screencast path stays a gated spike behind the `--app` window.
 
+## Follow-up: terminal, diff and Chromium panes in GPUI
+
+Question: can GPUI host the three hard panes (terminal, Zed-style diff, Chromium tab)? Built all three as tabs of one window, `src/bin/panes/` on [spike/gui-gpui-590](https://github.com/DavidDudson/overbridge/tree/spike/gui-gpui-590) at 18370d15. Same machine and release profile as above. About 800 lines of spike code, no lint pass.
+
+| Pane | Built on | Result |
+| --- | --- | --- |
+| Terminal | `alacritty_terminal` 0.26 (grid, parser, PTY loop), rows drawn as GPUI divs | Colours (16, 256, truecolor), inverse, cursor, wide CJK, resize and a PTY child render correctly. Write to next frame 2.5 to 7 ms (6 samples, 120 ms apart). |
+| Diff | `git diff` parsed into a split view, `similar` word emphasis, `uniform_list` | 106,742 diff lines became 96,354 rows in 103 to 147 ms. Auto-scroll through all of it at 6 rows a frame: p50 16.7 ms, p99 17.2 to 20.5 ms, worst 25 ms (display is 60 Hz, so vsync bound). |
+| Chromium | Headless Chromium, CDP `Page.startScreencast` JPEG frames decoded to a GPUI image, mouse, wheel and keys sent back | Renders real pages. An animated page ran at 60.2 fps. GPUI process 24 % of a core, Chromium browser process 24 % (renderer and GPU helpers not counted), 466 MB total PSS. |
+
+Verdict: feasible, none of the three blocks the GUI. They are not equally finished.
+
+**Zed's own diff library is not usable.** `buffer_diff`, `editor`, `multi_buffer`, `terminal`, `terminal_view`, `git_ui`, `project`, `language`, `text` and `rope` are all GPL-3.0-or-later and none is on crates.io, so they would be a git dependency on the whole Zed workspace (240 members, 1,845 locked packages; `editor` alone declares 70 direct dependencies). Zed's `gpui` is Apache-2.0 and is what we already use. Overbridge's licence would have to become GPL, and the 270-crate gate is gone. Not tried to build, for those two reasons. Keep `ob-diff` as the model and render the Zed-style view ourselves, as the spike does. The remaining work is syntax highlighting (tree-sitter, or terminal-run `delta` for v0 as [#621](https://github.com/DavidDudson/overbridge/issues/621) proposes), collapsed context, inline comments and staging.
+
+**Terminal.** The crates.io GPUI terminals (`gpui-terminal`, `boltz-terminal`) target gpui 0.2, so nothing off the shelf matches 0.3. Writing our own element on `alacritty_terminal` took one file. Still to do: selection and copy, mouse reporting, scrollback and scroll, bracketed paste and kitty keyboard protocol, IME, and a glyph fallback (the box-drawing sample rendered as a stub). The cell renderer should paint quads and glyph runs directly instead of divs. Not tested: real key events (synthetic key injection through `hyprctl` did not reach the window, so input was fed in-process), and claude's TUI under load.
+
+**Chromium.** CDP screencast works and gives a real Chromium page, but costs about half a core at 60 fps on a moving page, and decoding full JPEG frames on the UI side is the larger half. Cuts: only stream while the tab is visible, `everyNthFrame`, damage-only frames, a dedicated decode thread. `wry` (WebKitGTK on Linux) is not Chromium. CEF off-screen rendering is the way to a shared-texture path but needs a large native dependency; try it only if screencast is too slow. The `--app` window beside the GUI stays the low-cost primary, as the earlier section says. Two environment traps found: nix-shell's long `TMPDIR` makes Chromium abort (`Socket path too long`, set `TMPDIR=/tmp` on the child), and Chromium's DevTools HTTP endpoint ignores HTTP/1.0 requests.
+
+Change to the risk list: risk 1 (terminal widget unproven) is retired for rendering and PTY, open for input fidelity. A new risk replaces the diff library: highlighting and the Zed-level diff UI are ours to build.
+
 ## Dependency order and the first slice
 
 1. **Gates, in parallel.** The terminal spike on obd's `/session/*` with a real `claude` ([#595 spike(gui): terminal pane for shell and claude TUI escape hatch](https://github.com/DavidDudson/overbridge/issues/595), absorbing the open part of [#615 spike(gui): PTY host daemon, reattach and scrollback memory](https://github.com/DavidDudson/overbridge/issues/615)),
