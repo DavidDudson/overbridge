@@ -185,6 +185,7 @@ pub(crate) fn step(
     }
 
     let mut store = stored.unwrap_or_default();
+    let changed = hit.is_some() || store.pending.is_some();
     let mut events: Vec<Event> = store
         .pending
         .take()
@@ -197,7 +198,9 @@ pub(crate) fn step(
         fired.then(|| item.clone())
     });
 
-    store.save(state_file);
+    if changed {
+        store.save(state_file);
+    }
     for (rule, event, lang) in events {
         drop(append_trim(
             log_file,
