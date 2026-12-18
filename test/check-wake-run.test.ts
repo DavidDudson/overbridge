@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { EMPTY_INBOX, type InboxFile } from "../src/inbox";
+import { EMPTY_INBOX, type InboxFile, markRead } from "../src/inbox";
 import { addWake, EMPTY_WAKE, settleWake, type WakeCheck, type WakeFile, WakeOutcome } from "../src/check-wake";
 import { GIVE_UP_AFTER_MS, GIVE_UP_ATTEMPTS, type WakeDeps, wakeTick } from "../src/check-wake-run";
 import { defaultCheckWake } from "../src/project-config";
@@ -214,6 +214,33 @@ describe("wakeTick, giving up", () => {
 
     expect(f.files.get("ws1")?.batches ?? []).toEqual([]);
     expect(f.inbox().events[0]?.gaveUpAtMs).toBeDefined();
+  });
+
+  test("a result the agent read through the inbox meanwhile is not typed again", async () => {
+    let nowMs = 1_000;
+    const f = fake({ file: done });
+    f.deps.now = () => nowMs;
+    refuse(f);
+    await wakeTick(f.deps);
+
+    f.deps.inbox.update("ws1", (file) => markRead(file, file.events.map((e) => e.id), nowMs));
+    f.deps.deliver = (ws, prompt) => (f.delivered.push(`${ws}: ${prompt}`), "sent");
+    nowMs += 15 * 60_000;
+    await wakeTick(f.deps);
+
+    expect(f.delivered).toEqual([]);
+    expect(f.files.get("ws1")?.batches ?? []).toEqual([]);
+  });
+
+  test("a locked inbox types nothing and keeps the wake entry for the next tick", async () => {
+    const f = fake({ file: done });
+    let typed = 0;
+    f.deps.inbox.update = () => false;
+    refuse(f, () => typed++);
+    await wakeTick(f.deps);
+
+    expect(typed).toBe(0);
+    expect(f.files.get("ws1")?.batches).toHaveLength(1);
   });
 
   test("an agent with no readable state still gets its results", async () => {

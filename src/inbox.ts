@@ -48,7 +48,7 @@ export interface InboxFile {
 
 export const EMPTY_INBOX: InboxFile = { events: [] };
 
-/** Read events are kept this long, so a repeated read can still show them with `--all`. */
+/** A read event stays in the file this long before a read prunes it. */
 export const READ_KEPT_MS = 24 * 60 * 60_000;
 
 interface NewEvent {

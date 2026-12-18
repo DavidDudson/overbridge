@@ -94,7 +94,10 @@ function typeResults(a: Attempt): void {
     reportFailure = e;
   }
 
-  deps.inbox.update(ws, (f) => (f.events.some((ev) => ev.id === id) ? f : { events: [...f.events, wakeEvent(ready, reportPath, now)] }));
+  // not typed unless the event is stored: a delivery with no durable record can neither back off nor be read later
+  if (!deps.inbox.update(ws, (f) => (f.events.some((ev) => ev.id === id) ? f : { events: [...f.events, wakeEvent(ready, reportPath, now)] }))) {
+    throw new Error("the inbox is locked");
+  }
 
   if (reportFailure !== undefined || reportPath === undefined) {
     throw reportFailure ?? new Error("the check results could not be written");
@@ -110,9 +113,9 @@ function noteRefusal(a: Attempt, known: InboxEvent | undefined, cause: unknown):
   const gaveUp = attempts >= GIVE_UP_ATTEMPTS || now - (known?.atMs ?? now) >= GIVE_UP_AFTER_MS;
   const retryAtMs = now + Math.min(REFUSED_RETRY_MAX_MS, REFUSED_RETRY_MS * 2 ** (attempts - 1));
 
-  deps.inbox.update(ws, (f) => patchEvent(f, id, gaveUp ? { attempts, gaveUpAtMs: now } : { attempts, retryAtMs }));
+  const stored = deps.inbox.update(ws, (f) => patchEvent(f, id, gaveUp ? { attempts, gaveUpAtMs: now } : { attempts, retryAtMs }));
 
-  if (gaveUp) {
+  if (gaveUp && stored) {
     deps.update(ws, (f) => withoutDelivered(f, ready));
     deps.log(`check wake for ${ws}: gave up typing the results after ${attempts} refusals (${errorMessage(cause)}); they wait in its inbox`);
   }
@@ -126,7 +129,8 @@ function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: numbe
   const known = deps.inbox.read(ws).events.find((ev) => ev.id === id);
   const attempt: Attempt = { deps, ws, ready, id, now };
 
-  if (known?.gaveUpAtMs !== undefined) {
+  // given up, or read by the agent through `inbox read` meanwhile: typing it now would hand over the same results twice
+  if (known?.gaveUpAtMs !== undefined || known?.readAtMs !== undefined) {
     deps.update(ws, (f) => withoutDelivered(f, ready));
 
     return;
