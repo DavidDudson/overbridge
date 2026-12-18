@@ -1,0 +1,12 @@
+//! Diff view model for the GUI diff pane: pure data, no rendering and no I/O.
+//!
+//! [`Layout`] flattens parsed files ([`ob_diff::FileDiff`]) into one row list, split or inline, with folded hunks
+//! collapsed to a header row. Rows hold indices into the files, never text, so building one for a 96k-row
+//! diff copies no line. [`word_spans`] marks the changed words of one removed/added pair; [`SpanCache`] computes it
+//! only for rows a viewport asks for.
+
+mod layout;
+mod words;
+
+pub use layout::{Folds, HunkId, Layout, Mode, Row, line_of};
+pub use words::{MAX_LINE_BYTES, Span, SpanCache, word_spans};

@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::failure::Failure;
+use crate::fields::Object;
 use crate::record::Finding;
 
 const KINDS: [&str; 3] = ["finding", "disposition", "finding-link"];
@@ -61,6 +62,37 @@ impl Store {
     fn records(&self, ws: &str) -> Vec<Value> {
         ob_fs::read::<Value>(&self.file(ws))
             .map_or_default(|lines| lines.filter(is_stored).collect())
+    }
+
+    /// The records of a workspace's file, as objects.
+    pub(crate) fn read(&self, ws: &str) -> Vec<Object> {
+        self.records(ws)
+            .into_iter()
+            .filter_map(|record| match record {
+                Value::Object(object) => Some(object),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_) => None,
+            })
+            .collect()
+    }
+
+    /// The records of every workspace's file, files in name order (the order the folder lists them in is not defined).
+    pub(crate) fn read_all(&self) -> Vec<Object> {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return Vec::new();
+        };
+        let mut stems: Vec<String> = entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter_map(|name| name.strip_suffix(".jsonl").map(str::to_owned))
+            .collect();
+
+        stems.sort();
+
+        stems.iter().flat_map(|stem| self.read(stem)).collect()
     }
 
     /// Every id and thread id of the workspace's findings: what a disposition or a link may name.

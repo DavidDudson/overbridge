@@ -1,6 +1,7 @@
 //! `overbridge pr status`: the decision-ready view of a PR's context bundle (port of `src/pr-status.ts`). Pure: the bundle and a few
 //! local facts in, one compact object out, with the one next step to take. It costs no GitHub call of its own.
 
+use ob_prlist::is_rabbit_check;
 use regex::Regex;
 use serde::Serialize;
 
@@ -549,6 +550,20 @@ fn last_lines(text: &str, count: usize) -> String {
         .join("\n")
 }
 
+/// Names of the running checks that hold the PR: gates and the advisory `CodeRabbit` check do not.
+fn pending_names(pr_context: &PrContext, is_gate: &dyn Fn(&str) -> bool) -> Vec<String> {
+    pr_context
+        .rows
+        .iter()
+        .filter(|check| {
+            check.bucket == CheckBucket::Pending
+                && !is_gate(&check.name)
+                && !is_rabbit_check(&check.name)
+        })
+        .map(|check| check.name.clone())
+        .collect()
+}
+
 /// The status of `b`.
 #[must_use]
 pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrStatus {
@@ -603,12 +618,7 @@ pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrSt
                     bucket: row.bucket,
                 })
                 .collect(),
-            pending: pr_context
-                .rows
-                .iter()
-                .filter(|check| check.bucket == CheckBucket::Pending && !is_gate(&check.name))
-                .map(|check| check.name.clone())
-                .collect(),
+            pending: pending_names(pr_context, &is_gate),
             passed: pr_context
                 .rows
                 .iter()
@@ -633,6 +643,7 @@ pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrSt
             in_flight: pr_context
                 .requested
                 .iter()
+                .filter(|request| !is_rabbit_check(&request.login))
                 .map(|request| request.login.clone())
                 .collect(),
             latest: latest_reviews(pr_context),

@@ -19,6 +19,7 @@ mod fspath;
 mod gh;
 pub mod guard;
 mod history;
+mod lsp_nudge;
 mod missing_path;
 mod origin;
 pub mod permission_gate;

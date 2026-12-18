@@ -30,8 +30,13 @@ use crate::events::Events;
 use crate::files::meta_dir;
 use crate::gh_run::{BULK_WINDOW, GhHandle, Links, Settings};
 use crate::handler::{Core, Reply};
+use crate::perf_run::PerfHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
+use crate::sweep_run::SweepHandle;
+use crate::top_run::TopHandle;
+use crate::view_run::ViewHandle;
+use crate::watch_route::WakeHandle;
 use crate::webhook_run::github_orgs;
 use crate::worklist_run::WorklistHandle;
 
@@ -328,7 +333,10 @@ type Reading = Pin<Box<dyn Future<Output = Option<(u16, Value)>> + Send>>;
 
 /// The route's service with its dependencies erased, so `Core` holds one type.
 #[derive(Clone)]
-pub struct PrListHandle(Arc<dyn Fn(String, bool) -> Reading + Send + Sync>);
+pub struct PrListHandle(
+    Arc<dyn Fn(String, bool) -> Reading + Send + Sync>,
+    Arc<dyn Fn(PrListKind) + Send + Sync>,
+);
 
 impl std::fmt::Debug for PrListHandle {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -339,10 +347,20 @@ impl std::fmt::Debug for PrListHandle {
 impl PrListHandle {
     #[must_use]
     pub fn new<Data: PrListDeps>(service: PrListService<Data>) -> Self {
-        Self(Arc::new(move |path, force| {
-            let service = service.clone();
-            Box::pin(async move { handle_refresh_prlist(&service, &path, force).await })
-        }))
+        let expiring = service.clone();
+
+        Self(
+            Arc::new(move |path, force| {
+                let service = service.clone();
+                Box::pin(async move { handle_refresh_prlist(&service, &path, force).await })
+            }),
+            Arc::new(move |kind| expiring.expire(kind)),
+        )
+    }
+
+    /// Count the PR list `kind` as old (a webhook said it changed).
+    pub fn expire(&self, kind: PrListKind) {
+        (self.1)(kind);
     }
 }
 
@@ -407,6 +425,11 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
+    core.set_top(TopHandle::live(&cfg.root, Arc::clone(&gate)));
+    core.set_perf(PerfHandle::new(&cfg.root));
+    core.set_view(ViewHandle::new(&cfg.root));
+    core.set_sweep(SweepHandle::live(&cfg.root));
+    core.set_wake(WakeHandle::new(&cfg.root));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
     core.set_batch(live(Arc::new(gh.clone()), Arc::clone(&gate), &cfg.root));

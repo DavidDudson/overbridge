@@ -265,6 +265,61 @@ fn utc_offset_minutes() -> Option<f64> {
     Some(sign * hours.mul_add(60.0, minutes))
 }
 
+/// Why `refresh_perf` left the rebuild to TypeScript.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declined(pub String);
+
+impl fmt::Display for Declined {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+/// Rebuild `<meta>/perf.json` as `refreshPerf` does (`src/perf-cache.ts`).
+///
+/// The deps the TypeScript side reads (root prices and settings, the links of every workspace with history, claims, the queue cap) are read here, then every view is computed and written by rename.
+///
+/// # Errors
+/// The links of a claimed workspace cannot be built exactly as the TypeScript does, or a view or the write failed: the caller leaves the refresh to TypeScript.
+pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
+    let root = meta
+        .parent()
+        .ok_or_else(|| Declined("no root".to_owned()))?;
+    let now = now_ms();
+    let settings = settings(root);
+    let links = links_of(
+        meta,
+        None,
+        now,
+        Lookup {
+            slug: &remote_slug,
+            gh: None,
+        },
+        false,
+    )
+    .ok_or_else(|| Declined("links of a claimed workspace need TypeScript".to_owned()))?;
+    let deps = Deps {
+        prices: settings.prices.clone(),
+        links: Ordered::from_entries(links),
+        max_parallel: max_parallel(root, meta),
+        utc_offset_minutes: utc_offset_minutes().unwrap_or_default(),
+        usage_gap_ms: settings.usage_interval_seconds.max(USAGE_PASS_MS / 1000.0)
+            * 1000.0
+            * GAP_INTERVALS,
+        working_hours: settings.working_hours.clone(),
+        idle_days: settings.idle_days,
+        claims: claims(meta).unwrap_or_default(),
+    };
+    let views =
+        ob_history::perf::compute(meta, &deps, now).map_err(|err| Declined(err.to_string()))?;
+    let text = serde_json::to_string(&views).map_err(|err| Declined(err.to_string()))?;
+
+    std::fs::create_dir_all(meta)
+        .map_err(|err| Declined(format!("cannot create {}: {err}", meta.display())))?;
+    ob_fs::write_atomic_mode(&meta.join("perf.json"), text.as_bytes(), 0o600)
+        .map_err(|err| Declined(format!("cannot write perf.json: {err}")))
+}
+
 /// What `ob history` prints for `argv`: stdout, stderr and the exit code, always answered.
 #[must_use]
 pub fn serve_cli(argv: &[String], meta: &Path) -> Served {

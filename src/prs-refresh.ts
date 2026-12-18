@@ -1,9 +1,8 @@
 import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { checksCut, mapPr, PR_FRAGMENT } from "./pr-batch";
 import { MAX_PAGE_SIZE } from "./prlist-probe";
-import { ciFromRollup } from "./pr-look";
 import { failingChecks } from "./nudge";
-import { pendingChecks } from "./ci-gate";
+import { ciOfChecks, isRabbitCheck, pendingChecks } from "./ci-gate";
 import type { PrRow } from "./pr-rows";
 import type { PrView } from "./top";
 import { reviewerStatuses } from "./reviewers";
@@ -71,7 +70,8 @@ const BOT_TYPE = "Bot";
 export function activityOf(view: Pick<PrView, "latestReviews" | "comments">): Record<string, string> {
   const events = [
     ...(view.latestReviews ?? []).map((r) => [r.author, r.submittedAt] as const),
-    ...(view.comments ?? []).map((c) => [c.author, c.createdAt] as const),
+    // CodeRabbit's comments are notices (summary, rate limit), never feedback: only its reviews and threads wake the watch
+    ...(view.comments ?? []).filter((c) => !isRabbitCheck(c.author?.login)).map((c) => [c.author, c.createdAt] as const),
   ].flatMap(([who, at]) => (who?.type === BOT_TYPE && who.login && at ? [[who.login, at] as const] : []));
 
   // oldest first, so each login keeps its newest time
@@ -91,7 +91,7 @@ function statusFields(node: JsonObject, view: PrView): Partial<PrRow> {
   return {
     mergeState: nonEmpty(view.mergeStateStatus),
     failing: failing.length ? failing : undefined,
-    pending: rollupState(node) === "PENDING" ? pendingChecks(view.statusCheckRollup ?? []) : undefined,
+    pending: rollupState(node) === "PENDING" && ciOfChecks(rollupState(node), view.statusCheckRollup ?? []) === "pending" ? pendingChecks(view.statusCheckRollup ?? []) : undefined,
     humanThreads: nonEmpty(view.humanUnresolved),
     botThreads: nonEmpty(view.botUnresolved),
   };
@@ -137,7 +137,7 @@ function rowOf(node: JsonObject): PrRow[] {
     author: stripControl(stringField(objectField(node, "author") ?? {}, "login") ?? ""),
     draft: node.isDraft === true,
     updatedAt: stringField(node, "updatedAt") ?? "",
-    ci: ciFromRollup(rollupState(node)),
+    ci: ciOfChecks(rollupState(node), view.statusCheckRollup ?? []),
     decision: stringField(node, "reviewDecision") ?? "",
     bots: reviewerStatuses(view, url),
   };

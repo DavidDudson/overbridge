@@ -61,6 +61,8 @@ pub struct Env {
     pub project_dir: Option<String>,
     /// Argv that runs the TypeScript CLI as the hook's own `selfCommand` (`OVERBRIDGE_SELF`, else the TypeScript CLI).
     pub self_cmd: Vec<String>,
+    /// `OVERBRIDGE_LSP_NUDGE` set: advise a language-server lookup for a symbol search. Off by default.
+    pub lsp_nudge: bool,
     /// Whose hook this is: agy has no advice channel, no typed-prompt record and its own Stop answer.
     pub agent: Agent,
 }
@@ -102,6 +104,7 @@ impl Env {
             project_dir: get("CLAUDE_PROJECT_DIR"),
             ts_cli,
             self_cmd,
+            lsp_nudge: flag(get, "OVERBRIDGE_LSP_NUDGE"),
             agent: Agent::Claude,
         }
     }

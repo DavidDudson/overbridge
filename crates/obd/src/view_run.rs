@@ -1,0 +1,113 @@
+//! `GET /view/<path>` answered in obd (port of `viewRoute` in `src/server.ts`, `viewOf` in `src/gui-views.ts` and `src/gui-views-run.ts`).
+//!
+//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`) are read on a blocking thread from the meta
+//! directory. A view it does not build (`top/<ws>`, `worklist`, `prs/*`, `stats`, `review`) is left to the TS server: `answer` returns none.
+//! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ob_view::read::{Probe, ViewError, pid_alive, view};
+use serde_json::json;
+
+use crate::files::meta_dir;
+use crate::handler::Reply;
+
+/// The path prefix of the route.
+pub(crate) const ROUTE_PREFIX: &str = "/view/";
+
+/// The views this port builds.
+const BUILT: [&str; 4] = ["sidebar", "agent", "turns", "requests"];
+
+/// The view reader.
+#[derive(Clone, Debug)]
+pub struct ViewHandle {
+    meta: Arc<Path>,
+}
+
+impl ViewHandle {
+    /// A reader of the views over the workspaces under `root`.
+    #[must_use]
+    pub fn new(root: &Path) -> Self {
+        Self {
+            meta: Arc::from(meta_dir(root)),
+        }
+    }
+}
+
+/// The view a path names, when this port builds it: `/view/<name>[/<arg>]`.
+#[must_use]
+pub(crate) fn view_of(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix(ROUTE_PREFIX)?;
+    let name = rest.split('/').next()?;
+
+    BUILT.contains(&name).then_some(rest)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+/// Answer one `GET /view/<path>` for `rest` (what `view_of` gave).
+pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
+    let meta = Arc::clone(&handle.meta);
+    let built = tokio::task::spawn_blocking(move || {
+        let probe = Probe {
+            now_ms: now_ms(),
+            alive: &pid_alive,
+        };
+
+        view(&meta, &rest, probe)
+    })
+    .await
+    .ok()?;
+
+    Some(match built {
+        Ok(model) => Reply::json(200, &model),
+        Err(err @ (ViewError::NoView(_) | ViewError::NoWorkspace(_))) => {
+            Reply::json(404, &json!({ "error": err.to_string() }))
+        }
+        Err(err @ ViewError::State(_)) => Reply::json(502, &json!({ "error": err.to_string() })),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_built_views_are_claimed() {
+        assert_eq!(
+            [
+                view_of("/view/sidebar"),
+                view_of("/view/agent/w1"),
+                view_of("/view/top/w1"),
+                view_of("/view/worklist"),
+                view_of("/status"),
+            ],
+            [Some("sidebar"), Some("agent/w1"), None, None, None]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unknown_workspace_is_a_404_and_a_sidebar_reads_state() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = meta_dir(dir.path());
+
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
+        let handle = ViewHandle::new(dir.path());
+        let missing = answer(&handle, "turns/w9".to_owned()).await.expect("reply");
+        let sidebar = answer(&handle, "sidebar".to_owned()).await.expect("reply");
+
+        assert_eq!(
+            (missing.status, missing.body, sidebar.status),
+            (404, r#"{"error":"no workspace w9"}"#.to_owned(), 200)
+        );
+    }
+}

@@ -94,7 +94,7 @@ review:
 `);
 
     expect(c.commands).toEqual({ test: "pnpm test", format: "pnpm format" });
-    expect(c.review).toEqual({ personas: ["security", "naming"], exclude: ["pr-size"], localDir: ".review", shipPr: true, maxParallel: 0, record: true, coderabbit: { enabled: "auto", flags: [], timeoutSeconds: 1200 } });
+    expect(c.review).toEqual({ personas: ["security", "naming"], exclude: ["pr-size"], localDir: ".review", shipPr: true, maxParallel: 0, record: true, coderabbit: { enabled: "auto", flags: [], timeoutSeconds: 300, pendingSeconds: 300 } });
   });
 });
 
@@ -134,13 +134,13 @@ describe("parseConfig, review and icebox", () => {
   });
 
   test("review defaults: auto-select personas, no excludes, standard local dir", () => {
-    expect(parseConfig("review: {}").review).toEqual({ exclude: [], localDir: ".overbridge/personas", shipPr: true, maxParallel: 0, record: true, coderabbit: { enabled: "auto", flags: [], timeoutSeconds: 1200 } });
+    expect(parseConfig("review: {}").review).toEqual({ exclude: [], localDir: ".overbridge/personas", shipPr: true, maxParallel: 0, record: true, coderabbit: { enabled: "auto", flags: [], timeoutSeconds: 300, pendingSeconds: 300 } });
   });
 
   test("review.coderabbit defaults to auto, and parses enabled, flags and timeout-seconds", () => {
-    expect(parseConfig("review: {}").review.coderabbit).toEqual({ enabled: "auto", flags: [], timeoutSeconds: 1200 });
+    expect(parseConfig("review: {}").review.coderabbit).toEqual({ enabled: "auto", flags: [], timeoutSeconds: 300, pendingSeconds: 300 });
     const c = parseConfig("review:\n  coderabbit:\n    enabled: true\n    flags: [--deep, --fresh]\n    timeout-seconds: 1800\n").review.coderabbit;
-    expect(c).toEqual({ enabled: true, flags: ["--deep", "--fresh"], timeoutSeconds: 1800 });
+    expect(c).toEqual({ enabled: true, flags: ["--deep", "--fresh"], timeoutSeconds: 1800, pendingSeconds: 300 });
     expect(parseConfig("review:\n  coderabbit: { enabled: false }\n").review.coderabbit.enabled).toBe(false);
   });
 

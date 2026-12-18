@@ -7,7 +7,7 @@ import type { TimeoutRule } from "./check-timeout";
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
-import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
+import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_PENDING_SECONDS, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
 import { repoOf, root } from "./paths";
@@ -383,7 +383,7 @@ const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
 const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record", "coderabbit"];
 
-const CODERABBIT_KEYS = ["enabled", "flags", "timeout-seconds"];
+const CODERABBIT_KEYS = ["enabled", "flags", "timeout-seconds", "pending-seconds"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
 const APP_KEYS = ["id", "label", "dir", "start", "stop", "prepare", "ports", "ready", "open", "when"];
@@ -527,7 +527,7 @@ class Problems {
   }
 }
 
-/** `review.coderabbit`: `enabled` (true, false or auto), `flags` for `coderabbit review`, `timeout-seconds`. */
+/** `review.coderabbit`: `enabled` (true, false or auto), `flags` for `coderabbit review`, `timeout-seconds`, `pending-seconds`. */
 function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
   const config: CodeRabbitConfig = { ...DEFAULT_CODERABBIT, flags: [] };
 
@@ -555,6 +555,7 @@ function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
   });
 
   config.timeoutSeconds = p.positiveInt(raw, "timeout-seconds", "review.coderabbit", MAX_CODERABBIT_TIMEOUT_SECONDS) ?? DEFAULT_CODERABBIT.timeoutSeconds;
+  config.pendingSeconds = p.positiveInt(raw, "pending-seconds", "review.coderabbit", MAX_CODERABBIT_PENDING_SECONDS) ?? DEFAULT_CODERABBIT.pendingSeconds;
 
   return config;
 }
