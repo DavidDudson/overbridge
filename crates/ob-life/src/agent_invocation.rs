@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use ob_check::args::Stop;
 use ob_check::args::shell::{Deps, Invocation as ShellRun, Spec, System, invocation};
+use ob_check::args::{CaptureError, Stop};
 use ob_cli::Env;
 use ob_proto::state::AgentLaunch;
 use ob_pty::policy::launch_args;
@@ -153,7 +153,7 @@ impl ShellDeps<'_> {
 }
 
 impl Deps for ShellDeps<'_> {
-    fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
+    fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError> {
         Self::system().capture(command, dir)
     }
 

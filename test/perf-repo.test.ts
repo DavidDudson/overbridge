@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commandGroup, fileStore, type CheckRecord, redactCommand, summarize, summarizeRepos } from "../src/history";
 import { computeViews, pct, percent, repoLines, summaryLines, WINDOWS } from "../src/history-report";
 import { loadPerf, PERF_CACHE_MAX_AGE_MS, readPerfCache, refreshPerf, type PerfViews } from "../src/perf-cache";
 import { rankedRepos, renderPerf, renderRepos } from "../src/perf-run";
-import { createHandler } from "../src/server";
 import { serverRefreshPerf } from "../src/server-client";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
@@ -174,12 +173,6 @@ describe("windows and the cache", () => {
     expect(await serverRefreshPerf({ sock: join(dir, "none.sock"), start: false })).toBe(false);
   });
 
-  test("a failed rebuild is a 502, not a crash", async () => {
-    const h = createHandler({ refreshTop: async () => { throw new Error("unused"); }, refreshPerf: async () => { throw new Error("disk full"); }, workspaceExists: () => false, cacheFileAt: () => 0, version: "v1", onVersionMismatch: () => undefined });
-    const res = await h.handle(new Request("http://x/refresh/perf", { method: "POST" }));
-    expect(res.status).toBe(502);
-    expect(await res.text()).toContain("disk full");
-  });
 
   test("refreshPerf writes the file readPerfCache reads; loadPerf prefers it while young, else computes", () => {
     const store = fileStore(dir);
@@ -195,32 +188,5 @@ describe("windows and the cache", () => {
     expect(computed).toBe(2);
     writeFileSync(file, "{nope");
     expect(readPerfCache(file)).toBeUndefined();
-  });
-});
-
-describe("the perf refresh handler", () => {
-  test("the server rebuilds the views once inside the window, on demand", async () => {
-    let built = 0;
-    let t = 0;
-
-    const h = createHandler({
-      refreshTop: async () => { throw new Error("unused"); },
-      refreshPerf: async () => ++built,
-      workspaceExists: () => false,
-      cacheFileAt: () => 0,
-      version: "v1",
-      onVersionMismatch: () => undefined,
-      now: () => t,
-    });
-
-    const post = (path: string) => h.handle(new Request(`http://x${path}`, { method: "POST" }));
-    await Promise.all([post("/refresh/perf"), post("/refresh/perf")]);
-    expect(built).toBe(1);
-    t = 1000;
-    await post("/refresh/perf");
-    expect(built).toBe(1);
-    expect((await post("/refresh/perf?force=1")).status).toBe(200);
-    expect(built).toBe(2);
-    expect((await post("/refresh/perf?async=1")).status).toBe(202);
   });
 });

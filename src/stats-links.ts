@@ -83,7 +83,7 @@ export interface WorkspaceLinks {
 const providerOf = (id: string): ItemLink["provider"] => (/^[A-Z][A-Z0-9_]+-\d+$/.test(id) ? "jira" : /^[^\s#]+\/[^\s#]+#\d+$|^#?\d+$/.test(id) ? "github" : "unknown");
 
 /** Where each workspace's links snapshot is kept. */
-export const linksDir = () => join(metaDir(), "links");
+const linksDir = () => join(metaDir(), "links");
 
 const safe = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
