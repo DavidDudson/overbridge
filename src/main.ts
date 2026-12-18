@@ -765,27 +765,6 @@ async function runIcebox({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runUp({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { fresh: { type: "boolean" } });
-
-  if (positionals.length > 1 || (positionals.length === 1 && values.fresh)) throw new OverbridgeError("usage: overbridge up [--fresh] | overbridge up <name>");
-
-  // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
-  if (positionals.length === 1) {
-    if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
-    showTab(cmd.requireWs(positionals[0]!));
-  }
-  else {
-    const { upInGui } = await import("./gui-cmd");
-    const opened = values.fresh || defaultMux().inSession() ? undefined : await upInGui();
-
-    if (opened !== undefined) return opened;
-    cmd.up(!!values.fresh);
-  }
-
-  return 0;
-}
-
 async function runWatch({ rest }: Ctx): Promise<number> {
   await (await import("./watch-cmd")).watchCommand(rest);
 
@@ -1037,12 +1016,6 @@ async function runGuard({ rest }: Ctx): Promise<number> {
 }
 
 
-async function runAdmin({ rest }: Ctx): Promise<number> {
-  const { adminCommand } = await import("./admin-cmd");
-
-  return adminCommand(rest);
-}
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -1090,13 +1063,11 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["gh", runGh],
   ["tab", runTab],
   ["icebox", runIcebox],
-  ["up", runUp],
   ["watch", runWatch],
   ["start", runStart],
   ["shell", runShell],
   ["check", runCheck],
   ["guard", runGuard],
-  ["admin", runAdmin],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {
