@@ -16,10 +16,8 @@ pub struct Env {
 impl Env {
     /// The context from variable lookups `get` and the working folder `cwd`.
     ///
-    /// An empty root is the
-    /// working folder and an empty name is no name, as `path.resolve` and `||` read them. None only when there is no
-    /// `HOME` to default the root from, or when the root holds a pre-rename `.ws` folder and no `.overbridge`
-    /// (TypeScript migrates it).
+    /// An empty root is the working folder and an empty name is no name, as `path.resolve` and `||` read them. None only
+    /// when there is no `HOME` to default the root from.
     pub fn from_vars(get: impl Fn(&str) -> Option<String>, cwd: PathBuf) -> Option<Self> {
         let root = match get("OVERBRIDGE_ROOT") {
             Some(row) => absolute(&cwd, Path::new(&row)),
@@ -27,10 +25,6 @@ impl Env {
         };
         let root = std::fs::canonicalize(&root).unwrap_or(root);
 
-        // TypeScript renames a pre-rename `.ws` meta folder on first use; a native write must not create `.overbridge` first
-        if root.join(".ws").is_dir() && !root.join(".overbridge").exists() {
-            return None;
-        }
         let name = match get("OVERBRIDGE_NAME") {
             Some(count) if !count.is_empty() => Some(count),
             _ => workspace_of(&root, &cwd),
@@ -181,19 +175,6 @@ mod tests {
             env.map(|env| (env.root, env.name)),
             Some((PathBuf::from("/nonexistent/ws/ENG-2"), None))
         );
-    }
-
-    #[test]
-    fn a_root_with_only_the_pre_rename_meta_folder_is_left_to_typescript() {
-        let root = std::env::temp_dir().join(format!("ob-env-ws-{}", std::process::id()));
-        std::fs::create_dir_all(root.join(".ws")).unwrap();
-        let root_text = root.to_str().unwrap().to_owned();
-        let before = env_of(&[("OVERBRIDGE_ROOT", &root_text)], &root_text);
-        std::fs::create_dir_all(root.join(".overbridge")).unwrap();
-        let after = env_of(&[("OVERBRIDGE_ROOT", &root_text)], &root_text).map(|env| env.name);
-        std::fs::remove_dir_all(&root).unwrap();
-
-        assert_eq!((before, after), (None, Some(None)));
     }
 
     #[rstest::rstest]

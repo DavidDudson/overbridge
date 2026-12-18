@@ -17,14 +17,6 @@ fn main() -> Result<()> {
         std::process::exit(1);
     }
 
-    // an old workspace's settings still call `hook` and `guard`: the guard must block, so they answer before anything else
-    if let Some(notice) = legacy_notice(&args) {
-        // a closed stream cannot be reported anywhere, and the exit code is what the hook caller reads
-        write!(std::io::stdout(), "{}", notice.stdout).unwrap_or_default();
-        write!(std::io::stderr(), "{}", notice.stderr).unwrap_or_default();
-        std::process::exit(notice.code);
-    }
-
     // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::msg);
@@ -84,16 +76,6 @@ fn main() -> Result<()> {
             program.to_string_lossy()
         )
     })
-}
-
-/// The legacy hook notice for `args`, when they name one.
-fn legacy_notice(args: &[std::ffi::OsString]) -> Option<ob::legacy::Notice> {
-    let words: Vec<String> = args
-        .iter()
-        .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-
-    ob::legacy::notice(&words)
 }
 
 /// Epoch milliseconds now.

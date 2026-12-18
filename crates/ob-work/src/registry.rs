@@ -42,15 +42,6 @@ impl From<std::io::Error> for Failed {
 const CLONE_LIMIT: Duration = Duration::from_secs(600);
 const GIT_LIMIT: Duration = Duration::from_secs(120);
 
-/// Rename the pre-rename `.ws` meta folder in place the first time it is seen, as TypeScript does.
-fn migrate_legacy(env: &Env) -> Result<(), Failed> {
-    if !env.meta().exists() && env.root.join(".ws").exists() {
-        std::fs::rename(env.root.join(".ws"), env.meta())?;
-    }
-
-    Ok(())
-}
-
 fn said_failure(io: &mut Io<'_>, why: &str) -> Exit {
     match writeln!(io.err, "overbridge: {why}") {
         Ok(()) | Err(_) => Exit::Code(1),
@@ -67,9 +58,6 @@ fn init_repos_file(path: &Path) -> std::io::Result<()> {
 
 /// `overbridge init`: create the root, its `.bare` and meta folders and the registry file; print the root.
 pub(crate) fn init(env: &Env, _args: &[&str], io: &mut Io<'_>) -> Exit {
-    if let Err(why) = migrate_legacy(env) {
-        return said_failure(io, &why.0);
-    }
     let made = [env.root.clone(), env.root.join(".bare"), env.meta()]
         .iter()
         .try_for_each(std::fs::create_dir_all)
@@ -317,9 +305,6 @@ pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             io,
             &format!("invalid repo name '{name}' (letters, digits, - and _)"),
         );
-    }
-    if let Err(why) = migrate_legacy(env) {
-        return said_failure(io, &why.0);
     }
     let file = env.root.join("repos.toml");
     let text = match std::fs::read_to_string(&file) {

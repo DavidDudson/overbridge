@@ -4,7 +4,6 @@ import * as cmd from "./commands";
 import { jobOfCommand, markJobFailed } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { legacyHook } from "./legacy-hook";
 import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
@@ -1377,7 +1376,9 @@ async function runGuard({ rest }: Ctx): Promise<number> {
     return guardSubcommand(rest);
   }
 
-  return legacyHook("guard", rest);
+  console.error("overbridge guard: expected propose, draft, ls, show, apply or reject");
+
+  return 1;
 }
 
 
