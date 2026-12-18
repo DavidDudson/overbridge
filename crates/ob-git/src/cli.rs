@@ -60,7 +60,6 @@ impl CliGit {
     fn run_ok(&self, wt: &Path, args: &[&str]) -> bool {
         self.run_in(wt, args).is_some_and(|output| output.ok)
     }
-
     /// Whether `path` (repo-relative, no pathspec magic) is ignored by git. `check-ignore` takes no pathspec magic, so the caller refused the characters that would trigger it.
     #[must_use]
     pub fn is_ignored(&self, wt: &Path, path: &str) -> bool {

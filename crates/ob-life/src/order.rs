@@ -14,7 +14,7 @@ use crate::Ctx;
 use crate::failure::Failure;
 use crate::heads::read_head_sha;
 use crate::layout::ORCHESTRATION;
-use crate::state::read_state_value;
+use crate::state::{js_key_order, mapping_or_empty, read_state_value};
 
 /// How long a removal with no worker pid counts as in flight (`REMOVING_GRACE_MS`).
 const REMOVING_GRACE_MS: u64 = 30_000;
@@ -152,11 +152,8 @@ pub(crate) fn sidebar_tabs(ctx: &Ctx<'_>, tabs: &[String]) -> Result<Vec<String>
         .as_ref()
         .and_then(|root| root.get("workspaces"))
         .and_then(Value::as_object);
-    let mut names: Vec<&String> = all.map_or_else(Vec::new, |found| found.keys().collect());
+    let mut names: Vec<&String> = all.map_or_else(Vec::new, js_key_order);
 
-    if !names.iter().all(|name| ob_cli::natural::judgeable(name)) {
-        return Err(Failure::Fallback);
-    }
     names.sort_by(|left, right| ob_cli::natural::compare(left, right));
     let watching = state
         .as_ref()
@@ -169,15 +166,12 @@ pub(crate) fn sidebar_tabs(ctx: &Ctx<'_>, tabs: &[String]) -> Result<Vec<String>
     let mut shown: Vec<(&String, Section)> = Vec::new();
 
     for name in names {
-        let record = all
-            .and_then(|found| found.get(name))
-            .and_then(Value::as_object)
-            .ok_or(Failure::Fallback)?;
+        let record = mapping_or_empty(all.and_then(|found| found.get(name)));
 
-        if record.contains_key("iceboxed") || is_removing(record, ctx.now_ms) {
+        if record.contains_key("iceboxed") || is_removing(&record, ctx.now_ms) {
             continue;
         }
-        shown.push((name, section_of(ctx, name, record, &watching)));
+        shown.push((name, section_of(ctx, name, &record, &watching)));
     }
     shown.sort_by_key(|(name, _)| rank(name));
 

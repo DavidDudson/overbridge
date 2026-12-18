@@ -29,6 +29,13 @@ layoutoff-no-leader | - | layout
 layoutbadleader-warns | - | layout
 layoutresume-continues | - | layout
 layoutempty-no-workspaces | - | layout
+layoutscalar-sections-that-are-not-tables | - | layout
+layoutfloat-whole-float-width | - | layout
+layoutfraction-fractional-width | - | layout
+layoutstring-width-is-text | - | layout
+layoutrecord-scalar-workspace | - | layout
+layoutnames-punctuation-and-leading-zeros | - | layout
+layoutrepos-claims-read-like-object-keys | - | layout
 go-no-args | - | go
 go-two-args | - | go w1 w3
 go-number | - | go 1
@@ -51,6 +58,8 @@ nextice-iceboxed-tab-is-skipped | - | next
 nextbad-unreadable-records-do-not-count | - | next
 nextroot-orchestration-tab-counts | - | next
 nextwaiting-ignores-arguments | - | next extra --flag
+nextnamespunct-dash-before-dot | - | next
+nextnamesties-equal-numbers-keep-state-order | - | next
 keys-default | - | keys
 keysleader-alt-chord | - | keys
 keysoff-no-chord | - | keys

@@ -19,7 +19,9 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
     let state: Option<Value> = read_state_value(ctx)?;
     let known = match &state {
         None => false,
-        Some(root) => workspaces_of(root)?.get(&name).is_some_and(|record| !record.is_null()),
+        Some(root) => workspaces_of(root)?
+            .get(&name)
+            .is_some_and(|record| !record.is_null()),
     };
 
     if known {
@@ -125,6 +127,30 @@ fn array_index(key: &str) -> Option<u32> {
         .filter(|index| canonical && *index < u32::MAX && index.to_string() == key)
 }
 
+/// The keys of `map` in the order JavaScript lists them (`Object.keys`): integer-like names ascending, then the rest as written.
+pub(crate) fn js_key_order(map: &Record) -> Vec<&String> {
+    let mut numbered: Vec<(u32, &String)> = map
+        .keys()
+        .filter_map(|key| array_index(key).map(|index| (index, key)))
+        .collect();
+    numbered.sort_by_key(|(index, _key)| *index);
+    let named = map.keys().filter(|key| array_index(key).is_none());
+
+    numbered
+        .into_iter()
+        .map(|(_index, key)| key)
+        .chain(named)
+        .collect()
+}
+
+/// A workspace record as the tab lists read it: a value that is not a mapping holds no field, so it reads as an empty record.
+pub(crate) fn mapping_or_empty(value: Option<&Value>) -> Record {
+    value
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
+}
+
 /// The repos a workspace record holds, in the order JavaScript lists them: integer-like names ascending, then the rest as written.
 pub(crate) fn repo_names(record: &Record) -> Result<Vec<String>, Failure> {
     let repos = match record.get("repos") {
@@ -137,18 +163,7 @@ pub(crate) fn repo_names(record: &Record) -> Result<Vec<String>, Failure> {
         }
         None => return Err(Failure::say("state record has no repos")),
     };
-    let mut numbered: Vec<(u32, &String)> = repos
-        .keys()
-        .filter_map(|key| array_index(key).map(|index| (index, key)))
-        .collect();
-    numbered.sort_by_key(|(index, _key)| *index);
-    let named = repos.keys().filter(|key| array_index(key).is_none());
-
-    Ok(numbered
-        .into_iter()
-        .map(|(_index, key)| key.clone())
-        .chain(named.cloned())
-        .collect())
+    Ok(js_key_order(repos).into_iter().cloned().collect())
 }
 
 /// Read, change and write `state.json` under its lock; nothing is written when `change` fails.

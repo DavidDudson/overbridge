@@ -2,15 +2,16 @@
 
 mod common;
 
+use std::path::{Path, PathBuf};
+
 use common::{Res, drive, golden_dir, world};
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
-use std::fmt::Write as _;
 
 /// The package folder the recordings ran from: the repository root.
-fn package_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+fn package_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// `@ROOT@`, `@PKG@`, `<sha>` and `<at>` for what varies between runs, as `record.sh` writes them.
@@ -46,7 +47,7 @@ impl Exec for GoneTmux {
 }
 
 /// What the `new` cases keep after the scaffold: the trust files, as `record.sh` lists them.
-fn trust_files(root: &std::path::Path) -> String {
+fn trust_files(root: &Path) -> String {
     ["claude-config/.claude.json", "agy-settings.json"]
         .iter()
         .filter_map(|file| {
@@ -58,7 +59,7 @@ fn trust_files(root: &std::path::Path) -> String {
 }
 
 /// The names in `folder` of `root` that end in `suffix`, as `folder/name`.
-fn named(root: &std::path::Path, folder: &str, suffix: &str) -> Res<Vec<String>> {
+fn named(root: &Path, folder: &str, suffix: &str) -> Res<Vec<String>> {
     let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
         return Ok(Vec::new());
     };
@@ -76,7 +77,7 @@ fn named(root: &std::path::Path, folder: &str, suffix: &str) -> Res<Vec<String>>
 }
 
 /// What the `add` cases keep besides the state: the files a scaffold writes, in the order `record.sh` lists them.
-fn scaffold_files(root: &std::path::Path) -> Res<String> {
+fn scaffold_files(root: &Path) -> Res<String> {
     let mut found: Vec<String> = Vec::new();
 
     for name in named(root, "", "")? {
@@ -112,7 +113,7 @@ fn scaffold_files(root: &std::path::Path) -> Res<String> {
 }
 
 /// Every file below `folder`, as paths relative to `root`.
-fn walk(root: &std::path::Path, folder: &str, found: &mut Vec<String>) -> Res<()> {
+fn walk(root: &Path, folder: &str, found: &mut Vec<String>) -> Res<()> {
     let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
         return Ok(());
     };
@@ -133,7 +134,7 @@ fn walk(root: &std::path::Path, folder: &str, found: &mut Vec<String>) -> Res<()
 
 /// What the `frz` cases keep besides the state, in the order `record.sh` lists it: the files under each workspace's `.overbridge`, then
 /// the handoffs and the stop log.
-fn frozen_files(root: &std::path::Path) -> Res<String> {
+fn frozen_files(root: &Path) -> Res<String> {
     let mut found: Vec<String> = Vec::new();
 
     for name in named(root, "", "")? {
@@ -151,7 +152,12 @@ fn frozen_files(root: &std::path::Path) -> Res<String> {
         std::iter::once("stop.log".to_owned()).chain(
             found
                 .iter()
-                .filter(|file| file.contains("/.overbridge/handoffs/") && file.ends_with(".md"))
+                .filter(|file| {
+                    file.contains("/.overbridge/handoffs/")
+                        && Path::new(file)
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+                })
                 .cloned(),
         ),
     );
@@ -159,9 +165,10 @@ fn frozen_files(root: &std::path::Path) -> Res<String> {
     shown.sort();
 
     for file in shown {
-        let content = std::fs::read_to_string(root.join(&file))?;
-
-        write!(text, "--- file {file}\n{content}")?;
+        text.push_str("--- file ");
+        text.push_str(&file);
+        text.push('\n');
+        text.push_str(&std::fs::read_to_string(root.join(&file))?);
     }
 
     Ok(text)
@@ -196,25 +203,34 @@ fn words(line: &str) -> Vec<String> {
     found
 }
 
-/// The files a case leaves behind that its golden shows: the scaffold of an add, the trust file of a new, the freeze leftovers.
-fn case_files(name: &str, root: &std::path::Path) -> Res<String> {
+/// What a case keeps besides the state: the scaffold of the add and new cases, the frozen files of the frz cases.
+fn case_files(name: &str, root: &Path) -> Res<String> {
     let is_new = name.starts_with("new");
 
     if name.starts_with("add") || is_new || name.starts_with("thawdrop") {
         let scaffold = scaffold_files(root)?;
 
-        return Ok(if is_new {
+        Ok(if is_new {
             format!("{scaffold}{}", trust_files(root))
         } else {
             scaffold
-        });
+        })
+    } else if name.starts_with("frz") {
+        frozen_files(root)
+    } else {
+        Ok(String::new())
     }
+}
 
-    if name.starts_with("frz") {
-        return frozen_files(root);
-    }
+/// The name, bound workspace and arguments of a `cases.txt` line.
+fn split_case(line: &str) -> Res<(&str, &str, &str)> {
+    let mut parts = line.splitn(3, '|').map(str::trim);
 
-    Ok(String::new())
+    Ok((
+        parts.next().ok_or("case name")?,
+        parts.next().ok_or("bound workspace")?,
+        parts.next().ok_or("arguments")?,
+    ))
 }
 
 #[test]
@@ -226,12 +242,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         .lines()
         .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
     {
-        let mut parts = line.splitn(3, '|').map(str::trim);
-        let (name, bound, args) = (
-            parts.next().ok_or("case name")?,
-            parts.next().ok_or("bound workspace")?,
-            parts.next().ok_or("arguments")?,
-        );
+        let (name, bound, args) = split_case(line)?;
         let variant = name.split('-').next().ok_or("case prefix")?;
         let world = world(variant)?;
         let is_tab = name.starts_with("newtab");

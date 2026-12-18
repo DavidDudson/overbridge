@@ -64,6 +64,8 @@ case "${2:-}" in
     mkdir -p "$root/.overbridge/propose"
     printf '%s\n' '{"v":1,"nextId":2,"proposals":[{"id":1,"dir":"/x","file":"CLAUDE.md","kind":"rules","why":"w","diff":"d","applied":false,"status":"pending","rev":1}]}' > "$root/.overbridge/propose/w2.json"
     printf '%s\n' '{"v":1,"nextId":2,"proposals":[{"id":1,"dir":"/x","file":"CLAUDE.md","kind":"rules","why":"w","diff":"d","applied":false,"status":"approved","rev":1}]}' > "$root/.overbridge/propose/w1.json" ;;
+  nextnamespunct) for odd in a.b a-b; do agent "$odd" "{\"state\":\"waiting\",\"at\":$future}"; done ;;
+  nextnamesties) for odd in 05 5 w01; do agent "$odd" "{\"state\":\"waiting\",\"at\":$future}"; done ;;
   nextice) agent w4 "{\"state\":\"waiting\",\"at\":$future}" ;;
   nextbad) agent w1 'not json'; agent w2 '{"state":"nonsense","at":1}' ;;
   nextroot) agent @root "{\"state\":\"waiting\",\"at\":$future}" ;;
@@ -86,6 +88,16 @@ case "${2:-}" in
       mkdir -p "$folder" && : > "$folder/a.jsonl"
     done ;;
   layoutempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
+  layoutscalar) { printf 'sidebar = 5\nkeys = 1\n'; cat "$root/repos.toml"; } > "$root/repos.tmp"; mv "$root/repos.tmp" "$root/repos.toml" ;;
+  layoutfloat) printf '[sidebar]\nwidth = 80.0\n' >> "$root/repos.toml" ;;
+  layoutfraction) printf '[sidebar]\nwidth = 80.5\n' >> "$root/repos.toml" ;;
+  layoutstring) printf '[sidebar]\nwidth = "wide"\n' >> "$root/repos.toml" ;;
+  layoutrecord) jq '.workspaces.w1 = 5' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  layoutrepos) jq '.workspaces.w1.repos = "ab" | del(.workspaces.w2.repos) | .workspaces.w3.repos = [7]' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  layoutnames | nextnames*)
+    jq '.workspaces.a_b = .workspaces.w1 | .workspaces["a.b"] = .workspaces.w2 | .workspaces["a-b"] = .workspaces.w2 | .workspaces.w01 = .workspaces.w2 | .workspaces["05"] = .workspaces.w2 | .workspaces["5"] = .workspaces.w2 | .workspaces.W10 = .workspaces.w2 | .workspaces.w2x = .workspaces.w2' \
+      "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
 # keys variants: the leader in repos.toml and the bindings block of the root config

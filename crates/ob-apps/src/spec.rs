@@ -56,7 +56,7 @@ pub fn specs_of(config: &Value) -> Option<Vec<Spec>> {
     apps.iter().map(spec_of).collect()
 }
 
-/// The apps of a resolved repo config that stopping needs.
+/// The apps of a resolved repo config as far as stopping one needs them.
 ///
 /// Every app counts, whatever its `when` and its readiness probe (neither changes whether a recorded process is alive).
 /// An entry with no id or no `dir` is not an app and is left out.
