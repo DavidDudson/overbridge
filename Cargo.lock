@@ -2012,6 +2012,7 @@ dependencies = [
 name = "ob-browser"
 version = "2.0.0"
 dependencies = [
+ "rustix",
  "serde_json",
  "thiserror 2.0.21",
 ]

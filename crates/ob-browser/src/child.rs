@@ -1,0 +1,136 @@
+//! The real browser process: a program spawned in a process group of its own and ended by group.
+
+use std::os::unix::process::CommandExt as _;
+use std::process::{Child, Command, Stdio};
+use std::thread::sleep;
+use std::time::Duration;
+
+use rustix::process::{Pid, Signal, kill_process_group};
+
+use crate::driver::{Process, ProcessError};
+
+/// Time the browser gets to leave after SIGTERM before SIGKILL, and after SIGKILL before giving up.
+const TERM_GRACE_MS: u64 = 5_000;
+const KILL_GRACE_MS: u64 = 2_000;
+const POLL_MS: u64 = 50;
+
+/// A program to spawn and the child it became.
+#[derive(Debug)]
+pub struct ChildProcess {
+    program: String,
+    args: Vec<String>,
+    env: Vec<(String, String)>,
+    child: Option<Child>,
+}
+
+impl ChildProcess {
+    #[must_use]
+    pub const fn new(program: String, args: Vec<String>, env: Vec<(String, String)>) -> Self {
+        Self {
+            program,
+            args,
+            env,
+            child: None,
+        }
+    }
+
+    fn exited(&mut self) -> bool {
+        self.child
+            .as_mut()
+            .is_none_or(|child| child.try_wait().map_or(true, |status| status.is_some()))
+    }
+
+    fn wait_gone(&mut self, grace_ms: u64) -> bool {
+        let mut waited = 0;
+
+        while !self.exited() && waited < grace_ms {
+            sleep(Duration::from_millis(POLL_MS));
+            waited = waited.saturating_add(POLL_MS);
+        }
+
+        self.exited()
+    }
+}
+
+fn signal_group(pid: u32, signal: Signal) {
+    if let Some(group) = i32::try_from(pid).ok().and_then(Pid::from_raw) {
+        // a group that is already gone is the goal
+        kill_process_group(group, signal).unwrap_or_default();
+    }
+}
+
+impl Process for ChildProcess {
+    fn launch(&mut self) -> Result<u32, ProcessError> {
+        let child = Command::new(&self.program)
+            .args(&self.args)
+            .envs(self.env.iter().map(|(key, value)| (key, value)))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map_err(|error| ProcessError(format!("{}: {error}", self.program)))?;
+        let pid = child.id();
+
+        self.child = Some(child);
+
+        Ok(pid)
+    }
+
+    fn alive(&mut self, _pid: u32) -> bool {
+        !self.exited()
+    }
+
+    fn terminate(&mut self, pid: u32) {
+        signal_group(pid, Signal::TERM);
+
+        if !self.wait_gone(TERM_GRACE_MS) {
+            signal_group(pid, Signal::KILL);
+            self.wait_gone(KILL_GRACE_MS);
+        }
+
+        self.child = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_launched_program_is_alive_until_terminated_with_its_whole_group() {
+        let mut process = ChildProcess::new(
+            "sh".to_owned(),
+            vec!["-c".to_owned(), "sleep 30 & wait".to_owned()],
+            Vec::new(),
+        );
+        let pid = process.launch().unwrap();
+
+        assert!(process.alive(pid));
+        process.terminate(pid);
+        assert!(!process.alive(pid));
+    }
+
+    #[test]
+    fn a_program_that_exits_by_itself_is_not_alive() {
+        let mut process = ChildProcess::new("true".to_owned(), Vec::new(), Vec::new());
+        let pid = process.launch().unwrap();
+
+        assert!(process.wait_gone(2_000));
+        assert!(!process.alive(pid));
+    }
+
+    #[test]
+    fn a_missing_program_is_an_error_that_names_it() {
+        let mut process = ChildProcess::new(
+            "ob-browser-no-such-program".to_owned(),
+            Vec::new(),
+            Vec::new(),
+        );
+
+        assert_eq!(
+            process.launch().unwrap_err().0.split(':').next(),
+            Some("ob-browser-no-such-program")
+        );
+    }
+}
