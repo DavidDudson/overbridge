@@ -1,7 +1,6 @@
 //! The `life:` config section: the tunables of the workspace lifecycle commands (the cleanup report's limits and `start --many`'s pacing).
 //!
-//! Every default is the constant the TypeScript code hard-coded, written as a literal;
-//! `defaults_are_the_old_constants` pins them. Only the root `config.yml` sets it: the limits bound what a scan
+//! Every default is written as a literal and `defaults_are_pinned` pins them. Only the root `config.yml` sets it: the limits bound what a scan
 //! spawns, so a repo file must not loosen them.
 
 use ob_section::{Reload, Scope, Section};
@@ -147,7 +146,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_the_old_constants() {
+    fn defaults_are_pinned() {
         assert_eq!(
             serde_json::to_value(LifeSection::default()).unwrap_or_default(),
             json!({ "cleanup": {

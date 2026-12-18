@@ -347,7 +347,13 @@ impl Batch<'_> {
 
         // a start that died after creating its workspace (a killed child) must not leave it; one that existed before is not ours
         match self.deps.workspaces() {
-            Err(fault) => outcome.detail = Some(fault),
+            Err(fault) => {
+                let said = outcome.detail.take().unwrap_or_default();
+
+                outcome.detail = Some(format!(
+                    "{said}; could not check for a half-made workspace: {fault}"
+                ));
+            }
             Ok(now) if !self.before.contains(&name) && now.contains(&name) => {
                 match self.deps.remove(&name) {
                     Ok(()) => outcome.cleaned = Some(name),
@@ -427,6 +433,7 @@ mod tests {
         failing: Vec<&'static str>,
         existing: BTreeSet<String>,
         removable: bool,
+        unreadable: bool,
         removed: Vec<String>,
     }
 
@@ -443,6 +450,7 @@ mod tests {
                 failing: Vec::new(),
                 existing: BTreeSet::new(),
                 removable: true,
+                unreadable: false,
                 removed: Vec::new(),
             }
         }
@@ -511,6 +519,9 @@ mod tests {
         }
 
         fn workspaces(&self) -> Result<BTreeSet<String>, String> {
+            if self.unreadable {
+                return Err("state.json is unreadable".to_owned());
+            }
             Ok(self.existing.clone())
         }
 
@@ -701,6 +712,22 @@ mod tests {
             fake.removed,
             cleaned.map(str::to_owned).into_iter().collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn an_unreadable_state_keeps_the_start_failure_and_the_other_rows() {
+        let mut fake = Fake::new();
+
+        fake.failing = vec!["1"];
+        fake.unreadable = true;
+        let rows = run_batch(&ids(2), &BTreeSet::new(), &mut fake, options());
+
+        assert_eq!(statuses(&rows), vec![Status::Failed, Status::Started]);
+        assert_eq!(
+            rows[0].detail.as_deref(),
+            Some("1 broke; could not check for a half-made workspace: state.json is unreadable")
+        );
+        assert!(fake.removed.is_empty());
     }
 
     #[test]

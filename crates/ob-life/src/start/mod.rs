@@ -553,8 +553,16 @@ fn start_stack(
     )
 }
 
-/// `overbridge start`.
+/// `overbridge start`. No TypeScript handler is left to take over, so a state file the Rust cannot read is said here.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    run_modes(ctx, words).map_err(|failure| match failure {
+        Failure::Fallback => Failure::say("state.json is unreadable or not shaped as expected"),
+        Failure::Message(text) => Failure::Message(text),
+        Failure::Reported => Failure::Reported,
+    })
+}
+
+fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse_strict(
         words,
         &[
