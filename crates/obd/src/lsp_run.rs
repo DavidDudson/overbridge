@@ -466,7 +466,7 @@ fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
         params: &body.params,
     };
     let now = handle.epoch.elapsed();
-    let (status_code, reply) = reply_of(&handle.lock().query(&request, now));
+    let (status_code, reply) = reply_of(&handle.lock().query(&request, now), &body.method);
 
     Reply::json(status_code, &reply)
 }

@@ -1,8 +1,8 @@
 //! The `lsp:` config section: whether the language server host runs and what bounds it.
 //!
 //! Off by default. Only the root `config.yml` sets it: the bounds decide how much memory and CPU the daemon spends on
-//! servers, and a repo file must not loosen them. The numbers come from `docs/spikes/lsp-slice.md`: one rust-analyzer
-//! on this workspace is about 1.45 GiB resident and flat when idle, so memory, not latency, is the budget.
+//! servers, and a repo file must not loosen them. Memory, not latency, is the budget: see
+//! `docs/spikes/lsp-slice.md` for the measurements.
 
 use std::collections::BTreeMap;
 

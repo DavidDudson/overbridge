@@ -1,10 +1,8 @@
 //! Measures one language server on a real worktree: cold start, warm query latency, diagnostics latency, idle memory and CPU.
 //!
-//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]`. It prints one JSON object. A `.ts`, `.tsx`, `.js` or
-//! `.jsx` file is taken for a typescript-language-server (started with `--stdio`, syntax-only mode off, counted ready once
-//! `initialize` is answered); `PROBE_TSSERVER` names a `tsserver.js` to use when the root has no `node_modules/typescript`.
-//! `PROBE_ARGS` replaces the server's arguments (`--lsp --stdio` for the native TypeScript compiler's server). Any other
-//! file is taken for rust-analyzer. The numbers in `docs/spikes/lsp-slice.md` come from this program.
+//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]`. It prints one JSON object; the numbers in
+//! `docs/spikes/lsp-slice.md` come from this program. `PROBE_TSSERVER` names a `tsserver.js` for a root with no
+//! `node_modules/typescript`; `PROBE_ARGS` replaces the server's arguments (`--lsp --stdio` for the native compiler).
 
 use std::error::Error;
 use std::fs;
