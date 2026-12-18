@@ -303,29 +303,44 @@ fn package_dir() -> Option<std::path::PathBuf> {
         })
 }
 
-/// Run `mods` or `upgrade` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+/// Run `mods` or `upgrade` in Rust: the exit code, or None when the words are not `mods` or `upgrade`. The TypeScript CLI no longer has
+/// either command, so every failure past the route is worded here.
 fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
-
     if route(MODS, args) != Route::Rust {
         return None;
     }
-    let words: Vec<String> = args
-        .iter()
-        .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-    let ctx = ob_mods::Ctx {
-        root: env.root,
-        home: std::env::var_os("HOME")?.into(),
-        claude_config: std::env::var("CLAUDE_CONFIG_DIR").ok(),
-        package: package_dir(),
-        under_claude: ob_proc::under_agent(),
-        cli: vec![std::env::current_exe().ok()?.to_string_lossy().into_owned()],
-        now_ms: epoch_ms(),
-    };
     // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
     let out = |line: &str| writeln!(std::io::stdout(), "{line}").unwrap_or_default();
     let err = |line: &str| writeln!(std::io::stderr(), "{line}").unwrap_or_default();
+    let refuse = |message: &str| {
+        err(&format!("overbridge: {message}"));
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return refuse("cannot find the workspaces root");
+    };
+    let Some(words) = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return refuse("an argument is not valid text");
+    };
+    let Some(home) = std::env::var_os("HOME") else {
+        return refuse("HOME is not set");
+    };
+    let Some(exe) = std::env::current_exe().ok() else {
+        return refuse("cannot find the running program");
+    };
+    let ctx = ob_mods::Ctx {
+        root: env.root,
+        home: home.into(),
+        claude_config: std::env::var("CLAUDE_CONFIG_DIR").ok(),
+        package: package_dir(),
+        under_claude: ob_proc::under_agent(),
+        cli: vec![exe.to_string_lossy().into_owned()],
+        now_ms: epoch_ms(),
+    };
 
     Some(ob_mods::run(
         &ctx,

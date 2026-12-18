@@ -1,14 +1,8 @@
-//! The process environment the hook reads, once: where the root is, who the workspace is, how to reach the TypeScript CLI.
+//! The process environment the hook reads, once: where the root is, who the workspace is, how to run `overbridge` commands.
 
 use std::path::{Path, PathBuf};
 
 use ob_guard::Agent;
-
-/// The environment variable naming the TypeScript CLI to run: a program and its leading arguments, split on spaces.
-const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
-
-/// The TypeScript CLI when `OVERBRIDGE_TS` is unset: `overbridge` on `PATH`.
-const DEFAULT_TS_CLI: &str = "overbridge";
 
 /// The advice the hook can give, each with a switch that turns it off without a new build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +41,6 @@ pub struct Env {
     pub tab: Option<String>,
     /// `OVERBRIDGE_NO_HOOK_TIMING` unset.
     pub timing: bool,
-    /// Argv of the TypeScript CLI.
-    pub ts_cli: Vec<String>,
     /// The nudges switched off by their `OVERBRIDGE_NO_*` variable.
     pub off: Vec<Nudge>,
     /// The user's home folder.
@@ -59,7 +51,7 @@ pub struct Env {
     pub human_text: bool,
     /// `CLAUDE_PROJECT_DIR`: the folder the session started in.
     pub project_dir: Option<String>,
-    /// Argv that runs the TypeScript CLI as the hook's own `selfCommand` (`OVERBRIDGE_SELF`, else the TypeScript CLI).
+    /// Argv that runs `overbridge` as the hook's own `selfCommand`: `OVERBRIDGE_SELF` (a program and its leading arguments, split on spaces), else `ob`.
     pub self_cmd: Vec<String>,
     /// `OVERBRIDGE_LSP_NUDGE` set: advise a language-server lookup for a symbol search. Off by default.
     pub lsp_nudge: bool,
@@ -75,16 +67,10 @@ impl Env {
     /// Read the environment through `get`; `home` is the user's home folder.
     pub fn from_vars(get: &dyn Fn(&str) -> Option<String>, home: &Path) -> Self {
         let dir = get("OVERBRIDGE_ROOT").map_or_else(|| home.join("workspaces"), PathBuf::from);
-        let ts_cli: Vec<String> = get(TS_CLI_VAR)
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| DEFAULT_TS_CLI.to_owned())
-            .split(' ')
-            .map(str::to_owned)
-            .collect();
         let self_cmd = get("OVERBRIDGE_SELF")
             .filter(|value| !value.is_empty())
             .map_or_else(
-                || ts_cli.clone(),
+                || vec!["ob".to_owned()],
                 |value| value.split(' ').map(str::to_owned).collect(),
             );
 
@@ -102,7 +88,6 @@ impl Env {
             bg_parent: get("OVERBRIDGE_BG_SESSION").as_deref() == Some("parent"),
             human_text: !flag(get, "OVERBRIDGE_NO_HUMAN_TEXT"),
             project_dir: get("CLAUDE_PROJECT_DIR"),
-            ts_cli,
             self_cmd,
             lsp_nudge: flag(get, "OVERBRIDGE_LSP_NUDGE"),
             agent: Agent::Claude,

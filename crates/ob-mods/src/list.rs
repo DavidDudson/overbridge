@@ -171,7 +171,7 @@ pub(crate) fn remove(deps: &Deps<'_>, name: &str) -> Res<()> {
     }
     let linked = is_link(&path);
 
-    remove_folder(&path);
+    remove_folder(&path)?;
     write_marketplace(deps.dir, &[], &[name.to_owned()])?;
     deps.say(&if linked {
         format!(
