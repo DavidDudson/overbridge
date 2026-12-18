@@ -323,7 +323,6 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
-  overbridge mcp                                run the tool server (the Rust ob mcp)
   overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the committed table), and how much of the Bash history of overbridge calls they cover
 
 Extending
@@ -1379,26 +1378,6 @@ async function runCheck({ rest, ws }: Ctx): Promise<number> {
   return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
 }
 
-async function runMcp(): Promise<number> {
-  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-  if (!bin) {
-    console.error("overbridge mcp: the tool server is `ob mcp` and ob is not installed (set OVERBRIDGE_OB or put ob on PATH)");
-
-    return 1;
-  }
-
-  try {
-    const child = Bun.spawn({ cmd: [bin, "mcp"], stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-
-    return await child.exited;
-  } catch (e) {
-    console.error(`overbridge mcp: cannot start ${bin}: ${e instanceof Error ? e.message : String(e)}`);
-
-    return 127;
-  }
-}
-
 async function runAdmin({ rest }: Ctx): Promise<number> {
   const { adminCommand } = await import("./admin-cmd");
 
@@ -1492,7 +1471,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["claude", runClaude],
   ["shell", runShell],
   ["check", runCheck],
-  ["mcp", runMcp],
   ["admin", runAdmin],
   ["guard", runGuard],
 ]);

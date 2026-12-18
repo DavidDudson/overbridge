@@ -2096,9 +2096,9 @@ activate, arrows or Tab to move, `o` open a running app, `L` show its log, `r` r
 shared table above, so those keys keep their meaning. It reads caches and local app records only; `overbridge top refresh` rebuilds
 the cache and the panel refreshes it every minute (`r` forces one).
 
-### Native tools (`overbridge mcp`)
+### Native tools (`ob mcp`)
 
-Agents call overbridge through tools, not through the Bash tool. `overbridge mcp` is a stdio MCP server (Claude is launched with
+Agents call overbridge through tools, not through the Bash tool. `ob mcp` is a stdio MCP server (Claude is launched with
 `--mcp-config`, so the tools are `mcp__overbridge__<tool>`, and in a Code Mode REPL `tools.mcp__overbridge__status({all: true})`).
 Each tool is a row of `proto/native-tools.json`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
 the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no

@@ -2,7 +2,7 @@
 
 Agents used to reach overbridge by running the CLI through the Bash tool (or `$` in a Code Mode REPL, which is the same Bash tool
 to the guard). Each call costs a model round trip, text to parse, and quoting traps. The `overbridge` MCP server
-(`overbridge mcp`) gives the same commands as tools with structured arguments and compact results.
+(`ob mcp`) gives the same commands as tools with structured arguments and compact results.
 
 ## What the history showed
 
