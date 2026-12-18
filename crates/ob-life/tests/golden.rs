@@ -95,7 +95,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         ran += 1;
     }
 
-    assert!(ran >= 22, "ran {ran} cases");
+    assert!(ran >= 29, "ran {ran} cases");
 
     Ok(())
 }

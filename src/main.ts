@@ -1232,12 +1232,6 @@ async function runStart({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runLayout(): Promise<number> {
-  cmd.layout();
-
-  return 0;
-}
-
 async function runClaude({ rest }: Ctx): Promise<number> {
   const [name, ...extra] = rest;
 
@@ -1506,7 +1500,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["block", runBlock],
   ["thaw", runThaw],
   ["start", runStart],
-  ["layout", runLayout],
   ["claude", runClaude],
   ["shell", runShell],
   ["check", runCheck],

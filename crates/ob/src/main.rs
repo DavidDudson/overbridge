@@ -185,6 +185,7 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
             out: &mut stdout,
             err: &mut stderr,
             mux: &mux,
+            var: &|key| std::env::var(key).ok(),
         },
     );
     std::io::stdout().flush().unwrap_or_default();

@@ -49,6 +49,22 @@ pub(crate) fn read_workspace(ctx: &Ctx<'_>, name: &str) -> Result<Record, Failur
     found.as_object().cloned().ok_or(Failure::Fallback)
 }
 
+/// The agent a record runs; Claude for one with none.
+pub(crate) fn agent_of(record: &Record) -> Result<String, Failure> {
+    match record.get("agent") {
+        None | Some(Value::Null) => Ok("claude".to_owned()),
+        Some(Value::String(agent)) => Ok(agent.clone()),
+        Some(Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
+            Err(Failure::Fallback)
+        }
+    }
+}
+
+/// The parsed `state.json`, read without the lock; none when there is no file.
+pub(crate) fn read_state_value(ctx: &Ctx<'_>) -> Result<Option<Value>, Failure> {
+    read_json(&ctx.env.meta().join("state.json")).map_err(|_unreadable| Failure::Fallback)
+}
+
 /// The workspace record `name` in `state`, or TypeScript's `no workspace` failure.
 pub(crate) fn workspace<'state>(
     state: &'state mut Value,

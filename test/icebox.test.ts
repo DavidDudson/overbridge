@@ -163,10 +163,6 @@ describe("icebox and thaw", () => {
     expect(rows.find((r) => r.ws === "dirty")?.iceboxed).toBe(false);
   });
 
-  test("the generated layout skips an iceboxed workspace", () => {
-    expect(ob(["layout"])).not.toContain('tab name="calm"');
-  });
-
   test("thaw clears the mark and opens the tab with the handoff prompt", () => {
     const opened: [string, string][] = [];
     thaw("calm", {}, { open: (ws, prompt) => void opened.push([ws, prompt]) });

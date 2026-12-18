@@ -57,6 +57,18 @@ pub(crate) fn drive(
         cwd: world.root.clone(),
         name: bound.map(str::to_owned),
     };
+    let vars = std::collections::HashMap::from([
+        ("OVERBRIDGE_SELF".to_owned(), "ob".to_owned()),
+        ("OVERBRIDGE_SESSION".to_owned(), "ob-golden-none".to_owned()),
+        (
+            "CLAUDE_CONFIG_DIR".to_owned(),
+            world
+                .root
+                .join("claude-config")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    ]);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let now_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let code = ob_life::run(
@@ -67,6 +79,7 @@ pub(crate) fn drive(
             out: &mut out,
             err: &mut err,
             mux,
+            var: &|key| vars.get(key).cloned(),
         },
     )
     .unwrap_or(-1);

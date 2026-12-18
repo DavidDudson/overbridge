@@ -667,11 +667,6 @@ function workspaceNames(): string[] {
 }
 
 /** Print the layout `up` would use: the generated tmux script. */
-export function layout() {
-  log("layout: generated tmux script");
-  process.stdout.write(chooseLayout(workspaceNames(), selfCommand()).text);
-}
-
 export function up(fresh: boolean, mux: Mux = defaultMux()) {
   if (mux.inSession()) fail(`already inside tmux; detach first, or open one workspace's tab with \`overbridge up <name>\``);
   const names = workspaceNames();
