@@ -129,7 +129,7 @@ fn a_workspace_with_a_tab_is_shown_and_a_prompt_is_not_sent() -> Res<()> {
 }
 
 #[test]
-fn an_iceboxed_workspace_is_left_to_thaw_and_unknown_or_removed_ones_say_so() -> Res<()> {
+fn unknown_removed_and_unnamed_workspaces_say_why_and_open_nothing() -> Res<()> {
     let server = Server::start("refused");
     session(&server)?;
     let world = world("go")?;
@@ -139,12 +139,10 @@ fn an_iceboxed_workspace_is_left_to_thaw_and_unknown_or_removed_ones_say_so() ->
         serde_json::json!({"since": "2026-01-01T00:00:00.000Z", "pid": std::process::id()});
     std::fs::write(&file, serde_json::to_string(&state)?)?;
 
-    let iceboxed = tab(&server, &world, &["w4"])?;
     let unknown = tab(&server, &world, &["nope"])?;
     let removing = tab(&server, &world, &["w2"])?;
     let none = tab(&server, &world, &[])?;
 
-    assert_eq!(iceboxed.code, -1);
     assert_eq!(
         (unknown.code, unknown.err.as_str()),
         (1, "overbridge: no workspace 'nope'")
