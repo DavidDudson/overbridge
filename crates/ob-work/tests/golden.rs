@@ -665,13 +665,16 @@ fn every_route_has_a_golden_case() {
             // `view` has no TypeScript command: the server served these models. Its inputs and outputs are the frozen
             // fixtures replayed by crates/ob-view/tests, and the route by the unit test in src/view.rs
             "view",
-            // `item view|from-branch|branch|assigned|brief` are replayed from tests/golden/item by the unit test in src/item/tests.rs
+            // `item view|from-branch|branch|assigned|brief` are replayed from tests/golden/item by the unit test in src/item/tests.rs;
+            // `item create|edit` are pinned command by command in src/item/write_tests.rs
             "item",
             "view",
             "from-branch",
             "branch",
             "assigned",
             "brief",
+            "create",
+            "edit",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

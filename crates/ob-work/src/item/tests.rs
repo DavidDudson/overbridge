@@ -255,6 +255,7 @@ fn every_case_prints_what_typescript_printed() {
             Seams {
                 cli: Some(&fake),
                 facts: None,
+                read: None,
                 server: &NoServer,
             },
             args,
@@ -394,6 +395,7 @@ fn an_unusable_project_is_refused_before_any_call(
         Seams {
             cli: Some(&Table(BTreeMap::new())),
             facts: None,
+            read: None,
             server: &NoServer,
         },
         &["view", "1"],
@@ -559,6 +561,7 @@ fn every_brief_prints_what_typescript_printed() {
             Seams {
                 cli: Some(&fake),
                 facts: Some(&world),
+                read: None,
                 server: &NoServer,
             },
             &args,

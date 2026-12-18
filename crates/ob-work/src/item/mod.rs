@@ -9,14 +9,17 @@ mod brief_run;
 mod pm;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
+use std::io::Read as _;
 use std::path::PathBuf;
 
 use ob_cli::{Env, Git};
 use serde_json::Value;
 
 pub(crate) use pm::{Cli, Proc};
-use pm::{Provider, Settings};
+use pm::{NewItem, Provider, Settings};
 
 use crate::{Exit, Io, Server};
 
@@ -48,6 +51,11 @@ const FLAG_OPTIONS: &[&str] = &["tech-debt", "done", "partial"];
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Parsed {
     title: Option<String>,
+    body: Option<String>,
+    body_file: Option<String>,
+    labels: Vec<String>,
+    parent: Option<String>,
+    tech_debt: bool,
     fresh: bool,
     positionals: Vec<String>,
 }
@@ -84,8 +92,10 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
         };
 
         if flags.contains(&name) {
-            if name == "fresh" {
-                parsed.fresh = true;
+            match name {
+                "fresh" => parsed.fresh = true,
+                "tech-debt" => parsed.tech_debt = true,
+                _ => {}
             }
 
             if inline.is_some() {
@@ -111,8 +121,13 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
                 },
             };
 
-            if name == "title" {
-                parsed.title = Some(value);
+            match name {
+                "title" => parsed.title = Some(value),
+                "body" => parsed.body = Some(value),
+                "body-file" => parsed.body_file = Some(value),
+                "label" => parsed.labels.push(value),
+                "parent" => parsed.parent = Some(value),
+                _ => {}
             }
         } else {
             return Err(Refusal(unknown(&format!("--{name}"))));
@@ -135,13 +150,30 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
     Exit::Code(1)
 }
 
+/// What an action reaches outside the provider for: the current branch, and the text of a file (`-` is stdin).
+struct Reach<'reach> {
+    current_branch: &'reach dyn Fn() -> String,
+    read: &'reach Reader<'reach>,
+}
+
+/// The body a flag gives: `--body`, else the text of `--body-file`.
+fn body_of(parsed: &Parsed, reach: &Reach<'_>) -> Result<String, Refusal> {
+    match (&parsed.body, &parsed.body_file) {
+        (Some(text), _) => Ok(text.clone()),
+        (None, Some(file)) => (reach.read)(file),
+        (None, None) => Err(Refusal(
+            "pass --body or --body-file (use - for stdin)".to_owned(),
+        )),
+    }
+}
+
 /// What an action prints, or the message that says why it failed.
 fn act(
     action: &str,
     provider: &Provider<'_>,
     pm: &Value,
     parsed: &Parsed,
-    current_branch: &dyn Fn() -> String,
+    reach: &Reach<'_>,
 ) -> Result<String, Refusal> {
     let id = parsed.positionals.first().map(String::as_str);
     let require_id =
@@ -161,7 +193,7 @@ fn act(
         }
         // a branch that names no item is an answer, not an error: print null and exit 0
         "from-branch" => {
-            let branch = id.map_or_else(current_branch, str::to_owned);
+            let branch = id.map_or_else(reach.current_branch, str::to_owned);
             let found = ob_ws::item_id_of(Some(pm), Some(&branch));
 
             Ok(if found.is_empty() {
@@ -181,6 +213,33 @@ fn act(
 
             provider.branch_name(id, &title)
         }
+        "create" => {
+            let title = parsed
+                .title
+                .as_deref()
+                .filter(|text| !text.is_empty())
+                .ok_or_else(|| Refusal("overbridge item create: --title is required".to_owned()))?;
+            let item = NewItem {
+                title: title.to_owned(),
+                body: body_of(parsed, reach)?,
+                labels: parsed.labels.clone(),
+                parent: parsed.parent.clone().filter(|text| !text.is_empty()),
+            };
+            let made = if parsed.tech_debt {
+                provider.create_tech_debt_item(&item)?
+            } else {
+                provider.create_item(&item)?
+            };
+
+            Ok(made.json().to_string())
+        }
+        "edit" => {
+            let id = require_id()?;
+
+            provider.update_item_body(id, &body_of(parsed, reach)?)?;
+
+            Ok(String::new())
+        }
         _ => Ok(Value::Array(
             provider
                 .assigned()?
@@ -192,11 +251,16 @@ fn act(
     }
 }
 
+/// Reads the text of a file, or of stdin for `-`.
+pub(crate) type Reader<'read> = dyn Fn(&str) -> Result<String, Refusal> + 'read;
+
 /// What a run reads through, in place of the real programs: `gh` and `jira`, and the brief's facts.
 #[derive(Clone, Copy)]
 pub(crate) struct Seams<'run> {
     pub cli: Option<&'run dyn Cli>,
     pub facts: Option<&'run dyn brief::Facts>,
+    /// The text of a file, or of stdin for `-`, in place of the real ones.
+    pub read: Option<&'run Reader<'run>>,
     pub server: &'run dyn Server,
 }
 
@@ -206,9 +270,23 @@ impl<'run> Seams<'run> {
         Self {
             cli: None,
             facts: None,
+            read: None,
             server,
         }
     }
+}
+
+/// The text of `file` (relative to `cwd`), or of stdin for `-`.
+fn read_text(cwd: &std::path::Path, file: &str) -> Result<String, Refusal> {
+    let read = if file == "-" {
+        let mut text = String::new();
+
+        std::io::stdin().read_to_string(&mut text).map(|_| text)
+    } else {
+        std::fs::read_to_string(cwd.join(file))
+    };
+
+    read.map_err(|why| Refusal(format!("{file}: {why}")))
 }
 
 /// The repo folder and its resolved config, or the refusal.
@@ -295,8 +373,14 @@ pub(crate) fn run(
         Err(message) => return refuse(io, &message.0),
     };
     let current = || crate::git::run(&dir, &["branch", "--show-current"]).unwrap_or_default();
+    let real = |file: &str| read_text(&env.cwd, file);
+    let reach = Reach {
+        current_branch: &current,
+        read: seams.read.unwrap_or(&real),
+    };
 
-    match act(action, &provider, block, &parsed, &current) {
+    match act(action, &provider, block, &parsed, &reach) {
+        Ok(text) if text.is_empty() => Exit::Code(0),
         Ok(text) => match writeln!(io.out, "{text}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),
