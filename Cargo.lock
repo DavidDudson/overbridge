@@ -2013,6 +2013,7 @@ name = "ob-browser"
 version = "2.0.0"
 dependencies = [
  "ob-fs",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "rustix",
