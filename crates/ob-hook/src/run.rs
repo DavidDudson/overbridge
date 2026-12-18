@@ -231,6 +231,15 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
+/// A check that was queued (75), timed out (124) or stalled (137) gave no verdict on the code.
+fn unfinished_check(input: &Value) -> bool {
+    str_field(input, "error").is_some_and(|text| {
+        ["Exit code 75", "Exit code 124", "Exit code 137"]
+            .iter()
+            .any(|code| text.starts_with(code))
+    })
+}
+
 /// The language-server rules' advice for a finished call: the nudges and the post-edit diagnostics. A finished `overbridge check`
 /// also judges the diagnostics shown before it.
 fn lsp_replies(call: &Hook<'_>) -> Option<String> {
@@ -250,7 +259,7 @@ fn lsp_replies(call: &Hook<'_>) -> Option<String> {
 
     let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
 
-    if command.is_some_and(is_check_command) {
+    if command.is_some_and(is_check_command) && !unfinished_check(input) {
         judge_check(meta, ws, event == "PostToolUse", now);
     }
     if event != "PostToolUse" {
