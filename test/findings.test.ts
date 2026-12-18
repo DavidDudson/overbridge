@@ -11,10 +11,13 @@ const f = (o: Partial<StoredFinding> & { id: string }): StoredFinding => ({ kind
 
 const dis = (id: string, o: Partial<Disposition> = {}): Disposition => ({ kind: "disposition", at: 2, ws: "w", id, outcome: "actioned", note: "applied the fix", by: "agent", ...o });
 
+/** The two sentences and the blank line before the reason rows. */
+const TAXONOMY_HEADER_LINES = 3;
+
 describe("the Rust writers' taxonomy", () => {
   test("lists the reasons of the TypeScript table that the stats still read", () => {
     const cases: { name: string; stdout: string }[] = JSON.parse(readFileSync(join(import.meta.dir, "../crates/ob-findings/tests/golden/cases.json"), "utf8"));
-    const printed = cases.find((c) => c.name === "taxonomy")?.stdout.split("\n").slice(3, -1);
+    const printed = cases.find((c) => c.name === "taxonomy")?.stdout.split("\n").slice(TAXONOMY_HEADER_LINES, -1);
 
     expect(printed).toEqual(REASONS.map((r) => `${r.id.padEnd(22)} ${r.noise ? "noise    " : "not noise"}  ${r.meaning}`));
   });

@@ -1,5 +1,4 @@
-//! Every case in `golden/cases.json` was recorded from the removed TypeScript command: it ran over a fixture meta folder, and the case holds
-//! the arguments, the findings file before, what it printed, how it exited and the files after (the clock's `at` as `<now>`).
+//! Replays `golden/cases.json` (recorded from the pre-port TypeScript writers) and asserts stdout, exit code and files after match.
 
 use std::collections::BTreeMap;
 use std::error::Error;

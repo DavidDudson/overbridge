@@ -534,4 +534,3 @@ export function renderFindingsStats(s: FindingsStats, days: number): string {
 
   return out.join("\n");
 }
-
