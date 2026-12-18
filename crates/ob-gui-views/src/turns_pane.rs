@@ -74,15 +74,14 @@ impl TurnsPane {
     }
 
     /// The diff the user asked for since the last call, once.
-    pub fn take_diff(&mut self) -> Option<DiffTarget> {
+    pub const fn take_diff(&mut self) -> Option<DiffTarget> {
         self.wanted.take()
     }
 
     fn rows(&self) -> Vec<Row<'_>> {
         self.slot
             .model()
-            .map(|model| tree(model, &self.open))
-            .unwrap_or_default()
+            .map_or_else(Vec::new, |model| tree(model, &self.open))
     }
 
     fn move_cursor(&mut self, delta: isize) {
