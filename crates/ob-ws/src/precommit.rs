@@ -1,10 +1,29 @@
 //! What replaces a repo's pre-commit hook on an agent's commit (`src/pre-commit.ts` and `src/git-hook.ts`): the run a recognised hook script
 //! stands for, found from the hook's text and the lint-staged version installed beside it.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use crate::audited::resolve;
-use crate::git;
+/// One `git -C <dir> <args>`: its trimmed stdout, or none when git fails.
+pub type Git<'run> = &'run dyn Fn(&Path, &[&str]) -> Option<String>;
+
+/// `path.resolve`: `part` against `base`, normalised without touching the disk.
+fn resolve(base: &Path, part: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+
+    for component in base.join(part).components() {
+        match component {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
+                out.push(other);
+            }
+        }
+    }
+
+    out
+}
 
 /// The placeholder in a replacement for the ref the branch is compared with.
 const BASE_TOKEN: &str = "{base}";
@@ -42,7 +61,7 @@ fn install_python(text: &str) -> Option<&str> {
 }
 
 /// Whether `version` (`major.minor.patch`) is at least `min`.
-pub(super) fn version_at_least(version: &str, min: &[u64; 3]) -> bool {
+fn version_at_least(version: &str, min: &[u64; 3]) -> bool {
     let parsed: Vec<Option<u64>> = version
         .split(['.', '+', '-'])
         .take(3)
@@ -140,7 +159,7 @@ fn detect_run(hook: &str, lint_staged: Option<&str>) -> Option<String> {
 }
 
 /// What replaces the hook (`{base}` not filled in), or none when an agent's commit runs it as usual: no hook, `skip` is false, or nothing replaces it.
-pub(super) fn replacement_of(
+fn replacement_of(
     skip: bool,
     run: Option<&str>,
     hook: Option<&str>,
@@ -153,23 +172,23 @@ pub(super) fn replacement_of(
 }
 
 /// `run` with the base ref filled in.
-pub(super) fn with_base(run: &str, base: &str) -> String {
+#[must_use]
+pub fn with_base(run: &str, base: &str) -> String {
     run.replace(BASE_TOKEN, base)
 }
 
 /// The folder the repo's own hooks live in: its `core.hooksPath` (relative to the worktree's top), else `hooks` in the common git dir.
-fn repo_hooks_dir(cwd: &Path) -> Option<PathBuf> {
-    let top = git::run(cwd, &["rev-parse", "--show-toplevel"])
+fn repo_hooks_dir(cwd: &Path, git: Git<'_>) -> Option<PathBuf> {
+    let top = git(cwd, &["rev-parse", "--show-toplevel"])
         .filter(|text| !text.is_empty())
         .map_or_else(|| cwd.to_path_buf(), PathBuf::from);
 
     if let Some(configured) =
-        git::run(cwd, &["config", "--path", "core.hooksPath"]).filter(|text| !text.is_empty())
+        git(cwd, &["config", "--path", "core.hooksPath"]).filter(|text| !text.is_empty())
     {
         return Some(resolve(&top, Path::new(&configured)));
     }
-    let common =
-        git::run(cwd, &["rev-parse", "--git-common-dir"]).filter(|text| !text.is_empty())?;
+    let common = git(cwd, &["rev-parse", "--git-common-dir"]).filter(|text| !text.is_empty())?;
 
     Some(resolve(cwd, &Path::new(&common).join("hooks")))
 }
@@ -206,12 +225,13 @@ fn lint_staged_version(worktree: &Path) -> Option<String> {
 }
 
 /// What replaces the pre-commit hook of the repo at `worktree` (`{base}` not filled in), or none when its commits run the hook.
-pub(super) fn pre_commit_replacement(
+pub fn pre_commit_replacement(
     worktree: &Path,
     skip: bool,
     run: Option<&str>,
+    git: Git<'_>,
 ) -> Option<String> {
-    let hooks = repo_hooks_dir(worktree)?;
+    let hooks = repo_hooks_dir(worktree, git)?;
 
     if !runnable(&hooks.join("pre-commit")) {
         return None;

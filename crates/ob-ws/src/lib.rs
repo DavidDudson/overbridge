@@ -7,12 +7,14 @@ mod agy;
 mod brief;
 mod claude_trust;
 mod file_links;
+mod git_env;
 mod handoff;
 mod hooks;
 mod item;
 mod keep;
 mod launch;
 mod plugins;
+mod precommit;
 mod scaffold;
 mod verify;
 
@@ -31,6 +33,7 @@ pub use brief::{
 };
 pub use claude_trust::{ClaudeTrustError, claude_trust, claude_untrust};
 pub use file_links::{Ide, file_link_section};
+pub use git_env::{Env, GitIn, GitSite, PreCommit, agent_git_env, scratch_env};
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
 pub use item::{is_jira_key, is_owner_repo, item_id_of, template_fits};
@@ -48,6 +51,7 @@ pub use plugins::{
     BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
     bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
 };
+pub use precommit::{Git, pre_commit_replacement, with_base};
 pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold};
 pub use verify::{
     AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,

@@ -1,0 +1,719 @@
+//! The terminal pane's GPUI view: paints a snapshot and reports input as [`TerminalEvent`]s.
+
+use std::ops::Range;
+
+use gpui::{
+    App, Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
+    FontFallbacks, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    KeyUpEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
+    Pixels, Point, Render, ScrollEvent, SharedString, StrikethroughStyle, Styled as _, TextAlign,
+    TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, px, rgb,
+};
+use ob_terminal::{
+    CellPoint, CellSide, Cursor, CursorShape, Intensity, KeyEvent, KeyKind, Modifiers,
+    MouseButton as TermButton, Paint, Run, Snapshot, Style,
+};
+
+use crate::grid::{Metrics, advance_cells};
+use crate::keys::key_event;
+use crate::palette::Palette;
+
+/// How the pane looks. Every field has a default.
+#[derive(Debug, Clone)]
+pub struct TerminalConfig {
+    /// Monospace font family.
+    pub font_family: SharedString,
+    /// Families tried for glyphs the main font lacks (symbols, emoji, CJK).
+    pub fallbacks: Vec<String>,
+    /// Text size in pixels.
+    pub font_size: f32,
+    /// Row height as a multiple of the text size.
+    pub line_height: f32,
+    /// Colours.
+    pub palette: Palette,
+}
+
+impl Default for TerminalConfig {
+    fn default() -> Self {
+        Self {
+            font_family: SharedString::from("monospace"),
+            fallbacks: [
+                "Noto Sans Symbols 2",
+                "Noto Sans CJK JP",
+                "Noto Color Emoji",
+                "DejaVu Sans",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            font_size: 14.0,
+            line_height: 1.25,
+            palette: Palette::default(),
+        }
+    }
+}
+
+/// How a pointer event moved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointerPhase {
+    /// A button went down.
+    Down,
+    /// The pointer moved with a button held.
+    Drag,
+    /// A button came up.
+    Up,
+}
+
+/// What the view asks of its host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TerminalEvent {
+    /// A key went down, repeated or came up; encode it with `ob_terminal::encode_key`.
+    Key(KeyEvent),
+    /// Text the input method committed; write it as typed text.
+    Text(String),
+    /// The pane holds this many columns and rows now.
+    Resize {
+        /// Width in cells.
+        columns: u16,
+        /// Height in rows.
+        rows: u16,
+    },
+    /// The pointer did something over a cell.
+    Pointer {
+        /// What happened.
+        phase: PointerPhase,
+        /// The button.
+        button: TermButton,
+        /// The cell.
+        cell: CellPoint,
+        /// The half of the cell.
+        side: CellSide,
+        /// Modifiers held.
+        modifiers: Modifiers,
+        /// Clicks so far, one for a plain press.
+        clicks: usize,
+    },
+    /// The wheel moved; positive lines scroll down.
+    Scroll {
+        /// Whole rows.
+        lines: i32,
+        /// The cell under the pointer.
+        cell: CellPoint,
+        /// Modifiers held.
+        modifiers: Modifiers,
+    },
+}
+
+type Sink = Box<dyn FnMut(TerminalEvent)>;
+
+/// Where the grid sits in the window, and how big a cell is.
+#[derive(Clone, Copy)]
+struct Frame {
+    left: f32,
+    top: f32,
+    cell_width: f32,
+    cell_height: f32,
+}
+
+fn cells(count: usize) -> f32 {
+    u16::try_from(count).map_or_else(|_| f32::from(u16::MAX), f32::from)
+}
+
+const fn rect(left: f32, top: f32, width: f32, height: f32) -> Bounds<Pixels> {
+    Bounds {
+        origin: Point {
+            x: px(left),
+            y: px(top),
+        },
+        size: gpui::Size {
+            width: px(width),
+            height: px(height),
+        },
+    }
+}
+
+impl Frame {
+    fn bounds(&self, row: usize, column: usize, width: usize) -> Bounds<Pixels> {
+        rect(
+            cells(column).mul_add(self.cell_width, self.left),
+            cells(row).mul_add(self.cell_height, self.top),
+            cells(width) * self.cell_width,
+            self.cell_height,
+        )
+    }
+
+    fn origin(&self, row: usize, column: usize) -> Point<Pixels> {
+        self.bounds(row, column, 1).origin
+    }
+}
+
+/// The terminal pane's view.
+pub struct TerminalView {
+    focus: FocusHandle,
+    snapshot: Snapshot,
+    config: TerminalConfig,
+    metrics: Metrics,
+    bounds: Bounds<Pixels>,
+    grid: (u16, u16),
+    preedit: String,
+    /// Where the last drag report was, so a move inside the same half cell is not reported again.
+    last_drag: Option<(CellPoint, CellSide)>,
+    sink: Sink,
+}
+
+impl TerminalView {
+    /// A view that reports its events to `sink`. The sink runs inside the view's own update (a `Resize` arrives
+    /// while it paints), so it must not update this view: queue the event and act on it later.
+    pub fn new(
+        cx: &mut Context<'_, Self>,
+        config: TerminalConfig,
+        sink: impl FnMut(TerminalEvent) + 'static,
+    ) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            snapshot: Snapshot {
+                columns: 0,
+                rows: 0,
+                lines: Vec::new(),
+                cursor: None,
+                selection: Vec::new(),
+                scrollback: ob_terminal::Scrollback {
+                    offset: 0,
+                    history: 0,
+                },
+            },
+            config,
+            metrics: Metrics {
+                cell_width: 8.0,
+                cell_height: 17.0,
+            },
+            bounds: Bounds::default(),
+            grid: (0, 0),
+            preedit: String::new(),
+            last_drag: None,
+            sink: Box::new(sink),
+        }
+    }
+
+    /// The handle that decides whether keys reach this view.
+    #[must_use]
+    pub const fn focus_handle(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    /// Shows a new snapshot.
+    pub fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<'_, Self>) {
+        self.snapshot = snapshot;
+        cx.notify();
+    }
+
+    fn emit(&mut self, event: TerminalEvent) {
+        (self.sink)(event);
+    }
+
+    fn font(&self, style: &Style) -> Font {
+        Font {
+            family: self.config.font_family.clone(),
+            features: gpui::FontFeatures::default(),
+            fallbacks: Some(FontFallbacks::from_fonts(self.config.fallbacks.clone())),
+            weight: if style.intensity == Intensity::Bold {
+                FontWeight::BOLD
+            } else {
+                FontWeight::NORMAL
+            },
+            style: if style.italic {
+                FontStyle::Italic
+            } else {
+                FontStyle::Normal
+            },
+        }
+    }
+
+    fn measure(&mut self, bounds: Bounds<Pixels>, window: &Window) -> Frame {
+        let font_size = px(self.config.font_size);
+        let system = window.text_system();
+        let font_id = system.resolve_font(&self.font(&Style::PLAIN));
+        let cell_width = f32::from(system.em_advance(font_id, font_size).unwrap_or(px(8.0)));
+        let cell_height = self.config.font_size * self.config.line_height;
+        self.metrics = Metrics {
+            cell_width,
+            cell_height,
+        };
+        self.bounds = bounds;
+        let grid = self
+            .metrics
+            .grid(f32::from(bounds.size.width), f32::from(bounds.size.height));
+        if grid != self.grid {
+            self.grid = grid;
+            self.emit(TerminalEvent::Resize {
+                columns: grid.0,
+                rows: grid.1,
+            });
+        }
+        Frame {
+            left: f32::from(bounds.origin.x),
+            top: f32::from(bounds.origin.y),
+            cell_width,
+            cell_height,
+        }
+    }
+
+    fn cell_at(&self, position: Point<Pixels>) -> (CellPoint, CellSide) {
+        self.metrics.cell_at(
+            f32::from(position.x) - f32::from(self.bounds.origin.x),
+            f32::from(position.y) - f32::from(self.bounds.origin.y),
+            usize::from(self.grid.0),
+            usize::from(self.grid.1),
+        )
+    }
+
+    /// Reports a key; false when the terminal has no use for it.
+    fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind) -> bool {
+        key_event(keystroke, kind).is_some_and(|event| {
+            self.emit(TerminalEvent::Key(event));
+            true
+        })
+    }
+
+    fn pointer(
+        &mut self,
+        (phase, button): (PointerPhase, MouseButton),
+        position: Point<Pixels>,
+        modifiers: gpui::Modifiers,
+        clicks: usize,
+    ) {
+        let Some(button) = terminal_button(button) else {
+            return;
+        };
+        let (cell, side) = self.cell_at(position);
+        if phase == PointerPhase::Drag {
+            if self.last_drag == Some((cell, side)) {
+                return;
+            }
+            self.last_drag = Some((cell, side));
+        } else {
+            self.last_drag = None;
+        }
+        self.emit(TerminalEvent::Pointer {
+            phase,
+            button,
+            cell,
+            side,
+            modifiers: crate::keys::modifiers_of(modifiers),
+            clicks,
+        });
+    }
+
+    fn mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        window.focus(&self.focus, cx);
+        self.pointer(
+            (PointerPhase::Down, event.button),
+            event.position,
+            event.modifiers,
+            event.click_count,
+        );
+    }
+
+    fn mouse_up(
+        &mut self,
+        event: &MouseUpEvent,
+        _window: &mut Window,
+        _cx: &mut Context<'_, Self>,
+    ) {
+        self.pointer(
+            (PointerPhase::Up, event.button),
+            event.position,
+            event.modifiers,
+            event.click_count,
+        );
+    }
+
+    fn mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        _window: &mut Window,
+        _cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(button) = event.pressed_button {
+            self.pointer(
+                (PointerPhase::Drag, button),
+                event.position,
+                event.modifiers,
+                1,
+            );
+        }
+    }
+
+    fn scroll(&mut self, event: &ScrollEvent, _window: &mut Window, _cx: &mut Context<'_, Self>) {
+        let delta = event.delta.pixel_delta(px(self.metrics.cell_height));
+        let lines = self.metrics.lines_of(f32::from(delta.y));
+        if lines != 0 {
+            let (cell, _) = self.cell_at(event.position);
+            self.emit(TerminalEvent::Scroll {
+                lines,
+                cell,
+                modifiers: crate::keys::modifiers_of(event.modifiers),
+            });
+        }
+    }
+}
+
+const fn terminal_button(button: MouseButton) -> Option<TermButton> {
+    match button {
+        MouseButton::Left => Some(TermButton::Left),
+        MouseButton::Middle => Some(TermButton::Middle),
+        MouseButton::Right => Some(TermButton::Right),
+        MouseButton::Navigate(_) => None,
+    }
+}
+
+fn color(palette: &Palette, paint: Paint) -> Hsla {
+    Hsla::from(rgb(palette.resolve(paint)))
+}
+
+fn text_run(view: &TerminalView, text: &str, style: &Style) -> TextRun {
+    let mut text_color = color(&view.config.palette, style.foreground);
+    if style.intensity == Intensity::Dim {
+        text_color.a *= 0.6;
+    }
+    TextRun {
+        len: text.len(),
+        font: view.font(style),
+        color: text_color,
+        background_color: None,
+        underline: style.underline.then_some(UnderlineStyle {
+            thickness: px(1.0),
+            color: Some(text_color),
+            wavy: false,
+        }),
+        strikethrough: style.strikethrough.then_some(StrikethroughStyle {
+            thickness: px(1.0),
+            color: Some(text_color),
+        }),
+    }
+}
+
+fn paint_backgrounds(view: &TerminalView, frame: Frame, window: &mut Window) {
+    let palette = &view.config.palette;
+    for (row, runs) in view.snapshot.lines.iter().enumerate() {
+        for run in runs
+            .iter()
+            .filter(|run| run.style.background != Paint::Background)
+        {
+            window.paint_quad(fill(
+                frame.bounds(row, run.column, run.width),
+                rgb(palette.resolve(run.style.background)),
+            ));
+        }
+    }
+    for highlight in &view.snapshot.selection {
+        let width = highlight.end_column.saturating_sub(highlight.start_column);
+        window.paint_quad(fill(
+            frame.bounds(highlight.row, highlight.start_column, width),
+            rgb(palette.selection),
+        ));
+    }
+}
+
+fn paint_cursor(view: &TerminalView, frame: Frame, cursor: Cursor, window: &mut Window) {
+    let cell = frame.bounds(cursor.row, cursor.column, 1);
+    let (left, top) = (f32::from(cell.origin.x), f32::from(cell.origin.y));
+    let (width, height) = (frame.cell_width, frame.cell_height);
+    let mut paint = Hsla::from(rgb(view.config.palette.cursor));
+    if cursor.shape == CursorShape::Block {
+        paint.a = 0.55;
+    }
+    let thin = 2.0;
+    let quads = match cursor.shape {
+        CursorShape::Block => vec![cell],
+        CursorShape::Underline => vec![rect(left, top + height - thin, width, thin)],
+        CursorShape::Beam => vec![rect(left, top, thin, height)],
+        CursorShape::HollowBlock => vec![
+            rect(left, top, width, 1.0),
+            rect(left, top + height - 1.0, width, 1.0),
+            rect(left, top, 1.0, height),
+            rect(left + width - 1.0, top, 1.0, height),
+        ],
+    };
+    for quad in quads {
+        window.paint_quad(fill(quad, paint));
+    }
+}
+
+/// Where a run goes, and how.
+#[derive(Clone, Copy)]
+struct Place {
+    frame: Frame,
+    row: usize,
+    /// Colour painted under each glyph's cells first.
+    backdrop: Option<u32>,
+    /// Place each character on its own, taking the cells its glyph measures, even when the run has no wide ones.
+    per_char: bool,
+}
+
+/// Paints one run. Glyphs sit on the cell grid: a run of single cell characters is shaped with each glyph forced to
+/// the cell width, so a fallback font's glyphs do not drift; a run with wide characters is placed character by
+/// character, each taking the cells its glyph measures.
+fn paint_run(view: &TerminalView, place: Place, run: &Run, window: &mut Window, cx: &mut App) {
+    let Place {
+        frame,
+        row,
+        backdrop,
+        per_char,
+    } = place;
+    let font_size = px(view.config.font_size);
+    let uniform = !per_char && run.width == run.text.chars().count();
+    let mut column = run.column;
+    let pieces: Vec<String> = if uniform {
+        vec![run.text.clone()]
+    } else {
+        run.text.chars().map(String::from).collect()
+    };
+    for piece in pieces {
+        let origin = frame.origin(row, column);
+        let shaped = window.text_system().shape_line(
+            SharedString::from(piece.clone()),
+            font_size,
+            &[text_run(view, &piece, &run.style)],
+            uniform.then_some(px(frame.cell_width)),
+        );
+        let advance = if uniform {
+            run.width
+        } else {
+            advance_cells(f32::from(shaped.width), frame.cell_width)
+        };
+        if let Some(color) = backdrop {
+            window.paint_quad(fill(frame.bounds(row, column, advance), rgb(color)));
+        }
+        shaped
+            .paint(
+                origin,
+                px(frame.cell_height),
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            )
+            .unwrap_or_default();
+        column = column.saturating_add(advance);
+    }
+}
+
+fn paint_preedit(
+    view: &TerminalView,
+    frame: Frame,
+    cursor: Cursor,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if view.preedit.is_empty() {
+        return;
+    }
+    let style = Style {
+        underline: true,
+        ..Style::PLAIN
+    };
+    let width = view.preedit.chars().count();
+    let run = Run {
+        column: cursor.column,
+        width,
+        text: view.preedit.clone(),
+        style,
+    };
+    let place = Place {
+        frame,
+        row: cursor.row,
+        backdrop: Some(view.config.palette.background),
+        per_char: true,
+    };
+    paint_run(view, place, &run, window, cx);
+}
+
+fn paint(
+    view: &TerminalView,
+    frame: Frame,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window.paint_quad(fill(bounds, rgb(view.config.palette.background)));
+    paint_backgrounds(view, frame, window);
+    for (row, runs) in view.snapshot.lines.iter().enumerate() {
+        let place = Place {
+            frame,
+            row,
+            backdrop: None,
+            per_char: false,
+        };
+        for run in runs {
+            paint_run(view, place, run, window, cx);
+        }
+    }
+    if let Some(cursor) = view.snapshot.cursor {
+        paint_cursor(view, frame, cursor, window);
+        paint_preedit(view, frame, cursor, window, cx);
+    }
+}
+
+impl Render for TerminalView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let view = cx.entity();
+        let paint_view = view.clone();
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .key_context("Terminal")
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
+                let kind = if event.is_held {
+                    KeyKind::Repeat
+                } else {
+                    KeyKind::Press
+                };
+                if this.key(&event.keystroke, kind) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _window, cx| {
+                if this.key(&event.keystroke, KeyKind::Release) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::mouse_down))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
+            .on_mouse_up(MouseButton::Middle, cx.listener(Self::mouse_up))
+            .on_mouse_up(MouseButton::Right, cx.listener(Self::mouse_up))
+            .on_mouse_move(cx.listener(Self::mouse_move))
+            .on_scroll(cx.listener(Self::scroll))
+            .child(
+                canvas(
+                    move |bounds, window, cx| {
+                        view.update(cx, |this, _cx| this.measure(bounds, window))
+                    },
+                    move |bounds, frame, window, cx| {
+                        let focus = paint_view.read(cx).focus.clone();
+                        window.handle_input(
+                            &focus,
+                            ElementInputHandler::new(bounds, paint_view.clone()),
+                            cx,
+                        );
+                        paint_view.update(cx, |this, cx| paint(this, frame, bounds, window, cx));
+                    },
+                )
+                .size_full(),
+            )
+    }
+}
+
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+impl EntityInputHandler for TerminalView {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted: &mut Option<Range<usize>>,
+        _window: &mut Window,
+        _cx: &mut Context<'_, Self>,
+    ) -> Option<String> {
+        let units: Vec<u16> = self.preedit.encode_utf16().collect();
+        let start = range.start.min(units.len());
+        let end = range.end.min(units.len());
+        *adjusted = Some(start..end);
+        units.get(start..end).map(String::from_utf16_lossy)
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore: bool,
+        _window: &mut Window,
+        _cx: &mut Context<'_, Self>,
+    ) -> Option<UTF16Selection> {
+        let end = utf16_len(&self.preedit);
+        Some(UTF16Selection {
+            range: end..end,
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<'_, Self>,
+    ) -> Option<Range<usize>> {
+        (!self.preedit.is_empty()).then(|| 0..utf16_len(&self.preedit))
+    }
+
+    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.preedit.clear();
+        cx.notify();
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        _range: Option<Range<usize>>,
+        text: &str,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.preedit.clear();
+        if !text.is_empty() {
+            self.emit(TerminalEvent::Text(text.to_owned()));
+        }
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        _range: Option<Range<usize>>,
+        new_text: &str,
+        _selected: Option<Range<usize>>,
+        _window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        new_text.clone_into(&mut self.preedit);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<'_, Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let cursor = self.snapshot.cursor?;
+        let frame = Frame {
+            left: f32::from(element_bounds.origin.x),
+            top: f32::from(element_bounds.origin.y),
+            cell_width: self.metrics.cell_width,
+            cell_height: self.metrics.cell_height,
+        };
+        Some(frame.bounds(cursor.row, cursor.column, 1))
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<'_, Self>,
+    ) -> Option<usize> {
+        None
+    }
+}
+
+impl std::fmt::Debug for TerminalView {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TerminalView")
+            .field("grid", &self.grid)
+            .field("preedit", &self.preedit)
+            .finish_non_exhaustive()
+    }
+}

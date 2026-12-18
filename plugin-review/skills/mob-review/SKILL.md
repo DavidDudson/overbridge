@@ -1,12 +1,10 @@
 ---
 name: mob-review
-description: Run the full staff-engineer review panel over a PR or branch. Spawns every in-scope persona reviewer plus Claude's built-in /code-review at medium effort, and runs the CodeRabbit CLI locally when installed, in parallel against the diff, aggregates one ranked report, then applies the small clear-cut fixes when the branch is your own (report-only on someone else's). The panel comes from `review.personas` / `review.exclude` in overbridge.yml; with no config each persona's diff-signal guard decides. Given a handle (a PR URL, PR number, work item id or branch name) it first claims and checks out that PR in this workspace (the old review-pr skill). Use when the user says "mob review", "mob-review", "review this PR", "run the panel", "full review", "review-pr <thing>", "checkout and review this PR", "review ENG-123's PR", or wants a broad multi-lens review of the current branch or a given PR.
+description: Run the full staff-engineer review panel over a PR or branch: every in-scope persona reviewer plus the built-in /code-review at medium effort, and the CodeRabbit CLI when installed, in parallel against the diff, then one ranked report and, on your own branch, the small clear-cut fixes (report-only on someone else's). The panel comes from `review.personas` / `review.exclude` in overbridge.yml, else each persona's diff-signal guard. Given a PR URL, number, item id or branch it first claims and checks out that PR (the old review-pr skill). Use for "mob review", "mob-review", "review this PR", "run the panel", "full review", "review-pr <thing>", "checkout and review this PR", "review ENG-123's PR".
 requires: gh-stack
 ---
 
 # Mob Review: staff-engineer review panel
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed by `overbridge native-tools ls`) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 

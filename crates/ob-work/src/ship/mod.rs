@@ -2,7 +2,6 @@
 //!
 //! [`prepare`] shapes it over [`Run`](prepare::Run), [`Lookup`](prepare::Lookup) and [`Plain`](prepare::Plain); [`run`] reads the real git, gh, config and state.
 
-mod hook;
 mod prepare;
 mod real;
 #[cfg(test)]

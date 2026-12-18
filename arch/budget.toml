@@ -38,7 +38,8 @@ proc-macro-allow = [
 # rely on. Crates listed here leave the core count, the core proc-macro list and the timed check; their own graph
 # is capped below. A GUI crate (the shell, a pane crate) is added to `crates` in the PR that creates it.
 [gui]
-crates = ["ob-gui"]
+# ob-terminal (alacritty_terminal without its serde feature, serde_json without preserve_order) adds nothing GPUI does not already pull in beyond a few crates; measured 451 of 460 unique crates with it.
+crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui"]
 # Measured with the window scaffold alone: 441 crates and 37 proc-macros (GPUI with its wgpu, font, Wayland/X11 and portal stack).
 # The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.
 max-unique-crates = 460
