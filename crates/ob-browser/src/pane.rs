@@ -47,6 +47,8 @@ pub struct BrowserPane {
     size: Option<Size>,
     page: Size,
     address: String,
+    /// What is being typed while the address bar has the keyboard.
+    draft: String,
     editing: bool,
     notice: Option<&'static str>,
     frame: Option<Arc<[u8]>>,
@@ -65,6 +67,7 @@ impl BrowserPane {
                 height: config.max_height,
             },
             address: String::new(),
+            draft: String::new(),
             editing: false,
             notice: None,
             frame: None,
@@ -90,9 +93,7 @@ impl BrowserPane {
 
     /// The page's address changed, as the browser reports it.
     pub fn navigated(&mut self, address: &str) {
-        if !self.editing {
-            address.clone_into(&mut self.address);
-        }
+        address.clone_into(&mut self.address);
     }
 
     /// Chromium sent a frame: the pane keeps it for `view` and queues its acknowledgement when one is due.
@@ -148,32 +149,32 @@ impl BrowserPane {
 
     fn edit_address(&mut self, key: &Key) -> KeyOutcome {
         match key.name.as_str() {
-            "enter" => match normalize_url(&self.address) {
+            "enter" => match normalize_url(&self.draft) {
                 Some(url) => {
                     self.outbox.push(Request {
                         method: "Page.navigate",
                         params: json!({ "url": url }),
                     });
                     self.address = url;
+                    self.draft.clear();
                     self.editing = false;
                     self.notice = None;
                 }
                 None => self.notice = Some("not an address the browser may open"),
             },
             "escape" => {
+                self.draft.clear();
                 self.editing = false;
                 self.notice = None;
             }
             "backspace" => {
-                self.address.pop();
+                self.draft.pop();
             }
             name if name.chars().count() == 1 && !key.modifiers.contains(ShellModifiers::CTRL) => {
-                self.address
-                    .push_str(&if key.modifiers.contains(ShellModifiers::SHIFT) {
-                        name.to_uppercase()
-                    } else {
-                        name.to_owned()
-                    });
+                self.draft.push_str(&name_typed(
+                    name,
+                    key.modifiers.contains(ShellModifiers::SHIFT),
+                ));
             }
             _ => {}
         }
@@ -182,6 +183,14 @@ impl BrowserPane {
     }
 
     fn forward_key(&mut self, key: &Key) -> KeyOutcome {
+        let chord = key.modifiers.contains(ShellModifiers::SUPER)
+            || (key.modifiers.contains(ShellModifiers::CTRL)
+                && !EDITING_CHORDS.contains(&key.name.as_str()));
+
+        if chord {
+            return KeyOutcome::Ignored;
+        }
+
         let Some((name, code)) = page_key(&key.name, key.modifiers.contains(ShellModifiers::SHIFT))
         else {
             return KeyOutcome::Ignored;
@@ -213,6 +222,32 @@ impl BrowserPane {
     }
 }
 
+/// What a single-character key name types, shifted or not.
+fn name_typed(name: &str, shift: bool) -> String {
+    match (shift, name.chars().next()) {
+        (true, Some(only)) => shifted(only).to_string(),
+        _ => name.to_owned(),
+    }
+}
+
+/// Ctrl chords the page gets (select all, copy, cut, paste, undo, redo); every other Ctrl or Super chord is the shell's,
+/// so the keyboard can always leave the pane.
+const EDITING_CHORDS: [&str; 6] = ["a", "c", "x", "v", "z", "y"];
+
+/// The character a shifted US-layout key types.
+fn shifted(only: char) -> char {
+    const PAIRS: &str = "1!2@3#4$5%6^7&8*9(0)-_=+[{]}\\|;:'\"`~,<.>/?";
+    let mut chars = PAIRS.chars();
+
+    while let (Some(base), Some(top)) = (chars.next(), chars.next()) {
+        if base == only {
+            return top;
+        }
+    }
+
+    only.to_ascii_uppercase()
+}
+
 /// The DOM `key` and `code` for a shell key name, or `None` for a key the page does not get.
 fn page_key(name: &str, shift: bool) -> Option<(String, String)> {
     let named = match name {
@@ -229,8 +264,13 @@ fn page_key(name: &str, shift: bool) -> Option<(String, String)> {
         "right" => "ArrowRight",
         "up" => "ArrowUp",
         "down" => "ArrowDown",
+        "space" => " ",
         _ => "",
     };
+
+    if named == " " {
+        return Some((" ".to_owned(), "Space".to_owned()));
+    }
 
     if !named.is_empty() {
         return Some((named.to_owned(), named.to_owned()));
@@ -248,7 +288,7 @@ fn page_key(name: &str, shift: bool) -> Option<(String, String)> {
         String::new()
     };
     let key = if shift {
-        only.to_uppercase().to_string()
+        shifted(only).to_string()
     } else {
         only.to_string()
     };
@@ -270,6 +310,8 @@ impl Pane<BrowserView> for BrowserPane {
             self.edit_address(key)
         } else if key.modifiers.contains(ShellModifiers::CTRL) && key.name == "l" {
             self.editing = true;
+            self.draft.clear();
+            self.notice = None;
 
             KeyOutcome::Consumed
         } else if self.streaming() {
@@ -286,7 +328,11 @@ impl Pane<BrowserView> for BrowserPane {
     fn view(&mut self) -> BrowserView {
         BrowserView {
             title: self.title(),
-            address: self.address.clone(),
+            address: if self.editing {
+                self.draft.clone()
+            } else {
+                self.address.clone()
+            },
             editing: self.editing,
             notice: self.notice,
             frame: self.frame.clone(),
@@ -455,6 +501,56 @@ mod tests {
             ]
         );
         assert_eq!(pane.key(&key("f5")), KeyOutcome::Ignored);
+    }
+
+    #[test]
+    fn space_and_shifted_symbols_type_and_shell_chords_stay_the_shells() {
+        let mut pane = live();
+        let chord = |name: &str, modifiers| Key {
+            name: name.to_owned(),
+            modifiers,
+        };
+
+        assert_eq!(pane.key(&key("space")), KeyOutcome::Consumed);
+        assert_eq!(
+            pane.key(&chord("1", ShellModifiers::SHIFT)),
+            KeyOutcome::Consumed
+        );
+        assert_eq!(
+            pane.key(&chord("w", ShellModifiers::CTRL)),
+            KeyOutcome::Ignored
+        );
+        assert_eq!(
+            pane.key(&chord("a", ShellModifiers::CTRL)),
+            KeyOutcome::Consumed
+        );
+
+        let typed: Vec<Value> = sent(&mut pane)
+            .into_iter()
+            .filter(|request| request.1["type"] == json!("keyDown"))
+            .map(|request| request.1["text"].clone())
+            .collect();
+
+        assert_eq!(typed, [json!(" "), json!("!")]);
+    }
+
+    #[test]
+    fn escape_drops_the_draft_and_a_redirect_still_updates_the_address() {
+        let mut pane = live();
+        let ctrl_l = Key {
+            name: "l".to_owned(),
+            modifiers: ShellModifiers::CTRL,
+        };
+
+        pane.navigated("https://a.test");
+        pane.key(&ctrl_l);
+        pane.key(&key("x"));
+        pane.navigated("https://b.test");
+        assert_eq!(pane.view().address, "x");
+
+        pane.key(&key("escape"));
+
+        assert_eq!(pane.view().address, "https://b.test");
     }
 
     #[test]
