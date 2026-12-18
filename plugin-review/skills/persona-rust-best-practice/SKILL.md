@@ -81,9 +81,9 @@ Only flag added or changed lines. Read the surrounding fn, the crate's `lib.rs` 
 
 27. **`util`, `common`, `helpers` or `misc` module or crate (Nit).** A new module or crate named for what it is not responsible for. Name it for the one thing it does, or move the item next to its only caller. (PingCAP modules; Microsoft M-SMALLER-CRATES.)
 28. **Second public path to an item, or a glob re-export (Nit).** `pub use dep::*`, or `pub use` that makes an item reachable from two public paths, so a rename or a move breaks callers who picked either. Re-export by name once, with `#[doc(inline)]`. (Microsoft M-SINGLE-ITEM-PATH, M-NO-GLOB-REEXPORTS.)
-29. **Logic in the glue instead of behind a seam (Nit).** Decision logic added to `main.rs`, a `*-cmd` or `*-run` file, or an FFI shim that is not reachable from a unit test with injected fakes. Move it into the library crate as a pure function over injected dependencies and keep the glue to wiring. (Microsoft M-FFI-TRANSLATES; this repo's CLAUDE.md.)
+29. **Logic in the glue instead of behind a seam (Nit).** Decision logic added to a thin glue file (`main.rs`, a command-wiring file, an FFI shim, or the I/O layer the repo's own docs name) that is not reachable from a unit test with injected fakes. Move it into the library crate as a pure function over injected dependencies and keep the glue to wiring. (Microsoft M-FFI-TRANSLATES.)
 30. **Non-additive Cargo feature (Change Requested).** A new `[features]` entry that removes an item, switches behaviour between two exclusive modes, or changes a type's layout. Two crates enabling different features in one build then fail or disagree. Features only add. (Microsoft M-FEATURES-ADDITIVE; `cargo hack --each-feature` checks the build, not the intent.)
-31. **New dependency for a small use (Nit).** A `Cargo.toml` line adding a crate for one function std or an existing dependency covers. Check `deny.toml` bans and the proc-macro and dependency caps in `arch/budget.toml` first; they are the mechanical gate, this is the judgement call.
+31. **New dependency for a small use (Nit).** A `Cargo.toml` line adding a crate for one function std or an existing dependency covers. Check the repo's dependency bans and budgets (`deny.toml`, a dependency budget file) first when it has them; they are the mechanical gate, this is the judgement call.
 
 ### Naming
 
