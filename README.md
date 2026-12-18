@@ -678,8 +678,7 @@ plugins from the previous folder.
 
 ### Nix
 
-`packages.<system>.default` installs the TypeScript CLI (`packages.<system>.ts`, which wraps `bun src/cli.ts` and sets `OVERBRIDGE_SELF=overbridge` for you) together with the Rust `ob` and `obd` binaries in one bin folder, so each finds the others on `PATH`. `ws` is kept as an
-alias.
+`packages.<system>.default` installs the TypeScript CLI (`packages.<system>.ts`, which wraps `bun src/cli.ts` and sets `OVERBRIDGE_SELF=overbridge` for you) together with the Rust `ob` and `obd` binaries in one bin folder, so each finds the others on `PATH`.
 
 ### Releases
 
@@ -712,12 +711,9 @@ past it. The patterns read the command without its data (`src/shell-view.ts`): h
 commands or paths, and a relative path resolves after the `cd` before it. A heredoc fed to a shell, one with no
 terminator and a command substitution inside a message stay visible. gh aliases (`gh co`) and custom `gh stack alias` names are not recognised.
 
-## Upgrading from `ws`
+## Upgrading to 2.0
 
-- The binary is `overbridge`; `ws` stays as an alias.
-- `WS_ROOT`, `WS_NAME`, `WS_SELF` and `WS_SESSION` were removed in 2.0: set the `OVERBRIDGE_*` name, or the CLI refuses to start and says which.
-- `<root>/.ws/` is renamed to `<root>/.overbridge/` automatically on first use.
-- The `gh repo list` cache moved to `~/.cache/overbridge/github-repos.json`; refresh it with the command in a workspace's `CLAUDE.md`.
+2.0 removed every pre-rename name and every migration path. [docs/MIGRATING-2.0.md](docs/MIGRATING-2.0.md) lists each removed name and what replaces it.
 
 ## overbridge.yml
 
