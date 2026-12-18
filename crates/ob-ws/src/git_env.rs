@@ -2,7 +2,7 @@
 //! `hooksPathEnv`, `withoutHooksPath` and `hookScript` of `src/pre-commit.ts`), and the scratch folder env (`scratchEnv` in `src/paths.ts`).
 //!
 //! An agent's git runs every hook through `<scratch>/git-hooks` (`core.hooksPath`, set only in the agent's env), whose scripts
-//! forward to the repo's own hook. `overbridge git-hook` (still TypeScript) skips a pre-commit hook that `pre-commit` in
+//! forward to the repo's own hook. `overbridge git-hook` (`src/git-hook.ts`) skips a pre-commit hook that `pre-commit` in
 //! `overbridge.yml` replaces.
 
 use std::collections::BTreeMap;
@@ -67,7 +67,7 @@ fn git_hooks_dir(scratch: &Path) -> PathBuf {
     scratch.join("git-hooks")
 }
 
-/// `scratch`, made private (0700) when it is missing.
+/// `dir` and any missing parents, created private (0700).
 fn ensure_private(dir: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -205,7 +205,7 @@ fn hook_script(own: &[String], dir: &str, hook: &str) -> String {
     .join("\n")
 }
 
-/// Write the forwarding scripts (only those that changed) into `dir` and return it.
+/// Write the forwarding scripts into `dir`, rewriting only those whose text changed.
 fn ensure_git_hooks(dir: &Path, own: &[String]) -> std::io::Result<()> {
     ensure_private(dir)?;
     let name = dir.display().to_string();
@@ -430,10 +430,12 @@ mod tests {
             world.agent(&with_appends, &[check(true, &hooked)]),
             want["agent"]["appends"]
         );
+        std::fs::remove_dir_all(world.scratch().join("git-hooks")).expect("hooks folder");
         assert_eq!(
             world.agent(&with_already, &[check(true, &hooked)]),
             want["agent"]["already-set"]
         );
+        assert!(world.scratch().join("git-hooks/pre-commit").exists());
     }
 
     #[test]
@@ -490,6 +492,15 @@ mod tests {
                 want["withoutHooksPath"][name],
                 "without_hooks_path {name}"
             );
+        }
+    }
+
+    #[test]
+    fn quoting_is_what_the_typescript_built() {
+        for pair in golden()["pure"]["quote"].as_array().expect("pairs") {
+            let arg = pair[0].as_str().expect("arg");
+
+            assert_eq!(json!(shell_quote(arg)), pair[1], "{arg:?}");
         }
     }
 
