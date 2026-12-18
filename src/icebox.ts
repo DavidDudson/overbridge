@@ -142,12 +142,8 @@ function ignoredLeft(wt: string, pruned: string[]): string[] {
     .filter((entry) => !roots.some((root) => entry.replace(/\/$/, "") === root || entry.startsWith(`${root}/`)));
 }
 
-/**
- * Pause `ws`: refuse when any repo holds unsaved work, then stop its apps and queued checks, write a handoff, mark it
- * iceboxed in state (claims stay) and close its tab last, since the caller may be running inside it.
- * Returns the handoff path.
- */
-export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxDeps = defaultIceboxDeps()): Promise<string> {
+/** Refuse when `ws` cannot be iceboxed as asked; true when the icebox is for waiting checks. */
+function refuseIcebox(ws: string, opts: IceboxOptions): boolean {
   if (isOrchestrationTab(ws)) {
     fail(`${ws} is an orchestration tab; it cannot be iceboxed`);
   }
@@ -175,18 +171,51 @@ export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxD
     fail(keepsCommits ? `${ws} has uncommitted changes in ${unsaved.join(", ")}; commit first` : `${ws} has uncommitted changes or unpushed commits in ${unsaved.join(", ")}; commit and push first`);
   }
 
+  return forChecks;
+}
+
+/** Refuse a --drop-worktree that would delete ignored files git does not track. */
+function refuseIgnoredLoss(ws: string, paths: Map<string, string[]>): void {
+  const lost = Object.keys(getWorkspace(readState(), ws).repos).flatMap((repo) => {
+    const wt = worktreePath(ws, repo);
+
+    return existsSync(wt) ? ignoredLeft(wt, paths.get(repo) ?? []).map((entry) => `${repo}/${entry}`) : [];
+  });
+
+  if (lost.length) {
+    fail(`${ws}: --drop-worktree would delete ignored files git does not track: ${lost.slice(0, 5).join(", ")}${lost.length > 5 ? ` and ${lost.length - 5} more` : ""}; move them out, or list them in icebox.prune and pass --prune`);
+  }
+}
+
+/** The reclaim step; returns the failure rather than throwing so the tab still closes. */
+function reclaim(ws: string, opts: IceboxOptions, paths: Map<string, string[]>): Error | undefined {
+  try {
+    if (opts.prune) {
+      const removed = prune(ws, paths);
+      log(removed.length ? `pruned ${removed.join(", ")}` : "nothing to prune");
+    }
+
+    if (opts.dropWorktree) {
+      dropWorktrees(ws);
+    }
+  } catch (e) {
+    return e instanceof Error ? e : new Error(errorMessage(e) || "reclaim failed");
+  }
+
+  return undefined;
+}
+
+/**
+ * Pause `ws`: refuse when any repo holds unsaved work, then stop its apps and queued checks, write a handoff, mark it
+ * iceboxed in state (claims stay) and close its tab last, since the caller may be running inside it.
+ * Returns the handoff path.
+ */
+export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxDeps = defaultIceboxDeps()): Promise<string> {
+  const forChecks = refuseIcebox(ws, opts);
   const paths = opts.prune ? prunePaths(ws) : new Map<string, string[]>();
 
   if (opts.dropWorktree) {
-    const lost = Object.keys(w.repos).flatMap((repo) => {
-      const wt = worktreePath(ws, repo);
-
-      return existsSync(wt) ? ignoredLeft(wt, paths.get(repo) ?? []).map((entry) => `${repo}/${entry}`) : [];
-    });
-
-    if (lost.length) {
-      fail(`${ws}: --drop-worktree would delete ignored files git does not track: ${lost.slice(0, 5).join(", ")}${lost.length > 5 ? ` and ${lost.length - 5} more` : ""}; move them out, or list them in icebox.prune and pass --prune`);
-    }
+    refuseIgnoredLoss(ws, paths);
   }
 
   await deps.stopApps(ws);
@@ -201,20 +230,7 @@ export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxD
     s.workspaces[ws] = { ...current, iceboxed: { since: new Date().toISOString(), handoff, reason: opts.reason ?? (opts.blocked ? IceboxReason.Blocked : IceboxReason.Frozen), blocked: opts.blocked } };
   });
   // the reclaim comes last, after every step that can fail without losing anything; a failure still closes the tab
-  let reclaimError: unknown;
-
-  try {
-    if (opts.prune) {
-      const removed = prune(ws, paths);
-      log(removed.length ? `pruned ${removed.join(", ")}` : "nothing to prune");
-    }
-
-    if (opts.dropWorktree) {
-      dropWorktrees(ws);
-    }
-  } catch (e) {
-    reclaimError = e;
-  }
+  const reclaimError = reclaim(ws, opts, paths);
 
   if (deps.mux.inSession()) {
     const list = entries();

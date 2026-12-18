@@ -111,19 +111,48 @@ export function reviewsOf(node: Node): PrReview[] {
   });
 }
 
-/** One search result as a row. */
-export function rowFromNode(node: Node, me: string): PrRow {
-  const requested = requestedOf(node, me);
-  const rollup = node.commits?.nodes?.[0]?.commit?.statusCheckRollup;
+/** Sets the optional row fields that come straight from the node, after the head and the check fields. */
+function addRefFields(row: PrRow, node: Node) {
+  if (node.mergeable) row.mergeable = node.mergeable;
 
-  const view: ReviewerView = {
+  if (node.headRefName) row.branch = node.headRefName;
+
+  if (node.baseRefName) row.base = node.baseRefName;
+
+  if (node.isCrossRepository) row.crossRepo = true;
+
+  if (node.reviewDecision) row.decision = node.reviewDecision;
+}
+
+type Rollup = NonNullable<NonNullable<NonNullable<Node["commits"]>["nodes"]>[number]["commit"]>["statusCheckRollup"];
+
+/** What the bot-status decorators read from a node. */
+function reviewerViewOf(node: Node, rollup: Rollup): ReviewerView {
+  return {
     reviewRequests: (node.reviewRequests?.nodes ?? []).flatMap((n) => (n.requestedReviewer?.login ? [{ login: n.requestedReviewer.login }] : [])),
     latestReviews: node.latestReviews?.nodes ?? [],
     comments: node.comments?.nodes ?? [],
     statusCheckRollup: rollup?.contexts?.nodes ?? [],
     unresolved: countUnresolved(node.reviewThreads?.nodes ?? []),
   };
+}
 
+/** Sets the row fields that come from the status check rollup. */
+function addRollupFields(row: PrRow, rollup: Rollup, view: ReviewerView) {
+  if (rollup?.contexts?.pageInfo?.hasNextPage === true) {
+    row.checksCut = true;
+  }
+
+  if (rollup?.state === "PENDING") {
+    row.pending = pendingChecks(view.statusCheckRollup ?? []);
+  }
+}
+
+/** One search result as a row. */
+export function rowFromNode(node: Node, me: string): PrRow {
+  const requested = requestedOf(node, me);
+  const rollup = node.commits?.nodes?.[0]?.commit?.statusCheckRollup;
+  const view = reviewerViewOf(node, rollup);
   const direct = requested.direct || requested.teams.length === 0;
 
   const row: PrRow = {
@@ -140,24 +169,8 @@ export function rowFromNode(node: Node, me: string): PrRow {
   };
 
   if (node.headRefOid) row.head = node.headRefOid;
-
-  if (rollup?.contexts?.pageInfo?.hasNextPage === true) {
-    row.checksCut = true;
-  }
-
-  if (rollup?.state === "PENDING") {
-    row.pending = pendingChecks(view.statusCheckRollup ?? []);
-  }
-
-  if (node.mergeable) row.mergeable = node.mergeable;
-
-  if (node.headRefName) row.branch = node.headRefName;
-
-  if (node.baseRefName) row.base = node.baseRefName;
-
-  if (node.isCrossRepository) row.crossRepo = true;
-
-  if (node.reviewDecision) row.decision = node.reviewDecision;
+  addRollupFields(row, rollup, view);
+  addRefFields(row, node);
 
   if (!direct) row.via = requested.teams.join(", ");
   const reviews = reviewsOf(node);

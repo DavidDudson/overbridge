@@ -86,6 +86,26 @@ export interface GuardParse {
   errors: string[];
 }
 
+/** Reads `extends` and `panel-model` into `guard`, adding a message to `errors` for each value that is not valid. */
+function parseExtendsAndModel(front: Front, guard: PersonaGuard, errors: string[]): void {
+  const base = front.get("extends");
+
+  if (base !== undefined) {
+    const name = base.replace(/^["']|["']$/g, "").replace(/^persona-/, "");
+
+    if (/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+      guard.extends = name;
+    } else {
+      errors.push("extends: expected a persona name");
+    }
+  }
+
+  const model = front.get("panel-model");
+
+  if (model === "default" || model === "sonnet") guard.model = model;
+  else if (model !== undefined) errors.push("panel-model: expected default or sonnet");
+}
+
 /** The guard in a persona's frontmatter, with a message for each value that is not what its key takes. */
 export function parseGuard(front: Front): GuardParse {
   const errors: string[] = [];
@@ -125,22 +145,8 @@ export function parseGuard(front: Front): GuardParse {
     declared: GUARD_KEYS.some((k) => k.startsWith("guard-") && front.has(k)),
   };
 
-  const base = front.get("extends");
+  parseExtendsAndModel(front, guard, errors);
 
-  if (base !== undefined) {
-    const name = base.replace(/^["']|["']$/g, "").replace(/^persona-/, "");
-
-    if (/^[a-z0-9][a-z0-9-]*$/.test(name)) {
-      guard.extends = name;
-    } else {
-      errors.push("extends: expected a persona name");
-    }
-  }
-
-  const model = front.get("panel-model");
-
-  if (model === "default" || model === "sonnet") guard.model = model;
-  else if (model !== undefined) errors.push("panel-model: expected default or sonnet");
   const lines = json("guard-lines");
 
   if (lines !== undefined) {

@@ -111,19 +111,36 @@ export function judgeNotifs(r: RunResult, state: NotifState, watched: ReadonlySe
 
   if (reply.status !== 200) return { kind: "unusable", reason: `HTTP ${reply.status}` };
 
-  let body: JsonValue;
+  const parsed = parseList(reply.body);
 
-  try {
-    body = parseJson(reply.body);
-  } catch {
-    return { kind: "unusable", reason: "notifications reply was not JSON" };
-  }
+  if (!parsed.ok) return { kind: "unusable", reason: parsed.reason };
 
-  if (!Array.isArray(body)) return { kind: "unusable", reason: "notifications reply was not a list" };
+  const body = parsed.list;
 
   next.etag = reply.headers.get("etag") ?? undefined;
   next.lastModified = reply.headers.get("last-modified") ?? undefined;
 
+  const prs = newerPrs(body, state, next, watched);
+  const full = body.length >= NOTIFS_PER_PAGE;
+
+  return prs.size || full ? { kind: "changed", state: next, prs: [...prs] } : { kind: "unchanged", state: next };
+}
+
+/** The reply body as a list, or the reason it is not one. */
+function parseList(text: string): { ok: true; list: JsonValue[] } | { ok: false; reason: string } {
+  let body: JsonValue;
+
+  try {
+    body = parseJson(text);
+  } catch {
+    return { ok: false, reason: "notifications reply was not JSON" };
+  }
+
+  return Array.isArray(body) ? { ok: true, list: body } : { ok: false, reason: "notifications reply was not a list" };
+}
+
+/** The watched PRs with a notification newer than the one already acted on; `next.seen` takes the newest time of each. */
+function newerPrs(body: readonly JsonValue[], state: NotifState, next: NotifState, watched: ReadonlySet<string>): Set<string> {
   const prs = new Set<string>();
 
   for (const n of body) {
@@ -141,9 +158,7 @@ export function judgeNotifs(r: RunResult, state: NotifState, watched: ReadonlySe
     if (at > (next.seen[key] ?? "")) next.seen[key] = at;
   }
 
-  const full = body.length >= NOTIFS_PER_PAGE;
-
-  return prs.size || full ? { kind: "changed", state: next, prs: [...prs] } : { kind: "unchanged", state: next };
+  return prs;
 }
 
 /** One conditional read: skipped while `X-Poll-Interval` has not elapsed. Never throws. */

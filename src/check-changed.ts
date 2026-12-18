@@ -76,18 +76,16 @@ export function nxStep(plan: Pick<ChangedPlan, "base" | "testArgs">, project: st
   return ["nx", "run", `${project}:${target}`, "--output-style=static", ...narrow];
 }
 
-/**
- * One check per changed project and target (`nx run p:t`), run to the end: each has its own queue turn, time limit, pass cache
- * and history record, so a big monorepo never needs one run longer than its slowest project, and a timeout names the project.
- * Only projects that have the target run (`nx show projects --withTarget`).
- */
-async function nxSplit(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
-  const rows: Row[] = [];
-  const failures: Failure[] = [];
-  const rerun: string[] = [];
-  let total = 0;
-  const planned: { project: string; target: string }[] = [];
-  let listCode = 0;
+interface Listing {
+  planned: { project: string; target: string }[];
+  rows: Row[];
+  failures: Failure[];
+  listCode: number;
+}
+
+/** The affected projects of each target; a target that cannot be listed becomes a failed row. */
+async function listPlanned(plan: ChangedPlan, deps: ChangedDeps): Promise<Listing> {
+  const out: Listing = { planned: [], rows: [], failures: [], listCode: 0 };
 
   for (const target of plan.targets) {
     const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, `--withTarget=${target}`, "--json"], StepKind.List);
@@ -95,14 +93,27 @@ async function nxSplit(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
 
     if (!projects) {
       deps.log(`overbridge check --changed: could not list the projects with \`${target}\` changed since ${plan.base} (exit ${listed.code})\n${tail(listed.output).join("\n")}`);
-      listCode = listed.code === 0 ? 1 : listed.code;
-      rows.push({ project: "(list)", target, outcome: outcomeOfExit(listCode) });
-      failures.push({ file: "(list)", lines: tail(listed.output) });
+      out.listCode = listed.code === 0 ? 1 : listed.code;
+      out.rows.push({ project: "(list)", target, outcome: outcomeOfExit(out.listCode) });
+      out.failures.push({ file: "(list)", lines: tail(listed.output) });
       continue;
     }
 
-    planned.push(...projects.map((project) => ({ project, target })));
+    out.planned.push(...projects.map((project) => ({ project, target })));
   }
+
+  return out;
+}
+
+/**
+ * One check per changed project and target (`nx run p:t`), run to the end: each has its own queue turn, time limit, pass cache
+ * and history record, so a big monorepo never needs one run longer than its slowest project, and a timeout names the project.
+ * Only projects that have the target run (`nx show projects --withTarget`).
+ */
+async function nxSplit(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
+  const { planned, rows, failures, listCode } = await listPlanned(plan, deps);
+  const rerun: string[] = [];
+  let total = 0;
 
   if (!planned.length && listCode !== 0) {
     return { exitCode: listCode, text: "" };

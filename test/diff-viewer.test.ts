@@ -89,6 +89,9 @@ describe("layout", () => {
     expect(split.some((l) => l.includes("const old = 1;") && l.includes("│") && l.includes("const renamed = 2;"))).toBe(true);
   });
 
+});
+
+describe("row rendering", () => {
   test("pairRows puts removed lines left in red and added lines right in green, notes across", () => {
     const rows = pairRows([{ note: "@@ -1 +1 @@" }, { left: { text: "old", removed: true }, right: { text: "new", added: true } }, { left: { text: "same", removed: false }, right: { text: "same", added: false } }], 41);
     expect(strip(rows[0]!).trimEnd()).toBe("@@ -1 +1 @@");

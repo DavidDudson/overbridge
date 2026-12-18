@@ -86,7 +86,7 @@ function parseSample(v: Json | undefined): MachineSample | undefined {
 }
 
 /** Parse the file; a missing or malformed one is an empty state, so nothing stays asleep because of a bad file. */
-export function parsePressureState(raw: Json): PressureState {
+function parsePressureState(raw: Json): PressureState {
   if (!isRecord(raw)) return emptyPressureState();
 
   return {

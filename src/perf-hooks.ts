@@ -63,13 +63,42 @@ export function hookView(sinceMs: number, timing: HistoryStore = hookTimingStore
 
 const line = (r: HookRow) => `${r.hook.padEnd(10)} ${(r.event || "?").padEnd(18)} ${r.impl.padEnd(4)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}`;
 
+/** Where the hooks view sits on screen and how it is sorted. */
+export interface HooksFrame {
+  selected: number;
+  offset: number;
+  height: number;
+  width: number;
+  windowLabel: string;
+  sort: SortState | undefined;
+  chrome: number;
+  message?: string;
+}
+
+const eventOf = (r: { event: string }) => r.event || "?";
+
+/** The three detail lines below the list: the selected row's dominant stage, the slowest run, and the calls with no recorded start. */
+function detailTexts(view: HookView, r: HookRow | undefined): string[] {
+  const worst = view.offenders[0];
+  const stage = r ? `stage   the slowest ${r.hook} ${eventOf(r)} run spent most of its time in ${r.worstStage}` : "";
+  const slowest = worst ? `slowest ${msText(worst.ms)} ${worst.hook} ${worst.impl} ${eventOf(worst)}${worst.tool ? ` ${worst.tool}` : ""} in ${worst.ws}: ${worst.stage} ${msText(worst.stageMs)}` : "";
+  const missing = view.missing.calls ? `no PreToolUse recorded for ${view.missing.missing} of ${view.missing.calls} tool calls (a hook killed at its timeout, or one that never started)` : "";
+
+  return [stage, slowest, missing];
+}
+
+function headerLine(sort: SortState | undefined): string {
+  const mark = (label: string, padded: string, id: string, right = false) => markCell(padded, label, sort, id, right);
+
+  return `${mark("hook", "hook".padEnd(10), "hook")} ${mark("event", "event".padEnd(18), "event")} ${mark("impl", "impl".padEnd(4), "impl")} ${mark("runs", "runs".padStart(6), "runs")} ${mark("p50", "p50".padStart(7), "p50")} ${mark("p95", "p95".padStart(7), "p95")} ${mark("max", "max".padStart(7), "max")} ${mark("boot p95", "boot p95".padStart(9), "boot")} ${mark("block", "block".padStart(6), "block")} ${mark("error", "error".padStart(6), "error")}`;
+}
+
 /** The hooks view as screen rows; the selected row's dominant stage, the slowest runs and the calls with no recorded start show below. */
-export function renderHooks(view: HookView, list: readonly HookRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: SortState | undefined, chrome: number, message = ""): string[] {
+export function renderHooks(view: HookView, list: readonly HookRow[], frame: HooksFrame): string[] {
+  const { selected, offset, height, width, windowLabel, sort, chrome, message = "" } = frame;
   const inner = width - 4;
   const body = Math.max(1, height - chrome);
-  const mark = (label: string, padded: string, id: string, right = false) => markCell(padded, label, sort, id, right);
-  const header = `${mark("hook", "hook".padEnd(10), "hook")} ${mark("event", "event".padEnd(18), "event")} ${mark("impl", "impl".padEnd(4), "impl")} ${mark("runs", "runs".padStart(6), "runs")} ${mark("p50", "p50".padStart(7), "p50")} ${mark("p95", "p95".padStart(7), "p95")} ${mark("max", "max".padStart(7), "max")} ${mark("boot p95", "boot p95".padStart(9), "boot")} ${mark("block", "block".padStart(6), "block")} ${mark("error", "error".padStart(6), "error")}`;
-  const rows: string[] = [boxTop(`Hook latency · ${windowLabel} · ${sortTitle(sort, HOOK_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
+  const rows: string[] = [boxTop(`Hook latency · ${windowLabel} · ${sortTitle(sort, HOOK_COLUMNS) || "default order"}`, width), boxRow(dim(fit(headerLine(sort), inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, r] of visible.entries()) {
@@ -78,12 +107,8 @@ export function renderHooks(view: HookView, list: readonly HookRow[], selected: 
   }
 
   for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no hook runs yet: every guard, hook and agent-gate run is timed as the agent makes tool calls", inner)) : fit("", inner)));
-  const r = list[selected];
-  const worst = view.offenders[0];
 
-  rows.push(boxRow(fit(r ? `stage   the slowest ${r.hook} ${r.event || "?"} run spent most of its time in ${r.worstStage}` : "", inner)));
-  rows.push(boxRow(fit(worst ? `slowest ${msText(worst.ms)} ${worst.hook} ${worst.impl} ${worst.event || "?"}${worst.tool ? ` ${worst.tool}` : ""} in ${worst.ws}: ${worst.stage} ${msText(worst.stageMs)}` : "", inner)));
-  rows.push(boxRow(fit(view.missing.calls ? `no PreToolUse recorded for ${view.missing.missing} of ${view.missing.calls} tool calls (a hook killed at its timeout, or one that never started)` : "", inner)));
+  rows.push(...detailTexts(view, list[selected]).map((t) => boxRow(fit(t, inner))));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfHooks, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
   rows.push(boxBottom(width, `${list.length} hook event${list.length === 1 ? "" : "s"}, ${list.reduce((n, x) => n + x.runs, 0)} runs`));
 

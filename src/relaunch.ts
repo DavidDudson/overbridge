@@ -8,7 +8,7 @@ import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
 import { readProc } from "./proc";
 import { leaveTab } from "./remove";
-import { agentOf, getWorkspace, isIceboxed, isRemoving, readState, withState } from "./state";
+import { agentOf, getWorkspace, isIceboxed, isRemoving, readState, type WorkspaceState, withState } from "./state";
 import { liveLauncher, requireAgent } from "./agent-verify";
 import { requireTab, TabFocus } from "./tab";
 import { errorMessage, fail, log } from "./util";
@@ -92,7 +92,7 @@ interface Relaunchable {
   launcher: Launcher | undefined;
 }
 
-function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDeps): Relaunchable {
+function assertTargetUsable(ws: string, opts: RelaunchOptions): WorkspaceState {
   if (isOrchestrationTab(ws)) {
     fail(`${ws} is an orchestration tab; it restarts its own Claude when Claude exits`);
   }
@@ -111,8 +111,11 @@ function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDep
     fail(`${ws} runs ${agentOf(w)}; --no-code-mode and --chrome are Claude Code settings`);
   }
 
-  const caller = deps.caller();
+  return w;
+}
 
+/** Refuse a caller who may not relaunch `ws` with these settings. */
+function assertCallerMay(ws: string, w: WorkspaceState, opts: RelaunchOptions, caller: Caller): void {
   if (caller.agent && caller.ws !== undefined && caller.ws !== ws) {
     fail(`an agent can relaunch only its own workspace (${caller.ws}), not ${ws}`);
   }
@@ -122,6 +125,13 @@ function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDep
   if (!agentMay && (caller.agent || !caller.interactive)) {
     fail("--env and agent arguments are for the user: run overbridge relaunch yourself, in a terminal; an agent can set only --no-code-mode, --chrome and the model (overbridge model)");
   }
+}
+
+function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDeps): Relaunchable {
+  const w = assertTargetUsable(ws, opts);
+  const caller = deps.caller();
+
+  assertCallerMay(ws, w, opts, caller);
 
   const inOwnTab = caller.ws === ws;
   const launcher = deps.launcher(ws);

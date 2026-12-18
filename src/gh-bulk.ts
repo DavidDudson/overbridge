@@ -125,19 +125,63 @@ const nodesOf = (v: JsonValue | undefined): JsonObject[] => {
 /** Cap on a cached body: the compact outputs never show it and a hit must stay cheap. */
 const BODY_MAX = 20_000;
 
+function setField<K extends keyof GhItem>(item: GhItem, key: K, value: GhItem[K] | undefined): void {
+  if (value !== undefined) item[key] = value;
+}
+
+function mapPrFields(item: GhItem, node: JsonObject): void {
+  setField(item, "isDraft", node.isDraft === true || node.isDraft === false ? node.isDraft : undefined);
+  setField(item, "head", stringField(node, "headRefName"));
+  setField(item, "base", stringField(node, "baseRefName"));
+  setField(item, "headSha", stringField(node, "headRefOid"));
+  setField(item, "mergeable", stringField(node, "mergeable"));
+  setField(item, "mergeStateStatus", stringField(node, "mergeStateStatus"));
+  setField(item, "reviewDecision", stringField(node, "reviewDecision"));
+  const commit = objectField(nodesOf(node.commits)[0] ?? {}, "commit");
+  const rollup = commit ? objectField(commit, "statusCheckRollup") : undefined;
+  item.checks = (rollup && stringField(rollup, "state")) || "NONE";
+  item.unresolved = nodesOf(node.reviewThreads).filter((t) => t.isResolved !== true).length;
+  item.closes = nodesOf(node.closingIssuesReferences).flatMap((n) => numberField(n, "number") ?? []);
+}
+
+function mapComment(c: JsonObject): ItemComment {
+  const out: ItemComment = { body: (stringField(c, "body") ?? "").slice(0, COMMENT_MAX_CHARS) };
+  const author = stringField(objectField(c, "author") ?? {}, "login");
+  const at = stringField(c, "createdAt");
+
+  if (author !== undefined) out.author = author;
+
+  if (at !== undefined) out.at = at;
+
+  return out;
+}
+
+function mapIssueFields(item: GhItem, node: JsonObject): void {
+  item.closedBy = nodesOf(node.closedByPullRequestsReferences).flatMap((n) => {
+    const num = numberField(n, "number");
+
+    return num === undefined ? [] : [{ number: num, state: stringField(n, "state") ?? "" }];
+  });
+
+  const comments = objectField(node, "comments");
+
+  if (comments) {
+    item.commentCount = numberField(comments, "totalCount") ?? 0;
+    item.comments = nodesOf(comments).map(mapComment);
+  }
+}
+
 /** One reply node as an item. `repo` is the fallback when the node does not name its repository. */
 export function mapItem(node: JsonObject, repo: string): GhItem | undefined {
   const number = numberField(node, "number");
-  const type = stringField(node, "__typename");
 
   if (number === undefined) return undefined;
-  const pr = type === "PullRequest" || node.headRefName !== undefined;
-  const slug = stringField(objectField(node, "repository") ?? {}, "nameWithOwner") ?? repo;
+  const pr = stringField(node, "__typename") === "PullRequest" || node.headRefName !== undefined;
 
   const item: GhItem = {
     number,
     kind: pr ? ItemKind.Pr : ItemKind.Issue,
-    repo: slug,
+    repo: stringField(objectField(node, "repository") ?? {}, "nameWithOwner") ?? repo,
     title: stringField(node, "title") ?? "",
     state: stringField(node, "state") ?? "",
     url: stringField(node, "url") ?? "",
@@ -145,55 +189,14 @@ export function mapItem(node: JsonObject, repo: string): GhItem | undefined {
     complete: true,
   };
 
-  const set = <K extends keyof GhItem>(key: K, value: GhItem[K] | undefined) => {
-    if (value !== undefined) item[key] = value;
-  };
+  setField(item, "author", stringField(objectField(node, "author") ?? {}, "login"));
+  setField(item, "updatedAt", stringField(node, "updatedAt"));
+  setField(item, "closedAt", stringField(node, "closedAt"));
+  setField(item, "mergedAt", stringField(node, "mergedAt"));
+  setField(item, "body", stringField(node, "body")?.slice(0, BODY_MAX));
 
-  set("author", stringField(objectField(node, "author") ?? {}, "login"));
-  set("updatedAt", stringField(node, "updatedAt"));
-  set("closedAt", stringField(node, "closedAt"));
-  set("mergedAt", stringField(node, "mergedAt"));
-  const body = stringField(node, "body");
-  set("body", body === undefined ? undefined : body.slice(0, BODY_MAX));
-
-  if (pr) {
-    set("isDraft", node.isDraft === true || node.isDraft === false ? node.isDraft : undefined);
-    set("head", stringField(node, "headRefName"));
-    set("base", stringField(node, "baseRefName"));
-    set("headSha", stringField(node, "headRefOid"));
-    set("mergeable", stringField(node, "mergeable"));
-    set("mergeStateStatus", stringField(node, "mergeStateStatus"));
-    set("reviewDecision", stringField(node, "reviewDecision"));
-    const commit = objectField(nodesOf(node.commits)[0] ?? {}, "commit");
-    const rollup = commit ? objectField(commit, "statusCheckRollup") : undefined;
-    item.checks = (rollup && stringField(rollup, "state")) || "NONE";
-    item.unresolved = nodesOf(node.reviewThreads).filter((t) => t.isResolved !== true).length;
-    item.closes = nodesOf(node.closingIssuesReferences).flatMap((n) => numberField(n, "number") ?? []);
-  } else {
-    item.closedBy = nodesOf(node.closedByPullRequestsReferences).flatMap((n) => {
-      const num = numberField(n, "number");
-
-      return num === undefined ? [] : [{ number: num, state: stringField(n, "state") ?? "" }];
-    });
-
-    const comments = objectField(node, "comments");
-
-    if (comments) {
-      item.commentCount = numberField(comments, "totalCount") ?? 0;
-
-      item.comments = nodesOf(comments).map((c) => {
-        const out: ItemComment = { body: (stringField(c, "body") ?? "").slice(0, COMMENT_MAX_CHARS) };
-        const author = stringField(objectField(c, "author") ?? {}, "login");
-        const at = stringField(c, "createdAt");
-
-        if (author !== undefined) out.author = author;
-
-        if (at !== undefined) out.at = at;
-
-        return out;
-      });
-    }
-  }
+  if (pr) mapPrFields(item, node);
+  else mapIssueFields(item, node);
 
   return item;
 }
@@ -525,49 +528,8 @@ export class GhBulk {
 
   /** Note a PR view the claimed-PR batch already read, so a `pr-state` of it costs no call. Never replaces a newer or a complete entry's immutable state. */
   seed(repo: string, n: number, v: PrView | null | undefined): void {
-    if (v === undefined) return;
-    const was = this.held.get(keyOf(repo, n));
-
-    if (v === null) return;
-    const checks = (v.statusCheckRollup ?? []).length === 0 ? "NONE" : rollupState(v);
-
-    const item: GhItem = {
-      number: n,
-      kind: ItemKind.Pr,
-      repo,
-      title: v.title ?? was?.item?.title ?? "",
-      state: v.state ?? "OPEN",
-      url: v.url ?? "",
-      labels: (v.labels ?? []).map((l) => l.name),
-      complete: false,
-      checks,
-    };
-
-    const set = <K extends keyof GhItem>(key: K, value: GhItem[K] | undefined) => {
-      if (value !== undefined) item[key] = value;
-    };
-
-    set("isDraft", v.isDraft);
-    set("updatedAt", v.updatedAt);
-    set("headSha", v.headRefOid);
-    set("mergeable", v.mergeable);
-    set("mergeStateStatus", v.mergeStateStatus);
-    set("reviewDecision", v.reviewDecision);
-    set("unresolved", v.humanUnresolved === undefined && v.botUnresolved === undefined ? undefined : (v.humanUnresolved ?? 0) + (v.botUnresolved ?? 0));
-    set("author", v.author?.login);
-    const prior = was?.item;
-
-    // what the batch does not carry stays from the full read of the same commit
-    if (prior && prior.kind === ItemKind.Pr && prior.complete && prior.headSha === item.headSha) {
-      set("head", prior.head);
-      set("base", prior.base);
-      set("body", prior.body);
-      set("closes", prior.closes);
-      set("closedAt", prior.closedAt);
-      set("mergedAt", prior.mergedAt);
-      item.complete = true;
-    }
-
+    if (v === undefined || v === null) return;
+    const item = seedItem(repo, n, v, this.held.get(keyOf(repo, n))?.item);
     this.counters.seeded++;
     this.put(repo, n, item);
   }
@@ -595,24 +557,20 @@ export class GhBulk {
   }
 
   private usable(h: Held | undefined, r: ReadOptions, n: number, soft: boolean): "hit" | "stale" | "miss" {
-    if (!h || (h.item && !answers(h.item, r))) return "miss";
-
-    if (r.fresh) return "miss";
+    if (!h || r.fresh || (h.item && !answers(h.item, r))) return "miss";
 
     // a write the server knows of since: live state is read again, whatever its age
-    if (h.dirty && r.need === Need.State && h.item && !isImmutable(h.item)) return soft ? "stale" : "miss";
+    if (staleLive(h, r)) return soft ? "stale" : "miss";
     const age = this.now() - h.at;
     const ttl = ttlOf(h, r.need, this.policy);
-    const wrongHead = r.heads?.[n] !== undefined && h.item?.headSha !== undefined && h.item.headSha !== r.heads[n];
+    const wrongHead = headMoved(h, r.heads?.[n]);
 
     if (age <= ttl && !wrongHead) return "hit";
 
     // low on points: keep serving what is held until the reset, a miss is the only read
     if (soft) return "stale";
 
-    if (r.need === Need.Meta && h.item !== null && age <= ttl + this.policy.metaStaleMs && !wrongHead) return "stale";
-
-    return "miss";
+    return r.need === Need.Meta && h.item !== null && age <= ttl + this.policy.metaStaleMs && !wrongHead ? "stale" : "miss";
   }
 
   /** Why reads are held back, or undefined. `hard`: a rate-limit pause, where nothing is read; else too few points are left, where only a miss is. */
@@ -628,11 +586,9 @@ export class GhBulk {
     return undefined;
   }
 
-  /** Read `numbers` of `repo`. A held answer is served as it is; the rest is read in one query. */
-  async read(repo: string, numbers: readonly number[], r: ReadOptions): Promise<BulkReply> {
-    const uniq = [...new Set(numbers)];
+  /** Sort `uniq` into served answers, misses to wait for and stale entries to refresh in the background. */
+  private classify(repo: string, uniq: readonly number[], r: ReadOptions, hold: { hard: boolean } | undefined) {
     const items: Record<number, ItemRead> = {};
-    const hold = r.fresh ? undefined : this.hold();
     const wait: number[] = [];
     const background: number[] = [];
 
@@ -658,6 +614,15 @@ export class GhBulk {
         }
       }
     }
+
+    return { items, wait, background };
+  }
+
+  /** Read `numbers` of `repo`. A held answer is served as it is; the rest is read in one query. */
+  async read(repo: string, numbers: readonly number[], r: ReadOptions): Promise<BulkReply> {
+    const uniq = [...new Set(numbers)];
+    const hold = r.fresh ? undefined : this.hold();
+    const { items, wait, background } = this.classify(repo, uniq, r, hold);
 
     let error: string | undefined = hold?.reason;
 
@@ -707,10 +672,7 @@ export class GhBulk {
       // what a list returns is a full item: later single reads of them are hits
       for (const i of got.items) this.put(i.repo, i.number, i);
 
-      for (const k of this.lists.keys()) {
-        if (this.lists.size <= 200) break;
-        this.lists.delete(k);
-      }
+      this.trimLists();
 
       return { value: got.value, ageMs: 0 };
     } catch (e) {
@@ -719,6 +681,13 @@ export class GhBulk {
       if (held) return { value: heldValue(), ageMs: age, error };
 
       throw e;
+    }
+  }
+
+  private trimLists(): void {
+    for (const k of this.lists.keys()) {
+      if (this.lists.size <= 200) break;
+      this.lists.delete(k);
     }
   }
 
@@ -777,6 +746,49 @@ export class GhBulk {
       throw new Error(text);
     }
   }
+}
+
+const headMoved = (h: Held, want: string | undefined): boolean => want !== undefined && h.item?.headSha !== undefined && h.item.headSha !== want;
+
+const staleLive = (h: Held, r: ReadOptions): boolean => h.dirty === true && r.need === Need.State && !!h.item && !isImmutable(h.item);
+
+/** What a PR view does not carry stays from the full read of the same commit. */
+function keepFromFull(item: GhItem, was: GhItem | null | undefined): void {
+  if (!was || was.kind !== ItemKind.Pr || !was.complete || was.headSha !== item.headSha) return;
+  setField(item, "head", was.head);
+  setField(item, "base", was.base);
+  setField(item, "body", was.body);
+  setField(item, "closes", was.closes);
+  setField(item, "closedAt", was.closedAt);
+  setField(item, "mergedAt", was.mergedAt);
+  item.complete = true;
+}
+
+function seedItem(repo: string, n: number, v: PrView, was: GhItem | null | undefined): GhItem {
+  const item: GhItem = {
+    number: n,
+    kind: ItemKind.Pr,
+    repo,
+    title: v.title ?? was?.title ?? "",
+    state: v.state ?? "OPEN",
+    url: v.url ?? "",
+    labels: (v.labels ?? []).map((l) => l.name),
+    complete: false,
+    checks: (v.statusCheckRollup ?? []).length === 0 ? "NONE" : rollupState(v),
+  };
+
+  setField(item, "isDraft", v.isDraft);
+  setField(item, "updatedAt", v.updatedAt);
+  setField(item, "headSha", v.headRefOid);
+  setField(item, "mergeable", v.mergeable);
+  setField(item, "mergeStateStatus", v.mergeStateStatus);
+  setField(item, "reviewDecision", v.reviewDecision);
+  setField(item, "unresolved", v.humanUnresolved === undefined && v.botUnresolved === undefined ? undefined : (v.humanUnresolved ?? 0) + (v.botUnresolved ?? 0));
+  setField(item, "author", v.author?.login);
+
+  keepFromFull(item, was);
+
+  return item;
 }
 
 /** A PR view's check rollup as one state: any failure fails, else any pending is pending, else success. */

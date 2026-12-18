@@ -148,6 +148,9 @@ async function checkBeforePush(top: string, env: EnvVars, replacement: string): 
   return 0;
 }
 
+const replacementFor = (hook: string, top: string, dir: string): Promise<string | undefined> =>
+  hook === SKIPPED_HOOK || hook === PUSH_HOOK ? configuredReplacement(top, dir).catch(() => undefined) : Promise.resolve(undefined);
+
 export async function gitHookMain(args: readonly string[]): Promise<number> {
   const [flag, ours, hook, ...rest] = args;
 
@@ -167,7 +170,7 @@ export async function gitHookMain(args: readonly string[]): Promise<number> {
 
   const top = gitOut(["rev-parse", "--show-toplevel"], cwd, env) || cwd;
   // a config that cannot load leaves every hook as the repo wrote it
-  const replacement = hook === SKIPPED_HOOK || hook === PUSH_HOOK ? await configuredReplacement(top, dir).catch(() => undefined) : undefined;
+  const replacement = await replacementFor(hook, top, dir);
 
   if (replacement !== undefined && hook === SKIPPED_HOOK) {
     process.stderr.write(`overbridge: skipped the ${hook} hook on this agent commit; \`${replacement}\` runs once before the push (\`overbridge check <repo> --pre-commit\`)\n`);

@@ -178,6 +178,34 @@ const snippet = (s: string, n = 200) => {
   return one.length > n ? `${one.slice(0, n - 1)}…` : one;
 };
 
+/** Why a run that stopped for an auth, rate-limit or skipped-review reason is a skip, or undefined when it is not one. */
+function skipReason(message: string, complete: StreamEvent | undefined, error: StreamEvent | undefined): string | undefined {
+  if (error?.raw.phase === "auth" || (!complete && /not (logged in|authenticated)|unauthori[sz]ed|auth login/i.test(message))) {
+    return `not authenticated: ${message || "run `coderabbit auth login`"}`;
+  }
+
+  if (/rate.?limit|too many (reviews|requests)|usage limit/i.test(message) && !complete) {
+    const wait = waitOf(message);
+
+    return `rate limited${wait ? `, back in ${wait}` : ""}: ${snippet(message)}`;
+  }
+
+  if (complete && text(complete.raw.status) === "review_skipped") return `CodeRabbit skipped the review: ${text(complete.raw.message) || "nothing to review"}`;
+
+  return undefined;
+}
+
+const messageOf = (error: StreamEvent | undefined, complete: StreamEvent | undefined, stderr: string) => text(error?.raw.message) || text(error?.raw.error) || text(complete?.raw.message) || snippet(stderr);
+
+const unreviewedOf = (complete: StreamEvent) => (isNumber(complete.raw.unreviewedFileCount) ? complete.raw.unreviewedFileCount : 0);
+
+/** The reason for a failed run that said nothing itself; `unreadable` is the output when nothing in it parsed. */
+function whyUnfinished(complete: StreamEvent | undefined, unreadable: string | undefined): string {
+  if (complete) return "the review did not finish";
+
+  return unreadable === undefined ? "the stream ended with no complete event" : `unreadable output: ${snippet(unreadable)}`;
+}
+
 /**
  * What a finished `coderabbit review --agent` run amounts to. A timeout is `timed-out`; an auth, install or rate-limit
  * problem is `skipped` with the reason; any other failure, or a stream that never completed, is `failed`. Findings
@@ -197,32 +225,19 @@ export function outcomeOf(o: Outcome): CodeRabbitResult {
     return { ...base, inScope: true, status: "timed-out", reason: `no result after ${Math.round(o.timeoutSeconds / 60)} min (review.coderabbit.timeout-seconds)${kept}`, findings };
   }
 
-  const message = text(error?.raw.message) || text(error?.raw.error) || text(complete?.raw.message) || snippet(o.stderr);
+  const message = messageOf(error, complete, o.stderr);
+  const skip = skipReason(message, complete, error);
 
-  if (error?.raw.phase === "auth" || (!complete && /not (logged in|authenticated)|unauthori[sz]ed|auth login/i.test(message))) {
-    return { ...base, inScope: false, status: "skipped", reason: `not authenticated: ${message || "run `coderabbit auth login`"}`, findings: [] };
-  }
-
-  if (/rate.?limit|too many (reviews|requests)|usage limit/i.test(message) && !complete) {
-    const wait = waitOf(message);
-
-    return { ...base, inScope: false, status: "skipped", reason: `rate limited${wait ? `, back in ${wait}` : ""}: ${snippet(message)}`, findings: [] };
-  }
-
-  const status = text(complete?.raw.status);
-
-  if (complete && status === "review_skipped") {
-    return { ...base, inScope: false, status: "skipped", reason: `CodeRabbit skipped the review: ${text(complete.raw.message) || "nothing to review"}`, findings: [] };
-  }
+  if (skip !== undefined) return { ...base, inScope: false, status: "skipped", reason: skip, findings: [] };
 
   if (o.exit !== 0 || !complete || text(complete.raw.outcome) === "failed" || error) {
-    const why = message || (complete ? "the review did not finish" : stray > 0 && events.length === 0 ? `unreadable output: ${snippet(o.stdout)}` : "the stream ended with no complete event");
+    const why = message || whyUnfinished(complete, stray > 0 && events.length === 0 ? o.stdout : undefined);
     const kept = findings.length > 0 ? ` (incomplete: ${findings.length} findings kept)` : "";
 
     return { ...base, inScope: true, status: "failed", reason: `exit ${o.exit}: ${snippet(why)}${kept}`, findings };
   }
 
-  const unreviewed = isNumber(complete.raw.unreviewedFileCount) ? complete.raw.unreviewedFileCount : 0;
+  const unreviewed = unreviewedOf(complete);
   const result: CodeRabbitResult = { ...base, inScope: true, status: "ok", findings };
 
   if (unreviewed > 0) result.reason = `${unreviewed} files were not reviewed`;

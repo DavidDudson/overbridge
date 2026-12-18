@@ -105,7 +105,7 @@ describe("the tree", () => {
   });
 
   test("it draws a header, a row per turn at the width, and the footer", () => {
-    const lines = renderTurns(rowsOf(entries, new Set()), start, 80, 6, 0).map(strip);
+    const lines = renderTurns(rowsOf(entries, new Set()), start, { width: 80, height: 6 }, 0).map(strip);
 
     expect(lines).toHaveLength(6);
     expect(lines[0]).toContain("turn");

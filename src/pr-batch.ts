@@ -251,17 +251,7 @@ export function parseBatch(out: string, numbers: number[]): BatchReply {
     throw new Error("GitHub reply was not JSON");
   }
 
-  const root = isJsonObject(body) ? body : {};
-  const data = objectField(root, "data");
-  const repo = data ? objectField(data, "repository") : undefined;
-  const errors = Array.isArray(root.errors) ? root.errors.filter(isJsonObject) : [];
-
-  if (!repo) throw new Error((errors[0] && stringField(errors[0], "message")) || "GitHub reply had no repository");
-  // an alias that is null because the PR is gone (NOT_FOUND) is a missing PR; any other error on it (a timeout, a
-  // resource limit) fails the call, so a transient fault is not cached for the TTL as a deleted PR
-  const failed = errors.find((e) => e.type !== "NOT_FOUND" && /^p\d+$/.test(String(errorAlias(e) ?? "")));
-
-  if (failed) throw new Error(stringField(failed, "message") ?? `GitHub error on ${errorAlias(failed)}`);
+  const { data, repo } = repoOf(body);
   const prs: Record<number, PrView | null | undefined> = {};
 
   for (const n of numbers) {
@@ -275,6 +265,28 @@ export function parseBatch(out: string, numbers: number[]): BatchReply {
   if (cost !== undefined) reply.cost = cost;
 
   return reply;
+}
+
+interface RepoReply {
+  data: JsonObject | undefined;
+  repo: JsonObject;
+}
+
+/** The reply's data and repository; throws when the reply has no repository or an alias failed for a reason other than a missing PR. */
+function repoOf(body: JsonValue): RepoReply {
+  const root = isJsonObject(body) ? body : {};
+  const data = objectField(root, "data");
+  const repo = data ? objectField(data, "repository") : undefined;
+  const errors = Array.isArray(root.errors) ? root.errors.filter(isJsonObject) : [];
+
+  if (!repo) throw new Error((errors[0] && stringField(errors[0], "message")) || "GitHub reply had no repository");
+  // an alias that is null because the PR is gone (NOT_FOUND) is a missing PR; any other error on it (a timeout, a
+  // resource limit) fails the call, so a transient fault is not cached for the TTL as a deleted PR
+  const failed = errors.find((e) => e.type !== "NOT_FOUND" && /^p\d+$/.test(String(errorAlias(e) ?? "")));
+
+  if (failed) throw new Error(stringField(failed, "message") ?? `GitHub error on ${errorAlias(failed)}`);
+
+  return { data, repo };
 }
 
 /** The alias a GraphQL error names: `path[1]`, under `repository`. */

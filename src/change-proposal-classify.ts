@@ -49,67 +49,101 @@ const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
 const strip = (path: string): string => path.replace(/\t.*$/, "").replace(/^[ab]\//, "");
 
+/** Where `parsePatch` is in the diff: the lines kept so far, the headers seen and the line numbers of the hunk being read. */
+interface PatchScan {
+  lines: PatchLine[];
+  from?: string;
+  to?: string;
+  inHunk: boolean;
+  oldNo: number;
+  newNo: number;
+  files: number;
+}
+
+/** A line before the first hunk: a header to note, or a refusal for anything else. */
+function scanHeader(s: PatchScan, raw: string): Failure | undefined {
+  if (raw.startsWith("diff --git ")) s.files++;
+  else if (raw.startsWith("--- ")) s.from = strip(raw.slice(4));
+  else if (raw.startsWith("+++ ")) s.to = strip(raw.slice(4));
+  else if (raw !== "" && !PLAIN_HEADER.test(raw)) return bad(`unsupported line before the first hunk: ${raw.slice(0, 40)}`);
+
+  return undefined;
+}
+
+/** Whether row `i` starts a second file: git's own line, or --- +++ @@ in a row (a removed line that starts with "-- " is never followed by both). */
+function startsAnotherFile(rows: readonly string[], i: number): boolean {
+  const raw = rows[i]!;
+
+  return raw.startsWith("diff --git ") || (raw.startsWith("--- ") && (rows[i + 1] ?? "").startsWith("+++ ") && HUNK.test(rows[i + 2] ?? ""));
+}
+
+/** A line inside a hunk: kept with its number, or a refusal for one a diff cannot hold. */
+function scanBody(s: PatchScan, raw: string): Failure | undefined {
+  const sign = raw[0];
+
+  if (sign === "+") s.lines.push({ sign, text: raw.slice(1), line: s.newNo++ });
+  else if (sign === "-") s.lines.push({ sign, text: raw.slice(1), line: s.oldNo++ });
+  else if (sign === " " || raw === "") {
+    s.lines.push({ sign: " ", text: raw.slice(1), line: s.newNo++ });
+    s.oldNo++;
+  } else if (sign !== "\\") return bad(`unexpected line in the diff: ${raw.slice(0, 40)}`);
+
+  return undefined;
+}
+
+/** The first changed line in the new file: where an editor lands. */
+function firstChangeOf(lines: readonly PatchLine[]): number {
+  const firstChanged = lines.find((l) => l.sign !== " ");
+  const firstNewSide = lines.find((l) => l.sign === "+") ?? lines.find((l) => l.sign === " ");
+
+  return Math.max(1, firstChanged?.sign === "+" ? firstChanged.line : firstNewSide?.line ?? 1);
+}
+
+/** The scanned diff as one file's patch, or the reason it is not. */
+function finishPatch(s: PatchScan): Fallible<ParsedPatch> {
+  if (s.files > 1) return bad("the diff covers more than one file");
+
+  const created = s.from === "/dev/null";
+  const file = created ? s.to : s.to === "/dev/null" ? s.from : s.to ?? s.from;
+
+  if (!file || file === "/dev/null") return bad("the diff names no file: it needs --- and +++ headers");
+
+  if (file.startsWith("/") || file.split("/").includes("..")) return bad(`${file}: the path must be inside the repo`);
+
+  if (!s.lines.some((l) => l.sign !== " ")) return bad("the diff changes nothing");
+
+  return { ok: true, value: { file, created, lines: s.lines, firstChange: firstChangeOf(s.lines) } };
+}
+
 /** The diff's one file and its lines, or the reason it cannot be used. */
 export function parsePatch(diff: string): Fallible<ParsedPatch> {
-  const lines: PatchLine[] = [];
-  let from: string | undefined;
-  let to: string | undefined;
-  let inHunk = false;
-  let oldNo = 0;
-  let newNo = 0;
-  let files = 0;
-
+  const s: PatchScan = { lines: [], inHunk: false, oldNo: 0, newNo: 0, files: 0 };
   const rows = diff.replace(/\r?\n$/, "").split("\n");
 
   for (const [i, raw] of rows.entries()) {
     const hunk = HUNK.exec(raw);
 
     if (hunk) {
-      inHunk = true;
-      oldNo = Number(hunk[1]);
-      newNo = Number(hunk[2]);
+      s.inHunk = true;
+      s.oldNo = Number(hunk[1]);
+      s.newNo = Number(hunk[2]);
       continue;
     }
 
-    if (!inHunk) {
-      if (raw.startsWith("diff --git ")) files++;
-      else if (raw.startsWith("--- ")) from = strip(raw.slice(4));
-      else if (raw.startsWith("+++ ")) to = strip(raw.slice(4));
-      else if (raw !== "" && !PLAIN_HEADER.test(raw)) return bad(`unsupported line before the first hunk: ${raw.slice(0, 40)}`);
+    if (!s.inHunk) {
+      const problem = scanHeader(s, raw);
 
+      if (problem) return problem;
       continue;
     }
 
-    // a second file's header: git's own line, or --- +++ @@ in a row (a removed line that starts with "-- " is never followed by both)
-    if (raw.startsWith("diff --git ") || (raw.startsWith("--- ") && (rows[i + 1] ?? "").startsWith("+++ ") && HUNK.test(rows[i + 2] ?? ""))) return bad("the diff covers more than one file");
+    if (startsAnotherFile(rows, i)) return bad("the diff covers more than one file");
+    const problem = scanBody(s, raw);
 
-    const sign = raw[0];
-
-    if (sign === "+") lines.push({ sign, text: raw.slice(1), line: newNo++ });
-    else if (sign === "-") lines.push({ sign, text: raw.slice(1), line: oldNo++ });
-    else if (sign === " " || raw === "") {
-      lines.push({ sign: " ", text: raw.slice(1), line: newNo++ });
-      oldNo++;
-    } else if (sign !== "\\") return bad(`unexpected line in the diff: ${raw.slice(0, 40)}`);
+    if (problem) return problem;
   }
 
-  if (files > 1) return bad("the diff covers more than one file");
-
-  const created = from === "/dev/null";
-  const file = created ? to : to === "/dev/null" ? from : to ?? from;
-
-  if (!file || file === "/dev/null") return bad("the diff names no file: it needs --- and +++ headers");
-
-  if (file.startsWith("/") || file.split("/").includes("..")) return bad(`${file}: the path must be inside the repo`);
-
-  const changed = lines.filter((l) => l.sign !== " ");
-
-  if (!changed.length) return bad("the diff changes nothing");
-
-  const firstChanged = lines.find((l) => l.sign !== " ");
-  const firstNewSide = lines.find((l) => l.sign === "+") ?? lines.find((l) => l.sign === " ");
-
-  return { ok: true, value: { file, created, lines, firstChange: Math.max(1, firstChanged?.sign === "+" ? firstChanged.line : firstNewSide?.line ?? 1) } };
+  return finishPatch(s);
 }
 
 /** The diff with each change undone: + and - swapped and the hunk headers' sides swapped. Only the body matters to `addedComments`. */

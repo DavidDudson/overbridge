@@ -1,7 +1,7 @@
 import { contextByCall } from "./call-stats";
 import type { ContextCall } from "./context-track";
 import { addedText } from "./context-stats";
-import type { HistoryStore } from "./history";
+import type { ClaudeRecord, HistoryRecord, HistoryStore } from "./history";
 import { formatDuration } from "./check-estimate";
 import { Action, Keyset, legendOf } from "./keys";
 import { type Column, ColumnKind, markCell, type SortState, sortTitle } from "./table-sort";
@@ -51,61 +51,75 @@ export const callKey = (c: RecentCall) => `${c.ws}@${c.id}`;
 
 /** Every call of `tool` (any tool for `CallTool.All`) in `store` that started at or after `sinceMs`, newest first, at most `limit`. A call still open shows only when young. */
 export function recentCalls(store: HistoryStore, tool: CallTool, sinceMs: number, now: number, limit = CALLS_LIMIT): RecentCall[] {
-  const calls: RecentCall[] = [];
-
-  for (const ws of store.workspaces()) {
-    const open = new Map<string, RecentCall>();
-    const records = store.read(ws, sinceMs);
-    const contexts = contextByCall(records);
-    let turn = 0;
-
-    for (const r of records) {
-      if (r.kind !== "claude") continue;
-
-      // a turn that ended or began leaves no call running: one still open was blocked or interrupted
-      if (r.event === "Stop" || r.event === "UserPromptSubmit") {
-        if (r.event === "UserPromptSubmit") turn++;
-        open.clear();
-
-        continue;
-      }
-
-      if (!r.tool || (tool !== CallTool.All && r.tool !== tool) || !r.id) continue;
-
-      if (r.event === "PreToolUse") {
-        const call: RecentCall = { ws, tool: r.tool, start: r.at, failed: false, id: r.id, turn };
-
-        if (r.cls) call.cls = r.cls;
-
-        if (r.pattern) call.pattern = r.pattern;
-
-        if (r.label) call.label = r.label;
-        open.set(r.id, call);
-      } else if (r.event === "PostToolUse" || r.event === "PostToolUseFailure") {
-        const call = open.get(r.id);
-
-        if (!call) continue;
-        open.delete(r.id);
-        const done: RecentCall = { ...call, end: r.at, failed: r.event === "PostToolUseFailure" };
-
-        if (r.out !== undefined) done.out = r.out;
-
-        if (r.err !== undefined) done.err = r.err;
-
-        if (r.fail) done.fail = r.fail;
-        const ctx = contexts.get(r.id);
-
-        if (ctx) done.ctx = ctx;
-        calls.push(done);
-      }
-    }
-
-    for (const call of open.values()) {
-      if (now - call.start < CALL_OPEN_MAX_MS) calls.push(call);
-    }
-  }
+  const calls = store.workspaces().flatMap((ws) => callsOfWorkspace(ws, store.read(ws, sinceMs), tool, now));
 
   return calls.toSorted((a, b) => b.start - a.start).slice(0, limit);
+}
+
+const startedCall = (ws: string, r: ClaudeRecord & { tool: string; id: string }, turn: number): RecentCall => {
+  const call: RecentCall = { ws, tool: r.tool, start: r.at, failed: false, id: r.id, turn };
+
+  if (r.cls) call.cls = r.cls;
+
+  if (r.pattern) call.pattern = r.pattern;
+
+  if (r.label) call.label = r.label;
+
+  return call;
+};
+
+const finishedCall = (call: RecentCall, r: ClaudeRecord, ctx: ContextCall | undefined): RecentCall => {
+  const done: RecentCall = { ...call, end: r.at, failed: r.event === "PostToolUseFailure" };
+
+  if (r.out !== undefined) done.out = r.out;
+
+  if (r.err !== undefined) done.err = r.err;
+
+  if (r.fail) done.fail = r.fail;
+
+  if (ctx) done.ctx = ctx;
+
+  return done;
+};
+
+/** Moves the open call `r` ended from `open` to `calls`; a call never seen to start is ignored. */
+function finish(open: Map<string, RecentCall>, r: ClaudeRecord & { id: string }, contexts: ReadonlyMap<string, ContextCall>, calls: RecentCall[]) {
+  const call = open.get(r.id);
+
+  if (!call) return;
+  open.delete(r.id);
+  calls.push(finishedCall(call, r, contexts.get(r.id)));
+}
+
+/** One workspace's calls: each finished one, and each still open one that is young. */
+function callsOfWorkspace(ws: string, records: readonly HistoryRecord[], tool: CallTool, now: number): RecentCall[] {
+  const calls: RecentCall[] = [];
+  const open = new Map<string, RecentCall>();
+  const contexts = contextByCall(records);
+  let turn = 0;
+
+  for (const r of records) {
+    if (r.kind !== "claude") continue;
+
+    // a turn that ended or began leaves no call running: one still open was blocked or interrupted
+    if (r.event === "Stop" || r.event === "UserPromptSubmit") {
+      if (r.event === "UserPromptSubmit") turn++;
+      open.clear();
+
+      continue;
+    }
+
+    if (!r.tool || (tool !== CallTool.All && r.tool !== tool) || !r.id) continue;
+
+    if (r.event === "PreToolUse") open.set(r.id, startedCall(ws, { ...r, tool: r.tool, id: r.id }, turn));
+    else if (r.event === "PostToolUse" || r.event === "PostToolUseFailure") finish(open, { ...r, id: r.id }, contexts, calls);
+  }
+
+  for (const call of open.values()) {
+    if (now - call.start < CALL_OPEN_MAX_MS) calls.push(call);
+  }
+
+  return calls;
 }
 
 export interface CallsView {

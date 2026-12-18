@@ -88,7 +88,15 @@ export function limitColor(l: Limit, windowSecs: number, nowSecs: number, hours?
   return projected >= 75 ? "yellow" : "green";
 }
 
-function row(icon: string, name: string, l: Limit | undefined, windowSecs: number, nowSecs: number, width: number, hours?: WorkingHours): string {
+interface RowSpec {
+  icon: string;
+  name: string;
+  limit: Limit | undefined;
+  windowSecs: number;
+  hours?: WorkingHours | undefined;
+}
+
+function row({ icon, name, limit: l, windowSecs, hours }: RowSpec, nowSecs: number, width: number): string {
   if (!l || l.resetsAt <= nowSecs) return dim(fit(`${icon} ${name} –`, width));
   const text = fit(`${icon} ${name} ${l.pct}% ${leftText(l.resetsAt, windowSecs, nowSecs, hours)}`, width);
 
@@ -100,5 +108,8 @@ export function limitRows(limits: Limits | undefined, width: number, now = Date.
   const fresh = limits && now - limits.at < LIMITS_STALE_MS ? limits : undefined;
   const secs = now / 1000;
 
-  return [row(ICON.Hourglass, "Hourly", fresh?.fiveHour, FIVE_HOUR_SECS, secs, width, hoursFor("fiveHour", hours)), row(ICON.Calendar, "Weekly", fresh?.weekly, WEEK_SECS, secs, width, hoursFor("weekly", hours))];
+  return [
+    row({ icon: ICON.Hourglass, name: "Hourly", limit: fresh?.fiveHour, windowSecs: FIVE_HOUR_SECS, hours: hoursFor("fiveHour", hours) }, secs, width),
+    row({ icon: ICON.Calendar, name: "Weekly", limit: fresh?.weekly, windowSecs: WEEK_SECS, hours: hoursFor("weekly", hours) }, secs, width),
+  ];
 }

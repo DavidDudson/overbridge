@@ -130,7 +130,20 @@ export interface NxRun {
 const HEADER = /^> nx run ([^\s:]+):([^\s:]+)(?::\S+)?(?:\s+\[(.*)\])?\s*$/;
 const FAILED_TASK = /^\s*-\s+([^\s:]+):([^\s:]+)\s*$/;
 
-// Nx emits no colour with static output, but a repo can force it on: strip it
+const cacheOf = (note: string | undefined): Cache => (note !== undefined && /cache/i.test(note) ? Cache.Hit : Cache.Miss);
+
+function markFailed(rows: Map<string, Row>, failedTasks: ReadonlySet<string>): void {
+  for (const key of failedTasks) {
+    const row = rows.get(key);
+
+    if (row) row.outcome = Outcome.Fail;
+    else {
+      const [project = "", target = ""] = key.split(":");
+      rows.set(key, { project, target, outcome: Outcome.Fail });
+    }
+  }
+}
+
 /**
  * The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the
  * "Failed tasks" list at the end. A task has `cache: hit` when its header says it came from the cache, `miss` when it
@@ -152,7 +165,7 @@ export function parseNxRun(output: string): NxRun {
       current = `${project}:${target}`;
       inFailed = false;
       blocks.set(current, []);
-      rows.set(current, { project, target, outcome: Outcome.Pass, cache: note !== undefined && /cache/i.test(note) ? Cache.Hit : Cache.Miss });
+      rows.set(current, { project, target, outcome: Outcome.Pass, cache: cacheOf(note) });
       continue;
     }
 
@@ -172,21 +185,35 @@ export function parseNxRun(output: string): NxRun {
     if (current) blocks.get(current)?.push(line);
   }
 
-  for (const key of failedTasks) {
-    const row = rows.get(key);
-
-    if (row) row.outcome = Outcome.Fail;
-    else {
-      const [project = "", target = ""] = key.split(":");
-      rows.set(key, { project, target, outcome: Outcome.Fail });
-    }
-  }
+  markFailed(rows, failedTasks);
 
   return { rows: [...rows.values()], blocks };
 }
 
 const FILE_REF = /([\w@./-]+\.(?:tsx?|jsx?|mjs|cjs|html|scss|css|json|rs|go|py|vue|svelte)):(\d+)/;
 const FILE_HEAD = /^\s*(?:FAIL\s+)?(?:\/|\.\/)?([\w@./-]+\.(?:tsx?|jsx?|mjs|cjs|html|scss|css|json|rs|go|py|vue|svelte))\s*$/;
+
+/** Sort one task's lines into `groups`; the last file the lines named, if any. */
+function groupLines(key: string, lines: readonly string[], groups: Map<string, string[]>, add: (file: string, line: string) => void): string | undefined {
+  let file: string | undefined;
+
+  for (const line of lines) {
+    const ref = FILE_REF.exec(line);
+    const head = FILE_HEAD.exec(line);
+
+    if (ref) {
+      file = ref[1];
+      add(file ?? key, line);
+    } else if (head) {
+      file = head[1];
+      groups.set(file ?? key, groups.get(file ?? key) ?? []);
+    } else if (file && line.trim()) {
+      add(file, line);
+    }
+  }
+
+  return file;
+}
 
 /**
  * Failed tasks' output grouped by file: a `path:line` reference starts or extends that file's group, a bare path line
@@ -206,25 +233,11 @@ export function failuresByFile(run: NxRun): Failure[] {
     if (row.outcome === Outcome.Pass) continue;
 
     const key = `${row.project}:${row.target}`;
-    let file: string | undefined;
-
-    for (const line of run.blocks.get(key) ?? []) {
-      const ref = FILE_REF.exec(line);
-      const head = FILE_HEAD.exec(line);
-
-      if (ref) {
-        file = ref[1];
-        add(file ?? key, line);
-      } else if (head) {
-        file = head[1];
-        groups.set(file ?? key, groups.get(file ?? key) ?? []);
-      } else if (file && line.trim()) {
-        add(file, line);
-      }
-    }
+    const lines = run.blocks.get(key) ?? [];
+    const file = groupLines(key, lines, groups, add);
 
     if (!file) {
-      for (const line of (run.blocks.get(key) ?? []).filter((l) => l.trim()).slice(-FAILURE_LINES)) add(key, line);
+      for (const line of lines.filter((l) => l.trim()).slice(-FAILURE_LINES)) add(key, line);
     }
   }
 

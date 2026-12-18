@@ -123,7 +123,7 @@ describe("terminal safety", () => {
 
 describe("registerArtifact", () => {
   test("registered content shows up with its kind and a heading from the title", () => {
-    const file = registerArtifact("w", ArtifactKind.PrBody, "feat: widgets", "body text", 7000, deps());
+    const file = registerArtifact("w", { kind: ArtifactKind.PrBody, title: "feat: widgets", text: "body text" }, 7000, deps());
     const [a] = scanWorkspace("w", deps());
 
     expect(a).toMatchObject({ kind: "pr-body", source: "registered", title: "feat: widgets", path: file });
@@ -131,7 +131,7 @@ describe("registerArtifact", () => {
   });
 
   test("keeps an existing heading", () => {
-    registerArtifact("w", ArtifactKind.TestPlan, "x", "# Mine\n- a", 7000, deps());
+    registerArtifact("w", { kind: ArtifactKind.TestPlan, title: "x", text: "# Mine\n- a" }, 7000, deps());
     expect(scanWorkspace("w", deps())[0]?.title).toBe("Mine");
   });
 });

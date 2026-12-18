@@ -30,15 +30,15 @@ describe("the Mob review view", () => {
 
   test("renders a framed reviewers table and a runs table", () => {
     const state = { mode: "reviewers", sort: REVIEW_DEFAULTS.reviewers } as const;
-    const screen = renderMobReview({ kind: "reviewers", rows: reviewerList(all, {}) }, 0, 0, 24, 140, "7d", state, "", 1000);
+    const screen = renderMobReview({ list: { kind: "reviewers", rows: reviewerList(all, {}) }, selected: 0, offset: 0, height: 24, width: 140, windowLabel: "7d", state, message: "", now: 1000 });
     expect(screen.length).toBe(24);
     expect(screen.join("\n")).toContain("use/min");
-    const runs = renderMobReview({ kind: "review runs", rows: runList(all, {}) }, 1, 0, 24, 140, "7d", { ...state, mode: "runs" }, "", 1000);
+    const runs = renderMobReview({ list: { kind: "review runs", rows: runList(all, {}) }, selected: 1, offset: 0, height: 24, width: 140, windowLabel: "7d", state: { ...state, mode: "runs" }, message: "", now: 1000 });
     expect(runs.join("\n")).toContain("ship-pr");
     expect(runLine(all[0]!, 100 + 3_600_000)).toContain("1h");
   });
 
   test("an empty view says how it fills", () => {
-    expect(renderMobReview({ kind: "reviewers", rows: [] }, 0, 0, 24, 100, "7d", { mode: "reviewers", sort: RUNS }).join("\n")).toContain("no mob-review panels yet");
+    expect(renderMobReview({ list: { kind: "reviewers", rows: [] }, selected: 0, offset: 0, height: 24, width: 100, windowLabel: "7d", state: { mode: "reviewers", sort: RUNS } }).join("\n")).toContain("no mob-review panels yet");
   });
 });

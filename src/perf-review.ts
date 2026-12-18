@@ -148,17 +148,30 @@ export function runLine(r: WsReview, now: number): string {
   return `${ago(now - rec.at).padStart(4)} ${(rec.status ?? "ok").padEnd(7)} ${(rec.trigger ?? "?").padEnd(9)} ${(rec.repo ?? "?").slice(0, 16).padEnd(16)} ${(rec.branch ?? "").slice(0, 26).padEnd(26)} ${String(rec.reviewers.length).padStart(3)} rev ${String(found).padStart(4)} found ${String(kept).padStart(4)} kept ${String(fixed).padStart(4)} fixed${failed ? ` ${failed} failed` : ""}${rec.wallMs === undefined ? "" : `  ${duration(rec.wallMs)}`}`;
 }
 
-export type ReviewRows = { kind: "reviewers"; rows: readonly ReviewerMetrics[] } | { kind: "review runs"; rows: readonly WsReview[] };
+type ReviewRows = { kind: "reviewers"; rows: readonly ReviewerMetrics[] } | { kind: "review runs"; rows: readonly WsReview[] };
 
-/** The Mob review view as screen rows. The selected row's detail (a reviewer's verdict, or a panel's findings) shows below. */
-export function renderMobReview(list: ReviewRows, selected: number, offset: number, height: number, width: number, windowLabel: string, state: ReviewViewState, message = "", now = Date.now()): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - VIEW_CHROME);
+/** What the Mob review view draws: the list and its selection, the window it scrolls in, and the labels around it. */
+export interface MobReviewScreen {
+  list: ReviewRows;
+  selected: number;
+  offset: number;
+  height: number;
+  width: number;
+  windowLabel: string;
+  state: ReviewViewState;
+  message?: string;
+  now?: number;
+}
+
+function mobTitle(kind: ReviewRows["kind"], windowLabel: string, state: ReviewViewState, columns: readonly Column<never>[]): string {
   const scope = [state.repo ? `repo ${state.repo}` : "", state.ws ? `ws ${state.ws}` : ""].filter(Boolean).join(", ");
-  const sort = state.sort;
-  const columns: readonly Column<never>[] = list.kind === "reviewers" ? REVIEWER_COLUMNS : RUN_COLUMNS;
-  const rows: string[] = [boxTop(`Mob review · ${windowLabel} · ${list.kind}${scope ? ` · ${scope}` : ""} · ${sortTitle(sort, columns) || "default order"}`, width), boxRow(dim(fit(list.kind === "reviewers" ? reviewerHead(sort) : runHead(sort), inner)))];
-  const lines = list.kind === "reviewers" ? list.rows.map(reviewerLine) : list.rows.map((r) => runLine(r, now));
+
+  return `Mob review · ${windowLabel} · ${kind}${scope ? ` · ${scope}` : ""} · ${sortTitle(state.sort, columns) || "default order"}`;
+}
+
+/** The list rows in view, padded to `body` rows; an empty list says why. */
+function listRows(lines: readonly string[], selected: number, offset: number, body: number, inner: number): string[] {
+  const rows: string[] = [];
 
   for (const [i, line] of lines.slice(offset, offset + body).entries()) {
     const text = fit(line, inner);
@@ -166,27 +179,53 @@ export function renderMobReview(list: ReviewRows, selected: number, offset: numb
   }
 
   for (let i = Math.min(lines.length - offset, body); i < body; i++) rows.push(boxRow(lines.length === 0 && i === 0 ? dim(fit("no mob-review panels yet: ship-pr and review-pr record each run", inner)) : fit("", inner)));
-  const detail = detailLines(list, selected, inner);
-
-  for (const l of detail) rows.push(boxRow(l));
-  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfReviews, { [Action.Sort]: "order", [Action.Source]: "repo", [Action.Enter]: list.kind === "reviewers" ? "runs" : "reviewers", [Action.Refresh]: "reload" })}   w window   b workspace`, inner))));
-  rows.push(boxBottom(width, list.kind === "reviewers" ? `${list.rows.length} reviewer${list.rows.length === 1 ? "" : "s"}, ${dropCandidates(list.rows).length} to drop` : `${list.rows.length} panel${list.rows.length === 1 ? "" : "s"}`));
 
   return rows;
 }
 
-/** Three rows under the list. */
-function detailLines(list: ReviewRows, selected: number, inner: number): string[] {
-  if (list.kind === "reviewers") {
-    const r = list.rows[selected];
-    const verdict = r?.verdict === "never-finds" ? colorize(`found nothing in ${r.runs} runs: a candidate for review.exclude`, "red") : r?.verdict === "only-duplicates" ? colorize(`only duplicates in ${r.runs} runs: a candidate for review.exclude`, "red") : "";
+const mobLegend = (kind: ReviewRows["kind"]): string => `${legendOf(Keyset.perfReviews, { [Action.Sort]: "order", [Action.Source]: "repo", [Action.Enter]: kind === "reviewers" ? "runs" : "reviewers", [Action.Refresh]: "reload" })}   w window   b workspace`;
 
-    return [fit(r ? `found    ${r.found.changeRequested} change-requested, ${r.found.nit} nit, ${r.found.future} future; ${r.kept} kept, ${r.useful} useful; hit rate ${pct(r.hitRate)}` : "", inner), fit(r ? `time     ${duration(r.totalMs)} total, median ${duration(r.medianMs ?? 0)}, p95 ${duration(r.p95Ms ?? 0)}` : "", inner), fit(verdict, inner)];
-  }
+const mobFooter = (list: ReviewRows): string => (list.kind === "reviewers" ? `${list.rows.length} reviewer${list.rows.length === 1 ? "" : "s"}, ${dropCandidates(list.rows).length} to drop` : `${list.rows.length} panel${list.rows.length === 1 ? "" : "s"}`);
 
-  const rec = list.rows[selected]?.record;
+/** The Mob review view as screen rows. The selected row's detail (a reviewer's verdict, or a panel's findings) shows below. */
+export function renderMobReview(screen: MobReviewScreen): string[] {
+  const { list, selected, offset, width, windowLabel, state, message = "", now = Date.now() } = screen;
+  const inner = width - 4;
+  const body = Math.max(1, screen.height - VIEW_CHROME);
+  const sort = state.sort;
+  const columns: readonly Column<never>[] = list.kind === "reviewers" ? REVIEWER_COLUMNS : RUN_COLUMNS;
+  const head = list.kind === "reviewers" ? reviewerHead(sort) : runHead(sort);
+  const lines = list.kind === "reviewers" ? list.rows.map(reviewerLine) : list.rows.map((r) => runLine(r, now));
+
+  return [
+    boxTop(mobTitle(list.kind, windowLabel, state, columns), width),
+    boxRow(dim(fit(head, inner))),
+    ...listRows(lines, selected, offset, body, inner),
+    ...detailLines(list, selected, inner).map((l) => boxRow(l)),
+    boxRow(message ? bold(fit(message, inner)) : dim(fit(mobLegend(list.kind), inner))),
+    boxBottom(width, mobFooter(list)),
+  ];
+}
+
+const VERDICT_TEXT: Partial<Record<NonNullable<ReviewerMetrics["verdict"]>, string>> = { "never-finds": "found nothing in", "only-duplicates": "only duplicates in" };
+
+function reviewerDetail(r: ReviewerMetrics | undefined, inner: number): string[] {
+  if (!r) return [fit("", inner), fit("", inner), fit("", inner)];
+
+  const lead = r.verdict && VERDICT_TEXT[r.verdict];
+  const verdict = lead ? colorize(`${lead} ${r.runs} runs: a candidate for review.exclude`, "red") : "";
+
+  return [fit(`found    ${r.found.changeRequested} change-requested, ${r.found.nit} nit, ${r.found.future} future; ${r.kept} kept, ${r.useful} useful; hit rate ${pct(r.hitRate)}`, inner), fit(`time     ${duration(r.totalMs)} total, median ${duration(r.medianMs ?? 0)}, p95 ${duration(r.p95Ms ?? 0)}`, inner), fit(verdict, inner)];
+}
+
+function runDetail(rec: WsReview["record"] | undefined, inner: number): string[] {
   const findings = rec?.reviewers.flatMap((t) => (t.findings ?? []).filter((f) => f.outcome !== "duplicate").map((f) => `${t.name}: ${f.severity} ${f.file}:${f.line} ${f.summary} [${f.outcome}]`)) ?? [];
   const skipped = rec?.skippedWhy?.map((s) => `${s.name} (${s.reason})`).join(", ");
 
-  return [fit(rec ? `panel    ${rec.panel ?? "?"}${rec.codeReview === false ? "" : " + code-review"}; skipped: ${skipped || "none"}` : "", inner), fit(findings[0] ?? "", inner), fit(findings[1] ?? (findings.length > 2 ? "" : ""), inner)];
+  return [fit(rec ? `panel    ${rec.panel ?? "?"}${rec.codeReview === false ? "" : " + code-review"}; skipped: ${skipped || "none"}` : "", inner), fit(findings[0] ?? "", inner), fit(findings[1] ?? "", inner)];
+}
+
+/** Three rows under the list. */
+function detailLines(list: ReviewRows, selected: number, inner: number): string[] {
+  return list.kind === "reviewers" ? reviewerDetail(list.rows[selected], inner) : runDetail(list.rows[selected]?.record, inner);
 }

@@ -1,7 +1,7 @@
 import { Action, Keyset, legendOf } from "./keys";
 import { formatCpu, formatKb, GroupKind, type ProcNode, type UsageGroup, type UsageSnapshot } from "./proc-usage";
 import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./term";
-import { VIEW_CHROME } from "./perf-views";
+import { VIEW_CHROME, type ListCursor, type ViewFrame } from "./perf-views";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 
 /** The perf tab's process view: one row per workspace (htop style), with its process tree when expanded. Pure. */
@@ -120,40 +120,53 @@ const tint = (row: ProcRow, text: string) => {
   return row.isGroup ? bold(text) : text;
 };
 
-/** The view as screen rows. */
-export function renderProcs(
-  rows: readonly ProcRow[],
-  selected: number,
-  offset: number,
-  height: number,
-  width: number,
-  o: { snapshot: UsageSnapshot | undefined; sort: SortState | undefined; tree: boolean; message?: string; now: number },
-): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - VIEW_CHROME);
-  const state = o.sort;
-  const mark = (label: string, padded: string, id: string) => markCell(padded, label, state, id);
-  const head = `${mark("workspace", "workspace".padEnd(NAME_CELLS), "workspace")} ${mark("procs", "procs".padStart(5), "procs")} ${mark("cpu", "cpu".padStart(6), "cpu")} ${"".padEnd(BAR_CELLS + 2)} ${mark("mem", "mem".padStart(6), "mem")}  busiest / note`;
-  const age = o.snapshot ? `${Math.max(0, Math.round((o.now - o.snapshot.at) / 1000))}s ago` : "no sample yet";
-  const out: string[] = [boxTop(`Processes · ${sortTitle(state, PROC_COLUMNS) || "default order"} · ${age}`, width), boxRow(dim(fit(head, inner)))];
-  const visible = rows.slice(offset, offset + body);
+/** What the process view shows besides its rows: the sample, whether trees are open, and the time its age is read against. */
+export interface ProcsState {
+  snapshot: UsageSnapshot | undefined;
+  tree: boolean;
+  now: number;
+}
+
+const procsHeader = (sort: SortState | undefined): string => {
+  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
+
+  return `${mark("workspace", "workspace".padEnd(NAME_CELLS), "workspace")} ${mark("procs", "procs".padStart(5), "procs")} ${mark("cpu", "cpu".padStart(6), "cpu")} ${"".padEnd(BAR_CELLS + 2)} ${mark("mem", "mem".padStart(6), "mem")}  busiest / note`;
+};
+
+/** The list rows, padded with blank rows to `body`. */
+function procsBody(rows: readonly ProcRow[], cursor: ListCursor, body: number, inner: number): string[] {
+  const out: string[] = [];
+  const visible = rows.slice(cursor.offset, cursor.offset + body);
 
   visible.forEach((row, i) => {
     const text = fit(row.text, inner);
-    out.push(boxRow(offset + i === selected ? inverse(text) : tint(row, text)));
+    out.push(boxRow(cursor.offset + i === cursor.selected ? inverse(text) : tint(row, text)));
   });
 
   for (let i = visible.length; i < body; i++) {
     out.push(boxRow(rows.length === 0 && i === 0 ? dim(fit("no processes sampled yet: the server samples every 10 s", inner)) : fit("", inner)));
   }
 
-  const t = totals(o.snapshot);
-  out.push(boxRow(fit(`total   ${t.procs} processes   cpu ${formatCpu(t.cpuPercent)}   mem ${formatKb(t.rssKb)}`, inner)));
-  out.push(boxRow(fit("", inner)));
-  out.push(boxRow(fit("", inner)));
-  const legend = `${legendOf(Keyset.perfProcs, { [Action.Expand]: "expand" })}   t tree ${o.tree ? "off" : "on"}`;
-  out.push(boxRow(o.message ? bold(fit(o.message, inner)) : dim(fit(legend, inner))));
-  out.push(boxBottom(width, `${o.snapshot?.groups.length ?? 0} groups`));
-
   return out;
+}
+
+/** The view as screen rows. */
+export function renderProcs(rows: readonly ProcRow[], cursor: ListCursor, frame: ViewFrame, o: ProcsState): string[] {
+  const { width, sort: state } = frame;
+  const inner = width - 4;
+  const body = Math.max(1, frame.height - VIEW_CHROME);
+  const age = o.snapshot ? `${Math.max(0, Math.round((o.now - o.snapshot.at) / 1000))}s ago` : "no sample yet";
+  const t = totals(o.snapshot);
+  const legend = `${legendOf(Keyset.perfProcs, { [Action.Expand]: "expand" })}   t tree ${o.tree ? "off" : "on"}`;
+
+  return [
+    boxTop(`Processes · ${sortTitle(state, PROC_COLUMNS) || "default order"} · ${age}`, width),
+    boxRow(dim(fit(procsHeader(state), inner))),
+    ...procsBody(rows, cursor, body, inner),
+    boxRow(fit(`total   ${t.procs} processes   cpu ${formatCpu(t.cpuPercent)}   mem ${formatKb(t.rssKb)}`, inner)),
+    boxRow(fit("", inner)),
+    boxRow(fit("", inner)),
+    boxRow(frame.message ? bold(fit(frame.message, inner)) : dim(fit(legend, inner))),
+    boxBottom(width, `${o.snapshot?.groups.length ?? 0} groups`),
+  ];
 }

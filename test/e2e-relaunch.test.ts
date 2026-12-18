@@ -6,63 +6,63 @@ import { CLI, env, root, tmp, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
-describe("relaunch", () => {
-  const bin = () => join(tmp, "rl-bin");
-  const lines = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : []);
-  const launcherFile = (name: string) => join(root, ".overbridge", "agent", `${name}.launcher.json`);
-  const launcherChild = (name: string): number | undefined => (existsSync(launcherFile(name)) ? JSON.parse(readFileSync(launcherFile(name), "utf8")).child : undefined);
+const bin = () => join(tmp, "rl-bin");
+const lines = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : []);
+const launcherFile = (name: string) => join(root, ".overbridge", "agent", `${name}.launcher.json`);
+const launcherChild = (name: string): number | undefined => (existsSync(launcherFile(name)) ? JSON.parse(readFileSync(launcherFile(name), "utf8")).child : undefined);
 
-  const until = async (done: () => boolean) => {
-    const deadline = Date.now() + 10_000;
+const until = async (done: () => boolean) => {
+  const deadline = Date.now() + 10_000;
 
-    while (!done() && Date.now() < deadline) await Bun.sleep(50);
-  };
+  while (!done() && Date.now() < deadline) await Bun.sleep(50);
+};
 
-  /** A fake claude that logs each start to `runs`, runs `overbridge <ACTION>` once when ACTION is set, then idles. */
-  beforeAll(() => {
-    mkdirSync(bin(), { recursive: true });
-    writeFileSync(
-      join(bin(), "claude"),
-      [
-        "#!/bin/sh",
-        'echo "CM=${CLAUDE_CODE_EXPERIMENTAL_CODE_MODE-unset} NAME=$OVERBRIDGE_NAME ARGS=$*" >> "$RUNS"',
-        'if [ -n "$ACTION" ] && [ ! -e "$RUNS.acted" ]; then touch "$RUNS.acted"; "$BUN" "$CLI" $ACTION > "$RUNS.out" 2>&1; echo "exit=$?" >> "$RUNS.out"; fi',
-        'if [ -n "$EXIT_FIRST" ] && [ ! -e "$RUNS.exited" ]; then touch "$RUNS.exited"; exit 1; fi',
-        'if [ -n "$WRAP" ]; then sleep 30 & echo $! >> "$RUNS.pids"; wait; else exec sleep 30; fi',
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
-    // the same fake stands in for agy, so an agy workspace's argv lands in `runs` too
-    copyFileSync(join(bin(), "claude"), join(bin(), "agy"));
+/** A fake claude that logs each start to `runs`, runs `overbridge <ACTION>` once when ACTION is set, then idles. */
+beforeAll(() => {
+  mkdirSync(bin(), { recursive: true });
+  writeFileSync(
+    join(bin(), "claude"),
+    [
+      "#!/bin/sh",
+      'echo "CM=${CLAUDE_CODE_EXPERIMENTAL_CODE_MODE-unset} NAME=$OVERBRIDGE_NAME ARGS=$*" >> "$RUNS"',
+      'if [ -n "$ACTION" ] && [ ! -e "$RUNS.acted" ]; then touch "$RUNS.acted"; "$BUN" "$CLI" $ACTION > "$RUNS.out" 2>&1; echo "exit=$?" >> "$RUNS.out"; fi',
+      'if [ -n "$EXIT_FIRST" ] && [ ! -e "$RUNS.exited" ]; then touch "$RUNS.exited"; exit 1; fi',
+      'if [ -n "$WRAP" ]; then sleep 30 & echo $! >> "$RUNS.pids"; wait; else exec sleep 30; fi',
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  // the same fake stands in for agy, so an agy workspace's argv lands in `runs` too
+  copyFileSync(join(bin(), "claude"), join(bin(), "agy"));
+});
+
+const supervise = (name: string, extra: Record<string, string> = {}, args: string[] = []) => {
+  const runs = join(tmp, `${name}-runs`);
+
+  const p = Bun.spawn({
+    cmd: [process.execPath, CLI, "claude", name, ...args],
+    cwd: tmp,
+    env: { ...env(), CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1", PATH: `${bin()}:${process.env.PATH}`, RUNS: runs, BUN: process.execPath, CLI, ...extra },
+    stdout: "pipe",
+    stderr: "pipe",
   });
 
-  const supervise = (name: string, extra: Record<string, string> = {}, args: string[] = []) => {
-    const runs = join(tmp, `${name}-runs`);
+  return { p, runs };
+};
 
-    const p = Bun.spawn({
-      cmd: [process.execPath, CLI, "claude", name, ...args],
-      cwd: tmp,
-      env: { ...env(), CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1", PATH: `${bin()}:${process.env.PATH}`, RUNS: runs, BUN: process.execPath, CLI, ...extra },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+/** Give `name`'s agent a conversation on disk, so `--continue` has something to resume. */
+const withConversation = (name: string) => {
+  mkdirSync(transcriptDir(join(root, name)), { recursive: true });
+  writeFileSync(join(transcriptDir(join(root, name)), "s.jsonl"), "{}\n");
+};
 
-    return { p, runs };
-  };
+const stop = async (name: string, p: Bun.Subprocess) => {
+  p.kill("SIGTERM");
+  await p.exited;
+  expect(existsSync(launcherFile(name))).toBe(false);
+};
 
-  /** Give `name`'s agent a conversation on disk, so `--continue` has something to resume. */
-  const withConversation = (name: string) => {
-    mkdirSync(transcriptDir(join(root, name)), { recursive: true });
-    writeFileSync(join(transcriptDir(join(root, name)), "s.jsonl"), "{}\n");
-  };
-
-  const stop = async (name: string, p: Bun.Subprocess) => {
-    p.kill("SIGTERM");
-    await p.exited;
-    expect(existsSync(launcherFile(name))).toBe(false);
-  };
-
+describe("relaunch", () => {
   test("starts Claude with Code Mode on when nothing sets it", async () => {
     expect(ws(["new", "cm"]).code).toBe(0);
     const { p, runs } = supervise("cm", { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "" });
@@ -132,7 +132,9 @@ describe("relaunch", () => {
     expect(lines(runs)[1]).toEndWith("--name rx --continue");
     await stop("rx", p);
   }, 30_000);
+});
 
+describe("relaunch, model and shorthands", () => {
   test("overbridge model restarts the agent on the model, keeps its other settings, and an agent may run it", async () => {
     expect(ws(["new", "md"]).code).toBe(0);
     withConversation("md");

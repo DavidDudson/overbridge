@@ -271,14 +271,22 @@ export interface LogExtra {
   ws?: string;
 }
 
-export function createLogger(deps: LoggerDeps): Logger {
+/** The lines waiting for a file, and the files they go to: a file takes lines up to the size cap, then the next starts. */
+interface LogBuffer {
+  opened: Set<string>;
+  push(line: string): void;
+  take(): { path: string; data: string } | undefined;
+  hasPending(): boolean;
+  full(): boolean;
+  clear(): void;
+}
+
+function createBuffer(deps: LoggerDeps): LogBuffer {
   let seq = 0;
   let path = "";
   let size = 0;
   let pending: string[] = [];
   let pendingBytes = 0;
-  let scheduled = false;
-  let writing = false;
   const opened = new Set<string>();
 
   const open = (): string => {
@@ -322,11 +330,46 @@ export function createLogger(deps: LoggerDeps): Logger {
     while (pendingBytes > MAX_PENDING_BYTES && pending.length) pendingBytes -= pending.shift()?.length ?? 0;
   };
 
+  return {
+    opened,
+    push(line) {
+      pending.push(line);
+      pendingBytes += line.length;
+      drop();
+    },
+    take,
+    hasPending: () => pending.length > 0,
+    full: () => pendingBytes >= FLUSH_BYTES,
+    clear() {
+      pending = [];
+      pendingBytes = 0;
+    },
+  };
+}
+
+function entryOf(deps: LoggerDeps, level: LogLevel, msg: string, extra?: LogExtra): LogEntry {
+  const ws = extra?.ws ?? deps.ws;
+  const entry: LogEntry = { ts: new Date(deps.now()).toISOString(), level, component: deps.component, pid: deps.pid, session: deps.session, build: deps.build, msg: clean(msg, MAX_MSG) };
+
+  if (ws) entry.ws = ws;
+
+  if (extra?.err !== undefined) entry.err = describeError(extra.err);
+
+  if (extra?.op) entry.op = extra.op;
+
+  return entry;
+}
+
+export function createLogger(deps: LoggerDeps): Logger {
+  const buffer = createBuffer(deps);
+  let scheduled = false;
+  let writing = false;
+
   const pump = (): void => {
     scheduled = false;
 
     if (writing) return;
-    const next = take();
+    const next = buffer.take();
 
     if (!next) return;
     writing = true;
@@ -337,7 +380,7 @@ export function createLogger(deps: LoggerDeps): Logger {
         () => {
           writing = false;
 
-          if (pending.length) pump();
+          if (buffer.hasPending()) pump();
         },
         () => {
           writing = false;
@@ -357,23 +400,9 @@ export function createLogger(deps: LoggerDeps): Logger {
   const write = (level: LogLevel, msg: string, extra?: LogExtra): void => {
     try {
       if (RANK[level] > RANK[deps.config().level]) return;
-      const ws = extra?.ws ?? deps.ws;
+      buffer.push(formatLine(entryOf(deps, level, msg, extra)));
 
-      const entry: LogEntry = { ts: new Date(deps.now()).toISOString(), level, component: deps.component, pid: deps.pid, session: deps.session, build: deps.build, msg: clean(msg, MAX_MSG) };
-
-      if (ws) entry.ws = ws;
-
-      if (extra?.err !== undefined) entry.err = describeError(extra.err);
-
-      if (extra?.op) entry.op = extra.op;
-
-      const line = formatLine(entry);
-
-      pending.push(line);
-      pendingBytes += line.length;
-      drop();
-
-      if (pendingBytes >= FLUSH_BYTES) pump();
+      if (buffer.full()) pump();
       else schedule();
     } catch {
       // a log never throws
@@ -388,21 +417,20 @@ export function createLogger(deps: LoggerDeps): Logger {
     flush() {
       try {
         deps.fs.mkdir(deps.dir);
-        let next = take();
+        let next = buffer.take();
 
         while (next) {
           deps.fs.appendSync(next.path, next.data);
-          next = take();
+          next = buffer.take();
         }
       } catch {
-        pending = [];
-        pendingBytes = 0;
+        buffer.clear();
       }
     },
-    files: () => [...opened],
+    files: () => [...buffer.opened],
     prune() {
       try {
-        const keep = new Set(opened);
+        const keep = new Set(buffer.opened);
 
         for (const f of planRetention(deps.fs.list(deps.dir), deps.config(), deps.now(), keep)) deps.fs.remove(f);
       } catch {

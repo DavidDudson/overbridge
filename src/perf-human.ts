@@ -3,7 +3,7 @@ import { type HumanInput, readHumanInputs, searchHumanInputs } from "./human-inp
 import { bucketOf, type HumanStats, HUMAN_BUCKET_LABELS, meanChars, unanswered } from "./human-stats";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { boxBottom, boxRow, boxTop, bold, dim, fit, inverse } from "./term";
-import { VIEW_CHROME } from "./perf-views";
+import { VIEW_CHROME, type ListCursor, type ViewFrame } from "./perf-views";
 import { historyStore } from "./history";
 import { Stage } from "./progress";
 
@@ -90,30 +90,66 @@ export function lengthBuckets(rows: readonly HumanInput[]): string {
   return HUMAN_BUCKET_LABELS.map((l, i) => `${l} ${counts[i]}`).join("  ");
 }
 
-/** The human wordings view as screen rows: one row per prompt; the selected one's full text (cut to three lines) shows below. */
-export function renderHuman(list: readonly HumanInput[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: SortState | undefined, query: string, searching: boolean, stats: HumanStats, message = ""): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - HUMAN_CHROME);
-  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
+/** What the human view's search box holds. */
+export interface HumanSearch {
+  query: string;
+  searching: boolean;
+}
+
+const cell = (sort: SortState | undefined, label: string, padded: string, id: string) => markCell(padded, label, sort, id);
+
+const headerLine = (sort: SortState | undefined): string =>
+  `${cell(sort, "when", "when".padEnd(11), "when")} ${cell(sort, "ws", "ws".padEnd(18), "ws")} ${cell(sort, "merged", "merged".padEnd(11), "merged")} ${cell(sort, "chars", "chars".padStart(6), "chars")}  ${cell(sort, "text", "text", "text")}`;
+
+const searchNote = (s: HumanSearch): string => {
+  if (s.searching) return ` · search: ${s.query}▏`;
+
+  return s.query ? ` · search: ${s.query}` : "";
+};
+
+const rowText = (r: HumanInput, textWidth: number): string =>
+  `${stamp(r.at).padEnd(11)} ${[...r.ws].slice(0, 18).join("").padEnd(18)} ${(r.merged === undefined ? "-" : stamp(r.merged)).padEnd(11)} ${String(r.chars).padStart(6)}  ${[...oneLine(r.text)].slice(0, textWidth).join("")}`;
+
+/** The list rows, padded with blank rows to `body` (the first says why when the list is empty). */
+function listBody(list: readonly HumanInput[], cursor: ListCursor, body: number, inner: number, query: string): string[] {
+  const rows: string[] = [];
   const textWidth = Math.max(10, inner - 48);
-  const header = `${mark("when", "when".padEnd(11), "when")} ${mark("ws", "ws".padEnd(18), "ws")} ${mark("merged", "merged".padEnd(11), "merged")} ${mark("chars", "chars".padStart(6), "chars")}  ${mark("text", "text", "text")}`;
-  const find = searching ? ` · search: ${query}▏` : query ? ` · search: ${query}` : "";
-  const rows: string[] = [boxTop(`Human input · ${windowLabel} · ${sortTitle(sort, HUMAN_COLUMNS) || "default order"}${find}`, width), boxRow(dim(fit(header, inner)))];
-  const visible = list.slice(offset, offset + body);
+  const visible = list.slice(cursor.offset, cursor.offset + body);
 
   for (const [i, r] of visible.entries()) {
-    const text = fit(`${stamp(r.at).padEnd(11)} ${[...r.ws].slice(0, 18).join("").padEnd(18)} ${(r.merged === undefined ? "-" : stamp(r.merged)).padEnd(11)} ${String(r.chars).padStart(6)}  ${[...oneLine(r.text)].slice(0, textWidth).join("")}`, inner);
-    rows.push(boxRow(offset + i === selected ? inverse(text) : text));
+    const text = fit(rowText(r, textWidth), inner);
+    rows.push(boxRow(cursor.offset + i === cursor.selected ? inverse(text) : text));
   }
 
-  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit(query ? `nothing matches "${query}"` : "no input yet: what you type to an agent is kept here, on this machine only", inner)) : fit("", inner)));
-  const picked = list[selected];
-  const lines = picked ? wrap(picked.text, inner - 8, 3) : [];
+  const empty = query ? `nothing matches "${query}"` : "no input yet: what you type to an agent is kept here, on this machine only";
 
-  for (let i = 0; i < 3; i++) rows.push(boxRow(fit(lines[i] === undefined ? "" : `${i === 0 ? "text    " : "        "}${lines[i]}`, inner)));
-  rows.push(boxRow(fit(lengthBuckets(list) + "   " + humanFooter(stats), inner)));
-  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfHuman, { [Action.Filter]: "search", [Action.Refresh]: "reload" })}   w window${searching ? "   enter keep · esc clear" : ""}`, inner))));
-  rows.push(boxBottom(width, `${list.length} prompt${list.length === 1 ? "" : "s"}`));
+  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit(empty, inner)) : fit("", inner)));
 
   return rows;
+}
+
+/** Three lines of the selected prompt's full text. */
+function previewRows(picked: HumanInput | undefined, inner: number): string[] {
+  const lines = picked ? wrap(picked.text, inner - 8, 3) : [];
+
+  return [0, 1, 2].map((i) => boxRow(fit(lines[i] === undefined ? "" : `${i === 0 ? "text    " : "        "}${lines[i]}`, inner)));
+}
+
+/** The human wordings view as screen rows: one row per prompt; the selected one's full text (cut to three lines) shows below. */
+export function renderHuman(list: readonly HumanInput[], cursor: ListCursor, frame: ViewFrame, search: HumanSearch, stats: HumanStats): string[] {
+  const { width, sort, message = "" } = frame;
+  const inner = width - 4;
+  const body = Math.max(1, frame.height - HUMAN_CHROME);
+  const title = `Human input · ${frame.windowLabel} · ${sortTitle(sort, HUMAN_COLUMNS) || "default order"}${searchNote(search)}`;
+  const legend = `${legendOf(Keyset.perfHuman, { [Action.Filter]: "search", [Action.Refresh]: "reload" })}   w window${search.searching ? "   enter keep · esc clear" : ""}`;
+
+  return [
+    boxTop(title, width),
+    boxRow(dim(fit(headerLine(sort), inner))),
+    ...listBody(list, cursor, body, inner, search.query),
+    ...previewRows(list[cursor.selected], inner),
+    boxRow(fit(lengthBuckets(list) + "   " + humanFooter(stats), inner)),
+    boxRow(message ? bold(fit(message, inner)) : dim(fit(legend, inner))),
+    boxBottom(width, `${list.length} prompt${list.length === 1 ? "" : "s"}`),
+  ];
 }

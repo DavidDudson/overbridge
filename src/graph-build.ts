@@ -126,6 +126,59 @@ export interface GraphBuildDeps {
 /** The nx project name `nx run` takes; a name with a colon needs no quoting, since each word is its own argument. */
 const runWord = (project: string, target: string) => `${project}:${target}`;
 
+/** The projects `--affected` leaves to run, or the exit code to stop with. */
+async function affectedProjects(o: GraphBuildOptions, graph: NxGraph, deps: GraphBuildDeps): Promise<{ projects: string[] } | { code: number }> {
+  // `nx graph` does not report what is affected; `nx show projects --affected` does, and `--with-target` leaves out projects that cannot run it
+  const file = o.affectedFile ?? `${o.graphFile}.affected`;
+  const base = o.base ? [`--base=${o.base}`] : [];
+  const showCode = await deps.step(["nx", "show", "projects", "--affected", ...base, `--with-target=${o.target}`, "--json"], file);
+  const listed = showCode === 0 ? deps.read(file) : undefined;
+  deps.remove(file);
+
+  if (showCode !== 0) {
+    deps.log(`overbridge check --graph-build: could not list the affected projects (exit ${showCode})`);
+
+    return { code: showCode };
+  }
+
+  if (!Array.isArray(listed)) {
+    deps.log("overbridge check --graph-build: `nx show projects --affected --json` did not print a list of projects");
+
+    return { code: 1 };
+  }
+
+  // names given with -p are checked whether or not they are affected
+  const missing = (o.projects ?? []).filter((p) => !graph.targets[p]?.includes(o.target));
+
+  if (missing.length) {
+    deps.log(`overbridge check --graph-build: no ${o.target} target on ${missing.join(", ")}`);
+
+    return { code: 1 };
+  }
+
+  const affected = listed.filter(isString).filter((p) => graph.targets[p]?.includes(o.target));
+
+  return { projects: o.projects ? affected.filter((p) => o.projects?.includes(p)) : affected };
+}
+
+/** Runs `target` for each project in order, one check each, stopping at the first failure; returns the exit code. */
+async function runOrder(target: string, projects: readonly string[], deps: GraphBuildDeps): Promise<number> {
+  deps.log(`overbridge check --graph-build: ${projects.length} ${target} runs, one at a time, dependencies first: ${projects.join(" -> ")}`);
+
+  for (const [i, project] of projects.entries()) {
+    deps.log(`overbridge check --graph-build: [${i + 1}/${projects.length}] nx run ${runWord(project, target)}`);
+    const code = await deps.step(["nx", "run", runWord(project, target)]);
+
+    if (code !== 0) {
+      deps.log(`overbridge check --graph-build: stopped at ${project}:${target} (exit ${code}); ${projects.length - i - 1} later projects not run`);
+
+      return code;
+    }
+  }
+
+  return 0;
+}
+
 /** Read the graph (one check), then run each project's target (one check each), stopping at the first failure. Returns the exit code. */
 export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Promise<number> {
   const graphCmd = ["nx", "graph", `--file=${o.graphFile}`];
@@ -150,36 +203,10 @@ export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Pr
   let projects = o.projects;
 
   if (o.affected) {
-    // `nx graph` does not report what is affected; `nx show projects --affected` does, and `--with-target` leaves out projects that cannot run it
-    const file = o.affectedFile ?? `${o.graphFile}.affected`;
-    const base = o.base ? [`--base=${o.base}`] : [];
-    const showCode = await deps.step(["nx", "show", "projects", "--affected", ...base, `--with-target=${o.target}`, "--json"], file);
-    const listed = showCode === 0 ? deps.read(file) : undefined;
-    deps.remove(file);
+    const found = await affectedProjects(o, graph, deps);
 
-    if (showCode !== 0) {
-      deps.log(`overbridge check --graph-build: could not list the affected projects (exit ${showCode})`);
-
-      return showCode;
-    }
-
-    if (!Array.isArray(listed)) {
-      deps.log("overbridge check --graph-build: `nx show projects --affected --json` did not print a list of projects");
-
-      return 1;
-    }
-
-    // names given with -p are checked whether or not they are affected
-    const missing = (o.projects ?? []).filter((p) => !graph.targets[p]?.includes(o.target));
-
-    if (missing.length) {
-      deps.log(`overbridge check --graph-build: no ${o.target} target on ${missing.join(", ")}`);
-
-      return 1;
-    }
-
-    const affected = listed.filter(isString).filter((p) => graph.targets[p]?.includes(o.target));
-    projects = o.projects ? affected.filter((p) => o.projects?.includes(p)) : affected;
+    if ("code" in found) return found.code;
+    projects = found.projects;
   }
 
   const order = buildOrder(graph, o.target, { projects, only: o.only });
@@ -196,20 +223,7 @@ export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Pr
     return 0;
   }
 
-  deps.log(`overbridge check --graph-build: ${order.projects.length} ${o.target} runs, one at a time, dependencies first: ${order.projects.join(" -> ")}`);
-
-  for (const [i, project] of order.projects.entries()) {
-    deps.log(`overbridge check --graph-build: [${i + 1}/${order.projects.length}] nx run ${runWord(project, o.target)}`);
-    const code = await deps.step(["nx", "run", runWord(project, o.target)]);
-
-    if (code !== 0) {
-      deps.log(`overbridge check --graph-build: stopped at ${project}:${o.target} (exit ${code}); ${order.projects.length - i - 1} later projects not run`);
-
-      return code;
-    }
-  }
-
-  return 0;
+  return runOrder(o.target, order.projects, deps);
 }
 
 export const readGraphFile = (file: string): Json | undefined => {

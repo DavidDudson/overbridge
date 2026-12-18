@@ -303,8 +303,16 @@ export function findArtifact(ref: string, all: readonly Artifact[]): Artifact | 
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "artifact";
 
+/** What `registerArtifact` writes: its kind, a title for the heading and file name, and the text. */
+export interface RegisteredContent {
+  kind: ArtifactKind;
+  title: string;
+  text: string;
+}
+
 /** Register content as an artifact of `ws` and return its file. A `title` with no heading in the text is added as one. */
-export function registerArtifact(ws: string, kind: ArtifactKind, title: string, text: string, now = Date.now(), deps: Pick<ArtifactDeps, "registeredDir"> = defaultArtifactDeps()): string {
+export function registerArtifact(ws: string, content: RegisteredContent, now = Date.now(), deps: Pick<ArtifactDeps, "registeredDir"> = defaultArtifactDeps()): string {
+  const { kind, title, text } = content;
   const dir = deps.registeredDir(ws);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const body = /^#{1,6}\s+\S/m.test(text) || !title ? text : `# ${title}\n\n${text}`;

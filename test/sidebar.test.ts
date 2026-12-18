@@ -58,7 +58,7 @@ describe("entry cards", () => {
   });
 
   test("a frame fits the height and width exactly, with a card per entry and the limits inside", () => {
-    const rows = renderSidebar(list, 0, 0, 20, 30, undefined, 0);
+    const rows = renderSidebar(list, 0, { offset: 0, height: 20, width: 30, limits: undefined, now: 0 });
     expect(rows).toHaveLength(20);
 
     for (const r of rows) expect(textWidth(r.replace(/\x1b\[[0-9;]*m/g, ""))).toBe(30);
@@ -69,16 +69,16 @@ describe("entry cards", () => {
 
   test("the `? keys` hint and the version sit in the bottom-left corner", () => {
     const plain = (r: string) => r.replace(/\x1b\[[0-9;]*m/g, "");
-    const last = plain(renderSidebar(list, 0, 0, 20, 30, undefined, 0, "v1.2.3").at(-1)!);
+    const last = plain(renderSidebar(list, 0, { offset: 0, height: 20, width: 30, limits: undefined, now: 0, version: "v1.2.3" }).at(-1)!);
     expect(last.startsWith("╰─ ? keys · v1.2.3 ─")).toBe(true);
     expect(textWidth(last)).toBe(30);
-    expect(plain(renderSidebar(list, 0, 0, 20, 30, undefined, 0).at(-1)!).startsWith("╰─ ? keys ─")).toBe(true);
+    expect(plain(renderSidebar(list, 0, { offset: 0, height: 20, width: 30, limits: undefined, now: 0 }).at(-1)!).startsWith("╰─ ? keys ─")).toBe(true);
   });
 
   test("an open help panel takes rows from the list, above the bottom border", () => {
     const plain = (r: string) => r.replace(/\x1b\[[0-9;]*m/g, "");
     const help = ["├" + "─".repeat(28) + "┤", "│ Hotkeys                    │", "│ j/k move                   │"];
-    const rows = renderSidebar(list, 0, 0, 20, 30, undefined, 0, "", IDLE_FOOTER, {}, help).map(plain);
+    const rows = renderSidebar(list, 0, { offset: 0, height: 20, width: 30, limits: undefined, now: 0, version: "", footer: IDLE_FOOTER, view: {}, help }).map(plain);
     expect(rows).toHaveLength(20);
     expect(rows.slice(-4, -1)).toEqual(help);
     expect(rows.at(-1)).toContain("? keys");
@@ -93,18 +93,19 @@ describe("entry cards", () => {
   });
 
   test("a window starts at the offset", () => {
-    const rows = renderSidebar(list, 3, 3, 12, 30, undefined, 0);
+    const rows = renderSidebar(list, 3, { offset: 3, height: 12, width: 30, limits: undefined, now: 0 });
     expect(rows[1]).toContain("⌥4 ");
   });
 });
 
+const root = entry("@root", "○", "Orchestrator", Section.Orchestration);
+const withRoot = [root, ...list];
+const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
+
 describe("orchestration frame", () => {
-  const root = entry("@root", "○", "Orchestrator", Section.Orchestration);
-  const withRoot = [root, ...list];
-  const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
 
   test("draws above Workspaces with no number or glyph, and the workspaces number from ⌥1 under it", () => {
-    const rows = plain(renderSidebar(withRoot, 0, 2, 20, 30, undefined, 0));
+    const rows = plain(renderSidebar(withRoot, 0, { offset: 2, height: 20, width: 30, limits: undefined, now: 0 }));
     expect(rows).toHaveLength(20);
     expect(rows[0]).toContain("Orchestration");
     expect(rows[1]).toBe("│ Orchestrator               │");
@@ -133,7 +134,7 @@ describe("orchestration frame", () => {
   });
 
   test("a digit past the workspace count goes nowhere", () => {
-    expect(stepFor(key("9"), 0, 0, Array(4).fill(2), 10, 1)).toEqual({ target: undefined, pending: "" });
+    expect(stepFor(key("9"), 0, { offset: 0, heights: Array(4).fill(2), rows: 10, pinned: 1 })).toEqual({ target: undefined, pending: "" });
   });
 
   test("a list tab shows its name and badge on one row, with no number or glyph", () => {
@@ -142,68 +143,70 @@ describe("orchestration frame", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]!.trimEnd()).toBe("Tickets 1  🟢");
   });
+});
 
-  describe("one line at every width", () => {
-    const tab = (over: Partial<Entry>): Entry => ({ ...entry("@prs", "○", "Pull Requests", Section.Orchestration), ...over });
-    const busy = Date.now();
+describe("one line at every width", () => {
+  const tab = (over: Partial<Entry>): Entry => ({ ...entry("@prs", "○", "Pull Requests", Section.Orchestration), ...over });
+  const busy = Date.now();
 
-    const cases: [string, Entry][] = [
-      ["a pane tab with a badge", tab({ state: "busy", since: busy, badge: { count: 2, icons: [{ icon: "🟢", color: "green", rank: 0 }] } })],
-      ["a fault", tab({ fault: "worker exited\nstack trace" })],
-      ["the Orchestrator with counters", { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } }],
-    ];
+  const cases: [string, Entry][] = [
+    ["a pane tab with a badge", tab({ state: "busy", since: busy, badge: { count: 2, icons: [{ icon: "🟢", color: "green", rank: 0 }] } })],
+    ["a fault", tab({ fault: "worker exited\nstack trace" })],
+    ["the Orchestrator with counters", { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } }],
+  ];
 
-    for (const [name, e] of cases) {
-      for (const width of [8, 14, 20, 30, 50, 80]) {
-        test(`${name} is one row within ${width} columns`, () => {
-          const lines = entryLines(e, -1, false, width);
-          expect(lines).toHaveLength(1);
-          expect(entryHeight(e, -1, width)).toBe(1);
-          expect(textWidth(plain(lines)[0]!)).toBeLessThanOrEqual(width);
-          expect(textWidth(plain(entryLines(e, -1, true, width))[0]!)).toBeLessThanOrEqual(width);
-        });
-      }
+  for (const [name, e] of cases) {
+    for (const width of [8, 14, 20, 30, 50, 80]) {
+      test(`${name} is one row within ${width} columns`, () => {
+        const lines = entryLines(e, -1, false, width);
+        expect(lines).toHaveLength(1);
+        expect(entryHeight(e, -1, width)).toBe(1);
+        expect(textWidth(plain(lines)[0]!)).toBeLessThanOrEqual(width);
+        expect(textWidth(plain(entryLines(e, -1, true, width))[0]!)).toBeLessThanOrEqual(width);
+      });
     }
+  }
 
-    test("a fault is a coloured marker and short text on the same row", () => {
-      const line = entryLines(cases[1]![1], -1, false, 60)[0]!;
-      expect(plain([line])[0]!.trimEnd()).toBe("Pull Requests  ✗ worker exited");
-      expect(line).toContain("\x1b[31m");
-    });
-
-    test("narrow width drops the lowest priority first: receipt, counters, badge, state, then cuts to the name", () => {
-      const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } };
-      const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
-      expect(at(80)).toContain("last turn");
-      expect(at(60)).toContain("2 watching");
-      expect(at(60)).not.toContain("last turn");
-      expect(at(26)).toBe("Orchestrator  4m finished");
-      expect(at(14)).toBe("Orchestrator");
-    });
-
-    test("a first segment with room for at least four columns is cut, with less it is dropped", () => {
-      const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 } };
-      const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
-      expect(at(20)).toBe("Orchestrator  4m fi…");
-      expect(at(18)).toBe("Orchestrator  4m …");
-      expect(at(17)).toBe("Orchestrator");
-    });
-
-    test("heights are one for every orchestration entry, so the frame is its cards plus borders", () => {
-      const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
-      expect(heights.slice(0, cases.length)).toEqual(Array(cases.length).fill(1));
-      expect(pinnedRowsFor(heights, cases.length)).toBe(cases.length + 2);
-    });
-
-    test("a click on each orchestration row picks that card", () => {
-      const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
-
-      for (let i = 0; i < cases.length; i++) {
-        expect(targetFor({ kind: "click", col: 3, row: 1 + i }, cases.length + 2, 0, heights, 10, cases.length)).toBe(i);
-      }
-    });
+  test("a fault is a coloured marker and short text on the same row", () => {
+    const line = entryLines(cases[1]![1], -1, false, 60)[0]!;
+    expect(plain([line])[0]!.trimEnd()).toBe("Pull Requests  ✗ worker exited");
+    expect(line).toContain("\x1b[31m");
   });
 
+  test("narrow width drops the lowest priority first: receipt, counters, badge, state, then cuts to the name", () => {
+    const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } };
+    const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
+    expect(at(80)).toContain("last turn");
+    expect(at(60)).toContain("2 watching");
+    expect(at(60)).not.toContain("last turn");
+    expect(at(26)).toBe("Orchestrator  4m finished");
+    expect(at(14)).toBe("Orchestrator");
+  });
+
+  test("a first segment with room for at least four columns is cut, with less it is dropped", () => {
+    const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 } };
+    const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
+    expect(at(20)).toBe("Orchestrator  4m fi…");
+    expect(at(18)).toBe("Orchestrator  4m …");
+    expect(at(17)).toBe("Orchestrator");
+  });
+
+  test("heights are one for every orchestration entry, so the frame is its cards plus borders", () => {
+    const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
+    expect(heights.slice(0, cases.length)).toEqual(Array(cases.length).fill(1));
+    expect(pinnedRowsFor(heights, cases.length)).toBe(cases.length + 2);
+  });
+
+  test("a click on each orchestration row picks that card", () => {
+    const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
+
+    for (let i = 0; i < cases.length; i++) {
+      expect(targetFor({ kind: "click", col: 3, row: 1 + i }, cases.length + 2, { offset: 0, heights, rows: 10, pinned: cases.length })).toBe(i);
+    }
+  });
+});
+
+describe("orchestration frame: entries and clicks", () => {
   test("withCounts counts watched and needs-you workspaces on the Orchestrator only", () => {
     const stats = entry("@perf", "○", "Stats", Section.Orchestration);
     const out = withCounts([root, stats, entry("w", "○", "w", Section.Watching), { ...entry("x"), state: "waiting" }, entry("y")]);
@@ -218,20 +221,20 @@ describe("orchestration frame", () => {
   });
 
   test("the current entry is inverse in either frame", () => {
-    expect(renderSidebar(withRoot, 0, 0, 20, 30, undefined, 0)[1]).toContain("\x1b[7m");
-    expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[1]).not.toContain("\x1b[7m");
-    expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[5]).toContain("\x1b[7m");
+    expect(renderSidebar(withRoot, 0, { offset: 0, height: 20, width: 30, limits: undefined, now: 0 })[1]).toContain("\x1b[7m");
+    expect(renderSidebar(withRoot, 1, { offset: 0, height: 20, width: 30, limits: undefined, now: 0 })[1]).not.toContain("\x1b[7m");
+    expect(renderSidebar(withRoot, 1, { offset: 0, height: 20, width: 30, limits: undefined, now: 0 })[5]).toContain("\x1b[7m");
   });
 
   test("no orchestration entries, no frame", () => {
-    expect(plain(renderSidebar(list, 0, 0, 20, 30, undefined, 0))[0]).toContain("Workspaces");
+    expect(plain(renderSidebar(list, 0, { offset: 0, height: 20, width: 30, limits: undefined, now: 0 }))[0]).toContain("Workspaces");
   });
 
   test("a click picks a pinned card, or a workspace card through the offset; borders pick nothing", () => {
     const h = Array(withRoot.length).fill(2);
     const rows = bodyRowsFor(20, pinnedRowsFor(h, 1));
     expect(rows).toBe(11);
-    const click = (row: number, current = 3) => targetFor({ kind: "click", col: 3, row }, current, 2, h, rows, 1);
+    const click = (row: number, current = 3) => targetFor({ kind: "click", col: 3, row }, current, { offset: 2, heights: h, rows, pinned: 1 });
     expect(click(0)).toBeUndefined();
     expect(click(1)).toBe(0);
     expect(click(2)).toBe(0);
@@ -243,11 +246,11 @@ describe("orchestration frame", () => {
 
   test("keys step and jump across both frames", () => {
     const h = Array(withRoot.length).fill(2);
-    expect(targetFor(key("up"), 1, 0, h, 10, 1)).toBe(0);
-    expect(targetFor(key("down"), 0, 0, h, 10, 1)).toBe(1);
-    expect(stepFor(key("1"), 4, 0, h, 10, 1)).toEqual({ pending: "1" });
-    expect(stepFor(key("3"), 0, 0, h, 10, 1)).toEqual({ target: 3, pending: "" });
-    expect(stepFor(key("2"), 0, 0, h, 10, 1, "1")).toEqual({ target: 12, pending: "" });
+    expect(targetFor(key("up"), 1, { offset: 0, heights: h, rows: 10, pinned: 1 })).toBe(0);
+    expect(targetFor(key("down"), 0, { offset: 0, heights: h, rows: 10, pinned: 1 })).toBe(1);
+    expect(stepFor(key("1"), 4, { offset: 0, heights: h, rows: 10, pinned: 1 })).toEqual({ pending: "1" });
+    expect(stepFor(key("3"), 0, { offset: 0, heights: h, rows: 10, pinned: 1 })).toEqual({ target: 3, pending: "" });
+    expect(stepFor(key("2"), 0, { offset: 0, heights: h, rows: 10, pinned: 1 }, "1")).toEqual({ target: 12, pending: "" });
     expect(commitDigit("1", withRoot, withRoot[4]!.tab, withRoot[4]!.tab)).toBe(1);
   });
 
@@ -306,21 +309,21 @@ describe("wrapping", () => {
 describe("targetFor", () => {
   const h = Array(12).fill(2);
   test("up/down and j/k step without wrapping", () => {
-    expect(targetFor(key("down"), 2, 0, h, 20)).toBe(3);
-    expect(targetFor(key("j"), 2, 0, h, 20)).toBe(3);
-    expect(targetFor(key("up"), 2, 0, h, 20)).toBe(1);
-    expect(targetFor(key("k"), 2, 0, h, 20)).toBe(1);
-    expect(targetFor(key("up"), 0, 0, h, 20)).toBeUndefined();
-    expect(targetFor(key("down"), 11, 0, h, 20)).toBeUndefined();
+    expect(targetFor(key("down"), 2, { offset: 0, heights: h, rows: 20 })).toBe(3);
+    expect(targetFor(key("j"), 2, { offset: 0, heights: h, rows: 20 })).toBe(3);
+    expect(targetFor(key("up"), 2, { offset: 0, heights: h, rows: 20 })).toBe(1);
+    expect(targetFor(key("k"), 2, { offset: 0, heights: h, rows: 20 })).toBe(1);
+    expect(targetFor(key("up"), 0, { offset: 0, heights: h, rows: 20 })).toBeUndefined();
+    expect(targetFor(key("down"), 11, { offset: 0, heights: h, rows: 20 })).toBeUndefined();
   });
 
   test("a click picks the row under it, through the scroll offset", () => {
-    expect(targetFor({ kind: "click", col: 3, row: 3 }, 0, 4, h, 20)).toBe(5);
-    expect(targetFor({ kind: "click", col: 3, row: 40 }, 0, 0, h, 20)).toBeUndefined();
+    expect(targetFor({ kind: "click", col: 3, row: 3 }, 0, { offset: 4, heights: h, rows: 20 })).toBe(5);
+    expect(targetFor({ kind: "click", col: 3, row: 40 }, 0, { offset: 0, heights: h, rows: 20 })).toBeUndefined();
   });
 
   test("other keys do nothing", () => {
-    expect(targetFor(key("x"), 0, 0, h, 20)).toBeUndefined();
+    expect(targetFor(key("x"), 0, { offset: 0, heights: h, rows: 20 })).toBeUndefined();
   });
 });
 
@@ -329,33 +332,33 @@ describe("stepFor", () => {
   const h4 = Array(4).fill(2);
 
   test("a digit no two-digit tab starts with jumps at once; out of range or the current tab does nothing", () => {
-    expect(stepFor(key("5"), 0, 0, h14, 20)).toEqual({ target: 4, pending: "" });
-    expect(stepFor(key("9"), 0, 0, h4, 20).target).toBeUndefined();
-    expect(stepFor(key("1"), 0, 0, h4, 20)).toEqual({ target: undefined, pending: "" });
-    expect(stepFor(key("0"), 0, 0, h14, 20)).toEqual({ pending: "" });
+    expect(stepFor(key("5"), 0, { offset: 0, heights: h14, rows: 20 })).toEqual({ target: 4, pending: "" });
+    expect(stepFor(key("9"), 0, { offset: 0, heights: h4, rows: 20 }).target).toBeUndefined();
+    expect(stepFor(key("1"), 0, { offset: 0, heights: h4, rows: 20 })).toEqual({ target: undefined, pending: "" });
+    expect(stepFor(key("0"), 0, { offset: 0, heights: h14, rows: 20 })).toEqual({ pending: "" });
   });
 
   test("a digit that could start a two-digit tab is held", () => {
-    expect(stepFor(key("1"), 3, 0, Array(10).fill(2), 20)).toEqual({ pending: "1" });
-    expect(stepFor(key("1"), 3, 0, Array(9).fill(2), 20)).toEqual({ target: 0, pending: "" });
+    expect(stepFor(key("1"), 3, { offset: 0, heights: Array(10).fill(2), rows: 20 })).toEqual({ pending: "1" });
+    expect(stepFor(key("1"), 3, { offset: 0, heights: Array(9).fill(2), rows: 20 })).toEqual({ target: 0, pending: "" });
   });
 
   test("a second digit picks the two-digit tab, or the held digit's own tab past the end", () => {
-    expect(stepFor(key("2"), 0, 0, h14, 20, 0, "1")).toEqual({ target: 11, pending: "" });
-    expect(stepFor(key("0"), 0, 0, h14, 20, 0, "1")).toEqual({ target: 9, pending: "" });
-    expect(stepFor(key("7"), 3, 0, h14, 20, 0, "1")).toEqual({ target: 0, pending: "" });
+    expect(stepFor(key("2"), 0, { offset: 0, heights: h14, rows: 20, pinned: 0 }, "1")).toEqual({ target: 11, pending: "" });
+    expect(stepFor(key("0"), 0, { offset: 0, heights: h14, rows: 20, pinned: 0 }, "1")).toEqual({ target: 9, pending: "" });
+    expect(stepFor(key("7"), 3, { offset: 0, heights: h14, rows: 20, pinned: 0 }, "1")).toEqual({ target: 0, pending: "" });
   });
 
   test("any other input drops the held digit", () => {
-    expect(stepFor(key("down"), 0, 0, h14, 20, 0, "1")).toEqual({ target: 1, pending: "" });
-    expect(stepFor(key("x"), 0, 0, h14, 20, 0, "1").pending).toBe("");
+    expect(stepFor(key("down"), 0, { offset: 0, heights: h14, rows: 20, pinned: 0 }, "1")).toEqual({ target: 1, pending: "" });
+    expect(stepFor(key("x"), 0, { offset: 0, heights: h14, rows: 20, pinned: 0 }, "1").pending).toBe("");
   });
 
   test("←/h and →/l travel the history", () => {
-    expect(stepFor(key("left"), 0, 0, h14, 20, 0, "1")).toEqual({ travel: Travel.Back, pending: "" });
-    expect(stepFor(key("h"), 0, 0, h14, 20).travel).toBe(Travel.Back);
-    expect(stepFor(key("right"), 0, 0, h14, 20).travel).toBe(Travel.Forward);
-    expect(stepFor(key("l"), 0, 0, h14, 20).travel).toBe(Travel.Forward);
+    expect(stepFor(key("left"), 0, { offset: 0, heights: h14, rows: 20, pinned: 0 }, "1")).toEqual({ travel: Travel.Back, pending: "" });
+    expect(stepFor(key("h"), 0, { offset: 0, heights: h14, rows: 20 }).travel).toBe(Travel.Back);
+    expect(stepFor(key("right"), 0, { offset: 0, heights: h14, rows: 20 }).travel).toBe(Travel.Forward);
+    expect(stepFor(key("l"), 0, { offset: 0, heights: h14, rows: 20 }).travel).toBe(Travel.Forward);
   });
 });
 
@@ -396,22 +399,22 @@ describe("click switches tab and focuses Claude", () => {
   const click = (row: number): Input => ({ kind: "click", col: 3, row });
 
   test("stepFor reports the clicked entry, the current one too", () => {
-    expect(stepFor(click(3), 0, 4, h, 20)).toEqual({ target: 5, clicked: 5, pending: "" });
-    expect(stepFor(click(1), 0, 0, h, 20).clicked).toBe(0);
-    expect(stepFor(click(1), 0, 0, h, 20).target).toBeUndefined();
-    expect(stepFor(click(40), 0, 0, h, 20).clicked).toBeUndefined();
-    expect(stepFor(key("down"), 0, 0, h, 20).clicked).toBeUndefined();
+    expect(stepFor(click(3), 0, { offset: 4, heights: h, rows: 20 })).toEqual({ target: 5, clicked: 5, pending: "" });
+    expect(stepFor(click(1), 0, { offset: 0, heights: h, rows: 20 }).clicked).toBe(0);
+    expect(stepFor(click(1), 0, { offset: 0, heights: h, rows: 20 }).target).toBeUndefined();
+    expect(stepFor(click(40), 0, { offset: 0, heights: h, rows: 20 }).clicked).toBeUndefined();
+    expect(stepFor(key("down"), 0, { offset: 0, heights: h, rows: 20 }).clicked).toBeUndefined();
   });
 
   test("with pinned rows, a click maps to the right frame and the current pinned tab still reports clicked", () => {
     // heights 2 each, 2 pinned: pinned frame rows 0..5, body below
-    const pinnedHit = stepFor(click(1), 5, 0, h, 20, 2);
+    const pinnedHit = stepFor(click(1), 5, { offset: 0, heights: h, rows: 20, pinned: 2 });
     expect(pinnedHit.clicked).toBe(0);
     expect(pinnedHit.target).toBe(0);
-    const current = stepFor(click(1), 0, 0, h, 20, 2);
+    const current = stepFor(click(1), 0, { offset: 0, heights: h, rows: 20, pinned: 2 });
     expect(current.clicked).toBe(0);
     expect(current.target).toBeUndefined();
-    const body = stepFor(click(8), 0, 2, h, 20, 2);
+    const body = stepFor(click(8), 0, { offset: 2, heights: h, rows: 20, pinned: 2 });
     expect(body.clicked).toBeGreaterThanOrEqual(2);
     expect(body.target).toBe(body.clicked);
   });
@@ -586,14 +589,14 @@ describe("new workspace prompt", () => {
     }, start);
 
   test("an idle footer takes no row: only the two limit rows sit above the bottom border", () => {
-    const rows = renderSidebar(list, 0, 0, 20, 60, undefined, 0).map(strip);
+    const rows = renderSidebar(list, 0, { offset: 0, height: 20, width: 60, limits: undefined, now: 0 }).map(strip);
     expect(rows.at(-3)).toContain("Hourly");
     expect(rows.at(-2)).toContain("Weekly");
     expect(rows).toHaveLength(20);
   });
 
   test("a prompt takes one row under the limits and the frame keeps its height", () => {
-    const rows = renderSidebar(list, 0, 0, 20, 60, undefined, 0, "", EMPTY_PROMPT).map(strip);
+    const rows = renderSidebar(list, 0, { offset: 0, height: 20, width: 60, limits: undefined, now: 0, version: "", footer: EMPTY_PROMPT }).map(strip);
     expect(rows.at(-3)).toContain("Weekly");
     expect(rows.at(-2)).toContain("new ws: █");
     expect(rows).toHaveLength(20);
@@ -791,7 +794,7 @@ describe("recently finished", () => {
 
   test("lists each removed workspace under its header, with how far it got, in rows the cards leave empty", () => {
     const short = list.slice(0, 2);
-    const rows = renderSidebar(short, 0, 0, 20, 40, undefined, 2 * HOUR_MS, "", IDLE_FOOTER, {}, [], undefined, records).map(plain);
+    const rows = renderSidebar(short, 0, { offset: 0, height: 20, width: 40, limits: undefined, now: 2 * HOUR_MS, version: "", footer: IDLE_FOOTER, view: {}, help: [], finished: records }).map(plain);
     expect(rows).toHaveLength(20);
 
     for (const r of rows) expect(textWidth(r)).toBe(40);
@@ -804,7 +807,7 @@ describe("recently finished", () => {
   });
 
   test("a full list leaves no room, so the section does not show", () => {
-    const rows = renderSidebar(list, 0, 0, 12, 40, undefined, 0, "", IDLE_FOOTER, {}, [], undefined, records).map(plain);
+    const rows = renderSidebar(list, 0, { offset: 0, height: 12, width: 40, limits: undefined, now: 0, version: "", footer: IDLE_FOOTER, view: {}, help: [], finished: records }).map(plain);
     expect(rows.some((r) => r.includes("Recently finished"))).toBe(false);
   });
 
@@ -839,7 +842,7 @@ describe("recently finished", () => {
   });
 
   test("no cleanups, no section", () => {
-    const rows = renderSidebar(list.slice(0, 1), 0, 0, 20, 40, undefined, 0).map(plain);
+    const rows = renderSidebar(list.slice(0, 1), 0, { offset: 0, height: 20, width: 40, limits: undefined, now: 0 }).map(plain);
     expect(rows.some((r) => r.includes("Recently finished"))).toBe(false);
   });
 });

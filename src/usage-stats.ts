@@ -139,7 +139,7 @@ export interface LimitsView {
 /** The limits over [from, to]; an all-time window (`from` 0) starts its series at the first sample. */
 export function limitsView(series: Series, from: number, to: number, gapMs: number, workingHours?: WorkingHours): LimitsView {
   const start = from > 0 ? from : (series.limits[0]?.at ?? to);
-  const stat = (w: LimitWindow) => foldLimit(series.limits, w, from, to, gapMs, workingHours);
+  const stat = (w: LimitWindow) => foldLimit(series.limits, w, from, to, { maxGapMs: gapMs, workingHours });
   const cells = (w: LimitWindow) => bucketSeries(series.limits, (r) => r[w]?.pct, start, to, SERIES_BUCKETS).map((v) => v ?? null);
   const fiveHour = stat("fiveHour");
   const weekly = stat("weekly");

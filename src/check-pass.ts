@@ -165,26 +165,33 @@ export function resolveRef(dir: string, ref: string): string | undefined {
 }
 
 /** The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated). */
-const passKey = (repo: string, dir: string, command: string): string => createHash("sha256").update(JSON.stringify([repo, dir, command])).digest("hex");
+const passKey = (target: PassTarget): string => createHash("sha256").update(JSON.stringify([target.repo, target.dir ?? "", target.command])).digest("hex");
+
+/** What a pass or failure is stored for: the command, the repo it ran in and its repo-relative directory (the root when absent). */
+interface PassTarget {
+  repo: string;
+  command: string;
+  dir?: string;
+}
 
 /** Whether a run that started on tree `before` may record a pass: it passed and the worktree did not change under it. */
 export const shouldRecord = (code: number, before: string | undefined, after: string | undefined): boolean => code === 0 && before !== undefined && after === before;
 
 /** Whether exactly `command` in `repo`, run from repo-relative `dir`, last passed on `tree`. */
-export const passedOn = (store: PassStore, repo: string, command: string, tree: string, dir = ""): boolean => store[passKey(repo, dir, command)]?.tree === tree;
+export const passedOn = (store: PassStore, repo: string, command: string, tree: string, dir = ""): boolean => store[passKey({ repo, dir, command })]?.tree === tree;
 
 /** `store` with `command`'s pass on `tree` recorded, the oldest dropped past `KEPT_PASSES`. */
-export function withPass(store: PassStore, repo: string, command: string, tree: string, atMs: number, dir = ""): PassStore {
-  const key = passKey(repo, dir, command);
+export function withPass(store: PassStore, target: PassTarget, tree: string, atMs: number): PassStore {
+  const key = passKey(target);
 
   return Object.fromEntries([...Object.entries(store).filter(([k]) => k !== key), [key, { tree, atMs }] as const].slice(-KEPT_PASSES));
 }
 
 /** Record a pass. Two checks ending together can drop one entry, which only costs a rerun. Never throws. */
-export function recordPass(meta: string, repo: string, command: string, tree: string, atMs = Date.now(), dir = "") {
+export function recordPass(meta: string, target: PassTarget, tree: string, atMs = Date.now()) {
   try {
     const tmp = `${passesFile(meta)}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(withPass(readPasses(meta), repo, command, tree, atMs, dir)) + "\n");
+    writeFileSync(tmp, JSON.stringify(withPass(readPasses(meta), target, tree, atMs)) + "\n");
     renameSync(tmp, passesFile(meta));
   } catch {
     // best effort
@@ -222,9 +229,9 @@ export function readFailures(meta: string): FailureStore {
 }
 
 /** The failure to replay for exactly `command` in `repo`, run from repo-relative `dir`, on `tree`, if it is younger than its kind's limit. A passing rerun on the same stamp is a pass, which is answered before this is read. */
-export function failedOn(store: FailureStore, repo: string, command: string, tree: string, dir = "", nowMs = Date.now()): Failure | undefined {
-  const f = store[passKey(repo, dir, command)];
-  const limit = checkKind(command) === "test" ? TEST_FAILURE_MAX_AGE_MS : FAILURE_MAX_AGE_MS;
+export function failedOn(store: FailureStore, target: PassTarget, tree: string, nowMs = Date.now()): Failure | undefined {
+  const f = store[passKey(target)];
+  const limit = checkKind(target.command) === "test" ? TEST_FAILURE_MAX_AGE_MS : FAILURE_MAX_AGE_MS;
 
   return f?.tree === tree && nowMs - f.atMs < limit && replayableFailure(f.exit, f.tail) ? f : undefined;
 }
@@ -253,7 +260,7 @@ export const TEST_FAILURE_MAX_AGE_MS = 2 * 60_000;
 
 /** `store` with the failure recorded, or, with `failure` undefined, the command's entry dropped. */
 export function withFailure(store: FailureStore, repo: string, command: string, failure: Failure | undefined, dir = ""): FailureStore {
-  const key = passKey(repo, dir, command);
+  const key = passKey({ repo, dir, command });
   const rest = Object.entries(store).filter(([k]) => k !== key);
 
   return Object.fromEntries((failure ? [...rest, [key, failure] as const] : rest).slice(-KEPT_PASSES));
@@ -264,7 +271,7 @@ export function recordFailure(meta: string, repo: string, command: string, failu
   try {
     const store = readFailures(meta);
 
-    if (!failure && !(passKey(repo, dir, command) in store)) return;
+    if (!failure && !(passKey({ repo, dir, command }) in store)) return;
 
     const tmp = `${failuresFile(meta)}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(withFailure(store, repo, command, failure, dir)) + "\n", { mode: 0o600 });

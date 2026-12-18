@@ -120,6 +120,36 @@ export interface CheckPressure {
 
 export const emptyPressure = (): CheckPressure => ({ runs: 0, waited: 0, queuedMs: 0, maxDepth: 0, capMs: 0, gateMs: 0, waitsMs: {}, unattributedMs: 0, untrackedMs: 0, hours: [] });
 
+interface WaitSplit {
+  unattributedMs: number;
+  untrackedMs: number;
+}
+
+type WaitSums = Pick<CheckPressure, "waited" | "queuedMs" | "maxDepth" | "capMs" | "gateMs" | "waitsMs" | "unattributedMs" | "untrackedMs">;
+
+function addWait(into: WaitSums, f: WaitFacts, recorded: WaitsMs, split: WaitSplit): void {
+  into.waited++;
+  into.queuedMs += f.waitedMs;
+  into.maxDepth = Math.max(into.maxDepth, f.depth);
+  into.capMs += f.capMs ?? 0;
+  into.gateMs += f.gateMs ?? 0;
+  into.waitsMs = addWaits(into.waitsMs, recorded);
+  into.unattributedMs += split.unattributedMs;
+  into.untrackedMs = (into.untrackedMs ?? 0) + split.untrackedMs;
+}
+
+/** Fold one run that waited into its hour and the total. `recordedWaits` is the run's wait by cause, when it recorded any. */
+function foldWait(h: HourPressure, total: CheckPressure, f: WaitFacts, recordedWaits: WaitsMs | undefined): void {
+  const recorded = recordedWaits ?? {};
+  const restMs = Math.max(0, f.waitedMs - totalWaitMs(recorded));
+  const split: WaitSplit = { unattributedMs: recordedWaits ? restMs : 0, untrackedMs: recordedWaits ? 0 : restMs };
+
+  h.maxQueuedMs = Math.max(h.maxQueuedMs, f.waitedMs);
+  h.depthSum += f.depth;
+  addWait(h, f, recorded, split);
+  addWait(total, f, recorded, split);
+}
+
 /** Queue pressure over every workspace's runs. `hourOf` maps a time to its hour of the day (local time by default). */
 export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: number | undefined; hourOf?: ((ms: number) => number) | undefined } = {}): CheckPressure {
   const hourOf = o.hourOf ?? ((ms: number) => new Date(ms).getHours());
@@ -134,31 +164,7 @@ export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: numb
     h.runs++;
     total.runs++;
 
-    if (run.runStart > run.start) {
-      const f = waitFacts(spans, run, o.maxParallel);
-      const recorded = run.waitsMs ?? {};
-      const restMs = Math.max(0, f.waitedMs - totalWaitMs(recorded));
-      const unattributedMs = run.waitsMs ? restMs : 0;
-      const untrackedMs = run.waitsMs ? 0 : restMs;
-      h.waited++;
-      h.queuedMs += f.waitedMs;
-      h.maxQueuedMs = Math.max(h.maxQueuedMs, f.waitedMs);
-      h.depthSum += f.depth;
-      h.maxDepth = Math.max(h.maxDepth, f.depth);
-      h.capMs += f.capMs ?? 0;
-      h.gateMs += f.gateMs ?? 0;
-      h.waitsMs = addWaits(h.waitsMs, recorded);
-      h.unattributedMs += unattributedMs;
-      h.untrackedMs += untrackedMs;
-      total.waited++;
-      total.queuedMs += f.waitedMs;
-      total.maxDepth = Math.max(total.maxDepth, f.depth);
-      total.capMs += f.capMs ?? 0;
-      total.gateMs += f.gateMs ?? 0;
-      total.waitsMs = addWaits(total.waitsMs, recorded);
-      total.unattributedMs += unattributedMs;
-      total.untrackedMs = (total.untrackedMs ?? 0) + untrackedMs;
-    }
+    if (run.runStart > run.start) foldWait(h, total, waitFacts(spans, run, o.maxParallel), run.waitsMs);
 
     hours.set(hour, h);
   }

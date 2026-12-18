@@ -133,8 +133,8 @@ describe("edit patches", () => {
     const meta = mkdtempSync(join(tmpdir(), "edits-"));
 
     try {
-      recordEdit(meta, "w1", "Edit", "t1", { file_path: "/x/a.ts" }, { filePath: "/x/a.ts", structuredPatch: [hunk] });
-      recordEdit(meta, "w1", "Edit", "t2", { file_path: "/x/b.ts" }, { filePath: "/x/b.ts", structuredPatch: [{ ...hunk, lines: [" k", "-a", "+b", " t"] }] });
+      recordEdit(meta, "w1", { tool: "Edit", id: "t1", input: { file_path: "/x/a.ts" }, response: { filePath: "/x/a.ts", structuredPatch: [hunk] } });
+      recordEdit(meta, "w1", { tool: "Edit", id: "t2", input: { file_path: "/x/b.ts" }, response: { filePath: "/x/b.ts", structuredPatch: [{ ...hunk, lines: [" k", "-a", "+b", " t"] }] } });
 
       expect(readEdit(meta, "w1", "t1")?.path).toBe("/x/a.ts");
       expect(readEdit(meta, "w1", "t2")?.patch).toContain("-a");
@@ -150,7 +150,7 @@ describe("edit patches", () => {
     try {
       const big = { ...hunk, lines: [" k", `-${"x".repeat(50_000)}`, "+y", " t"] };
 
-      for (let i = 0; i < Math.ceil(EDITS_MAX_BYTES / 50_000) + 2; i++) recordEdit(meta, "w1", "Edit", `t${i}`, {}, { filePath: "/x/a.ts", structuredPatch: [big] });
+      for (let i = 0; i < Math.ceil(EDITS_MAX_BYTES / 50_000) + 2; i++) recordEdit(meta, "w1", { tool: "Edit", id: `t${i}`, input: {}, response: { filePath: "/x/a.ts", structuredPatch: [big] } });
 
       expect(readFileSync(editsPath(meta, "w1"), "utf8").length).toBeLessThan(EDITS_MAX_BYTES);
       expect(readEdit(meta, "w1", "t0")).toBeUndefined();

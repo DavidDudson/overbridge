@@ -145,6 +145,24 @@ function waitTabGone(ws: string) {
   }
 }
 
+/** Re-read `ws` from the network and fail when it is no longer cleanable. */
+function recheckCleanable(ws: string): void {
+  refreshTop(ws);
+
+  if (!cleanable(ws) && !(readState().workspaces[ws]?.review && noUnsavedWork(ws))) {
+    fail(`${ws} is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed`);
+  }
+}
+
+/** The claims go with the workspace; keep its PRs and items for the stats export. A removal must not fail for want of a link snapshot. */
+function snapshotLinksBestEffort(ws: string): void {
+  try {
+    snapshotLinks(ws, { ...defaultLinkSources(), run: undefined });
+  } catch {
+    // best effort
+  }
+}
+
 /**
  * The worker's half: re-check from the network that `ws` is still cleanable, stop its apps and run a
  * non-force remove. A kill skips the re-check and forces the remove. On any failure the workspace comes back with the error on its sidebar card and its tab reopened.
@@ -164,22 +182,9 @@ export async function finishRemoval(ws: string): Promise<void> {
       waitTabGone(ws);
     }
 
-    if (!isKill(cause)) {
-      refreshTop(ws);
-
-      if (!cleanable(ws) && !(readState().workspaces[ws]?.review && noUnsavedWork(ws))) {
-        fail(`${ws} is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed`);
-      }
-    }
-
+    if (!isKill(cause)) recheckCleanable(ws);
     await stopApps(ws);
-
-    try {
-      // the claims go with the workspace; keep its PRs and items for the stats export
-      snapshotLinks(ws, { ...defaultLinkSources(), run: undefined });
-    } catch {
-      // best effort: a removal must not fail for want of a link snapshot
-    }
+    snapshotLinksBestEffort(ws);
 
     const facts: FinishFacts = { stage: recordedStage(ws, Number.isNaN(createdMs) ? 0 : createdMs), pr: prFateOf(claimedCache(ws)) };
     removeWorkspace(ws, isKill(cause));

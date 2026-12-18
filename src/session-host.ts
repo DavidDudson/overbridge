@@ -158,6 +158,62 @@ export interface Hosted {
   extra: string[];
 }
 
+async function spawnHosted(h: Hosted): Promise<boolean> {
+  const split = splitAt(h.invoke(probeExtra).cmd);
+
+  if (!split) return false;
+  const inv = h.invoke(h.extra);
+  const env = Object.fromEntries(Object.entries({ ...process.env, ...inv.env }).filter((e): e is [string, string] => e[1] !== undefined));
+  const spawn = JSON.stringify({ id: h.ws, cwd: inv.cwd, env, ...termSize(), supervise: { ws: h.ws, meta: h.meta, head: split.head, extra: h.extra, tail: split.tail } });
+  const started = await send("POST", "/session/spawn", spawn);
+
+  return !!started && (started.status === 200 || (started.status === 409 && started.body.includes("already running")));
+}
+
+/** After the agent exits: wait until the supervisor runs it again (true) or the session is over (false). */
+async function awaitRestart(ws: string): Promise<boolean> {
+  for (;;) {
+    await sleep(POLL_MS);
+    const l = await listed(ws);
+
+    if ("down" in l) return false;
+
+    // the supervisor may have started it again already; attaching to a running session is always right
+    if (l.row?.running) return true;
+
+    if (!l.row?.supervised) {
+      await send("POST", `/session/${ws}/reap`);
+
+      return false;
+    }
+  }
+}
+
+/** Attach and pump output until the session ends for good; resolves the last exit code. */
+async function attachLoop(ws: string): Promise<number> {
+  let last = 1;
+
+  for (;;) {
+    const res = await openAttach(ws);
+
+    if (!res) return last;
+    const code = await pump(res, (b) => process.stdout.write(b));
+
+    if (code === undefined) {
+      // the stream dropped without an exit: reattach while the session still runs
+      const l = await listed(ws);
+
+      if ("down" in l || !l.row?.running) return last;
+      continue;
+    }
+
+    last = code;
+
+    // the supervisor starts it again after a delay, or the session stays down
+    if (!(await awaitRestart(ws))) return last;
+  }
+}
+
 /**
  * Run the workspace's agent in obd's session host and show it in this terminal until it ends for good. Resolves the agent's
  * exit code, or undefined when obd does not host sessions (none runs, an older build): the caller then supervises it itself.
@@ -165,15 +221,8 @@ export interface Hosted {
  */
 export async function runHosted(h: Hosted): Promise<number | undefined> {
   if (serverDisabled() || !process.env[SESSION_HOST_ENV]) return undefined;
-  const split = splitAt(h.invoke(probeExtra).cmd);
 
-  if (!split) return undefined;
-  const inv = h.invoke(h.extra);
-  const env = Object.fromEntries(Object.entries({ ...process.env, ...inv.env }).filter((e): e is [string, string] => e[1] !== undefined));
-  const spawn = JSON.stringify({ id: h.ws, cwd: inv.cwd, env, ...termSize(), supervise: { ws: h.ws, meta: h.meta, head: split.head, extra: h.extra, tail: split.tail } });
-  const started = await send("POST", "/session/spawn", spawn);
-
-  if (!started || (started.status !== 200 && !(started.status === 409 && started.body.includes("already running")))) return undefined;
+  if (!(await spawnHosted(h))) return undefined;
 
   const tty = process.stdin.isTTY;
   let queue: Promise<unknown> = Promise.resolve();
@@ -195,41 +244,7 @@ export async function runHosted(h: Hosted): Promise<number | undefined> {
   process.on("SIGHUP", onHup);
 
   try {
-    let last = 1;
-
-    for (;;) {
-      const res = await openAttach(h.ws);
-
-      if (!res) return last;
-      const code = await pump(res, (b) => process.stdout.write(b));
-
-      if (code === undefined) {
-        // the stream dropped without an exit: reattach while the session still runs
-        const l = await listed(h.ws);
-
-        if ("down" in l || !l.row?.running) return last;
-        continue;
-      }
-
-      last = code;
-
-      // the supervisor starts it again after a delay, or the session stays down
-      for (;;) {
-        await sleep(POLL_MS);
-        const l = await listed(h.ws);
-
-        if ("down" in l) return last;
-
-        // the supervisor may have started it again already; attaching to a running session is always right
-        if (l.row?.running) break;
-
-        if (!l.row?.supervised) {
-          await send("POST", `/session/${h.ws}/reap`);
-
-          return last;
-        }
-      }
-    }
+    return await attachLoop(h.ws);
   } finally {
     process.stdin.off("data", input);
     process.stdout.off("resize", resize);

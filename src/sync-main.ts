@@ -37,20 +37,28 @@ export interface SyncDeps {
   inProgress: () => boolean;
 }
 
+/** Why the branch cannot be synced at all, or undefined when it can. */
+function refusalReason(branch: string, defaultBranch: string, deps: SyncDeps): string | undefined {
+  if (!branch) return "HEAD is detached";
+
+  if (branch === defaultBranch) return `on the default branch ${defaultBranch}`;
+
+  if (deps.inProgress()) return "a merge or rebase is already in progress: finish or abort it first";
+
+  if (deps.git(["status", "--porcelain", "--untracked-files=no"]).stdout !== "") return "the working tree has uncommitted changes";
+
+  if (deps.stackLayers(branch) > 1) return "the branch is in a gh stack: use gh stack sync, which cascades through every layer";
+
+  return undefined;
+}
+
 export function syncMain(defaultBranch: string, rebase: boolean, deps: SyncDeps): SyncResult {
   const refuse = (reason: string): SyncResult => ({ status: Status.Refused, defaultBranch, reason });
   const git = (...args: string[]) => deps.git(args);
   const branch = git("branch", "--show-current").stdout;
+  const reason = refusalReason(branch, defaultBranch, deps);
 
-  if (!branch) return refuse("HEAD is detached");
-
-  if (branch === defaultBranch) return refuse(`on the default branch ${defaultBranch}`);
-
-  if (deps.inProgress()) return refuse("a merge or rebase is already in progress: finish or abort it first");
-
-  if (git("status", "--porcelain", "--untracked-files=no").stdout !== "") return refuse("the working tree has uncommitted changes");
-
-  if (deps.stackLayers(branch) > 1) return refuse("the branch is in a gh stack: use gh stack sync, which cascades through every layer");
+  if (reason) return refuse(reason);
   const fetched = git("fetch", "origin", defaultBranch);
 
   if (!fetched.ok) return refuse(`could not fetch origin ${defaultBranch}: ${fetched.stderr}`);
