@@ -148,7 +148,7 @@ ob-life = 8     # LifeSection and its Cleanup group, which `ob` registers (`ob::
 ob-ws = 125    # main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge
 ob-meter = 9
 ob-cache = 27
-ob-check = 86
+ob-check = 88
 ob-checkq = 161
 ob-cli = 127
 ob-config = 46
@@ -251,7 +251,6 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-check = 3
 ob-work = 5
 ob-cli = 6
 ob-gh = 47
