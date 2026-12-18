@@ -931,6 +931,7 @@ function parseStartArgs(rest: string[]) {
     stack: { type: "boolean" },
     name: { type: "string" },
     here: { type: "boolean" },
+    unique: { type: "boolean" },
     agent: { type: "string" },
     many: { type: "boolean" },
     jobs: { type: "string" },
