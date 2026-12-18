@@ -26,14 +26,14 @@ Read from `origin/<default>`, not the working branch: `git fetch origin`, then `
 
 ## Step 1: Mechanical evidence
 
-Run what the repo already enforces, so the report starts from facts and does not restate what CI blocks. Run each as its own `overbridge check <repo> -- <cmd>`.
+Run what the repo already enforces, so the report starts from facts and does not restate what CI blocks. Run each as its own `overbridge check <repo> -- <cmd>`, on a default-branch scratch tree (`overbridge scratch-tree <repo> origin/<default>`) so the numbers match what the Guard reads; if you measure the working branch instead, name its branch and SHA in the report. A tool that is not installed (`cargo-machete`, `cargo-deny`) is skipped and listed under "not checked".
 
 - **Layer map and ceilings:** `cargo xtask arch --report` when `arch/arch.toml` exists (layer violations, fan-out, module cycles, pub budget, trait size, file lines). Read the ceilings in `arch/arch.toml`: a ceiling near its count is a crate about to grow past its job.
 - **Dependency graph:** `cargo metadata --format-version 1 --no-deps` for each member's workspace dependencies (fan-out) and dependents (fan-in). A crate with high fan-in and high fan-out is a hub.
 - **Duplicates and weight:** `cargo tree -d`, `cargo deny check bans`, and the budget table (`cargo xtask budget`) when configured.
 - **Unused dependencies:** `cargo machete --with-metadata`.
 - **Lint pressure:** the `[workspace.lints]` ratchet comments in `Cargo.toml`; a lint held back for a crate points at its debt.
-- **Largest files and functions:** `rg --files crates/<crate>/src | xargs wc -l` through a check, top ten.
+- **Largest files and functions:** list the crate's source files with the Glob tool and read line counts from `arch/arch.toml` ceilings or `wc -l <files>` as its own check; top ten.
 
 No Rust workspace: use the ecosystem's equivalent (`madge --circular`, `pnpm why`, module-graph tooling) and say which.
 
