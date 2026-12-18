@@ -10,10 +10,10 @@ use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::Value;
 
-const SERVED: [&str; 4] = ["ls", "show", "propose", "draft"];
+const SERVED: [&str; 6] = ["ls", "show", "propose", "draft", "apply", "reject"];
 const FIXED_ID: &str = "0123456789abcdef0123456789abcdef";
 const PLACEHOLDER: &str = concat!("{", "dir", "}");
-const SERVED_CASES: usize = 44;
+const SERVED_CASES: usize = 61;
 
 type Res<Item> = Result<Item, Box<dyn Error>>;
 
@@ -25,6 +25,13 @@ struct Golden {
     cases: Vec<Case>,
 }
 
+/// What the user at the terminal can do.
+#[derive(Debug, Deserialize)]
+struct Terminal {
+    interactive: bool,
+    confirm: bool,
+}
+
 #[derive(Debug, Deserialize)]
 struct Case {
     name: String,
@@ -33,6 +40,8 @@ struct Case {
     admin: bool,
     #[serde(rename = "underAgent")]
     under_agent: bool,
+    #[serde(flatten)]
+    terminal: Terminal,
     config: Option<String>,
     proposals: Option<BTreeMap<String, Value>>,
     extra: BTreeMap<String, String>,
@@ -40,6 +49,14 @@ struct Case {
     code: i32,
     text: String,
     changed: BTreeMap<String, Option<String>>,
+}
+
+const fn yes(_question: &str) -> bool {
+    true
+}
+
+const fn no(_question: &str) -> bool {
+    false
 }
 
 fn fixed_id() -> String {
@@ -127,6 +144,8 @@ fn the_served_words_print_what_typescript_printed() -> Res<()> {
             ws: case.ws.as_deref(),
             admin: case.admin,
             under_agent: case.under_agent,
+            interactive: case.terminal.interactive,
+            confirm: if case.terminal.confirm { yes } else { no },
             new_id: fixed_id,
         };
         let reply =

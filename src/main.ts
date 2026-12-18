@@ -4,7 +4,6 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
@@ -1177,19 +1176,6 @@ async function runAdmin({ rest }: Ctx): Promise<number> {
   return adminCommand(rest);
 }
 
-async function runGuard({ rest }: Ctx): Promise<number> {
-  if (isGuardSubcommand(rest[0])) {
-    const { guardSubcommand } = await import("./proposal-cmd");
-
-    return guardSubcommand(rest);
-  }
-
-  console.error("overbridge guard: expected propose, draft, apply or reject");
-
-  return 1;
-}
-
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -1250,7 +1236,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["shell", runShell],
   ["check", runCheck],
   ["admin", runAdmin],
-  ["guard", runGuard],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {
