@@ -163,14 +163,19 @@ fn agent_detail(meta: &Path, ws: &str, probe: Probe<'_>) -> Option<AgentIn> {
     serde_json::from_value(Value::Object(fields(
         raw,
         state,
-        *known == "waiting",
+        (*known == "waiting", state != *known),
         probe.now_f64(),
     )))
     .ok()
 }
 
 /// The fields of an agent record that are well formed and not stale.
-fn fields(raw: &Map<String, Value>, state: &str, waiting: bool, now_ms: f64) -> Map<String, Value> {
+fn fields(
+    raw: &Map<String, Value>,
+    state: &str,
+    kind: (bool, bool),
+    now_ms: f64,
+) -> Map<String, Value> {
     let since = finite(raw, "since").or_else(|| finite(raw, "at"));
     let action_since = finite(raw, "actionSince");
     let action = text(raw, "action").filter(|name| {
@@ -182,9 +187,9 @@ fn fields(raw: &Map<String, Value>, state: &str, waiting: bool, now_ms: f64) -> 
     if let Some(began) = since.and_then(whole) {
         out.insert("since".to_owned(), json!(began));
     }
-    if state != "bg"
-        && let Some(reason) = text(raw, "reason")
-    {
+    let (waiting, promoted) = kind;
+
+    if !promoted && let Some(reason) = text(raw, "reason") {
         out.insert("reason".to_owned(), json!(reason));
     }
     if waiting && let Some(tool) = text(raw, "tool").filter(|name| is_tool_name(name)) {

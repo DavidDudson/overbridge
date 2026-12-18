@@ -10,8 +10,28 @@ use crate::{Exit, Io};
 
 const USAGE: &str = "usage: overbridge view sidebar|requests|agent <workspace>|turns <workspace>";
 
-/// Whether a process with this pid exists, as `kill(pid, 0)` says.
+/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`. Pid 0 is never a process.
 fn pid_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+
+    let stat = std::path::Path::new("/proc")
+        .join(pid.to_string())
+        .join("stat");
+
+    if let Ok(text) = std::fs::read_to_string(&stat) {
+        // the state letter follows the parenthesised command name, which may itself hold parentheses
+        return text
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.trim_start().chars().next())
+            .is_some_and(|state| state != 'Z');
+    }
+
+    if std::path::Path::new("/proc/self").exists() {
+        return false;
+    }
+
     Command::new("kill")
         .args(["-0", &pid.to_string()])
         .stdin(Stdio::null())
