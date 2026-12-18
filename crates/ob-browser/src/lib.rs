@@ -13,6 +13,7 @@ mod driver;
 mod geometry;
 mod host;
 mod launch;
+mod sway;
 
 pub use cdp::{DecodeError, Decoder, MAX_MESSAGE_BYTES, Message, encode};
 pub use child::ChildProcess;
@@ -24,3 +25,4 @@ pub use driver::{Driver, Process, ProcessError, Surface};
 pub use geometry::{CellSize, PaneCells, Rect, pane_rect};
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
+pub use sway::Swaymsg;
