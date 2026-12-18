@@ -204,7 +204,7 @@ pub(crate) fn relaunch(
     let caller = current_caller(ctx)?;
     let (in_own_tab, launcher) = assert_relaunchable(ctx, ws, record, opts, &caller)?;
     let repos = repo_names(record)?;
-    let rows = rows(ctx, ws, record, &repos)?;
+    let rows = rows(ctx, ws, record, &repos);
     let default_next = format!(
         "`overbridge relaunch {ws}` restarted the agent; carry on with the task in progress"
     );

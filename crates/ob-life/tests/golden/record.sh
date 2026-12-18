@@ -47,5 +47,14 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
         if [ -f "$root/$file" ]; then echo "--- file $file"; cat "$root/$file"; fi
       done ;;
     esac
-  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/[0-9a-f]{40}/<sha>/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' > "$here/$name.txt"
+    # the frz cases keep what the freeze left in each workspace folder: the file names, the handoffs and the stop log
+    case "$name" in frz*)
+      echo "--- files"
+      (cd "$root" && LC_ALL=C find . -path './w*/.overbridge/*' -type f | sed 's#^\./##' | sort)
+      for file in $(cd "$root" && LC_ALL=C ls w*/.overbridge/handoffs/*.md stop.log 2>/dev/null); do
+        echo "--- file $file"
+        cat "$root/$file"
+      done ;;
+    esac
+  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/[0-9a-f]{40}/<sha>/g' -e 's/[0-9]{8}-[0-9]{4}-icebox/<stamp>-icebox/g' -e 's/\| [0-9a-f]{7} \|/| <short> |/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' > "$here/$name.txt"
 done

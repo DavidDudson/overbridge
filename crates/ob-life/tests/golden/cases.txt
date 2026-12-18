@@ -224,3 +224,33 @@ mdl-too-many | - | model w1 a b
 mdl-no-args | - | model
 mdl-ghost | - | model ghost sonnet
 mdlbusy-refuses-mid-turn | - | model w1 sonnet
+# icebox: every input the TypeScript handled, over worlds with w1 and w2 pushed
+frz-plain | - | icebox w1
+frz-detached | - | icebox w2
+frz-no-worktree | - | icebox w3
+frz-already | - | icebox w4
+frz-ghost | - | icebox ghost
+frz-no-args | - | icebox
+frz-two-names | - | icebox w1 w2
+frz-bound-asks-another | w1 | icebox w2
+frz-dashdash | - | icebox -- w1
+frz-unknown-option | - | icebox w1 --nope
+frz-prune-nothing | - | icebox w1 --prune
+frz-drop | - | icebox w1 --drop-worktree
+frz-drop-detached | - | icebox w2 --drop-worktree
+frz-drop-no-worktree | - | icebox w3 --drop-worktree
+frz-flags-in-any-order | - | icebox --drop-worktree w1 --prune
+frzremoving-refused | - | icebox w1
+frzpr-handoff-lists-the-pr | - | icebox w1
+frzdirty-refused | - | icebox w1
+frzunpushed-refused | - | icebox w1
+frzunpushed-drop-refused | - | icebox w1 --drop-worktree
+frzlocked-drop-fails | - | icebox w1 --drop-worktree
+frzprune-removes-what-is-safe | - | icebox w1 --prune
+frzprune-then-drop | - | icebox w1 --prune --drop-worktree
+frzprune-drop-refused-on-ignored-files | - | icebox w1 --drop-worktree
+frzprune-config-ignored-without-flag | - | icebox w1
+frzprunebad-config-error | - | icebox w1 --prune
+frzprunebad-config-ignored-without-flag | - | icebox w1
+frzbadcfg-apps-skipped | - | icebox w1
+frzapp-stops-running-apps-and-browser | - | icebox w1

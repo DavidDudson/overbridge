@@ -19,7 +19,7 @@ const SUBAGENT_MAX_MS: i128 = 6 * 3_600_000;
 
 /// What a tab's agent is doing, as far as `next` tells the states apart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Attention {
+pub(crate) enum Attention {
     Waiting,
     Done,
     Background,
@@ -184,11 +184,32 @@ fn pick(tabs: &[(String, Attention)], current: Option<&str>) -> Option<String> {
     })
 }
 
-/// Arguments are ignored.
-pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
+/// Where to go when `removed` goes away (`landingTab`): the next tab needing attention, else the tab after `removed`, else the one
+/// before, else the first left. A `removed` that is not listed (an iceboxed workspace is not) has the first tab after it. None when nothing is left.
+pub(crate) fn landing_tab(tabs: &[(String, Attention)], removed: &str) -> Option<String> {
+    let at = tabs.iter().position(|(name, _state)| name == removed);
+    let after = at.map_or(0, |index| index.saturating_add(1));
+    let neighbour = tabs
+        .get(after)
+        .or_else(|| {
+            at.filter(|index| *index > 0)
+                .and_then(|index| tabs.get(index.saturating_sub(1)))
+        })
+        .map(|(name, _state)| name.clone());
+
+    pick(tabs, Some(removed)).or(neighbour).or_else(|| {
+        tabs.iter()
+            .find(|(name, _state)| name != removed)
+            .map(|(name, _state)| name.clone())
+    })
+}
+
+/// The sidebar's tabs with what each one's agent is doing.
+pub(crate) fn attention_tabs(ctx: &Ctx<'_>) -> Result<Vec<(String, Attention)>, Failure> {
     let meta = ctx.env.meta();
     let now = i128::from(ctx.now_ms);
-    let tabs: Vec<(String, Attention)> = sidebar_tabs(ctx, &ctx.mux.tabs())?
+
+    Ok(sidebar_tabs(ctx, &ctx.mux.tabs())?
         .into_iter()
         .map(|tab| {
             let state = if has_pending_proposal(&meta, &tab) {
@@ -199,7 +220,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
 
             (tab, state)
         })
-        .collect();
+        .collect())
+}
+
+/// Arguments are ignored.
+pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
+    let tabs = attention_tabs(ctx)?;
 
     match pick(&tabs, ctx.mux.current_tab().as_deref()) {
         None => drop(writeln!(ctx.out, "nothing waiting")),

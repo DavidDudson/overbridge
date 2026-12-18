@@ -17,8 +17,12 @@ fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let rooted = text.replace(root, "@ROOT@").replace(package, "@PKG@");
     let shas = regex::Regex::new("[0-9a-f]{40}")?.replace_all(&rooted, "<sha>");
 
+    let stamps =
+        regex::Regex::new("[0-9]{8}-[0-9]{4}-icebox")?.replace_all(&shas, "<stamp>-icebox");
+    let shorts = regex::Regex::new(r"\| [0-9a-f]{7} \|")?.replace_all(&stamps, "| <short> |");
+
     Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
-        .replace_all(&shas, "<at>")
+        .replace_all(&shorts, "<at>")
         .into_owned())
 }
 
@@ -104,6 +108,63 @@ fn scaffold_files(root: &std::path::Path) -> Res<String> {
             ))
         })
         .collect()
+}
+
+/// Every file below `folder`, as paths relative to `root`.
+fn walk(root: &std::path::Path, folder: &str, found: &mut Vec<String>) -> Res<()> {
+    let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+        return Ok(());
+    };
+
+    for entry in entries {
+        let entry = entry?;
+        let path = format!("{folder}/{}", entry.file_name().to_string_lossy());
+
+        if entry.file_type()?.is_dir() {
+            walk(root, &path, found)?;
+        } else {
+            found.push(path);
+        }
+    }
+
+    Ok(())
+}
+
+/// What the `frz` cases keep besides the state, in the order `record.sh` lists it: the files under each workspace's `.overbridge`, then
+/// the handoffs and the stop log.
+fn frozen_files(root: &std::path::Path) -> Res<String> {
+    let mut found: Vec<String> = Vec::new();
+
+    for name in named(root, "", "")? {
+        let name = name.trim_start_matches('/').to_owned();
+
+        if name.starts_with('w') {
+            walk(root, &format!("{name}/.overbridge"), &mut found)?;
+        }
+    }
+    found.sort();
+    let mut shown: Vec<String> = Vec::new();
+    let mut text = format!("--- files\n{}\n", found.join("\n"));
+
+    shown.extend(
+        std::iter::once("stop.log".to_owned()).chain(
+            found
+                .iter()
+                .filter(|file| file.contains("/.overbridge/handoffs/") && file.ends_with(".md"))
+                .cloned(),
+        ),
+    );
+    shown.retain(|file| root.join(file).is_file());
+    shown.sort();
+
+    for file in shown {
+        text.push_str(&format!(
+            "--- file {file}\n{}",
+            std::fs::read_to_string(root.join(&file))?
+        ));
+    }
+
+    Ok(text)
 }
 
 /// Words as a shell reads them for these cases: plain words and single-quoted ones.
@@ -210,6 +271,8 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             } else {
                 scaffold
             }
+        } else if name.starts_with("frz") {
+            frozen_files(&world.root)?
         } else {
             String::new()
         };

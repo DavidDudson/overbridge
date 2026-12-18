@@ -47,6 +47,7 @@ pub use launch::{
     layer_launch, merge_launch, model_fault, only_model_changed, only_shorthands, parse_env_pairs,
     uses_claude_only, with_model,
 };
+pub use ob_config::ConfigError;
 pub use plugins::{
     BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
     bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,

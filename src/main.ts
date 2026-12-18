@@ -7,7 +7,6 @@ import { appCommand } from "./app-command";
 import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { block, blockCallerRefusal } from "./block";
-import { icebox } from "./icebox";
 import { currentCaller } from "./relaunch";
 import { item } from "./item";
 import { defaultMux } from "./mux";
@@ -799,16 +798,6 @@ async function runUp({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runIcebox({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prune: { type: "boolean" }, "drop-worktree": { type: "boolean" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge icebox <name> [--prune] [--drop-worktree]");
-  const handoff = await icebox(cmd.requireWs(positionals[0]!), { prune: values.prune, dropWorktree: values["drop-worktree"] });
-  console.log(`iceboxed ${positionals[0]}; handoff at ${handoff}`);
-
-  return 0;
-}
-
 async function runWatch({ rest }: Ctx): Promise<number> {
   await (await import("./watch-cmd")).watchCommand(rest);
 
@@ -1156,7 +1145,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["artifacts", runArtifacts],
   ["gh", runGh],
   ["up", runUp],
-  ["icebox", runIcebox],
   ["watch", runWatch],
   ["block", runBlock],
   ["start", runStart],

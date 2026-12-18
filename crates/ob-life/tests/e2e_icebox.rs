@@ -152,26 +152,33 @@ fn what_cannot_be_iceboxed_is_refused_and_left_as_it_was() -> Res<()> {
 }
 
 #[test]
-fn a_flag_or_the_callers_own_tab_is_left_to_typescript() -> Res<()> {
-    let server = Server::start("icebox-ts");
+fn the_tab_the_command_runs_in_hands_over_to_the_one_that_waits_before_it_closes() -> Res<()> {
+    let server = Server::start("icebox-own");
     session(&server)?;
-    assert!(
-        server
-            .tmux(&["new-window", "-t", "ob", "-n", "w1", "cat"])
-            .ok
-    );
+
+    for name in ["w2", "w1"] {
+        assert!(
+            server
+                .tmux(&["new-window", "-t", "ob", "-n", name, "cat"])
+                .ok
+        );
+    }
     let world = world("go")?;
     pushed(&world)?;
-    let file = world.root.join(".overbridge/state.json");
-    let before = std::fs::read_to_string(&file)?;
+    std::fs::create_dir_all(world.root.join(".overbridge/agent"))?;
+    std::fs::write(
+        world.root.join(".overbridge/agent/w2.json"),
+        "{\"state\":\"waiting\",\"at\":4102444800000}\n",
+    )?;
 
-    let pruned = run(&server, &world, &["icebox", "w1", "--prune"])?;
-    let dropped = run(&server, &world, &["icebox", "w1", "--drop-worktree"])?;
-    let own = run(&server, &world, &["icebox", "w1"])?;
+    let ran = run(&server, &world, &["icebox", "w1"])?;
+    let active = server
+        .tmux(&["display-message", "-p", "-t", "=ob:", "#{window_name}"])
+        .stdout;
 
-    assert_eq!((pruned.code, dropped.code, own.code), (-1, -1, -1));
-    assert_eq!(std::fs::read_to_string(&file)?, before);
-    assert_eq!(windows(&server), ["@root", "w1"]);
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(windows(&server), ["@root", "w2"]);
+    assert_eq!(active.trim(), "w2");
 
     Ok(())
 }
