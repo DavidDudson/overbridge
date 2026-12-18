@@ -56,6 +56,34 @@ pub fn specs_of(config: &Value) -> Option<Vec<Spec>> {
     apps.iter().map(spec_of).collect()
 }
 
+/// The apps of a resolved repo config that stopping needs.
+///
+/// Every app counts, whatever its `when` and its readiness probe (neither changes whether a recorded process is alive).
+/// An entry with no id or no `dir` is not an app and is left out.
+#[must_use]
+pub fn stoppable_of(config: &Value) -> Vec<Spec> {
+    config
+        .get("apps")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|app| {
+            let text = |key: &str| app.get(key).and_then(Value::as_str).map(str::to_owned);
+
+            Some(Spec {
+                id: text("id")?,
+                dir: text("dir")?,
+                start: text("start").unwrap_or_default(),
+                prepare: text("prepare"),
+                stop: text("stop"),
+                ports: Vec::new(),
+                open: false,
+                ready: None,
+            })
+        })
+        .collect()
+}
+
 /// A readiness probe, or None for a kind this port leaves to TypeScript.
 fn ready_of(rec: &Value) -> Option<Ready> {
     Some(match rec.get("kind")?.as_str()? {

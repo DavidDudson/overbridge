@@ -44,6 +44,34 @@ pub fn kill_group(host: &dyn Host, pid: u32) {
     }
 }
 
+/// The record id of a repo's browser panel (`overbridge browser open`); no app id starts with `@`.
+const BROWSER_RECORD_ID: &str = "@browser";
+
+/// End the process group a record names and remove the record; false when `repo` has no record for `id`.
+pub fn kill_recorded(host: &dyn Host, root: &Path, ws: &str, repo: &str, id: &str) -> bool {
+    let Some(record) = read_record(root, ws, repo, id) else {
+        return false;
+    };
+
+    kill_group(host, record.pid);
+    std::fs::remove_file(record_path(root, ws, repo, id)).unwrap_or_default();
+
+    true
+}
+
+/// End the browser panel of every repo of `ws`, from its record alone. The workspace's own folder may be gone already.
+pub fn close_browsers(host: &dyn Host, root: &Path, ws: &str) {
+    let Ok(repos) = std::fs::read_dir(root.join(ws).join(".overbridge").join("apps")) else {
+        return;
+    };
+
+    for repo in repos.filter_map(Result::ok) {
+        if let Some(name) = repo.file_name().to_str() {
+            kill_recorded(host, root, ws, name, BROWSER_RECORD_ID);
+        }
+    }
+}
+
 /// Stop `found` in `ws` under the workspaces folder `root`; false when it has no record, so nothing ran.
 ///
 /// # Errors

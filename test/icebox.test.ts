@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { queueDir, stopChecksFor, ticketName, type Ticket } from "../src/check-queue";
 import { groupAlive } from "../src/proc";
 import { handoffStamp, HandoffReason, renderHandoff } from "../src/handoff";
 import { tmuxMux } from "../src/mux";
-import { icebox, type IceboxDeps, prunable, thaw } from "../src/icebox";
+import { icebox, type IceboxDeps, thaw } from "../src/icebox";
 import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
 import { entries } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
@@ -131,11 +131,10 @@ describe("icebox and thaw", () => {
     expect(stopped.apps).toEqual([]);
   });
 
-  test("a check wait keeps unsaved work and queued checks, and refuses to prune", async () => {
+  test("a check wait keeps unsaved work and queued checks", async () => {
     ob(["new", "waiting", "-r", "app"]);
     writeFileSync(join(root, "waiting", "app", "scratch.txt"), "wip");
     const { deps, stopped } = fakeDeps("");
-    await expect(icebox("waiting", { reason: IceboxReason.CheckWait, prune: true }, deps)).rejects.toThrow("keeps its worktrees");
     await icebox("waiting", { reason: IceboxReason.CheckWait }, deps);
     const w = readState().workspaces.waiting;
     expect(w?.iceboxed?.reason).toBe(IceboxReason.CheckWait);
@@ -219,35 +218,24 @@ function seeded(ws: string, branch: string): string {
   return wt;
 }
 
+/** What `overbridge icebox --drop-worktree` (Rust) leaves for `thaw`: the worktrees gone, each branch recorded as dropped. */
+async function iceboxDropped(ws: string): Promise<void> {
+  const repos = Object.keys(readState().workspaces[ws]!.repos);
+  const dropped = repos.map((repo) => ({ repo, branch: sh(["git", "branch", "--show-current"], join(root, ws, repo)) }));
+  await icebox(ws, {}, fakeDeps("").deps);
+
+  for (const repo of repos) sh(["git", "-C", join(root, ".bare", `${repo}.git`), "worktree", "remove", join(root, ws, repo)], tmp);
+
+  withState((s) => {
+    s.workspaces[ws]!.iceboxed!.dropped = dropped;
+  });
+}
+
 describe("opt-in reclaim", () => {
-  test("prune is off unless the flag is passed", async () => {
-    const wt = seeded("lazy", "feat/lazy");
-    await icebox("lazy", {}, fakeDeps("").deps);
-    expect(existsSync(join(wt, "node_modules"))).toBe(true);
-    expect(existsSync(join(root, "lazy", "app"))).toBe(true);
-    expect(readState().workspaces.lazy!.iceboxed?.dropped).toBeUndefined();
-  });
-
-  test("--prune deletes configured untracked paths and keeps tracked files", async () => {
-    const wt = seeded("tidy", "feat/tidy");
-    await icebox("tidy", { prune: true }, fakeDeps("").deps);
-    expect(existsSync(join(wt, "node_modules"))).toBe(false);
-    expect(readFileSync(join(wt, "keep", "tracked.txt"), "utf8")).toBe("t");
-  });
-
-  test("prunable refuses tracked paths and symlinks out of the repo", () => {
-    const wt = join(root, "tidy", "app");
-    expect(prunable(wt, "keep")).toEqual({ ok: false, why: "not ignored by git" });
-    expect(prunable(wt, "missing")).toEqual({ ok: false, why: "not there" });
-    mkdirSync(join(tmp, "sub"), { recursive: true });
-    symlinkSync(tmp, join(wt, "out"));
-    expect(prunable(wt, "out/sub")).toEqual({ ok: false, why: "outside the repo" });
-  });
-
-  test("--drop-worktree removes the worktree, keeps the claim and branch, and thaw recreates it", async () => {
+  test("thaw recreates a dropped worktree on its branch and keeps the claim", async () => {
     const wt = seeded("drop", "feat/drop");
     rmSync(join(wt, "node_modules"), { recursive: true });
-    await icebox("drop", { dropWorktree: true }, fakeDeps("").deps);
+    await iceboxDropped("drop");
     expect(existsSync(wt)).toBe(false);
     const w = readState().workspaces.drop!;
     expect(w.iceboxed?.dropped).toEqual([{ repo: "app", branch: "feat/drop" }]);
@@ -258,15 +246,6 @@ describe("opt-in reclaim", () => {
     expect(readFileSync(join(wt, "keep", "tracked.txt"), "utf8")).toBe("t");
     expect(isIceboxed(readState().workspaces.drop)).toBe(false);
     expect(opened).toEqual(["drop"]);
-  });
-
-  test("--drop-worktree refuses unpushed work and removes nothing", async () => {
-    const wt = seeded("risky", "feat/risky");
-    rmSync(join(wt, "node_modules"), { recursive: true });
-    sh(["git", "commit", "-q", "--allow-empty", "-m", "local only"], wt);
-    await expect(icebox("risky", { dropWorktree: true }, fakeDeps("").deps)).rejects.toThrow("unpushed");
-    expect(existsSync(wt)).toBe(true);
-    expect(isIceboxed(readState().workspaces.risky)).toBe(false);
   });
 
   test("a local review icebox keeps unpushed commits but still refuses uncommitted changes", async () => {
@@ -320,40 +299,9 @@ describe("opt-in reclaim: marks and config", () => {
     expect(localReviewRows(readState())).toEqual([]);
   });
 
-  test("--drop-worktree refuses ignored files that --prune does not cover, and removes nothing", async () => {
-    const wt = seeded("secret", "feat/secret");
-    writeFileSync(join(wt, "local.env"), "TOKEN=1");
-    await expect(icebox("secret", { dropWorktree: true }, fakeDeps("").deps)).rejects.toThrow("ignored files");
-    await expect(icebox("secret", { prune: true, dropWorktree: true }, fakeDeps("").deps)).rejects.toThrow("local.env");
-    expect(existsSync(join(wt, "local.env"))).toBe(true);
-    expect(existsSync(join(wt, "node_modules"))).toBe(true);
-    expect(isIceboxed(readState().workspaces.secret)).toBe(false);
-  });
-
-  test("--prune with --drop-worktree prunes the covered artifacts, then drops", async () => {
-    const wt = seeded("both", "feat/both");
-    await icebox("both", { prune: true, dropWorktree: true }, fakeDeps("").deps);
-    expect(existsSync(wt)).toBe(false);
-    expect(readState().workspaces.both!.iceboxed?.dropped).toEqual([{ repo: "app", branch: "feat/both" }]);
-  });
-
 });
 
 describe("opt-in reclaim: thaw and CLI", () => {
-  test("a bad icebox config refuses before anything is stopped or deleted", async () => {
-    ob(["new", "badcfg", "-r", "app"]);
-    checkout(["app", "feat/badcfg"], "badcfg");
-    const wt = join(root, "badcfg", "app");
-    writeFileSync(join(wt, "overbridge.yml"), 'version: 1\nicebox:\n  prune: ["../x"]\n');
-    sh(["git", "add", "-A"], wt);
-    sh(["git", "commit", "-q", "-m", "bad"], wt);
-    sh(["git", "push", "-q", "origin", "feat/badcfg"], wt);
-    const { deps, stopped } = fakeDeps("");
-    await expect(icebox("badcfg", { prune: true }, deps)).rejects.toThrow("icebox.prune");
-    expect(stopped).toEqual({ apps: [], checks: [] });
-    expect(isIceboxed(readState().workspaces.badcfg)).toBe(false);
-  });
-
   test("thaw undoes the worktrees it made when a later repo fails, and stays iceboxed", async () => {
     registerRepo("lib", join(tmp, "remote.git"), undefined, root);
     ob(["new", "duo", "-r", "app", "-r", "lib"]);
@@ -364,7 +312,7 @@ describe("opt-in reclaim: thaw and CLI", () => {
       sh(["git", "push", "-q", "origin", branch], join(root, "duo", repo));
     }
 
-    await icebox("duo", { dropWorktree: true }, fakeDeps("").deps);
+    await iceboxDropped("duo");
     expect(readState().workspaces.duo!.iceboxed?.dropped).toEqual([
       { repo: "app", branch: "feat/duo-a" },
       { repo: "lib", branch: "feat/duo-b" },
@@ -382,18 +330,10 @@ describe("opt-in reclaim: thaw and CLI", () => {
     expect(sh(["git", "branch", "--show-current"], join(root, "duo", "lib"))).toBe("feat/duo-b");
   });
 
-  test("the CLI flags reach icebox: --prune deletes only the artifacts and keeps the worktree", () => {
-    const wt = seeded("viacli", "feat/viacli");
-    ob(["icebox", "viacli", "--prune"]);
-    expect(existsSync(join(wt, "node_modules"))).toBe(false);
-    expect(existsSync(wt)).toBe(true);
-    expect(readState().workspaces.viacli!.iceboxed?.dropped).toBeUndefined();
-  });
-
   test("thaw refuses, staying iceboxed, when a dropped worktree's folder is taken", async () => {
     const wt = seeded("taken", "feat/taken");
     rmSync(join(wt, "node_modules"), { recursive: true });
-    await icebox("taken", { dropWorktree: true }, fakeDeps("").deps);
+    await iceboxDropped("taken");
     mkdirSync(wt, { recursive: true });
     expect(() => thaw("taken", {}, { open: () => {} })).toThrow("already exists");
     expect(isIceboxed(readState().workspaces.taken)).toBe(true);

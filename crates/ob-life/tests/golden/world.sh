@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the fixture root the lifecycle goldens run over: a bare clone of `app` and workspaces w1 (on feat/x) and w2
 # (detached, already marked for cleanup), each with a real linked worktree. Usage: world.sh <root> [variant]
-# The variants `send`, `go` and `layout*` add the agy workspaces w3 and w4 (iceboxed), which hold no worktree.
+# The variants `send`, `go`, `layout*` and `frz*` add the agy workspaces w3 and w4 (iceboxed), which hold no worktree.
 set -euo pipefail
 root="$1"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -43,7 +43,7 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go | next* | rlagents*) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layout* | go | next* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
@@ -282,4 +282,55 @@ esac
 case "${2:-}" in
   thawdropexists) mkdir -p "$root/w3/app" ;;
   thawdrophook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "added $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n    post-checkout:\n      - '"'"'echo "checked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH pr=$OVERBRIDGE_PR" >&2'"'"'\n' > "$root/config.yml" ;;
+esac
+
+# frz variants (icebox): w1 and w2 count as pushed (a remote-tracking ref holds their commit) unless the variant is frzunpushed
+case "${2:-}" in
+  frz*)
+    mkdir -p "$root/home"
+    [ "${2:-}" = frzunpushed ] || {
+      git -C "$root/w1/app" update-ref refs/remotes/origin/feat/x HEAD
+      git -C "$root/w2/app" update-ref refs/remotes/origin/main HEAD
+    }
+    ;;
+esac
+# frzcommit <path>...: commit those paths of w1/app and mark the commit pushed
+frzcommit() {
+  git -C "$root/w1/app" add -f "$@"
+  git -C "$root/w1/app" commit -q -m two
+  git -C "$root/w1/app" update-ref refs/remotes/origin/feat/x HEAD
+}
+case "${2:-}" in
+  frzremoving) jq '.workspaces.w1.removing = {since: "2100-01-01T00:00:00.000Z"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  frzpr) jq '.workspaces.w1.repos.app.pr = 7' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  frzdirty) echo loose > "$root/w1/app/loose.txt" ;;
+  frzlocked) git -C "$root/.bare/app.git" worktree lock "$root/w1/app" ;;
+  frzprune*)
+    mkdir -p "$root/.bare/app.git/info" "$root.out" "$root/w1/app/node_modules/pkg"
+    printf 'node_modules\ntracked.txt\n' >> "$root/.bare/app.git/info/exclude"
+    echo o > "$root.out/out.txt"
+    echo x > "$root/w1/app/node_modules/pkg/a.js"
+    echo t > "$root/w1/app/tracked.txt"
+    echo r > "$root/w1/app/kept.md"
+    ln -s "$root.out" "$root/w1/app/ex"
+    case "${2:-}" in
+      frzprunebad) printf 'icebox:\n  prune:\n    - ../x\n' > "$root/w1/app/overbridge.yml" ;;
+      *) printf 'icebox:\n  prune:\n    - node_modules\n    - missing\n    - tracked.txt\n    - kept.md\n    - ex/out.txt\n    - ./target/\n' > "$root/w1/app/overbridge.yml" ;;
+    esac
+    frzcommit tracked.txt kept.md ex overbridge.yml
+    ;;
+  frzbadcfg)
+    printf 'nope: 1\n' > "$root/w1/app/overbridge.yml"
+    frzcommit overbridge.yml
+    ;;
+  frzapp)
+    # web is running (port 4100) and has a stop command, job runs on a feature branch only, idle never started, and a browser panel runs too
+    mkdir -p "$root/w1/.overbridge/apps/app"
+    printf 'apps:\n  - id: web\n    start: sleep 60\n    ports: [4100]\n    stop: echo "stop {port}" >> %s/stop.log\n  - id: job\n    start: sleep 61\n    when: feature-branch\n    stop: echo "stop job" >> %s/stop.log\n  - id: idle\n    start: sleep 62\n    stop: echo "stop idle" >> %s/stop.log\n' "$root" "$root" "$root" > "$root/w1/app/overbridge.yml"
+    frzcommit overbridge.yml
+    for id in web job @browser; do
+      setsid sleep 60 > /dev/null 2>&1 &
+      printf '{"pid": %s, "port": 4100, "startedAtMs": 1}\n' "$!" > "$root/w1/.overbridge/apps/app/$id.json"
+    done
+    ;;
 esac

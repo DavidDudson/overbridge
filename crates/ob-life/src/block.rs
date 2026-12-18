@@ -8,7 +8,7 @@ use crate::Ctx;
 use crate::args::parse;
 use crate::caller::current_caller;
 use crate::failure::Failure;
-use crate::icebox::{Freezing, freeze};
+use crate::icebox::{Freezing, Reclaim, freeze};
 use crate::layout::ORCHESTRATION;
 use crate::order::is_removing;
 use crate::state::{read_state_value, read_workspace, require_ws};
@@ -182,6 +182,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             reason: "blocked",
             blocked: Some(json!({"on": blocker})),
             next: &next,
+            reclaim: Reclaim::default(),
         },
     )?;
 
