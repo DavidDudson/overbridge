@@ -4,7 +4,6 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
 import { block, blockCallerRefusal } from "./block";
@@ -31,7 +30,7 @@ import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
@@ -155,10 +154,8 @@ Workspaces
                                         create a workspace and open its tab
   overbridge admin start [name] [-r repo]...
                                         open an admin workspace (admin-<name>) for home, nix-home and rule changes; user only
-  overbridge guard propose --why <text> | draft <id> --patch <file> | ls | show <id>
-                                        propose a rule change, or draft its patch to config.yml
-  overbridge guard apply <id> | reject <id>
-                                        show the diff and apply or reject a proposal; user only, confirms first
+  overbridge guard ls | show <id> | apply <id> | reject <id>
+                                        read rule-change proposals; apply and reject show the diff and confirm first (user only)
   overbridge tab <name> [--prompt text]         open a workspace's tab when it has none, else focus it
   overbridge send <name> <text>                 type <text> into a workspace's agent pane and submit it
                                         (how the orchestrator messages an agy workspace)
@@ -1188,18 +1185,6 @@ async function runAdmin({ rest }: Ctx): Promise<number> {
   return adminCommand(rest);
 }
 
-async function runGuard({ rest }: Ctx): Promise<number> {
-  if (isGuardSubcommand(rest[0])) {
-    const { guardSubcommand } = await import("./proposal-cmd");
-
-    return guardSubcommand(rest);
-  }
-
-  console.error("overbridge guard: expected propose, draft, apply or reject");
-
-  return 1;
-}
-
 
 interface Ctx {
   sub: string | undefined;
@@ -1263,7 +1248,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["shell", runShell],
   ["check", runCheck],
   ["admin", runAdmin],
-  ["guard", runGuard],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {

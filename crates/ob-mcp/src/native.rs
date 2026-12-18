@@ -193,6 +193,9 @@ impl InProcess {
                 // a tool call is an agent's, whatever process tree the server runs in
                 under_agent: true,
                 new_id: ob_guardprop::random_id,
+                // a tool call has no terminal, and apply and reject are not tools
+                interactive: false,
+                confirm: |_| false,
             },
         )?;
 
