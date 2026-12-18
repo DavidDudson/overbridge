@@ -249,6 +249,30 @@ jobs:
       - run: just gui-test
       - run: just gui-deny
 
+  # The browser panel's Chromium against its budgets (tools/bench-browser.ts), headless. Informational: the job is not in `ci-ok`,
+  # and a miss shows as a red job without blocking the merge. Runs only when the panel's code or the harness changed.
+  browser-bench:
+    name: browser / bench
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: touched
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qE '^(crates/ob-browser/|tools/bench-browser|docs/bench/browser.md)'; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.touched.outputs.run == 'true'
+        uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - if: steps.touched.outputs.run == 'true'
+        env:
+          OVERBRIDGE_BROWSER_BIN: google-chrome
+        run: just browser-bench --headless --table --check
+
   # Startup, idle CPU and memory of the window, the PR's build against its base's, alternating runs with a noise floor (tools/gui-bench.ts).
   # Software rendering on a virtual display, so the numbers mean something only against the base measured in the same job.
   gui-bench:
