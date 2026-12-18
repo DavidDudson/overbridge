@@ -86,6 +86,11 @@
   "icebox": {
     "prune": []
   },
+  "browser": {
+    "mode": "manual",
+    "idleCloseMinutes": 10,
+    "profile": "workspace"
+  },
   "preCommit": {
     "skip": true
   },
