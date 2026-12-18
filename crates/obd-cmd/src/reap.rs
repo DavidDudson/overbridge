@@ -10,8 +10,7 @@ use crate::{Exit, Io, scan};
 const USAGE: &str = "Usage: overbridge reap [--dry-run]";
 
 /// What the TS command threw for a process list it could not read, as its CLI printed it.
-const NO_PROCS: &str =
-    "overbridge: overbridge reap: could not list processes (ps failed or timed out); nothing was stopped";
+const NO_PROCS: &str = "overbridge: overbridge reap: could not list processes (ps failed or timed out); nothing was stopped";
 
 const fn plural(count: usize) -> &'static str {
     if count == 1 { "" } else { "es" }
@@ -123,7 +122,9 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return Exit::Code(1);
     };
 
-    run_with(env, args, io, runtime.handle(), &mut || scan::list(&runtime))
+    run_with(env, args, io, runtime.handle(), &mut || {
+        scan::list(&runtime)
+    })
 }
 
 #[cfg(test)]
@@ -209,7 +210,10 @@ mod tests {
         let root = dir.path().canonicalize()?;
 
         fs::create_dir_all(root.join(".overbridge"))?;
-        fs::write(root.join(".overbridge/state.json"), r#"{"version":1,"workspaces":{}}"#)?;
+        fs::write(
+            root.join(".overbridge/state.json"),
+            r#"{"version":1,"workspaces":{}}"#,
+        )?;
         fs::write(root.join("config.yml"), config)?;
         // a gone workspace's folder with no worktree in it, which an earlier pass could not move
         fs::create_dir_all(root.join("gone/stray"))?;
@@ -225,39 +229,70 @@ mod tests {
         })
     }
 
-    fn go(env: &Env, args: &[&str], procs: Option<&[ProcInfo]>) -> Result<(Exit, String, String), std::io::Error> {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    fn go(
+        env: &Env,
+        args: &[&str],
+        procs: Option<&[ProcInfo]>,
+    ) -> Result<(Exit, String, String), std::io::Error> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run_with(
             env,
             args,
-            &mut Io { now_ms: 0, out: &mut out, err: &mut err },
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
             runtime.handle(),
             &mut || procs.map(<[ProcInfo]>::to_vec),
         );
 
-        Ok((exit, String::from_utf8_lossy(&out).into_owned(), String::from_utf8_lossy(&err).into_owned()))
+        Ok((
+            exit,
+            String::from_utf8_lossy(&out).into_owned(),
+            String::from_utf8_lossy(&err).into_owned(),
+        ))
     }
 
     fn moved(root: &Path) -> bool {
-        fs::read_dir(root.join(".overbridge/reaped")).is_ok_and(|mut entries| entries.next().is_some())
+        fs::read_dir(root.join(".overbridge/reaped"))
+            .is_ok_and(|mut entries| entries.next().is_some())
     }
 
     #[test]
-    fn a_dry_run_moves_nothing_and_a_real_pass_moves_the_husk_and_logs_it() -> Result<(), std::io::Error> {
+    fn a_dry_run_moves_nothing_and_a_real_pass_moves_the_husk_and_logs_it()
+    -> Result<(), std::io::Error> {
         let fix = fixture("version: 1\n")?;
         let reaped = format!("{}", reaped_dir(&fix.env.meta()).display());
-        let want = |verb: &str| format!("{verb} the folder of gone workspace gone, which held no workspace, to {reaped}\n");
+        let want = |verb: &str| {
+            format!(
+                "{verb} the folder of gone workspace gone, which held no workspace, to {reaped}\n"
+            )
+        };
 
-        assert_eq!(go(&fix.env, &["--dry-run"], Some(&[]))?, (Exit::Code(0), want("would move"), String::new()));
+        assert_eq!(
+            go(&fix.env, &["--dry-run"], Some(&[]))?,
+            (Exit::Code(0), want("would move"), String::new())
+        );
         assert!(fix.env.root.join("gone").exists() && !moved(&fix.env.root));
 
-        assert_eq!(go(&fix.env, &[], Some(&[]))?, (Exit::Code(0), want("moved"), String::new()));
+        assert_eq!(
+            go(&fix.env, &[], Some(&[]))?,
+            (Exit::Code(0), want("moved"), String::new())
+        );
         assert!(!fix.env.root.join("gone").exists() && moved(&fix.env.root));
 
         let log = fs::read_to_string(fix.env.meta().join("reap.log"))?;
 
-        assert!(log.trim_end().ends_with(&format!("moved the folder of gone workspace gone to {reaped}")), "{log}");
+        assert!(
+            log.trim_end().ends_with(&format!(
+                "moved the folder of gone workspace gone to {reaped}"
+            )),
+            "{log}"
+        );
 
         Ok(())
     }
@@ -265,14 +300,25 @@ mod tests {
     #[test]
     fn refusals_leave_everything_alone() -> Result<(), std::io::Error> {
         let fix = fixture("version: 1\nreap: false\n")?;
-        let usage = "overbridge reap: unknown argument --help x. Usage: overbridge reap [--dry-run]\n";
+        let usage =
+            "overbridge reap: unknown argument --help x. Usage: overbridge reap [--dry-run]\n";
 
-        assert_eq!(go(&fix.env, &["--help", "x"], Some(&[]))?, (Exit::Code(2), String::new(), usage.to_owned()));
+        assert_eq!(
+            go(&fix.env, &["--help", "x"], Some(&[]))?,
+            (Exit::Code(2), String::new(), usage.to_owned())
+        );
         assert_eq!(
             go(&fix.env, &[], Some(&[]))?,
-            (Exit::Code(0), "reap is off (reap: false in the root config.yml)\n".to_owned(), String::new())
+            (
+                Exit::Code(0),
+                "reap is off (reap: false in the root config.yml)\n".to_owned(),
+                String::new()
+            )
         );
-        assert_eq!(go(&fix.env, &["--dry-run"], None)?, (Exit::Code(1), String::new(), format!("{NO_PROCS}\n")));
+        assert_eq!(
+            go(&fix.env, &["--dry-run"], None)?,
+            (Exit::Code(1), String::new(), format!("{NO_PROCS}\n"))
+        );
         assert!(fix.env.root.join("gone").exists());
 
         Ok(())
