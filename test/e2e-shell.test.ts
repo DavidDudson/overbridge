@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLI, env, remote, root, tmp, ws, useE2e } from "./helpers/e2e";
+import { registerRepo } from "./helpers/register-repo";
 
 useE2e({ init: true });
 
@@ -69,7 +70,7 @@ describe("dev shells", () => {
   });
 
   test("adding a second repo warns that the first shell leaks, and overbridge shell still works for it", () => {
-    expect(ws(["repo", "add", "lib", remote]).code).toBe(0);
+    registerRepo("lib", remote, undefined, root);
     const dsa = join(root, "dsa");
     const add = ws(["add", "lib"], dsa);
     expect(add.code).toBe(0);

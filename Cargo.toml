@@ -81,6 +81,10 @@ clap = { version = "4.6", default-features = false, features = [
   "usage",
   "error-context",
 ] }
+# Insertion-ordered map with a total `entry` API (already in the graph through serde_json).
+indexmap = { version = "2", default-features = false, features = ["std"] }
+# Checked numeric conversions (`ToPrimitive`), so a cast is a typed `Option`, not an `as`.
+num-traits = { version = "0.2", default-features = false, features = ["std"] }
 # Typed errors in library crates.
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 # Context-carrying errors at binary edges.
@@ -213,9 +217,9 @@ significant_drop_tightening = "deny"
 missing_errors_doc = "deny"
 missing_panics_doc = "deny"
 too_long_first_doc_paragraph = "deny"
-excessive_nesting = "deny"  # clippy.toml threshold 4; complexity group but not on by default in our set
-cognitive_complexity = "deny"          # clippy.toml threshold 10; restriction group since clippy 1.8x, so not implied by nursery
-too_many_lines = "deny"                # clippy default threshold 100
+excessive_nesting = "deny"            # clippy.toml threshold 4; complexity group but not on by default in our set
+cognitive_complexity = "deny"         # clippy.toml threshold 10; restriction group since clippy 1.8x, so not implied by nursery
+too_many_lines = "deny"               # clippy default threshold 100
 large_types_passed_by_value = "deny"
 type_complexity = "deny"
 same_name_method = "deny"
@@ -239,7 +243,7 @@ create_dir = "deny"
 unwrap_in_result = "deny"
 partial_pub_fields = "deny"
 map_err_ignore = "deny"
-min_ident_chars = "deny"             # threshold 1 and an empty allow-list in every clippy.toml: no single-character names
+min_ident_chars = "deny"              # threshold 1 and an empty allow-list in every clippy.toml: no single-character names
 
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"
@@ -254,7 +258,7 @@ needless_pass_by_ref_mut = "warn"
 # Pedantic/nursery noise we choose not to follow.
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
-redundant_pub_crate = "allow"          # clashes with rustc unreachable_pub
+redundant_pub_crate = "allow"     # clashes with rustc unreachable_pub
 
 # clippy and test in CI: no debug info, smaller target dir, faster link.
 [profile.ci]

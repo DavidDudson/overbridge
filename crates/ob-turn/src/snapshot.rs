@@ -15,7 +15,7 @@ use crate::diffcache::{
     CACHE_MAX_AGE, MIN_CONTEXT, focused_diff_args, prune_diff_cache, write_cached_diff,
 };
 use crate::gitexec::{run, run_trim};
-use crate::js::write_atomic;
+use crate::js::{ms_float, write_atomic};
 use crate::ring::{
     EndExtra, MAX_TURN_FILES, Trees, TurnFile, end_turn, prompt_title, read_ring, start_turn,
     write_ring,
@@ -204,11 +204,7 @@ pub fn snapshot_turn(
     write_atomic(&file, Value::Object(doc).to_string().as_bytes(), None)?;
 
     // a turn that was interrupted fired no Stop: it ended where this one begins
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    let at = now_ms as f64;
+    let at = ms_float(now_ms);
     let ring = end_turn(&read_ring(meta, ws), &trees, &EndExtra::default());
 
     write_ring(
@@ -255,11 +251,7 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
         turn_files(ws_dir, &last.start, &end, options.git_timeout)
     };
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    let ended_at = crate::now_ms() as f64;
+    let ended_at = ms_float(crate::now_ms());
 
     write_ring(
         meta,

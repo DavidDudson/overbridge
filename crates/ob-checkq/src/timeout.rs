@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use crate::num::whole_u64;
+
 /// Where a run's time limit came from, shown in the "time limit" line `overbridge check` prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimeoutSource {
@@ -48,13 +50,8 @@ pub struct TimeoutLimit {
     pub source: TimeoutSource,
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the value is a non-negative whole number of seconds, rounded up first"
-)]
 fn ceil_seconds(headroom: f64, run_ms: f64) -> u64 {
-    (headroom * run_ms / 1_000.0).ceil().max(0.0) as u64
+    whole_u64((headroom * run_ms / 1_000.0).ceil())
 }
 
 /// The time limit of one run.

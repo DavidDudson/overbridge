@@ -1,7 +1,7 @@
-//! The tool table: every row of `src/native-tools.ts` with the failure hints and example values.
+//! The tool table: every row of the removed `src/native-tools.ts` with the failure hints and example values.
 //!
 //! It is frozen into `proto/mcp-tools.json`
-//! (hand-edited since; `src/native-tools.ts` no longer regenerates it) and embedded here, so the two servers list the same tools.
+//! (hand-edited since) and embedded here, so the two servers list the same tools.
 
 use std::collections::HashMap;
 
@@ -31,23 +31,26 @@ pub enum FlagType {
 
 /// A word after the CLI's command words.
 #[derive(Debug, Clone, Deserialize)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one field per key of the generated JSON table"
-)]
 pub struct Positional {
     pub name: String,
     pub description: String,
     #[serde(default)]
     pub required: bool,
+    #[serde(flatten)]
+    pub shape: Shape,
+    #[serde(default)]
+    pub example: Option<Json>,
+}
+
+/// How a positional's words are read.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct Shape {
     #[serde(default)]
     pub rest: bool,
     #[serde(default)]
     pub text: bool,
     #[serde(default)]
     pub numeric: bool,
-    #[serde(default)]
-    pub example: Option<Json>,
 }
 
 /// A `--name` flag.

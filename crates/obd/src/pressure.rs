@@ -99,17 +99,19 @@ pub fn idle_victim(group: &UsageGroup, machine: Machine) -> Victim {
     }
 }
 
+/// How full memory is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemoryReading {
+    pub hot: bool,
+    /// So full that stopping is not enough.
+    pub critical: bool,
+}
+
 /// How the machine reads against the limits.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "four independent readings of one sample, each tested on its own"
-)]
 pub struct Assessment {
     pub cpu_hot: bool,
-    pub mem_hot: bool,
-    /// Memory so full that stopping is not enough.
-    pub critical: bool,
+    pub memory: MemoryReading,
     pub calm: bool,
     /// Why it is hot, for the agent and the record.
     pub reasons: Vec<String>,
@@ -180,8 +182,10 @@ pub fn assess(text: &MachineSample, item: &MachineConfig) -> Assessment {
 
     Assessment {
         cpu_hot,
-        mem_hot,
-        critical,
+        memory: MemoryReading {
+            hot: mem_hot,
+            critical,
+        },
         calm,
         reasons,
     }
@@ -529,7 +533,7 @@ fn oldest_by<Item>(items: &[Item], since: impl Fn(&Item) -> f64) -> Option<usize
 /// The state at the start of a pass: the counters moved by what the machine reads like now.
 fn begin(index: &PressureInput<'_>, left: &Assessment) -> PressureState {
     let prev = index.state;
-    let hot = left.cpu_hot || left.mem_hot;
+    let hot = left.cpu_hot || left.memory.hot;
     PressureState {
         at: index.now,
         last: Some(*index.sample),
@@ -682,10 +686,10 @@ fn climb(
     let cand = &index.candidates;
     let asleep_pids = asleep_pid_set(state);
     let victims = all_victims(cand);
-    let memory = left.mem_hot && !left.cpu_hot;
+    let memory = left.memory.hot && !left.cpu_hot;
     let running = awake_victims(&victims, &asleep_pids);
 
-    let targets = if left.critical || memory {
+    let targets = if left.memory.critical || memory {
         Vec::new()
     } else {
         deprioritise_targets(cand, &state.deprioritised, false)
@@ -739,7 +743,7 @@ fn climb(
         return;
     }
 
-    if !left.critical
+    if !left.memory.critical
         && let Some(sleeper) = rank_victims(&running, cand, memory).into_iter().next()
     {
         state.asleep.push(Sleeper {
@@ -759,7 +763,11 @@ fn climb(
     }
 
     // a stopped tree still holds its memory: when memory is the problem it can be killed, when CPU is, killing it frees nothing
-    let killable = rank_victims(if left.mem_hot { &victims } else { &running }, cand, memory);
+    let killable = rank_victims(
+        if left.memory.hot { &victims } else { &running },
+        cand,
+        memory,
+    );
     if let Some(victim) = killable.into_iter().next() {
         let was_asleep = victim
             .stop_pids
@@ -784,7 +792,7 @@ fn climb(
 pub fn plan_pressure(index: &PressureInput<'_>) -> PressurePlan {
     let item = index.candidates.config;
     let left = assess(index.sample, item);
-    let hot = left.cpu_hot || left.mem_hot;
+    let hot = left.cpu_hot || left.memory.hot;
     let mut state = begin(index, &left);
     let mut actions: Vec<PressureAction> = Vec::new();
 
@@ -835,7 +843,10 @@ pub fn describe_action(left: &PressureAction) -> String {
         PressureAction::Remove { paused } => {
             format!("remove {} (idle and paused too long)", paused.ws)
         }
-        other => other.victim().map_or_else(String::new, |value| {
+        other @ (PressureAction::Deprioritise { .. }
+        | PressureAction::Pause { .. }
+        | PressureAction::Sleep { .. }
+        | PressureAction::Kill { .. }) => other.victim().map_or_else(String::new, |value| {
             format!("{} {}: {}", other.name(), value.ws, clip(&value.label, 80))
         }),
     }
@@ -843,7 +854,7 @@ pub fn describe_action(left: &PressureAction) -> String {
 
 /// Process text is data, not instructions: no backticks or control characters, and a length cap.
 fn quoted(text: &str) -> String {
-    let is_control = |item: char| matches!(item as u32, 0..=0x1f | 0x7f..=0x9f);
+    let is_control = |item: char| matches!(u32::from(item), 0..=0x1f | 0x7f..=0x9f);
     let clean: String = text
         .chars()
         .filter(|item| !is_control(*item))
@@ -904,6 +915,12 @@ pub fn pressure_message(action: &PressureAction, left: &PressureNote) -> Option<
                 next
             }
         ),
-        _ => format!("overbridge killed {what} because {why}. {next}"),
+        PressureAction::Deprioritise { .. }
+        | PressureAction::Unpause { .. }
+        | PressureAction::Remove { .. }
+        | PressureAction::Kill { .. }
+        | PressureAction::Resume { .. } => {
+            format!("overbridge killed {what} because {why}. {next}")
+        }
     })
 }

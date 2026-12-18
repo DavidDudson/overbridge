@@ -5,7 +5,7 @@ use std::path::Path;
 
 use ob_guard::config::Deny;
 use ob_guard::gh_nudge::Nudge;
-use ob_guard::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
+use ob_guard::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 use ob_proto::hook::HookInput;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
@@ -60,10 +60,12 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
         read_root_config: extra
             .and_then(|err| err.get("readRootConfig"))
             .and_then(Value::as_bool),
-        review: ctx_json
-            .get("review")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        setting: Setting::from(
+            ctx_json
+                .get("review")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        ),
         deny,
         require_check: strings(extra.and_then(|err| err.get("requireCheck"))),
         require_check_scripts: strings(extra.and_then(|err| err.get("requireCheckScripts"))),

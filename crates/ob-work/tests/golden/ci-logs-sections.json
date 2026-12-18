@@ -1,0 +1,1 @@
+[{"job":"build","step":"Test","lines":["failing test","same line (x3)","","error: Process completed with exit code 1.","continuation without tabs"],"total":5},{"job":"build","step":"Lint","lines":["warning: style nit\there with tab"],"total":1},{"job":"deploy","step":"UNKNOWN STEP","lines":["boom","untabbed first"],"total":2}]

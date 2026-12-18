@@ -76,12 +76,8 @@ impl Default for Backends {
 
 /// Reads per `Backends`, writes always on the CLI.
 #[derive(Debug, Clone, Copy, Default)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "the backend choice is public; the clients are not"
-)]
 pub struct Git {
-    pub backends: Backends,
+    backends: Backends,
     cli: CliGit,
     gix: GixGit,
 }

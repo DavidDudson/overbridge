@@ -200,11 +200,7 @@ impl ReapEffects for SystemReap {
 /// One line per thing a pass stopped, in `reap.log`, so a process that vanished shows who ended it.
 fn record(meta: &Path, lines: &[String]) {
     for line in lines {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "milliseconds since 1970 fit an f64 exactly"
-        )]
-        let stamp = iso(now_ms() as f64);
+        let stamp = iso(ob_history::num::to_f64(now_ms()));
         let written = OpenOptions::new()
             .create(true)
             .append(true)
@@ -302,23 +298,13 @@ pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<
     );
     let reaped = deps.reaped();
     record(meta, &log_lines(&report, &reaped.to_string_lossy()));
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "milliseconds since 1970 fit an f64 exactly"
-    )]
-    let now = now_ms() as f64;
+    let now = ob_history::num::to_f64(now_ms());
     sweep_dead_tmp(&meta.join("agent"), &pid_alive, now);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    #![allow(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        reason = "a failing setup should panic with its message"
-    )]
-
     use super::*;
     use pretty_assertions::assert_eq;
 

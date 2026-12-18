@@ -89,11 +89,13 @@ fn describes_commands(
     assert_eq!(classify_command(command), cls);
 }
 
-#[expect(
-    clippy::fn_params_excessive_bools,
-    reason = "a test builder: each flag is one independent fact"
-)]
-fn ticket(command: &str, heavy: bool, hold: bool) -> Ticket {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Plain,
+    Heavy,
+    Held,
+}
+fn ticket(command: &str, kind: Kind) -> Ticket {
     Ticket {
         pid: 1,
         ws: "w s".to_owned(),
@@ -103,10 +105,10 @@ fn ticket(command: &str, heavy: bool, hold: bool) -> Ticket {
         priority: None,
         rank: None,
         icon: None,
-        heavy: heavy.then_some(true),
+        heavy: (kind == Kind::Heavy).then_some(true),
         run_pid: None,
         running_since_ms: None,
-        hold: hold.then(|| ob_checkq::ticket::TicketHold {
+        hold: (kind == Kind::Held).then(|| ob_checkq::ticket::TicketHold {
             stamp: "s".to_owned(),
             pass_dir: "p".to_owned(),
         }),
@@ -119,9 +121,9 @@ const CMD: &str = "cargo test -p ob-check record";
 fn appends_the_bytes_the_typescript_writer_wrote() {
     let dir = tempfile::tempdir().unwrap();
     let history = dir.path().join("history");
-    let ran = ticket(CMD, true, false);
-    let held = ticket(CMD, false, true);
-    let plain = ticket(CMD, false, false);
+    let ran = ticket(CMD, Kind::Heavy);
+    let held = ticket(CMD, Kind::Held);
+    let plain = ticket(CMD, Kind::Plain);
     let waits = WaitsMs::from([(WaitCause::Load, 1500), (WaitCause::Queue, 500)]);
     let cpu = WaitsMs::from([(WaitCause::Cpu, 7)]);
     let none = WaitsMs::new();
