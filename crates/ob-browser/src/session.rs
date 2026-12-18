@@ -91,7 +91,8 @@ impl CdpSession {
     ) -> Result<u64, SessionError> {
         let id = self.next_id;
 
-        self.input.write_all(&encode_in(id, method, params, session))?;
+        self.input
+            .write_all(&encode_in(id, method, params, session))?;
         self.input.flush()?;
         self.next_id = self.next_id.saturating_add(1);
 
@@ -109,8 +110,14 @@ impl CdpSession {
     /// # Errors
     ///
     /// The browser has exited and everything it sent has been read.
-    pub fn next(&self, limit_ms: u64) -> Result<Option<Result<Message, DecodeError>>, SessionError> {
-        match self.events.recv_timeout(std::time::Duration::from_millis(limit_ms)) {
+    pub fn next(
+        &self,
+        limit_ms: u64,
+    ) -> Result<Option<Result<Message, DecodeError>>, SessionError> {
+        match self
+            .events
+            .recv_timeout(std::time::Duration::from_millis(limit_ms))
+        {
             Ok(message) => Ok(Some(message)),
             Err(RecvTimeoutError::Timeout) => Ok(None),
             Err(RecvTimeoutError::Disconnected) => Err(SessionError::Closed),

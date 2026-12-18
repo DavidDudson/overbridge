@@ -80,7 +80,8 @@ fn parse_batch(raw: &str) -> Batch {
 /// The stored batch; an empty one when there is none or it does not read.
 #[must_use]
 pub fn read_batch(meta: &Path, ws: &str) -> Batch {
-    fs::read_to_string(batch_path(meta, ws)).map_or_else(|_| Batch::empty(), |raw| parse_batch(&raw))
+    fs::read_to_string(batch_path(meta, ws))
+        .map_or_else(|_| Batch::empty(), |raw| parse_batch(&raw))
 }
 
 #[derive(Debug, Error)]
@@ -149,7 +150,10 @@ pub fn update_batch<E>(
 ) -> Result<Batch, UpdateError<E>> {
     let file = batch_path(meta, ws);
 
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(meta.join("propose"))?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(meta.join("propose"))?;
 
     let lock_dir = PathBuf::from(format!("{}.lock", file.display()));
 
@@ -157,7 +161,11 @@ pub fn update_batch<E>(
 
     let outcome = change(read_batch(meta, ws))
         .map_err(UpdateError::Refused)
-        .and_then(|next| write_atomic(&file, &next).map(|()| next).map_err(UpdateError::Io));
+        .and_then(|next| {
+            write_atomic(&file, &next)
+                .map(|()| next)
+                .map_err(UpdateError::Io)
+        });
 
     drop(fs::remove_dir_all(&lock_dir));
 

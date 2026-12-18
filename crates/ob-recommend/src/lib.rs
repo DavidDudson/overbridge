@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::failure::Failure;
-pub use crate::patches::{CommentPatch, PatchError, Patches, comment_patches};
 use crate::insert::insert_comments;
+pub use crate::patches::{CommentPatch, PatchError, Patches, comment_patches};
 use crate::proposal::{
     MAX_PER_FILE, Row, RowOut, pick, problem_with, read_proposals, render_table, rows_of,
 };

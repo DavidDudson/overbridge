@@ -8,8 +8,10 @@ pub(crate) const ESC: char = '\u{1b}';
 pub(crate) const RESET: &str = "\u{1b}[0m";
 pub(crate) const BOLD: &str = "\u{1b}[1m";
 pub(crate) const DIM: &str = "\u{1b}[2m";
-pub(crate) const ENTER_SCREEN: &str = "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h";
-pub(crate) const LEAVE_SCREEN: &str = "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
+pub(crate) const ENTER_SCREEN: &str =
+    "\u{1b}[?1049h\u{1b}[?25l\u{1b}[?1000h\u{1b}[?1002h\u{1b}[?1006h";
+pub(crate) const LEAVE_SCREEN: &str =
+    "\u{1b}[?1002l\u{1b}[?1000l\u{1b}[?1006l\u{1b}[?25h\u{1b}[?1049l";
 
 /// `text` in bold.
 #[must_use]
@@ -82,7 +84,11 @@ pub(crate) fn safe(text: &str) -> String {
         .map(|letter| {
             let code = u32::from(letter);
 
-            if (code < 32 && letter != '\t') || (127..160).contains(&code) { '·' } else { letter }
+            if (code < 32 && letter != '\t') || (127..160).contains(&code) {
+                '·'
+            } else {
+                letter
+            }
         })
         .collect()
 }
@@ -90,7 +96,20 @@ pub(crate) fn safe(text: &str) -> String {
 /// Colour and weight only: no conceal, reverse or blink, so a file cannot hide or fake diff content.
 static SGR_PARTS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
-        "0", "1", "2", "3", "4", "22", "23", "24", "27", "3[0-79]", "4[0-79]", "9[0-7]", "10[0-7]", r"[34]8;5;\d{1,3}",
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "22",
+        "23",
+        "24",
+        "27",
+        "3[0-79]",
+        "4[0-79]",
+        "9[0-7]",
+        "10[0-7]",
+        r"[34]8;5;\d{1,3}",
         r"[34]8;2;\d{1,3};\d{1,3};\d{1,3}",
     ]
     .iter()
@@ -114,7 +133,11 @@ fn sgr_len(text: &str) -> Option<usize> {
             let found = part.find(rest)?;
             let after = rest.get(found.end()..)?;
 
-            (after.starts_with(';') || after.starts_with('m')).then(|| found.end().saturating_add(usize::from(after.starts_with(';'))))
+            (after.starts_with(';') || after.starts_with('m')).then(|| {
+                found
+                    .end()
+                    .saturating_add(usize::from(after.starts_with(';')))
+            })
         })?;
 
         used = used.saturating_add(taken);
@@ -129,7 +152,9 @@ pub(crate) fn clip_ansi(text: &str, width: usize) -> String {
     let mut at = 0_usize;
 
     while let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) {
-        let Some(letter) = rest.chars().next() else { break };
+        let Some(letter) = rest.chars().next() else {
+            break;
+        };
 
         if letter == ESC {
             let found = sgr_len(rest);
@@ -168,7 +193,10 @@ static SGR_SEQ: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("\u{1b}\\[
 
 /// `row` padded with blanks to `width` columns, so it overwrites everything an earlier, longer row left on its line.
 fn pad_row(row: &str, width: usize) -> String {
-    let plain = SGR_SEQ.as_ref().map_or_else(|| row.to_owned(), |found| found.replace_all(row, "").into_owned());
+    let plain = SGR_SEQ.as_ref().map_or_else(
+        || row.to_owned(),
+        |found| found.replace_all(row, "").into_owned(),
+    );
     let short = width.saturating_sub(text_width(&plain));
 
     if short == 0 {
@@ -184,7 +212,13 @@ fn pad_row(row: &str, width: usize) -> String {
 #[must_use]
 pub(crate) fn frame(rows: &[String], height: usize, width: usize) -> String {
     (0..height)
-        .map(|line| format!("{ESC}[{};1H{}", line.saturating_add(1), pad_row(rows.get(line).map_or("", String::as_str), width)))
+        .map(|line| {
+            format!(
+                "{ESC}[{};1H{}",
+                line.saturating_add(1),
+                pad_row(rows.get(line).map_or("", String::as_str), width)
+            )
+        })
         .collect::<Vec<String>>()
         .concat()
 }

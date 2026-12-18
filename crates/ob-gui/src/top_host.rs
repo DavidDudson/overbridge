@@ -132,7 +132,10 @@ mod tests {
     fn loaded() -> (TopHost, mpsc::Receiver<Command>) {
         let (commands, queued) = mpsc::channel();
         let mut host = TopHost::new("ws1", Some(commands));
-        assert!(host.apply(Event::Read(ViewKey::Top("ws1".to_owned()), Ok(TOP.to_owned()))));
+        assert!(host.apply(Event::Read(
+            ViewKey::Top("ws1".to_owned()),
+            Ok(TOP.to_owned())
+        )));
         assert!(host.apply(Event::Read(ViewKey::Worklist, Ok(WORKLIST.to_owned()))));
 
         (host, queued)
@@ -148,7 +151,10 @@ mod tests {
             false
         );
         assert_eq!(
-            host.apply(Event::Read(ViewKey::Top("other".to_owned()), Ok(TOP.to_owned()))),
+            host.apply(Event::Read(
+                ViewKey::Top("other".to_owned()),
+                Ok(TOP.to_owned())
+            )),
             false
         );
     }

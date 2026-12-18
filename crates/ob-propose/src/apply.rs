@@ -48,9 +48,19 @@ fn attempt(dir: &Path, patch: &Path, mode: ApplyMode, context: &[&str]) -> Resul
     match capture(&mut command, APPLY_LIMIT) {
         Ok(done) if done.success => Ok(()),
         Ok(done) => {
-            let said = if done.stderr.is_empty() { done.stdout } else { done.stderr };
+            let said = if done.stderr.is_empty() {
+                done.stdout
+            } else {
+                done.stderr
+            };
 
-            Err(Refused(said.lines().next().filter(|first| !first.is_empty()).unwrap_or("git apply failed").to_owned()))
+            Err(Refused(
+                said.lines()
+                    .next()
+                    .filter(|first| !first.is_empty())
+                    .unwrap_or("git apply failed")
+                    .to_owned(),
+            ))
         }
         Err(error) => Err(Refused(error.to_string())),
     }
@@ -66,7 +76,11 @@ pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
         return Some("cannot make a scratch folder".to_owned());
     };
     let patch = scratch.path().join("change.patch");
-    let body = if diff.ends_with('\n') { diff.to_owned() } else { format!("{diff}\n") };
+    let body = if diff.ends_with('\n') {
+        diff.to_owned()
+    } else {
+        format!("{diff}\n")
+    };
 
     if let Err(error) = std::fs::write(&patch, body) {
         return Some(error.to_string());
@@ -74,7 +88,9 @@ pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
 
     match attempt(dir, &patch, mode, &[]) {
         Ok(()) => None,
-        Err(first) => attempt(dir, &patch, mode, &["-C1"]).err().map(|_| first.to_string()),
+        Err(first) => attempt(dir, &patch, mode, &["-C1"])
+            .err()
+            .map(|_| first.to_string()),
     }
 }
 
@@ -83,9 +99,14 @@ pub fn apply_diff(dir: &Path, diff: &str, mode: ApplyMode) -> Option<String> {
 pub fn repo_root(dir: &Path) -> Option<PathBuf> {
     let mut command = Command::new("git");
 
-    command.arg("-C").arg(dir).args(["rev-parse", "--show-toplevel"]);
+    command
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--show-toplevel"]);
 
-    let done = capture(&mut command, APPLY_LIMIT).ok().filter(|done| done.success)?;
+    let done = capture(&mut command, APPLY_LIMIT)
+        .ok()
+        .filter(|done| done.success)?;
 
     (!done.stdout.is_empty()).then(|| PathBuf::from(done.stdout))
 }

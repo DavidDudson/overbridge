@@ -24,14 +24,17 @@ pub(crate) struct WordPair {
 /// Longer lines than this many words are shown whole: the comparison is quadratic.
 const MAX_WORDS: usize = 300;
 
-static TOKEN: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]").ok());
+static TOKEN: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]").ok());
 
 fn is_blank(token: &str) -> bool {
     !token.is_empty() && token.chars().all(char::is_whitespace)
 }
 
 fn tokens(text: &str) -> Vec<&str> {
-    TOKEN.as_ref().map_or_else(Vec::new, |found| found.find_iter(text).map(|hit| hit.as_str()).collect())
+    TOKEN.as_ref().map_or_else(Vec::new, |found| {
+        found.find_iter(text).map(|hit| hit.as_str()).collect()
+    })
 }
 
 /// Marks the tokens outside `kept` as changed, merges neighbours, and folds a blank between two changes into them.
@@ -39,12 +42,22 @@ fn to_segs(parts: &[&str], kept: &[bool]) -> Vec<Seg> {
     let mut marks: Vec<(String, bool)> = parts
         .iter()
         .enumerate()
-        .map(|(index, text)| ((*text).to_owned(), !kept.get(index).copied().unwrap_or(false)))
+        .map(|(index, text)| {
+            (
+                (*text).to_owned(),
+                !kept.get(index).copied().unwrap_or(false),
+            )
+        })
         .collect();
 
     for index in 0..marks.len() {
-        let before = index.checked_sub(1).and_then(|prior| marks.get(prior)).is_some_and(|mark| mark.1);
-        let after = marks.get(index.saturating_add(1)).is_some_and(|mark| mark.1);
+        let before = index
+            .checked_sub(1)
+            .and_then(|prior| marks.get(prior))
+            .is_some_and(|mark| mark.1);
+        let after = marks
+            .get(index.saturating_add(1))
+            .is_some_and(|mark| mark.1);
 
         if let Some(mark) = marks.get_mut(index)
             && !mark.1
@@ -69,7 +82,11 @@ fn to_segs(parts: &[&str], kept: &[bool]) -> Vec<Seg> {
 }
 
 fn size(parts: &[&str]) -> usize {
-    parts.iter().filter(|part| !is_blank(part)).map(|part| part.encode_utf16().count()).sum()
+    parts
+        .iter()
+        .filter(|part| !is_blank(part))
+        .map(|part| part.encode_utf16().count())
+        .sum()
 }
 
 /// The longest-common-subsequence table of two token lists, row-major with `new.len() + 1` columns.
@@ -80,10 +97,20 @@ fn lcs_table(old: &[&str], new: &[&str]) -> Vec<usize> {
 
     for row in (0..old.len()).rev() {
         for column in (0..new.len()).rev() {
-            let below = table.get(at(row.saturating_add(1), column)).copied().unwrap_or(0);
-            let right = table.get(at(row, column.saturating_add(1))).copied().unwrap_or(0);
+            let below = table
+                .get(at(row.saturating_add(1), column))
+                .copied()
+                .unwrap_or(0);
+            let right = table
+                .get(at(row, column.saturating_add(1)))
+                .copied()
+                .unwrap_or(0);
             let value = if old.get(row) == new.get(column) {
-                table.get(at(row.saturating_add(1), column.saturating_add(1))).copied().unwrap_or(0).saturating_add(1)
+                table
+                    .get(at(row.saturating_add(1), column.saturating_add(1)))
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(1)
             } else {
                 below.max(right)
             };
@@ -126,7 +153,15 @@ fn walk(old: &[&str], new: &[&str]) -> (Vec<bool>, Vec<bool>, usize) {
 
             row = row.saturating_add(1);
             column = column.saturating_add(1);
-        } else if table.get(at(row.saturating_add(1), column)).copied().unwrap_or(0) >= table.get(at(row, column.saturating_add(1))).copied().unwrap_or(0) {
+        } else if table
+            .get(at(row.saturating_add(1), column))
+            .copied()
+            .unwrap_or(0)
+            >= table
+                .get(at(row, column.saturating_add(1)))
+                .copied()
+                .unwrap_or(0)
+        {
             row = row.saturating_add(1);
         } else {
             column = column.saturating_add(1);
@@ -153,11 +188,23 @@ pub(crate) fn word_segments(before: &str, after: &str) -> Option<WordPair> {
         return None;
     }
 
-    Some(WordPair { old: to_segs(&old, &kept_old), new: to_segs(&new, &kept_new) })
+    Some(WordPair {
+        old: to_segs(&old, &kept_old),
+        new: to_segs(&new, &kept_new),
+    })
 }
 
 /// `segs` in colour `sgr` (an escape sequence): the changed words bold, the words around them dim.
 #[must_use]
 pub(crate) fn paint_segs(segs: &[Seg], sgr: &str) -> String {
-    segs.iter().map(|seg| format!("{sgr}{}{}{RESET}", if seg.changed { BOLD } else { DIM }, seg.text)).collect::<Vec<String>>().concat()
+    segs.iter()
+        .map(|seg| {
+            format!(
+                "{sgr}{}{}{RESET}",
+                if seg.changed { BOLD } else { DIM },
+                seg.text
+            )
+        })
+        .collect::<Vec<String>>()
+        .concat()
 }

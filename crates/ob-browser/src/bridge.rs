@@ -79,7 +79,8 @@ impl Bridge {
 
         if let Some(page) = self.page.as_deref() {
             for request in self.pane.take_requests() {
-                self.session.send_in(Some(page), request.method, &request.params)?;
+                self.session
+                    .send_in(Some(page), request.method, &request.params)?;
             }
         }
 

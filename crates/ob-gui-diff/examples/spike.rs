@@ -14,7 +14,12 @@ const VIEWPORT: usize = 60;
 /// `per_mille` of 500 is the median, 990 is p99.
 fn percentile(times: &mut [f64], per_mille: usize) -> f64 {
     times.sort_by(f64::total_cmp);
-    let index = times.len().saturating_sub(1).saturating_mul(per_mille).saturating_add(500) / 1000;
+    let index = times
+        .len()
+        .saturating_sub(1)
+        .saturating_mul(per_mille)
+        .saturating_add(500)
+        / 1000;
     times.get(index).copied().unwrap_or(f64::NAN)
 }
 
@@ -41,8 +46,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut out = std::io::stdout().lock();
     report(&mut out, "parse diff text", timed(|| parse_diff(&text)))?;
     for mode in [Mode::Split, Mode::Inline] {
-        let label = if mode == Mode::Split { "split" } else { "inline" };
-        report(&mut out, &format!("first paint {label} (state + window)"),
+        let label = if mode == Mode::Split {
+            "split"
+        } else {
+            "inline"
+        };
+        report(
+            &mut out,
+            &format!("first paint {label} (state + window)"),
             timed(|| {
                 let state = DiffState::new(files.clone(), mode);
                 state.visible(VIEWPORT).len()
@@ -51,7 +62,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut state = DiffState::new(files.clone(), mode);
         let total = state.layout().len();
         writeln!(out, "{label}: {total} rows")?;
-        report(&mut out, &format!("scroll {label}: 3 rows and the window"),
+        report(
+            &mut out,
+            &format!("scroll {label}: 3 rows and the window"),
             timed(|| {
                 state.scroll(Move::Down(3), VIEWPORT);
                 if state.top().saturating_add(VIEWPORT) >= total {

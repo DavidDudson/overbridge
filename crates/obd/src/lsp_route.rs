@@ -26,6 +26,33 @@ pub enum Call {
     Status,
     /// `POST /lsp/query`.
     Query,
+    /// `POST /lsp/diagnostics`.
+    Diagnostics,
+}
+
+/// `POST /lsp/diagnostics`: the errors the server holds for one file.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiagnosticsBody {
+    /// The file, an absolute path inside a workspace worktree.
+    pub file: PathBuf,
+    /// How long to wait for a list published after the call, in milliseconds. Left out, nothing is waited for.
+    #[serde(default, rename = "waitMs")]
+    pub wait_ms: u32,
+}
+
+impl DiagnosticsBody {
+    /// The query that finds the server for this file.
+    #[must_use]
+    pub fn query(&self) -> QueryBody {
+        QueryBody {
+            lang: None,
+            root: None,
+            method: "textDocument/publishDiagnostics".into(),
+            params: Value::Null,
+            file: Some(self.file.clone()),
+        }
+    }
 }
 
 /// `POST /lsp/query`.
@@ -86,6 +113,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
     match (method.as_str(), path.strip_prefix(PREFIX)?) {
         ("GET", "/status") => Some(Call::Status),
         ("POST", "/query") => Some(Call::Query),
+        ("POST", "/diagnostics") => Some(Call::Diagnostics),
         _ => None,
     }
 }
@@ -111,6 +139,44 @@ fn fill_target_dir(value: &mut Value, target_dir: &str) {
             .for_each(|item| fill_target_dir(item, target_dir)),
         _ => {}
     }
+}
+
+/// Most errors one diagnostics answer lists; `total` counts them all.
+const MAX_ERRORS: usize = 50;
+
+/// The LSP severity of an error.
+const SEVERITY_ERROR: u64 = 1;
+
+/// The HTTP status and body of a diagnostics answer: the file's errors (1-based lines), how many there are, and how old the
+/// server's list is. Warnings, hints and information are left out.
+#[must_use]
+pub fn diagnostics_reply(answer: &Answer) -> (u16, Value) {
+    let Answer::Value { value, .. } = answer else {
+        return reply_of(answer, "textDocument/publishDiagnostics");
+    };
+    let errors: Vec<Value> = value
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|item| item.get("severity").and_then(Value::as_u64) == Some(SEVERITY_ERROR))
+        .map(|item| {
+            let line = item
+                .pointer("/range/start/line")
+                .and_then(Value::as_u64)
+                .map_or(1, |zero_based| zero_based.saturating_add(1));
+
+            json!({"line": line, "message": item.get("message").and_then(Value::as_str).unwrap_or("")})
+        })
+        .collect();
+    let total = errors.len();
+    let shown: Vec<Value> = errors.into_iter().take(MAX_ERRORS).collect();
+
+    (
+        200,
+        json!({"state": "ready", "errors": shown, "total": total,
+            "ageMs": value.get("ageMs").cloned().unwrap_or(Value::Null)}),
+    )
 }
 
 /// Most locations one answer carries; the rest is a count and a `more` marker.
@@ -252,6 +318,27 @@ mod tests {
         );
         assert_eq!(reply_of(&Answer::Unavailable("x".into()), "m").0, 503);
         assert_eq!(reply_of(&Answer::Failed("x".into()), "m").0, 502);
+    }
+
+    #[test]
+    fn diagnostics_keep_only_errors_with_one_based_lines() {
+        let answer = Answer::Value {
+            value: json!({"ageMs": 40, "items": [
+                {"severity": 1, "message": "mismatched types", "range": {"start": {"line": 6, "character": 0}}},
+                {"severity": 2, "message": "unused", "range": {"start": {"line": 1, "character": 0}}},
+            ]}),
+            ready_after: Duration::ZERO,
+        };
+
+        assert_eq!(
+            diagnostics_reply(&answer),
+            (
+                200,
+                json!({"state": "ready", "total": 1, "ageMs": 40,
+                    "errors": [{"line": 7, "message": "mismatched types"}]})
+            )
+        );
+        assert_eq!(diagnostics_reply(&Answer::Failed("x".into())).0, 502);
     }
 
     #[test]

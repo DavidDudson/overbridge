@@ -4,13 +4,21 @@ use ob_propose::{Kind, NewProposal, UpdateError, add, read_batch, update_batch};
 use pretty_assertions::assert_eq;
 
 fn item() -> NewProposal {
-    NewProposal { dir: "/r".to_owned(), file: "a.md".to_owned(), kind: Kind::Docs, why: "w".to_owned(), diff: "d".to_owned(), applied: false }
+    NewProposal {
+        dir: "/r".to_owned(),
+        file: "a.md".to_owned(),
+        kind: Kind::Docs,
+        why: "w".to_owned(),
+        diff: "d".to_owned(),
+        applied: false,
+    }
 }
 
 #[test]
 fn an_update_is_stored_and_read_back() {
     let meta = tempfile::tempdir().expect("tempdir");
-    let next = update_batch::<String>(meta.path(), "ws", |batch| Ok(add(&batch, vec![item()]).0)).expect("update");
+    let next = update_batch::<String>(meta.path(), "ws", |batch| Ok(add(&batch, vec![item()]).0))
+        .expect("update");
     let stored = read_batch(meta.path(), "ws");
 
     assert_eq!(stored, next);
@@ -41,7 +49,11 @@ fn a_damaged_file_or_a_bad_proposal_reads_as_less() {
     let good = r#"{"dir":"/r","file":"a.md","kind":"docs","why":"w","diff":"d","applied":false,"id":1,"status":"pending","rev":0}"#;
     let bad = r#"{"dir":"/r","file":"b.md","kind":"nonsense","why":"w","diff":"d","id":2,"status":"pending","rev":0}"#;
 
-    std::fs::write(dir.join("ws.json"), format!(r#"{{"v":1,"nextId":3,"proposals":[{good},{bad}],"waiter":7}}"#)).expect("write");
+    std::fs::write(
+        dir.join("ws.json"),
+        format!(r#"{{"v":1,"nextId":3,"proposals":[{good},{bad}],"waiter":7}}"#),
+    )
+    .expect("write");
 
     let read = read_batch(meta.path(), "ws");
 

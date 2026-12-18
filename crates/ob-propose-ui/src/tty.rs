@@ -29,7 +29,9 @@ pub struct Pane<'pane> {
 
 impl std::fmt::Debug for Pane<'_> {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        file.debug_struct("Pane").field("ws", &self.ws).finish_non_exhaustive()
+        file.debug_struct("Pane")
+            .field("ws", &self.ws)
+            .finish_non_exhaustive()
     }
 }
 
@@ -72,14 +74,22 @@ impl Drop for Raw {
 fn write_out(text: &str) -> bool {
     let mut out = io::stdout().lock();
 
-    out.write_all(text.as_bytes()).and_then(|()| out.flush()).is_ok()
+    out.write_all(text.as_bytes())
+        .and_then(|()| out.flush())
+        .is_ok()
 }
 
 fn size() -> (usize, usize) {
     tcgetwinsize(stdout()).map_or((24, 80), |found| {
         (
-            usize::from(found.ws_row).max(1).max(if found.ws_row == 0 { 24 } else { 1 }),
-            if found.ws_col == 0 { 80 } else { usize::from(found.ws_col) },
+            usize::from(found.ws_row)
+                .max(1)
+                .max(if found.ws_row == 0 { 24 } else { 1 }),
+            if found.ws_col == 0 {
+                80
+            } else {
+                usize::from(found.ws_col)
+            },
         )
     })
 }
@@ -99,7 +109,10 @@ enum Wait {
 }
 
 fn wait_input() -> Wait {
-    let timeout = Timespec { tv_sec: 0, tv_nsec: POLL_MS * 1_000_000 };
+    let timeout = Timespec {
+        tv_sec: 0,
+        tv_nsec: POLL_MS * 1_000_000,
+    };
     let input = stdin();
     let mut fds = [PollFd::new(&input, PollFlags::IN)];
 
@@ -123,7 +136,13 @@ enum Flow {
 }
 
 /// A chunk of input, key by key; the frame is repainted after each.
-fn handle_bytes(pane: &Pane<'_>, deps: &ActDeps<'_>, state: &mut UiState, last: &mut String, bytes: &[u8]) -> Flow {
+fn handle_bytes(
+    pane: &Pane<'_>,
+    deps: &ActDeps<'_>,
+    state: &mut UiState,
+    last: &mut String,
+    bytes: &[u8],
+) -> Flow {
     for input in decode(&String::from_utf8_lossy(bytes)) {
         if matches!(handle(pane, deps, state, &input), Flow::Close) {
             return Flow::Close;
@@ -142,10 +161,17 @@ fn handle(pane: &Pane<'_>, deps: &ActDeps<'_>, state: &mut UiState, input: &Inpu
         // nothing pending: any key closes once everything is decided; while a revision is awaited only q does
         let closes = matches!(input, Input::Key(key) if key == "q" || key == "ctrl-c");
 
-        return if batch.is_done() || closes { Flow::Close } else { Flow::Stay };
+        return if batch.is_done() || closes {
+            Flow::Close
+        } else {
+            Flow::Stay
+        };
     };
     let (rows, _) = size();
-    let room = Room { body: body_of(&batch, Some(proposal)).len(), height: body_height(rows, Some(proposal), &batch) };
+    let room = Room {
+        body: body_of(&batch, Some(proposal)).len(),
+        height: body_height(rows, Some(proposal), &batch),
+    };
     let next = step(state, input, room);
 
     *state = next.state;
@@ -173,7 +199,11 @@ pub fn review_pane(pane: &Pane<'_>) {
     let mut last = String::new();
     let draw = |state: &UiState, last: &mut String| -> bool {
         let (rows, cols) = size();
-        let painted = frame(&screen(state, &read_batch(pane.meta, pane.ws), rows, cols), rows, cols);
+        let painted = frame(
+            &screen(state, &read_batch(pane.meta, pane.ws), rows, cols),
+            rows,
+            cols,
+        );
 
         if painted == *last {
             return true;
@@ -196,7 +226,14 @@ pub fn review_pane(pane: &Pane<'_>) {
 
         result
     };
-    let deps = ActDeps { meta: pane.meta, ws: pane.ws, apply: pane.apply, edit: &edit, alive: pane.alive, type_text: pane.type_text };
+    let deps = ActDeps {
+        meta: pane.meta,
+        ws: pane.ws,
+        apply: pane.apply,
+        edit: &edit,
+        alive: pane.alive,
+        type_text: pane.type_text,
+    };
 
     draw(&state, &mut last);
 
@@ -205,7 +242,10 @@ pub fn review_pane(pane: &Pane<'_>) {
             Wait::Gone => break,
             Wait::Tick => state = settle(state, &read_batch(pane.meta, pane.ws)),
             Wait::Input(bytes) => {
-                if matches!(handle_bytes(pane, &deps, &mut state, &mut last, &bytes), Flow::Close) {
+                if matches!(
+                    handle_bytes(pane, &deps, &mut state, &mut last, &bytes),
+                    Flow::Close
+                ) {
                     break;
                 }
             }

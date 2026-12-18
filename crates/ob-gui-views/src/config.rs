@@ -75,7 +75,10 @@ mod tests {
             .expect("loads");
 
         assert_eq!(std_duration(got.reconnect_max), StdDuration::from_secs(120));
-        assert_eq!(got.request_timeout, GuiViewsSection::default().request_timeout);
+        assert_eq!(
+            got.request_timeout,
+            GuiViewsSection::default().request_timeout
+        );
     }
 
     #[rstest]

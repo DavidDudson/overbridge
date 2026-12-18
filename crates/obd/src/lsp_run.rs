@@ -23,7 +23,9 @@ use crate::handler::Reply;
 use crate::lsp_life::{
     is_gone, is_unserved, locate, marker_plan, plain_segment, project_root, refusal, target_dir,
 };
-use crate::lsp_route::{Call, QueryBody, init_options, reply_of};
+use crate::lsp_route::{
+    Call, DiagnosticsBody, QueryBody, diagnostics_reply, init_options, reply_of,
+};
 use crate::pressure_state::read_pressure;
 
 /// How long the `initialize` exchange may take. Indexing happens after it, so a server that cannot answer is stuck.
@@ -443,6 +445,7 @@ pub fn answer(handle: &LspHandle, call: Call, bytes: &[u8]) -> Reply {
     match call {
         Call::Status => status(handle),
         Call::Query => query(handle, bytes),
+        Call::Diagnostics => diagnostics(handle, bytes),
     }
 }
 
@@ -481,13 +484,16 @@ fn status(handle: &LspHandle) -> Reply {
     )
 }
 
-fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
-    let mut body = match serde_json::from_slice::<QueryBody>(bytes) {
-        Ok(body) => body,
-        Err(error) => return Reply::json(400, &json!({"error": error.to_string()})),
-    };
+/// What one call is about once its body is checked: the server's key and the file shown to it.
+struct Prepared {
+    key: Key,
+    doc: Option<Doc>,
+}
+
+/// Check a body, find its server and read its file, or say why not as the reply.
+fn prepare(handle: &LspHandle, body: &mut QueryBody) -> Result<Prepared, Reply> {
     if let Some(problem) = body.problem() {
-        return Reply::json(400, &json!({"error": problem}));
+        return Err(Reply::json(400, &json!({"error": problem})));
     }
     if let Some(file) = body.file.as_deref()
         && let Some(document) = body
@@ -502,13 +508,19 @@ fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
         && locate(&handle.root, &real).is_none()
     {
         let words = "the file resolves outside every workspace worktree";
-        return Reply::json(403, &json!({"state": "refused", "error": words}));
+        return Err(Reply::json(
+            403,
+            &json!({"state": "refused", "error": words}),
+        ));
     }
     let state = read_state(&handle.meta);
-    let key = match handle.resolve(&body, state.as_ref()) {
+    let key = match handle.resolve(body, state.as_ref()) {
         Ok(key) => key,
         Err((status_code, words)) => {
-            return Reply::json(status_code, &json!({"state": "refused", "error": words}));
+            return Err(Reply::json(
+                status_code,
+                &json!({"state": "refused", "error": words}),
+            ));
         }
     };
     let language = |file: &Path| {
@@ -523,18 +535,54 @@ fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
         .map(|file| read_doc(file, &language(file)))
     {
         Some(Ok(doc)) => Some(doc),
-        Some(Err(error)) => return Reply::json(404, &json!({"error": error.to_string()})),
+        Some(Err(error)) => {
+            return Err(Reply::json(404, &json!({"error": error.to_string()})));
+        }
         None => None,
     };
     handle.sync_heads();
+
+    Ok(Prepared { key, doc })
+}
+
+fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
+    let mut body = match serde_json::from_slice::<QueryBody>(bytes) {
+        Ok(body) => body,
+        Err(error) => return Reply::json(400, &json!({"error": error.to_string()})),
+    };
+    let prepared = match prepare(handle, &mut body) {
+        Ok(prepared) => prepared,
+        Err(reply) => return reply,
+    };
     let request = Request {
-        key: &key,
-        doc: doc.as_ref(),
+        key: &prepared.key,
+        doc: prepared.doc.as_ref(),
         method: &body.method,
         params: &body.params,
     };
     let now = handle.epoch.elapsed();
     let (status_code, reply) = reply_of(&handle.lock().query(&request, now), &body.method);
+
+    Reply::json(status_code, &reply)
+}
+
+fn diagnostics(handle: &LspHandle, bytes: &[u8]) -> Reply {
+    let body = match serde_json::from_slice::<DiagnosticsBody>(bytes) {
+        Ok(body) => body,
+        Err(error) => return Reply::json(400, &json!({"error": error.to_string()})),
+    };
+    let prepared = match prepare(handle, &mut body.query()) {
+        Ok(prepared) => prepared,
+        Err(reply) => return reply,
+    };
+    let Some(doc) = prepared.doc else {
+        return Reply::json(400, &json!({"error": "name a file"}));
+    };
+    let cap = Duration::from_millis(u64::from(handle.section.query_timeout.millis()));
+    let wait = Duration::from_millis(u64::from(body.wait_ms)).min(cap);
+    let now = handle.epoch.elapsed();
+    let answer = handle.lock().diagnostics(&prepared.key, &doc, wait, now);
+    let (status_code, reply) = diagnostics_reply(&answer);
 
     Reply::json(status_code, &reply)
 }
@@ -640,6 +688,34 @@ mod tests {
         assert_eq!(ask(&pool, dir.path(), "ice").status, 403);
         assert_eq!(ask(&pool, dir.path(), "plain").status, 403);
         assert_eq!(ask(&pool, dir.path(), "nobody").status, 403);
+    }
+
+    #[test]
+    fn diagnostics_are_refused_without_the_opt_in_and_checked_like_a_query() {
+        let (dir, meta) = world();
+        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let ask = |ws: &str| {
+            let file = dir.path().join(ws).join("repo/src/lib.rs");
+
+            answer(
+                &pool,
+                Call::Diagnostics,
+                json!({"file": file, "waitMs": 300}).to_string().as_bytes(),
+            )
+            .status
+        };
+
+        assert_eq!(ask("plain"), 403);
+        assert_eq!(ask("ice"), 403);
+        assert_eq!(
+            answer(&pool, Call::Diagnostics, br#"{"file":"x.rs"}"#).status,
+            400
+        );
+        assert_eq!(
+            answer(&pool, Call::Diagnostics, br#"{"cmd":"x"}"#).status,
+            400
+        );
+        assert!(!pool.busy());
     }
 
     #[test]

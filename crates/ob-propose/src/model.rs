@@ -30,9 +30,15 @@ impl Status {
 
     #[must_use]
     pub fn parse_word(word: &str) -> Option<Self> {
-        [Self::Pending, Self::Approved, Self::Denied, Self::Changed, Self::Edited]
-            .into_iter()
-            .find(|status| status.word() == word)
+        [
+            Self::Pending,
+            Self::Approved,
+            Self::Denied,
+            Self::Changed,
+            Self::Edited,
+        ]
+        .into_iter()
+        .find(|status| status.word() == word)
     }
 }
 
@@ -79,7 +85,13 @@ pub struct Batch {
 impl Batch {
     #[must_use]
     pub const fn empty() -> Self {
-        Self { version: 1, next_id: 1, proposals: Vec::new(), waiter: None, ui: None }
+        Self {
+            version: 1,
+            next_id: 1,
+            proposals: Vec::new(),
+            waiter: None,
+            ui: None,
+        }
     }
 
     /// Nothing is left for the user or the agent to do.
@@ -99,14 +111,19 @@ impl Batch {
     pub fn unreported(&self) -> Vec<&ChangeProposal> {
         self.proposals
             .iter()
-            .filter(|proposal| proposal.status == Status::Changed && proposal.reported != Some(true))
+            .filter(|proposal| {
+                proposal.status == Status::Changed && proposal.reported != Some(true)
+            })
             .collect()
     }
 
     /// The first pending proposal after `after`, wrapping round to the first.
     #[must_use]
     pub fn next_pending(&self, after: u64) -> Option<&ChangeProposal> {
-        let mut pending = self.proposals.iter().filter(|proposal| proposal.status == Status::Pending);
+        let mut pending = self
+            .proposals
+            .iter()
+            .filter(|proposal| proposal.status == Status::Pending);
         let first = pending.next();
 
         std::iter::once(first)
@@ -126,7 +143,11 @@ impl Batch {
     }
 
     fn ids(&self, status: Status) -> Vec<u64> {
-        self.proposals.iter().filter(|proposal| proposal.status == status).map(|proposal| proposal.id).collect()
+        self.proposals
+            .iter()
+            .filter(|proposal| proposal.status == status)
+            .map(|proposal| proposal.id)
+            .collect()
     }
 }
 
@@ -145,7 +166,11 @@ pub struct NewProposal {
 #[must_use]
 pub fn add(batch: &Batch, items: Vec<NewProposal>) -> (Batch, Vec<u64>) {
     let mut base = if !batch.proposals.is_empty() && batch.is_done() {
-        Batch { waiter: batch.waiter, ui: batch.ui, ..Batch::empty() }
+        Batch {
+            waiter: batch.waiter,
+            ui: batch.ui,
+            ..Batch::empty()
+        }
     } else {
         batch.clone()
     };
@@ -189,18 +214,39 @@ fn map_one(
     change: impl Fn(&ChangeProposal) -> Result<ChangeProposal, ModelError>,
 ) -> Result<Batch, ModelError> {
     if !batch.proposals.iter().any(|proposal| proposal.id == id) {
-        let have = batch.proposals.iter().map(|proposal| proposal.id.to_string()).collect::<Vec<_>>().join(", ");
+        let have = batch
+            .proposals
+            .iter()
+            .map(|proposal| proposal.id.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
 
-        return Err(ModelError::NoProposal { id, have: if have.is_empty() { "none".to_owned() } else { have } });
+        return Err(ModelError::NoProposal {
+            id,
+            have: if have.is_empty() {
+                "none".to_owned()
+            } else {
+                have
+            },
+        });
     }
 
     let proposals = batch
         .proposals
         .iter()
-        .map(|proposal| if proposal.id == id { change(proposal) } else { Ok(proposal.clone()) })
+        .map(|proposal| {
+            if proposal.id == id {
+                change(proposal)
+            } else {
+                Ok(proposal.clone())
+            }
+        })
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(Batch { proposals, ..batch.clone() })
+    Ok(Batch {
+        proposals,
+        ..batch.clone()
+    })
 }
 
 /// The agent's revised diff for a proposal the user asked to change: pending again.
@@ -211,7 +257,10 @@ fn map_one(
 pub fn revise(batch: &Batch, id: u64, diff: &str, why: Option<&str>) -> Result<Batch, ModelError> {
     map_one(batch, id, |proposal| {
         if !matches!(proposal.status, Status::Changed | Status::Pending) {
-            return Err(ModelError::NotRevisable { id, status: proposal.status.word() });
+            return Err(ModelError::NotRevisable {
+                id,
+                status: proposal.status.word(),
+            });
         }
 
         Ok(ChangeProposal {
@@ -246,7 +295,11 @@ pub fn decide(batch: &Batch, id: u64, decision: &Decision) -> Result<Batch, Mode
     map_one(batch, id, |proposal| {
         let failed = decision.error.as_deref().filter(|text| !text.is_empty());
         let mut next = ChangeProposal {
-            status: if failed.is_some() { Status::Pending } else { decision.status },
+            status: if failed.is_some() {
+                Status::Pending
+            } else {
+                decision.status
+            },
             applied: decision.applied.unwrap_or(proposal.applied),
             error: None,
             ..proposal.clone()
@@ -304,7 +357,11 @@ pub fn result_of(batch: &Batch) -> Outcome {
         .proposals
         .iter()
         .filter(|proposal| proposal.status == Status::Changed)
-        .map(|proposal| ChangedNote { id: proposal.id, file: proposal.file.clone(), note: proposal.note.clone().unwrap_or_default() })
+        .map(|proposal| ChangedNote {
+            id: proposal.id,
+            file: proposal.file.clone(),
+            note: proposal.note.clone().unwrap_or_default(),
+        })
         .collect();
     let kept: Vec<&ChangeProposal> = batch
         .proposals
@@ -314,11 +371,16 @@ pub fn result_of(batch: &Batch) -> Outcome {
     let mut commit: Vec<CommitDir> = Vec::new();
 
     for proposal in &kept {
-        let at = commit.iter().position(|entry_dir| entry_dir.dir == proposal.dir);
+        let at = commit
+            .iter()
+            .position(|entry_dir| entry_dir.dir == proposal.dir);
         let entry = if let Some(found) = at {
             commit.get_mut(found)
         } else {
-            commit.push(CommitDir { dir: proposal.dir.clone(), files: Vec::new() });
+            commit.push(CommitDir {
+                dir: proposal.dir.clone(),
+                files: Vec::new(),
+            });
             commit.last_mut()
         };
 
@@ -337,5 +399,16 @@ pub fn result_of(batch: &Batch) -> Outcome {
         pending.len()
     );
 
-    Outcome { ok: true, done: batch.is_done(), total: batch.proposals.len(), approved, denied, changed, edited, pending, commit, summary }
+    Outcome {
+        ok: true,
+        done: batch.is_done(),
+        total: batch.proposals.len(),
+        approved,
+        denied,
+        changed,
+        edited,
+        pending,
+        commit,
+        summary,
+    }
 }

@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route,
-    ts_cli,
+    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route, TS_CLI_VAR,
+    WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -297,7 +297,9 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let meta = env.meta();
-    let tab = std::env::var("OVERBRIDGE_TAB").ok().filter(|name| !name.is_empty());
+    let tab = std::env::var("OVERBRIDGE_TAB")
+        .ok()
+        .filter(|name| !name.is_empty());
     let ws = env.name.as_deref().or(tab.as_deref()).unwrap_or("adhoc");
     let ws_dir = env.root.join(ws);
     let read_file = |path: &std::path::Path| std::fs::read_to_string(path).ok();
@@ -307,10 +309,22 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         .ok()
         .filter(|own| !own.is_empty())
         .map_or_else(
-            || vec![std::env::current_exe().map_or_else(|_unknown| "ob".to_owned(), |path| path.to_string_lossy().into_owned())],
+            || {
+                vec![std::env::current_exe().map_or_else(
+                    |_unknown| "ob".to_owned(),
+                    |path| path.to_string_lossy().into_owned(),
+                )]
+            },
             |own| own.split(' ').map(str::to_owned).collect(),
         );
-    let open = || ob_propose::show_review(ws, &mux, &own, if ws_dir.exists() { &ws_dir } else { &env.cwd });
+    let open = || {
+        ob_propose::show_review(
+            ws,
+            &mux,
+            &own,
+            if ws_dir.exists() { &ws_dir } else { &env.cwd },
+        )
+    };
     let now_ms = || epoch_ms();
     let alive = |pid: u32| {
         rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
@@ -321,7 +335,13 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
 
         ob_fs::SystemPace.pause(wait);
     };
-    let clock = ob_propose::Clock { pid: std::process::id(), now_ms: &now_ms, alive: &alive, pause: &pause, open: &open };
+    let clock = ob_propose::Clock {
+        pid: std::process::id(),
+        now_ms: &now_ms,
+        alive: &alive,
+        pause: &pause,
+        open: &open,
+    };
     let reply = ob_propose::run(
         &words,
         &ob_propose::Env {
@@ -345,10 +365,18 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
 
 /// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
 fn own_command() -> Vec<String> {
-    std::env::var("OVERBRIDGE_SELF").ok().filter(|own| !own.is_empty()).map_or_else(
-        || vec![std::env::current_exe().map_or_else(|_unknown| "ob".to_owned(), |path| path.to_string_lossy().into_owned())],
-        |own| own.split(' ').map(str::to_owned).collect(),
-    )
+    std::env::var("OVERBRIDGE_SELF")
+        .ok()
+        .filter(|own| !own.is_empty())
+        .map_or_else(
+            || {
+                vec![std::env::current_exe().map_or_else(
+                    |_unknown| "ob".to_owned(),
+                    |path| path.to_string_lossy().into_owned(),
+                )]
+            },
+            |own| own.split(' ').map(str::to_owned).collect(),
+        )
 }
 
 /// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.
@@ -375,8 +403,13 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         }
     }
 
-    let tab = std::env::var("OVERBRIDGE_TAB").ok().filter(|name| !name.is_empty());
-    let ws = named.or_else(|| env.name.clone()).or(tab).unwrap_or_else(|| "adhoc".to_owned());
+    let tab = std::env::var("OVERBRIDGE_TAB")
+        .ok()
+        .filter(|name| !name.is_empty());
+    let ws = named
+        .or_else(|| env.name.clone())
+        .or(tab)
+        .unwrap_or_else(|| "adhoc".to_owned());
     let meta = env.meta();
     let mux = ob_life::tmux(&|key: &str| std::env::var(key).ok());
     let alive = |pid: u32| {
@@ -397,9 +430,16 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     if pane {
         let own = own_command();
         let (program, lead) = own.split_first()?;
-        let failed = Command::new(program).args(lead).args(["diff", "pane", "--ws", &ws]).exec();
+        let failed = Command::new(program)
+            .args(lead)
+            .args(["diff", "pane", "--ws", &ws])
+            .exec();
 
-        writeln!(std::io::stderr(), "overbridge: cannot run the diff pane: {failed}").unwrap_or_default();
+        writeln!(
+            std::io::stderr(),
+            "overbridge: cannot run the diff pane: {failed}"
+        )
+        .unwrap_or_default();
 
         return Some(1);
     }
