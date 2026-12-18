@@ -71,23 +71,34 @@ test-macos:
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
 # Each rs-* gate is one CI job behind `ci-ok`; agents run them as `overbridge check overbridge -- just rs-<gate>`.
 rust-build:
-    cargo build --workspace --locked
+    cargo build --workspace --exclude ob-gui --locked
 
 rs-test:
-    cargo test --workspace --locked --profile ci
+    cargo test --workspace --exclude ob-gui --locked --profile ci
 
 rs-fmt:
     cargo fmt --all --check
     taplo fmt --check
 
 rs-clippy:
-    cargo clippy --workspace --all-targets --all-features --locked --profile ci -- -D warnings
+    cargo clippy --workspace --exclude ob-gui --all-targets --all-features --locked --profile ci -- -D warnings
 
 rs-doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --locked --profile ci
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --no-deps --document-private-items --locked --profile ci
+
+# The GUI crate links the system's display, font and GPU libraries, so the gates above leave it out and these two cover it
+# (CI installs the libraries; the dev shell carries them). Its crate and proc-macro budget is the [gui] section of arch/budget.toml.
+gui-clippy:
+    cargo clippy -p ob-gui --all-targets --locked --profile ci -- -D warnings
+
+gui-test:
+    cargo test -p ob-gui --locked --profile ci
 
 rs-deny:
-    cargo deny --locked check
+    cargo deny --locked --exclude ob-gui check
+
+gui-deny:
+    cargo deny --locked --manifest-path crates/ob-gui/Cargo.toml --config deny.gui.toml check
 
 # Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Report-only until its mode says block.
 # Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)
@@ -108,7 +119,7 @@ rs-fixture:
     bash xtask/fixtures/run.sh
 
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
-rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture
+rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture gui-clippy gui-test gui-deny
 
 # Time the hook commands over the synthetic corpus, A/B alternating, cold and warm; JSON on stdout.
 # Options: --n 500 --a "<cmd>" --b "<cmd>" --only pre-bash,stop --temps cold,warm --wrapper <overbridge> --table
