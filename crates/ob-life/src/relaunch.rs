@@ -1,0 +1,339 @@
+//! `overbridge relaunch <name>` and the restart `overbridge model` asks for (`relaunch` and `switchModel` in `src/relaunch.ts`).
+//!
+//! Writes a handoff, stores the new launch settings and restarts the agent on `/read-handoff`: by asking its supervisor (a request
+//! file and `SIGUSR2`), else by reopening the tab. `--env`, agent arguments after `--` and a restart that needs the multiplexer
+//! of another machine are TypeScript's.
+
+use rustix::process::{Pid, Signal, kill_process};
+use serde_json::{Map, Value};
+
+use ob_proto::state::AgentLaunch;
+use ob_pty::supervise::{
+    Launcher, RelaunchRequest, SessionMode, now_ms, read_launcher, relaunch_request_path,
+    write_relaunch_request,
+};
+use ob_ws::{
+    Handoff, LaunchFlags, Reason, agent_state, at_rest, is_empty_launch, launch_from_flags,
+    only_model_changed, only_shorthands, thaw_first_message, uses_claude_only,
+    write as write_handoff,
+};
+
+use crate::Ctx;
+use crate::args::parse;
+use crate::caller::{Caller, current_caller};
+use crate::failure::Failure;
+use crate::icebox::rows;
+use crate::layout::{ORCHESTRATION, tab_spec};
+use crate::opening::{Opening, log, require_tab, verify_agent};
+use crate::order::{is_removing, pid_alive};
+use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state, workspace};
+use ob_mux::TabFocus;
+
+const USAGE: &str = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
+
+type Record = Map<String, Value>;
+
+/// What a relaunch changes, which decides what an agent may pass.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Change {
+    Settings,
+    Model,
+}
+
+/// What to relaunch with.
+pub(crate) struct Options<'how> {
+    pub(crate) launch: AgentLaunch,
+    pub(crate) change: Change,
+    pub(crate) next: Option<&'how str>,
+    pub(crate) prompt: Option<&'how str>,
+    pub(crate) session: SessionMode,
+    pub(crate) force: bool,
+}
+
+pub(crate) fn current_launch(record: &Record) -> Result<AgentLaunch, Failure> {
+    match record.get("launch") {
+        None | Some(Value::Null) => Ok(AgentLaunch {
+            env: std::collections::BTreeMap::new(),
+            args: Vec::new(),
+            extra: ob_proto::extra::Extra::default(),
+        }),
+        Some(stored) => serde_json::from_value(stored.clone()).map_err(|_odd| Failure::Fallback),
+    }
+}
+
+/// Whether the live launcher of `ws` is up: its supervisor and its agent both run.
+fn live_launcher(ctx: &Ctx<'_>, ws: &str) -> Option<Launcher> {
+    read_launcher(&ctx.env.meta(), ws)
+        .filter(|launcher| pid_alive(launcher.pid.into()) && pid_alive(launcher.child.into()))
+}
+
+/// Refuse a relaunch that must not happen, before anything is written. Returns the caller runs in `ws`'s own tab and its supervisor.
+fn assert_relaunchable(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    record: &Record,
+    opts: &Options<'_>,
+    caller: &Caller,
+) -> Result<(bool, Option<Launcher>), Failure> {
+    if ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws) {
+        return Err(Failure::say(format!(
+            "{ws} is an orchestration tab; it restarts its own Claude when Claude exits"
+        )));
+    }
+    if is_removing(record, ctx.now_ms) {
+        return Err(Failure::say(format!("{ws} is being removed")));
+    }
+    if record.get("iceboxed").is_some_and(|mark| !mark.is_null()) {
+        return Err(Failure::say(format!(
+            "{ws} is iceboxed; `overbridge thaw {ws}` starts its agent"
+        )));
+    }
+    let agent = agent_of(record)?;
+
+    if agent != "claude" && uses_claude_only(&opts.launch) {
+        return Err(Failure::say(format!(
+            "{ws} runs {agent}; --no-code-mode and --chrome are Claude Code settings"
+        )));
+    }
+
+    if let Some(other) = caller.ws.as_deref().filter(|other| *other != ws)
+        && caller.agent
+    {
+        return Err(Failure::say(format!(
+            "an agent can relaunch only its own workspace ({other}), not {ws}"
+        )));
+    }
+    let agent_may = match opts.change {
+        Change::Model => only_model_changed(&opts.launch, &current_launch(record)?),
+        Change::Settings => only_shorthands(&opts.launch),
+    };
+
+    if !agent_may && (caller.agent || !caller.interactive) {
+        return Err(Failure::say(
+            "--env and agent arguments are for the user: run overbridge relaunch yourself, in a terminal; an agent can set only --no-code-mode, --chrome and the model (overbridge model)",
+        ));
+    }
+    let in_own_tab = caller.ws.as_deref() == Some(ws);
+    let launcher = live_launcher(ctx, ws);
+
+    if in_own_tab && launcher.is_none() {
+        return Err(Failure::say(format!(
+            "{ws}'s agent has no supervisor (an older overbridge started it), so a relaunch would close the tab it runs in; run `overbridge relaunch {ws}` from another tab"
+        )));
+    }
+    let state = agent_state(
+        &ctx.env.meta(),
+        ws,
+        std::time::Duration::from_millis(ctx.now_ms).as_secs_f64() * 1000.0,
+        &|pid| pid_alive(pid.into()),
+    );
+
+    if !(opts.force || (in_own_tab && caller.agent) || at_rest(state.as_deref())) {
+        return Err(Failure::say(format!(
+            "{ws}'s agent is {}; wait for it to finish, or pass --force to stop it now",
+            state.unwrap_or_default()
+        )));
+    }
+
+    Ok((in_own_tab, launcher))
+}
+
+/// Ask the supervisor to restart the agent; false when it is gone, so the caller reopens the tab.
+fn signal_supervisor(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    launcher: Launcher,
+    prompt: &str,
+    session: SessionMode,
+) -> bool {
+    let meta = ctx.env.meta();
+    let request = RelaunchRequest {
+        session,
+        prompt: prompt.to_owned(),
+        requested_at_ms: now_ms(),
+    };
+
+    if write_relaunch_request(&meta, ws, &request).is_err() {
+        return false;
+    }
+    let sent = i32::try_from(launcher.pid)
+        .ok()
+        .and_then(Pid::from_raw)
+        .map_or(Err(rustix::io::Errno::SRCH), |pid| {
+            kill_process(pid, Signal::USR2)
+        });
+
+    match sent {
+        Ok(()) => true,
+        Err(failed) => {
+            drop(std::fs::remove_file(relaunch_request_path(&meta, ws)));
+            let said = if failed == rustix::io::Errno::SRCH {
+                "kill ESRCH".to_owned()
+            } else {
+                failed.to_string()
+            };
+
+            log(
+                ctx,
+                &format!(
+                    "{ws}'s supervisor (pid {}) did not take the relaunch: {said}; reopening the tab",
+                    launcher.pid
+                ),
+            );
+
+            false
+        }
+    }
+}
+
+/// Write a handoff, store `opts.launch`, and restart `ws`'s agent on `/read-handoff`; returns the handoff path.
+pub(crate) fn relaunch(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    record: &Record,
+    opts: &Options<'_>,
+) -> Result<String, Failure> {
+    let caller = current_caller(ctx)?;
+    let (in_own_tab, launcher) = assert_relaunchable(ctx, ws, record, opts, &caller)?;
+    let repos = repo_names(record)?;
+    let rows = rows(ctx, ws, record, &repos)?;
+    let default_next = format!(
+        "`overbridge relaunch {ws}` restarted the agent; carry on with the task in progress"
+    );
+    let handoff = write_handoff(
+        &ctx.env.root,
+        &Handoff {
+            ws,
+            reason: Reason::Relaunch,
+            next: opts.next.unwrap_or(&default_next),
+            rows: &rows,
+        },
+        ctx.now_ms,
+    )
+    .map_err(|failed| Failure::say(failed.to_string()))?
+    .display()
+    .to_string();
+    let stored = if is_empty_launch(&opts.launch) {
+        None
+    } else {
+        Some(serde_json::to_value(&opts.launch).map_err(|_odd| Failure::Fallback)?)
+    };
+
+    with_state(ctx, |_ctx, state| {
+        let current = workspace(state, ws)?;
+
+        current.shift_remove("launch");
+
+        if let Some(launch) = stored {
+            current.insert("launch".to_owned(), launch);
+        }
+
+        Ok(())
+    })?;
+    let prompt = thaw_first_message(opts.prompt);
+    let dir = tab_spec_cwd(ctx, ws, record, &prompt)?;
+
+    if let Some(supervisor) = launcher
+        && signal_supervisor(ctx, ws, supervisor, &prompt, opts.session)
+    {
+        // from the agent's own tab the restart stops this very process, so there is nothing left to wait with
+        if !in_own_tab {
+            verify_agent(ctx, ws, &dir, Some(&prompt))?;
+        }
+
+        return Ok(handoff);
+    }
+
+    if in_own_tab {
+        return Err(Failure::say(format!(
+            "{ws}'s supervisor is gone, and reopening the tab would close the one this runs in; run `overbridge relaunch {ws}` from another tab"
+        )));
+    }
+
+    if ctx.mux.in_session() && ctx.mux.tabs().contains(&ws.to_owned()) {
+        let _closed = ctx.mux.close_tab(ws);
+    }
+    let fresh = read_workspace(ctx, ws)?;
+    let opening = Opening {
+        ws,
+        record: &fresh,
+        prompt: Some(&prompt),
+        resume: opts.session == SessionMode::Continue,
+        focus: TabFocus::Foreground,
+    };
+
+    require_tab(ctx, &opening)?;
+    let dir = tab_spec_cwd_of(ctx, ws, &fresh, &prompt, opts.session)?;
+
+    verify_agent(ctx, ws, &dir, Some(&prompt))?;
+
+    Ok(handoff)
+}
+
+fn tab_spec_cwd(ctx: &Ctx<'_>, ws: &str, record: &Record, prompt: &str) -> Result<String, Failure> {
+    Ok(tab_spec(ctx, ws, record, Some(prompt), true)?.main.cwd)
+}
+
+fn tab_spec_cwd_of(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    record: &Record,
+    prompt: &str,
+    session: SessionMode,
+) -> Result<String, Failure> {
+    Ok(tab_spec(
+        ctx,
+        ws,
+        record,
+        Some(prompt),
+        session == SessionMode::Continue,
+    )?
+    .main
+    .cwd)
+}
+
+/// `overbridge relaunch`.
+pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    if words
+        .iter()
+        .any(|word| *word == "--" || word.starts_with("--env"))
+    {
+        return Err(Failure::Fallback);
+    }
+    let parsed = parse(
+        words,
+        &["prompt"],
+        &["no-code-mode", "chrome", "fresh", "force"],
+    )?;
+    let [asked] = parsed.positionals.as_slice() else {
+        return Err(Failure::say(USAGE));
+    };
+    let ws = require_ws(ctx, Some(asked))?;
+    let launch = launch_from_flags(&LaunchFlags {
+        no_code_mode: parsed.flag("no-code-mode"),
+        chrome: parsed.flag("chrome"),
+        env: Vec::new(),
+        args: Vec::new(),
+    })
+    .map_err(|_fault| Failure::Fallback)?;
+    let record = read_workspace(ctx, &ws)?;
+    let handoff = relaunch(
+        ctx,
+        &ws,
+        &record,
+        &Options {
+            launch,
+            change: Change::Settings,
+            next: None,
+            prompt: parsed.value("prompt"),
+            session: if parsed.flag("fresh") {
+                SessionMode::Fresh
+            } else {
+                SessionMode::Continue
+            },
+            force: parsed.flag("force"),
+        },
+    )?;
+
+    writeln!(ctx.out, "relaunching {ws}; handoff at {handoff}").map_err(|_closed| Failure::Fallback)
+}
