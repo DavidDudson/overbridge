@@ -1,7 +1,7 @@
 //! `GET /view/<path>` answered in obd (port of `viewRoute` in `src/server.ts`, `viewOf` in `src/gui-views.ts` and `src/gui-views-run.ts`).
 //!
-//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`) are read on a blocking thread from the meta
-//! directory. A view it does not build (`top/<ws>`, `worklist`, `prs/*`, `stats`, `review`) is left to the TS server: `answer` returns none.
+//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) are read on a blocking thread from the meta
+//! directory. A view it does not build (`stats`, `review`) is left to the TS server: `answer` returns none.
 //! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
 
 use std::path::Path;
@@ -18,7 +18,9 @@ use crate::handler::Reply;
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 /// The views this port builds.
-const BUILT: [&str; 4] = ["sidebar", "agent", "turns", "requests"];
+const BUILT: [&str; 7] = [
+    "sidebar", "agent", "turns", "requests", "top", "worklist", "prs",
+];
 
 /// The view reader.
 #[derive(Clone, Debug)]
@@ -88,9 +90,21 @@ mod tests {
                 view_of("/view/agent/w1"),
                 view_of("/view/top/w1"),
                 view_of("/view/worklist"),
+                view_of("/view/prs/reviews"),
+                view_of("/view/stats"),
+                view_of("/view/review"),
                 view_of("/status"),
             ],
-            [Some("sidebar"), Some("agent/w1"), None, None, None]
+            [
+                Some("sidebar"),
+                Some("agent/w1"),
+                Some("top/w1"),
+                Some("worklist"),
+                Some("prs/reviews"),
+                None,
+                None,
+                None
+            ]
         );
     }
 

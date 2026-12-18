@@ -1,32 +1,48 @@
-/** The real readers behind `GET /view/<path>`: the files the panes read too. Never loaded by the hook. */
-import { readAgentDetail } from "./agent-state";
-import { readTurn } from "./gauge";
-import type { ViewReaders } from "./gui-views";
+/** The real readers behind `GET /view/<path>`, and the `ob view` call for the views Rust builds. Never loaded by the hook. */
+import { bounded } from "./bounded";
+import { childError } from "./child";
+import type { ViewReaders, ViewReply } from "./gui-views";
+import { isJsonObject, parseJson } from "./json";
 import { localReviewRows } from "./local-review";
-import { metaDir } from "./paths";
+import { obBinary } from "./ob-child";
 import { loadPerf } from "./perf-cache";
 import { findingsView } from "./perf-findings";
-import { readPrList } from "./prlist-data";
-import { listRequests } from "./request-store";
-import { waitingRows } from "./requests-view";
 import { readState } from "./state";
-import { readTopCache } from "./top";
-import { readTurnRing } from "./turn-snapshot";
-import { readWorklist } from "./worklist-data";
+import { timeoutMs } from "./timeouts";
+import { spawnCwd } from "./util";
 
 export const realViewReaders = (now: () => number = Date.now): ViewReaders => ({
   state: () => readState(),
-  agent: (ws) => readAgentDetail(ws),
-  turn: (ws) => readTurn(ws),
-  top: (ws) => readTopCache(ws),
-  worklist: () => readWorklist(),
-  prList: (kind) => readPrList(kind),
   stats: () => {
     const perf = loadPerf();
 
     return { at: perf.at, idleDays: perf.idleDays, idle: perf.idle, findings: findingsView(0, now()).stats };
   },
-  ring: (ws) => readTurnRing(metaDir(), ws),
-  requests: () => waitingRows(listRequests(metaDir()), now()),
   review: (state) => localReviewRows(state),
 });
+
+const WORD = /^\w[\w.-]*$/;
+
+/** `ob view <path>`: the model of a view Rust builds. A view or workspace it does not know is a 404; any other failure throws. */
+export async function obView(path: string): Promise<ViewReply> {
+  const words = path.split("/");
+
+  if (words.length > 2 || words.some((word) => !WORD.test(word))) return { status: 404, body: { error: `no view ${path}` } };
+
+  const proc = Bun.spawn({ cmd: [obBinary("ob view"), "view", ...words], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const [code, out, err] = await Promise.all([bounded(proc, timeoutMs("query")), new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+
+  if (code === 0) {
+    const body = parseJson(out);
+
+    if (isJsonObject(body)) return { status: 200, body };
+
+    throw new Error(`ob view ${path}: the reply is not an object`);
+  }
+
+  const unknown = /^overbridge: (no (?:view|workspace) .*)$/m.exec(err);
+
+  if (unknown?.[1]) return { status: 404, body: { error: unknown[1] } };
+
+  throw new Error(childError(`ob view ${path}`, { code, stderr: err }));
+}

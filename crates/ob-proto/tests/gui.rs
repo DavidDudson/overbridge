@@ -2,14 +2,14 @@
 //! the Rust view models and write back unchanged.
 
 use ob_proto::gui::{
-    Agent, Changed, Hello, Prs, Requests, Review, Sidebar, Stats, Top, Turns, Worklist,
+    Agent, Changed, Hello, Prs, Requests, Review, Sidebar, SpawnSpec, Stats, Top, Turns, Worklist,
 };
 use ob_testkit::{fixture, read_json};
 use pretty_assertions::assert_eq;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-const MIN_FIXTURES: usize = 17;
+const MIN_FIXTURES: usize = 18;
 
 fn round_trip<T: Serialize + DeserializeOwned>(json: &Value, name: &str) -> Result<(), String> {
     let typed: T = serde_json::from_value(json.clone()).map_err(|err| format!("{name}: {err}"))?;
@@ -48,6 +48,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
             "gui-turns" => round_trip::<Turns>(&json, &file),
             "gui-requests" => round_trip::<Requests>(&json, &file),
             "gui-review" => round_trip::<Review>(&json, &file),
+            "gui-spawn" => round_trip::<SpawnSpec>(&json, &file),
             other => Err(format!("{file}: no model for {other}")),
         };
         done?;

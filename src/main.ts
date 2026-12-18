@@ -546,11 +546,6 @@ async function runExplore({ rest }: Ctx): Promise<number> {
   if (sub === undefined) {
     const { exploreList } = await import("./explore-run");
     await exploreList();
-  } else if (sub === "sync" && repo && !extra.length) {
-    const { syncExplore } = await import("./explore");
-    const note = syncExplore(repo);
-
-    if (note) log(note);
   } else if (sub === "panel" && repo && !extra.length) {
     const { explorePanel } = await import("./explore-run");
     await explorePanel(repo);
@@ -673,16 +668,6 @@ async function runServe({ rest }: Ctx): Promise<number> {
 async function runNew({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { repo: { type: "string", short: "r", multiple: true }, agent: { type: "string" } });
   cmd.newWorkspace(positionals[0], values.repo ?? [], undefined, agentFlag(values.agent));
-
-  return 0;
-}
-
-async function runAdd({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, ws);
-
-  if (positionals.length < 1) throw new OverbridgeError("usage: overbridge add <repo>... [--ws name]");
-
-  for (const r of positionals) cmd.addRepo(r, values.ws);
 
   return 0;
 }
@@ -1217,7 +1202,7 @@ async function runGuard({ rest }: Ctx): Promise<number> {
     return guardSubcommand(rest);
   }
 
-  console.error("overbridge guard: expected propose, draft, ls, show, apply or reject");
+  console.error("overbridge guard: expected propose, draft, apply or reject");
 
   return 1;
 }
@@ -1256,7 +1241,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["server", runServer],
   ["serve", runServe],
   ["new", runNew],
-  ["add", runAdd],
   ["rm", runRm],
   ["local-review-pane", runLocalReviewPane],
   ["cleanup", runCleanup],

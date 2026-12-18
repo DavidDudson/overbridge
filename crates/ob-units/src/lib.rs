@@ -6,10 +6,12 @@
 //! Fields are private and there is no `Deref`. Lossless conversions are `From`, fallible ones
 //! are `TryFrom` or `FromStr` with a specific error.
 
+mod human;
 mod percent;
 mod quantity;
 mod ratio;
 
+pub use human::{ByteSize, Duration, HumanError};
 pub use percent::{Percent, PercentError};
 pub use quantity::{Bytes, Count, Millis, ParseQuantityError, Tokens};
 pub use ratio::{Ratio, RatioError};

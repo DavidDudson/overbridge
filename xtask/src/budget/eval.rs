@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
-use super::model::{Budget, Measured, Mode};
+use super::model::{Budget, Graph, Measured, Mode};
 
 /// One way the budget is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +14,10 @@ pub(crate) enum Violation {
     ProcMacro { name: String },
     /// A clean check slower than the limit (cap plus tolerance).
     CheckTooSlow { median: Duration, limit: Duration },
+    /// More unique crates in the GUI graph than its cap.
+    GuiTooManyCrates { measured: usize, max: usize },
+    /// A proc-macro crate in the GUI graph that is not on its allow-list.
+    GuiProcMacro { name: String },
 }
 
 impl fmt::Display for Violation {
@@ -32,6 +36,14 @@ impl fmt::Display for Violation {
                 "clean check took {:.1}s, over the limit {:.1}s: cut a dependency or feature, or raise max-check-seconds in arch/budget.toml in a reviewed diff",
                 median.as_secs_f64(),
                 limit.as_secs_f64()
+            ),
+            Self::GuiTooManyCrates { measured, max } => write!(
+                f,
+                "GUI unique crates {measured} is over the cap {max}: drop a dependency or feature, or raise max-unique-crates under [gui] in arch/budget.toml in a reviewed diff"
+            ),
+            Self::GuiProcMacro { name } => write!(
+                f,
+                "GUI proc-macro crate {name} is not allowed: add it to proc-macro-allow under [gui] in arch/budget.toml in a reviewed diff, saying what it costs"
             ),
         }
     }
@@ -54,6 +66,31 @@ pub(crate) const fn time_limit(budget: &Budget) -> Duration {
         .saturating_mul(100_u64.saturating_add(budget.tolerance_percent))
         / 100;
     Duration::from_millis(millis)
+}
+
+fn evaluate_gui(budget: &Budget, graph: &Graph, verdict: &mut Verdict) {
+    let gui = &budget.gui;
+    if graph.unique_crates > gui.max_unique_crates {
+        verdict.violations.push(Violation::GuiTooManyCrates {
+            measured: graph.unique_crates,
+            max: gui.max_unique_crates,
+        });
+    }
+    verdict.violations.extend(
+        graph
+            .proc_macros
+            .difference(&gui.proc_macro_allow)
+            .map(|name| Violation::GuiProcMacro { name: name.clone() }),
+    );
+    verdict.notes.extend(
+        gui.proc_macro_allow
+            .difference(&graph.proc_macros)
+            .map(|name| {
+                format!(
+                    "{name} is allowed under [gui] but no longer in its graph: remove it from proc-macro-allow"
+                )
+            }),
+    );
 }
 
 /// Compare one measurement with the budget.
@@ -81,6 +118,9 @@ pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
                 )
             }),
     );
+    if let Some(graph) = &measured.gui {
+        evaluate_gui(budget, graph, &mut verdict);
+    }
     if let Some(times) = &measured.check {
         let limit = time_limit(budget);
         if let Some(median) = times.median()
@@ -128,6 +168,15 @@ pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) ->
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(", ");
+    let gui = measured.gui.as_ref().map(|graph| {
+        format!(
+            "  gui crates     {:>4}  cap {}  proc-macros {} allowed {}",
+            graph.unique_crates,
+            budget.gui.max_unique_crates,
+            graph.proc_macros.len(),
+            budget.gui.proc_macro_allow.len()
+        )
+    });
     let mut lines = vec![
         format!("budget ({mode})"),
         format!(
@@ -141,6 +190,7 @@ pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) ->
         ),
         check,
     ];
+    lines.extend(gui);
     lines.extend(
         verdict
             .violations
@@ -160,7 +210,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::budget::model::CheckTimes;
+    use crate::budget::model::{CheckTimes, GuiBudget};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -175,7 +225,20 @@ mod tests {
             max_check_seconds: 60,
             tolerance_percent: 50,
             proc_macro_allow: set(&["serde_derive", "thiserror-impl"]),
+            gui: GuiBudget {
+                crates: set(&["ob-gui"]),
+                max_unique_crates: 300,
+                proc_macro_allow: set(&["gpui_macros"]),
+            },
         }
+    }
+
+    fn with_gui(mut seen: Measured, crates: usize, macros: &[&str]) -> Measured {
+        seen.gui = Some(Graph {
+            unique_crates: crates,
+            proc_macros: set(macros),
+        });
+        seen
     }
 
     fn measured(crates: usize, macros: &[&str], secs: Option<&[u64]>) -> Measured {
@@ -189,6 +252,7 @@ mod tests {
                         .collect(),
                 )
             }),
+            gui: None,
         }
     }
 
@@ -209,6 +273,23 @@ mod tests {
     )]
     #[case::one_slow_run_does_not_move_the_median(measured(90, &[], Some(&[50, 51, 200])), vec![])]
     fn violations(#[case] seen: Measured, #[case] want: Vec<Violation>) {
+        assert_eq!(evaluate(&budget(), &seen).violations, want);
+    }
+
+    #[rstest]
+    #[case::inside_its_own_cap(with_gui(measured(90, &["serde_derive", "thiserror-impl"], None), 300, &["gpui_macros"]), vec![])]
+    #[case::over_its_cap(
+        with_gui(measured(90, &["serde_derive", "thiserror-impl"], None), 301, &["gpui_macros"]),
+        vec![Violation::GuiTooManyCrates { measured: 301, max: 300 }]
+    )]
+    #[case::core_proc_macro_is_not_gui_allowed(
+        with_gui(measured(90, &["serde_derive", "thiserror-impl"], None), 10, &["serde_derive"]),
+        vec![Violation::GuiProcMacro { name: "serde_derive".to_owned() }]
+    )]
+    fn gui_graph_is_judged_by_its_own_numbers(
+        #[case] seen: Measured,
+        #[case] want: Vec<Violation>,
+    ) {
         assert_eq!(evaluate(&budget(), &seen).violations, want);
     }
 

@@ -1,4 +1,4 @@
-//! `overbridge view <sidebar|requests|agent <ws>|turns <ws>>`: the GUI view models of `GET /view/<path>` as one line of JSON,
+//! `overbridge view <sidebar|requests|worklist|prs [reviews]|agent <ws>|top <ws>|turns <ws>>`: the GUI view models of `GET /view/<path>` as one line of JSON,
 //! built by `ob-view` over the files the panes read. The requests view is the user's inbox, never an agent tool.
 
 use ob_cli::Env;
@@ -6,7 +6,7 @@ use ob_view::read::{Probe, pid_alive, view};
 
 use crate::{Exit, Io};
 
-const USAGE: &str = "usage: overbridge view sidebar|requests|agent <workspace>|turns <workspace>";
+const USAGE: &str = "usage: overbridge view sidebar|requests|worklist|prs [reviews]|agent <workspace>|top <workspace>|turns <workspace>";
 
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if args.is_empty() || args.len() > 2 {
@@ -71,9 +71,11 @@ mod tests {
     #[rstest]
     #[case::empty_sidebar(&["sidebar"], 0, "{\"workspaces\":[]}\n", "")]
     #[case::no_requests(&["requests"], 0, "{\"rows\":[]}\n", "")]
+    #[case::empty_worklist(&["worklist"], 0, "{\"at\":0,\"rows\":[],\"notes\":[]}\n", "")]
+    #[case::unknown_top_workspace(&["top", "nope"], 1, "", "overbridge: no workspace nope\n")]
     #[case::unknown_workspace(&["turns", "nope"], 1, "", "overbridge: no workspace nope\n")]
-    #[case::unknown_view(&["top"], 1, "", "overbridge: no view top\n")]
-    #[case::no_words(&[], 1, "", "overbridge: usage: overbridge view sidebar|requests|agent <workspace>|turns <workspace>\n")]
+    #[case::unknown_view(&["review"], 1, "", "overbridge: no view review\n")]
+    #[case::no_words(&[], 1, "", "overbridge: usage: overbridge view sidebar|requests|worklist|prs [reviews]|agent <workspace>|top <workspace>|turns <workspace>\n")]
     fn a_view_prints_one_line_of_json_or_says_why_not(
         #[case] words: &[&str],
         #[case] code: i32,

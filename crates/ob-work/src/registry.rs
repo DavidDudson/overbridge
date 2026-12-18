@@ -160,7 +160,7 @@ fn unreadable_registry(text: &str) -> String {
 }
 
 /// `git <args>` inside `limit`: trimmed stdout, or the text of the failure.
-fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
+pub(crate) fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
     let words = args.join(" ");
     let fail = |why: &str| Failed(format!("`git {words}` failed:\n{why}"));
     let child = Command::new("git")
@@ -201,7 +201,7 @@ fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
 }
 
 /// The repo's default branch: the one named, else the bare clone's HEAD.
-fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, Failed> {
+pub(crate) fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, Failed> {
     named.map_or_else(
         || {
             git(
@@ -220,7 +220,7 @@ fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, Failed> {
 }
 
 /// Clone `url` as a bare repo with a normal remote-tracking refspec; a no-op when it is there.
-fn ensure_bare(
+pub(crate) fn ensure_bare(
     bare: &Path,
     url: &str,
     named: Option<&str>,

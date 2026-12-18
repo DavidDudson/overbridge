@@ -5,8 +5,32 @@ use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
 use anyhow::{Context as _, Result};
-use ob::{CLIENTS, DAEMON, LIFE, PORTED, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli};
+use ob::{
+    CLIENTS, DAEMON, GUARD, LIFE, PORTED, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
+};
 use ob_cli::{Env, GitCli, Outcome};
+
+/// What a handler gives: its exit code, or none when the command is not its own.
+type Handled = Option<i32>;
+
+/// Run the command in Rust when a handler owns it: its exit code.
+fn rust_command(args: &[std::ffi::OsString]) -> Handled {
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 9] = [
+        check,
+        work,
+        life,
+        request,
+        guard,
+        daemon_command,
+        history,
+        // stats export is always native too: the TypeScript command is gone
+        stats,
+        // skills lint is always native: the TypeScript command is gone
+        skills,
+    ];
+
+    handlers.iter().find_map(|handler| handler(args))
+}
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -22,37 +46,7 @@ fn main() -> Result<()> {
         return ob_mcp::run_child().map_err(anyhow::Error::msg);
     }
 
-    if let Some(code) = check(&args) {
-        std::process::exit(code);
-    }
-
-    if let Some(code) = work(&args) {
-        std::process::exit(code);
-    }
-
-    if let Some(code) = life(&args) {
-        std::process::exit(code);
-    }
-
-    if let Some(code) = request(&args) {
-        std::process::exit(code);
-    }
-
-    if let Some(code) = daemon_command(&args) {
-        std::process::exit(code);
-    }
-
-    if let Some(code) = history(&args) {
-        std::process::exit(code);
-    }
-
-    // stats export is always native too: the TypeScript command is gone
-    if let Some(code) = stats(&args) {
-        std::process::exit(code);
-    }
-
-    // skills lint is always native: the TypeScript command is gone
-    if let Some(code) = skills(&args) {
+    if let Some(code) = rust_command(&args) {
         std::process::exit(code);
     }
 
@@ -226,6 +220,41 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     code
 }
 
+/// Run `guard ls` or `guard show` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
+    let env = Env::from_process()?;
+
+    if route(GUARD, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .skip(1)
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())?;
+    let meta = env.meta();
+    let config_file = env.root.join("config.yml");
+    let reply = ob_guardprop::run(
+        &words,
+        &ob_guardprop::Env {
+            meta: &meta,
+            config_file: &config_file,
+            now_ms,
+        },
+    )?;
+
+    // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+    write!(std::io::stdout(), "{}", reply.stdout).unwrap_or_default();
+    write!(std::io::stderr(), "{}", reply.stderr).unwrap_or_default();
+    std::io::stdout().flush().unwrap_or_default();
+
+    Some(reply.code)
+}
+
 /// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -396,7 +425,7 @@ fn native(args: &[std::ffi::OsString]) -> Option<Result<(String, String), String
         return None;
     }
 
-    match ob_cli::run(&env, &GitCli, &words) {
+    match ob_cli::run_with_sections(&env, &GitCli, &words, &ob::sections::registry()) {
         Outcome::Done(text) => Some(Ok((text, String::new()))),
         Outcome::Logged { stdout, stderr } => Some(Ok((stdout, stderr))),
         Outcome::Failed(message) => Some(Err(message)),
