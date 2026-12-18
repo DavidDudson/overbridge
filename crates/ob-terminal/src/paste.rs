@@ -7,11 +7,16 @@ const PASTE_END: &str = "\x1b[201~";
 
 /// The bytes for pasted text.
 ///
-/// Escape characters are dropped, so a paste cannot end the bracket early or inject a sequence. Without bracketed
-/// paste, line breaks become carriage returns as a typed Enter would.
+/// Control characters other than tab and line breaks are dropped (escape and the C1 set included), so a paste cannot
+/// end the bracket early, inject a sequence or send a pasted `^C`. Without bracketed paste, line breaks become
+/// carriage returns as a typed Enter would.
 #[must_use]
 pub fn encode_paste(text: &str, modes: InputModes) -> Vec<u8> {
-    let clean: String = text.chars().filter(|ch| *ch != '\x1b').collect();
+    let layout = |ch: char| matches!(ch, '\t' | '\n' | '\r');
+    let clean: String = text
+        .chars()
+        .filter(|ch| !ch.is_control() || layout(*ch))
+        .collect();
     if modes.bracketed_paste {
         return format!("{PASTE_START}{clean}{PASTE_END}").into_bytes();
     }

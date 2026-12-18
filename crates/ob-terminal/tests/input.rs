@@ -284,6 +284,20 @@ fn kitty_event_types_and_all_keys() {
         kitty(KittyFlags::DISAMBIGUATE | KittyFlags::ALL_KEYS | KittyFlags::ASSOCIATED_TEXT);
     let cases: Vec<(&str, KeyEvent, InputModes, &[u8])> = vec![
         (
+            "a release is silent without event types",
+            KeyEvent::typed('c', "c")
+                .with(CONTROL)
+                .of_kind(KeyKind::Release),
+            kitty(KittyFlags::DISAMBIGUATE),
+            b"",
+        ),
+        (
+            "escape stays legacy without disambiguate",
+            KeyEvent::press(Key::Escape),
+            kitty(KittyFlags::EVENT_TYPES),
+            &[0x1b],
+        ),
+        (
             "release of a text key is not reported",
             KeyEvent::typed('a', "a").of_kind(KeyKind::Release),
             events,
@@ -320,6 +334,18 @@ fn kitty_event_types_and_all_keys() {
             KeyEvent::press(Key::Enter),
             all,
             b"\x1b[13u",
+        ),
+        (
+            "all keys: ctrl chord drops its control text",
+            KeyEvent::typed('c', "\u{3}").with(CONTROL),
+            all_text,
+            b"\x1b[99;5u",
+        ),
+        (
+            "all keys: empty text is left out",
+            KeyEvent::typed('a', ""),
+            all_text,
+            b"\x1b[97u",
         ),
         (
             "all keys with text",
@@ -446,6 +472,10 @@ fn the_wheel_becomes_arrows_on_the_alternate_screen() {
         b"\x1bOB"
     );
     assert_eq!(
+        encode_wheel_arrows(WheelDirection::Up, 1000, InputModes::DEFAULT).len(),
+        60
+    );
+    assert_eq!(
         encode_wheel_arrows(WheelDirection::Left, 2, InputModes::DEFAULT),
         b""
     );
@@ -464,6 +494,10 @@ fn paste_is_bracketed_or_normalised_and_never_carries_an_escape() {
         b"\x1b[200~x[201~rm -rf\x1b[201~"
     );
     assert_eq!(encode_paste("a\r\nb\nc", InputModes::DEFAULT), b"a\rb\rc");
+    assert_eq!(
+        encode_paste("x\u{3}\u{9b}y\tz", InputModes::DEFAULT),
+        b"xy\tz"
+    );
 }
 
 #[test]

@@ -288,19 +288,27 @@ fn kitty_key(event: &KeyEvent, flags: KittyFlags) -> Option<Vec<u8>> {
     let held = event.modifiers;
     let release = event.kind == KeyKind::Release;
     let reported = flags.contains(KittyFlags::EVENT_TYPES);
+    let disambiguate = flags.contains(KittyFlags::DISAMBIGUATE);
+    if release && !reported {
+        return Some(Vec::new());
+    }
     match event.key {
         Key::Char(ch) => {
             let escaped = all
-                || held.intersects(
-                    Modifiers::CONTROL
-                        .with(Modifiers::ALT)
-                        .with(Modifiers::SUPER),
-                );
+                || (disambiguate
+                    && held.intersects(
+                        Modifiers::CONTROL
+                            .with(Modifiers::ALT)
+                            .with(Modifiers::SUPER),
+                    ));
             if !escaped {
                 return release.then(Vec::new);
             }
             let text = if all && flags.contains(KittyFlags::ASSOCIATED_TEXT) && !release {
-                event.text.as_deref()
+                event
+                    .text
+                    .as_deref()
+                    .filter(|text| reportable_text(text, held))
             } else {
                 None
             };
@@ -330,13 +338,14 @@ fn kitty_key(event: &KeyEvent, flags: KittyFlags) -> Option<Vec<u8>> {
                 | Key::Delete
                 | Key::Function(_) => return None,
             };
-            if all || (!held.is_none() && flags.contains(KittyFlags::DISAMBIGUATE)) {
+            if all || (!held.is_none() && disambiguate) {
                 Some(kitty_u(code, event, reported, None))
             } else {
                 release.then(Vec::new)
             }
         }
-        Key::Escape => Some(kitty_u(27, event, reported, None)),
+        Key::Escape if all || disambiguate => Some(kitty_u(27, event, reported, None)),
+        Key::Escape => release.then(Vec::new),
         Key::Up
         | Key::Down
         | Key::Left
@@ -349,6 +358,17 @@ fn kitty_key(event: &KeyEvent, flags: KittyFlags) -> Option<Vec<u8>> {
         | Key::Delete
         | Key::Function(_) => kitty_functional(event, reported),
     }
+}
+
+/// Text kitty may report with a key: printable, and not the product of a control or alt chord.
+fn reportable_text(text: &str, held: Modifiers) -> bool {
+    !text.is_empty()
+        && !text.chars().any(char::is_control)
+        && !held.intersects(
+            Modifiers::CONTROL
+                .with(Modifiers::ALT)
+                .with(Modifiers::SUPER),
+        )
 }
 
 /// `modifiers[:event]` as kitty writes it.

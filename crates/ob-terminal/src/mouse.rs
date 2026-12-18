@@ -65,6 +65,8 @@ pub struct MouseEvent {
     pub modifiers: Modifiers,
 }
 
+/// The most arrow presses one wheel event writes, so a fast trackpad flick cannot flood the program.
+const MAX_WHEEL_ARROWS: usize = 20;
 const MOTION: u16 = 32;
 const WHEEL: u16 = 64;
 const NO_BUTTON: u16 = 3;
@@ -165,6 +167,6 @@ pub fn encode_wheel_arrows(direction: WheelDirection, lines: usize, modes: Input
     };
     let introducer = if modes.application_cursor { 'O' } else { '[' };
     format!("\x1b{introducer}{letter}")
-        .repeat(lines)
+        .repeat(lines.min(MAX_WHEEL_ARROWS))
         .into_bytes()
 }
