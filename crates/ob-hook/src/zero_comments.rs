@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::comments::added_comments;
+use ob_comments::added_comments;
 use crate::edits::edit_record;
 use crate::util::str_field;
 
