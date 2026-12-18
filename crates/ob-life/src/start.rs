@@ -1,7 +1,7 @@
 //! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments]`: the work item gets its own
-//! workspace, or its existing one is shown (`start`, `rebind` and `openWorkspace` of `src/start.ts`).
+//! workspace, or its existing one is shown.
 //!
-//! `--task`, `--stack` and `--many` are the TypeScript CLI's until they are ported.
+//! `--task`, `--stack` and `--many` are served by the TypeScript CLI.
 
 use std::path::Path;
 use std::process::Command;
@@ -75,8 +75,14 @@ fn committed_config(ctx: &Ctx<'_>, spec: &RepoSpec, default: &str) -> Result<Val
     let owner = ob_cli::repos::owner_of(ctx.env, &layers, &spec.name)
         .ok_or_else(|| Failure::say(format!("{}: cannot read repos.toml", spec.name)))?;
 
-    resolve_config(committed.as_ref(), Some(&spec.name), &file, &layers, owner.as_deref())
-        .map_err(|fault| Failure::say(fault.to_string()))
+    resolve_config(
+        committed.as_ref(),
+        Some(&spec.name),
+        &file,
+        &layers,
+        owner.as_deref(),
+    )
+    .map_err(|fault| Failure::say(fault.to_string()))
 }
 
 /// Fetch `spec`'s bare clone once, printing what git says.
@@ -194,10 +200,7 @@ fn rebind(
         if git_ok(ctx, &tree, &["branch", "-d", name]) {
             log(ctx, &format!("deleted {name}"));
         } else {
-            log(
-                ctx,
-                &format!("kept {name}: it has commits not on {branch}"),
-            );
+            log(ctx, &format!("kept {name}: it has commits not on {branch}"));
         }
     }
     log(ctx, &format!("{ws}/{repo} now on {id}"));
@@ -247,7 +250,10 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         if let Some(asked) = zero_comments.filter(|asked| kept.is_some_and(|had| had != *asked)) {
             let sign = if asked { "" } else { "no-" };
 
-            log(ctx, &format!("--{sign}zero-comments applies only to a new workspace"));
+            log(
+                ctx,
+                &format!("--{sign}zero-comments applies only to a new workspace"),
+            );
         }
         show_tab(ctx, name, prompts.prompt, Some(prompts.default))?;
         drop(writeln!(ctx.out, "{name}"));
@@ -256,7 +262,15 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     }
     create_workspace(ctx, name, &[repo.to_owned()], agent, zero_comments)?;
 
-    if let Err(fault) = checkout(ctx, (name, repo), branch, &Options { fetch: false, ..Options::plain() }) {
+    if let Err(fault) = checkout(
+        ctx,
+        (name, repo),
+        branch,
+        &Options {
+            fetch: false,
+            ..Options::plain()
+        },
+    ) {
         // a refused claim must not leave an empty workspace behind
         if let Err(Failure::Message(why)) = remove_new_workspace(ctx, name) {
             log(ctx, &format!("warning: {why}"));
@@ -321,7 +335,13 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     };
     let state = read_state_value(ctx)?.unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
     let item = Item { id, names, title };
-    let branch = start_branch(ctx, (&spec, &default), &item, (&config, &state), flags.unique)?;
+    let branch = start_branch(
+        ctx,
+        (&spec, &default),
+        &item,
+        (&config, &state),
+        flags.unique,
+    )?;
     let bound = ctx.env.name.clone().filter(|found| !found.is_empty());
     let claim = bound.as_deref().and_then(|ws| {
         state
@@ -333,9 +353,12 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     });
 
     if let Some((ws, claim)) = bound.as_deref().zip(claim) {
-        let old = claim.get("branch").and_then(Value::as_str).filter(|text| !text.is_empty());
-        let task = old.is_some_and(|name| name.starts_with(TASK_PREFIX))
-            && claim.get("pr").is_none();
+        let old = claim
+            .get("branch")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty());
+        let task =
+            old.is_some_and(|name| name.starts_with(TASK_PREFIX)) && claim.get("pr").is_none();
 
         if old != Some(branch.as_str()) && (flags.here || task) {
             rebind(ctx, (ws, repo), (id, &branch), claim)?;
@@ -462,4 +485,3 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         },
     )
 }
-

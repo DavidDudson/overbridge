@@ -22,7 +22,17 @@ fn fake_self(world: &World) -> Res<String> {
 
 fn session(server: &Server) -> Res<()> {
     let made = server.tmux(&[
-        "new-session", "-d", "-s", "ob", "-n", "@root", "-x", "200", "-y", "50", "cat",
+        "new-session",
+        "-d",
+        "-s",
+        "ob",
+        "-n",
+        "@root",
+        "-x",
+        "200",
+        "-y",
+        "50",
+        "cat",
     ]);
 
     if made.ok {

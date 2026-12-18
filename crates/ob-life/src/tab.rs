@@ -1,5 +1,4 @@
-//! `overbridge tab <name> [--prompt text]`: bring a workspace's tab to the front, opening it when it has none (`showTab` in
-//! `src/start.ts`).
+//! `overbridge tab <name> [--prompt text]`: bring a workspace's tab to the front, opening it when it has none .
 //!
 //! An iceboxed workspace is thawed instead (`thaw.rs`).
 
@@ -24,10 +23,15 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     };
     let ws = require_ws(ctx, Some(asked))?;
 
-    show_tab(ctx, &ws, parsed.value("prompt").filter(|text| !text.is_empty()), None)
+    show_tab(
+        ctx,
+        &ws,
+        parsed.value("prompt").filter(|text| !text.is_empty()),
+        None,
+    )
 }
 
-/// Bring `ws`'s tab to the front, opening it with `prompt` (else `default_prompt`) when it has none (`showTab` in `src/start.ts`).
+/// Bring `ws`'s tab to the front, opening it with `prompt` (else `default_prompt`) when it has none.
 /// An open tab already has its agent, so only an explicit `prompt` is reported as not sent.
 pub(crate) fn show_tab(
     ctx: &mut Ctx<'_>,

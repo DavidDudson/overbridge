@@ -938,7 +938,6 @@ function parseStartArgs(rest: string[]) {
     "stagger-seconds": { type: "string" },
     "zero-comments": { type: "boolean" },
     "no-zero-comments": { type: "boolean" },
-    unique: { type: "boolean" },
   });
 }
 

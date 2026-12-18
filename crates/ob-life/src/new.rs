@@ -104,7 +104,7 @@ pub(crate) fn create_workspace(
         Some(state) => state
             .get("workspaces")
             .and_then(Value::as_object)
-            .ok_or(Failure::Fallback)?
+            .ok_or_else(|| Failure::say("state.json: \"workspaces\" is not an object"))?
             .contains_key(name),
     };
 
@@ -141,7 +141,7 @@ pub(crate) fn create_workspace(
     let created = i64::try_from(ctx.now_ms)
         .ok()
         .and_then(ob_cli::prlist_rows::iso)
-        .ok_or(Failure::Fallback)?;
+        .ok_or_else(|| Failure::say("the clock is outside the range of timestamps"))?;
 
     with_state(ctx, |_ctx, state| {
         let mut record = Map::new();
@@ -158,7 +158,7 @@ pub(crate) fn create_workspace(
         state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
-            .ok_or(Failure::Fallback)?
+            .ok_or_else(|| Failure::say("state.json: \"workspaces\" is not an object"))?
             .insert(name.to_owned(), Value::Object(record));
 
         Ok(())
@@ -177,7 +177,7 @@ pub(crate) fn check_agent(agent: Option<&str>) -> Result<(), Failure> {
     if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
         return Err(Failure::say(format!(
             "--agent: unknown agent {}; use one of {}",
-            serde_json::to_string(kind).map_err(|_unwritable| Failure::Fallback)?,
+            format!("{kind:?}"),
             AGENTS.join(", ")
         )));
     }

@@ -59,9 +59,10 @@ fn read_marketplace(root: &Path) -> Result<(String, Vec<(String, String)>), Stri
             "{shown} is missing, so this overbridge install has no Claude plugins"
         ));
     }
-    let text = fs::read_to_string(&file).map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
-    let parsed: Json =
-        serde_json::from_str(&text).map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
+    let text =
+        fs::read_to_string(&file).map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
+    let parsed: Json = serde_json::from_str(&text)
+        .map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
     let (Some(name), Some(plugins)) = (
         parsed.get("name").and_then(Json::as_str),
         parsed.get("plugins").and_then(Json::as_array),
@@ -126,12 +127,18 @@ pub fn plugin_problems(
         .iter()
         .map(|(_, source)| root.join(source))
         .filter(|folder| !folder.exists())
-        .map(|folder| format!("plugin folder {} is missing. Reinstall overbridge.", folder.display()))
+        .map(|folder| {
+            format!(
+                "plugin folder {} is missing. Reinstall overbridge.",
+                folder.display()
+            )
+        })
         .collect();
     let here = root.to_string_lossy();
-    let clash = known
-        .iter()
-        .find(|market| market.name == name && !(market.source == "directory" && market.path.as_deref() == Some(here.as_ref())));
+    let clash = known.iter().find(|market| {
+        market.name == name
+            && !(market.source == "directory" && market.path.as_deref() == Some(here.as_ref()))
+    });
     let mut warnings = Vec::new();
 
     if let Some(market) = clash {
@@ -222,5 +229,266 @@ pub fn agy_plugin_problems(
     PluginProblems {
         errors,
         warnings: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::{
+        KnownMarketplace, PluginProblems, agy_plugin_problems, parse_known_marketplaces,
+        plugin_problems,
+    };
+
+    /// A package with a marketplace named `name` listing `listed`, and the folders of `present` on disk.
+    fn package(dir: &Path, name: &str, listed: &[&str], present: &[&str]) {
+        let plugins: Vec<String> = listed
+            .iter()
+            .map(|plugin| format!(r#"{{"name":"{plugin}","source":"{plugin}"}}"#))
+            .collect();
+        fs::create_dir_all(dir.join(".claude-plugin")).unwrap();
+        fs::write(
+            dir.join(".claude-plugin/marketplace.json"),
+            format!(r#"{{"name":"{name}","plugins":[{}]}}"#, plugins.join(",")),
+        )
+        .unwrap();
+
+        for folder in present {
+            fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+    }
+
+    fn known(name: &str, source: &str, path: Option<&str>, repo: Option<&str>) -> KnownMarketplace {
+        KnownMarketplace {
+            name: name.to_owned(),
+            source: source.to_owned(),
+            path: path.map(str::to_owned),
+            repo: repo.map(str::to_owned),
+            url: None,
+        }
+    }
+
+    #[test]
+    fn a_package_without_a_marketplace_is_an_error() {
+        let root = tempfile::tempdir().unwrap();
+
+        assert_eq!(
+            plugin_problems(root.path(), &[], vec!["bundled".to_owned()]),
+            PluginProblems {
+                errors: vec![format!(
+                    "{}/.claude-plugin/marketplace.json is missing, so this overbridge install has no Claude plugins. Reinstall overbridge from a build that ships .claude-plugin/, plugin/ and plugin-review/.",
+                    root.path().display()
+                )],
+                warnings: Vec::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_missing_plugin_folder_is_an_error() {
+        let root = tempfile::tempdir().unwrap();
+        package(
+            root.path(),
+            "overbridge",
+            &["plugin", "plugin-review"],
+            &["plugin"],
+        );
+
+        assert_eq!(
+            plugin_problems(root.path(), &[], Vec::new()),
+            PluginProblems {
+                errors: vec![format!(
+                    "plugin folder {}/plugin-review is missing. Reinstall overbridge.",
+                    root.path().display()
+                )],
+                warnings: Vec::new(),
+            }
+        );
+    }
+
+    #[rstest]
+    #[case::other_directory(
+        "overbridge",
+        "directory",
+        Some("/elsewhere"),
+        None,
+        Some("from /elsewhere")
+    )]
+    #[case::github_repo(
+        "overbridge",
+        "github",
+        None,
+        Some("owner/repo"),
+        Some("from owner/repo")
+    )]
+    #[case::bare_source("overbridge", "settings", None, None, Some("from settings"))]
+    #[case::same_directory("overbridge", "directory", Some("HERE"), None, None)]
+    #[case::same_path_other_source("overbridge", "github", Some("HERE"), None, Some("from HERE"))]
+    #[case::other_name("another", "directory", Some("/elsewhere"), None, None)]
+    fn only_a_same_name_marketplace_from_elsewhere_warns(
+        #[case] name: &str,
+        #[case] source: &str,
+        #[case] path: Option<&str>,
+        #[case] repo: Option<&str>,
+        #[case] origin: Option<&str>,
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        package(root.path(), "overbridge", &["plugin"], &["plugin"]);
+        let here = root.path().display().to_string();
+        let path = path.map(|text| text.replace("HERE", &here));
+        let origin = origin.map(|text| text.replace("HERE", &here));
+
+        let got = plugin_problems(
+            root.path(),
+            &[known(name, source, path.as_deref(), repo)],
+            Vec::new(),
+        );
+
+        let want: Vec<String> = origin
+            .map(|from| {
+                format!(
+                    "Claude has a 'overbridge' marketplace {from}, not this install ({here}), so its skills may not match. Remove it with `claude plugin marketplace remove overbridge`."
+                )
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(
+            got,
+            PluginProblems {
+                errors: Vec::new(),
+                warnings: want
+            }
+        );
+    }
+
+    #[test]
+    fn bundled_warnings_follow_the_clash_warning() {
+        let root = tempfile::tempdir().unwrap();
+        package(root.path(), "overbridge", &["plugin"], &["plugin"]);
+        let here = root.path().display();
+
+        let got = plugin_problems(
+            root.path(),
+            &[known("overbridge", "github", None, Some("owner/repo"))],
+            vec!["bundled one".to_owned(), "bundled two".to_owned()],
+        );
+
+        assert_eq!(
+            got.warnings,
+            [
+                format!(
+                    "Claude has a 'overbridge' marketplace from owner/repo, not this install ({here}), so its skills may not match. Remove it with `claude plugin marketplace remove overbridge`."
+                ),
+                "bundled one".to_owned(),
+                "bundled two".to_owned(),
+            ]
+        );
+        assert_eq!(got.errors, Vec::<String>::new());
+    }
+
+    #[test]
+    fn bundled_warnings_pass_through_when_nothing_clashes() {
+        let root = tempfile::tempdir().unwrap();
+        package(root.path(), "overbridge", &["plugin"], &["plugin"]);
+
+        assert_eq!(
+            plugin_problems(root.path(), &[], vec!["bundled one".to_owned()]),
+            PluginProblems {
+                errors: Vec::new(),
+                warnings: vec!["bundled one".to_owned()],
+            }
+        );
+    }
+
+    #[rstest]
+    #[case::on_path_and_present(true, &["plugin", "plugin-review"], &[])]
+    #[case::not_on_path(false, &["plugin", "plugin-review"], &["claude-agy is not on PATH. Install the Antigravity CLI, or start the workspace with --agent claude."])]
+    #[case::one_skills_folder_missing(true, &["plugin"], &["skills folder PKG/plugin-review/skills is missing. Reinstall overbridge."])]
+    #[case::both_missing_and_off_path(
+        false,
+        &[],
+        &[
+            "claude-agy is not on PATH. Install the Antigravity CLI, or start the workspace with --agent claude.",
+            "skills folder PKG/plugin/skills is missing. Reinstall overbridge.",
+            "skills folder PKG/plugin-review/skills is missing. Reinstall overbridge.",
+        ]
+    )]
+    fn agy_needs_its_program_and_the_skills_folders(
+        #[case] on_path: bool,
+        #[case] present: &[&str],
+        #[case] want: &[&str],
+    ) {
+        let package = tempfile::tempdir().unwrap();
+
+        for folder in present {
+            fs::create_dir_all(package.path().join(folder).join("skills")).unwrap();
+        }
+        let shown = package.path().display().to_string();
+        let want: Vec<String> = want
+            .iter()
+            .map(|line| line.replace("PKG", &shown))
+            .collect();
+
+        assert_eq!(
+            agy_plugin_problems(package.path(), "claude-agy", on_path, Vec::new()),
+            PluginProblems {
+                errors: want,
+                warnings: Vec::new()
+            }
+        );
+    }
+
+    #[test]
+    fn agy_keeps_the_required_skill_errors_last() {
+        let package = tempfile::tempdir().unwrap();
+        fs::create_dir_all(package.path().join("plugin/skills")).unwrap();
+        fs::create_dir_all(package.path().join("plugin-review/skills")).unwrap();
+
+        assert_eq!(
+            agy_plugin_problems(package.path(), "agy", true, vec!["skill gone".to_owned()]).errors,
+            ["skill gone"]
+        );
+    }
+
+    type MarketplaceRow<'row> = (
+        &'row str,
+        &'row str,
+        Option<&'row str>,
+        Option<&'row str>,
+        Option<&'row str>,
+    );
+
+    #[rstest]
+    #[case::not_json("not json", &[])]
+    #[case::empty("", &[])]
+    #[case::an_object("{\"name\":\"a\",\"source\":\"directory\"}", &[])]
+    #[case::missing_name("[{\"source\":\"directory\"}]", &[])]
+    #[case::missing_source("[{\"name\":\"a\"}]", &[])]
+    #[case::wrong_type("[{\"name\":\"a\",\"source\":3}]", &[])]
+    #[case::complete_rows_survive(
+        "[{\"name\":\"a\"},{\"name\":\"b\",\"source\":\"github\",\"repo\":\"o/r\",\"url\":\"u\"},{\"name\":\"c\",\"source\":\"directory\",\"path\":\"/p\"}]",
+        &[("b", "github", None, Some("o/r"), Some("u")), ("c", "directory", Some("/p"), None, None)]
+    )]
+    fn known_marketplaces_skip_what_is_not_a_full_row(
+        #[case] stdout: &str,
+        #[case] want: &[MarketplaceRow],
+    ) {
+        let want: Vec<KnownMarketplace> = want
+            .iter()
+            .map(|(name, source, path, repo, url)| KnownMarketplace {
+                name: (*name).to_owned(),
+                source: (*source).to_owned(),
+                path: path.map(str::to_owned),
+                repo: repo.map(str::to_owned),
+                url: url.map(str::to_owned),
+            })
+            .collect();
+
+        assert_eq!(parse_known_marketplaces(stdout), want);
     }
 }

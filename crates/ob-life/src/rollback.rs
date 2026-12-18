@@ -1,7 +1,6 @@
-//! Removing the workspace a failed `start` half made (`removeWorkspace(name, true)` of `src/commands.ts`, for a workspace that has no tab,
-//! agent or process yet).
+//! Removing the workspace a failed `start` half made (a workspace that has no tab, agent or process yet).
 //!
-//! This is the one seam `rm` replaces: once `remove_workspace` is ported, call it from [`remove_new_workspace`] and delete the rest.
+//! This is the one seam `rm` replaces: once `rm` is ported, call it from [`remove_new_workspace`] and delete the rest.
 
 use std::path::Path;
 use std::time::Duration;
@@ -53,7 +52,9 @@ pub(crate) fn remove_new_workspace(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Fa
         let tree = worktree_path(&root, ws, repo);
 
         remove_worktree(&root, repo, &tree, true, GIT_LIMIT).map_err(|fault| {
-            Failure::say(format!("{ws}: removing the {repo} worktree failed: {fault}"))
+            Failure::say(format!(
+                "{ws}: removing the {repo} worktree failed: {fault}"
+            ))
         })?;
         untrust(ctx, &config, &tree);
     }
@@ -64,9 +65,9 @@ pub(crate) fn remove_new_workspace(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Fa
     if agent == "agy" {
         let settings = agy_settings(ctx);
 
-        if let Err(Failure::Message(fault)) =
-            trusted(ctx, |warn| ob_ws::agy_untrust(&settings, &root, &folder, warn))
-        {
+        if let Err(Failure::Message(fault)) = trusted(ctx, |warn| {
+            ob_ws::agy_untrust(&settings, &root, &folder, warn)
+        }) {
             log(
                 ctx,
                 &format!(
@@ -85,7 +86,9 @@ pub(crate) fn remove_new_workspace(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Fa
         drop(std::fs::remove_dir_all(&path));
         drop(std::fs::remove_file(&path));
     }
-    drop(std::fs::remove_file(meta.join("propose").join(format!("{ws}.json"))));
+    drop(std::fs::remove_file(
+        meta.join("propose").join(format!("{ws}.json")),
+    ));
     with_state(ctx, |_ctx, state| {
         if let Some(workspaces) = state.get_mut("workspaces").and_then(Value::as_object_mut) {
             workspaces.shift_remove(ws);

@@ -1,5 +1,4 @@
-//! The branch `start` puts an item on, and the workspace that already holds it (`startBranch`, `branchFacts`, `workspaceOf` of
-//! `src/start.ts` and `src/branch-unique.ts`).
+//! The branch `start` puts an item on, and the workspace that already holds it .
 
 use std::path::Path;
 use std::process::Command;
@@ -38,7 +37,10 @@ impl Unique {
 }
 
 /// What is known about the deterministic branch name of an item.
-#[expect(clippy::struct_excessive_bools, reason = "independent facts, read together")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts, read together"
+)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BranchFacts {
     /// The branch exists locally or on origin.
@@ -120,7 +122,10 @@ pub(crate) fn workspace_of(
 }
 
 /// The branch `record` claims in `repo`, none for no claim or one with no branch.
-fn claimed_branch<'record>(record: &'record Map<String, Value>, repo: &str) -> Option<&'record str> {
+fn claimed_branch<'record>(
+    record: &'record Map<String, Value>,
+    repo: &str,
+) -> Option<&'record str> {
     record
         .get("repos")?
         .get(repo)?
@@ -234,7 +239,9 @@ pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 
     while let Some(found) = url.get(from..)?.find("github.com") {
-        let after = from.saturating_add(found).saturating_add("github.com".len());
+        let after = from
+            .saturating_add(found)
+            .saturating_add("github.com".len());
 
         from = after;
         let Some(rest) = url
@@ -270,8 +277,17 @@ mod tests {
 
     use super::{BranchFacts, Unique, needs_stamp, owner_repo, wants_stamp, workspace_of};
 
-    #[expect(clippy::fn_params_excessive_bools, reason = "a table row reads best flat")]
-    const fn facts(exists: bool, open_pr: bool, merged_pr: bool, claimed: bool, ahead: Option<u64>) -> BranchFacts {
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "a table row reads best flat"
+    )]
+    const fn facts(
+        exists: bool,
+        open_pr: bool,
+        merged_pr: bool,
+        claimed: bool,
+        ahead: Option<u64>,
+    ) -> BranchFacts {
         BranchFacts {
             exists,
             open_pr,
@@ -282,15 +298,55 @@ mod tests {
     }
 
     #[rstest]
-    #[case::free_name(Unique::Collision, facts(false, false, false, false, None), false, false)]
-    #[case::dead_branch_collides(Unique::Collision, facts(true, false, false, false, Some(0)), false, true)]
-    #[case::merged_collides(Unique::Collision, facts(true, false, true, false, Some(4)), false, true)]
-    #[case::open_pr_is_live(Unique::Collision, facts(true, true, false, false, Some(0)), false, false)]
-    #[case::claimed_is_live(Unique::Collision, facts(true, false, false, true, Some(0)), false, false)]
-    #[case::commits_ahead_are_live(Unique::Collision, facts(true, false, false, false, Some(2)), false, false)]
-    #[case::unknown_ahead_is_live(Unique::Collision, facts(true, false, false, false, None), false, false)]
+    #[case::free_name(
+        Unique::Collision,
+        facts(false, false, false, false, None),
+        false,
+        false
+    )]
+    #[case::dead_branch_collides(
+        Unique::Collision,
+        facts(true, false, false, false, Some(0)),
+        false,
+        true
+    )]
+    #[case::merged_collides(
+        Unique::Collision,
+        facts(true, false, true, false, Some(4)),
+        false,
+        true
+    )]
+    #[case::open_pr_is_live(
+        Unique::Collision,
+        facts(true, true, false, false, Some(0)),
+        false,
+        false
+    )]
+    #[case::claimed_is_live(
+        Unique::Collision,
+        facts(true, false, false, true, Some(0)),
+        false,
+        false
+    )]
+    #[case::commits_ahead_are_live(
+        Unique::Collision,
+        facts(true, false, false, false, Some(2)),
+        false,
+        false
+    )]
+    #[case::unknown_ahead_is_live(
+        Unique::Collision,
+        facts(true, false, false, false, None),
+        false,
+        false
+    )]
     #[case::always(Unique::Always, facts(false, false, false, false, None), false, true)]
-    #[case::never_ignores_a_collision(Unique::Never, facts(true, false, false, false, Some(0)), false, false)]
+    #[case::never_ignores_a_collision(
+        Unique::Never,
+        facts(true, false, false, false, Some(0)),
+        false,
+        false
+    )]
     #[case::unique_flag_forces(Unique::Never, facts(false, false, false, false, None), true, true)]
     fn a_stamp_is_for_a_dead_branch_of_the_same_name(
         #[case] mode: Unique,

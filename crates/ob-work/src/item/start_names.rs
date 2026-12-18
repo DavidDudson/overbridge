@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::pm::{Provider, ProcPath, Settings};
+use super::pm::{ProcPath, Provider, Settings};
 
 /// What `agent-rules` match an item on.
 pub use super::pm::ItemFacts;
@@ -55,7 +55,10 @@ impl<'run> ItemNames<'run> {
         &self.tracker
     }
 
-    fn with<Out>(&self, read: impl FnOnce(&Provider<'_>) -> Result<Out, String>) -> Result<Out, String> {
+    fn with<Out>(
+        &self,
+        read: impl FnOnce(&Provider<'_>) -> Result<Out, String>,
+    ) -> Result<Out, String> {
         let proc = ProcPath {
             dir: self.dir,
             path: self.path,
@@ -77,7 +80,12 @@ impl<'run> ItemNames<'run> {
     ///
     /// # Errors
     /// The tracker refuses to say the item's type, which a `{type}` template needs.
-    pub fn branch_name(&self, id: &str, title: &str, stamp: Option<&str>) -> Result<String, String> {
+    pub fn branch_name(
+        &self,
+        id: &str,
+        title: &str,
+        stamp: Option<&str>,
+    ) -> Result<String, String> {
         self.with(|provider| {
             provider
                 .branch_name_stamped(id, title, stamp)

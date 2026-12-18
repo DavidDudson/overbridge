@@ -134,17 +134,20 @@ fn ticket_facts(provider: &Provider<'_>, id: &str) -> Option<ItemFacts> {
 }
 
 /// `parent` and the keys above it, nearest first; each ticket names its parent, so an unreadable ticket still counts.
-fn ticket_ancestors(provider: &Provider<'_>, parent: Option<String>, seen: &[String]) -> Vec<String> {
-    let Some(key) = parent.filter(|found| !seen.contains(found) && seen.len() <= MAX_ANCESTORS) else {
+fn ticket_ancestors(
+    provider: &Provider<'_>,
+    parent: Option<String>,
+    seen: &[String],
+) -> Vec<String> {
+    let Some(key) = parent.filter(|found| !seen.contains(found) && seen.len() <= MAX_ANCESTORS)
+    else {
         return Vec::new();
     };
-    let above = provider
-        .ticket(&key)
-        .and_then(|raw| {
-            raw.pointer("/fields/parent/key")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        });
+    let above = provider.ticket(&key).and_then(|raw| {
+        raw.pointer("/fields/parent/key")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    });
     let mut path = seen.to_vec();
 
     path.push(key.clone());

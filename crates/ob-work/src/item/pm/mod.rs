@@ -550,7 +550,11 @@ impl<'run> Provider<'run> {
 
         render(
             template,
-            &[("id", id.as_str()), ("number", trailing_number(&id)), ("repo", repo)],
+            &[
+                ("id", id.as_str()),
+                ("number", trailing_number(&id)),
+                ("repo", repo),
+            ],
         )
     }
 

@@ -1,5 +1,4 @@
-//! The agent a started workspace runs, and the check that its tab could load the overbridge skills (`agentFor`, `chooseAgent`,
-//! `ruledAgent`, `newAgent` and `requirePlugins` of `src/start.ts`).
+//! The agent a started workspace runs, and the check that its tab could load the overbridge skills .
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -134,10 +133,7 @@ fn ruled_agent(
     let Some(found) = item.filter(|_item| !rules.is_empty()) else {
         return Ok(default);
     };
-    let facts = found
-        .names
-        .facts(found.id)
-        .map_err(Failure::say)?;
+    let facts = found.names.facts(found.id).map_err(Failure::say)?;
     let Some(facts) = facts else {
         log(
             ctx,
@@ -153,11 +149,16 @@ fn ruled_agent(
     let Some(index) = matching_rule(&rules, &facts) else {
         return Ok(default);
     };
-    let agent = rules.get(index).map_or_else(String::new, |rule| rule.agent.clone());
+    let agent = rules
+        .get(index)
+        .map_or_else(String::new, |rule| rule.agent.clone());
 
     log(
         ctx,
-        &format!("agent-rules[{index}] matches {}: {name} runs {agent}", found.id),
+        &format!(
+            "agent-rules[{index}] matches {}: {name} runs {agent}",
+            found.id
+        ),
     );
 
     Ok(agent)
@@ -211,7 +212,9 @@ fn known_marketplaces(ctx: &Ctx<'_>) -> Vec<KnownMarketplace> {
     capture(&mut claude, PROBE_LIMIT)
         .ok()
         .filter(|done| done.success)
-        .map_or_else(Vec::new, |done| ob_ws::parse_known_marketplaces(&done.stdout))
+        .map_or_else(Vec::new, |done| {
+            ob_ws::parse_known_marketplaces(&done.stdout)
+        })
 }
 
 /// The warnings about bundled mods that would load but cannot: none when the root config turns them off, and none for a mod the user
