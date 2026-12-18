@@ -12,14 +12,19 @@ const CURSOR_VISIBLE: u16 = 25;
 /// Entries the kitty keyboard stack keeps; the protocol asks terminals to bound it.
 const KITTY_DEPTH: usize = 32;
 /// Longest parameter list read; anything longer is not one of ours.
-const PARAM_CAP: usize = 24;
+const PARAM_CAP: usize = 96;
 const ESC: u8 = 0x1b;
+const CAN: u8 = 0x18;
+const SUB: u8 = 0x1a;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stage {
     Ground,
     Escape,
-    Csi { prefix: Option<u8>, params: Vec<u8> },
+    Csi {
+        prefix: Option<u8>,
+        params: Vec<u8>,
+    },
     /// A sequence this tracker does not read: skipped up to its final byte.
     Skip,
 }
@@ -78,6 +83,7 @@ impl Modes {
         let stage = std::mem::replace(&mut self.stage, Stage::Ground);
         self.stage = match (stage, byte) {
             (Stage::Ground | Stage::Escape | Stage::Csi { .. } | Stage::Skip, ESC) => Stage::Escape,
+            (Stage::Csi { .. } | Stage::Skip, CAN | SUB) => Stage::Ground,
             (Stage::Escape, b'[') => Stage::Csi {
                 prefix: None,
                 params: Vec::new(),
@@ -86,7 +92,13 @@ impl Modes {
                 *self = Self::default();
                 Stage::Ground
             }
-            (Stage::Csi { prefix: None, params }, b'<'..=b'?') if params.is_empty() => Stage::Csi {
+            (
+                Stage::Csi {
+                    prefix: None,
+                    params,
+                },
+                b'<'..=b'?',
+            ) if params.is_empty() => Stage::Csi {
                 prefix: Some(byte),
                 params,
             },
@@ -131,7 +143,8 @@ impl Modes {
     }
 
     fn kitty_pop(&mut self, count: u32) {
-        let keep = usize::try_from(count).map_or(1, |popped| self.kitty.len().saturating_sub(popped).max(1));
+        let keep = usize::try_from(count)
+            .map_or(1, |popped| self.kitty.len().saturating_sub(popped).max(1));
         self.kitty.truncate(keep);
     }
 
@@ -159,8 +172,16 @@ impl Modes {
     #[must_use]
     pub fn restore(&self) -> Vec<u8> {
         let mut out = Vec::new();
+        if self.stage != Stage::Ground {
+            // the ring ends inside a sequence: cancel it, or the first escape below would garble it on the client
+            out.push(CAN);
+        }
         for mode in TRACKED {
-            let verb = if self.active.contains(&mode) { 'h' } else { 'l' };
+            let verb = if self.active.contains(&mode) {
+                'h'
+            } else {
+                'l'
+            };
             out.extend(format!("\x1b[?{mode}{verb}").bytes());
         }
         out.extend(format!("\x1b[<{KITTY_DEPTH}u").bytes());

@@ -94,7 +94,12 @@ fn tracker_throughput() -> u64 {
     for _ in 0..rounds {
         modes.feed(&chunk);
     }
-    let micros = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX).max(1);
+    let micros = u64::try_from(start.elapsed().as_micros())
+        .unwrap_or(u64::MAX)
+        .max(1);
 
-    megabytes.saturating_mul(1_000_000).checked_div(micros).unwrap_or(0)
+    megabytes
+        .saturating_mul(1_000_000)
+        .checked_div(micros)
+        .unwrap_or(0)
 }

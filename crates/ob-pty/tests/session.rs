@@ -47,8 +47,10 @@ fn a_wrapped_ring_replays_with_the_modes_the_client_would_have_lost() {
     let pty = FakePty::default();
     let session = start(&pty).expect("starts");
     let fake = pty.take();
-    fake.emit(b"\x1b[?2004h\x1b[>5u").expect("the pump is running");
-    fake.emit(&vec![b'x'; CAP * 2]).expect("the pump is running");
+    fake.emit(b"\x1b[?2004h\x1b[>5u")
+        .expect("the pump is running");
+    fake.emit(&vec![b'x'; CAP * 2])
+        .expect("the pump is running");
     settle(&session, &fake).expect("the pump settles");
 
     let replay = session.attach().replay;
@@ -56,7 +58,11 @@ fn a_wrapped_ring_replays_with_the_modes_the_client_would_have_lost() {
     assert!(
         replay.ends_with(tail.as_bytes()),
         "modes restored after the ring: {:?}",
-        String::from_utf8_lossy(replay.get(replay.len().saturating_sub(200)..).unwrap_or_default())
+        String::from_utf8_lossy(
+            replay
+                .get(replay.len().saturating_sub(200)..)
+                .unwrap_or_default()
+        )
     );
 }
 

@@ -27,6 +27,8 @@ fn nothing_seen_restores_the_defaults() {
 #[case::split_across_chunks(&[b"hi\x1b[?20".as_slice(), b"04h".as_slice()], "\x1b[?2004l", "\x1b[?2004h")]
 #[case::hidden_cursor(&[b"\x1b[?25l".as_slice()], "\x1b[?25h", "\x1b[?25l")]
 #[case::unknown_private_mode(&[b"\x1b[?9999h\x1b[?2004;9999h".as_slice()], "\x1b[?2004l", "\x1b[?2004h")]
+#[case::list_longer_than_a_short_cap(&[b"\x1b[?1000;1002;1003;1004;1005;1006;1015;1016;2004h".as_slice()], "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l\x1b[?2004l", "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1004h\x1b[?1005h\x1b[?1006h\x1b[?1015h\x1b[?1016h\x1b[?2004h")]
+#[case::cancelled_sequence(&[b"\x1b[?20\x18".as_slice(), b"04h".as_slice()], "", "")]
 #[case::full_reset(&[b"\x1b[?2004h\x1b[>7u\x1bc".as_slice()], "", "")]
 fn private_modes(#[case] chunks: &[&[u8]], #[case] from: &str, #[case] to: &str) {
     let mut expected = DEFAULT.to_owned();
@@ -36,6 +38,11 @@ fn private_modes(#[case] chunks: &[&[u8]], #[case] from: &str, #[case] to: &str)
     }
 
     assert_eq!(restored(chunks), expected);
+}
+
+#[test]
+fn a_ring_that_ends_inside_a_sequence_gets_a_cancel_before_the_tail() {
+    assert_eq!(restored(&[b"text\x1b[?20"]), format!("\x18{DEFAULT}"));
 }
 
 #[rstest]
@@ -48,7 +55,9 @@ fn private_modes(#[case] chunks: &[&[u8]], #[case] from: &str, #[case] to: &str)
 #[case::query_changes_nothing(&[b"\x1b[?u".as_slice()], "\x1b[<32u\x1b[=0;1u")]
 fn kitty_keyboard(#[case] chunks: &[&[u8]], #[case] tail: &str) {
     let all = restored(chunks);
-    let kitty = all.split_once("\x1b[<32u").map(|(_, rest)| format!("\x1b[<32u{rest}"));
+    let kitty = all
+        .split_once("\x1b[<32u")
+        .map(|(_, rest)| format!("\x1b[<32u{rest}"));
 
     assert_eq!(kitty.as_deref(), Some(tail));
 }
