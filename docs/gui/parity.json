@@ -37,9 +37,9 @@
   {
     "id": "diff",
     "surface": "Diff panel",
-    "status": "missing",
-    "note": "ob-gui-diff exists; it is not mounted in the window.",
-    "blocking": true
+    "status": "partial",
+    "note": "Alt-D mounts the diff pane over git diff HEAD; hunk stage, revert, syntax highlighting and open-in-editor are not wired.",
+    "blocking": false
   },
   {
     "id": "keys",
