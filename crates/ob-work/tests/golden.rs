@@ -697,6 +697,8 @@ fn every_route_has_a_golden_case() {
             // `whip plan` has no TypeScript command: its verdicts are pinned by the unit tests in src/whip_plan.rs
             "whip",
             "plan",
+            // `browser` has no TypeScript golden: its command-line and record behaviour are pinned by the unit tests in src/browser/tests.rs
+            "browser",
             // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
             "ci",
         ])
