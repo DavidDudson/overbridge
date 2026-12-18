@@ -3,6 +3,9 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { BUDGETS, cpuPercent, cpuTicks, evaluate, pssMb, renderTable, treeOf, type Report } from "./bench-browser-lib";
 
+/** The browser to measure: the one `overbridge browser open` would start. */
+const browserBin = process.env.OVERBRIDGE_BROWSER_BIN ?? "chromium";
+
 const args = process.argv.slice(2);
 const flag = (name: string): boolean => args.includes(name);
 
@@ -71,7 +74,7 @@ async function readyMs(): Promise<number> {
 
 try {
   child = Bun.spawn(
-    ["chromium", `--app=${url}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--class=overbridge-browser-bench", "--remote-debugging-port=0", ...(headless ? ["--headless=new"] : [])],
+    [browserBin, `--app=${url}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--class=overbridge-browser-bench", "--remote-debugging-port=0", ...(headless ? ["--headless=new"] : [])],
     { env: { ...process.env, TMPDIR: "/tmp" }, stdout: "ignore", stderr: "ignore" },
   );
   const ready = await readyMs();
@@ -84,7 +87,7 @@ try {
   if (afterPids.length < pids.length) throw new Error(`the browser lost ${pids.length - afterPids.length} processes during the idle window`);
 
   const ticks = sum(afterPids, (pid) => ticksOf(pid) - (before.get(pid) ?? 0));
-  const version = await Bun.spawn(["chromium", "--version"], { stdout: "pipe" }).stdout.text();
+  const version = await Bun.spawn([browserBin, "--version"], { stdout: "pipe" }).stdout.text();
 
   const report: Report = {
     mode: headless ? "headless" : "headed",
