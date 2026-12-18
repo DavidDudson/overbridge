@@ -166,6 +166,8 @@ mod tests {
     #[case(&["relaunch", "w1"], Route::Rust)]
     #[case(&["model", "w1", "opus"], Route::Rust)]
     #[case(&["add", "lib", "--ws", "w1"], Route::Rust)]
+    #[case(&["new", "fresh", "-r", "app"], Route::Rust)]
+    #[case(&["newer"], Route::TypeScript)]
     #[case(&["checkout", "app", "feat/x"], Route::Rust)]
     #[case(&["checkouts"], Route::TypeScript)]
     #[case(&["pr"], Route::Rust)]

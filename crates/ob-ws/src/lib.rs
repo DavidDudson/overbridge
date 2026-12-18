@@ -5,6 +5,7 @@ mod agent_settings;
 mod agent_state;
 mod agy;
 mod brief;
+mod claude_trust;
 mod file_links;
 mod handoff;
 mod hooks;
@@ -28,6 +29,7 @@ pub use brief::{
     Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, orchestrator_prompt,
     parse_gh_repos, render_brief, repo_table, wording_from_root, zero_comments_section,
 };
+pub use claude_trust::{ClaudeTrustError, claude_trust, claude_untrust};
 pub use file_links::{Ide, file_link_section};
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};

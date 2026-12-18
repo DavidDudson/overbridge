@@ -31,6 +31,27 @@ impl Exec for NoTmux {
     }
 }
 
+/// Inside a tmux whose server is gone, as the `newtab` recordings ran: every call fails the way tmux words it.
+struct GoneTmux;
+
+impl Exec for GoneTmux {
+    fn run(&self, _cmd: &[String]) -> Outcome {
+        Outcome::failure("error connecting to /tmp/ob-golden (No such file or directory)")
+    }
+}
+
+/// What the `new` cases keep after the scaffold: the trust files, as `record.sh` lists them.
+fn trust_files(root: &std::path::Path) -> String {
+    ["claude-config/.claude.json", "agy-settings.json"]
+        .iter()
+        .filter_map(|file| {
+            std::fs::read_to_string(root.join(file))
+                .ok()
+                .map(|body| format!("--- file {file}\n{body}"))
+        })
+        .collect()
+}
+
 /// The names in `folder` of `root` that end in `suffix`, as `folder/name`.
 fn named(root: &std::path::Path, folder: &str, suffix: &str) -> Res<Vec<String>> {
     let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
@@ -131,14 +152,27 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         );
         let variant = name.split('-').next().ok_or("case prefix")?;
         let world = world(variant)?;
-        let mux = Client::new(NoTmux, Options::default());
+        let is_tab = name.starts_with("newtab");
+        let gone = Client::new(
+            GoneTmux,
+            Options {
+                session: "ob-golden-none".to_owned(),
+                in_session: true,
+                ..Options::default()
+            },
+        )
+        .with_pause(|_ms| {});
+        let none = Client::new(NoTmux, Options::default());
+        let mux: &dyn ob_life::Session = if is_tab { &gone } else { &none };
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
-        let is_add = name.starts_with("add");
+        let is_new = name.starts_with("new");
+        let is_add = name.starts_with("add") || is_new;
         let is_checkout = name.starts_with("checkout");
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");
+        let agy_settings = format!("{root}/agy-settings.json");
         let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
         let mut extra: Vec<(&str, &str)> = Vec::new();
 
@@ -148,6 +182,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
                 ("XDG_CACHE_HOME", cache.as_str()),
                 ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
                 ("OVERBRIDGE_PACKAGE", package),
+                ("OVERBRIDGE_AGY_SETTINGS", agy_settings.as_str()),
             ]);
         }
 
@@ -158,12 +193,18 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             &world,
             (bound != "-").then_some(bound),
             &words(args),
-            &mux,
+            mux,
             &extra,
         )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
         let files = if is_add {
-            scaffold_files(&world.root)?
+            let scaffold = scaffold_files(&world.root)?;
+
+            if is_new {
+                format!("{scaffold}{}", trust_files(&world.root))
+            } else {
+                scaffold
+            }
         } else {
             String::new()
         };
@@ -187,7 +228,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         ran += 1;
     }
 
-    assert!(ran >= 29, "ran {ran} cases");
+    assert!(ran >= 60, "ran {ran} cases");
 
     Ok(())
 }
