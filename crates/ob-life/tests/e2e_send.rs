@@ -161,3 +161,20 @@ fn a_workspace_with_no_agent_pane_is_refused() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn a_record_of_an_odd_shape_is_a_message_not_a_fallback() -> Res<()> {
+    let world = world("send")?;
+    let state = world.root.join(".overbridge/state.json");
+    let odd =
+        std::fs::read_to_string(&state)?.replacen("\"agent\": \"agy\"", "\"agent\": false", 1);
+    std::fs::write(&state, odd)?;
+    let mux = Client::new(System::default(), Options::default());
+    let words = ["send".to_owned(), "w3".to_owned(), "hi".to_owned()];
+    let got = drive(&world, None, &words, &mux)?;
+
+    assert_eq!(got.code, 1);
+    assert!(got.err.contains("does not read"), "{}", got.err);
+
+    Ok(())
+}

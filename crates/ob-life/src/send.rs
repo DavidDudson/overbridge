@@ -81,7 +81,17 @@ fn type_into(ctx: &Ctx<'_>, workspace: &str, text: &str) -> Result<(), Failure> 
 }
 
 /// `overbridge send`.
+/// `send` has no TypeScript twin to fall back to, so a state file this port cannot read is reported instead.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    deliver(ctx, words).map_err(|failure| match failure {
+        Failure::Fallback => Failure::say(
+            "send: state.json holds a workspace record of a shape this command does not read",
+        ),
+        Failure::Message(text) => Failure::Message(text),
+    })
+}
+
+fn deliver(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let Some((name, rest)) = words.split_first() else {
         return Err(Failure::say(USAGE));
     };
