@@ -251,7 +251,6 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-work = 5
 ob-cli = 6
 ob-gh = 47
 ob-mcp = 7
