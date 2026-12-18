@@ -171,6 +171,7 @@ impl Daemon {
         if let Some(file) = &cfg.worker_file {
             core = core.with_worker_file(file.clone());
         }
+        core.set_view(crate::view_run::ViewHandle::new(meta_dir(&cfg.root)));
         Ok(Some(Self {
             core: Arc::new(core),
             listener,
@@ -426,8 +427,25 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             item_route(core, &item, req).await
         }
         Route::Session(call) => session(core, call, req).await,
+        Route::View(path) => view(core, path).await,
         Route::Proxy => proxy(core, req, now).await,
     }
+}
+
+/// `GET /view/<path>`: the files are read and the model built on a blocking thread, so a slow disk never holds the runtime.
+async fn view(core: &Arc<Core>, path: String) -> Response<Body> {
+    let core = Arc::clone(core);
+    let answered = tokio::task::spawn_blocking(move || Some(core.view()?.answer(&path)))
+        .await
+        .ok()
+        .flatten();
+    reply(&answered.map_or_else(
+        || Reply::json(500, &serde_json::json!({ "error": "view read aborted" })),
+        |answer| Reply {
+            status: answer.status,
+            body: answer.body,
+        },
+    ))
 }
 
 /// `POST /refresh/prlist/*` read in obd. Its own task, so a client that goes away does not stop the publish that follows the read.
@@ -532,6 +550,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::PrList
         | Route::Silence
         | Route::Session(_)
+        | Route::View(_)
         | Route::Proxy => reply(&Reply::json(
             404,
             &serde_json::json!({ "error": "not found" }),

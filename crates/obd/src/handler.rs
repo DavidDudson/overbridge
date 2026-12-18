@@ -19,6 +19,7 @@ use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
+use crate::view_run::{ViewHandle, served};
 
 pub const VERSION_HEADER: &str = "x-overbridge-version";
 /// The caller's build time (seconds since epoch), sent only when it has one.
@@ -45,6 +46,8 @@ pub struct Core {
     context: OnceLock<ContextHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
+    /// `GET /view/*`, built from the meta dir's files.
+    view: OnceLock<ViewHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
     worker_file: Option<PathBuf>,
     started: Instant,
@@ -84,6 +87,7 @@ impl Core {
             gh: OnceLock::new(),
             context: OnceLock::new(),
             sessions: OnceLock::new(),
+            view: OnceLock::new(),
             worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
@@ -122,6 +126,16 @@ impl Core {
     #[must_use]
     pub fn gh(&self) -> Option<&GhHandle> {
         self.gh.get()
+    }
+
+    /// Let obd answer `GET /view/*` from now on. The first handle set stays.
+    pub(crate) fn set_view(&self, handle: ViewHandle) {
+        let _first = self.view.set(handle).is_ok();
+    }
+
+    /// The view route, when obd answers it.
+    pub(crate) fn view(&self) -> Option<&ViewHandle> {
+        self.view.get()
     }
 
     /// Let obd host agent sessions from now on. The first handle set stays.
@@ -247,6 +261,8 @@ pub enum Route {
     GhInvalidate,
     /// `GET /pr-context`, the bundle read in obd; only once the store is installed.
     PrContext,
+    /// `GET /view/<path>`, built in obd; the path is the view's (`turns/ws1`).
+    View(String),
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -324,6 +340,9 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         (&Method::GET, PR_CONTEXT) if core.context().is_some() => Route::PrContext,
+        (&Method::GET, item) if core.view().is_some() && served(item).is_some() => {
+            Route::View(served(item).unwrap_or_default().to_owned())
+        }
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

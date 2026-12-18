@@ -7,12 +7,12 @@ use std::fs;
 use std::path::Path;
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::RequestRow;
+use ob_proto::gui::{PrRow, RequestRow, WorkRow, Worklist};
 use ob_request::{Kind, Status, Store};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
-use crate::{requests, turns};
+use crate::{Ordered, prs, requests, top, turns, worklist};
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
@@ -283,7 +283,81 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     model(&requests::requests(requests::Input { rows }))
 }
 
-/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`) over the files under `meta`, as `GET /view/<path>` serves it.
+/// `readTopCache`: the workspace's cache, the empty one when the file is missing, unreadable or not a cache.
+fn top_cache(meta: &Path, ws: &str) -> top::Cache {
+    fs::read_to_string(meta.join("top").join(format!("{ws}.json")))
+        .ok()
+        .and_then(|body| serde_json::from_str(&body).ok())
+        .unwrap_or_else(|| top::Cache {
+            at: 0,
+            headline: None,
+            title: None,
+            links: Vec::new(),
+            buttons: Ordered::default(),
+            message: None,
+        })
+}
+
+/// The elements of `list` that read as `Row`, the rest dropped (`isWorkRow` is a filter, not a failure).
+fn rows_of<Row: serde::de::DeserializeOwned>(raw: &Value, key: &str) -> Option<Vec<Row>> {
+    raw.get(key).and_then(Value::as_array).map(|list| {
+        list.iter()
+            .filter_map(|row| serde_json::from_value(row.clone()).ok())
+            .collect()
+    })
+}
+
+/// A cache file's `at`, zero when it is not a whole count.
+fn cache_at(raw: &Value) -> u64 {
+    raw.get("at").and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn read_cache(path: &Path) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+}
+
+/// `readWorklist`: `worklist.json`, an empty list when it is missing, unreadable or not a cache.
+fn worklist_cache(meta: &Path) -> Worklist {
+    let empty = Worklist {
+        at: 0,
+        rows: Vec::new(),
+        notes: Vec::new(),
+    };
+    let Some(raw) = read_cache(&meta.join("worklist.json")) else {
+        return empty;
+    };
+    let (Some(rows), Some(notes)) = (
+        rows_of::<WorkRow>(&raw, "rows"),
+        raw.get("notes").and_then(Value::as_array),
+    ) else {
+        return empty;
+    };
+
+    Worklist {
+        at: cache_at(&raw),
+        rows,
+        notes: notes
+            .iter()
+            .filter_map(|note| note.as_str().map(str::to_owned))
+            .collect(),
+    }
+}
+
+/// `readPrList`: `prlist-<kind>.json`, an empty list when it is missing or unreadable.
+fn pr_list(meta: &Path, kind: &str) -> prs::Input {
+    let raw = read_cache(&meta.join(format!("prlist-{kind}.json")));
+
+    prs::Input {
+        kind: kind.to_owned(),
+        at: raw.as_ref().map_or(0, cache_at),
+        rows: raw
+            .as_ref()
+            .and_then(|cache| rows_of::<PrRow>(cache, "rows"))
+            .unwrap_or_default(),
+    }
+}
+
+/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/prs`, `prs/reviews`) over the files under `meta`, as `GET /view/<path>` serves it.
 ///
 /// # Errors
 ///
@@ -352,6 +426,16 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
             model(&turns::turns(turns::Input { ws, ring }))
         }
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("top", _) => {
+            let ws = for_ws()?;
+            let cache = top_cache(meta, &ws);
+
+            model(&top::top(top::Input { ws, cache }))
+        }
+        ("worklist", None) => model(&worklist::worklist(worklist::Input {
+            cache: worklist_cache(meta),
+        })),
+        ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(pr_list(meta, kind))),
         _ => Err(no_view()),
     }
 }

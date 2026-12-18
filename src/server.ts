@@ -5,8 +5,8 @@ import { pidAlive } from "./proc";
 import { Cache, type CacheStats, errorText, type Served } from "./server-cache";
 import { helloFrame } from "./gui-model";
 import { startGuiWatch } from "./gui-watch-run";
-import { realViewReaders } from "./gui-views-run";
-import { type ViewReaders, viewOf } from "./gui-views";
+import { obView, realViewReaders } from "./gui-views-run";
+import { isRustView, type ViewReaders, type ViewReply, viewOf } from "./gui-views";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
 import { BUILD_HEADER, call, holdTracker, inodeOf, obdBinary, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, serveStem, spawnObd, stoppingFile, socketPath, takePidFile, UPSTREAM_STEM, VERSION_HEADER } from "./server-net";
 import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
@@ -139,8 +139,10 @@ export interface HandlerDeps {
   buildTime?: number;
   /** Whether an upgrade removed the file this server loads its refresh worker from. */
   workerFileGone?: () => boolean;
-  /** The readers behind `GET /view/<path>`, the GUI's JSON view models. Absent: the route answers 404. */
+  /** The readers behind `GET /view/<path>` for the views built here (`stats`, `review`). Absent: the route answers 404. */
   views?: ViewReaders;
+  /** `ob view <path>`, for the views Rust builds; obd answers those itself, so this is the server with no obd. Absent: the route answers 404. */
+  obView?: (path: string) => Promise<ViewReply>;
   /** Called when a client of a newer build calls, or the server's code is gone: finish what is running, then exit. */
   onVersionMismatch: () => void;
   /** Sees every key the events hub publishes. Behind obd, which holds the open streams, it forwards the key there. */
@@ -372,18 +374,34 @@ const statusRoute: Route = (r, req, url) => {
 const eventsRoute: Route = (r, req, url) => (req.method === "GET" && url.pathname === "/events" ? eventStream(r) : undefined);
 
 const viewRoute: Route = (r, req, url) => {
-  const { views } = r.deps;
+  const { views, obView: viaOb } = r.deps;
 
-  if (req.method !== "GET" || !url.pathname.startsWith("/view/") || !views) return undefined;
+  if (req.method !== "GET" || !url.pathname.startsWith("/view/")) return undefined;
+
+  const path = url.pathname.slice("/view/".length);
+
+  if (isRustView(path)) return viaOb && viewViaOb(url.pathname, path, viaOb);
+
+  if (!views) return undefined;
 
   try {
-    const reply = viewOf(url.pathname.slice("/view/".length), views);
+    const reply = viewOf(path, views);
 
     return json(reply.status, reply.body);
   } catch (e) {
     return failed(url.pathname, e);
   }
 };
+
+async function viewViaOb(route: string, path: string, viaOb: (path: string) => Promise<ViewReply>): Promise<Response> {
+  try {
+    const reply = await viaOb(path);
+
+    return json(reply.status, reply.body);
+  } catch (e) {
+    return failed(route, e);
+  }
+}
 
 // a sidebar asks this to learn the server runs the sweep, so it skips its own
 const sweepRoute: Route = (r, req, url) => (req.method === "GET" && url.pathname === "/sweep" && r.deps.sweepStats ? json(200, { owner: true, ...r.deps.sweepStats() }) : undefined);
@@ -1173,6 +1191,7 @@ function buildServerHandler(p: HandlerParts) {
     workspaceExists: (ws) => ws in readState().workspaces,
     cacheFileAt: (ws) => readTopCache(ws).at,
     views: realViewReaders(),
+    obView,
     log: p.log,
     version: overbridgeVersion(),
     buildTime: overbridgeBuildTime(),

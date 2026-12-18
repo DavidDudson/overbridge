@@ -262,3 +262,80 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
     assert_eq!(expired.id, "c".repeat(32));
     Ok(())
 }
+
+fn model_of(meta: &Path, path: &str) -> Result<Value, String> {
+    get(meta, path).map_err(|err| err.to_string())
+}
+
+#[test]
+fn top_worklist_and_prs_come_from_their_cache_files() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let top = read_json(&fixture("gui-input").join("gui-top.full.json"))?;
+    let worklist = read_json(&fixture("gui-input").join("gui-worklist.full.json"))?;
+    let prs = read_json(&fixture("gui-input").join("gui-prs.full.json"))?;
+    let ws = field(&top, "ws")?.as_str().ok_or("ws")?.to_owned();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {ws.clone(): {"repos": {}}}}),
+    )?;
+    put(meta, &format!("top/{ws}.json"), field(&top, "cache")?)?;
+    put(meta, "worklist.json", field(&worklist, "cache")?)?;
+    put(
+        meta,
+        "prlist-reviews.json",
+        &json!({"at": field(&prs, "at")?, "rows": field(&prs, "rows")?}),
+    )?;
+
+    assert_eq!(
+        model_of(meta, &format!("top/{ws}"))?,
+        read_json(&fixture("gui").join("gui-top.full.json"))?
+    );
+    assert_eq!(
+        model_of(meta, "worklist")?,
+        read_json(&fixture("gui").join("gui-worklist.full.json"))?
+    );
+    assert_eq!(
+        model_of(meta, "prs/reviews")?,
+        json!({"kind": "reviews", "at": field(&prs, "at")?, "rows": field(&prs, "rows")?})
+    );
+    Ok(())
+}
+
+#[test]
+fn a_missing_or_broken_cache_reads_as_an_empty_one() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    fs::write(meta.join("prlist-prs.json"), "{not json").map_err(|err| err.to_string())?;
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 5, "rows": [{"id": 1}, 7], "notes": ["kept", 3]}),
+    )?;
+
+    assert_eq!(
+        model_of(meta, "top/ws1")?,
+        json!({"ws": "ws1", "at": 0, "links": [], "buttons": []})
+    );
+    assert_eq!(
+        model_of(meta, "prs/prs")?,
+        json!({"kind": "prs", "at": 0, "rows": []})
+    );
+    assert_eq!(
+        model_of(meta, "worklist")?,
+        json!({"at": 5, "rows": [], "notes": ["kept"]})
+    );
+    assert_eq!(
+        model_of(meta, "prs/other").unwrap_err(),
+        "no view prs/other"
+    );
+    Ok(())
+}

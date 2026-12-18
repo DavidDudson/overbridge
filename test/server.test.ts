@@ -9,7 +9,7 @@ import { serverRefresh, serverRefreshAll } from "../src/server-client";
 import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
 import { createEvents } from "../src/server-events";
-import type { ViewReaders } from "../src/gui-views";
+import type { ViewReaders, ViewReply } from "../src/gui-views";
 import { GUI_SAMPLES as S } from "./helpers/gui-samples";
 import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, pidFile, releaseServerFiles, ServerHold, serverHold, serveStem, socketPath, spawnObd, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
@@ -101,14 +101,7 @@ function handlerDeps(over: Partial<HandlerDeps> = {}) {
 
 const fakeViews: ViewReaders = {
   state: () => ({ version: 1, workspaces: { w1: { created: "2026-01-01T00:00:00.000Z", repos: {} }, w2: { created: "2026-01-01T00:00:00.000Z", repos: {} } } }),
-  agent: () => undefined,
-  turn: () => undefined,
-  top: () => cacheOf(),
-  worklist: () => S.worklist,
-  prList: () => ({ at: 0, rows: [] }),
   stats: () => ({ at: 0, idleDays: 7, idle: [], findings: S.findings }),
-  ring: () => [],
-  requests: () => [],
   review: () => [],
 };
 
@@ -799,31 +792,48 @@ describe("watch and pr-checks routes", () => {
 
 describe("GUI views", () => {
   const get = (h: ReturnType<typeof createHandler>, path: string) => h.handle(new Request(`http://x${path}`));
-  const views: ViewReaders = { ...fakeViews, top: () => cacheOf(7) };
 
-  test("GET /view/top/w1 is the model as JSON", async () => {
-    const h = createHandler(handlerDeps({ views }).deps);
+  const asked: string[] = [];
+
+  const obView = async (path: string): Promise<ViewReply> => {
+    asked.push(path);
+
+    if (path === "top/w9") return { status: 404, body: { error: "no workspace w9" } };
+
+    if (path === "worklist") throw new Error("ob view worklist failed");
+
+    return { status: 200, body: { path } };
+  };
+
+  test("a view Rust builds is asked of ob view and passed through", async () => {
+    const h = createHandler(handlerDeps({ obView }).deps);
     const res = await get(h, "/view/top/w1");
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ws: "w1", at: 7, links: [], buttons: [] });
+    expect(await res.json()).toEqual({ path: "top/w1" });
+    expect(asked).toEqual(["top/w1"]);
   });
 
-  test("an unknown view or workspace is a 404, not a refresh", async () => {
-    const h = createHandler(handlerDeps({ views }).deps);
+  test("ob view saying no is a 404 and a failed ob view is a 502", async () => {
+    const h = createHandler(handlerDeps({ obView }).deps);
 
-    expect((await get(h, "/view/nothing")).status).toBe(404);
     expect((await get(h, "/view/top/w9")).status).toBe(404);
-  });
-
-  test("a reader that throws is a 502", async () => {
-    const h = createHandler(handlerDeps({ views: { ...views, worklist: () => { throw new Error("disk"); } } }).deps);
-
     expect((await get(h, "/view/worklist")).status).toBe(502);
   });
 
-  test("without readers the route is a 404", async () => {
+  test("stats and review are built here, an unknown view is a 404 and ob view is not asked", async () => {
+    const before = asked.length;
+    const h = createHandler(handlerDeps({ views: fakeViews, obView }).deps);
+
+    expect((await get(h, "/view/review")).status).toBe(200);
+    expect(await (await get(h, "/view/stats")).json()).toMatchObject({ idleDays: 7 });
+    expect((await get(h, "/view/nothing")).status).toBe(404);
+    expect(asked.length).toBe(before);
+  });
+
+  test("without readers or ob view the route is a 404", async () => {
     expect((await get(createHandler(handlerDeps().deps), "/view/sidebar")).status).toBe(404);
+    expect((await get(createHandler(handlerDeps().deps), "/view/review")).status).toBe(404);
   });
 
   test("an event stream opens with the schema version, then the connected comment", async () => {

@@ -539,11 +539,6 @@ async function runExplore({ rest }: Ctx): Promise<number> {
   if (sub === undefined) {
     const { exploreList } = await import("./explore-run");
     await exploreList();
-  } else if (sub === "sync" && repo && !extra.length) {
-    const { syncExplore } = await import("./explore");
-    const note = syncExplore(repo);
-
-    if (note) log(note);
   } else if (sub === "panel" && repo && !extra.length) {
     const { explorePanel } = await import("./explore-run");
     await explorePanel(repo);
