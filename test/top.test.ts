@@ -653,6 +653,25 @@ describe("cleanable merged workspaces", () => {
     expect(cleanable("w1")).toBe(false);
   });
 
+  test("a stack with a layer still to ship is not merged, whichever layer the claim holds", () => {
+    const head = headSha();
+    const stackFile = join(tmp, ".bare", "r.git", "gh-stack");
+    const layer = (branch: string, pr?: number) => ({ branch, ...(pr === undefined ? {} : { pullRequest: { number: pr } }) });
+
+    const stack = (...layers: ReturnType<typeof layer>[]) => {
+      mkdirSync(join(tmp, ".bare", "r.git"), { recursive: true });
+      writeFileSync(stackFile, JSON.stringify({ schemaVersion: 1, stacks: [{ trunk: { branch: "main" }, branches: layers }] }));
+    };
+
+    const merged = (state2: string) => refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => prJson(cmd[3] === "2" ? state2 : "MERGED", { headRefOid: head }) }).merged;
+    stack(layer("feat/12-dark-mode", 3), layer("feat/13-next"));
+    expect(merged("MERGED")).toBeUndefined();
+    stack(layer("feat/12-dark-mode", 3), layer("feat/13-next", 2));
+    expect(merged("OPEN")).toBeUndefined();
+    expect(merged("MERGED")).toEqual({ r: head });
+    rmSync(stackFile);
+  });
+
   test("merged is set only when every claimed branch has a merged PR with a head commit", () => {
     const head = headSha();
     expect(cachePr("MERGED").merged).toBeUndefined();

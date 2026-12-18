@@ -1,3 +1,4 @@
+import { AT_REST, readAgentAt, readAgentDetail } from "./agent-state";
 import { isDue } from "./stamp";
 import { openProposals } from "./change-proposal-store";
 import { metaDir } from "./paths";
@@ -27,6 +28,21 @@ const errorHolds = (w: WorkspaceState, now: number): boolean => {
   return now - Date.parse(w.removeErrorAt) < hold;
 };
 
+/** How long after the agent hook last wrote for a workspace the sweep still treats its session as live (ms). */
+export const AGENT_ACTIVE_MS = 15 * 60_000;
+
+/** What the sweep knows of a workspace's agent session. */
+export interface AgentFacts {
+  /** A turn is in progress, the agent waits on the user, or a subagent or background shell still runs. */
+  busy: boolean;
+  /** When the agent hook last wrote (ms). */
+  atMs?: number;
+}
+
+/** Whether the agent is mid-turn, waiting, running tasks, or wrote within `AGENT_ACTIVE_MS`: removing its workspace would cut it off. */
+export const agentActive = (agent: AgentFacts | undefined, now: number): boolean =>
+  agent !== undefined && (agent.busy || (agent.atMs !== undefined && now - agent.atMs < AGENT_ACTIVE_MS));
+
 /** What the merged-PR sweep does with one workspace. */
 export const Verdict = {
   /** Not every PR has merged, or the workspace is not the sweep's to remove. */
@@ -47,6 +63,8 @@ export interface VerdictInput {
   clean: () => boolean;
   now?: number;
   openProposals?: number;
+  /** The agent session; undefined reads as no session. */
+  agent?: AgentFacts;
 }
 
 /** The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user. */
@@ -54,12 +72,12 @@ const singleClaim = (w: WorkspaceState): boolean => Object.values(w.repos).filte
 
 /**
  * Decide one workspace. Orchestration tabs, multi-claim workspaces, workspaces being removed and ones whose last removal failed within its backoff are kept.
- * A busy agent does not hold a merged workspace back: removal closes its tab and stops it, once git holds nothing unsaved.
+ * A workspace whose agent is busy, waiting, running tasks or active within `AGENT_ACTIVE_MS` is kept: a stack's next layer or a plan may still be under way.
  */
 export function verdictFor(input: VerdictInput): Verdict {
   const { ws, workspace, cache, clean, now = Date.now() } = input;
 
-  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged || (input.openProposals ?? 0) > 0) {
+  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged || (input.openProposals ?? 0) > 0 || agentActive(input.agent, now)) {
     return Verdict.Keep;
   }
 
@@ -124,7 +142,7 @@ export async function sweepWithServer(): Promise<Record<string, Verdict>> {
 }
 
 /**
- * `overbridge top sweep`: refresh every single-claim workspace with a PR, remove the ones whose PR has merged with nothing unsaved (agent busy or not),
+ * `overbridge top sweep`: refresh every single-claim workspace with a PR, remove the ones whose PR has merged with nothing unsaved and no live agent,
  * and mark the ones held back by unsaved work. Returns each checked workspace's verdict.
  */
 export function sweepMerged(deps: SweepDeps = defaultSweepDeps()) {
@@ -178,7 +196,10 @@ function checkOne(ws: string, deps: SweepDeps): Verdict {
 
     const cache = claimedCache(ws);
 
-    return verdictFor({ ws, workspace, cache, clean: () => noUnsavedWork(ws, cache), now: deps.now, openProposals: openProposals(metaDir(), ws) });
+    const detail = readAgentDetail(ws, deps.now);
+    const agent: AgentFacts = { busy: detail !== undefined && (!AT_REST.has(detail.state) || detail.agents > 0), atMs: readAgentAt(ws) };
+
+    return verdictFor({ ws, workspace, cache, clean: () => noUnsavedWork(ws, cache), now: deps.now, openProposals: openProposals(metaDir(), ws), agent });
   } catch (e) {
     log(`${ws}: merged-PR check failed: ${errorMessage(e)}`);
 
