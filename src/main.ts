@@ -587,6 +587,16 @@ async function runPassTick({ rest }: Ctx): Promise<number> {
   return passTickCommand(rest);
 }
 
+/** Internal: the daemon's `GET /ws/<name>/spawn/agent` asks for the agent's launch spec as JSON. */
+async function runAgentSpawnSpec({ rest }: Ctx): Promise<number> {
+  const [ws] = rest;
+
+  if (!ws || rest.length !== 1) throw new OverbridgeError("usage: overbridge agent-spawn-spec <name>");
+  console.log(JSON.stringify((await import("./commands")).agentSpawnSpec(ws)));
+
+  return 0;
+}
+
 async function runUpgrade({ rest }: Ctx): Promise<number> {
   const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
     import("./upgrade"),
@@ -1217,6 +1227,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["pass-tick", runPassTick],
+  ["agent-spawn-spec", runAgentSpawnSpec],
   ["upgrade", runUpgrade],
   ["mods", runMods],
   ["top", runTop],
