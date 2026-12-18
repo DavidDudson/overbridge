@@ -26,7 +26,7 @@ export interface Proposal {
 }
 
 /** The `overbridge guard` words that are not the PreToolUse hook. */
-const GUARD_SUBCOMMANDS = ["propose", "draft", "ls", "show", "apply", "reject"] as const;
+const GUARD_SUBCOMMANDS = ["propose", "draft", "apply", "reject"] as const;
 
 export const isGuardSubcommand = (s: string | undefined): boolean => GUARD_SUBCOMMANDS.some((c) => c === s);
 

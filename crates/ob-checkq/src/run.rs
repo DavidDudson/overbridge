@@ -17,11 +17,6 @@ use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_p
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
 use crate::watch::{StopReason, Watchdog, advance, exit_for};
 
-/// Lines of output a failed run replays.
-pub const TAIL_LINES: usize = 40;
-/// Characters of output a failed run replays.
-pub const TAIL_CHARS: usize = 4_000;
-const BUFFER_CHARS: usize = TAIL_CHARS * 4;
 /// Longest the supervisor waits to drain an output pipe after the run ended: a grandchild may keep it open.
 const TEE_SETTLE_MS: u64 = 2_000;
 /// How long a group gets to die after SIGKILL.
@@ -53,11 +48,13 @@ fn last_units(text: &str, num: usize) -> String {
     String::from_utf16_lossy(units.get(units.len().saturating_sub(num)..).unwrap_or(&[]))
 }
 
-/// The last `TAIL_LINES` lines (at most `TAIL_CHARS`) of what a run printed, fed in byte chunks.
-#[derive(Debug, Default)]
+/// The last `lines` lines (at most `chars`) of what a run printed, fed in byte chunks.
+#[derive(Debug)]
 pub struct TailBuffer {
     text: String,
     pending: Vec<u8>,
+    lines: usize,
+    chars: usize,
 }
 
 /// Decode as much of `bytes` as is valid, replacing bad bytes; the unfinished tail of a split character is returned undecoded.
@@ -83,14 +80,25 @@ fn decode_lossy(bytes: &[u8]) -> (String, &[u8]) {
     }
 }
 
-/// Append `chunk`, keeping only the last `KEEP_BYTES` bytes.
-fn append_capped(all: &mut Vec<u8>, chunk: &[u8]) {
+/// Append `chunk`, keeping only the last `keep` bytes.
+fn append_capped(all: &mut Vec<u8>, chunk: &[u8], keep: usize) {
     all.extend_from_slice(chunk);
-    let excess = all.len().saturating_sub(KEEP_BYTES);
+    let excess = all.len().saturating_sub(keep);
     all.drain(..excess);
 }
 
 impl TailBuffer {
+    /// An empty buffer that keeps `lines` lines of at most `chars` characters.
+    #[must_use]
+    pub const fn new(lines: usize, chars: usize) -> Self {
+        Self {
+            text: String::new(),
+            pending: Vec::new(),
+            lines,
+            chars,
+        }
+    }
+
     /// Add output bytes; a multi-byte character split across chunks is held until its rest arrives.
     pub fn push_bytes(&mut self, chunk: &[u8]) {
         self.pending.extend_from_slice(chunk);
@@ -101,8 +109,10 @@ impl TailBuffer {
 
     pub fn push(&mut self, chunk: &str) {
         self.text.push_str(chunk);
-        if self.text.encode_utf16().count() > BUFFER_CHARS {
-            self.text = last_units(&self.text, BUFFER_CHARS);
+        let buffer = self.chars.saturating_mul(4);
+
+        if self.text.encode_utf16().count() > buffer {
+            self.text = last_units(&self.text, buffer);
         }
     }
 
@@ -114,10 +124,10 @@ impl TailBuffer {
             .split('\n')
             .collect();
         let kept = lines
-            .get(lines.len().saturating_sub(TAIL_LINES)..)
+            .get(lines.len().saturating_sub(self.lines)..)
             .unwrap_or(&[])
             .join("\n");
-        last_units(&kept, TAIL_CHARS)
+        last_units(&kept, self.chars)
     }
 }
 
@@ -310,7 +320,7 @@ pub struct Launch {
     pub capture: bool,
     /// With `capture`: keep the output off the terminal.
     pub silent: bool,
-    /// With `capture`: also keep what the run printed (the last [`KEEP_BYTES`] bytes) in [`Finished::output`].
+    /// With `capture`: also keep what the run printed (the last [`Limits::keep_bytes`] bytes) in [`Finished::output`].
     pub keep_output: bool,
 }
 
@@ -319,6 +329,12 @@ pub struct Limits {
     pub timeout_seconds: u64,
     pub stall_seconds: u64,
     pub kill_grace_ms: u64,
+    /// Lines of output a failed run replays.
+    pub tail_lines: usize,
+    /// Characters of output a failed run replays.
+    pub tail_chars: usize,
+    /// Bytes of a run's output kept when the launch asks for it: the end is what matters.
+    pub keep_bytes: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -333,9 +349,6 @@ pub struct Finished {
     pub output: Option<String>,
 }
 
-/// Most of a run's output kept when the spec asks for it: the end is what matters.
-pub const KEEP_BYTES: usize = 4_000_000;
-
 type Kept = Arc<Mutex<Vec<u8>>>;
 
 fn exit_code_of(status: ExitStatus) -> i32 {
@@ -349,6 +362,7 @@ fn tee(
     mut from: impl Read + Send + 'static,
     tail: Arc<Mutex<TailBuffer>>,
     keep: Option<Kept>,
+    keep_bytes: usize,
     mut to: Option<Box<dyn Write + Send>>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
@@ -366,7 +380,7 @@ fn tee(
             if let Some(all) = keep.as_ref()
                 && let Ok(mut all) = all.lock()
             {
-                append_capped(&mut all, chunk);
+                append_capped(&mut all, chunk, keep_bytes);
             }
         }
     })
@@ -429,7 +443,7 @@ pub fn supervise(
     on_start(pid);
     let group = i64::from(pid);
 
-    let tail = Arc::new(Mutex::new(TailBuffer::default()));
+    let tail = Arc::new(Mutex::new(TailBuffer::new(limits.tail_lines, limits.tail_chars)));
     let keep: Option<Kept> = spec.keep_output.then(Kept::default);
     let out = child.stdout.take().map(|string| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
@@ -437,7 +451,7 @@ pub fn supervise(
         } else {
             Some(Box::new(io::stdout()))
         };
-        tee(string, Arc::clone(&tail), keep.clone(), to)
+        tee(string, Arc::clone(&tail), keep.clone(), limits.keep_bytes, to)
     });
     let err = child.stderr.take().map(|string| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
@@ -445,7 +459,7 @@ pub fn supervise(
         } else {
             Some(Box::new(io::stderr()))
         };
-        tee(string, Arc::clone(&tail), keep.clone(), to)
+        tee(string, Arc::clone(&tail), keep.clone(), limits.keep_bytes, to)
     });
 
     let started = clock();
@@ -621,6 +635,9 @@ mod tests {
         timeout_seconds: 600,
         stall_seconds: 600,
         kill_grace_ms: 100,
+        tail_lines: 40,
+        tail_chars: 4_000,
+        keep_bytes: 4_000_000,
     };
 
     fn run(spec: &Launch, limits: Limits) -> (Finished, u32) {
@@ -951,7 +968,7 @@ mod tests {
 
     #[test]
     fn tail_holds_a_split_character_until_its_rest_arrives() {
-        let mut item = TailBuffer::default();
+        let mut item = TailBuffer::new(40, 4_000);
         let bytes = "caf\u{e9} \u{1f600}\n".as_bytes();
         for chunk in bytes.chunks(1) {
             item.push_bytes(chunk);
@@ -964,24 +981,24 @@ mod tests {
     #[case("", "")]
     #[case("x\u{feff}\u{a0}", "x")]
     fn tail_normalises_line_ends(#[case] text: &str, #[case] expected: &str) {
-        let mut item = TailBuffer::default();
+        let mut item = TailBuffer::new(40, 4_000);
         item.push(text);
         assert_eq!(item.tail(), expected);
     }
 
     #[test]
     fn tail_is_capped_in_utf16_units() {
-        let mut item = TailBuffer::default();
+        let mut item = TailBuffer::new(40, 4_000);
         item.push(&"x".repeat(5_000));
         assert_eq!(item.tail(), "x".repeat(4_000));
-        let mut item = TailBuffer::default();
+        let mut item = TailBuffer::new(40, 4_000);
         item.push(&"\u{1f600}".repeat(3_000));
         assert_eq!(item.tail().encode_utf16().count(), 4_000);
     }
 
     #[test]
     fn tail_buffer_keeps_only_the_end() {
-        let mut item = TailBuffer::default();
+        let mut item = TailBuffer::new(40, 4_000);
         item.push(&"a".repeat(20_000));
         item.push("end");
         assert!(item.tail().ends_with("aend"));

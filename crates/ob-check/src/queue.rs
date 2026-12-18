@@ -356,7 +356,7 @@ fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'
         let labels: Vec<String> = running.iter().map(|task| label(task)).collect();
         format!("running: {}", labels.join("; "))
     };
-    let unsettled = unsettled_load(&running, now);
+    let unsettled = unsettled_load(&running, now, cfg.settings.load_settle_ms);
     let over_load = format!(
         "load {} is over {} ({}% of {} cores)",
         js_fixed(load1 + unsettled, 2),
@@ -578,6 +578,8 @@ mod tests {
             max_parallel,
             heavy_max_parallel: 0,
             skip_queue_seconds: 0.0,
+            load_settle_ms: 60_000.0,
+            skip_min_runs: 3,
         }
     }
 
@@ -793,6 +795,7 @@ mod tests {
         seed_estimates(
             query.root.path(),
             &[("app".to_owned(), "build".to_owned(), 10_000.0)],
+            20,
         );
         let result = run(
             &query,

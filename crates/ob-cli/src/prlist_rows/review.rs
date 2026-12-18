@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{
-    Author, Bad, Check, Comment, Obj, Request, Review, Thread, View, check_of, ci_from_rollup,
+    Author, Bad, Check, Comment, Obj, Request, Review, Thread, View, check_of, ci_of_checks,
     count_threads, cut_short, exact, object, owned, pending_checks, reviewer_statuses, shape, text,
 };
 
@@ -308,7 +308,8 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         "updatedAt".into(),
         json!(text(node, "updatedAt").ok_or_else(shape)?),
     );
-    row.insert("ci".into(), json!(ci_from_rollup(state.as_deref())));
+    let ci = ci_of_checks(state.as_deref(), &view.checks);
+    row.insert("ci".into(), json!(ci));
     row.insert("bots".into(), Value::Array(reviewer_statuses(&view, url)?));
     row.insert(
         "group".into(),
@@ -323,7 +324,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         row.insert("checksCut".into(), json!(true));
     }
 
-    if state.as_deref() == Some("PENDING") {
+    if ci == "pending" && state.as_deref() == Some("PENDING") {
         row.insert("pending".into(), json!(pending_checks(&view.checks)));
     }
 

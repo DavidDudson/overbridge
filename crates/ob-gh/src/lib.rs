@@ -117,9 +117,9 @@ pub use review_rows::{
     filter_orgs, merge_rows, read_reviews, review_query, row_from_node, rows_from_reviews,
 };
 pub use reviewers::{
-    Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved,
-    count_bot_unresolved, count_human_unresolved, count_unresolved, reviewer_statuses,
-    short_duration,
+    Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,
+    count_bot_unresolved, count_human_unresolved, count_unresolved, rabbit_state,
+    reviewer_statuses, reviewer_statuses_at, short_duration,
 };
 pub use rows::{
     PrView, activity_of, checks_cut, map_pr, merged_row_of, open_row_of, strip_control,

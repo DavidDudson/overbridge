@@ -75,7 +75,7 @@ pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode, Bud
     })?;
     let budget = Budget::from_str(&text)?;
     let cargo = shell::SystemCargo::new(&root);
-    let measured = shell::measure(&cargo, options.runs, options.time)?;
+    let measured = shell::measure(&cargo, &budget.gui.crates, options.runs, options.time)?;
     let verdict = eval::evaluate(&budget, &measured);
     out.write_all(eval::render(&budget, &measured, &verdict).as_bytes())
         .map_err(|source| BudgetError::Io {

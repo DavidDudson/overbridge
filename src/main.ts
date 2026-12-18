@@ -546,11 +546,6 @@ async function runExplore({ rest }: Ctx): Promise<number> {
   if (sub === undefined) {
     const { exploreList } = await import("./explore-run");
     await exploreList();
-  } else if (sub === "sync" && repo && !extra.length) {
-    const { syncExplore } = await import("./explore");
-    const note = syncExplore(repo);
-
-    if (note) log(note);
   } else if (sub === "panel" && repo && !extra.length) {
     const { explorePanel } = await import("./explore-run");
     await explorePanel(repo);
@@ -671,16 +666,6 @@ async function runNew({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runAdd({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, ws);
-
-  if (positionals.length < 1) throw new OverbridgeError("usage: overbridge add <repo>... [--ws name]");
-
-  for (const r of positionals) cmd.addRepo(r, values.ws);
-
-  return 0;
-}
-
 async function runRm({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
 
@@ -746,6 +731,19 @@ async function runWhoami({ rest }: Ctx): Promise<number> {
   }
 
   const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
+
+  return await child.exited;
+}
+
+/** `logs` is served by `ob` alone: this forwards to it. */
+async function runLogs({ rest }: Ctx): Promise<number> {
+  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
+
+  if (!bin) {
+    fail("logs needs the ob binary: put ob on PATH or set OVERBRIDGE_OB");
+  }
+
+  const child = Bun.spawn({ cmd: [bin, "logs", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000 });
 
   return await child.exited;
 }
@@ -1198,7 +1196,7 @@ async function runGuard({ rest }: Ctx): Promise<number> {
     return guardSubcommand(rest);
   }
 
-  console.error("overbridge guard: expected propose, draft, ls, show, apply or reject");
+  console.error("overbridge guard: expected propose, draft, apply or reject");
 
   return 1;
 }
@@ -1237,7 +1235,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["server", runServer],
   ["serve", runServe],
   ["new", runNew],
-  ["add", runAdd],
   ["rm", runRm],
   ["local-review-pane", runLocalReviewPane],
   ["cleanup", runCleanup],
@@ -1245,6 +1242,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["ahead", runAhead],
   ["phase", runPhase],
   ["whoami", runWhoami],
+  ["logs", runLogs],
   ["checkout", runCheckout],
   ["propose", runPropose],
   ["propose-ui", runProposeUi],

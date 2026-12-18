@@ -32,3 +32,13 @@ proc-macro-allow = [
   "zerofrom-derive",
   "zerovec-derive",
 ]
+
+# The GUI crates, budgeted apart: a toolkit adds hundreds of crates and dozens of proc-macros (#1084), and
+# counting them against the caps above would either block the GUI or spend the headroom the server and the CLI
+# rely on. Crates listed here leave the core count, the core proc-macro list and the timed check; their own graph
+# is capped below. A GUI crate (the shell, a pane crate) is added to `crates` in the PR that creates it. Until a
+# toolkit is chosen the list is empty and the section is inert.
+[gui]
+crates = []
+max-unique-crates = 0
+proc-macro-allow = []

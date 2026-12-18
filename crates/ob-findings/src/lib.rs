@@ -1,15 +1,23 @@
 //! The agent's review-finding writers, `findings taxonomy|dispose|add|link`, as library code for the `findings_*` tools: they record what an
-//! agent decided about the findings in `<meta>/findings/<workspace>.jsonl`. There is no CLI subcommand; the MCP server calls [`run`]. The
-//! readers (`ls`, `stats`) and `ingest` are not here, and `run` leaves them to the caller.
+//! agent decided about the findings in `<meta>/findings/<workspace>.jsonl`, and the readers `ls` and `stats`. There is no CLI subcommand; the
+//! MCP server calls [`run`]. `ingest` is not here, and `run` leaves it to the caller.
 
 mod add;
 mod args;
+mod cluster;
+mod collate;
 mod dispose;
 mod failure;
+mod fields;
 mod ids;
 mod js;
+mod list;
+mod number;
 mod reasons;
 mod record;
+mod render;
+mod resolve;
+mod stats;
 mod store;
 mod summary;
 
@@ -139,6 +147,10 @@ fn answer(sub: &str, rest: &[String], env: &Env<'_>) -> Result<Reply, Failure> {
         return Ok(Reply::line(&reasons::taxonomy()));
     }
 
+    if matches!(sub, "ls" | "stats") {
+        return list::run(sub, &words, &store, env.now_ms).map(|text| Reply::line(&text));
+    }
+
     if sub == "link" {
         return link(&words.positionals, words.key.as_deref(), env, &store)
             .map(|text| Reply::line(&text));
@@ -161,14 +173,19 @@ fn answer(sub: &str, rest: &[String], env: &Env<'_>) -> Result<Reply, Failure> {
     Ok(Reply::line(&text))
 }
 
-/// `argv` is `["findings", <sub>, <words>...]`. Answers `taxonomy`, `dispose`, `add` and `link`; any other word is none, left to the caller.
+/// `argv` is `["findings", <sub>, <words>...]`. Answers `taxonomy`, `dispose`, `add`, `link`, `ls` and `stats`; any other word is none, left to the caller.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     let [command, sub, rest @ ..] = argv else {
         return None;
     };
 
-    if command != "findings" || !matches!(sub.as_str(), "taxonomy" | "dispose" | "add" | "link") {
+    if command != "findings"
+        || !matches!(
+            sub.as_str(),
+            "taxonomy" | "dispose" | "add" | "link" | "ls" | "stats"
+        )
+    {
         return None;
     }
 

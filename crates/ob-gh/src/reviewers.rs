@@ -3,6 +3,11 @@
 
 use std::sync::LazyLock;
 
+use jiff::{SignedDuration, Timestamp};
+use ob_prlist::{
+    CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
+    classify,
+};
 use regex::Regex;
 use serde_json::{Map, Value};
 
@@ -245,76 +250,127 @@ fn copilot(view: &ReviewerView, pr: &str) -> Map<String, Value> {
     )
 }
 
-/// The text after `available in` in a rate-limit comment, as a short duration.
-fn limit_wait(body: &str) -> Option<String> {
-    static WAIT: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"(?i)available in\s+([^*\n.]+?)\.?\s*\*\*").ok());
-    let caps = WAIT.as_ref()?.captures(body)?;
-    let wait = caps.get(1)?.as_str();
-    (!wait.is_empty()).then(|| short_duration(wait))
+/// The reviewer-status row for a `CodeRabbit` state: the strings the lists and the TypeScript twin already use.
+fn rabbit_row(state: &CodeRabbitState, url: &str) -> Map<String, Value> {
+    let (name, detail) = match state {
+        CodeRabbitState::Reviewed { changes_requested } => (
+            if *changes_requested {
+                "changes"
+            } else {
+                "reviewed"
+            },
+            None,
+        ),
+        CodeRabbitState::Pending => ("reviewing", None),
+        CodeRabbitState::RateLimited { wait } => ("limited", wait.as_deref().map(short_duration)),
+        CodeRabbitState::Skipped => ("skipped", None),
+        CodeRabbitState::Paused => ("skipped", Some("paused".to_owned())),
+        CodeRabbitState::Failed => ("failed", None),
+        CodeRabbitState::Absent => ("none", None),
+    };
+    status("CodeRabbit", name, url, detail)
 }
 
-/// `CodeRabbit` reports through a check and a summary comment: its rate-limit marker newer than its last review means it is out of
-/// quota; otherwise the check says whether it is running, skipped or done.
-fn code_rabbit(view: &ReviewerView, pr: &str) -> Map<String, Value> {
+/// When "now" is and how long a running `CodeRabbit` check counts as pending.
+#[derive(Debug, Clone, Copy)]
+pub struct RabbitClock {
+    /// The time to judge against.
+    pub now: Timestamp,
+    /// How long a started check stays `Pending` before it reads as `Absent`.
+    pub pending_for: SignedDuration,
+}
+
+impl RabbitClock {
+    /// The wall clock and [`DEFAULT_PENDING`].
+    #[must_use]
+    pub fn system() -> Self {
+        Self {
+            now: Timestamp::now(),
+            pending_for: DEFAULT_PENDING,
+        }
+    }
+}
+
+/// The `CodeRabbit` state of a PR, with the link a row should show for it.
+#[must_use]
+pub fn rabbit_state(
+    view: &ReviewerView,
+    pr: &str,
+    clock: RabbitClock,
+) -> (CodeRabbitState, String) {
+    let mut comments: Vec<&Comment> = view
+        .comments
+        .iter()
+        .filter(|comment| is_coderabbit(comment.author.login_text()))
+        .collect();
+    comments.sort_by(|left, right| left.created_at.cmp(&right.created_at));
+    let comment_rows: Vec<RabbitComment<'_>> = comments
+        .iter()
+        .map(|comment| RabbitComment {
+            body: comment.body.as_deref().unwrap_or(""),
+            created_at: comment.created_at.as_deref().unwrap_or(""),
+        })
+        .collect();
     let review = view
         .latest_reviews
         .iter()
         .find(|request| is_coderabbit(request.author.login_text()));
-    let limit = view
-        .comments
+    let review_rows: Vec<RabbitReview<'_>> = review
         .iter()
-        .filter(|check| is_coderabbit(check.author.login_text()))
-        .rfind(|comment| {
-            comment
-                .body
-                .as_deref()
-                .is_some_and(|body| body.contains(RATE_LIMITED))
-        });
-    if let Some(limit) = limit {
-        let submitted = review
-            .and_then(|review| review.submitted_at.as_deref())
-            .unwrap_or("");
-        if submitted.is_empty() || limit.created_at.as_deref().unwrap_or("") > submitted {
-            let wait = limit_wait(limit.body.as_deref().unwrap_or(""));
-            return status(
-                "CodeRabbit",
-                "limited",
-                limit.url.as_deref().unwrap_or(pr),
-                wait,
-            );
-        }
-    }
+        .map(|row| RabbitReview {
+            changes_requested: row.state.as_deref() == Some("CHANGES_REQUESTED"),
+            submitted_at: row.submitted_at.as_deref().unwrap_or(""),
+        })
+        .collect();
     let check = view
         .checks
         .iter()
         .find(|check| is_coderabbit(check.label().unwrap_or("")));
-    let url = check
-        .and_then(|check| check.details_url.as_deref().or(check.target_url.as_deref()))
+    let check_row = check.map(|row| RabbitCheck {
+        status: row.status.as_deref().unwrap_or(""),
+        conclusion: row.conclusion.as_deref().unwrap_or(""),
+        state: row.state.as_deref().unwrap_or(""),
+        started_at: row.started_at.as_deref().unwrap_or(""),
+    });
+    let state = classify(
+        &RabbitSignals {
+            comments: &comment_rows,
+            reviews: &review_rows,
+            check: check_row,
+        },
+        clock.now,
+        clock.pending_for,
+    );
+    let check_url = check
+        .and_then(|row| row.details_url.as_deref().or(row.target_url.as_deref()))
         .unwrap_or(pr);
-    if let Some(row) = review {
-        return status(
-            "CodeRabbit",
-            review_state(row),
-            row.url.as_deref().unwrap_or(url),
-            None,
-        );
-    }
-    let Some(check) = check else {
-        return status("CodeRabbit", "none", pr, None);
+    let url = match &state {
+        CodeRabbitState::RateLimited { .. } => comments
+            .iter()
+            .rfind(|comment| {
+                comment
+                    .body
+                    .as_deref()
+                    .is_some_and(|body| body.contains(RATE_LIMITED))
+            })
+            .and_then(|comment| comment.url.as_deref())
+            .unwrap_or(pr),
+        CodeRabbitState::Reviewed { .. } => review
+            .and_then(|row| row.url.as_deref())
+            .unwrap_or(check_url),
+        CodeRabbitState::Pending
+        | CodeRabbitState::Skipped
+        | CodeRabbitState::Paused
+        | CodeRabbitState::Failed
+        | CodeRabbitState::Absent => check_url,
     };
-    let outcome = [&check.conclusion, &check.state, &check.status]
-        .into_iter()
-        .filter_map(|text| text.as_deref())
-        .find(|text| !text.is_empty())
-        .unwrap_or("");
-    let state = match outcome {
-        "SUCCESS" | "PASSED" => "reviewed",
-        "NEUTRAL" | "SKIPPED" => "skipped",
-        "FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" => "failed",
-        _ => "reviewing",
-    };
-    status("CodeRabbit", state, url, None)
+    (state, url.to_owned())
+}
+
+/// `CodeRabbit` reports through a check and a summary comment; [`classify`] reads both.
+fn code_rabbit(view: &ReviewerView, pr: &str, clock: RabbitClock) -> Map<String, Value> {
+    let (state, url) = rabbit_state(view, pr, clock);
+    rabbit_row(&state, &url)
 }
 
 /// Unresolved threads beat every other state: they are what needs doing next.
@@ -329,7 +385,13 @@ fn flag(mut map: Map<String, Value>, unresolved: usize) -> Value {
 /// Both reviewers' statuses for a PR at `pr` (its URL). `CodeRabbit` is left out when the repo never uses it.
 #[must_use]
 pub fn reviewer_statuses(view: &ReviewerView, pr: &str) -> Vec<Value> {
-    let rabbit = code_rabbit(view, pr);
+    reviewer_statuses_at(view, pr, RabbitClock::system())
+}
+
+/// [`reviewer_statuses`] judged against `clock`.
+#[must_use]
+pub fn reviewer_statuses_at(view: &ReviewerView, pr: &str, clock: RabbitClock) -> Vec<Value> {
+    let rabbit = code_rabbit(view, pr, clock);
     let rabbit_none = rabbit.get("state").and_then(Value::as_str) == Some("none");
     let mut out = vec![flag(copilot(view, pr), view.unresolved.copilot)];
     if !rabbit_none {

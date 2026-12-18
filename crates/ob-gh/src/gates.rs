@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use ob_prlist::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
 use regex::Regex;
 use serde_json::Value;
 
@@ -31,7 +32,7 @@ pub fn ci_from_rollup(state: Option<&str>) -> &'static str {
 pub fn failing_checks(checks: &[Check]) -> Vec<String> {
     checks
         .iter()
-        .filter(|ch| has_failed(ch))
+        .filter(|ch| has_failed(ch) && !is_rabbit(ch))
         .filter_map(|ch| ch.label())
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
@@ -51,6 +52,30 @@ fn has_failed(ch: &Check) -> bool {
     )
 }
 
+/// Whether a check is `CodeRabbit`'s, which is advisory and never counts toward CI.
+pub(crate) fn is_rabbit(ch: &Check) -> bool {
+    is_rabbit_check(ch.label().unwrap_or(""))
+}
+
+/// The row's `ci` for GitHub's rollup `state`, with `CodeRabbit`'s checks left out.
+#[must_use]
+pub(crate) fn ci_of_checks(state: Option<&str>, checks: &[Check]) -> &'static str {
+    let facts: Vec<CheckFact<'_>> = checks
+        .iter()
+        .map(|ch| CheckFact {
+            name: ch.label().unwrap_or(""),
+            outcome: if has_failed(ch) {
+                CheckOutcome::Failed
+            } else if is_running(ch) {
+                CheckOutcome::Running
+            } else {
+                CheckOutcome::Passed
+            },
+        })
+        .collect();
+    ci_ignoring_rabbit(state, &facts)
+}
+
 pub(crate) fn is_running(ch: &Check) -> bool {
     ch.status.as_ref().map_or(
         matches!(ch.state.as_deref(), Some("PENDING" | "EXPECTED")),
@@ -63,7 +88,7 @@ pub(crate) fn is_running(ch: &Check) -> bool {
 pub fn pending_checks(checks: &[Check]) -> Vec<String> {
     checks
         .iter()
-        .filter(|ch| is_running(ch))
+        .filter(|ch| is_running(ch) && !is_rabbit(ch))
         .map(|ch| ch.label().unwrap_or("").to_owned())
         .collect::<BTreeSet<_>>()
         .into_iter()

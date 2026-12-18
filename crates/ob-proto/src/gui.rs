@@ -425,6 +425,16 @@ pub struct Review {
     pub rows: Vec<ReviewRow>,
 }
 
+/// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).
+///
+/// `env` holds only what the launch adds or overrides; the host keeps the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpawnSpec {
+    pub argv: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub cwd: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

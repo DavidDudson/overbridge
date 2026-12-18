@@ -132,8 +132,6 @@ fn a_word_it_does_not_serve_is_left_to_the_caller() {
     };
 
     for words in [
-        vec!["findings", "ls"],
-        vec!["findings", "stats", "--json"],
         vec!["findings", "ingest"],
         vec!["findings"],
         vec!["history", "taxonomy"],

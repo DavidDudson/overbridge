@@ -21,6 +21,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
+import { type SpawnSpec, spawnSpecOf } from "./spawn-spec";
 import { runHosted } from "./session-host";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
@@ -111,7 +112,7 @@ export function createWorkspace(name: string, repos: string[], agent: AgentKind 
   for (const r of repos) addRepo(r, name);
 }
 
-export function addRepo(repo: string, wsOpt?: string) {
+function addRepo(repo: string, wsOpt?: string) {
   const ws = requireWs(wsOpt);
   const spec = getRepo(repo);
 
@@ -580,6 +581,12 @@ function recordLaunch(session: string, action: "attach" | "create" | "fresh") {
 /** A workspace Claude's argv: `--name <ws>` names the session after its workspace so `ListAgents` and `SendMessage` reach it by that name. */
 export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--mcp-config", mcpConfig(), "--name", ws, ...extra];
 
+/** The agent's first launch: resumes the last conversation when there is one. Shared by `claude()` and the GUI's spawn spec. */
+const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
+
+/** `GET /ws/<ws>/spawn/agent`: what a GUI-hosted terminal runs for `ws`'s agent, from the same launch as the tmux pane. */
+export const agentSpawnSpec = (ws: string): SpawnSpec => spawnSpecOf(firstLaunch(ws, []));
+
 /**
  * Launch the agent in `agentDir` (the repo folder, so its `overbridge.yml` is found; see `layout.ts`). With
  * exactly one repo that declares a dev shell it starts inside it; with several it starts plain and the workspace
@@ -588,7 +595,7 @@ export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonl
  */
 export async function claude(ws: string, extra: string[]): Promise<never> {
   if (process.env[NO_SUPERVISOR_ENV]) {
-    const inv = agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
+    const inv = firstLaunch(ws, extra);
     process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
   }
 

@@ -185,6 +185,12 @@ pub fn resolve_config(
         layers.check_classes().clone(),
     );
 
+    for &name in crate::sections::SECTION_NAMES {
+        if let Some(value) = merged.as_ref().and_then(|map| map.get(name)) {
+            put_in(&mut config, &[name], value.clone());
+        }
+    }
+
     Ok(config)
 }
 

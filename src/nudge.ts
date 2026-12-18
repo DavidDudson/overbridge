@@ -29,7 +29,7 @@ export function failingChecks(contexts: readonly CheckContext[]): string[] {
     const failed = c.status !== undefined ? c.status === "COMPLETED" && FAILED_CONCLUSIONS.has(c.conclusion ?? "") : FAILED_STATES.has(c.state ?? "");
     const name = c.name ?? c.context;
 
-    return failed && name ? [name] : [];
+    return failed && name && !/coderabbit/i.test(name) ? [name] : [];
   });
 
   return [...new Set(names)].toSorted().slice(0, MAX_FAILING);

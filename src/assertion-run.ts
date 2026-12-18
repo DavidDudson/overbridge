@@ -1,4 +1,4 @@
-import { addedFile, type Finding, findAssertionProblems, GateMode, exitCodeFor, isTestFile, renderFindings } from "./assertion-gate";
+import { addedFile, type Finding, findAssertionProblems, GateMode, exitCodeFor, isCodeFile, isTestFile, renderFindings } from "./assertion-gate";
 import { type FileDiff, parseDiff } from "./focused-diff";
 
 export interface AssertionDeps {
@@ -39,7 +39,7 @@ export function runAssertions(args: AssertionArgs, deps: AssertionDeps): number 
 
   const files: FileDiff[] = parseDiff(diff);
 
-  for (const path of untracked.split("\n").filter(isTestFile)) {
+  for (const path of untracked.split("\n").filter((p) => isTestFile(p) || isCodeFile(p))) {
     const text = deps.readFile(path);
 
     if (text !== undefined) files.push(addedFile(path, text));

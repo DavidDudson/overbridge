@@ -1,0 +1,217 @@
+{
+  "now": "2026-12-18T09:20:00Z",
+  "pendingSeconds": 300,
+  "cases": [
+    {
+      "name": "rate limited: real comment and neutral check",
+      "comments": [
+        {
+          "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n\n> [!WARNING]\n> ## Review limit reached\n> \n> You've used all free OSS reviews for now. Wait for the free limit to reset to keep reviewing this public repository.\n> \n> **Next included review available in 59 minutes.**\n> \n> [Check out review usage here](https://app.coderabbit.ai/dashboard/review-capacity?orgId=179f028f-539d-45ad-8cd3-067ec1b32c3d).\n> \n<!-- end of auto-generated comment: rate limited by coderabbit.ai -->",
+          "createdAt": "2026-12-18T09:10:00Z"
+        }
+      ],
+      "reviews": [],
+      "check": {
+        "status": "COMPLETED",
+        "conclusion": "NEUTRAL",
+        "state": "",
+        "startedAt": "2026-12-18T09:10:00Z"
+      },
+      "want": {
+        "state": "RateLimited",
+        "wait": "59 minutes"
+      }
+    },
+    {
+      "name": "rate limited: comment alone",
+      "comments": [
+        {
+          "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n\n> [!WARNING]\n> ## Review limit reached\n> \n> You've used all free OSS reviews for now. Wait for the free limit to reset to keep reviewing this public repository.\n> \n> **Next included review available in 59 minutes.**\n> \n> [Check out review usage here](https://app.coderabbit.ai/dashboard/review-capacity?orgId=179f028f-539d-45ad-8cd3-067ec1b32c3d).\n> \n<!-- end of auto-generated comment: rate limited by coderabbit.ai -->",
+          "createdAt": "2026-12-18T09:10:00Z"
+        }
+      ],
+      "reviews": [],
+      "check": null,
+      "want": {
+        "state": "RateLimited",
+        "wait": "59 minutes"
+      }
+    },
+    {
+      "name": "rate-limit comment older than a review reads as reviewed",
+      "comments": [
+        {
+          "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->\n\n> [!WARNING]\n> ## Review limit reached\n> \n> You've used all free OSS reviews for now. Wait for the free limit to reset to keep reviewing this public repository.\n> \n> **Next included review available in 59 minutes.**\n> \n> [Check out review usage here](https://app.coderabbit.ai/dashboard/review-capacity?orgId=179f028f-539d-45ad-8cd3-067ec1b32c3d).\n> \n<!-- end of auto-generated comment: rate limited by coderabbit.ai -->",
+          "createdAt": "2026-12-18T09:00:00Z"
+        }
+      ],
+      "reviews": [
+        {
+          "changesRequested": false,
+          "submittedAt": "2026-12-18T09:03:00Z"
+        }
+      ],
+      "check": null,
+      "want": {
+        "state": "Reviewed",
+        "changesRequested": false
+      }
+    },
+    {
+      "name": "review asking for changes",
+      "comments": [],
+      "reviews": [
+        {
+          "changesRequested": true,
+          "submittedAt": "2026-12-18T09:03:00Z"
+        }
+      ],
+      "check": null,
+      "want": {
+        "state": "Reviewed",
+        "changesRequested": true
+      }
+    },
+    {
+      "name": "failed: real comment on a closed PR",
+      "comments": [
+        {
+          "body": "<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated comment: summarize by coderabbit.ai -->\n<!-- review_stack_entry_start -->\n\n<a href=\"https://app.coderabbit.ai/change-stack/DavidDudson/overbridge/pull/1075?scope=ghh_OusAJGA4HG8ljoOV0wJvVx8NmnZIjc2DdjmxOu0xZWA&amp;cs_source=review_comment\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-buttons-v1/explain-change-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-buttons-v1/explain-change.svg\"><img src=\"https://storage.googleapis.com/coderabbit_public_assets/review-stack-buttons-v1/explain-change.svg\" alt=\"Explain Change →\" height=\"32\"></picture></a>\n\n<!-- review_stack_entry_end -->\n<!-- This is an auto-generated comment: failure by coderabbit.ai -->\n\n> [!CAUTION]\n> ## Review failed\n> \n> <!-- failure_reason_start -->\n> The pull request is closed.\n> <!-- failure_reason_end -->\n",
+          "createdAt": "2026-12-18T09:10:00Z"
+        }
+      ],
+      "reviews": [],
+      "check": null,
+      "want": {
+        "state": "Failed"
+      }
+    },
+    {
+      "name": "pending: check started two minutes ago",
+      "comments": [],
+      "reviews": [],
+      "check": {
+        "status": "IN_PROGRESS",
+        "conclusion": "",
+        "state": "",
+        "startedAt": "2026-12-18T09:18:00Z"
+      },
+      "want": {
+        "state": "Pending"
+      }
+    },
+    {
+      "name": "pending past the window is absent",
+      "comments": [],
+      "reviews": [],
+      "check": {
+        "status": "IN_PROGRESS",
+        "conclusion": "",
+        "state": "",
+        "startedAt": "2026-12-18T09:10:00Z"
+      },
+      "want": {
+        "state": "Absent"
+      }
+    },
+    {
+      "name": "pending commit status with no start time",
+      "comments": [],
+      "reviews": [],
+      "check": {
+        "status": "",
+        "conclusion": "",
+        "state": "PENDING",
+        "startedAt": ""
+      },
+      "want": {
+        "state": "Pending"
+      }
+    },
+    {
+      "name": "check skipped (docs: Review skipped)",
+      "comments": [],
+      "reviews": [],
+      "check": {
+        "status": "COMPLETED",
+        "conclusion": "SKIPPED",
+        "state": "",
+        "startedAt": ""
+      },
+      "want": {
+        "state": "Skipped"
+      }
+    },
+    {
+      "name": "check neutral with no notice",
+      "comments": [],
+      "reviews": [],
+      "check": {
+        "status": "COMPLETED",
+        "conclusion": "NEUTRAL",
+        "state": "",
+        "startedAt": ""
+      },
+      "want": {
+        "state": "Skipped"
+      }
+    },
+    {
+      "name": "check finished (docs: Finished)",
+      "comments": [],
+      "reviews": [],
+      "check": {
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "state": "",
+        "startedAt": ""
+      },
+      "want": {
+        "state": "Reviewed",
+        "changesRequested": false
+      }
+    },
+    {
+      "name": "check cancelled (docs: Review cancelled)",
+      "comments": [],
+      "reviews": [],
+      "check": {
+        "status": "COMPLETED",
+        "conclusion": "CANCELLED",
+        "state": "",
+        "startedAt": ""
+      },
+      "want": {
+        "state": "Failed"
+      }
+    },
+    {
+      "name": "paused (docs: Review paused)",
+      "comments": [
+        {
+          "body": "> [!NOTE]\n> ## Reviews paused\n> use @coderabbitai resume",
+          "createdAt": "2026-12-18T09:10:00Z"
+        }
+      ],
+      "reviews": [],
+      "check": {
+        "status": "COMPLETED",
+        "conclusion": "SKIPPED",
+        "state": "",
+        "startedAt": ""
+      },
+      "want": {
+        "state": "Paused"
+      }
+    },
+    {
+      "name": "nothing from CodeRabbit",
+      "comments": [],
+      "reviews": [],
+      "check": null,
+      "want": {
+        "state": "Absent"
+      }
+    }
+  ]
+}
