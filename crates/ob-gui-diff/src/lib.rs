@@ -6,9 +6,14 @@ mod comments;
 mod copy;
 mod marks;
 mod patch;
+mod review;
 mod state;
 
 pub use comments::{Comment, Comments, Side, locate};
 pub use marks::{Mark, gutter, minimap};
 pub use patch::{PatchAction, hunk_patch};
+pub use review::{
+    Chunk, ChunkKind, ChunkNote, Outbound, ReviewList, SHIP_PROMPT, ThawError, change_request,
+    chunks_of, notes_in, risk_of,
+};
 pub use state::{DiffState, Move};

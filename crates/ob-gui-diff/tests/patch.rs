@@ -12,7 +12,7 @@ use ob_gui_diff::{PatchAction, hunk_patch};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
-type Res<T> = Result<T, Box<dyn Error>>;
+type Res<Value> = Result<Value, Box<dyn Error>>;
 
 fn git(dir: &Path, words: &[&str], stdin: &str) -> Res<String> {
     let mut child = Command::new("git")
@@ -93,6 +93,23 @@ fn stage_unstage_and_revert_one_hunk() -> Res<()> {
         text.contains("line 2\n") && text.contains("nineteenth\n"),
         "{text}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_file_without_a_final_newline_fails_loudly_and_changes_nothing() -> Res<()> {
+    let dir = TempDir::new()?;
+    let path = dir.path();
+    git(path, &["init", "-q"], "")?;
+    git(path, &["config", "user.email", "t@example.com"], "")?;
+    git(path, &["config", "user.name", "t"], "")?;
+    fs::write(path.join("f.txt"), "one\ntwo")?;
+    git(path, &["add", "."], "")?;
+    git(path, &["commit", "-q", "-m", "base"], "")?;
+    fs::write(path.join("f.txt"), "one\nTWO")?;
+    // ob-diff drops the "\ No newline at end of file" marker, so the patch cannot carry it: git refuses it.
+    assert!(apply(path, PatchAction::Stage, &hunk(path, false, 0)?).is_err());
+    assert_eq!(git(path, &["show", ":f.txt"], "")?, "one\ntwo");
     Ok(())
 }
 

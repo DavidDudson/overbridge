@@ -215,7 +215,7 @@ impl DiffState {
         &self.comments
     }
 
-    /// Comments the line under the cursor; on a split pair, `Side::Old` picks its removed line. False on a header
+    /// Comments the line under the cursor; on a split pair, `Side::Old` picks its removed line (every other row has one side, whichever is asked). False on a header
     /// row and on an empty body.
     pub fn add_comment(&mut self, side: Side, body: &str) -> bool {
         let Some(row) = self.layout.row(self.cursor) else {
@@ -332,7 +332,7 @@ impl DiffState {
     }
 }
 
-fn shifted(from: usize, step: Move, max: usize) -> usize {
+pub(crate) fn shifted(from: usize, step: Move, max: usize) -> usize {
     match step {
         Move::Down(rows) => from.saturating_add(rows).min(max),
         Move::Up(rows) => from.saturating_sub(rows).min(max),
@@ -525,6 +525,19 @@ diff --git a/b.rs b/b.rs
         assert_eq!((only.side, only.text.as_str()), (Side::Old, "three"));
         assert_eq!(diff.comment_rows(), vec![(4, 0)]);
         assert!(!diff.add_comment(Side::New, "  "));
+    }
+
+    #[test]
+    fn cursor_hunk_patch_is_the_hunk_under_the_cursor() {
+        let mut diff = state();
+        assert_eq!(diff.cursor_hunk_patch(), None);
+        diff.move_cursor(Move::Down(8), 20);
+        assert_eq!(
+            diff.cursor_hunk_patch().as_deref(),
+            Some(
+                "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -20,2 +21,2 @@\n-x\n+y\n z\n"
+            )
+        );
     }
 
     #[test]
