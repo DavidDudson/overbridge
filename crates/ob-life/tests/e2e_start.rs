@@ -332,3 +332,29 @@ fn a_stack_that_cannot_be_built_leaves_no_workspace_stack_or_new_branch() -> Res
 
     Ok(())
 }
+
+#[test]
+fn a_failed_stack_keeps_a_layer_branch_that_already_existed() -> Res<()> {
+    let server = Server::start("start-stack-keep");
+    session(&server)?;
+    let world = world("startstackfail")?;
+    let bare = world.root.join(".bare/app.git");
+    let made = git(&bare, &["branch", "6-add-more-things", "HEAD"])?;
+    assert!(made.is_some());
+    let before = git(&bare, &["rev-parse", "refs/heads/6-add-more-things"])?;
+    assert!(before.is_some());
+
+    let ran = start(&world, &server, None, &["app", "--stack", "5", "6"])?;
+
+    assert_eq!(ran.code, 1, "{}", ran.err);
+    assert_eq!(
+        git(&bare, &["rev-parse", "refs/heads/6-add-more-things"])?,
+        before
+    );
+    assert_eq!(
+        git(&bare, &["rev-parse", "--verify", "refs/heads/5-fix-the-thing"])?,
+        None
+    );
+
+    Ok(())
+}
