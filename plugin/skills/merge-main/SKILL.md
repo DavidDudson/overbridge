@@ -6,11 +6,9 @@ requires: gh-stack
 
 # Update the branch from main
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Two modes. **Merge** is the default: it never rewrites commits, so it is safe on a branch other people build on. **Rebase** only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs): the guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace), where they collide with fetches on the same locks.
+Two modes. Merge is the default: it never rewrites commits, so it is safe on a branch other people build on. Rebase only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs): the guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace), where they collide with fetches on the same locks.
 
 ## Stacks first
 
@@ -57,7 +55,7 @@ git log --oneline $(git merge-base HEAD origin/<default>)..origin/<default> -- <
 git diff $(git merge-base HEAD origin/<default>) HEAD -- <path>                          # what this branch did
 ```
 
-Never switch branches here. Understand both sides before editing. In a merge `--ours` is this branch and `--theirs` the default branch; **in a rebase it is the reverse** (`--ours` is the default branch, `--theirs` your commit being replayed; `git rebase --show-current-patch` shows it). In a rebase, resolve for that commit's intent, not the whole branch.
+Understand both sides before editing. In a merge `--ours` is this branch and `--theirs` the default branch; in a rebase it is the reverse (`--ours` is the default branch, `--theirs` your commit being replayed; `git rebase --show-current-patch` shows it). In a rebase, resolve for that commit's intent, not the whole branch.
 
 | Conflict | Usual resolution |
 |---|---|
@@ -96,7 +94,5 @@ overbridge pr context --fresh     # merge state and conflict facts for the pushe
 
 ## Rules
 
-- Never resolve a conflict you do not understand. Ask.
-- Never take one side wholesale without reading the other.
-- Never force-push in merge mode; in rebase mode only with a lease, after the user confirms.
+- Ask about a conflict you do not understand; don't take one side wholesale without reading the other.
 - Report what you resolved and how (per file or commit), and anything unsure.
