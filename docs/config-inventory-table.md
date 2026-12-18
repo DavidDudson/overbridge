@@ -1254,7 +1254,6 @@ Generated from the six sweeps; see [config-inventory.md](config-inventory.md) fo
 | `ts:src/guard+request+review+history+ui` | `src/pr-context.ts:14` | `CONTEXT_VERSION` | `2` | `cache format version` | `nobody` | `med` | `keep` | `-` | `format-version` |
 | `ts:src/guard+request+review+history+ui` | `src/pr-context.ts:366` | `UNPROBED_TTL_MS` | `120000` | `unprobed ttl` | `operator` | `low` | `configurable` | `watch.context.unprobed-ttl` | `2m` |
 | `ts:src/guard+request+review+history+ui` | `src/progress-facts.ts:13` | `FACTS_VERSION` | `2` | `facts file format version` | `nobody` | `high` | `keep` | `-` | `format-version` |
-| `ts:src/guard+request+review+history+ui` | `src/gui-model.ts:18` | `GUI_SCHEMA_VERSION` | `1` | `gui model version` | `nobody` | `high` | `keep` | `-` | `format-version` |
 | `ts:src/guard+request+review+history+ui` | `src/ci-logs.ts:16` | `KEPT_LINES 400, MAX_SECTIONS 6, KEPT_FILES 300` | `CI log trimming` |  | `user` | `low` | `configurable` | `watch.ci-logs.{lines,sections,files}` |  |
 | `ts:src/guard+request+review+history+ui` | `src/ci-checks.ts:8` | `LOG_TAIL_LINES` | `40` | `CI log tail` | `user` | `low` | `configurable` | `watch.ci-logs.tail` |  |
 | `ts:src/guard+request+review+history+ui` | `src/check-wake.ts:46` | `LOST_AFTER_MS 120000, WAKE_TAIL_LINES 40` | `check wake detection` |  | `operator` | `low` | `configurable` | `checkq.wake.{lost-after,tail-lines}` |  |
