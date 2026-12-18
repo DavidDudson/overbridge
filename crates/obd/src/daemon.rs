@@ -227,6 +227,17 @@ impl Daemon {
         false
     }
 
+    /// One sweep beat: the merged-PR sweep when one is due, and whether the daemon ends.
+    fn sweep_beat(&self, tracker: &mut HoldTracker) -> bool {
+        let over = self.sweep_over(tracker);
+
+        if !over && let Some(sweeper) = self.core.sweep() {
+            sweeper.tick();
+        }
+
+        over
+    }
+
     /// Whether the sweep ends the daemon: its code is gone, or another start took its files.
     fn sweep_over(&self, tracker: &mut HoldTracker) -> bool {
         let current = tracker.observe(hold_of(
@@ -262,7 +273,7 @@ impl Daemon {
     ) -> bool {
         match beat {
             Beat::Idle => return self.idle_expired(conns),
-            Beat::Sweep => return self.sweep_over(tracker),
+            Beat::Sweep => return self.sweep_beat(tracker),
             Beat::Keepalive => self.keep_upstream_alive(),
             Beat::Pass => {
                 if let Some(item) = &self.ticker {
@@ -426,7 +437,8 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::GhInvalidate
         | Route::PrContext
         | Route::PrChecks
-        | Route::CiLogs) => item_route(core, &item, req).await,
+        | Route::CiLogs
+        | Route::Sweep) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
         }
@@ -531,6 +543,15 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::PrContext => pr_context(core, &req).await,
         Route::PrChecks => pr_checks(core, &req).await,
         Route::CiLogs => ci_logs(core, req).await,
+        Route::Sweep => core.sweep().map_or_else(
+            || {
+                reply(&Reply::json(
+                    404,
+                    &serde_json::json!({ "error": "not found" }),
+                ))
+            },
+            |sweeper| reply(&sweeper.reply()),
+        ),
         Route::GhRead => gh_read(core, req).await,
         Route::Reply(_)
         | Route::Status

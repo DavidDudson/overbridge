@@ -20,6 +20,7 @@ use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
+use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
@@ -61,6 +62,8 @@ pub struct Core {
     perf: OnceLock<PerfHandle>,
     /// `GET /view/<path>`, once obd reads the views.
     view: OnceLock<ViewHandle>,
+    /// The merged-PR sweep timer and `GET /sweep`, once obd runs the sweep.
+    sweep: OnceLock<SweepHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -107,6 +110,7 @@ impl Core {
             top: OnceLock::new(),
             perf: OnceLock::new(),
             view: OnceLock::new(),
+            sweep: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -164,6 +168,17 @@ impl Core {
     /// Let obd build the views from now on. The first handle set stays.
     pub fn set_view(&self, handle: ViewHandle) {
         let _first = self.view.set(handle).is_ok();
+    }
+
+    /// Let obd run the merged-PR sweep from now on. The first handle set stays.
+    pub fn set_sweep(&self, handle: SweepHandle) {
+        let _first = self.sweep.set(handle).is_ok();
+    }
+
+    /// The sweep timer, when obd runs the sweep.
+    #[must_use]
+    pub fn sweep(&self) -> Option<&SweepHandle> {
+        self.sweep.get()
     }
 
     /// The view reader, when obd answers the route.
@@ -349,6 +364,8 @@ pub enum Route {
     Perf,
     /// `GET /view/<path>` for a view obd builds, once the reader is installed.
     View,
+    /// `GET /sweep`, whether obd runs the sweep; only once the timer is installed.
+    Sweep,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -411,6 +428,7 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
+        (&Method::GET, SWEEP) if core.sweep().is_some() => Some(Route::Sweep),
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
