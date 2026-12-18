@@ -8,6 +8,7 @@
 
 #[cfg(unix)]
 mod client;
+mod editor;
 mod frame;
 mod key;
 mod modes;
@@ -21,6 +22,7 @@ mod snapshot;
 
 #[cfg(unix)]
 pub use client::{Attachment, ClientConfig, ExitInfo, PtydClient, SessionError, SpawnRequest};
+pub use editor::{EditorSetup, NoEditor, editor_argv, editor_request};
 pub use frame::{DEFAULT_MAX_PAYLOAD, Frame, FrameDecoder, FrameError, TAG_EXIT, TAG_OUTPUT};
 pub use key::{Key, KeyEvent, KeyKind, Modifiers, encode_key};
 pub use modes::{InputModes, KittyFlags, MouseEncoding, MouseTracking, Wheel};

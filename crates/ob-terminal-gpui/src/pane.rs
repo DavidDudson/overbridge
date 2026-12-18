@@ -29,6 +29,8 @@ pub enum PaneKind {
     Shell,
     /// The workspace's agent (the real claude TUI).
     Claude,
+    /// The editor opened on a file from the diff view.
+    Editor,
 }
 
 impl PaneKind {
@@ -36,6 +38,7 @@ impl PaneKind {
         match self {
             Self::Shell => "shell",
             Self::Claude => "claude",
+            Self::Editor => "editor",
         }
     }
 }
@@ -202,6 +205,7 @@ struct Shared {
     title: Rc<RefCell<String>>,
     modes: Rc<Cell<InputModes>>,
     status: Rc<RefCell<Option<String>>>,
+    exited: Rc<Cell<bool>>,
 }
 
 fn handle_notice(
@@ -252,6 +256,7 @@ fn on_update(update: Update, ui: &Ui, cx: &mut AsyncApp) -> bool {
                 .code
                 .map_or_else(|| "by signal".to_owned(), |code| code.to_string());
             *ui.shared.status.borrow_mut() = Some(format!("exited {how}"));
+            ui.shared.exited.set(true);
             true
         }
         Update::Failed(message) => {
@@ -315,6 +320,7 @@ impl TerminalPane {
             title: Rc::new(RefCell::new(kind.label().to_owned())),
             modes: Rc::new(Cell::new(InputModes::DEFAULT)),
             status: Rc::new(RefCell::new(None)),
+            exited: Rc::new(Cell::new(false)),
         };
         let sink_shared = shared.clone();
         let sink_writer = writer.clone();
@@ -379,6 +385,12 @@ impl TerminalPane {
             .unwrap_or_default();
     }
 
+    /// Whether the program ended. The shell closes an editor pane then and refreshes the view it was opened from.
+    #[must_use]
+    pub fn has_exited(&self) -> bool {
+        self.shared.exited.get()
+    }
+
     /// Why the pane ended, once it has: an exit or a broken connection.
     #[must_use]
     pub fn status(&self) -> Option<String> {
@@ -414,6 +426,7 @@ mod tests {
     fn a_pane_has_a_stable_session_id_per_workspace_and_kind() {
         assert_eq!(session_id("gui-x", PaneKind::Claude), "gui-gui-x-claude");
         assert_eq!(session_id("w1", PaneKind::Shell), "gui-w1-shell");
+        assert_eq!(session_id("w1", PaneKind::Editor), "gui-w1-editor");
     }
 
     #[test]
