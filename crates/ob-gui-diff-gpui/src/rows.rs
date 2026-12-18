@@ -68,7 +68,7 @@ pub enum RowView {
     },
 }
 
-fn tone_of(kind: LineKind) -> Tone {
+const fn tone_of(kind: LineKind) -> Tone {
     match kind {
         LineKind::Context => Tone::Context,
         LineKind::Added => Tone::Added,
@@ -100,7 +100,7 @@ fn cut(text: &str, spans: &[Span]) -> Vec<Segment> {
     }
 }
 
-fn cell(line: &DiffLine, segments: Vec<Segment>) -> Cell {
+const fn cell(line: &DiffLine, segments: Vec<Segment>) -> Cell {
     Cell {
         number: line.no,
         tone: tone_of(line.kind),
@@ -120,7 +120,9 @@ fn file_label(file: &FileDiff) -> String {
     };
     match file.status {
         FileStatus::Added | FileStatus::Deleted => {
-            label.push_str(&format!(" ({})", file.status.as_str()));
+            label.push_str(" (");
+            label.push_str(file.status.as_str());
+            label.push(')');
         }
         FileStatus::Modified | FileStatus::Renamed => {}
     }
@@ -259,7 +261,7 @@ mod tests {
             (changed(&left), changed(&right), left.number, right.number),
             (vec!["two".to_owned()], vec!["three".to_owned()], 2, 2)
         );
-        let joined = |cell: &Cell| cell.segments.iter().map(|s| s.text.as_str()).collect::<String>();
+        let joined = |cell: &Cell| cell.segments.iter().map(|segment| segment.text.as_str()).collect::<String>();
         assert_eq!(
             (joined(&left), joined(&right)),
             ("let two = 2;".to_owned(), "let three = 2;".to_owned())
@@ -273,7 +275,7 @@ mod tests {
             .iter()
             .filter_map(|row| match row {
                 RowView::Line { old, new, .. } => Some((*old, *new)),
-                _ => None,
+                RowView::File { .. } | RowView::Hunk { .. } | RowView::Split { .. } => None,
             })
             .collect();
         assert_eq!(
