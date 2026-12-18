@@ -1,5 +1,7 @@
 //! What a renderer draws: styled runs of cells per row, plus the cursor.
 
+use crate::selection::{Highlight, Scrollback};
+
 /// A colour as the terminal named it; the renderer maps it through its theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Paint {
@@ -114,4 +116,8 @@ pub struct Snapshot {
     pub lines: Vec<Vec<Run>>,
     /// The cursor, or none when it is hidden or scrolled out of view.
     pub cursor: Option<Cursor>,
+    /// The selected cells, one entry per row that has any.
+    pub selection: Vec<Highlight>,
+    /// Where the viewport sits in the history.
+    pub scrollback: Scrollback,
 }
