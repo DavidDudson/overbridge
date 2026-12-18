@@ -8,6 +8,7 @@ mod adapt;
 mod card;
 mod event;
 mod model;
+mod progress;
 mod registry;
 mod step;
 
@@ -22,6 +23,10 @@ pub use event::{
 pub use model::{
     Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,
     Watch,
+};
+pub use progress::{
+    BarCell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus, Progress, ProgressFacts, ProgressPr, Reviewer,
+    ReviewerName, ReviewerState, ReviewFacts, Stage, StageGroup, Cell, bar, bar_text, least_advanced, progress_of, raw_cells,
 };
 pub use registry::{Class, Override, Registry, Row};
 pub use step::{Illegal, Region, step};

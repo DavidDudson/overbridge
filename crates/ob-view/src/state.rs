@@ -34,5 +34,6 @@ pub(crate) fn card(facts: &Facts, at: u64) -> StateCard {
                 detail: item.detail.clone(),
             })
             .collect(),
+        progress: None,
     }
 }

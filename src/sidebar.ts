@@ -5,8 +5,7 @@ import { reportError } from "./engine-error";
 import { createErrorHintReader } from "./error-hint";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barText, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -64,7 +63,7 @@ import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
-import { CardFeed, CardLane, cardLane, colorOf, type StateCard, readCards } from "./state-card";
+import { CardFeed, CardLane, cardLane, colorOf, progressOfCard, type StateCard, readCards } from "./state-card";
 import { helpGroups } from "./help-keys";
 import { type Prompt, promptChunk, promptLine, PromptStepKind } from "./prompt";
 import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
@@ -136,6 +135,8 @@ export interface Entry {
   task?: string;
   /** The lifecycle as cells, drawn as the bar on the status line (`src/progress.ts`). */
   progress?: Progress;
+  /** The last local review in words, which the task line carries after the bar's stage. */
+  localNote?: string;
   /** Its draft PRs have sat idle past `icebox.idle-days`: a suggestion to icebox it, never done automatically. */
   idleHint?: string;
   /** From the agent's state record (see `AgentRecord`). */
@@ -247,8 +248,15 @@ function layerGlyphs(cache: Pick<TopCache, "links">, repo: string, prs: readonly
     // PR numbers repeat across repos, so a layer matches on both
     const link = cache.links.find((l) => l.pr?.repo === repo && l.pr.number === n);
 
-    return link?.pr ? [[n, GROUP_GLYPH[groupReached({ ...link, pr: link.pr })]]] : [];
+    return link?.pr ? [[n, GROUP_GLYPH[groupOfStatus(link.status, link.pr.draft, link.pr.behind)]]] : [];
   }));
+}
+
+/** The group a PR has reached, read from its status alone: a draft or a run of checks is remote, a mergeable, merged, conflicting or behind PR is landing, the rest waits on people. */
+function groupOfStatus(status: PrStatus | undefined, draft: boolean, behind: boolean | undefined): StageGroup {
+  if (status === "merged" || status === "mergeable" || status === "conflict" || behind) return StageGroup.Land;
+
+  return draft || status === "failing" || status === "pending" || status === undefined || status === "unknown" ? StageGroup.Remote : StageGroup.People;
 }
 
 const GROUP_GLYPH = { [StageGroup.Local]: "◔", [StageGroup.Remote]: "◑", [StageGroup.People]: "◕", [StageGroup.Land]: "●" } as const satisfies Record<StageGroup, string>;
@@ -329,14 +337,6 @@ function busyFields(ws: string, entry: Entry): Partial<Entry> {
   return { ...when("gauge", busy ? readGauge(ws) : undefined), ...when("tooling", busy && readTooling(ws)) };
 }
 
-/** The task line: a review environment says where its feedback is, in place of the lifecycle text of a PR that is not its own. */
-function taskText(ws: string, w: WorkspaceState, progress: ReturnType<typeof workspaceProgress> | undefined, local: ReturnType<typeof readLocalFacts> | undefined): string | undefined {
-  if (w.review) return reviewLine(w.review, readHeld(ws));
-  const note = reviewNote(local?.review, Date.now());
-
-  return progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
-}
-
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -347,9 +347,6 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const { cache, fault } = readTopCacheChecked(ws);
   const entry = entryFor(ws, section, cardLabel(ws, cache));
   const local = fault ? undefined : readLocalFacts(ws);
-  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), local ?? {}, entry.state === "busy");
-
-  if (progress) stageTracker.note(ws, progress);
 
   return {
     ...entry,
@@ -357,8 +354,8 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
     ...when("label", isAdmin(w) && `${ADMIN_MARK} ${entry.label}`),
     ...busyFields(ws, entry),
     ...cacheFields(ws, cache, fault),
-    ...when("task", taskText(ws, w, progress, local)),
-    ...when("progress", progress),
+    ...when("task", w.review ? reviewLine(w.review, readHeld(ws)) : undefined),
+    ...when("localNote", reviewNote(local?.review, Date.now())),
     ...recordFields(ws, w),
   };
 }
@@ -547,18 +544,11 @@ const watchedOf = (state: State): Set<string> => {
   }
 };
 
-/** Whether `e`'s agent wants you: waiting, background work done, or stopped with work left. A finished or watched one does not. */
+/** Whether `e`'s agent wants you: its card heads with something pending or failing, or it stopped with work left. A card in local review rests there. */
 export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section" | "card">): boolean => {
-  if (e.card) return !restsInLocalReview(e) && cardLane(e.card) === CardLane.NeedsYou;
+  if (restsInLocalReview(e)) return false;
 
-  if (!e.state || !ATTENTION.includes(e.state)) return false;
-
-  // a stop with no verdict yet still wants you: only a finished verdict clears it
-  if (restsInLocalReview(e)) {
-    return false;
-  }
-
-  return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
+  return e.finish === Finish.Stalled || (e.card !== undefined && cardLane(e.card) === CardLane.NeedsYou);
 };
 
 const LANE_OF_CARD: Record<CardLane, Lane> = {
@@ -570,10 +560,7 @@ const LANE_OF_CARD: Record<CardLane, Lane> = {
   [CardLane.Stopped]: Lane.Stopped,
 };
 
-/** The group its running or waiting checks put `e` in, if any. */
-const checksLane = (e: LaneFacts): Lane | undefined => (e.checks?.running ? Lane.Checking : e.checks?.waiting ? Lane.Waiting : undefined);
-
-/** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
+/** The group `e` sits in; undefined for an orchestration tab. What wants you comes first, then the card's own group; a watched workspace that is working or at rest stays under Watching. A card the server has not sent sits with the stopped. */
 export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
 
@@ -582,21 +569,13 @@ export function laneOf(e: LaneFacts): Lane | undefined {
 
   if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
 
-  if (restsInLocalReview(e)) {
-    return Lane.LocalReview;
-  }
-
-  if (e.card) return LANE_OF_CARD[cardLane(e.card)];
+  if (restsInLocalReview(e)) return Lane.LocalReview;
 
   if (wantsYou(e)) return Lane.NeedsYou;
 
-  const checkLane = checksLane(e);
+  const lane = e.card ? LANE_OF_CARD[cardLane(e.card)] : Lane.Stopped;
 
-  if (checkLane) return checkLane;
-
-  if (e.section === Section.Watching) return Lane.Watching;
-
-  return e.state === "busy" ? Lane.Working : Lane.Stopped;
+  return e.section === Section.Watching && (lane === Lane.Working || lane === Lane.Stopped) ? Lane.Watching : lane;
 }
 
 /** `e` with the hourglass while its checks wait. */
@@ -798,21 +777,11 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.asleep) return withTask(ASLEEP_TEXT, e);
 
-  if (e.card) return withTask(cardText(e.card, e), e);
-
-  const lane = laneOf(e);
-
-  if (lane === Lane.Checking) return withTask({ text: `checking${e.checks!.running > 1 ? ` ${e.checks!.running}` : ""}`, color: "blue" }, e);
-
-  if (lane === Lane.Waiting) return withTask({ text: `waiting ${e.checks!.waiting}`, color: "grey" }, e);
-
-  if (e.section === Section.Watching && isResting(e.state)) {
-    return withTask({ text: "watching", color: "cyan" }, e);
-  }
-
   if (e.state === "done" && e.finish === Finish.Stalled) {
     return withTask({ text: STALLED_TEXT, color: "yellow" }, e);
   }
+
+  if (e.card) return withTask(cardText(e.card, e), e);
 
   // an orchestration tab has no task, so no suffix
   const claude = e.state ? stateText(e) : e.task ? NO_SESSION_TEXT : undefined;
@@ -822,19 +791,19 @@ function statusFor(e: Entry): StatusLine | undefined {
   return withTask(claude, e);
 }
 
-/** The words of a card's status line: its headline, then its chips; a working card keeps what it is doing, which the card does not carry. */
+/** The words of a card's status line: its headline, then its chips. A working card keeps what it is doing, and a card of an agent with a clock keeps the clock, which the card does not carry. */
 function cardText({ headline, chips }: StateCard, e: Entry): StatusLine {
-  const working = headline.key === "run.working" && e.state ? stateText(e) : undefined;
-  const lead = working?.text ?? headline.text;
-  const text = [lead, ...chips.map((chip) => chip.text)].join(" · ");
+  const agent = e.state ? stateText(e) : undefined;
+  const working = headline.key === "run.working" ? agent : undefined;
+  const text = [working?.text ?? headline.text, ...chips.map((chip) => chip.text)].join(" · ");
 
-  return { ...(working ?? {}), text, color: working?.color ?? colorOf(headline) };
+  return { ...agent, text, color: working?.color ?? colorOf(headline) };
 }
 
 /** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */
 function withTask(line: StatusLine, e: Entry): StatusLine {
   if (e.progress) {
-    const bar = barCells(e.progress);
+    const bar = e.progress.bar;
 
     return { ...line, text: [barText(bar), line.time, line.text, e.task].filter(Boolean).join(" "), bar };
   }
@@ -1221,7 +1190,7 @@ function toneRows(rows: string[], e: Entry): string[] {
  */
 function compactRow(e: Entry, index: number, selected: boolean, inner: number): string {
   const head = `${leadOf(e, index)}${e.itemId ?? e.label}`;
-  const cells = e.progress ? barCells(e.progress) : [];
+  const cells = e.progress ? e.progress.bar : [];
   const glyphs = barText(cells);
   const used = textWidth(head) + 1 + textWidth(glyphs);
 
@@ -1426,6 +1395,26 @@ export const EMPTY_MODEL: Model = { list: [], limits: undefined, state: { versio
 
 const NO_REAP: ReapResult = { unsaved: new Set(), faults: new Map() };
 
+/** The tabs of the workspaces that have stopped, which the finish verdicts are read for. */
+const stoppedTabs = (list: Entry[]): string[] => list.flatMap((e) => (e.section !== Section.Orchestration && e.state === "done" && !e.fault ? [e.tab] : []));
+
+/** `raw` with the card the server sent and what comes of it: the bar, the task text and the finish verdict. Records the stage the bar is at. */
+function withCardFacts(raw: Entry, card: StateCard | undefined, finish: Finish | undefined): Entry {
+  const progress = card && !raw.fault ? progressOfCard(card) : undefined;
+
+  if (progress) stageTracker.note(raw.tab, progress);
+  const e: Entry = { ...raw };
+
+  if (card) e.card = card;
+
+  if (progress) e.progress = progress;
+  const task = raw.task ?? ([progress?.text, raw.localNote].filter(Boolean).join(" · ") || undefined);
+
+  if (task) e.task = task;
+
+  return withFinish(e, finish);
+}
+
 /**
  * One poll. Each reader runs on its own: the first failure becomes `fault`, and its part keeps `last`'s value or an
  * empty one. State is read first, so a bad state file is reported as itself, not as whatever reader hit it next; the
@@ -1468,19 +1457,16 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   const listed = attempt("workspace list", () => readers.entries(order, state, attempt<QueueView | undefined>("check queue", readers.queue, undefined)), last.list);
   const reaped = attempt("auto-remove", () => readers.reap(listed), NO_REAP);
 
-  const stopped = listed.filter((e) => e.section !== Section.Orchestration && e.state === "done" && !e.fault).map((e) => e.tab);
-  const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
+  const finished = attempt("finish", () => readers.finish?.(stoppedTabs(listed)) ?? new Map<string, Finish>(), new Map<string, Finish>());
 
   const cards = attempt("state cards", () => readers.cards?.() ?? new Map<string, StateCard>(), new Map<string, StateCard>());
 
   const list = listed.map((raw) => {
-    const withCard = cards.get(raw.tab);
-    const e = withFinish(withCard ? { ...raw, card: withCard } : raw, finished.get(raw.tab));
+    const e = withCardFacts(raw, cards.get(raw.tab), finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
-    const flagged = fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
 
     // the hourglass goes on last: a card the reaper moved to Needs you keeps its own glyph
-    return withWaitingGlyph(flagged);
+    return withWaitingGlyph(fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e);
   });
 
   const decorated = attempt("decorators", () => readers.decorate?.(list, state), undefined);
