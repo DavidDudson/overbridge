@@ -210,7 +210,7 @@ export interface CpuTimes {
   totalMs: number;
 }
 
-export const cpuTimes = (): CpuTimes =>
+const cpuTimes = (): CpuTimes =>
   cpus().reduce(
     (acc, c) => ({ idleMs: acc.idleMs + c.times.idle, totalMs: acc.totalMs + c.times.user + c.times.nice + c.times.sys + c.times.irq + c.times.idle }),
     { idleMs: 0, totalMs: 0 },

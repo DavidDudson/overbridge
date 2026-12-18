@@ -1,5 +1,5 @@
 import { fileStore, type HistoryStore, type HookImpl, type HookName, type HookOutcome, type HookRecord } from "./history";
-import { envVar, metaDir, ORCHESTRATION_ENV } from "./paths";
+import { metaDir } from "./paths";
 import { join } from "node:path";
 
 /**
@@ -100,6 +100,3 @@ export function recordHookTiming(ws: string | undefined, record: HookRecord, sto
     // measuring must not cost the agent a call
   }
 }
-
-/** The workspace (or orchestration tab) a hook process belongs to, from its environment. */
-export const hookWorkspace = () => envVar("NAME") || process.env[ORCHESTRATION_ENV] || undefined;
