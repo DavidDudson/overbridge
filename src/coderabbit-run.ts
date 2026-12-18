@@ -110,7 +110,7 @@ export async function reviewCoderabbit(dir: string, deps: RunDeps): Promise<Code
 }
 
 /** The real deps: the repo's worktree, its config, `Bun.spawn` under a time limit. */
-export function realDeps(root: string): RunDeps {
+function realDeps(root: string): RunDeps {
   const config = loadRepoConfig(root).review.coderabbit;
 
   return {

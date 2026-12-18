@@ -13,10 +13,6 @@ import { type Parsed } from "./gh-bulk";
 
 export const CONTEXT_VERSION = 2;
 
-/** Threads read per PR, and comments kept per thread: a PR with more is cut and says so in `truncated`. */
-const MAX_THREADS = 100;
-const MAX_COMMENTS = 50;
-
 interface ContextComment {
   id: string;
   author: string;
@@ -121,18 +117,6 @@ export interface PrContext {
   /** What was cut short: `threads`, `comments`, `reviews`, `checks`. */
   truncated: string[];
 }
-
-/** The GraphQL query: one call per PR. Resolved threads are read only as a count, so they never cost text. */
-export const CONTEXT_QUERY = `query($owner:String!,$name:String!,$pr:Int!){
-repository(owner:$owner,name:$name){ pullRequest(number:$pr){
-title state url headRefOid baseRefName baseRefOid mergeable mergeStateStatus updatedAt
-reviewThreads(first:${MAX_THREADS}){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line originalLine
-comments(first:${MAX_COMMENTS}){ pageInfo{hasNextPage} nodes{ id body createdAt updatedAt diffHunk author{__typename login} } } } }
-reviews(last:30){ pageInfo{hasPreviousPage} nodes{ id state body submittedAt author{__typename login} } }
-reviewRequests(first:20){ pageInfo{hasNextPage} nodes{ requestedReviewer{ __typename ...on User{login} ...on Bot{login} ...on Team{name} } } }
-commits(last:1){ nodes{ commit{ statusCheckRollup{ contexts(first:100){ pageInfo{hasNextPage} nodes{ __typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl} } } } } } }
-} }
-rateLimit{cost remaining resetAt} }`;
 
 const nodesOf = (v: JsonValue | undefined): JsonObject[] => {
   const list = isJsonObject(v) && Array.isArray(v.nodes) ? v.nodes : [];

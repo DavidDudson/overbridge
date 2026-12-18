@@ -167,13 +167,13 @@ function layerOf(state: Pick<State, "workspaces">, entry: WatchEntry): TaskLayer
 const emptyReport = (): WatchReport => ({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [], ...emptyNudgeReport() });
 
 /** How long after a fire a missing agent pane still counts as starting. */
-export const AGENT_START_GRACE_MS = 5 * 60_000;
+const AGENT_START_GRACE_MS = 5 * 60_000;
 
 /** Most workspaces a tick recreates for PRs that have none, so a first start with many conflicting PRs does not open them all at once. */
-export const MAX_RESPAWNS_PER_TICK = 2;
+const MAX_RESPAWNS_PER_TICK = 2;
 
 /** The name of the workspace the watch creates for a PR no workspace holds. */
-export const watchWorkspaceName = (repo: string, pr: number): string => `watch-${repo}-${pr}`;
+const watchWorkspaceName = (repo: string, pr: number): string => `watch-${repo}-${pr}`;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -329,7 +329,7 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
 }
 
 /** A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back). */
-export const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
+const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
 
 /** The open row of `entry`'s PR in `read`, matched without case. */
 const rowOf = (read: WatchRows | undefined, entry: Pick<WatchEntry, "slug" | "pr">): PrRow | undefined =>
@@ -726,7 +726,7 @@ function respawn(entry: WatchEntry) {
   scaffold(entry.ws);
 }
 
-export const slugOf = (repo: string): string | undefined => {
+const slugOf = (repo: string): string | undefined => {
   try {
     return ownerRepo(getRepo(repo).url);
   } catch {

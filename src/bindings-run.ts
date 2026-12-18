@@ -25,7 +25,7 @@ export interface BindingRunDeps {
 }
 
 /** How long a `run` child's stderr is read for once the child itself has exited. */
-export const STDERR_DRAIN_MS = 200;
+const STDERR_DRAIN_MS = 200;
 
 /** The most stderr kept: the footer shows one line, so more is never read into memory. */
 const STDERR_MAX_BYTES = 64 * 1024;
@@ -82,7 +82,7 @@ export async function spawnBounded(cmd: string[], env: Record<string, string>, t
   return { code, stderr: await stderr.settle(STDERR_DRAIN_MS) };
 }
 
-export const realBindingDeps: BindingRunDeps = {
+const realBindingDeps: BindingRunDeps = {
   spawn: spawnBounded,
   type: (target, text) => typeInto(target, text, defaultMux()),
   iceboxed: (target) => {

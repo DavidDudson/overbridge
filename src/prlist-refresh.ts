@@ -57,7 +57,7 @@ const firstLine = (r: RunResult) => (r.stderr || r.stdout).trim().split("\n")[0]
 const reviewOrgs = (orgs: readonly string[]): (string | undefined)[] => (orgs.length ? [...orgs] : [undefined]);
 
 /** The reviews asked of me: one GraphQL search per owner, so each row carries its request, bots, CI and merge state. `pageSizes` sizes each search, in `orgs` order. */
-export function readReviews(orgs: readonly string[], runner: Runner = run, pageSizes: readonly number[] = [], login?: string): PrRow[] {
+function readReviews(orgs: readonly string[], runner: Runner = run, pageSizes: readonly number[] = [], login?: string): PrRow[] {
   const me = login ?? githubLogin(runner);
 
   const lists = reviewOrgs(orgs).map((org, i) => {
