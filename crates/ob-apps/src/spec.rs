@@ -1,46 +1,35 @@
 //! The apps a repo declares, their records and the words of their status.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use ob_cli::Env;
-use ob_config::Json;
 use serde_json::{Map, Value, json};
 
-use super::host::Host;
-
-/// How an app is asked whether it is up.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Ready {
-    /// Any answer to a GET on `url` (its `{port}` filled in).
-    Http(String),
-    /// A connection to `port`, else the app's own port.
-    Tcp(Option<u16>),
-}
+use crate::host::{Host, Ready};
 
 /// One app of a repo's config.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Spec {
-    pub(crate) id: String,
-    pub(crate) dir: String,
-    pub(crate) start: String,
-    pub(crate) prepare: Option<String>,
-    pub(crate) stop: Option<String>,
-    pub(crate) ports: Vec<u16>,
-    pub(crate) open: bool,
-    pub(crate) ready: Option<Ready>,
+pub struct Spec {
+    pub id: String,
+    pub dir: String,
+    pub start: String,
+    pub prepare: Option<String>,
+    pub stop: Option<String>,
+    pub ports: Vec<u16>,
+    pub open: bool,
+    pub ready: Option<Ready>,
 }
 
 /// What an app's record file holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Record {
-    pub(crate) pid: u32,
-    pub(crate) port: Option<u16>,
-    pub(crate) started_at_ms: u64,
+pub struct Record {
+    pub pid: u32,
+    pub port: Option<u16>,
+    pub started_at_ms: u64,
 }
 
 /// An app's state, as the command prints it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Status {
+pub enum Status {
     Stopped,
     Starting,
     Running,
@@ -48,7 +37,8 @@ pub(crate) enum Status {
 }
 
 impl Status {
-    const fn word(self) -> &'static str {
+    #[must_use]
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Stopped => "stopped",
             Self::Starting => "starting",
@@ -59,7 +49,8 @@ impl Status {
 }
 
 /// The apps of a resolved repo config, or None when one is of a kind this port leaves to TypeScript.
-pub(crate) fn specs_of(config: &Json) -> Option<Vec<Spec>> {
+#[must_use]
+pub fn specs_of(config: &Value) -> Option<Vec<Spec>> {
     let apps = config.get("apps")?.as_array()?;
 
     apps.iter().map(spec_of).collect()
@@ -84,7 +75,8 @@ fn ready_of(rec: &Value) -> Option<Ready> {
     })
 }
 
-pub(crate) fn spec_of(app: &Value) -> Option<Spec> {
+#[must_use]
+pub fn spec_of(app: &Value) -> Option<Spec> {
     if app.get("when")?.as_str()? != "always" {
         return None;
     }
@@ -114,32 +106,32 @@ pub(crate) fn spec_of(app: &Value) -> Option<Spec> {
 
 /// A repo's apps in a workspace.
 #[derive(Debug, Clone)]
-pub(crate) struct Found {
-    pub(crate) repo: String,
-    pub(crate) dir: PathBuf,
-    pub(crate) spec: Spec,
+pub struct Found {
+    pub repo: String,
+    pub dir: PathBuf,
+    pub spec: Spec,
 }
 
-pub(crate) fn apps_dir(env: &Env, ws: &str, repo: &str) -> PathBuf {
-    env.root
-        .join(ws)
-        .join(".overbridge")
-        .join("apps")
-        .join(repo)
+#[must_use]
+pub fn apps_dir(root: &Path, ws: &str, repo: &str) -> PathBuf {
+    root.join(ws).join(".overbridge").join("apps").join(repo)
 }
 
-pub(crate) fn record_path(env: &Env, ws: &str, repo: &str, id: &str) -> PathBuf {
-    apps_dir(env, ws, repo).join(format!("{id}.json"))
+#[must_use]
+pub fn record_path(root: &Path, ws: &str, repo: &str, id: &str) -> PathBuf {
+    apps_dir(root, ws, repo).join(format!("{id}.json"))
 }
 
-pub(crate) fn log_path(env: &Env, ws: &str, repo: &str, id: &str) -> PathBuf {
-    apps_dir(env, ws, repo).join(format!("{id}.log"))
+#[must_use]
+pub fn log_path(root: &Path, ws: &str, repo: &str, id: &str) -> PathBuf {
+    apps_dir(root, ws, repo).join(format!("{id}.log"))
 }
 
 /// The record of an app, none when it is missing or names a pid a group signal must not reach (0 and 1).
-pub(crate) fn read_record(env: &Env, ws: &str, repo: &str, id: &str) -> Option<Record> {
+#[must_use]
+pub fn read_record(root: &Path, ws: &str, repo: &str, id: &str) -> Option<Record> {
     let raw: Value =
-        serde_json::from_str(&std::fs::read_to_string(record_path(env, ws, repo, id)).ok()?)
+        serde_json::from_str(&std::fs::read_to_string(record_path(root, ws, repo, id)).ok()?)
             .ok()?;
     let pid = u32::try_from(raw.get("pid").and_then(Value::as_u64).unwrap_or(0)).ok()?;
 
@@ -159,7 +151,8 @@ pub(crate) fn read_record(env: &Env, ws: &str, repo: &str, id: &str) -> Option<R
     })
 }
 
-pub(crate) fn write_record(env: &Env, ws: &str, repo: &str, id: &str, rec: &Record) -> bool {
+#[must_use]
+pub fn write_record(root: &Path, ws: &str, repo: &str, id: &str, rec: &Record) -> bool {
     let mut map = Map::new();
 
     map.insert("pid".into(), json!(rec.pid));
@@ -170,14 +163,15 @@ pub(crate) fn write_record(env: &Env, ws: &str, repo: &str, id: &str, rec: &Reco
     }
 
     std::fs::write(
-        record_path(env, ws, repo, id),
+        record_path(root, ws, repo, id),
         format!("{}\n", Value::Object(map)),
     )
     .is_ok()
 }
 
-pub(crate) fn status_of(env: &Env, host: &dyn Host, ws: &str, func: &Found) -> Status {
-    let Some(record) = read_record(env, ws, &func.repo, &func.spec.id) else {
+#[must_use]
+pub fn status_of(root: &Path, host: &dyn Host, ws: &str, func: &Found) -> Status {
+    let Some(record) = read_record(root, ws, &func.repo, &func.spec.id) else {
         return Status::Stopped;
     };
 
@@ -191,9 +185,10 @@ pub(crate) fn status_of(env: &Env, host: &dyn Host, ws: &str, func: &Found) -> S
     }
 }
 
-pub(crate) fn describe(env: &Env, host: &dyn Host, ws: &str, func: &Found) -> String {
-    let status = status_of(env, host, ws, func);
-    let port = read_record(env, ws, &func.repo, &func.spec.id)
+#[must_use]
+pub fn describe(root: &Path, host: &dyn Host, ws: &str, func: &Found) -> String {
+    let status = status_of(root, host, ws, func);
+    let port = read_record(root, ws, &func.repo, &func.spec.id)
         .and_then(|rec| rec.port)
         .map_or_default(|part| format!(" :{part}"));
     let port = if status == Status::Stopped {

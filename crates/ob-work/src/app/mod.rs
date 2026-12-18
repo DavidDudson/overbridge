@@ -1,7 +1,7 @@
 //! `overbridge app [<id> [start|stop|restart|status|log]] [--repo name] [--ws name] [--no-wait]`: the apps the repos of this workspace declare in
 //! their `overbridge.yml`, started detached in a process group of their own.
 //!
-//! Everything that touches the machine goes through [`host::Host`], so the command's rules are tested with a fake. What this port does not
+//! Everything that touches the machine goes through [`Host`], so the command's rules are tested with a fake. What this port does not
 //! answer is left to TypeScript before it changes anything: a config it cannot load, an app that needs the branch (`when: feature-branch`),
 //! a ready check that is not plain `http://` or `tcp`, an option it does not know.
 
@@ -11,24 +11,19 @@ use serde_json::Value;
 
 use crate::{Exit, Io};
 
-mod host;
-mod spec;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use host::{Host, System, with_port};
-use spec::{
-    Found, Ready, Record, Spec, Status, apps_dir, describe, log_path, read_record, record_path,
-    specs_of, status_of, write_record,
+pub(crate) use ob_apps::System;
+use ob_apps::{
+    Found, Host, Ready, Record, Spec, Status, StopError, apps_dir, describe, log_path, read_record,
+    record_path, specs_of, status_of, stop_app, with_port, write_record,
 };
 
 /// The workspace that holds the explore tab's apps too, besides every workspace in the state.
 const EXPLORE_TAB: &str = "@explore";
 const READY_TIMEOUT_MS: u64 = 60_000;
 const POLL_MS: u64 = 250;
-const STOP_GRACE_MS: u64 = 5_000;
-const KILL_GRACE_MS: u64 = 2_000;
-const STOP_POLL_MS: u64 = 50;
 
 /// How a command stopped before it was done: the line TypeScript prints after `overbridge: `.
 struct Fail(String);
@@ -55,7 +50,7 @@ fn allocate(
         .map(String::as_str)
         .chain(std::iter::once(EXPLORE_TAB))
         .filter_map(|ws| {
-            let rec = read_record(env, ws, repo, &spec.id)?;
+            let rec = read_record(&env.root, ws, repo, &spec.id)?;
 
             host.alive(rec.pid).then(|| (ws.to_owned(), rec.port))
         })
@@ -92,26 +87,6 @@ fn allocate(
     ))
 }
 
-fn kill_group(host: &dyn Host, pid: u32) {
-    host.signal_group(pid, false);
-    let mut waited = 0;
-
-    while host.group_alive(pid) && waited < STOP_GRACE_MS {
-        host.sleep_ms(STOP_POLL_MS);
-        waited = waited.saturating_add(STOP_POLL_MS);
-    }
-
-    if host.group_alive(pid) {
-        host.signal_group(pid, true);
-        waited = 0;
-
-        while host.group_alive(pid) && waited < KILL_GRACE_MS {
-            host.sleep_ms(STOP_POLL_MS);
-            waited = waited.saturating_add(STOP_POLL_MS);
-        }
-    }
-}
-
 /// Everything a start, stop or restart reads and writes.
 struct Ctx<'a> {
     env: &'a Env,
@@ -124,7 +99,7 @@ struct Ctx<'a> {
 fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
     let (env, host, ws, spec) = (ch.env, ch.host, ch.ws, &func.spec);
 
-    if let Some(rec) = read_record(env, ws, &func.repo, &spec.id)
+    if let Some(rec) = read_record(&env.root, ws, &func.repo, &spec.id)
         && host.alive(rec.pid)
     {
         return fail(format!(
@@ -134,11 +109,11 @@ fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
     }
     let port = allocate(env, host, ch.workspaces, &func.repo, spec)?;
 
-    std::fs::create_dir_all(apps_dir(env, ws, &func.repo))
+    std::fs::create_dir_all(apps_dir(&env.root, ws, &func.repo))
         .or_else(|_| fail("cannot create the apps folder"))?;
-    std::fs::remove_file(record_path(env, ws, &func.repo, &spec.id)).unwrap_or_default();
+    std::fs::remove_file(record_path(&env.root, ws, &func.repo, &spec.id)).unwrap_or_default();
     let cwd = func.dir.join(&spec.dir);
-    let log = log_path(env, ws, &func.repo, &spec.id);
+    let log = log_path(&env.root, ws, &func.repo, &spec.id);
 
     std::fs::write(&log, "").or_else(|_| fail("cannot write the app's log"))?;
 
@@ -166,7 +141,7 @@ fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
         started_at_ms: host.now_ms(),
     };
 
-    if !write_record(env, ws, &func.repo, &spec.id, &record) {
+    if !write_record(&env.root, ws, &func.repo, &spec.id, &record) {
         return fail("cannot write the app's record");
     }
     let at = port.map_or_default(|part| format!(", port {part}"));
@@ -187,7 +162,7 @@ fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
 
     while !host.ready(ready, port) {
         if !host.alive(pid) || waited >= READY_TIMEOUT_MS {
-            return if status_of(env, host, ws, func) == Status::Exited {
+            return if status_of(&env.root, host, ws, func) == Status::Exited {
                 fail(format!(
                     "{} exited before it was ready; see {}",
                     spec.id,
@@ -228,36 +203,11 @@ fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
 }
 
 fn stop(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
-    let spec = &func.spec;
-    let Some(record) = read_record(ch.env, ch.ws, &func.repo, &spec.id) else {
-        note(io, &format!("{} is not running", spec.id));
-
-        return Ok(());
-    };
-
-    if let Some(cmd) = &spec.stop {
-        match ch.host.run(
-            &with_port(cmd, record.port),
-            &func.dir.join(&spec.dir),
-            None,
-        ) {
-            Some((0, _)) => {}
-            failed => {
-                let (code, said) = failed.map_or_else(
-                    || ("null".to_owned(), String::new()),
-                    |(ch, item)| (ch.to_string(), item),
-                );
-
-                return fail(format!(
-                    "{}: stop command failed (exit {code}): {said}",
-                    spec.id
-                ));
-            }
-        }
+    match stop_app(ch.host, &ch.env.root, ch.ws, func) {
+        Ok(true) => note(io, &format!("stopped {}", func.spec.id)),
+        Ok(false) => note(io, &format!("{} is not running", func.spec.id)),
+        Err(failed @ StopError::Command { .. }) => return fail(failed.to_string()),
     }
-    kill_group(ch.host, record.pid);
-    std::fs::remove_file(record_path(ch.env, ch.ws, &func.repo, &spec.id)).unwrap_or_default();
-    note(io, &format!("stopped {}", spec.id));
 
     Ok(())
 }
@@ -404,7 +354,8 @@ fn dispatch(
         }
 
         for func in found {
-            writeln!(io.out, "{}", describe(ch.env, ch.host, ch.ws, func)).unwrap_or_default();
+            writeln!(io.out, "{}", describe(&ch.env.root, ch.host, ch.ws, func))
+                .unwrap_or_default();
         }
 
         return Ok(Some(()));
@@ -424,12 +375,12 @@ fn dispatch(
             start(ch, app, io)?;
         }
         "status" => {
-            writeln!(io.out, "{}", describe(ch.env, ch.host, ch.ws, app)).unwrap_or_default();
+            writeln!(io.out, "{}", describe(&ch.env.root, ch.host, ch.ws, app)).unwrap_or_default();
         }
         "log" => writeln!(
             io.out,
             "{}",
-            log_path(ch.env, ch.ws, &app.repo, &app.spec.id).display()
+            log_path(&ch.env.root, ch.ws, &app.repo, &app.spec.id).display()
         )
         .unwrap_or_default(),
         _ => return Ok(None),
