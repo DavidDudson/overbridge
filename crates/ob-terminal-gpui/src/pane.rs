@@ -3,7 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -91,6 +92,9 @@ pub struct PaneConfig {
     /// How long the reader thread waits for output before it looks for commands: the longest a scroll or a
     /// selection waits to be applied. Keys are written by their own thread and never wait for it.
     pub poll_interval: Duration,
+    /// The same wait while the pane is hidden: the reader still drains the socket, but wakes less often, and no frame
+    /// reaches the window until the pane is shown again.
+    pub hidden_poll_interval: Duration,
     /// The most bytes of a program's clipboard write (OSC 52) that reach the system clipboard; a longer one is dropped.
     pub clipboard_limit: usize,
 }
@@ -102,6 +106,7 @@ impl Default for PaneConfig {
             screen: ScreenConfig::default(),
             client: ClientConfig::default(),
             poll_interval: Duration::from_millis(16),
+            hidden_poll_interval: Duration::from_millis(100),
             clipboard_limit: 1 << 20,
         }
     }
@@ -164,7 +169,7 @@ fn round(
     session: &mut Session,
     jobs: &mpsc::Receiver<Job>,
     updates: &Sender<Update>,
-    interval: Duration,
+    (interval, visible): (Duration, bool),
     dirty: &mut bool,
 ) -> bool {
     let pumped = match session.pump(interval) {
@@ -201,7 +206,9 @@ fn round(
         }
     }
     *dirty |= changed;
-    if !*dirty {
+    // A hidden pane keeps its screen current and sends nothing: the window neither redraws nor wakes for it, and the
+    // newest screen goes out in the first round after it is shown.
+    if !*dirty || !visible {
         return true;
     }
     // A frame the UI has not taken yet is not waited for: the reader keeps draining the socket, or the daemon
@@ -221,10 +228,23 @@ fn read_loop(
     mut session: Session,
     jobs: &mpsc::Receiver<Job>,
     updates: &Sender<Update>,
-    interval: Duration,
+    waits: &Waits,
 ) {
     let mut dirty = false;
-    while round(&mut session, jobs, updates, interval, &mut dirty) {}
+    loop {
+        let visible = waits.visible.load(Ordering::Relaxed);
+        let interval = if visible { waits.shown } else { waits.hidden };
+        if !round(&mut session, jobs, updates, (interval, visible), &mut dirty) {
+            return;
+        }
+    }
+}
+
+/// How long the reader waits for output, by whether the pane is on screen.
+struct Waits {
+    visible: Arc<AtomicBool>,
+    shown: Duration,
+    hidden: Duration,
 }
 
 /// The writer thread: keys never wait for the reader, and the UI never waits for the socket. A write the daemon
@@ -321,6 +341,7 @@ pub struct TerminalPane {
     kind: PaneKind,
     writer: mpsc::Sender<Vec<u8>>,
     jobs: mpsc::Sender<Job>,
+    visible: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for TerminalPane {
@@ -366,8 +387,13 @@ impl TerminalPane {
                 dispatch(&event, sink_shared.modes.get(), &sink_writer, &sink_jobs);
             })
         });
-        let interval = config.poll_interval;
-        thread::spawn(move || read_loop(session, &job_receiver, &update_sender, interval));
+        let visible = Arc::new(AtomicBool::new(true));
+        let waits = Waits {
+            visible: Arc::clone(&visible),
+            shown: config.poll_interval,
+            hidden: config.hidden_poll_interval,
+        };
+        thread::spawn(move || read_loop(session, &job_receiver, &update_sender, &waits));
         thread::spawn(move || write_loop(&client, &id, &write_receiver));
         let ui = Ui {
             clipboard_limit: config.clipboard_limit,
@@ -388,6 +414,7 @@ impl TerminalPane {
             kind,
             writer,
             jobs: job_sender,
+            visible,
         })
     }
 
@@ -395,6 +422,11 @@ impl TerminalPane {
     #[must_use]
     pub fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.view.read(cx).focus_handle().clone()
+    }
+
+    /// Tells the pane whether it is on screen. A hidden pane draws nothing and does not wake the window.
+    pub fn set_visible(&self, visible: bool) {
+        self.visible.store(visible, Ordering::Relaxed);
     }
 
     /// Pastes text, bracketed when the program asked for it.

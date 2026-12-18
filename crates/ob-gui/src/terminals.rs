@@ -1,6 +1,6 @@
 //! The terminal panes of the window: one `ptyd` session per opened workspace, started on first use.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
@@ -54,7 +54,7 @@ fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
 pub(crate) struct Terminals {
     client: PtydClient,
     root: PathBuf,
-    slots: HashMap<String, Slot>,
+    slots: BTreeMap<String, Slot>,
 }
 
 impl Terminals {
@@ -62,7 +62,7 @@ impl Terminals {
         Self {
             client: PtydClient::new(socket(&root), ClientConfig::default()),
             root,
-            slots: HashMap::new(),
+            slots: BTreeMap::new(),
         }
     }
 
@@ -100,9 +100,16 @@ impl Terminals {
         }
     }
 
-    /// The pane's view, or the reason it has none.
+    /// The pane's view, or the reason it has none. The pane returned is the one on screen: every other pane is told it
+    /// is hidden, so it stops sending frames to the window.
     pub(crate) fn view(&mut self, workspace: &str, kind: PaneKind) -> Result<AnyElement, String> {
-        match self.slots.get_mut(&session_id(workspace, kind)) {
+        let shown = session_id(workspace, kind);
+        for (id, slot) in &self.slots {
+            if let Slot::Live(pane) = slot {
+                pane.set_visible(*id == shown);
+            }
+        }
+        match self.slots.get_mut(&shown) {
             Some(Slot::Live(pane)) => Ok(pane.view()),
             Some(Slot::Failed(message)) => Err(message.clone()),
             None => Err("not started".to_owned()),
