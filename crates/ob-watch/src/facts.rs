@@ -150,6 +150,7 @@ impl CheckContext {
 }
 
 /// The sorted names of the failed checks in `contexts`: a completed check run that failed, or a commit status in error.
+#[must_use]
 pub fn failing_checks(contexts: &[CheckContext]) -> Vec<String> {
     contexts
         .iter()

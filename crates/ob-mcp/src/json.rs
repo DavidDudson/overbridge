@@ -33,6 +33,7 @@ impl Json {
     }
 
     /// An object from `pairs`, in order.
+    #[must_use]
     pub fn object<const COUNT: usize>(pairs: [(&str, Self); COUNT]) -> Self {
         Self::Obj(
             pairs
@@ -48,6 +49,7 @@ impl Json {
     }
 
     /// The value of `key` in an object.
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Self> {
         match self {
             Self::Obj(pairs) => pairs
@@ -59,6 +61,7 @@ impl Json {
     }
 
     /// The text of a string value.
+    #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::Str(string) => Some(string),
@@ -67,6 +70,7 @@ impl Json {
     }
 
     /// Whether this is an object (not an array, not null).
+    #[must_use]
     pub const fn is_object(&self) -> bool {
         matches!(self, Self::Obj(_))
     }
@@ -81,6 +85,7 @@ impl Json {
     }
 
     /// `typeof`, for the scalar kinds an error message names.
+    #[must_use]
     pub const fn type_name(&self) -> &'static str {
         match self {
             Self::Null => "null",
@@ -92,6 +97,7 @@ impl Json {
     }
 
     /// `JSON.stringify(self)`.
+    #[must_use]
     pub fn stringify(&self) -> String {
         let mut out = String::new();
         self.write(&mut out);

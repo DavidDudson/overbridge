@@ -192,6 +192,7 @@ pub struct TmpFile {
 }
 
 /// The pid in a `.<pid>.tmp` name.
+#[must_use]
 pub fn tmp_pid(name: &str) -> Option<u32> {
     let stem = name.strip_suffix(".tmp")?;
     let (_, digits) = stem.rsplit_once('.')?;

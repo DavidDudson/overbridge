@@ -31,6 +31,7 @@ struct Opts<'a> {
 }
 
 /// The output of `logs <args>`, or None when TypeScript must run it.
+#[must_use]
 pub fn run(env: &Env, args: &[&str]) -> Option<String> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
 

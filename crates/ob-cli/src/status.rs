@@ -25,6 +25,7 @@ pub struct Flags {
 }
 
 /// `status`'s arguments after the command word; None for anything else, which TypeScript parses.
+#[must_use]
 pub fn parse_flags(args: &[&str]) -> Option<Flags> {
     let mut flags = Flags {
         all: false,

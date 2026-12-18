@@ -98,16 +98,19 @@ pub struct Threads {
 const RATE_LIMITED: &str = "rate limited by coderabbit.ai";
 
 /// `pattern.test(text)` for a plain-word, case-insensitive pattern: JavaScript folds ASCII only without the `u` flag.
+#[must_use]
 pub fn has(text: &str, word: &str) -> bool {
     text.to_ascii_lowercase().contains(word)
 }
 
 /// `a < b` by UTF-16 unit, as JavaScript compares strings.
+#[must_use]
 pub fn cmp16(arg: &str, byte: &str) -> Ordering {
     arg.encode_utf16().cmp(byte.encode_utf16())
 }
 
 /// `toSorted()` on strings, without duplicates when `unique`.
+#[must_use]
 pub fn sorted16(mut names: Vec<String>, unique: bool) -> Vec<String> {
     names.sort_by(|arg, byte| cmp16(arg, byte));
 
@@ -132,6 +135,7 @@ fn is_bot(login: &str, kind: Option<&str>) -> bool {
 }
 
 /// `countUnresolved`, `countHumanUnresolved` and `countBotUnresolved` over one PR's threads.
+#[must_use]
 pub fn count_threads(threads: &[Thread]) -> Threads {
     let mut out = Threads::default();
 
@@ -161,6 +165,7 @@ fn running(ch: &Check) -> bool {
 }
 
 /// `pendingChecks`: the sorted, distinct names of the checks still running.
+#[must_use]
 pub fn pending_checks(checks: &[Check]) -> Vec<String> {
     let names = checks
         .iter()
@@ -178,6 +183,7 @@ pub fn pending_checks(checks: &[Check]) -> Vec<String> {
 }
 
 /// `failingChecks`: the sorted, distinct names of the failed checks, at most `MAX_FAILING`.
+#[must_use]
 pub fn failing_checks(checks: &[Check]) -> Vec<String> {
     let names = checks
         .iter()

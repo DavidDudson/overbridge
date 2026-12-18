@@ -19,6 +19,7 @@ const BARE: [&str; 17] = [
 
 /// Public functions, methods and trait methods that take or return a bare primitive.
 /// Trait impls are skipped: their signatures are dictated by the trait.
+#[must_use]
 pub fn check(file: &SourceFile) -> Vec<Violation> {
     let mut finder = Finder {
         file,

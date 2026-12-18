@@ -41,6 +41,7 @@ fn script_after_options(mut args: &[String]) -> Option<&str> {
 }
 
 /// The script a `sh -c '<script>'` argv runs; none for any other argv.
+#[must_use]
 pub fn shell_script(argv: &[String]) -> Option<&str> {
     let (program, rest) = argv.split_first()?;
 
@@ -277,6 +278,7 @@ pub fn chained_commands(script: &str) -> Vec<String> {
 }
 
 /// Why `argv` is not one check, with how to queue it instead; none when it is one command.
+#[must_use]
 pub fn chain_refusal(argv: &[String], repo: &str) -> Option<String> {
     let parts = chained_commands(shell_script(argv)?);
 
@@ -460,6 +462,7 @@ pub fn with_local_bin(
 }
 
 /// `existsSync`: the default `exists` for a real filesystem.
+#[must_use]
 pub fn path_exists(path: &str) -> bool {
     std::path::Path::new(path).exists()
 }

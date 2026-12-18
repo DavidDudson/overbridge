@@ -47,6 +47,7 @@ fn word(pane: &PaneSpec) -> String {
 }
 
 /// The command that opens `tab`'s window as a further window of a running session; tmux prints the new window's id.
+#[must_use]
 pub fn tab_open(session: &str, tab: &TabSpec) -> TmuxCommand {
     let mut cmd = strings(&["new-window", "-d", "-P", "-F", "#{window_id}", "-t"]);
     cmd.push(format!("{session}:"));
@@ -80,6 +81,7 @@ fn titled(win: &str, pane: &PaneSpec) -> Vec<TmuxCommand> {
 }
 
 /// The commands that fill the window `win` (an id or index, never a name) after `tab_open`.
+#[must_use]
 pub fn tab_fill(win: &str, tab: &TabSpec) -> Vec<TmuxCommand> {
     let mut out = vec![title(win, &tab.main)];
     out.extend(titled(win, &tab.main));

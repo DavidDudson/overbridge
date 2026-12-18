@@ -77,6 +77,7 @@ impl<Elem> Default for Store<Elem> {
 }
 
 impl<Elem> Store<Elem> {
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Elem> {
         self.0
             .iter()
@@ -84,14 +85,17 @@ impl<Elem> Store<Elem> {
             .map(|(_, val)| val)
     }
 
+    #[must_use]
     pub fn contains_key(&self, key: &str) -> bool {
         self.get(key).is_some()
     }
 
+    #[must_use]
     pub const fn len(&self) -> usize {
         self.0.len()
     }
 
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -130,10 +134,12 @@ pub(crate) fn json<Elem: Serialize>(value: &Elem) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
+#[must_use]
 pub fn passes_file(meta: &Path) -> PathBuf {
     meta.join("check-passes.json")
 }
 
+#[must_use]
 pub fn failures_file(meta: &Path) -> PathBuf {
     meta.join("check-failures.json")
 }
@@ -201,6 +207,7 @@ fn write_atomic(file: &Path, text: &str, private: bool) -> std::io::Result<()> {
 }
 
 /// The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated).
+#[must_use]
 pub fn pass_key(repo: &str, dir: &str, command: &str) -> String {
     format!(
         "{:x}",
@@ -209,11 +216,13 @@ pub fn pass_key(repo: &str, dir: &str, command: &str) -> String {
 }
 
 /// Whether a run that started on tree `before` may record a pass: it passed and the worktree did not change under it.
+#[must_use]
 pub fn should_record(code: i64, before: Option<&str>, after: Option<&str>) -> bool {
     code == 0 && before.is_some() && after == before
 }
 
 /// Whether exactly `command` in `repo`, run from repo-relative `dir`, last passed on `tree`.
+#[must_use]
 pub fn passed_on(store: &PassStore, repo: &str, command: &str, tree: &str, dir: &str) -> bool {
     store
         .get(&pass_key(repo, dir, command))
@@ -221,6 +230,7 @@ pub fn passed_on(store: &PassStore, repo: &str, command: &str, tree: &str, dir: 
 }
 
 /// `store` with `command`'s pass on `tree` recorded, the oldest dropped past [`KEPT_PASSES`].
+#[must_use]
 pub fn with_pass(store: PassStore, repo: &str, command: &str, pass: Pass, dir: &str) -> PassStore {
     store.replaced(&pass_key(repo, dir, command), Some(pass))
 }
@@ -235,6 +245,7 @@ pub fn record_pass(meta: &Path, repo: &str, command: &str, pass: Pass, dir: &str
 /// The failure to replay for exactly `command` in `repo`, if it is younger than its kind's limit.
 ///
 /// The command runs from repo-relative `dir` on `tree`; `stamp` is the tree and the current time. A passing rerun on the same stamp is a pass, which is answered before this is read.
+#[must_use]
 pub fn failed_on<'a>(
     store: &'a FailureStore,
     repo: &str,
@@ -256,6 +267,7 @@ pub fn failed_on<'a>(
 }
 
 /// Exits that say nothing about the inputs: no turn in the queue (75), the time limit (124), a stall or kill (137) and any signal (128+).
+#[must_use]
 pub const fn cacheable_exit(code: i64) -> bool {
     code == 1 || code == 2
 }
@@ -263,6 +275,7 @@ pub const fn cacheable_exit(code: i64) -> bool {
 /// Matched ASCII-case-insensitively, as a JS `/i` regex without `u` does.
 const NETWORK_FAILURE: &str = "ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ERR_SOCKET_TIMEOUT|socket hang up|FetchError|getaddrinfo|could not resolve host|network is unreachable|connection (?:refused|reset|timed out)|TLS handshake timeout";
 
+#[must_use]
 pub fn network_failure(tail: &str) -> bool {
     js::is_match(
         &js::re(&NETWORK_FAILURE.to_ascii_lowercase(), ""),
@@ -270,6 +283,7 @@ pub fn network_failure(tail: &str) -> bool {
     )
 }
 
+#[must_use]
 pub fn replayable_failure(code: i64, tail: &str) -> bool {
     cacheable_exit(code) && !network_failure(tail)
 }
@@ -282,6 +296,7 @@ pub enum ReplayScope {
 }
 
 impl ReplayScope {
+    #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
             Self::Tree => "this exact tree",
@@ -290,6 +305,7 @@ impl ReplayScope {
     }
 }
 
+#[must_use]
 pub fn replay_line(exit: i64, age_ms: f64, scope: ReplayScope, command: &str) -> String {
     let minutes = whole_i64((age_ms / 60_000.0 + 0.5).floor().max(0.0));
 
@@ -300,6 +316,7 @@ pub fn replay_line(exit: i64, age_ms: f64, scope: ReplayScope, command: &str) ->
 }
 
 /// `store` with the failure recorded, or, with `failure` none, the command's entry dropped.
+#[must_use]
 pub fn with_failure(
     store: FailureStore,
     repo: &str,
@@ -327,6 +344,7 @@ pub fn record_failure(meta: &Path, repo: &str, command: &str, failure: Option<Fa
 }
 
 /// What a failed check was, from its command by a rough word match: the class `history --by failures` shows.
+#[must_use]
 pub fn check_kind(command: &str) -> &'static str {
     let ch = command.to_lowercase();
     let has = |pattern: &str| js::is_match(&js::re(pattern, ""), &ch);
@@ -345,6 +363,7 @@ pub fn check_kind(command: &str) -> &'static str {
 }
 
 /// The kind of a failed run: what stopped it when it did not fail by itself (queue give-up, time limit, stall or signal), else the command's.
+#[must_use]
 pub fn failure_kind(code: i64, command: &str) -> &'static str {
     match code {
         75 => "queue",
@@ -355,6 +374,7 @@ pub fn failure_kind(code: i64, command: &str) -> &'static str {
 }
 
 /// The last line a failed check prints, for the hook's failure class.
+#[must_use]
 pub fn failure_marker(kind: &str, replayed: bool) -> String {
     format!(
         "overbridge check failed [{kind}{}]",
@@ -363,6 +383,7 @@ pub fn failure_marker(kind: &str, replayed: bool) -> String {
 }
 
 /// Whether a command may read a git ref (`--changed`, `--base`, `--since`, `--related`, an `origin/` word).
+#[must_use]
 pub fn reads_a_ref(command: &str) -> bool {
     js::is_match(
         &js::re(

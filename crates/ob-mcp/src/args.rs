@@ -21,6 +21,7 @@ pub enum Kind {
 
 impl Kind {
     /// The type as the schema description words it.
+    #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
             Self::String => "string",
@@ -40,6 +41,7 @@ pub enum Param<'a> {
 }
 
 impl<'a> Param<'a> {
+    #[must_use]
     pub fn name(&self) -> &'a str {
         match self {
             Self::Positional(path) => &path.name,
@@ -47,6 +49,7 @@ impl<'a> Param<'a> {
         }
     }
 
+    #[must_use]
     pub fn description(&self) -> &'a str {
         match self {
             Self::Positional(path) => &path.description,
@@ -54,6 +57,7 @@ impl<'a> Param<'a> {
         }
     }
 
+    #[must_use]
     pub const fn example(&self) -> Option<&'a Json> {
         match self {
             Self::Positional(path) => path.example.as_ref(),
@@ -61,6 +65,7 @@ impl<'a> Param<'a> {
         }
     }
 
+    #[must_use]
     pub const fn kind(&self) -> Kind {
         match self {
             Self::Positional(path) if path.shape.rest => Kind::List,
@@ -87,6 +92,7 @@ impl Spec {
     }
 
     /// Whether the tool's scope admits a caller of kind `who`.
+    #[must_use]
     pub fn allowed_for(&self, who: crate::server::Who) -> bool {
         match self.scope {
             Scope::Any => true,
@@ -97,6 +103,7 @@ impl Spec {
 }
 
 /// A working value for `p`: its own example, else one by name.
+#[must_use]
 pub fn example_of(table: &Table, path: Param<'_>) -> Option<Json> {
     path.example()
         .or_else(|| table.examples.get(path.name()))
@@ -105,6 +112,7 @@ pub fn example_of(table: &Table, path: Param<'_>) -> Option<Json> {
 }
 
 /// The arguments of a working call: every required one and every one with an example of its own.
+#[must_use]
 pub fn example_args(table: &Table, spec: &Spec) -> Json {
     let mut out = Vec::new();
 
@@ -122,6 +130,7 @@ pub fn example_args(table: &Table, spec: &Spec) -> Json {
 }
 
 /// A working call as Claude shows it: `mcp__overbridge__history {"by":"commands","hours":24}`.
+#[must_use]
 pub fn example_text(table: &Table, spec: &Spec) -> String {
     format!(
         "{MCP_PREFIX}{} {}",
@@ -401,6 +410,7 @@ fn is_usage_mistake(text: &str) -> bool {
 }
 
 /// What a call that failed with `text` should tell the model: the message plus a hint and a working call when it was a usage mistake.
+#[must_use]
 pub fn failure_text(table: &Table, spec: &Spec, text: &str) -> String {
     if js::trim_start(text).starts_with(['[', '{']) {
         return String::from(text);
@@ -430,6 +440,7 @@ pub fn failure_text(table: &Table, spec: &Spec, text: &str) -> String {
 }
 
 /// Calls that fail for a reason that is an answer: the text to return as a success.
+#[must_use]
 pub fn soft_failure(spec: &Spec, text: &str) -> Option<String> {
     match spec.tool.as_str() {
         "config_get" if text.contains("is not set") => Some(format!(

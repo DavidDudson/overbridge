@@ -98,6 +98,7 @@ fn walk(items: &[Item], out: &mut Surface) {
 }
 
 /// The public surface of one file.
+#[must_use]
 pub fn surface(file: &SourceFile) -> Surface {
     let mut out = Surface::default();
     walk(&file.ast().items, &mut out);
@@ -105,11 +106,13 @@ pub fn surface(file: &SourceFile) -> Surface {
 }
 
 /// Compares every crate's `pub` item count with `[pub-budget]`.
+#[must_use]
 pub fn check_items(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> {
     ratchet::check((PUB, PUB_STALE), "pub items", "pub-budget", counted, limits)
 }
 
 /// Compares every crate's `pub mod` count with `[pub-mod]`.
+#[must_use]
 pub fn check_mods(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> {
     ratchet::check(
         (MOD, MOD_STALE),
@@ -121,6 +124,7 @@ pub fn check_mods(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> 
 }
 
 /// Every identifier in a file's tokens, for the "named by another crate" count in `--report`.
+#[must_use]
 pub fn idents(file: &SourceFile) -> BTreeSet<String> {
     fn collect(stream: proc_macro2::TokenStream, out: &mut BTreeSet<String>) {
         for tree in stream {
@@ -142,6 +146,7 @@ pub fn idents(file: &SourceFile) -> BTreeSet<String> {
 
 /// How many of `names` appear in none of `elsewhere`, the identifiers other crates use. An upper bound
 /// on what could go private: a name that merely matches an unrelated identifier counts as used.
+#[must_use]
 pub fn unused_outside(names: &[String], elsewhere: &BTreeSet<String>) -> usize {
     names
         .iter()

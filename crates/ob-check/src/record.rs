@@ -180,6 +180,7 @@ pub fn classify_command(command: &str) -> CommandClass {
 }
 
 /// `commandLabel`: the program and the plain words after it, at most four.
+#[must_use]
 pub fn command_label(command: &str) -> String {
     let all: Vec<&str> = words(command).collect();
     let start = all
@@ -214,6 +215,7 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// `commandGroup`: the task a runner runs, else the command's label.
+#[must_use]
 pub fn command_group(command: &str) -> String {
     let all: Vec<&str> = words(command)
         .filter(|writer| !is_assignment(writer))
@@ -284,6 +286,7 @@ impl WaitCause {
     ];
 
     /// The key it is written under.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Queue => "queue",
@@ -302,6 +305,7 @@ impl WaitCause {
 pub type WaitsMs = BTreeMap<WaitCause, u64>;
 
 /// `a` plus `b`, cause by cause; a cause that sums to 0 is left out.
+#[must_use]
 pub fn add_waits(lhs: &WaitsMs, right: &WaitsMs) -> WaitsMs {
     WaitCause::ALL
         .iter()
@@ -314,11 +318,13 @@ pub fn add_waits(lhs: &WaitsMs, right: &WaitsMs) -> WaitsMs {
 }
 
 /// Every ms in `w`.
+#[must_use]
 pub fn total_wait_ms(writer: &WaitsMs) -> u64 {
     writer.values().sum()
 }
 
 /// `waits_ms` plus whatever of `queued_ms` it does not account for, put under `cause`.
+#[must_use]
 pub fn with_remainder(waits_ms: &WaitsMs, queued_ms: i64, cause: WaitCause) -> WaitsMs {
     let left = u64::try_from(queued_ms).unwrap_or(0);
     let rest = left.saturating_sub(total_wait_ms(waits_ms));
@@ -422,6 +428,7 @@ fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value
 }
 
 /// The JSON line of `record` with its keys in the order the TypeScript writer builds them, so both write the same bytes.
+#[must_use]
 pub fn record_line(record: &CheckRecord) -> Option<Value> {
     let Value::Object(fields) =
         serde_json::to_value(HistoryRecord::Check(Box::new(record.clone()))).ok()?
@@ -440,6 +447,7 @@ pub fn record_line(record: &CheckRecord) -> Option<Value> {
 }
 
 /// `ws` as a file name: anything outside `[A-Za-z0-9_@.-]` becomes `_`.
+#[must_use]
 pub fn safe_name(ws: &str) -> String {
     ws.chars()
         .map(|ch| {
@@ -453,6 +461,7 @@ pub fn safe_name(ws: &str) -> String {
 }
 
 /// `<history_dir>/<ws>.jsonl`.
+#[must_use]
 pub fn history_file(history_dir: &Path, ws: &str) -> PathBuf {
     history_dir.join(format!("{}.jsonl", safe_name(ws)))
 }
@@ -648,11 +657,13 @@ pub fn priority_of(config: &Value, facts: &ClaimFacts) -> String {
 }
 
 /// The class `config`'s `checkQueue` gives these facts.
+#[must_use]
 pub fn queue_class(config: &Value, facts: &ClaimFacts) -> Class {
     class_info(config, &priority_of(config, facts))
 }
 
 /// The class that starts first among `classes`; the earlier one on a tie.
+#[must_use]
 pub fn highest(classes: &[Class]) -> Option<&Class> {
     classes.iter().min_by_key(|ch| ch.rank)
 }

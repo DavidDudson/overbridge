@@ -97,6 +97,7 @@ impl Host for SystemHost {
 }
 
 /// The first field of `/proc/loadavg`.
+#[must_use]
 pub fn parse_loadavg(text: &str) -> Option<f64> {
     text.split_whitespace().next()?.parse().ok()
 }
@@ -123,6 +124,7 @@ pub fn parse_cpu_times(text: &str) -> CpuTimes {
 }
 
 /// How busy every core was, in percent, between two samples; none when they span under `min_window_ms` per core.
+#[must_use]
 pub fn cpu_busy_percent(
     prev: CpuTimes,
     next: CpuTimes,
@@ -162,6 +164,7 @@ fn stat_is_zombie(stat: &str) -> bool {
 }
 
 /// The pids whose `<proc_root>/<pid>/stat` shows a live process. Without a procfs every positive pid counts as alive, so a reap never kills a run on a guess.
+#[must_use]
 pub fn pids_alive_in(proc_root: &Path, pids: &[i64]) -> HashSet<i64> {
     let has_proc = proc_root.join("self").exists();
 
@@ -203,6 +206,7 @@ pub enum WaitCause {
 
 impl WaitCause {
     /// The key the history record uses.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Queue => "queue",
@@ -221,6 +225,7 @@ impl WaitCause {
 pub type WaitsMs = BTreeMap<WaitCause, i64>;
 
 /// `a` plus `b`, cause by cause, dropping causes that sum to nothing.
+#[must_use]
 pub fn add_waits(left: &WaitsMs, second: &WaitsMs) -> WaitsMs {
     let mut sum = left.clone();
 
@@ -233,11 +238,13 @@ pub fn add_waits(left: &WaitsMs, second: &WaitsMs) -> WaitsMs {
 }
 
 /// Every ms in `waits`.
+#[must_use]
 pub fn total_wait_ms(waits: &WaitsMs) -> i64 {
     waits.values().sum()
 }
 
 /// What held a ticket back at one poll: the gate, with queue order behind a heavy ticket the full heavy slot holds told apart as head-of-line. None for `Gate::Start`.
+#[must_use]
 pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<WaitCause> {
     match gate {
         Gate::Start => None,

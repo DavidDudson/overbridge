@@ -614,6 +614,7 @@ fn release_flight(run: &WatchRunner) {
 ///
 /// When the interval has come, take the tick, run the extras the TS side still owns,
 /// the PR tick, then the blockers and the review environments. `Skipped` when it was not due or another process holds it.
+#[must_use]
 pub fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Beat {
     let interval = if first {
         WATCH_STARTUP_MS
@@ -853,7 +854,7 @@ mod tests {
             &json!({ "version": 1, "workspaces": {}, "watchPid": dead, "futureField": { "a": [1, 2] } }),
         );
 
-        beat(&run, rt().handle(), true);
+        drop(beat(&run, rt().handle(), true));
 
         assert_eq!(calls(dir.path()), vec!["pre".to_owned()]);
         let after = state_of(dir.path());
@@ -866,9 +867,9 @@ mod tests {
         let (dir, run) = setup(&json!({ "version": 1, "workspaces": {} }));
         let handle = rt();
 
-        beat(&run, handle.handle(), true);
+        drop(beat(&run, handle.handle(), true));
         let first = calls(dir.path()).len();
-        beat(&run, handle.handle(), false);
+        drop(beat(&run, handle.handle(), false));
 
         assert_eq!((first, calls(dir.path()).len()), (1, 1));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());

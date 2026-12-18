@@ -68,6 +68,7 @@ impl Git for GitCli {
 }
 
 /// The records of `git status --porcelain --branch -z` after the branch header, a rename or copy's source folded into it.
+#[must_use]
 pub fn changed_lines(out: &str) -> Vec<String> {
     let mut records = out.split('\0').skip(1);
     let mut changed = Vec::new();

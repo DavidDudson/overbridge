@@ -19,6 +19,7 @@ pub struct Counted<'a> {
 
 /// Compares every crate's count with its ceiling. `over` and `stale` are the two rule ids, `what` names
 /// the thing counted and `table` the `arch.toml` table to edit.
+#[must_use]
 pub fn check(
     (over, stale): (&'static str, &'static str),
     what: &str,

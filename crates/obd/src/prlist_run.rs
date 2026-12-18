@@ -331,6 +331,7 @@ impl std::fmt::Debug for PrListHandle {
 }
 
 impl PrListHandle {
+    #[must_use]
     pub fn new<Data: PrListDeps>(service: PrListService<Data>) -> Self {
         Self(Arc::new(move |path, force| {
             let service = service.clone();

@@ -38,6 +38,7 @@ pub enum ResizeStep {
 }
 
 /// True when the window the session shows is not yet as wide as the client, so its size is still settling.
+#[must_use]
 pub fn active_is_stale(panes: &[PaneBox], client_width: i64) -> bool {
     panes
         .iter()
@@ -45,6 +46,7 @@ pub fn active_is_stale(panes: &[PaneBox], client_width: i64) -> bool {
 }
 
 /// The sidebar's columns in a window `window_width` wide.
+#[must_use]
 pub const fn sidebar_width(window_width: i64) -> i64 {
     window_width * SIDEBAR_PERCENT / 100
 }
@@ -75,6 +77,7 @@ fn by_window(panes: &[PaneBox]) -> Vec<Vec<&PaneBox>> {
 ///
 /// A window with no sidebar is left alone; with
 /// `client_width`, a window of any other width is left alone too (it has not been sized to the client yet).
+#[must_use]
 pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();
 
@@ -131,6 +134,7 @@ pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeSt
 }
 
 /// The resizes that give the top and turns panels the rows they asked for, top first. The agent pane takes the rest.
+#[must_use]
 pub fn plan_heights(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();
 

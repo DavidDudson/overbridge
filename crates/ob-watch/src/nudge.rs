@@ -36,6 +36,7 @@ pub enum NudgeDecision {
 }
 
 /// Whether to send `hash` now, wait, or stop nagging and flag the PR.
+#[must_use]
 pub fn decide_nudge(
     rec: Option<&NudgeRecord>,
     hash: &str,
@@ -66,6 +67,7 @@ pub fn decide_nudge(
 }
 
 /// The record after sending `hash` at `now_iso`: the count grows while the need-set stays the same.
+#[must_use]
 pub fn record_sent(rec: Option<&NudgeRecord>, hash: &str, now_iso: &str) -> NudgeRecord {
     NudgeRecord {
         hash: hash.to_owned(),
@@ -221,6 +223,7 @@ pub struct Holder {
 
 /// Which of two workspaces holding the same PR keeps it: the one the watch holds, then the one covering more PRs
 /// (a stack over a single layer), then an active agent over an idle one, then the name.
+#[must_use]
 pub fn holder_order(left: &Holder, right: &Holder) -> Ordering {
     right
         .watched
@@ -231,6 +234,7 @@ pub fn holder_order(left: &Holder, right: &Holder) -> Ordering {
 }
 
 /// The workspaces among `holders` (all one repo) that duplicate another: every PR they hold another keeps. Each maps to the one it duplicates.
+#[must_use]
 pub fn duplicates_of(holders: &[Holder]) -> BTreeMap<String, String> {
     let mut sorted: Vec<&Holder> = holders.iter().collect();
     sorted.sort_by(|left, right| holder_order(left, right));

@@ -73,6 +73,7 @@ pub(crate) fn rank_of(fraction: f64, len: usize) -> usize {
 }
 
 /// `Math.round` for non-negative values: halves round up.
+#[must_use]
 pub fn round_js(elem: f64) -> f64 {
     (elem + 0.5).floor()
 }

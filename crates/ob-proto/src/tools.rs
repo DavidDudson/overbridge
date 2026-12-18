@@ -103,12 +103,14 @@ impl Table {
     }
 
     /// The tool called `name`.
+    #[must_use]
     pub fn tool(&self, name: &str) -> Option<&ToolSpec> {
         self.tools.iter().find(|entry| entry.tool == name)
     }
 
     /// The full MCP name of tool `name`.
     #[cfg(test)]
+    #[must_use]
     pub(crate) fn mcp_name(&self, name: &str) -> String {
         format!("mcp__{}__{name}", self.server)
     }

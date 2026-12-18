@@ -45,15 +45,18 @@ const LOAD_SETTLE_MS: f64 = 60_000.0;
 pub const SKIP_MIN_RUNS: usize = 3;
 
 /// Whether the 1-minute load leaves room to start: under `percent` of `cores`.
+#[must_use]
 pub fn load_allows(load1: f64, cores: f64, percent: f64) -> bool {
     load1 < cores * percent / 100.0
 }
 
 /// The CPU use the gate compares: what was measured, plus one core per run too new to show in it.
+#[must_use]
 pub fn effective_cpu_percent(cpu_percent: f64, unsettled: f64, cores: f64) -> f64 {
     cpu_percent + unsettled * 100.0 / cores
 }
 
+#[must_use]
 pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent: f64) -> bool {
     percent > 100.0
         || cpu_percent.is_some_and(|ch| effective_cpu_percent(ch, unsettled, cores) < percent)
@@ -61,6 +64,7 @@ pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent:
 
 /// The load that runs started in the last minute add but the 1-minute average does not show yet: one core for a run
 /// that just started, less as the average catches up.
+#[must_use]
 pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
     running
         .iter()
@@ -72,6 +76,7 @@ pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
 }
 
 /// Whether a heavy ticket that has not started is held by `heavy-max-parallel` now.
+#[must_use]
 pub fn heavy_slot_full(live: &[Ticket], settings: &GateSettings) -> bool {
     settings.heavy_max_parallel > 0
         && live
@@ -82,6 +87,7 @@ pub fn heavy_slot_full(live: &[Ticket], settings: &GateSettings) -> bool {
 }
 
 /// Whether a check this quick starts at once instead of queueing. `run_ms` and `runs` are the exact command's own.
+#[must_use]
 pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &GateSettings) -> bool {
     estimate.is_some_and(|(run_ms, runs)| {
         runs >= SKIP_MIN_RUNS && run_ms < settings.skip_queue_seconds * 1_000.0
@@ -89,6 +95,7 @@ pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &GateSettings) -> b
 }
 
 /// Whether `me` may start now, given the live queue, or what holds it back.
+#[must_use]
 pub fn gate_for(
     me: &Ticket,
     live: &[Ticket],

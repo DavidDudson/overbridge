@@ -123,11 +123,13 @@ impl Env {
     }
 
     /// The workspace or orchestration tab this hook records for.
+    #[must_use]
     pub fn ws(&self) -> Option<&str> {
         self.name.as_deref().or(self.tab.as_deref())
     }
 
     /// `<root>/.overbridge`.
+    #[must_use]
     pub fn meta(&self) -> PathBuf {
         self.root.join(".overbridge")
     }

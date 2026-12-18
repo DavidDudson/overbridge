@@ -50,6 +50,7 @@ fn alias(index: usize) -> String {
 }
 
 /// The query for the default branch's latest checks of each of `slugs`; a slug that is not `owner/name` is left out.
+#[must_use]
 pub fn main_red_query(slugs: &[String]) -> String {
     let repos = slugs
         .iter()

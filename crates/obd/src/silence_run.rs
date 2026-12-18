@@ -35,6 +35,7 @@ impl std::fmt::Debug for SilenceHandle {
 
 impl SilenceHandle {
     /// The scan over the dependencies a PR list service already holds.
+    #[must_use]
     pub fn new<Item: GraphQl + NotifSource>(service: PrListService<LiveDeps<Item>>) -> Self {
         Self(Arc::new(move |urls, force| {
             let service = service.clone();

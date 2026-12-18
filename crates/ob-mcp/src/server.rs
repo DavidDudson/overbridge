@@ -80,6 +80,7 @@ impl Request {
     }
 
     /// Read one line of input: none when it is no JSON object.
+    #[must_use]
     pub fn parse_line(line: &str) -> Option<Self> {
         Json::parse(line)
             .ok()
@@ -100,6 +101,7 @@ fn failure(id: Json, code: f64, message: &str) -> Json {
 }
 
 /// The reply to a line that was no JSON object.
+#[must_use]
 pub fn parse_error() -> Json {
     failure(Json::Null, -32700.0, "parse error")
 }
@@ -183,6 +185,7 @@ fn property(table: &Table, path: Param<'_>) -> Json {
 }
 
 /// The MCP tool definition of `s`.
+#[must_use]
 pub fn definition(table: &Table, string: &Spec) -> Json {
     let mut properties = Vec::new();
     let mut required = Vec::new();
@@ -249,6 +252,7 @@ pub struct Server {
 }
 
 impl Server {
+    #[must_use]
     pub fn new(table: Table, exec: Box<dyn Exec>, spill: Box<dyn Spill>) -> Self {
         Self { table, exec, spill }
     }
@@ -262,6 +266,7 @@ impl Server {
     }
 
     /// Run one tool call. A bad argument or a failing command comes back as a tool error the model can read, never a protocol error.
+    #[must_use]
     pub fn call(&self, who: Who, name: &str, given: &Json) -> Json {
         let Some(spec) = self.tools_for(who).find(|item| item.tool == name) else {
             let names: Vec<&str> = self.tools_for(who).map(|item| item.tool.as_str()).collect();

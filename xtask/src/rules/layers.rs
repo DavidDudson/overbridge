@@ -32,6 +32,7 @@ pub struct CrateInfo {
 }
 
 /// Checks every edge goes to a strictly lower layer. `manifest_text` locates the dependency line.
+#[must_use]
 pub fn check(
     crates: &[CrateInfo],
     config: &ArchConfig,
@@ -90,6 +91,7 @@ pub fn check(
 }
 
 /// Checks every crate's workspace dependency count against `[fan-out]`.
+#[must_use]
 pub fn fan_out(crates: &[CrateInfo], config: &ArchConfig) -> Vec<Violation> {
     let counted: Vec<Counted<'_>> = crates
         .iter()

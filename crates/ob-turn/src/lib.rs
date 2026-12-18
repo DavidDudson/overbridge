@@ -14,6 +14,7 @@ pub mod usage;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Milliseconds since the epoch, as `Date.now()`.
+#[must_use]
 pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

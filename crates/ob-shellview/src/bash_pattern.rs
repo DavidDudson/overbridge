@@ -249,6 +249,7 @@ impl Tokenizer {
 }
 
 /// Split a command into words and operators (`&&`, `||`, `;`, `|`, newline), keeping quoted text inside its word.
+#[must_use]
 pub fn tokenize(text: &str) -> Vec<String> {
     let mut state = Tokenizer {
         chars: text.chars().collect(),
@@ -630,6 +631,7 @@ fn pattern_of(text: &str, depth: usize) -> PatternResult {
 }
 
 /// The normalised pattern of a Bash command, and how many commands it chains and pipes. Empty pattern when nothing readable.
+#[must_use]
 pub fn bash_pattern(command: &str) -> PatternResult {
     pattern_of(command, 0)
 }

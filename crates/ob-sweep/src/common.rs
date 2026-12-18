@@ -19,6 +19,7 @@ const ORCHESTRATION_TABS: [&str; 7] = [
 ];
 
 /// Whether `name` is an orchestration tab, which no removal path may touch.
+#[must_use]
 pub fn is_orchestration_tab(name: &str) -> bool {
     ORCHESTRATION_TABS.contains(&name)
 }
@@ -37,6 +38,7 @@ pub fn is_removing(workspace: &WorkspaceState, now: u64, alive: impl FnOnce(u64)
 }
 
 /// Whether a value read at `at` is stale at `now` for `max_age_ms`: older than that, or stamped further ahead than that.
+#[must_use]
 pub const fn is_older(at: u64, now: u64, max_age_ms: u64) -> bool {
     now.saturating_sub(at) > max_age_ms || at.saturating_sub(now) > max_age_ms
 }

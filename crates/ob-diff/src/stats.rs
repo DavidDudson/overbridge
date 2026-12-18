@@ -37,6 +37,7 @@ fn layout_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
 }
 
 /// How much of the diff is left to read.
+#[must_use]
 pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     let mut hidden: OrdMap<Noise, HiddenStats> = OrdMap::default();
     let (mut review, mut lines, mut review_lines) = (0, 0, 0);
@@ -107,6 +108,7 @@ const fn plural(name: usize) -> &'static str {
 }
 
 /// `overbridge diff --focused --stats`: the numbers behind the mini diff.
+#[must_use]
 pub fn render_stats(text: &Stats) -> String {
     let mut rows = vec![
         format!(

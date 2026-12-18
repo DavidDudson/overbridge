@@ -16,6 +16,7 @@ pub fn repo_root() -> PathBuf {
 }
 
 /// A path under `proto/fixtures`, the corpus shared with the TypeScript tests.
+#[must_use]
 pub fn fixture(rel: &str) -> PathBuf {
     repo_root().join("proto").join("fixtures").join(rel)
 }

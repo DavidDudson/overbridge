@@ -62,6 +62,7 @@ impl Default for Options {
 
 impl Options {
     /// Defaults, with `OVERBRIDGE_NO_TURN_SNAPSHOT` read.
+    #[must_use]
     pub fn from_env() -> Self {
         Self {
             disabled: std::env::var_os(NO_SNAPSHOT_ENV).is_some_and(|value| !value.is_empty()),
@@ -70,6 +71,7 @@ impl Options {
     }
 }
 
+#[must_use]
 pub fn turn_snapshot_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("turn").join(format!("{ws}.json"))
 }
@@ -113,6 +115,7 @@ fn tree_of(dir: &Path, tmp: &Path, seed: Seed, timeout: Duration) -> Option<Stri
 }
 
 /// The tree object of `dir`'s worktree as it is now (HEAD plus every change, untracked files included); `None` when git fails.
+#[must_use]
 pub fn worktree_tree(dir: &Path, options: &Options) -> Option<String> {
     let tmp = tempfile::Builder::new()
         .prefix("overbridge-turn-")
@@ -127,6 +130,7 @@ pub fn worktree_tree(dir: &Path, options: &Options) -> Option<String> {
 }
 
 /// The repo worktrees directly under a workspace folder: its subfolders holding a `.git`, sorted.
+#[must_use]
 pub fn workspace_repos(ws_dir: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(ws_dir) else {
         return Vec::new();
@@ -306,6 +310,7 @@ fn numstat_row(line: &str) -> Option<(f64, f64, &str)> {
 }
 
 /// Each changed file between the two trees of every repo, largest change first; a repo where git fails adds none.
+#[must_use]
 pub fn turn_files(ws_dir: &Path, start: &Trees, end: &Trees, timeout: Duration) -> Vec<TurnFile> {
     let mut out = Vec::new();
 
@@ -357,6 +362,7 @@ fn precompute_diffs(meta: &Path, ws_dir: &Path, start: &Trees, end: &Trees, time
 }
 
 /// The recorded turn start (`<meta>/turn/<ws>.json`), or `None` when none was taken.
+#[must_use]
 pub fn read_turn_snapshot(meta: &Path, ws: &str) -> Option<(f64, Trees)> {
     let Value::Object(raw) =
         serde_json::from_slice(&fs::read(turn_snapshot_path(meta, ws)).ok()?).ok()?

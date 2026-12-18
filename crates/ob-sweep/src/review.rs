@@ -45,11 +45,13 @@ pub struct ReviewRows {
 }
 
 /// The key a review request goes by in `State.review_dismissed` and when matching a request to its environment.
+#[must_use]
 pub fn review_key(slug: &str, pr: u64) -> String {
     format!("{}#{pr}", slug.to_lowercase())
 }
 
 /// The workspace of a review environment.
+#[must_use]
 pub fn review_ws_name(repo: &str, pr: u64) -> String {
     format!("review-{repo}-{pr}")
 }
@@ -179,6 +181,7 @@ pub fn review_plan(
 }
 
 /// What the agent in a new review environment is told.
+#[must_use]
 pub fn review_prompt(url: &str) -> String {
     format!(
         "Review environment for {url}. This is someone else's PR: run /overbridge-review:mob-review in hold mode. \
@@ -189,6 +192,7 @@ pub fn review_prompt(url: &str) -> String {
 }
 
 /// What a running environment's agent is told when its PR head moved.
+#[must_use]
 pub fn refresh_prompt(head: &str, pr: u64) -> String {
     let short: String = head.chars().take(8).collect();
     format!(
@@ -317,6 +321,7 @@ pub fn review_tick(
 }
 
 /// The reviews list when young enough to act on; a list as long as the page size may be cut off, so it never proves a request gone.
+#[must_use]
 pub fn fresh_review_rows(
     at: Option<u64>,
     failed: bool,

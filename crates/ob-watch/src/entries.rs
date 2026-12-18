@@ -12,6 +12,7 @@ use crate::facts::PrFacts;
 pub const WATCH_RETRY_MS: u64 = 30 * 60_000;
 
 /// The `State.watching` key of a PR.
+#[must_use]
 pub fn watch_key(slug: &str, pr: u64) -> String {
     format!("{slug}#{pr}")
 }
@@ -27,6 +28,7 @@ pub fn match_watch_key<'a>(
 }
 
 /// The `State.watching` key of `slug#pr`.
+#[must_use]
 pub fn find_watch_key(
     watching: Option<&BTreeMap<String, WatchEntry>>,
     slug: &str,
@@ -36,6 +38,7 @@ pub fn find_watch_key(
 }
 
 /// Whether the user paused `entry` from `@prs`: no trigger fires and its workspace is not removed while idle.
+#[must_use]
 pub const fn is_paused(entry: &WatchEntry) -> bool {
     entry.paused.is_some()
 }
@@ -52,6 +55,7 @@ pub enum WatchMark {
 }
 
 /// Each watched row's mark, by URL.
+#[must_use]
 pub fn watch_marks(state: &State, rows: &[PrFacts]) -> BTreeMap<String, WatchMark> {
     rows.iter()
         .filter_map(|row| {
@@ -127,6 +131,7 @@ pub fn unwatch(state: &mut State, key: &str) -> bool {
 
 /// Agent states with no turn running and nobody being asked. An unknown state is not one: a busy record goes stale while a
 /// long tool runs, so a missing state may be an agent still at work.
+#[must_use]
 pub const fn is_resting(state: Option<&AgentState>) -> bool {
     matches!(
         state,
@@ -135,6 +140,7 @@ pub const fn is_resting(state: Option<&AgentState>) -> bool {
 }
 
 /// Whether a watched workspace whose agent last recorded something at `at_ms` (in `state`) has idled past `idle_minutes`.
+#[must_use]
 pub fn idle_expired(
     state: Option<&AgentState>,
     at_ms: Option<u64>,
@@ -175,6 +181,7 @@ pub struct WatchedClaim {
 }
 
 /// Every claimed repo of `w` with its PR; none for a review environment or the admin workspace.
+#[must_use]
 pub fn watched_claims(watching: &WorkspaceState) -> Vec<WatchedClaim> {
     // a review environment holds someone else's PR for the user to decide on: nothing may be sent to it or close it
     if watching.review.is_some() || watching.admin.is_some() {
@@ -219,6 +226,7 @@ pub struct Fresh {
 /// The notice moves to `read_from_iso`, when the agent's last turn
 /// started. Feedback that landed while that turn ran may not have been read, so it still fires.
 /// A turn a conflict or CI trigger started never read review comments, so it leaves the notice where it was.
+#[must_use]
 pub fn enroll_entry(
     old: Option<&WatchEntry>,
     fresh: &Fresh,
@@ -318,6 +326,7 @@ pub fn retry_held(entry: &WatchEntry, now_ms: u64) -> bool {
 }
 
 /// `entry` after a failed delivery at `now_iso`: the triggers stay unfired, so they fire again once the retry wait ends.
+#[must_use]
 pub fn mark_failed(entry: &WatchEntry, failure: &str, now_iso: &str) -> WatchEntry {
     WatchEntry {
         failure: Some(failure.to_owned()),
@@ -327,6 +336,7 @@ pub fn mark_failed(entry: &WatchEntry, failure: &str, now_iso: &str) -> WatchEnt
 }
 
 /// Whether a tick may watch an agent that stopped at `stopped_ms`: only stops after the watch first ran (`watch_since_ms`) count.
+#[must_use]
 pub const fn stopped_since_watch(stopped_ms: Option<u64>, watch_since_ms: Option<u64>) -> bool {
     matches!((stopped_ms, watch_since_ms), (Some(stopped), Some(since)) if stopped >= since)
 }

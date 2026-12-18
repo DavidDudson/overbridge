@@ -1,6 +1,7 @@
 //! RFC 3339 reading (through `jiff`) and the UTC text forms the cache files use.
 
 /// Milliseconds since the epoch for `YYYY-MM-DDTHH:MM:SS[.fff]Z`, the form GraphQL's `resetAt` has.
+#[must_use]
 pub fn parse_utc(text: &str) -> Option<u64> {
     if !text.ends_with('Z')
         || text.as_bytes().get(10) != Some(&b'T')

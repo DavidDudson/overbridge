@@ -14,6 +14,7 @@ pub enum TimeoutSource {
 }
 
 impl TimeoutSource {
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Default => "default",
@@ -59,6 +60,7 @@ fn ceil_seconds(headroom: f64, run_ms: f64) -> u64 {
 /// A rule wins (first match). Otherwise the base is `timeout-seconds`, or
 /// `heavy-timeout-seconds` for a heavy command when that is longer. A command that has passed before then gets at
 /// least `timeout-headroom` times its usual run time, up to `max-timeout-seconds`.
+#[must_use]
 pub fn timeout_for(
     text: &TimeoutSettings,
     command: &str,
@@ -107,6 +109,7 @@ pub fn timeout_for(
 }
 
 /// What a rule for a command that keeps timing out would look like, with room over the slowest run seen.
+#[must_use]
 pub fn suggested_rule(pattern: &str, slowest_seconds: f64) -> String {
     let seconds = ((slowest_seconds * 1.5 / 30.0).ceil() * 30.0).max(30.0);
     let quoted = serde_json::Value::String(pattern.to_owned());

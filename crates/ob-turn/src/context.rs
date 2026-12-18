@@ -40,6 +40,7 @@ pub enum LoadKind {
 }
 
 impl LoadKind {
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Memory => "memory",
@@ -83,6 +84,7 @@ pub struct TurnContext {
 }
 
 impl TurnContext {
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let calls = self.calls.iter().map(|ch| {
             let mut opts = Map::new();
@@ -132,6 +134,7 @@ fn put_opt(opts: &mut Map<String, Value>, key: &str, value: Option<f64>) {
 }
 
 /// Characters as an approximate token count (about 3.5 characters a token, rounded up).
+#[must_use]
 pub fn estimate_tokens(chars: usize) -> f64 {
     let chars = len_float(chars);
 

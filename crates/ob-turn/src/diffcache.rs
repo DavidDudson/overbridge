@@ -18,6 +18,7 @@ pub const MIN_CONTEXT: u32 = 3;
 /// A cached diff untouched this long is dropped: its turn has left the ring.
 pub const CACHE_MAX_AGE: Duration = Duration::from_hours(3 * 24);
 
+#[must_use]
 pub fn turn_diff_dir(meta: &Path) -> PathBuf {
     meta.join("turn-diff")
 }
@@ -49,6 +50,7 @@ pub fn focused_diff_args(context: u32, base: &str, target: Option<&str>) -> Vec<
 }
 
 /// The cache key: sha1 of `base NUL target NUL context`, in hex.
+#[must_use]
 pub fn key_of(base: &str, target: &str, context: u32) -> String {
     let digest = Sha1::digest(format!("{base}\0{target}\0{context}").as_bytes());
 
@@ -65,6 +67,7 @@ fn file_of(meta: &Path, base: &str, target: &str, context: u32) -> PathBuf {
 }
 
 /// The cached diff of two trees at `context` lines; `None` when none is kept.
+#[must_use]
 pub fn read_cached_diff(meta: &Path, base: &str, target: &str, context: u32) -> Option<String> {
     fs::read(file_of(meta, base, target, context))
         .ok()

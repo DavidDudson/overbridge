@@ -295,6 +295,7 @@ fn json_body<Item: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<Item, Re
 }
 
 /// Answer every call but `attach`, which streams.
+#[must_use]
 pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
     match call {
         Call::Spawn => spawn(handle, bytes),
@@ -665,7 +666,7 @@ mod tests {
         let script = format!("echo \"$@\" >> {}; cat", out.display());
         let body = spawn_body("w", &script, dir.path(), Some(&meta));
 
-        answer(&handle, &Call::Spawn, body.as_bytes());
+        drop(answer(&handle, &Call::Spawn, body.as_bytes()));
         wait_for_lines(&out, 1).await;
         let request = RelaunchRequest {
             session: SessionMode::Fresh,
@@ -685,11 +686,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let handle = SessionHandle::native();
-        answer(
+        drop(answer(
             &handle,
             &Call::Spawn,
             spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes(),
-        );
+        ));
         let stale = RelaunchRequest {
             session: SessionMode::Fresh,
             prompt: "old".into(),

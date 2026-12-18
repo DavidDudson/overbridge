@@ -59,6 +59,7 @@ impl TokenTotals {
         }
     }
 
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let mut opts = Map::new();
         self.put(&mut opts);
@@ -317,6 +318,7 @@ fn tally_call(total: &mut TurnUsage, by_model: &mut Vec<(String, TokenTotals)>, 
 /// A streamed message is written several times with the same id, so the last
 /// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
 /// in `text` carries usage.
+#[must_use]
 pub fn parse_usage(text: &str) -> Option<TurnUsage> {
     let mut fold = UsageFold::default();
 
@@ -350,6 +352,7 @@ pub fn parse_usage(text: &str) -> Option<TurnUsage> {
 }
 
 /// Where the hook remembers how far into a transcript it has read.
+#[must_use]
 pub fn offset_file(meta: &Path, ws: &str) -> PathBuf {
     let name: String = ws
         .chars()

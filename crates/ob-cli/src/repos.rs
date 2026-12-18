@@ -61,6 +61,7 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
 }
 
 /// The registry table, or None when `repos.toml` is one TypeScript must judge.
+#[must_use]
 pub fn list(env: &Env) -> Option<String> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
         Ok(item) => item,

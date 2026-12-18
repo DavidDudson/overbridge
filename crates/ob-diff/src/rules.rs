@@ -33,6 +33,7 @@ fn is_name_kind(kind: &str) -> bool {
 }
 
 /// The identifier pairs (old → new) by which a block's tokens differ, in order; `None` unless that is all that differs.
+#[must_use]
 pub fn rename_pairs(removed: &[Token], added: &[Token]) -> Option<Vec<(String, String)>> {
     if removed.is_empty() || removed.len() != added.len() {
         return None;
@@ -65,6 +66,7 @@ pub fn rename_pairs(removed: &[Token], added: &[Token]) -> Option<Vec<(String, S
 const MODIFIERS: [&str; 4] = ["export", "readonly", "declare", "override"];
 
 /// True when the block only adds or only removes modifier keywords.
+#[must_use]
 pub fn modifiers_only(removed: &[Token], added: &[Token]) -> bool {
     let run = if removed.is_empty() { added } else { removed };
 
@@ -77,6 +79,7 @@ pub fn modifiers_only(removed: &[Token], added: &[Token]) -> bool {
 
 /// A pure insertion or deletion within lines that otherwise stay (a new argument at a call site): `+, target`.
 /// The run must name or hold something, since a lone comma or bracket says nothing.
+#[must_use]
 pub fn threaded_key(removed: &[Token], added: &[Token], paired: bool) -> Option<String> {
     if !paired || removed.is_empty() == added.is_empty() {
         return None;
@@ -130,6 +133,7 @@ const GENERIC: [&str; 26] = [
     "object",
 ];
 
+#[must_use]
 pub fn normalize_key(state: &str) -> String {
     state
         .to_lowercase()
@@ -184,6 +188,7 @@ fn ext_of(path: &str) -> String {
 }
 
 /// A schema or example file: it restates settings the code defines.
+#[must_use]
 pub fn is_mirror_file(path: &str) -> bool {
     let base = base_of(path).to_lowercase();
 
@@ -207,6 +212,7 @@ const INSTRUCTION_DIRS: [&str; 9] = [
 ];
 
 /// Files that tell an agent what to do are behaviour, not documentation, so they never count as docs.
+#[must_use]
 pub fn is_docs_file(path: &str) -> bool {
     let base = base_of(path).to_lowercase();
 

@@ -28,6 +28,7 @@ impl Clock for SystemClock {
 pub struct ManualClock(AtomicI64);
 
 impl ManualClock {
+    #[must_use]
     pub const fn new(start_ms: i64) -> Self {
         Self(AtomicI64::new(start_ms))
     }

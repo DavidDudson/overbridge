@@ -15,6 +15,7 @@ pub struct ExecResult {
 }
 
 impl ExecResult {
+    #[must_use]
     pub fn success(stdout: &str) -> Self {
         Self {
             ok: true,
@@ -23,6 +24,7 @@ impl ExecResult {
         }
     }
 
+    #[must_use]
     pub fn failure(stderr: &str) -> Self {
         Self {
             ok: false,

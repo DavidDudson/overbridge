@@ -17,6 +17,7 @@ pub struct ChildExec {
 }
 
 impl ChildExec {
+    #[must_use]
     pub const fn new(program: OsString) -> Self {
         Self { program }
     }
@@ -76,6 +77,7 @@ pub struct FileSpill {
 }
 
 impl FileSpill {
+    #[must_use]
     pub const fn new(dir: PathBuf) -> Self {
         Self { dir }
     }

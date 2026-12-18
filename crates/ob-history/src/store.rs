@@ -55,6 +55,7 @@ const KINDS: [&str; 18] = [
 ];
 
 /// `ws` as a file name: anything outside `[A-Za-z0-9_@.-]` becomes `_`.
+#[must_use]
 pub fn safe_name(ws: &str) -> String {
     ws.chars()
         .map(|ch| {
@@ -68,6 +69,7 @@ pub fn safe_name(ws: &str) -> String {
 }
 
 /// `<dir>/<ws>.jsonl`.
+#[must_use]
 pub fn file_for(dir: &Path, ws: &str) -> PathBuf {
     dir.join(format!("{}.jsonl", safe_name(ws)))
 }

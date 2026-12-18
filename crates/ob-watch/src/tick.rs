@@ -9,6 +9,7 @@ pub const WATCH_TICK_MS: u64 = 60_000;
 pub const WATCH_STARTUP_MS: u64 = 10_000;
 
 /// Whether a throttle stamped at `at` may run again at `now`: never stamped, an interval ago, or stamped further ahead than an interval.
+#[must_use]
 pub fn is_due(at: Option<u64>, now: u64, interval_ms: u64) -> bool {
     at.is_none_or(|at| {
         now.checked_sub(at)

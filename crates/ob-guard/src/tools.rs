@@ -198,6 +198,7 @@ impl<'a> Scope<'a> {
 }
 
 /// Why the call is blocked, or [`Verdict::Allow`]. A payload with no `cwd` runs in the workspace folder.
+#[must_use]
 pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
     let scope = Scope::new(input, ctx);
     let tool = input.tool_name.as_deref().unwrap_or("");
