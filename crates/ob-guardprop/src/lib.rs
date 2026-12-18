@@ -1,6 +1,5 @@
-//! `overbridge guard` proposals in Rust: an agent says what the guard or root config should allow and why, an admin workspace drafts
-//! a patch, and only the user applies it. The agent-facing words (`ls`, `show`, `propose`, `draft`) are library code for the
-//! `guard_*` tools with no CLI subcommand; `apply` and `reject` are the user's, from a terminal.
+//! `overbridge guard` proposals: the words this crate serves read the store under `<meta>/proposals`; `ls` and `show` are also the
+//! user's terminal commands, and the agent tools answer them in process.
 
 mod failure;
 mod patch;
@@ -15,6 +14,9 @@ use crate::store::{Proposal, list, read_config};
 use crate::view::{describe, line};
 
 const USAGE: &str = "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>";
+
+/// The words `ob` runs in Rust: the terminal forms of the served words.
+pub const ROUTES: &[&[&str]] = &[&["guard", "ls"], &["guard", "show"]];
 
 /// What a call knows about where it runs.
 #[derive(Debug, Clone, Copy)]
@@ -130,7 +132,7 @@ fn show(env: &Env<'_>, prefix: Option<&str>) -> Reply {
     }
 }
 
-/// Run `overbridge guard <argv>`; none when this crate does not serve that word yet.
+/// Run `overbridge guard <argv>`; none for a word this crate does not serve.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     let (word, rest) = argv.split_first()?;

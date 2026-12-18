@@ -9,7 +9,7 @@ fn js_round(value: f64) -> f64 {
     (value + 0.5).floor()
 }
 
-/// `ageText` of `src/request-view.ts`: seconds under 90, minutes under 90 minutes, else hours.
+/// How long ago: seconds under 90, minutes under 90 minutes, else hours; a time in the future is `0s`.
 pub(crate) fn age_text(ms: i64) -> String {
     let seconds = js_round(f64_from_i64(ms) / 1000.0).max(0.0);
 
@@ -42,20 +42,16 @@ pub(crate) fn plain_text(text: &str) -> String {
         .collect()
 }
 
-/// The first `limit` UTF-16 units of `text`, as JavaScript's `slice(0, limit)` counts them.
-fn js_head(text: &str, limit: usize) -> String {
+/// The first `limit` UTF-16 units of `text`: lengths here are the ones the stored text was written to.
+pub(crate) fn first_units(text: &str, limit: usize) -> String {
     let mut used = 0_usize;
-    let mut head = String::new();
 
-    for ch in text.chars() {
-        used = used.saturating_add(ch.len_utf16());
-        if used > limit {
-            break;
-        }
-        head.push(ch);
-    }
-
-    head
+    text.chars()
+        .take_while(|ch| {
+            used = used.saturating_add(ch.len_utf16());
+            used <= limit
+        })
+        .collect()
 }
 
 /// One row of `guard ls`.
@@ -66,11 +62,11 @@ pub(crate) fn line(found: &Proposal, now_ms: i64) -> String {
 
     format!(
         "{}  {:<8}  {}  {}  {}",
-        js_head(&found.id, 8),
+        first_units(&found.id, 8),
         found.status.word(),
         found.ws,
         age,
-        js_head(first, 80)
+        first_units(first, 80)
     )
 }
 
@@ -107,4 +103,22 @@ pub(crate) fn describe(found: &Proposal, shown: Option<&str>, now_ms: i64) -> Ve
     }
 
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::age_text;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case(-5_000, "0s")]
+    #[case(89_499, "89s")]
+    #[case(89_500, "2m")]
+    #[case(5_399_499, "90m")]
+    #[case(5_399_500, "2h")]
+    #[case(5_400_000, "2h")]
+    fn ages_switch_unit_at_the_documented_points(#[case] ms: i64, #[case] want: &str) {
+        assert_eq!(age_text(ms), want);
+    }
 }

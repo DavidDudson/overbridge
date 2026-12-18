@@ -7,6 +7,7 @@ use std::process::{Command, Output};
 use tempfile::TempDir;
 
 use crate::failure::Failure;
+use crate::view::first_units;
 
 const PATCH_LIMIT: usize = 64 * 1024;
 
@@ -52,17 +53,6 @@ fn names_other_file(header: &str) -> Option<String> {
         "the patch names {}: it may only change {CONFIG_NAME}",
         serde_json::to_string(path).unwrap_or_default()
     ))
-}
-
-fn first_units(text: &str, limit: usize) -> String {
-    let mut used = 0_usize;
-
-    text.chars()
-        .take_while(|ch| {
-            used = used.saturating_add(ch.len_utf16());
-            used <= limit
-        })
-        .collect()
 }
 
 /// Why `patch` may not be applied at all, from its text alone.

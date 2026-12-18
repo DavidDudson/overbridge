@@ -1,6 +1,5 @@
 //! The proposals under `<meta>/proposals/<id>.json`: nothing here trusts what is on disk.
 
-use std::cmp::Ordering;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -83,7 +82,10 @@ fn parse(raw: &Value) -> Option<Proposal> {
         ws: text_of(raw, "ws")?,
         why: text_of(raw, "why")?,
         status: Status::parse(&text_of(raw, "status")?)?,
-        created_at: object.get("createdAt")?.as_f64()?,
+        created_at: object
+            .get("createdAt")?
+            .as_f64()
+            .filter(|at| at.is_finite())?,
         patch: text_of(raw, "patch"),
         drafted_by: text_of(raw, "draftedBy"),
     })
@@ -115,15 +117,14 @@ pub(crate) fn list(meta: &Path) -> Vec<Proposal> {
 
     found.sort_by(|left, right| {
         left.created_at
-            .partial_cmp(&right.created_at)
-            .unwrap_or(Ordering::Equal)
+            .total_cmp(&right.created_at)
             .then_with(|| left.id.cmp(&right.id))
     });
 
     found
 }
 
-/// The root config's text, or the message `readFileSync` would throw.
+/// The root config's text, or the operating system's message for why it cannot be read.
 pub(crate) fn read_config(file: &Path) -> Result<String, Failure> {
     fs::read_to_string(file).map_err(|err| {
         Failure::new(if err.kind() == ErrorKind::NotFound {

@@ -154,9 +154,18 @@ impl InProcess {
         })
     }
 
-    /// `guard ls|show|propose|draft`, library code with no CLI form: answered here, never by the child. Other words are none.
+    /// `guard ls|show`: answered here, never by the child, which has no such word. Other words are none.
     fn guard(&self, argv: &[String]) -> Option<Ran> {
-        let env = self.env.as_ref()?;
+        if !matches!(argv.get(1).map(String::as_str), Some("ls" | "show")) {
+            return None;
+        }
+        let Some(env) = self.env.as_ref() else {
+            return Some(Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
+            });
+        };
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
@@ -359,6 +368,36 @@ mod tests {
 
         assert_eq!(ran.code, 9);
         assert_eq!(ran.stdout, argv);
+    }
+
+    #[test]
+    fn guard_ls_is_answered_here_and_propose_is_the_childs() {
+        let (dir, env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join(".overbridge/proposals")).unwrap();
+        let native = native("").with_env(env);
+
+        assert_eq!(
+            native.run(&words("guard ls")),
+            Ran {
+                code: 0,
+                stdout: "no open proposals\n".to_owned(),
+                stderr: String::new()
+            }
+        );
+        assert_eq!(native.run(&words("guard propose --why x")).code, 9);
+    }
+
+    #[test]
+    fn guard_ls_without_a_root_says_so_and_starts_no_child() {
+        assert_eq!(
+            native("").with_env(None).run(&words("guard ls")),
+            Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned()
+            }
+        );
     }
 
     #[test]

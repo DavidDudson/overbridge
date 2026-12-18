@@ -72,7 +72,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 12
+ob = 13
 ob-mcp = 7
 ob-check = 7
 ob-cli = 6
@@ -148,7 +148,7 @@ ob-gh = 303
 ob-prlist = 35
 ob-git = 31
 ob-guard = 46
-ob-guardprop = 3
+ob-guardprop = 4
 ob-history-native = 7
 ob-history = 200
 ob-hook = 56
@@ -171,7 +171,7 @@ ob-section = 13
 ob-view = 31
 ob-watch = 98
 ob-work = 12
-ob = 15
+ob = 16
 obd-client = 14
 obd-cmd = 2
 obd = 535

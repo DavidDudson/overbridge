@@ -1,6 +1,6 @@
 [package]
 name = "ob-guardprop"
-description = "Rule-change proposals: the store under <meta>/proposals, the patch checks, and the guard ls|show|propose|draft|apply|reject commands (port of proposal.ts and proposal-cmd.ts)"
+description = "Rule-change proposals: the store under <meta>/proposals, the patch checks, and and the guard ls and show commands"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,7 @@ tempfile.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+rstest.workspace = true
 serde.workspace = true
 
 [lints]

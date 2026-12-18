@@ -1,5 +1,4 @@
-//! Replays `golden/cases.json`: the output of the removed TypeScript `guard` command over fixture folders (arguments, files before
-//! and after, exit code, text). Cases for words this crate does not serve yet are skipped, and the count of those served is pinned.
+//! Replays `golden/cases.json`, recorded from the TypeScript `guard` command; cases for words this crate does not serve are skipped.
 
 use std::collections::BTreeMap;
 use std::error::Error;
