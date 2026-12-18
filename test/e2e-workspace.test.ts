@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listMods } from "../src/mods";
-import { CLI, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
+import { CLI, cliCmd, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 
 useE2e({ init: false });
@@ -376,7 +376,7 @@ describe("config set", () => {
     try {
       expect(r.code).toBe(0);
       expect(readFileSync(file, "utf8")).toBe("repos:\n  app:\n    ide: zed\n");
-      const agent = Bun.spawnSync({ cmd: [process.execPath, CLI, "config", "set", "defaults.ide", "zed"], cwd: tmp, env: { ...env(), CLAUDECODE: "1", OVERBRIDGE_NAME: "ws1" }, stderr: "pipe" });
+      const agent = Bun.spawnSync({ cmd: [...cliCmd(), "config", "set", "defaults.ide", "zed"], cwd: tmp, env: { ...env(), CLAUDECODE: "1", OVERBRIDGE_NAME: "ws1" }, stderr: "pipe" });
       expect(agent.exitCode).not.toBe(0);
       expect(agent.stderr.toString()).toContain("ask them to run it");
       const usage = ws(["config", "set", "defaults.ide"]);

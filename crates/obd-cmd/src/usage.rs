@@ -11,7 +11,8 @@ use obd::usage_pass::{COMPARABLE_MS, read_usage, sample_against};
 use crate::{Exit, Io, jsnum, scan};
 
 /// What the TS command threw, as its CLI printed it: `overbridge: <message>`.
-const NO_PROCS: &str = "overbridge: overbridge usage: could not list processes (ps failed or timed out)";
+const NO_PROCS: &str =
+    "overbridge: overbridge usage: could not list processes (ps failed or timed out)";
 
 /// How long `usage` waits between its own two samples when there is no recent one to compare with.
 const BASELINE: Duration = Duration::from_secs(1);
@@ -105,12 +106,23 @@ pub(crate) fn format_usage(snapshot: &Snapshot) -> String {
 pub(crate) type Lister<'list> = &'list mut dyn FnMut() -> Option<Vec<ProcInfo>>;
 
 /// A sample with CPU shares: against the last stored one when recent, else against a sample of its own a second ago.
-fn sample_with_baseline(env: &Env, now_ms: f64, list: Lister<'_>, pace: &dyn Pace) -> Option<Snapshot> {
+fn sample_with_baseline(
+    env: &Env,
+    now_ms: f64,
+    list: Lister<'_>,
+    pace: &dyn Pace,
+) -> Option<Snapshot> {
     let meta = env.meta();
     let previous = read_usage(&meta).filter(|item| now_ms - item.at < COMPARABLE_MS);
 
     if previous.is_some() {
-        return Some(sample_against(&env.root, &meta, &list()?, now_ms, previous.as_ref()));
+        return Some(sample_against(
+            &env.root,
+            &meta,
+            &list()?,
+            now_ms,
+            previous.as_ref(),
+        ));
     }
 
     // Linux gives no CPU share from one sample, so take two
@@ -120,11 +132,23 @@ fn sample_with_baseline(env: &Env, now_ms: f64, list: Lister<'_>, pace: &dyn Pac
 
     let later = BASELINE.as_secs_f64().mul_add(1000.0, now_ms);
 
-    Some(sample_against(&env.root, &meta, &list()?, later, Some(&first)))
+    Some(sample_against(
+        &env.root,
+        &meta,
+        &list()?,
+        later,
+        Some(&first),
+    ))
 }
 
 /// Run `args` (the words after `usage`) over `list`.
-pub(crate) fn run_with(env: &Env, args: &[&str], io: &mut Io<'_>, list: Lister<'_>, pace: &dyn Pace) -> Exit {
+pub(crate) fn run_with(
+    env: &Env,
+    args: &[&str],
+    io: &mut Io<'_>,
+    list: Lister<'_>,
+    pace: &dyn Pace,
+) -> Exit {
     // the clock is whole milliseconds, well inside what a float holds exactly
     let now_ms = io.now_ms.to_string().parse().unwrap_or(0.0);
     let Some(snapshot) = sample_with_baseline(env, now_ms, list, pace) else {
@@ -227,18 +251,38 @@ mod tests {
         let exit = run_with(
             &env,
             &[],
-            &mut Io { now_ms: 5_000, out: &mut out, err: &mut err },
+            &mut Io {
+                now_ms: 5_000,
+                out: &mut out,
+                err: &mut err,
+            },
             &mut || Some(Vec::new()),
             &pace,
         );
 
-        assert_eq!((exit, String::from_utf8(out).unwrap_or_default()), (Exit::Code(0), EMPTY.to_owned()));
+        assert_eq!(
+            (exit, String::from_utf8(out).unwrap_or_default()),
+            (Exit::Code(0), EMPTY.to_owned())
+        );
         assert_eq!(pace.0.get(), 1);
 
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let exit = run_with(&env, &[], &mut Io { now_ms: 5_000, out: &mut out, err: &mut err }, &mut || None, &pace);
+        let exit = run_with(
+            &env,
+            &[],
+            &mut Io {
+                now_ms: 5_000,
+                out: &mut out,
+                err: &mut err,
+            },
+            &mut || None,
+            &pace,
+        );
 
         assert_eq!(exit, Exit::Code(1));
-        assert_eq!(String::from_utf8(err).unwrap_or_default(), format!("{NO_PROCS}\n"));
+        assert_eq!(
+            String::from_utf8(err).unwrap_or_default(),
+            format!("{NO_PROCS}\n")
+        );
     }
 }

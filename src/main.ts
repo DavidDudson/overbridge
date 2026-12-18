@@ -196,14 +196,6 @@ Workspaces
                                         agent: this workspace ended with no PR to ship (split, tickets filed,
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it. cleanup unmark takes it back
-  overbridge local-review ready --summary "<one line>"
-                                        agent: the work is done and committed, and waits for the user's local
-                                        review in the sidebar instead of a "should I ship?" question. Idle past
-                                        watch.local-review-idle-minutes, it is iceboxed into the Local review tab.
-                                        A commit or PR clears it; local-review clear takes it back
-  overbridge local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r]
-                                        agent: after ready, mark a chunk with the most risk; the Local review
-                                        tab shows the mark and jumps between marked chunks
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
@@ -287,7 +279,6 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
   overbridge propose add|add-comments|update|status|review|clear   the human approval gate for rules, docs, markdown and comment changes: submit each as a diff, the user steps through them (y approve, n deny, c change, e edit) in the diff pane, and review returns what to commit
   overbridge propose-ui [--ws name] [--pane]    the review pane itself (opened by propose review; not for typing)
-  overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
@@ -703,20 +694,6 @@ async function runRm({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runLocalReview({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" }, file: { type: "string" }, lines: { type: "string" }, why: { type: "string" }, repo: { type: "string" } });
-
-  if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear" && rest[0] !== "risk")) {
-    throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r] | local-review clear');
-  }
-
-  if (rest[0] === "ready") cmd.localReviewReady(values.summary, values.ws);
-  else if (rest[0] === "risk") cmd.localReviewRisk({ file: values.file, lines: values.lines, why: values.why, repo: values.repo }, values.ws);
-  else cmd.localReviewClear(values.ws);
-
-  return 0;
-}
-
 async function runLocalReviewPane(): Promise<number> {
   const { localReviewPane } = await import("./local-review-pane");
 
@@ -856,13 +833,6 @@ async function runProposeUi({ rest, ws }: Ctx): Promise<number> {
   await reviewPane(values.ws ?? proposeKey(), values.pane ?? false);
 
   return 0;
-}
-
-async function runCommentRecommend({ rest }: Ctx): Promise<number> {
-  const { recommendCommand } = await import("./comment-recommend-cmd");
-  const { workspaceZeroComments } = await import("./scaffold");
-
-  return recommendCommand(rest, { on: () => workspaceZeroComments(currentWorkspace() ?? ""), cwd: process.cwd() });
 }
 
 async function runRequest({ rest }: Ctx): Promise<number> {
@@ -1337,7 +1307,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["new", runNew],
   ["add", runAdd],
   ["rm", runRm],
-  ["local-review", runLocalReview],
   ["local-review-pane", runLocalReviewPane],
   ["cleanup", runCleanup],
   ["status", runStatus],
@@ -1349,7 +1318,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["ship", runShip],
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
-  ["comment-recommend", runCommentRecommend],
   ["request", runRequest],
   ["findings", runFindings],
   ["review", runReview],

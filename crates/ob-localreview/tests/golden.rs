@@ -1,0 +1,192 @@
+//! Every case in `golden/cases.json` was recorded from the removed TypeScript command: it ran over a fixture workspace with real git
+//! worktrees, and the case holds the arguments, the workspace record before, what it printed, how it exited and the record after.
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use ob_localreview::{Env, Reply, run};
+use pretty_assertions::assert_eq;
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Debug, Default, Deserialize)]
+struct Tree {
+    commits: Option<u32>,
+    dirty: Option<bool>,
+    missing: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Case {
+    name: String,
+    args: Vec<String>,
+    record: Value,
+    trees: BTreeMap<String, Tree>,
+    code: i32,
+    stdout: String,
+    stderr: String,
+    after: Value,
+}
+
+type Res<T> = Result<T, Box<dyn Error>>;
+
+const NOW_MS: u64 = 1_797_000_000_000;
+
+fn git(dir: &Path, words: &[&str]) -> Res<String> {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args(words)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .output()?;
+
+    Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+}
+
+/// The commits of each worktree the case holds: `(key, old, head)`.
+fn lay_out(root: &Path, case: &Case) -> Res<Vec<(String, String, String)>> {
+    let repos = case
+        .record
+        .get("repos")
+        .and_then(Value::as_object)
+        .ok_or("a record with no repos")?;
+    let mut shas = Vec::new();
+
+    for repo in repos.keys() {
+        let key = format!("w/{repo}");
+        let tree = case.trees.get(&key);
+
+        if tree.and_then(|found| found.missing) == Some(true) {
+            continue;
+        }
+        let dir = root.join("w").join(repo);
+        fs::create_dir_all(&dir)?;
+        git(&dir, &["init", "-q", "-b", "main"])?;
+        let mut old = String::new();
+        let mut head = String::new();
+
+        for at in 1..=tree.and_then(|found| found.commits).unwrap_or(1) {
+            git(
+                &dir,
+                &[
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    &format!("{key} {at}"),
+                ],
+            )?;
+            head = git(&dir, &["rev-parse", "HEAD"])?;
+
+            if at == 1 {
+                old.clone_from(&head);
+            }
+        }
+
+        fs::create_dir_all(root.join("gits"))?;
+        fs::rename(dir.join(".git"), root.join("gits").join(repo))?;
+        fs::write(
+            dir.join(".git"),
+            format!("gitdir: {}\n", root.join("gits").join(repo).display()),
+        )?;
+
+        if tree.and_then(|found| found.dirty) == Some(true) {
+            fs::write(dir.join("stray.txt"), "x")?;
+        }
+        shas.push((key, old, head));
+    }
+
+    Ok(shas)
+}
+
+fn fill(text: &str, shas: &[(String, String, String)]) -> String {
+    shas.iter().fold(text.to_owned(), |acc, (key, old, head)| {
+        acc.replace(&format!("$HEAD:{key}"), head)
+            .replace(&format!("$OLD:{key}"), old)
+    })
+}
+
+fn unfill(text: &str, shas: &[(String, String, String)]) -> String {
+    shas.iter().fold(text.to_owned(), |acc, (key, old, head)| {
+        acc.replace(head, &format!("$HEAD:{key}"))
+            .replace(old, &format!("$OLD:{key}"))
+    })
+}
+
+#[test]
+fn every_case_is_what_the_typescript_command_did() -> Res<()> {
+    let cases: Vec<Case> = serde_json::from_str(&fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/golden/cases.json"
+    ))?)?;
+
+    assert_eq!(
+        cases.len(),
+        45,
+        "a case was added or lost: record the new one from TypeScript"
+    );
+
+    for case in cases {
+        let dir = tempfile::tempdir()?;
+        let meta = dir.path().join(".overbridge");
+        fs::create_dir_all(&meta)?;
+        let shas = lay_out(dir.path(), &case)?;
+        let state = serde_json::json!({"version": 1, "workspaces": {"w": serde_json::from_str::<Value>(&fill(&case.record.to_string(), &shas))?}});
+        fs::write(meta.join("state.json"), state.to_string())?;
+        let env = Env {
+            root: dir.path(),
+            meta: &meta,
+            name: None,
+            now_ms: NOW_MS,
+        };
+
+        let reply = run(&case.args, &env);
+
+        assert_eq!(
+            reply,
+            Reply {
+                code: case.code,
+                stdout: case.stdout.clone(),
+                stderr: case.stderr.clone()
+            },
+            "{}",
+            case.name
+        );
+        let written: Value = serde_json::from_str(&fs::read_to_string(meta.join("state.json"))?)?;
+        let mut after = written
+            .get("workspaces")
+            .and_then(|all| all.get("w"))
+            .cloned()
+            .ok_or("the record is gone")?;
+        let before_at = case
+            .record
+            .get("localReview")
+            .and_then(|mark| mark.get("at"));
+
+        if let Some(Value::String(at)) = after
+            .get_mut("localReview")
+            .and_then(|mark| mark.get_mut("at"))
+            && Some(&Value::String(at.clone())) != before_at
+        {
+            "<now>".clone_into(at);
+        }
+
+        assert_eq!(
+            unfill(&after.to_string(), &shas),
+            case.after.to_string(),
+            "{}: record",
+            case.name
+        );
+    }
+
+    Ok(())
+}

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use ob_cli::{Env, Git};
 use ob_gh::{
-    CONTEXT_VERSION, ClientConfig, ConflictFacts, ContextReads, ContextReply, ContextThread, GhBulk,
-    GhBulkPolicy, GhClient, PrContext, PrContextStore, RateGate, system_clock,
+    CONTEXT_VERSION, ClientConfig, ConflictFacts, ContextReads, ContextReply, ContextThread,
+    GhBulk, GhBulkPolicy, GhClient, PrContext, PrContextStore, RateGate, system_clock,
 };
 use serde::Serialize;
 use serde_json::Value;

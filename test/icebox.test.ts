@@ -11,7 +11,7 @@ import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
 import { entries } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
 import { IceboxReason, isIceboxed, readState, withState } from "../src/state";
-import { localReviewRows } from "../src/local-review";
+import { clearLocalReview, localReviewRows } from "../src/local-review";
 import { rootConfigPath } from "../src/project-config";
 import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
@@ -37,6 +37,14 @@ function sh(cmd: string[], cwd: string) {
 }
 
 const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
+
+/** Marks `ws` as awaiting local review at its current head, as the agent's local_review_ready tool does. */
+function markReady(ws: string, wt: string, summary: string): void {
+  withState((s) => {
+    s.workspaces[ws]!.localReview = { summary, at: new Date().toISOString(), heads: { app: sh(["git", "rev-parse", "HEAD"], wt) } };
+  });
+}
+
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 
 /** Deps that record tmux calls and counts of what was stopped; `focused` is the tab tmux reports as current. */
@@ -262,9 +270,7 @@ describe("opt-in reclaim", () => {
   test("a local review icebox keeps unpushed commits but still refuses uncommitted changes", async () => {
     const wt = seeded("review", "feat/review");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "local only"], wt);
-    expect(() => ob(["local-review", "ready", "--ws", "review"])).toThrow("--summary");
-    expect(() => ob(["local-review", "ready", "--summary", "two\nlines", "--ws", "review"])).toThrow("one line");
-    ob(["local-review", "ready", "--summary", "adds the thing", "--ws", "review"]);
+    markReady("review", wt, "adds the thing");
     expect(readState().workspaces.review?.localReview?.summary).toBe("adds the thing");
     writeFileSync(join(wt, "wip.txt"), "x");
     await expect(icebox("review", { reason: IceboxReason.LocalReview }, fakeDeps("").deps)).rejects.toThrow("uncommitted changes in app; commit first");
@@ -276,7 +282,7 @@ describe("opt-in reclaim", () => {
   test("checking out another branch clears the mark", () => {
     const wt = seeded("switcher", "feat/switcher");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
-    ob(["local-review", "ready", "--summary", "s", "--ws", "switcher"]);
+    markReady("switcher", wt, "s");
     expect(readState().workspaces.switcher?.localReview).toBeDefined();
     ob(["checkout", "app", "feat/switcher-2", "--ws", "switcher"]);
     expect(readState().workspaces.switcher?.localReview).toBeUndefined();
@@ -285,16 +291,6 @@ describe("opt-in reclaim", () => {
 });
 
 describe("opt-in reclaim: marks and config", () => {
-  test("a workspace with a PR cannot be marked for local review", () => {
-    const wt = seeded("withpr", "feat/withpr");
-    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
-    withState((s) => {
-      s.workspaces.withpr!.repos.app!.pr = 7;
-    });
-    expect(() => ob(["local-review", "ready", "--summary", "s", "--ws", "withpr"])).toThrow("already has a PR");
-    expect(readState().workspaces.withpr?.localReview).toBeUndefined();
-  });
-
   test("the workspace brief tells the agent to mark finished work, or to ask as before when local review is off", () => {
     const brief = () => readFileSync(join(root, "switcher", "CLAUDE.md"), "utf8");
     scaffold("switcher");
@@ -315,7 +311,7 @@ describe("opt-in reclaim: marks and config", () => {
   });
 
   test("local-review clear drops the mark and turns a local review icebox into a plain one", () => {
-    ob(["local-review", "clear", "--ws", "review"]);
+    clearLocalReview("review");
     const w = readState().workspaces.review!;
     expect(w.localReview).toBeUndefined();
     expect(w.iceboxed?.reason).toBe(IceboxReason.Frozen);

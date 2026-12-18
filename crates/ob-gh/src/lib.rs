@@ -47,6 +47,7 @@ pub use checks::{
     CheckBucket, CheckRow, Context, FailClass, RERUN_BUDGET, RunIds, bucket_of, classify,
     looks_infra, newest_per_name, row_of, run_ids,
 };
+pub use ci_logs::{LogError, LogStore, Section, fetch_logs, render_sections};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GH_USAGE, GhDeps, gh_command, group_refs, parse_ref, render_items};
 pub use context::{
@@ -55,7 +56,6 @@ pub use context::{
     MAX_THREADS, PrContext, RawContext, UNPROBED_TTL_MS, conflict_of, context_key_of,
     context_query, failing_rows, is_fresh, log_target_of, parse_context, rollup_of,
 };
-pub use ci_logs::{LogError, LogStore, Section, fetch_logs, render_sections};
 pub use context_files::{
     bundle_file, context_dir, list_stored, probe_of, read_stored, write_stored,
 };

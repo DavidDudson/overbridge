@@ -2257,6 +2257,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-localreview"
+version = "2.0.0"
+dependencies = [
+ "ob-fs",
+ "ob-gh",
+ "ob-git",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-mcp"
 version = "2.0.0"
 dependencies = [
@@ -2264,6 +2278,8 @@ dependencies = [
  "getrandom 0.4.4",
  "ob-cli",
  "ob-history-native",
+ "ob-localreview",
+ "ob-recommend",
  "ob-testkit",
  "ob-units",
  "pretty_assertions",
@@ -2344,6 +2360,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-recommend"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2465,10 +2491,13 @@ name = "ob-view"
 version = "2.0.0"
 dependencies = [
  "ob-proto",
+ "ob-request",
  "ob-testkit",
+ "ob-turn",
  "pretty_assertions",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2498,6 +2527,7 @@ dependencies = [
  "ob-mux",
  "ob-proc",
  "ob-spawn",
+ "ob-view",
  "ob-watch",
  "pretty_assertions",
  "regex",

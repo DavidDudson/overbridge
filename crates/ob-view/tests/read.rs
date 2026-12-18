@@ -1,0 +1,264 @@
+//! `read::view` over files on disk: the inputs of `proto/fixtures/gui-input` written where the panes read them must give the
+//! models of `proto/fixtures/gui`, and the readers drop what the TypeScript readers drop.
+
+use std::fs;
+use std::path::Path;
+
+use ob_request::{Limits, NewRequest, Store};
+use ob_testkit::{fixture, read_json, temp_dir};
+use ob_view::read::{Probe, ViewError, view};
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+const NOW: u64 = 1_760_000_000_000;
+
+type Res = Result<(), String>;
+
+fn field<'a>(value: &'a Value, key: &str) -> Result<&'a Value, String> {
+    value.get(key).ok_or_else(|| format!("no {key}"))
+}
+
+fn put(meta: &Path, rel: &str, body: &Value) -> Res {
+    let file = meta.join(rel);
+
+    fs::create_dir_all(file.parent().ok_or("no parent")?).map_err(|err| err.to_string())?;
+    fs::write(&file, body.to_string()).map_err(|err| err.to_string())
+}
+
+fn get(meta: &Path, path: &str) -> Result<Value, ViewError> {
+    view(
+        meta,
+        path,
+        Probe {
+            now_ms: NOW,
+            alive: &|_| false,
+        },
+    )
+}
+
+fn sidebar_world(meta: &Path) -> Res {
+    let input = read_json(&fixture("gui-input").join("gui-sidebar.full.json"))?;
+
+    put(meta, "state.json", field(&input, "state")?)?;
+
+    for (ws, agent) in field(&input, "agents")?.as_object().ok_or("agents")? {
+        let mut file = agent.clone();
+
+        file.as_object_mut()
+            .ok_or("agent")?
+            .insert("at".to_owned(), field(agent, "since")?.clone());
+        put(meta, &format!("agent/{ws}.json"), &file)?;
+    }
+    for (ws, turn) in field(&input, "turns")?.as_object().ok_or("turns")? {
+        put(meta, &format!("agent/{ws}.turn.json"), turn)?;
+    }
+
+    Ok(())
+}
+
+#[test]
+fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
+    let dir = temp_dir()?;
+
+    sidebar_world(dir.path())?;
+
+    assert_eq!(
+        get(dir.path(), "sidebar").map_err(|err| err.to_string())?,
+        read_json(&fixture("gui").join("gui-sidebar.full.json"))?
+    );
+    Ok(())
+}
+
+#[test]
+fn turns_come_from_the_ring_file() -> Res {
+    let dir = temp_dir()?;
+    let input = read_json(&fixture("gui-input").join("gui-turns.full.json"))?;
+
+    put(
+        dir.path(),
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(dir.path(), "turn/ws1.ring.json", field(&input, "ring")?)?;
+
+    assert_eq!(
+        get(dir.path(), "turns/ws1").map_err(|err| err.to_string())?,
+        read_json(&fixture("gui").join("gui-turns.full.json"))?
+    );
+    Ok(())
+}
+
+#[test]
+fn a_view_that_is_not_there_is_a_named_error() -> Res {
+    let dir = temp_dir()?;
+
+    put(
+        dir.path(),
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+
+    let words: Vec<String> = [
+        "turns/nope",
+        "turns/../x",
+        "turns",
+        "sidebar/x",
+        "top",
+        "turns/ws1/x",
+    ]
+    .iter()
+    .map(|path| get(dir.path(), path).map_or_else(|err| err.to_string(), |_| "ok".to_owned()))
+    .collect();
+
+    assert_eq!(
+        words,
+        [
+            "no workspace nope",
+            "no view turns/../x",
+            "no view turns",
+            "no view sidebar/x",
+            "no view top",
+            "no view turns/ws1/x"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_missing_state_file_is_no_workspaces() -> Res {
+    let dir = temp_dir()?;
+
+    assert_eq!(
+        get(dir.path(), "sidebar").map_err(|err| err.to_string())?,
+        json!({"workspaces": []})
+    );
+    Ok(())
+}
+
+#[test]
+fn an_agent_file_is_dropped_when_stale_and_a_malformed_field_is_read_past() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"a": {"repos": {}}, "b": {"repos": {}}, "c": {"repos": {}}}}),
+    )?;
+    put(
+        meta,
+        "agent/a.json",
+        &json!({"state": "busy", "at": NOW - 700_000}),
+    )?;
+    put(
+        meta,
+        "agent/b.json",
+        &json!({"state": "busy", "at": NOW - 1, "goal": "fix 12", "action": "Read", "actionSince": NOW - 2_000_000}),
+    )?;
+    put(
+        meta,
+        "agent/c.json",
+        &json!({"state": "waiting", "at": NOW - 1, "tool": "Bash", "goal": "fixing"}),
+    )?;
+
+    let got = get(meta, "sidebar").map_err(|err| err.to_string())?;
+    let agents: Vec<(Value, Value, Value, Value)> = got["workspaces"]
+        .as_array()
+        .ok_or("workspaces")?
+        .iter()
+        .map(|row| {
+            (
+                row["agent"]["state"].clone(),
+                row["agent"]["goal"].clone(),
+                row["agent"]["action"].clone(),
+                row["agent"]["tool"].clone(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        agents,
+        [
+            (json!("empty"), Value::Null, Value::Null, Value::Null),
+            (json!("busy"), Value::Null, Value::Null, Value::Null),
+            (
+                json!("waiting"),
+                json!("fixing"),
+                Value::Null,
+                json!("Bash")
+            ),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let store = Store::new(meta);
+    let limits = Limits {
+        max_pending: 10,
+        expiry_ms: 60_000,
+        max_per_hour: 100,
+    };
+    let new = |argv: &[&str], manual: bool| NewRequest {
+        argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+        cwd: "/w/ws1/app".to_owned(),
+        ws: "ws1".to_owned(),
+        session: None,
+        turn: None,
+        why: "needs it".to_owned(),
+        tainted: false,
+        taint: Vec::new(),
+        timeout_ms: 1000,
+        manual,
+        kind: None,
+    };
+    let now = 1_759_999_990_000;
+    let newer = store
+        .create(&new(&["ls"], false), &"b".repeat(32), &limits, now + 1)
+        .map_err(|err| err.to_string())?;
+    let older = store
+        .create(&new(&["sudo", "ls"], true), &"a".repeat(32), &limits, now)
+        .map_err(|err| err.to_string())?;
+    let expired = store
+        .create(
+            &new(&["pwd"], false),
+            &"c".repeat(32),
+            &limits,
+            now - 120_000,
+        )
+        .map_err(|err| err.to_string())?;
+
+    let got = get(meta, "requests").map_err(|err| err.to_string())?;
+    let rows = got["rows"].as_array().ok_or("rows")?;
+    let seen: Vec<(&str, &str, &str)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row["id"].as_str().unwrap_or_default(),
+                row["status"].as_str().unwrap_or_default(),
+                row["digest"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        seen,
+        [
+            (
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "manual",
+                older.digest.as_str()
+            ),
+            (
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "pending",
+                newer.digest.as_str()
+            ),
+        ]
+    );
+    assert_eq!(expired.id, "c".repeat(32));
+    Ok(())
+}

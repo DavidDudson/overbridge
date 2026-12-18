@@ -38,6 +38,7 @@ pub mod skill;
 mod skills;
 mod stack_verify;
 mod sync_main;
+mod view;
 mod whoami;
 mod widths;
 
@@ -68,6 +69,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["scratch-tree"],
     &["prs", "act"],
     &["sync-main"],
+    &["view"],
 ];
 
 /// How a command ended.
@@ -172,6 +174,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
         }
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
+        ["view", rest @ ..] => view::run(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs", ..] => match skill::Host::from_process() {
@@ -220,6 +223,7 @@ mod tests {
                 "prs",
                 "skill",
                 "sync-main",
+                "view",
             ]
             .contains(&result[0])
         }) {

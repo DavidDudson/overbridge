@@ -297,6 +297,7 @@ fn nonempty_var(name: &str) -> bool {
 fn set(env: &Env, args: &[&str]) -> Result<Outcome, Refusal> {
     let (repo, rest) = match args {
         ["--repo", name, rest @ ..] => (Some(*name), rest),
+        [rest @ .., "--repo", name] => (Some(*name), rest),
         _ => (None, args),
     };
     let rest = match rest {

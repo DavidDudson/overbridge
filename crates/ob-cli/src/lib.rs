@@ -34,8 +34,8 @@ pub mod worklist_refresh;
 pub mod worklist_values;
 
 pub use env::{Env, removed_var_error};
-pub use ob_config::load_root_layers;
 pub use git::{Cli as GitCli, Git};
+pub use ob_config::load_root_layers;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[

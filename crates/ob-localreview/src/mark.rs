@@ -1,0 +1,280 @@
+//! The local-review mark on a workspace record in `state.json`.
+
+use std::path::PathBuf;
+
+use ob_fs::{FsError, LockPolicy, SystemPace, UpdateError, read_json, update_json};
+use ob_git::GitRead;
+use serde_json::{Map, Value, json};
+
+use crate::Env;
+use crate::failure::Failure;
+use crate::rules::{RiskRequest, js_trim, parse_risk, summary_problem};
+
+type Record = Map<String, Value>;
+
+/// The `reason` of an icebox that waits on a local review.
+const ICEBOX_LOCAL_REVIEW: &str = "local review";
+const ICEBOX_FROZEN: &str = "frozen";
+
+fn state_file(env: &Env<'_>) -> PathBuf {
+    env.meta.join("state.json")
+}
+
+fn worktree(env: &Env<'_>, name: &str, repo: &str) -> PathBuf {
+    env.root.join(name).join(repo)
+}
+
+fn no_workspace(name: &str) -> Failure {
+    Failure(format!("no workspace '{name}'"))
+}
+
+/// A copy of the record of workspace `name`, read without the lock.
+fn read_record(env: &Env<'_>, name: &str) -> Result<Record, Failure> {
+    let state: Option<Value> =
+        read_json(&state_file(env)).map_err(|fault: FsError| Failure(fault.to_string()))?;
+
+    state
+        .as_ref()
+        .and_then(|root| root.get("workspaces"))
+        .and_then(|all| all.get(name))
+        .and_then(Value::as_object)
+        .cloned()
+        .ok_or_else(|| no_workspace(name))
+}
+
+/// The workspace to act on: `--ws`, else the bound one; it must be in `state.json`.
+pub(crate) fn require_ws(env: &Env<'_>, explicit: Option<&str>) -> Result<String, Failure> {
+    let name = explicit
+        .or(env.name)
+        .ok_or("not inside a workspace; cd into one or pass --ws <name>")?;
+
+    read_record(env, name)?;
+
+    Ok(name.to_owned())
+}
+
+fn repos_of(record: &Record) -> Vec<String> {
+    record
+        .get("repos")
+        .and_then(Value::as_object)
+        .map_or_default(|repos| repos.keys().cloned().collect())
+}
+
+fn has_pr(record: &Record) -> bool {
+    record
+        .get("repos")
+        .and_then(Value::as_object)
+        .is_some_and(|repos| {
+            repos
+                .values()
+                .any(|claim| claim.get("pr").is_some_and(|pr| !pr.is_null()))
+        })
+}
+
+/// Whether the mark still describes the workspace: each repo it names is at the recorded commit and has no PR.
+fn awaits_review(env: &Env<'_>, git: &impl GitRead, name: &str, record: &Record) -> bool {
+    let Some(heads) = record
+        .get("localReview")
+        .and_then(|mark| mark.get("heads"))
+        .and_then(Value::as_object)
+    else {
+        return false;
+    };
+    let repos = record.get("repos").and_then(Value::as_object);
+
+    !heads.is_empty()
+        && heads.iter().all(|(repo, sha)| {
+            let claim = repos.and_then(|found| found.get(repo));
+            let at = git.head_sha(&worktree(env, name, repo));
+
+            claim.is_some_and(|claim| claim.get("pr").is_none_or(Value::is_null))
+                && at.is_some_and(|found| sha.as_str() == Some(found.as_str()))
+        })
+}
+
+fn heads_of(
+    env: &Env<'_>,
+    git: &impl GitRead,
+    name: &str,
+    record: &Record,
+) -> Result<Record, Failure> {
+    let heads: Record = repos_of(record)
+        .into_iter()
+        .filter_map(|repo| {
+            let sha = git.head_sha(&worktree(env, name, &repo))?;
+
+            Some((repo, Value::String(sha)))
+        })
+        .collect();
+
+    if heads.is_empty() {
+        return Err(Failure(format!("{name} has no readable worktree to mark")));
+    }
+
+    Ok(heads)
+}
+
+/// Read, change and write `state.json` under its lock; nothing is written when `change` fails.
+fn with_state<Out>(
+    env: &Env<'_>,
+    change: impl FnOnce(&mut Value) -> Result<Out, Failure>,
+) -> Result<Out, Failure> {
+    let done = update_json(
+        &state_file(env),
+        (&env.meta.join("state.lock"), LockPolicy::default()),
+        &SystemPace,
+        || json!({"version": 1, "workspaces": {}}),
+        change,
+    );
+
+    match done {
+        Ok(out) => Ok(out),
+        Err(UpdateError::Aborted(failure)) => Err(failure),
+        Err(UpdateError::Fs(fault)) => Err(Failure(fault.to_string())),
+    }
+}
+
+fn record_mut<'state>(state: &'state mut Value, name: &str) -> Result<&'state mut Record, Failure> {
+    state
+        .get_mut("workspaces")
+        .and_then(Value::as_object_mut)
+        .and_then(|all| all.get_mut(name))
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| no_workspace(name))
+}
+
+/// `local-review ready`: mark the committed work as awaiting review. The line to print on success.
+pub(crate) fn ready(
+    env: &Env<'_>,
+    git: &impl GitRead,
+    explicit: Option<&str>,
+    summary: Option<&str>,
+) -> Result<String, Failure> {
+    if let Some(problem) = summary_problem(summary) {
+        return Err(problem.into());
+    }
+    let name = require_ws(env, explicit)?;
+    let current = read_record(env, &name)?;
+    let dirty: Vec<String> = repos_of(&current)
+        .into_iter()
+        .filter(|repo| git.is_dirty(&worktree(env, &name, repo)))
+        .collect();
+
+    if !dirty.is_empty() {
+        return Err(Failure(format!(
+            "{name} has uncommitted changes in {}; commit them, then mark the work for local review",
+            dirty.join(", ")
+        )));
+    }
+
+    if has_pr(&current) {
+        return Err(Failure(format!(
+            "{name} already has a PR: local review is for work not yet shipped; push to the PR instead"
+        )));
+    }
+    let text = js_trim(summary.unwrap_or_default()).to_owned();
+
+    with_state(env, |state| {
+        let record = record_mut(state, &name)?;
+        let heads = heads_of(env, git, &name, record)?;
+        let kept = record
+            .get("localReview")
+            .filter(|mark| mark.get("heads").and_then(Value::as_object) == Some(&heads))
+            .and_then(|mark| mark.get("risks"))
+            .filter(|risks| risks.as_array().is_some_and(|list| !list.is_empty()))
+            .cloned();
+        let mut mark = Map::new();
+        mark.insert("summary".to_owned(), json!(text));
+        mark.insert("at".to_owned(), json!(ob_gh::iso_text(env.now_ms)));
+        mark.insert("heads".to_owned(), Value::Object(heads));
+
+        if let Some(risks) = kept {
+            mark.insert("risks".to_owned(), risks);
+        }
+        record.insert("localReview".to_owned(), Value::Object(mark));
+
+        Ok(())
+    })?;
+
+    Ok(format!(
+        "{name} is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark"
+    ))
+}
+
+/// `local-review risk`: add a risk mark to the review. The line to print on success.
+pub(crate) fn risk(
+    env: &Env<'_>,
+    git: &impl GitRead,
+    explicit: Option<&str>,
+    request: &RiskRequest<'_>,
+) -> Result<String, Failure> {
+    let name = require_ws(env, explicit)?;
+
+    let added = with_state(env, |state| {
+        let record = record_mut(state, &name)?;
+
+        if !record.contains_key("localReview") || !awaits_review(env, git, &name, record) {
+            return Err(Failure(format!(
+                "{name} is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks"
+            )));
+        }
+        let existing = record
+            .get("localReview")
+            .and_then(|mark| mark.get("risks"))
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        let parsed = parse_risk(request, &repos_of(record), existing)?;
+        let Some(Value::Object(mark)) = record.get_mut("localReview") else {
+            return Err(no_workspace(&name));
+        };
+
+        if let Some(Value::Array(list)) = mark.get_mut("risks") {
+            list.push(parsed.clone());
+        } else {
+            mark.insert("risks".to_owned(), json!([&parsed]));
+        }
+
+        Ok(parsed)
+    })?;
+    let shown = |key: &str| {
+        added
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let lines = added
+        .get("lines")
+        .and_then(Value::as_array)
+        .map_or_default(|pair| {
+            let part = |at: usize| pair.get(at).and_then(Value::as_u64).unwrap_or_default();
+
+            format!(":{}-{}", part(0), part(1))
+        });
+
+    Ok(format!(
+        "{name}: marked {}/{}{lines} as risky for the local review",
+        shown("repo"),
+        shown("file")
+    ))
+}
+
+/// `local-review clear`: take the mark back. The line to print on success.
+pub(crate) fn clear(env: &Env<'_>, explicit: Option<&str>) -> Result<String, Failure> {
+    let name = require_ws(env, explicit)?;
+
+    with_state(env, |state| {
+        let record = record_mut(state, &name)?;
+        record.shift_remove("localReview");
+
+        if let Some(Value::Object(icebox)) = record.get_mut("iceboxed")
+            && icebox.get("reason").and_then(Value::as_str) == Some(ICEBOX_LOCAL_REVIEW)
+        {
+            icebox.insert("reason".to_owned(), json!(ICEBOX_FROZEN));
+        }
+
+        Ok(())
+    })?;
+
+    Ok(format!("{name} is no longer awaiting local review"))
+}
