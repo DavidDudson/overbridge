@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,7 +28,7 @@ afterEach(() => {
 });
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
-const card = (over: Partial<Entry> = {}): Entry => ({ tab: "w", section: Section.Workspaces, glyph: "·", label: "w", ...over });
+const card = (over: Partial<Entry> = {}): Entry => withCard({ tab: "w", section: Section.Workspaces, glyph: "·", label: "w", ...over });
 const now = 10_000_000;
 
 describe("goalOf", () => {

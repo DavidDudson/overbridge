@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { JsonValue } from "../src/json";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +16,7 @@ import { inverse, textWidth } from "../src/term";
 import { cardId, cardLabel } from "../src/top";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
-const entry = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "󰓦", label: tab, ...over });
+const entry = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "󰓦", label: tab, ...over });
 const stacked = entry("a", { label: "12 Add dark mode to the settings page", state: "busy", stacks: [{ prs: [1, 2, 3], current: 2 }], prs: [{ number: 2, status: "failing" }] });
 
 let tmp: string;

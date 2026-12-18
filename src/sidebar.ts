@@ -547,18 +547,11 @@ const watchedOf = (state: State): Set<string> => {
   }
 };
 
-/** Whether `e`'s agent wants you: waiting, background work done, or stopped with work left. A finished or watched one does not. */
+/** Whether `e`'s agent wants you: its card heads with something pending or failing, or it stopped with work left. A card in local review rests there. */
 export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section" | "card">): boolean => {
-  if (e.card) return !restsInLocalReview(e) && cardLane(e.card) === CardLane.NeedsYou;
+  if (restsInLocalReview(e)) return false;
 
-  if (!e.state || !ATTENTION.includes(e.state)) return false;
-
-  // a stop with no verdict yet still wants you: only a finished verdict clears it
-  if (restsInLocalReview(e)) {
-    return false;
-  }
-
-  return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
+  return e.finish === Finish.Stalled || (e.card !== undefined && cardLane(e.card) === CardLane.NeedsYou);
 };
 
 const LANE_OF_CARD: Record<CardLane, Lane> = {
@@ -570,10 +563,7 @@ const LANE_OF_CARD: Record<CardLane, Lane> = {
   [CardLane.Stopped]: Lane.Stopped,
 };
 
-/** The group its running or waiting checks put `e` in, if any. */
-const checksLane = (e: LaneFacts): Lane | undefined => (e.checks?.running ? Lane.Checking : e.checks?.waiting ? Lane.Waiting : undefined);
-
-/** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
+/** The group `e` sits in; undefined for an orchestration tab. What wants you comes first, then the card's own group; a watched workspace that is working or at rest stays under Watching. A card the server has not sent sits with the stopped. */
 export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
 
@@ -582,21 +572,13 @@ export function laneOf(e: LaneFacts): Lane | undefined {
 
   if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
 
-  if (restsInLocalReview(e)) {
-    return Lane.LocalReview;
-  }
-
-  if (e.card) return LANE_OF_CARD[cardLane(e.card)];
+  if (restsInLocalReview(e)) return Lane.LocalReview;
 
   if (wantsYou(e)) return Lane.NeedsYou;
 
-  const checkLane = checksLane(e);
+  const lane = e.card ? LANE_OF_CARD[cardLane(e.card)] : Lane.Stopped;
 
-  if (checkLane) return checkLane;
-
-  if (e.section === Section.Watching) return Lane.Watching;
-
-  return e.state === "busy" ? Lane.Working : Lane.Stopped;
+  return e.section === Section.Watching && (lane === Lane.Working || lane === Lane.Stopped) ? Lane.Watching : lane;
 }
 
 /** `e` with the hourglass while its checks wait. */
@@ -798,21 +780,11 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.asleep) return withTask(ASLEEP_TEXT, e);
 
-  if (e.card) return withTask(cardText(e.card, e), e);
-
-  const lane = laneOf(e);
-
-  if (lane === Lane.Checking) return withTask({ text: `checking${e.checks!.running > 1 ? ` ${e.checks!.running}` : ""}`, color: "blue" }, e);
-
-  if (lane === Lane.Waiting) return withTask({ text: `waiting ${e.checks!.waiting}`, color: "grey" }, e);
-
-  if (e.section === Section.Watching && isResting(e.state)) {
-    return withTask({ text: "watching", color: "cyan" }, e);
-  }
-
   if (e.state === "done" && e.finish === Finish.Stalled) {
     return withTask({ text: STALLED_TEXT, color: "yellow" }, e);
   }
+
+  if (e.card) return withTask(cardText(e.card, e), e);
 
   // an orchestration tab has no task, so no suffix
   const claude = e.state ? stateText(e) : e.task ? NO_SESSION_TEXT : undefined;
@@ -822,13 +794,13 @@ function statusFor(e: Entry): StatusLine | undefined {
   return withTask(claude, e);
 }
 
-/** The words of a card's status line: its headline, then its chips; a working card keeps what it is doing, which the card does not carry. */
+/** The words of a card's status line: its headline, then its chips. A working card keeps what it is doing, and a card of an agent with a clock keeps the clock, which the card does not carry. */
 function cardText({ headline, chips }: StateCard, e: Entry): StatusLine {
-  const working = headline.key === "run.working" && e.state ? stateText(e) : undefined;
-  const lead = working?.text ?? headline.text;
-  const text = [lead, ...chips.map((chip) => chip.text)].join(" · ");
+  const agent = e.state ? stateText(e) : undefined;
+  const working = headline.key === "run.working" ? agent : undefined;
+  const text = [working?.text ?? headline.text, ...chips.map((chip) => chip.text)].join(" · ");
 
-  return { ...(working ?? {}), text, color: working?.color ?? colorOf(headline) };
+  return { ...agent, text, color: working?.color ?? colorOf(headline) };
 }
 
 /** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */

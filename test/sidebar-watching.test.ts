@@ -1,8 +1,9 @@
+import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { Finish } from "../src/finish";
 import { type Entry, entryHeights, renderSidebar, Section, sortEntries, STALLED_GLYPH, startsLane, wantsYou, WATCHING_GLYPH, withFinish, workspacesTitle } from "../src/sidebar";
 
-const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "󰄬", label: tab, ...over });
+const card = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "󰄬", label: tab, ...over });
 const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
 
 describe("finish verdicts on cards", () => {
@@ -13,8 +14,8 @@ describe("finish verdicts on cards", () => {
     expect([finished.glyph, wantsYou(finished)]).toEqual(["󰄬", false]);
   });
 
-  test("a stop with no verdict yet still wants you; waiting always does", () => {
-    expect(wantsYou(card("a", { state: "done" }))).toBe(true);
+  test("a stop with no verdict yet rests; waiting always wants you", () => {
+    expect(wantsYou(card("a", { state: "done" }))).toBe(false);
     expect(wantsYou(card("a", { state: "waiting", section: Section.Watching }))).toBe(true);
   });
 
