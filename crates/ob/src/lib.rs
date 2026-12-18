@@ -57,6 +57,9 @@ pub const CLIENTS: &[Ported] = &[
 /// The commands `ob-work` runs with the process's stdout, stderr and exit code: `whoami`, `phase`, `ahead`.
 pub const WORK: &[Ported] = ob_work::ROUTES;
 
+/// The commands `ob-life` runs with the process's stderr and exit code: the workspace lifecycle, `release`, `cleanup mark`.
+pub const LIFE: &[Ported] = ob_life::ROUTES;
+
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 

@@ -1,0 +1,16 @@
+# name | bound workspace (- for none) | arguments, one shell word each
+release-one | w1 | release app
+release-all | w1 | release
+release-unknown-repo | w1 | release nope
+release-unbound | - | release
+release-ghost-ws | - | release --ws ghost
+release-reason-alone | w1 | release --reason x
+release-cleanup-no-reason | w1 | release --cleanup
+release-cleanup | w1 | release --cleanup --reason 'done here' --items a,b
+mark | w1 | cleanup mark --reason 'spike done' --items 'A-1, B-2,'
+mark-no-reason | w1 | cleanup mark
+mark-blank-reason | w1 | cleanup mark --reason '  '
+mark-usage | w1 | cleanup mark extra --reason x
+mark-over-old | w2 | cleanup mark --reason fresh
+unmark | w2 | cleanup unmark
+unmark-usage | w2 | cleanup unmark extra

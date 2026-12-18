@@ -1979,6 +1979,7 @@ dependencies = [
  "ob-cli",
  "ob-history-native",
  "ob-job",
+ "ob-life",
  "ob-mcp",
  "ob-testkit",
  "ob-work",
@@ -2213,6 +2214,21 @@ dependencies = [
  "rstest",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ob-life"
+version = "0.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-fs",
+ "ob-spawn",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

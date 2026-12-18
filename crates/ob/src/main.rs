@@ -5,7 +5,7 @@ use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
 use anyhow::{Context as _, Result};
-use ob::{CLIENTS, DAEMON, PORTED, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli};
+use ob::{CLIENTS, DAEMON, LIFE, PORTED, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli};
 use ob_cli::{Env, GitCli, Outcome};
 
 fn main() -> Result<()> {
@@ -29,6 +29,10 @@ fn main() -> Result<()> {
     }
 
     if let Some(code) = work(&args) {
+        std::process::exit(code);
+    }
+
+    if let Some(code) = life(&args) {
         std::process::exit(code);
     }
 
@@ -153,6 +157,25 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         ob_check::Exit::Code(code) => Some(code),
         ob_check::Exit::Fallback => None,
     }
+}
+
+/// Run a workspace lifecycle command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+fn life(args: &[std::ffi::OsString]) -> Option<i32> {
+    let env = Env::from_process()?;
+
+    if route(LIFE, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
+
+    ob_life::run(&env, now_ms, &words, &mut std::io::stderr())
 }
 
 /// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).

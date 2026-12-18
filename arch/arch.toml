@@ -29,6 +29,7 @@ ob-history = 1
 ob-history-native = 2
 ob-ids = 0
 ob-job = 1
+ob-life = 3
 ob-meter = 0
 ob-mcp = 3
 ob-mux = 1
@@ -57,7 +58,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 8
+ob = 9
 ob-check = 7
 ob-cli = 6
 ob-guard = 4
@@ -105,6 +106,7 @@ default = 0
 
 [pub-budget.crates]
 ob-job = 5
+ob-life = 2
 ob-meter = 9
 ob-cache = 27
 ob-check = 83
@@ -136,7 +138,7 @@ ob-units = 7
 ob-view = 27
 ob-watch = 98
 ob-work = 12
-ob = 14
+ob = 15
 obd-client = 14
 obd-cmd = 2
 obd = 461

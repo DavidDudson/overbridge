@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { markLive, markText, parseItems, readHeadSha } from "../src/cleanup-mark";
+import { markLive, markText, readHeadSha } from "../src/cleanup-mark";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -26,11 +26,6 @@ describe("markLive", () => {
 test("markText names the filed items", () => {
   expect(markText({ reason: "split" })).toBe("split");
   expect(markText({ reason: "split", items: ["#4", "#5"] })).toBe("split (filed #4, #5)");
-});
-
-test("parseItems drops blanks", () => {
-  expect(parseItems(" #4, ,#5,")).toEqual(["#4", "#5"]);
-  expect(parseItems(undefined)).toEqual([]);
 });
 
 describe("readHeadSha", () => {
