@@ -1,8 +1,8 @@
 //! `overbridge stack verify [--fix] [--below a,b]`: the check `gh stack init/link/add/push/submit` needs first.
 //!
 //! Each lower branch of a stack is lined up with origin (a stale local copy would be force-pushed over the real one, and
-//! GitHub closes its PR), then the push is checked to drop nothing from origin. A failure or an argument TypeScript words
-//! (usage, a fetch error, a catalog this cannot read) is left to TypeScript before anything is printed.
+//! GitHub closes its PR), then the push is checked to drop nothing from origin. Every failure (usage, a fetch error, a
+//! catalog this cannot read, a directory outside a repo) is worded here and exits 1.
 
 use std::path::Path;
 
@@ -235,18 +235,41 @@ fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
 }
 
 /// Fetch every lower branch into its tracking ref (an explicit refspec: `remote.origin.fetch` may not cover it); a branch
-/// origin does not have is simply not pushed. True when every fetch worked or only found no such branch.
-fn fetch_lower(git: &dyn Git, below: &[String]) -> bool {
-    below.iter().all(|branch| {
+/// origin does not have is simply not pushed. The first real failure, worded for the user, or none when every fetch
+/// worked or only found no such branch.
+fn fetch_lower(git: &dyn Git, below: &[String]) -> Option<String> {
+    below.iter().find_map(|branch| {
         let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
         let result = git.run(&["fetch", "origin", &spec, "--quiet"]);
 
-        result.ok
+        if result.ok
             || result
                 .stderr
                 .to_lowercase()
                 .contains("couldn't find remote ref")
+        {
+            return None;
+        }
+        let why = if result.stderr.is_empty() {
+            "git fetch failed"
+        } else {
+            result.stderr.as_str()
+        };
+
+        Some(format!(
+            "could not fetch origin/{branch}, so the lower branches cannot be checked: {why}"
+        ))
     })
+}
+
+/// The usage line, printed for any argument this command does not read.
+const USAGE: &str = "usage: overbridge stack verify [--fix] [--below <branch>,<branch>]";
+
+/// A failure: `overbridge: <message>` on stderr and exit 1.
+fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
+    writeln!(io.err, "overbridge: {message}").unwrap_or_default();
+
+    Exit::Code(1)
 }
 
 /// The arguments after `stack`: `verify` with `--fix` and `--below a,b` (the last of each wins). None for anything else.
@@ -281,12 +304,12 @@ fn parse(args: &[&str]) -> Option<(bool, Option<Vec<String>>)> {
 /// `stack verify` with its arguments after the command word: JSON, and exit 1 when a push would not be safe.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some((fix, below)) = parse(args) else {
-        return Exit::Fallback;
+        return refuse(io, USAGE);
     };
     let top = run_out(&env.cwd, &["rev-parse", "--show-toplevel"]);
 
     if !top.ok || top.stdout.is_empty() {
-        return Exit::Fallback;
+        return refuse(io, "run this from inside a repo worktree");
     }
     let dir = Path::new(&top.stdout);
     let git = In(dir);
@@ -295,7 +318,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         Some(repo) => {
             let bare = env.root.join(".bare").join(format!("{repo}.git"));
             let Some(stacks) = read_stacks(&bare) else {
-                return Exit::Fallback;
+                return refuse(io, &format!("cannot read the stacks of {repo}"));
             };
 
             containing(&stacks, &branch)
@@ -313,8 +336,23 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     });
 
     // a stale origin ref would make every later check pass against old data
-    if !git.ok(&["fetch", "origin", "--quiet"]) || !fetch_lower(&git, &lower) {
-        return Exit::Fallback;
+    let fetched = git.run(&["fetch", "origin", "--quiet"]);
+
+    if !fetched.ok {
+        let why = if fetched.stderr.is_empty() {
+            "git fetch failed"
+        } else {
+            fetched.stderr.as_str()
+        };
+
+        return refuse(
+            io,
+            &format!("could not fetch origin, so the lower branches cannot be checked: {why}"),
+        );
+    }
+
+    if let Some(message) = fetch_lower(&git, &lower) {
+        return refuse(io, &message);
     }
     let layers = verify(&git, &lower, fix);
     let ok = layers.iter().all(|line| line.stop.is_none());
@@ -570,6 +608,99 @@ mod tests {
                 .stop
                 .is_some_and(|text| text.starts_with("lower could not be moved to origin/lower: "))
         );
+    }
+
+    #[test]
+    fn a_rewrite_that_kept_every_patch_drops_nothing() {
+        let ws = world(|ws| {
+            git(&ws.work, &["checkout", "-q", "lower"]);
+            git(
+                &ws.work,
+                &[
+                    "commit",
+                    "-q",
+                    "--amend",
+                    "--no-edit",
+                    "--date",
+                    "2020-01-01T00:00:00",
+                ],
+            );
+        });
+        let layer = judged(&ws, false).into_iter().next().unwrap();
+
+        assert_eq!((layer.action, layer.drops), (Action::Diverged, 0));
+    }
+
+    #[test]
+    fn fetching_lower_branches_reaches_a_clone_whose_refspec_is_narrow() {
+        let ws = world(|ws| {
+            git(
+                &ws.work,
+                &[
+                    "config",
+                    "remote.origin.fetch",
+                    "+refs/heads/main:refs/remotes/origin/main",
+                ],
+            );
+            git(&ws.work, &["update-ref", "-d", "refs/remotes/origin/lower"]);
+        });
+        let below = ["lower".to_owned(), "nope".to_owned()];
+
+        assert_eq!(fetch_lower(&In(&ws.work), &below), None);
+        git(
+            &ws.work,
+            &["rev-parse", "--verify", "refs/remotes/origin/lower"],
+        );
+    }
+
+    #[test]
+    fn a_fetch_failure_other_than_a_missing_branch_names_the_branch() {
+        let ws = world(|_| {});
+
+        git(
+            &ws.work,
+            &["remote", "set-url", "origin", "/nonexistent/origin.git"],
+        );
+        let message = fetch_lower(&In(&ws.work), &["lower".to_owned()]).unwrap();
+
+        assert!(
+            message.starts_with(
+                "could not fetch origin/lower, so the lower branches cannot be checked: "
+            ),
+            "{message}"
+        );
+    }
+
+    /// What `run` printed to stderr and exited with, from `cwd`.
+    fn ran(cwd: &Path, args: &[&str]) -> (Exit, String) {
+        let env = Env {
+            cwd: cwd.to_path_buf(),
+            root: cwd.to_path_buf(),
+            name: None,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            &env,
+            args,
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        (exit, String::from_utf8(err).unwrap())
+    }
+
+    #[rstest]
+    #[case(&["verify", "--rebase"], "overbridge: usage: overbridge stack verify [--fix] [--below <branch>,<branch>]\n")]
+    #[case(&[], "overbridge: usage: overbridge stack verify [--fix] [--below <branch>,<branch>]\n")]
+    #[case(&["verify"], "overbridge: run this from inside a repo worktree\n")]
+    fn failures_are_worded_here_and_exit_1(#[case] args: &[&str], #[case] want: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let (exit, err) = ran(&dir.path().canonicalize().unwrap(), args);
+
+        assert_eq!((exit, err.as_str()), (Exit::Code(1), want));
     }
 
     #[rstest]
