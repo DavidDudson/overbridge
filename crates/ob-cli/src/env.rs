@@ -17,7 +17,7 @@ pub struct Env {
 impl Env {
     /// The context from variable lookups `get` and the working folder `cwd`.
     ///
-    /// A pre-rename `WS_*` variable stands in for its `OVERBRIDGE_*` one (see [`legacy_notices`]); an empty root is the
+    /// A pre-rename `WS_*` variable stands in for its `OVERBRIDGE_*` one (see `legacy_notices`); an empty root is the
     /// working folder and an empty name is no name, as `path.resolve` and `||` read them. None only when there is no
     /// `HOME` to default the root from, or when the root holds a pre-rename `.ws` folder and no `.overbridge`
     /// (TypeScript migrates it).
