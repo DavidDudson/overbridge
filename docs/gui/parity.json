@@ -9,8 +9,8 @@
   {
     "id": "terminal",
     "surface": "Agent terminal of each workspace",
-    "status": "missing",
-    "note": "No terminal pane crate is on main, so the window cannot host an agent session.",
+    "status": "partial",
+    "note": "The Claude pane of the opened tab runs on ptyd and takes the keyboard (Alt-Escape returns to the list); the keystroke-to-paint budget, idle CPU with 17 sessions, and the Wayland, X11 and macOS runs are unmeasured.",
     "blocking": true
   },
   {

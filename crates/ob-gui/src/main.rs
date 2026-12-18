@@ -8,6 +8,7 @@ mod controller;
 mod options;
 mod shell;
 mod sidebar;
+mod terminals;
 mod theme_file;
 mod workspace_list;
 
