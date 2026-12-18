@@ -43,7 +43,7 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go | next*) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layout* | go | next* | rlagents*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
@@ -67,6 +67,10 @@ case "${2:-}" in
   nextice) agent w4 "{\"state\":\"waiting\",\"at\":$future}" ;;
   nextbad) agent w1 'not json'; agent w2 '{"state":"nonsense","at":1}' ;;
   nextroot) agent @root "{\"state\":\"waiting\",\"at\":$future}" ;;
+  rlbusy | mdlbusy) agent w1 "{\"state\":\"busy\",\"at\":$future}" ;;
+  mdlcfg) printf 'agent-launch:\n  claude:\n    args: ["--model", "opus"]\n' > "$root/config.yml" ;;
+  mdlbadcfg) printf 'agent-launch: 5\n' > "$root/config.yml" ;;
+  mdlws) jq '.workspaces.w1.launch = {env: {}, args: ["--model", "haiku"]}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
 # layout variants: the sidebar width, the leader, and a transcript for resume

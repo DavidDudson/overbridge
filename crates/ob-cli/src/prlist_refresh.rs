@@ -125,70 +125,70 @@ impl Gh for CommandGh {
 
 /// Run `cmd` (in `dir` when given), killing it after `limit`.
 fn run_command(cmd: &[String], dir: Option<&Path>, limit: Duration) -> Option<Done> {
-        let (program, args) = cmd.split_first()?;
-        let mut command = Command::new(program);
+    let (program, args) = cmd.split_first()?;
+    let mut command = Command::new(program);
 
-        command
-            .args(args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
 
-        if let Some(folder) = dir {
-            command.current_dir(folder);
-        }
-        let mut child = command.spawn().ok()?;
-        let (tx, rx) = mpsc::channel();
+    if let Some(folder) = dir {
+        command.current_dir(folder);
+    }
+    let mut child = command.spawn().ok()?;
+    let (tx, rx) = mpsc::channel();
 
-        if let Some(mut pipe) = child.stdout.take() {
-            let tx = tx.clone();
-            std::thread::spawn(move || {
-                let mut buf = Vec::new();
-                pipe.read_to_end(&mut buf).unwrap_or_default();
-                tx.send((true, buf)).unwrap_or_default();
+    if let Some(mut pipe) = child.stdout.take() {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            pipe.read_to_end(&mut buf).unwrap_or_default();
+            tx.send((true, buf)).unwrap_or_default();
+        });
+    }
+
+    if let Some(mut pipe) = child.stderr.take() {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            pipe.read_to_end(&mut buf).unwrap_or_default();
+            tx.send((false, buf)).unwrap_or_default();
+        });
+    }
+    let deadline = Instant::now()
+        .checked_add(limit)
+        .unwrap_or_else(Instant::now);
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+
+    for _ in 0..2 {
+        let wait = deadline.saturating_duration_since(Instant::now());
+        let Ok((is_stdout, buf)) = rx.recv_timeout(wait) else {
+            child.kill().unwrap_or_default();
+            drop(child.wait());
+
+            return Some(Done {
+                ok: false,
+                code: Some(124),
+                stdout: String::new(),
+                stderr: format!("{program} timed out after {}s", limit.as_secs()),
             });
+        };
+
+        if is_stdout {
+            stdout = buf;
+        } else {
+            stderr = buf;
         }
+    }
+    let code = child.wait().ok().and_then(|text_s| text_s.code());
 
-        if let Some(mut pipe) = child.stderr.take() {
-            std::thread::spawn(move || {
-                let mut buf = Vec::new();
-                pipe.read_to_end(&mut buf).unwrap_or_default();
-                tx.send((false, buf)).unwrap_or_default();
-            });
-        }
-        let deadline = Instant::now()
-            .checked_add(limit)
-            .unwrap_or_else(Instant::now);
-        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
-
-        for _ in 0..2 {
-            let wait = deadline.saturating_duration_since(Instant::now());
-            let Ok((is_stdout, buf)) = rx.recv_timeout(wait) else {
-                child.kill().unwrap_or_default();
-                drop(child.wait());
-
-                return Some(Done {
-                    ok: false,
-                    code: Some(124),
-                    stdout: String::new(),
-                    stderr: format!("{program} timed out after {}s", limit.as_secs()),
-                });
-            };
-
-            if is_stdout {
-                stdout = buf;
-            } else {
-                stderr = buf;
-            }
-        }
-        let code = child.wait().ok().and_then(|text_s| text_s.code());
-
-        Some(Done {
-            ok: code == Some(0),
-            code,
-            stdout: js_trim(&String::from_utf8_lossy(&stdout)).to_owned(),
-            stderr: js_trim(&String::from_utf8_lossy(&stderr)).to_owned(),
-        })
+    Some(Done {
+        ok: code == Some(0),
+        code,
+        stdout: js_trim(&String::from_utf8_lossy(&stdout)).to_owned(),
+        stderr: js_trim(&String::from_utf8_lossy(&stderr)).to_owned(),
+    })
 }
 
 fn call(gh: &dyn Gh, cmd: &[String], limit: Duration) -> Result<Done, Bad> {

@@ -20,7 +20,7 @@ use crate::state::read_state_value;
 const REMOVING_GRACE_MS: u64 = 30_000;
 
 /// The longest `ps` may take to answer whether a worker lives.
-const PS_LIMIT: Duration = Duration::from_secs(5);
+pub(crate) const PS_LIMIT: Duration = Duration::from_secs(5);
 
 type Record = Map<String, Value>;
 

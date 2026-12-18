@@ -328,7 +328,13 @@ fn a_relaunch_that_must_not_happen_is_refused_before_anything_is_written() -> Re
         "{}",
         usage.err
     );
-    assert_eq!(env.code, -1, "--env is TypeScript's");
+    assert_eq!(env.code, 1);
+    assert!(
+        env.err
+            .contains("--env and agent arguments are for the user"),
+        "{}",
+        env.err
+    );
     assert_eq!(bad.code, 1);
     assert!(
         bad.err

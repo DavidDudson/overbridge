@@ -187,6 +187,10 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             ]);
         }
 
+        if name.ends_with("-for-the-user") {
+            extra.push(("CLAUDECODE", "1"));
+        }
+
         if is_checkout || is_cleanup {
             extra.push(("PATH", path.as_str()));
         }

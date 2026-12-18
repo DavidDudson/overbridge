@@ -204,3 +204,23 @@ thawdrophook-post-add-and-checkout | - | thaw w3
 thawdropexists-folder-taken | - | thaw w3
 thawdropbad-branch-undone | - | thaw w3
 thawdropghost-unknown-repo-undone | - | thaw w3
+# relaunch and model: the inputs the TypeScript handled that the first port left to it
+rlbusy-refuses-mid-turn | - | relaunch w1
+rl-env-for-the-user | - | relaunch w1 --env A=1 --force
+rl-agent-args-for-the-user | - | relaunch w1 --force -- --foo
+rl-terminator-first | - | relaunch -- w1
+rl-two-names | - | relaunch w1 w2
+rl-prompt-dashed | - | relaunch w1 --prompt --x
+rl-prompt-then-terminator | - | relaunch w1 --prompt --
+rl-ghost | - | relaunch ghost
+rlagents-claude-only-on-agy | - | relaunch w3 --chrome
+rlagents-iceboxed | - | relaunch w4
+mdl-prints-default | - | model w1
+mdlcfg-prints-root-model | - | model w1
+mdlws-prints-own-model | - | model w1
+mdlbadcfg-config-error | - | model w1
+mdl-bad-model | - | model w1 'bad model'
+mdl-too-many | - | model w1 a b
+mdl-no-args | - | model
+mdl-ghost | - | model ghost sonnet
+mdlbusy-refuses-mid-turn | - | model w1 sonnet

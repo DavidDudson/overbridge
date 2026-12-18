@@ -43,8 +43,8 @@ pub use keep::{
 };
 pub use launch::{
     CHROME_ARG, CODE_MODE_ENV, DEFAULT_MODEL, EnvFault, LaunchFlags, code_mode_default,
-    env_name_fault, is_empty_launch, launch_from_flags, launch_model, launch_of, layer_launch,
-    merge_launch, model_fault, only_model_changed, only_shorthands, parse_env_pairs,
+    env_name_fault, is_empty_launch, launch_fault, launch_from_flags, launch_model, launch_of,
+    layer_launch, merge_launch, model_fault, only_model_changed, only_shorthands, parse_env_pairs,
     uses_claude_only, with_model,
 };
 pub use plugins::{
