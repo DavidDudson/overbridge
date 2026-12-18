@@ -268,7 +268,8 @@ case "${2:-}" in
     printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"%s/w1":{"hasTrustDialogAccepted":true},"%s/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"%s/w9":{"hasTrustDialogAccepted":true}}}\n' "$real" "$real" "$real" > "$root/claude-config/.claude.json"
     printf '{"theme":"dark","trustedWorkspaces":["/x","%s/w6"]}\n' "$real" > "$root/agy-settings.json"
     for file in agent/w1.json agent/w1.launcher.json agent/w1.relaunch.json agent/w1.shell agent/w1.zero-comments agent/w1.zero-comments.seen.json agent/w1.turn.json agent/w1.sub/one context/w1.json phase/w1.json progress/w1.json progress/w1.stage.json sidebars/w1 workspaces/w1.settings.json pr-view/w1/a.json tmp/w1/scratch/note artifacts/w1/a.html propose/w1.json agent/w2.json agent/w9.json; do
-      printf '{"pid":999999,"child":999998}\n' > "$meta/$file"
+      # above Linux's pid_max (4194304) and macOS's (99999), so no process has them and nothing can be signalled
+      printf '{"pid":2000000000,"child":2000000001}\n' > "$meta/$file"
     done
     jq '.workspaces.w6 = {created: "2026-01-04T00:00:00.000Z", repos: {}, agent: "agy"}' "$meta/state.json" > "$meta/state.tmp"
     mv "$meta/state.tmp" "$meta/state.json"

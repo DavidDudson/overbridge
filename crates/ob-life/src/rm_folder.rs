@@ -36,16 +36,28 @@ fn kept_files(ws: &str) -> Vec<String> {
     .into()
 }
 
-/// `rm -rf`: a missing path is fine, a link is removed and not followed.
-fn remove_any(path: &Path) {
-    let Ok(found) = std::fs::symlink_metadata(path) else {
-        return;
+/// `rm -rf`: a missing path is fine, a link is removed and not followed. Any other fault ends the removal, as `rmSync` throws it.
+fn remove_any(path: &Path) -> Result<(), RemoveError> {
+    let stuck = |fault: std::io::Error| {
+        failed(format!(
+            "could not remove {}: {fault}; the workspace is partly removed",
+            path.display()
+        ))
+    };
+    let found = match std::fs::symlink_metadata(path) {
+        Ok(found) => found,
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(fault) => return Err(stuck(fault)),
+    };
+    let done = if found.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
     };
 
-    if found.is_dir() {
-        drop(std::fs::remove_dir_all(path));
-    } else {
-        drop(std::fs::remove_file(path));
+    match done {
+        Err(fault) if fault.kind() != std::io::ErrorKind::NotFound => Err(stuck(fault)),
+        Ok(()) | Err(_) => Ok(()),
     }
 }
 
@@ -138,13 +150,68 @@ pub(crate) fn remove_folder(folder: &Folder<'_>, err: &mut dyn Write) -> Result<
     if folder.agy {
         untrust_agy(folder, err, &dir);
     }
-    remove_any(&dir);
+    remove_any(&dir)?;
     drop_scratch(folder, err);
-    remove_any(&meta.join("agent").join(format!("{}.sub", folder.ws)));
+    remove_any(&meta.join("agent").join(format!("{}.sub", folder.ws)))?;
 
     for file in kept_files(folder.ws) {
-        remove_any(&meta.join(file));
+        remove_any(&meta.join(file))?;
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_missing_path_is_fine_and_a_link_goes_without_its_target() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let target = dir.path().join("target");
+        let link = dir.path().join("link");
+
+        std::fs::create_dir_all(&target).expect("dir");
+        std::fs::write(target.join("keep"), "x").expect("file");
+        std::os::unix::fs::symlink(&target, &link).expect("link");
+
+        assert_eq!(remove_any(&dir.path().join("gone")), Ok(()));
+        assert_eq!(remove_any(&link), Ok(()));
+        assert_eq!(
+            (
+                link.symlink_metadata().is_err(),
+                target.join("keep").exists()
+            ),
+            (true, true)
+        );
+        assert_eq!(remove_any(&target), Ok(()));
+        assert!(!target.exists());
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_removed_is_a_failure() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().expect("tmp");
+        let locked = dir.path().join("locked");
+        let file = locked.join("a");
+
+        std::fs::create_dir_all(&locked).expect("dir");
+        std::fs::write(&file, "x").expect("file");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).expect("chmod");
+        let root = std::fs::write(locked.join("probe"), "").is_ok();
+        let got = remove_any(&file);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        // root removes from any folder, so there is nothing to refuse
+        if root {
+            return;
+        }
+        assert!(
+            matches!(got, Err(RemoveError::Failed(text)) if text.starts_with("could not remove "))
+        );
+        assert!(file.exists());
+    }
 }

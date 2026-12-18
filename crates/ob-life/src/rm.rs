@@ -57,12 +57,29 @@ fn from_failure(failure: Failure) -> RemoveError {
 }
 
 /// The limits of a removal: the root `config.yml`'s `life.remove` over the defaults.
-fn limits(root: &std::path::Path) -> Remove {
-    std::fs::read_to_string(root.join("config.yml"))
-        .ok()
-        .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok())
-        .and_then(|found| LifeSection::from_config(&found).ok())
-        .map_or_else(Remove::default, |section| section.remove)
+///
+/// The defaults serve a root with no `config.yml`, or none with a `life` key. A file that cannot be read, or one whose `life` section
+/// does not fit, refuses the removal before it stops anything: running with limits the user did not set would hide the mistake.
+fn limits(root: &std::path::Path) -> Result<Remove, RemoveError> {
+    let file = root.join("config.yml");
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Remove::default());
+        }
+        Err(fault) => {
+            return Err(failed(format!(
+                "cannot read {}: {fault}; nothing was removed",
+                file.display()
+            )));
+        }
+    };
+    let found = ob_cli::parse_yaml(&text, "config.yml")
+        .map_err(|fault| failed(format!("{fault}; nothing was removed")))?;
+
+    LifeSection::from_config(&found)
+        .map(|section| section.remove)
+        .map_err(|fault| failed(format!("{}: {fault}; nothing was removed", file.display())))
 }
 
 fn millis(value: ob_units::Duration) -> Duration {
@@ -245,6 +262,7 @@ fn remove_listed(
         },
         &mut *io.err,
     )?;
+    // the worktrees and the folder are gone: whatever goes wrong now is a failure to report, never a run for TypeScript to repeat
     update_state(&env.meta(), |state| {
         state
             .get_mut("workspaces")
@@ -254,7 +272,12 @@ fn remove_listed(
 
         Ok(())
     })
-    .map_err(from_failure)?;
+    .map_err(|fault| match fault {
+        Failure::Message(text) => failed(text),
+        Failure::Fallback => failed(format!(
+            "{ws} is removed, but state.json could not be updated to drop it; run overbridge cleanup to see what is left"
+        )),
+    })?;
     drop(writeln!(io.err, "removed {ws}"));
 
     Ok(())
@@ -283,7 +306,7 @@ pub fn remove_workspace(
     if ProcFs::system().is_none() {
         return Err(RemoveError::NeedsTypeScript);
     }
-    let section = limits(&env.root);
+    let section = limits(&env.root)?;
     let plan = Plan {
         env,
         var: io.var,
@@ -308,7 +331,13 @@ pub fn remove_workspace(
     remove_listed(&plan, record, io)
 }
 
-/// `-f` is `--force`, until a `--`.
+/// `-f`, `-ff`, `-fff`: a short-flag cluster of only the boolean `f`.
+fn is_force_cluster(word: &str) -> bool {
+    word.strip_prefix('-')
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte == b'f'))
+}
+
+/// `-f` is `--force`, until a `--`; so is a cluster of nothing but `f` (`-ff`), as Bun's `parseArgs` reads one.
 fn long_force(words: &[&str]) -> Vec<String> {
     let mut after = false;
 
@@ -317,7 +346,7 @@ fn long_force(words: &[&str]) -> Vec<String> {
         .map(|word| {
             after = after || *word == "--";
 
-            if !after && *word == "-f" {
+            if !after && is_force_cluster(word) {
                 "--force".to_owned()
             } else {
                 (*word).to_owned()
@@ -364,7 +393,11 @@ mod tests {
     #[case(&["w1", "-f"], &["w1", "--force"])]
     #[case(&["-f", "w1", "--force"], &["--force", "w1", "--force"])]
     #[case(&["w1", "--", "-f"], &["w1", "--", "-f"])]
-    #[case(&["-ff"], &["-ff"])]
+    #[case(&["w1", "-ff"], &["w1", "--force"])]
+    #[case(&["-fff", "w1", "-f"], &["--force", "w1", "--force"])]
+    #[case(&["-fx"], &["-fx"])]
+    #[case(&["-"], &["-"])]
+    #[case(&["--", "-ff"], &["--", "-ff"])]
     fn a_short_force_is_the_long_one_until_the_separator(
         #[case] words: &[&str],
         #[case] want: &[&str],
