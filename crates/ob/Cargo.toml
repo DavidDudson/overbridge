@@ -24,6 +24,7 @@ ob-proc = { path = "../ob-proc" }
 ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
 ob-life = { path = "../ob-life" }
+ob-state = { path = "../ob-state" }
 ob-mcp = { path = "../ob-mcp" }
 ob-request-cmd = { path = "../ob-request-cmd" }
 ob-work = { path = "../ob-work" }

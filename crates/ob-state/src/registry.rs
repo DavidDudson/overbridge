@@ -1,5 +1,6 @@
 //! Labels, glyphs and colours as data.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The priority class of a card item; a lower class leads the card.
@@ -48,8 +49,8 @@ pub struct Row {
 }
 
 /// A user's change to one row; unset fields keep the default.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "kebab-case")]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Override {
     /// The row to change.
     pub key: String,

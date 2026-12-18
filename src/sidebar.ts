@@ -168,7 +168,7 @@ export interface Entry {
   /** The agent is running a command that is not a check. */
   tooling?: boolean;
   /** On the Orchestrator's card: how many workspaces are watched and how many want you (`withCounts`). */
-  counts?: { watching: number; needsYou: number };
+  counts?: { watching: number; needsYou: number; kinds: [string, number][] };
   /** What the turn is after (`resolving feedback`): replaces the stage section on the status line. */
   goal?: string;
   /** The tool call running now, and when it began. */
@@ -1235,9 +1235,10 @@ interface Segment {
 /** The first line of a fault, cut to `FAULT_SHORT_COLS`. */
 const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
 
-/** The counters of the Orchestrator's card: `2 watching · 1 need you`; undefined when both are zero. */
+/** The counters of the Orchestrator's card: `2 watching · 3 need you (2 plan, 1 CI)`; undefined when both are zero. */
 const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
-  const parts = [c.watching ? `${c.watching} watching` : "", c.needsYou ? `${c.needsYou} need you` : ""].filter(Boolean);
+  const kinds = c.kinds.map(([kind, n]) => `${n} ${kind}`).join(", ");
+  const parts = [c.watching ? `${c.watching} watching` : "", c.needsYou ? `${c.needsYou} need you (${kinds})` : ""].filter(Boolean);
 
   return parts.length ? parts.join(SEGMENT_GAP) : undefined;
 };
@@ -1564,12 +1565,41 @@ export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
 
 export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
 
+/** What a card's headline asks of you, in a word, for the Orchestrator's per-kind counters. */
+const ASK_OF_HEADLINE = new Map<string, string>([
+  ["pending.permission", "permission"],
+  ["pending.question", "question"],
+  ["pending.plan", "plan"],
+  ["pending.request", "request"],
+  ["pending.comments", "comments"],
+  ["pending.review", "review"],
+  ["pending.stuck", "stuck"],
+  ["failure.unsaved", "unsaved"],
+  ["failure.conflict", "conflict"],
+  ["failure.ci", "CI"],
+  ["failure.changes", "changes"],
+]);
+
+/** Each kind of ask among the workspaces that want you, with how many, most first; a workspace whose card asks nothing (a stalled agent, a fault) counts as `stalled`. */
+function askKinds(wanting: Entry[]): [string, number][] {
+  const counts = new Map<string, number>();
+
+  for (const e of wanting) {
+    const kind = (e.card && ASK_OF_HEADLINE.get(e.card.headline.key)) || "stalled";
+
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+
+  return [...counts].sort((a, b) => b[1] - a[1]);
+}
+
 /** The Orchestrator's card with its watched and needs-you counts, which the other orchestration cards do not show. */
 export function withCounts(list: Entry[]): Entry[] {
   const watching = list.filter((e) => e.section === Section.Watching).length;
-  const needsYou = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
+  const wanting = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e));
+  const counts = { watching, needsYou: wanting.length, kinds: askKinds(wanting) };
 
-  return list.map((e) => (isOrchestrator(e) ? { ...e, counts: { watching, needsYou } } : e));
+  return list.map((e) => (isOrchestrator(e) ? { ...e, counts } : e));
 }
 
 /**

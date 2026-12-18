@@ -11,6 +11,7 @@ use std::process::{Command, Stdio};
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::RequestRow;
 use ob_request::{Kind, Status, Store};
+use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
@@ -286,9 +287,9 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
 }
 
 /// The workspace's card with its progress bar; the agent being busy turns a failed current stage into a running one.
-fn card_of(meta: &Path, ws: &str, agent: Option<&AgentIn>, seen: &ob_state::Facts, now: u64) -> ob_proto::gui::StateCard {
+fn card_of(look: &Registry, meta: &Path, ws: &str, agent: Option<&AgentIn>, seen: &ob_state::Facts, now: u64) -> ob_proto::gui::StateCard {
     let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
-    let mut drawn = card::card(seen, now);
+    let mut drawn = card::card(seen, now, look);
 
     drawn.progress = Some(progress::of(meta, ws, busy));
     drawn
@@ -353,6 +354,21 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
 /// `NoView` for an unknown view, a bad name or an argument a view does not take; `NoWorkspace` for a workspace not in
 /// `state.json`; `State` for a `state.json` that does not parse or a record that does not read.
 pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewError> {
+    view_with(meta, path, probe, &Registry::default())
+}
+
+/// The card rows the root config (the parsed `config.yml`, or null without one) describes. A `state:` section that does not fit
+/// draws the compiled-in rows: `config show` and the section check report it, and a card must still draw.
+#[must_use]
+pub fn look(root: &Value) -> Registry {
+    StateSection::registry(root).unwrap_or_default()
+}
+
+/// [`view`] with the card rows drawn from `look`, the compiled-in registry plus the `state:` config overrides.
+///
+/// # Errors
+/// As [`view`].
+pub fn view_with(meta: &Path, path: &str, probe: Probe<'_>, look: &Registry) -> Result<Value, ViewError> {
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
@@ -399,7 +415,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
                     let asked = waiting.get(ws).copied().unwrap_or(0);
                     let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
 
-                    (ws.clone(), card_of(meta, ws, agents.get(ws), &seen, probe.now_ms))
+                    (ws.clone(), card_of(look, meta, ws, agents.get(ws), &seen, probe.now_ms))
                 })
                 .collect();
 
@@ -421,7 +437,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
                 .unwrap_or(0);
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
 
-            let drawn = card_of(meta, &ws, agent.as_ref(), &seen, probe.now_ms);
+            let drawn = card_of(look, meta, &ws, agent.as_ref(), &seen, probe.now_ms);
 
             model(&sidebar::agent(AgentInput {
                 agent,
@@ -450,7 +466,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
             let mut input = caches::top(meta, &ws);
 
-            input.state = Some(card_of(meta, &ws, agent.as_ref(), &seen, probe.now_ms));
+            input.state = Some(card_of(look, meta, &ws, agent.as_ref(), &seen, probe.now_ms));
             model(&top::top(input))
         }
         ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),
