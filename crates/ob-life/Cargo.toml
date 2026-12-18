@@ -21,6 +21,7 @@ ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
 ob-mux = { path = "../ob-mux" }
+ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
 ob-section = { path = "../ob-section" }

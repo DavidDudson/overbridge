@@ -42,6 +42,12 @@ mod pr_record;
 mod press;
 mod relaunch;
 mod release;
+mod rm;
+mod rm_folder;
+mod rm_orphan;
+mod rm_stop;
+mod rm_types;
+mod rm_unsaved;
 mod send;
 mod state;
 mod tab;
@@ -56,6 +62,7 @@ pub use hosted::{
     resize, run_hosted, terminate,
 };
 pub use hosted_net::SocketApi;
+pub use rm::{RemoveError, RemoveIo, remove_workspace};
 
 use failure::Failure;
 
@@ -65,6 +72,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["new"],
     &["checkout"],
     &["release"],
+    &["rm"],
     &["cleanup"],
     &["send"],
     &["layout"],
@@ -137,6 +145,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["new", rest @ ..] => new::run(&mut ctx, rest),
         ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
+        ["rm", rest @ ..] => rm::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),

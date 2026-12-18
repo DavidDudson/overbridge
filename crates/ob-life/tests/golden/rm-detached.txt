@@ -1,0 +1,77 @@
+exit 0
+removed w2
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {},
+      "agent": "agy"
+    }
+  }
+}
+--- files
+.
+./.overbridge
+./.overbridge/agent
+./.overbridge/agent/w1.json
+./.overbridge/agent/w1.launcher.json
+./.overbridge/agent/w1.relaunch.json
+./.overbridge/agent/w1.shell
+./.overbridge/agent/w1.sub
+./.overbridge/agent/w1.sub/one
+./.overbridge/agent/w1.turn.json
+./.overbridge/agent/w1.zero-comments
+./.overbridge/agent/w1.zero-comments.seen.json
+./.overbridge/agent/w9.json
+./.overbridge/artifacts
+./.overbridge/artifacts/w1
+./.overbridge/artifacts/w1/a.html
+./.overbridge/context
+./.overbridge/context/w1.json
+./.overbridge/phase
+./.overbridge/phase/w1.json
+./.overbridge/pr-view
+./.overbridge/pr-view/w1
+./.overbridge/pr-view/w1/a.json
+./.overbridge/progress
+./.overbridge/progress/w1.json
+./.overbridge/progress/w1.stage.json
+./.overbridge/propose
+./.overbridge/propose/w1.json
+./.overbridge/sidebars
+./.overbridge/sidebars/w1
+./.overbridge/state.json
+./.overbridge/tmp
+./.overbridge/tmp/w1
+./.overbridge/tmp/w1/scratch
+./.overbridge/tmp/w1/scratch/note
+./.overbridge/top
+./.overbridge/top/w1.json
+./.overbridge/workspaces
+./.overbridge/workspaces/w1.settings.json
+./agy-settings.json
+./claude-config
+./claude-config/.claude.json
+./home
+./repos.toml
+./w1
+./w1/app
+./w1/app/.git
+./w6
+--- file claude-config/.claude.json
+{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]},"@ROOT@/w1":{"hasTrustDialogAccepted":true},"@ROOT@/w1/app":{"hasTrustDialogAccepted":true,"allowedTools":["b"]},"@ROOT@/w9":{"hasTrustDialogAccepted":true}}}
+--- file agy-settings.json
+{"theme":"dark","trustedWorkspaces":["/x","@ROOT@/w6"]}
+--- worktrees app
+worktree @ROOT@/.bare/app.git
+worktree @ROOT@/w1/app
