@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { Finish } from "../src/finish";
 import { type Entry, entryLines, Lane, laneOf, Section, sortEntries, stateText, WAITING_GLYPH, wantsYou, withWaitingGlyph } from "../src/sidebar";
@@ -5,7 +6,7 @@ import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/a
 import { checksOf } from "../src/sidebar";
 import { metaDir } from "../src/paths";
 
-const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
+const card = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
 const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
 
 describe("lanes", () => {
@@ -24,8 +25,8 @@ describe("lanes", () => {
     expect(laneOf(review)).toBe(Lane.LocalReview);
     expect(wantsYou(review)).toBe(false);
     expect(wantsYou({ ...review, finish: Finish.Stalled })).toBe(false);
-    expect(laneOf({ ...review, state: "busy" })).toBe(Lane.Working);
-    expect(laneOf({ ...review, state: "waiting" })).toBe(Lane.NeedsYou);
+    expect(laneOf(card("r", { ...review, state: "busy" }))).toBe(Lane.Working);
+    expect(laneOf(card("r", { ...review, state: "waiting" }))).toBe(Lane.NeedsYou);
     expect(laneOf({ ...review, fault: "bad record" })).toBe(Lane.NeedsYou);
     expect(plain(entryLines(review, 0, false, 40)).join("\n")).toContain("review: adds the lane");
   });
@@ -48,10 +49,10 @@ describe("lanes", () => {
     expect(sortEntries(list, "alpha").map((e) => e.tab)).toEqual(["a", "b", "c", "d", "e", "f"]);
   });
 
-  test("a waiting card gets the hourglass and says waiting with its count", () => {
+  test("a waiting card gets the hourglass and says its check is queued", () => {
     const e = withWaitingGlyph(card("a", { state: "busy", checks: { running: 0, waiting: 2 } }));
     expect(e.glyph).toBe(WAITING_GLYPH);
-    expect(plain(entryLines(e, 0, false, 30)).join("\n")).toContain("waiting 2");
+    expect(plain(entryLines(e, 0, false, 30)).join("\n")).toContain("check queued");
   });
 
   test("a checking card says checking", () => {

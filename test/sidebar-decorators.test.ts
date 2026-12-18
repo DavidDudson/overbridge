@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ import { textWidth } from "../src/term";
 
 const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, "").trimEnd());
 const spec = (id: string, extra: Partial<DecoratorSpec> = {}): DecoratorSpec => ({ id, run: "x", timeoutSeconds: 10, refreshSeconds: 60, ...extra });
-const card = (tab: string, extra: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "○", label: tab, ...extra });
+const card = (tab: string, extra: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "○", label: tab, ...extra });
 const orch = (tab: string): Entry => ({ tab, section: Section.Orchestration, glyph: "", label: tab });
 
 const state: State = {
