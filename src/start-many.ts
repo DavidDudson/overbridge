@@ -311,12 +311,16 @@ export function realManyDeps(repo: string, extra: string[], provider = () => pro
   return {
     async startOne(id) {
       const child = Bun.spawn({ cmd: [...selfCommand(), "start", repo, id, ...extra], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      let timedOut = false;
       // a child that hangs would hold the whole batch
-      const timer = setTimeout(() => child.kill(), START_TIMEOUT_MS);
+      const timer = setTimeout(() => {
+        timedOut = true;
+        child.kill();
+      }, START_TIMEOUT_MS);
       const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
       clearTimeout(timer);
 
-      return { code, stdout, stderr: code === 0 ? stderr : `${stderr}\nstart did not finish in ${START_TIMEOUT_MS / 60_000} minutes or was killed`.trim() };
+      return { code, stdout, stderr: timedOut ? `${stderr}\nstart did not finish in ${START_TIMEOUT_MS / 60_000} minutes`.trim() : stderr };
     },
     pressure: pressureFromState,
     queueWaiting: () => readQueue().waiting.length,
