@@ -141,7 +141,9 @@ fn mark_holds(
 ) -> bool {
     !mark.heads.is_empty()
         && mark.heads.iter().all(|(repo, sha)| {
-            repos.get(repo).is_some_and(|claim| claim.get("pr").is_none_or(Value::is_null))
+            repos
+                .get(repo)
+                .is_some_and(|claim| claim.get("pr").is_none_or(Value::is_null))
                 && head_of(repo).as_ref() == Some(sha)
         })
 }
@@ -175,9 +177,11 @@ fn review_rows(
                 .as_ref()
                 .is_some_and(|ice| ice.reason.as_deref() == Some(LOCAL_REVIEW));
             let repos = record.get("repos").and_then(Value::as_object);
-            let live = item.local_review.as_ref().zip(repos).is_some_and(|(mark, claims)| {
-                mark_holds(mark, claims, &|repo| head_of(ws, repo))
-            });
+            let live = item
+                .local_review
+                .as_ref()
+                .zip(repos)
+                .is_some_and(|(mark, claims)| mark_holds(mark, claims, &|repo| head_of(ws, repo)));
             let removing = item
                 .removing
                 .as_ref()
@@ -205,7 +209,10 @@ fn review_rows(
 
             Some(ReviewRow {
                 ws: ws.clone(),
-                summary: mark.as_ref().map(|read| read.summary.clone()).unwrap_or_default(),
+                summary: mark
+                    .as_ref()
+                    .map(|read| read.summary.clone())
+                    .unwrap_or_default(),
                 since: since.unwrap_or_default(),
                 claims,
                 iceboxed,
@@ -276,7 +283,13 @@ mod tests {
             .collect()
     }
 
-    fn row(ws: &str, summary: &str, since: &str, claims: &[&str], iceboxed: bool) -> (String, String, String, Vec<String>, bool) {
+    fn row(
+        ws: &str,
+        summary: &str,
+        since: &str,
+        claims: &[&str],
+        iceboxed: bool,
+    ) -> (String, String, String, Vec<String>, bool) {
         (
             ws.to_owned(),
             summary.to_owned(),
@@ -294,7 +307,13 @@ mod tests {
                 row("kept", "held", "2026-12-09T00:00:00Z", &["app:k"], true),
                 row("going", "s", "2026-12-05T10:00:00Z", &["app:x"], false),
                 row("ws-9", "ok", "2026-12-01T10:00:00Z", &["app:feat/b"], false),
-                row("ws-10", "ready", "2026-12-01T10:00:00Z", &["app:feat/a", "lib:?"], false),
+                row(
+                    "ws-10",
+                    "ready",
+                    "2026-12-01T10:00:00Z",
+                    &["app:feat/a", "lib:?"],
+                    false
+                ),
             ]
         );
     }
@@ -309,11 +328,20 @@ mod tests {
     #[test]
     fn a_risk_keeps_its_lines() {
         let found = review_rows(&state(), NOW, &|_| false, &|_, _| Some("aaa".to_owned()));
-        let risks: Vec<_> = found.iter().find(|read| read.ws == "ws-10").map(|read| read.risks.clone()).unwrap_or_default();
+        let risks: Vec<_> = found
+            .iter()
+            .find(|read| read.ws == "ws-10")
+            .map(|read| read.risks.clone())
+            .unwrap_or_default();
 
         assert_eq!(
             risks,
-            vec![Risk { repo: "app".into(), file: "a.ts".into(), lines: Some((1, 4)), why: "wide".into() }]
+            vec![Risk {
+                repo: "app".into(),
+                file: "a.ts".into(),
+                lines: Some((1, 4)),
+                why: "wide".into()
+            }]
         );
     }
 
@@ -331,8 +359,18 @@ mod tests {
         let model = stats(&meta, NOW).expect("stats");
 
         assert_eq!(
-            (model["at"].clone(), model["idleDays"].clone(), model["idle"].clone(), model["findings"]["total"].clone()),
-            (json!(NOW - 1_000), json!(3), json!([{ "ws": "old", "idleDays": 9 }]), json!(0))
+            (
+                model["at"].clone(),
+                model["idleDays"].clone(),
+                model["idle"].clone(),
+                model["findings"]["total"].clone()
+            ),
+            (
+                json!(NOW - 1_000),
+                json!(3),
+                json!([{ "ws": "old", "idleDays": 9 }]),
+                json!(0)
+            )
         );
     }
 }
