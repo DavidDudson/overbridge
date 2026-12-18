@@ -1,4 +1,4 @@
-//! `next`: go to the next tab that needs the user (the twin of `next` in `src/next.ts`).
+//! `next`: go to the next tab that needs the user.
 //!
 //! The first tab after the current one (wrapping, the current one last) in the most urgent attention state any tab is in:
 //! waiting for input, then finished, then finished with background work still running. A tab with a pending change
@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::failure::Failure;
+use crate::opening::sidebar_pane;
 use crate::order::{pid_alive, sidebar_tabs};
 
 /// A subagent marker older than this is a leak and no longer counts as running (`SUBAGENT_MAX_MS`).
@@ -37,7 +38,7 @@ fn stale_ms(state: &str) -> Option<i128> {
     }
 }
 
-fn millis(time: SystemTime) -> Option<i128> {
+fn epoch_ms(time: SystemTime) -> Option<i128> {
     time.duration_since(SystemTime::UNIX_EPOCH)
         .ok()
         .and_then(|since| i128::try_from(since.as_millis()).ok())
@@ -65,8 +66,8 @@ fn running_subagents(meta: &Path, tab: &str, now: i128) -> usize {
                 .metadata()
                 .ok()
                 .and_then(|facts| facts.modified().ok())
-                .and_then(millis)
-                .is_some_and(|started| now - started < SUBAGENT_MAX_MS)
+                .and_then(epoch_ms)
+                .is_some_and(|started| now.saturating_sub(started) < SUBAGENT_MAX_MS)
         })
         .count()
 }
@@ -97,12 +98,12 @@ fn agent_state(meta: &Path, tab: &str, now: i128) -> Attention {
                 .count()
         });
     let at = record.get("at").and_then(recorded_ms);
-    let stale = at.is_some_and(|written| {
-        stale_ms(state).is_some_and(|limit| now - written > limit)
+    let expired = at.is_some_and(|written| {
+        stale_ms(state).is_some_and(|limit| now.saturating_sub(written) > limit)
             && !(state == "busy" && subagents > 0)
     });
 
-    if stale {
+    if expired {
         return Attention::Other;
     }
 
@@ -150,21 +151,25 @@ fn is_pending(proposal: &Value) -> bool {
 /// The tab to go to: the first after `current` (wrapping) in the most urgent state any tab is in.
 fn pick(tabs: &[(String, Attention)], current: Option<&str>) -> Option<String> {
     let start = current.and_then(|tab| tabs.iter().position(|(name, _)| name == tab));
-    let (before, after) = start.map_or((&tabs[..0], tabs), |index| {
-        (&tabs[..index], &tabs[index + 1..])
-    });
+    let ordered: Vec<&(String, Attention)> = start.map_or_else(
+        || tabs.iter().collect(),
+        |index| {
+            tabs.iter()
+                .skip(index.saturating_add(1))
+                .chain(tabs.iter().take(index))
+                .collect()
+        },
+    );
 
     URGENCY.iter().find_map(|wanted| {
-        after
+        ordered
             .iter()
-            .chain(before)
             .find(|(_, state)| state == wanted)
             .map(|(name, _)| name.clone())
     })
 }
 
-/// `overbridge next`.
-/// TypeScript ignores every argument.
+/// Arguments are ignored.
 pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     let meta = ctx.env.meta();
     let now = i128::from(ctx.now_ms);
@@ -184,8 +189,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     match pick(&tabs, ctx.mux.current_tab().as_deref()) {
         None => drop(writeln!(ctx.out, "nothing waiting")),
         Some(target) => {
-            // a switch that fails still prints where it meant to go, as TypeScript does
-            drop(ctx.mux.go_to_tab(&target, None));
+            // the switch result is discarded: the target is printed even when the switch fails
+            let pane = sidebar_pane(ctx, &target);
+            drop(ctx.mux.go_to_tab(&target, pane.as_deref()));
             drop(writeln!(ctx.out, "→ {target}"));
         }
     }

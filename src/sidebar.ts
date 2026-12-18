@@ -1660,7 +1660,11 @@ export function killStep(ws: string, armedAtMs: number | undefined, nowMs: numbe
 
 /** The `a` key: `overbridge next` as a child, which picks the next tab needing the user and switches to it. */
 function goNext(): void {
-  spawnAsync([...selfCommand(), "next"]).catch((e) => reportError("sidebar", e, { what: "next failed" }));
+  spawnAsync([...selfCommand(), "next"])
+    .then((done) => {
+      if (done.code !== 0) reportError("sidebar", new Error(done.stderr), { what: "next failed" });
+    })
+    .catch((e) => reportError("sidebar", e, { what: "next failed" }));
 }
 
 /** Runs `overbridge icebox <ws>` as a child; resolves to idle, or the error when icebox refuses. */
