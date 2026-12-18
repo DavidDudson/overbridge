@@ -11,6 +11,12 @@ use ob_cli::{Env, GitCli, Outcome};
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
+    if let Some(stale) = ob_cli::removed_var_error(|key| std::env::var(key).ok()) {
+        // a closed stderr cannot be reported anywhere, and the exit code is what the caller reads
+        writeln!(std::io::stderr(), "{stale}").unwrap_or_default();
+        std::process::exit(1);
+    }
+
     // an old workspace's settings still call `hook` and `guard`: the guard must block, so they answer before anything else
     if let Some(notice) = legacy_notice(&args) {
         // a closed stream cannot be reported anywhere, and the exit code is what the hook caller reads

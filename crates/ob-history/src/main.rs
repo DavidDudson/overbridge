@@ -70,7 +70,6 @@ struct Args {
 fn meta_dir(arg: Option<PathBuf>) -> Option<PathBuf> {
     arg.or_else(|| {
         let root = std::env::var_os("OVERBRIDGE_ROOT")
-            .or_else(|| std::env::var_os("WS_ROOT"))
             .map(PathBuf::from)
             .or_else(|| {
                 std::env::var_os("HOME").map(|head| PathBuf::from(head).join("workspaces"))

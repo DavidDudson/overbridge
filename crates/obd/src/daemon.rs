@@ -78,12 +78,10 @@ impl Config {
         uid: u32,
         tmp: &Path,
     ) -> Self {
-        let root = env("OVERBRIDGE_ROOT")
-            .or_else(|| env("WS_ROOT"))
-            .map_or_else(
-                || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
-                PathBuf::from,
-            );
+        let root = env("OVERBRIDGE_ROOT").map_or_else(
+            || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
+            PathBuf::from,
+        );
         let root = fs::canonicalize(&root).unwrap_or(root);
         Self {
             root,

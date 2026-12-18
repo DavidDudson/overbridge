@@ -173,7 +173,6 @@ fn orchestration_tab(
 /// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
 pub(crate) fn own_command(ctx: &Ctx<'_>) -> Vec<String> {
     (ctx.var)("OVERBRIDGE_SELF")
-        .or_else(|| (ctx.var)("WS_SELF"))
         .filter(|own| !own.is_empty())
         .map_or_else(
             || {

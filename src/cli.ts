@@ -5,6 +5,16 @@ export {};
 
 const argv = Bun.argv.slice(2);
 
+{
+  const { removedEnvError } = await import("./removed-env");
+  const stale = removedEnvError(process.env);
+
+  if (stale !== undefined) {
+    console.error(stale);
+    process.exit(1);
+  }
+}
+
 // the hooks run in Rust now: a workspace launched by an older build still calls these, so they answer without loading the CLI
 if (argv[0] === "hook") {
   const { legacyHook } = await import("./legacy-hook");

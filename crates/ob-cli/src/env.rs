@@ -1,6 +1,5 @@
 //! Where the root, the current workspace and the working folder come from, as `src/paths.ts` reads them.
 
-use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 
 /// The process context a command runs in.
@@ -17,13 +16,12 @@ pub struct Env {
 impl Env {
     /// The context from variable lookups `get` and the working folder `cwd`.
     ///
-    /// A pre-rename `WS_*` variable stands in for its `OVERBRIDGE_*` one (see `legacy_notices`); an empty root is the
+    /// An empty root is the
     /// working folder and an empty name is no name, as `path.resolve` and `||` read them. None only when there is no
     /// `HOME` to default the root from, or when the root holds a pre-rename `.ws` folder and no `.overbridge`
     /// (TypeScript migrates it).
     pub fn from_vars(get: impl Fn(&str) -> Option<String>, cwd: PathBuf) -> Option<Self> {
-        let pick = |new: &str, old: &str| get(new).or_else(|| get(old));
-        let root = match pick("OVERBRIDGE_ROOT", "WS_ROOT") {
+        let root = match get("OVERBRIDGE_ROOT") {
             Some(row) => absolute(&cwd, Path::new(&row)),
             None => Path::new(&get("HOME")?).join("workspaces"),
         };
@@ -33,7 +31,7 @@ impl Env {
         if root.join(".ws").is_dir() && !root.join(".overbridge").exists() {
             return None;
         }
-        let name = match pick("OVERBRIDGE_NAME", "WS_NAME") {
+        let name = match get("OVERBRIDGE_NAME") {
             Some(count) if !count.is_empty() => Some(count),
             _ => workspace_of(&root, &cwd),
         };
@@ -41,20 +39,10 @@ impl Env {
         Some(Self { root, cwd, name })
     }
 
-    /// The context of this process; a deprecated variable in use is reported on stderr, once.
+    /// The context of this process.
     #[must_use]
     pub fn from_process() -> Option<Self> {
-        static NOTED: std::sync::Once = std::sync::Once::new();
-        let get = |key: &str| std::env::var(key).ok();
-
-        NOTED.call_once(|| {
-            for line in legacy_notices(get) {
-                // a closed stderr cannot be reported anywhere
-                writeln!(std::io::stderr(), "{line}").unwrap_or_default();
-            }
-        });
-
-        Self::from_vars(get, std::env::current_dir().ok()?)
+        Self::from_vars(|key| std::env::var(key).ok(), std::env::current_dir().ok()?)
     }
 
     /// `<root>/.overbridge`.
@@ -64,15 +52,16 @@ impl Env {
     }
 }
 
-/// The deprecation lines TypeScript prints for each pre-rename variable that is set while its `OVERBRIDGE_*` one is not.
-fn legacy_notices(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
-    ["ROOT", "NAME"]
-        .into_iter()
-        .filter(|key| {
-            get(&format!("OVERBRIDGE_{key}")).is_none() && get(&format!("WS_{key}")).is_some()
-        })
-        .map(|key| format!("overbridge: WS_{key} is deprecated, use OVERBRIDGE_{key}"))
-        .collect()
+/// Variables 2.0 stopped reading, as the suffix of the removed `WS_*` name and of its `OVERBRIDGE_*` replacement.
+const REMOVED: [&str; 4] = ["ROOT", "NAME", "SELF", "SESSION"];
+
+/// The startup error for a removed `WS_*` variable that is set while its `OVERBRIDGE_*` replacement is not: left alone it would be ignored silently.
+#[must_use]
+pub fn removed_var_error(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    REMOVED.into_iter().find_map(|key| {
+        (get(&format!("WS_{key}")).is_some() && get(&format!("OVERBRIDGE_{key}")).is_none())
+            .then(|| format!("overbridge: WS_{key} was removed in 2.0, use OVERBRIDGE_{key}"))
+    })
 }
 
 /// `p` made absolute against `cwd` and normalised without touching the disk, as `path.resolve` does.
@@ -182,33 +171,6 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_variable_stands_in_for_the_new_one() {
-        let from_legacy = env_of(
-            &[("WS_ROOT", "/nonexistent/ws"), ("WS_NAME", "old")],
-            "/nonexistent/ws/x",
-        );
-        let new_wins = env_of(
-            &[
-                ("OVERBRIDGE_NAME", "new"),
-                ("WS_NAME", "old"),
-                ("OVERBRIDGE_ROOT", "/nonexistent/ws"),
-            ],
-            "/nonexistent/ws",
-        );
-
-        assert_eq!(
-            (
-                from_legacy.map(|env| (env.root, env.name)),
-                new_wins.and_then(|env| env.name)
-            ),
-            (
-                Some((PathBuf::from("/nonexistent/ws"), Some("old".to_owned()))),
-                Some("new".to_owned())
-            )
-        );
-    }
-
-    #[test]
     fn an_empty_root_is_the_working_folder_and_an_empty_name_is_none() {
         let env = env_of(
             &[("OVERBRIDGE_ROOT", ""), ("OVERBRIDGE_NAME", "")],
@@ -234,23 +196,24 @@ mod tests {
         assert_eq!((before, after), (None, Some(None)));
     }
 
-    #[test]
-    fn deprecation_lines_name_each_legacy_variable_in_use() {
-        let vars = [
-            ("WS_ROOT", "/x"),
-            ("WS_NAME", "a"),
-            ("OVERBRIDGE_NAME", "b"),
-        ];
-        let lines = legacy_notices(|key| {
+    #[rstest::rstest]
+    #[case::nothing(&[], None)]
+    #[case::new_only(&[("OVERBRIDGE_ROOT", "/x"), ("OVERBRIDGE_NAME", "b")], None)]
+    #[case::name(&[("WS_NAME", "a")], Some("overbridge: WS_NAME was removed in 2.0, use OVERBRIDGE_NAME"))]
+    #[case::root(&[("WS_ROOT", "/x")], Some("overbridge: WS_ROOT was removed in 2.0, use OVERBRIDGE_ROOT"))]
+    #[case::session(&[("WS_SESSION", "s")], Some("overbridge: WS_SESSION was removed in 2.0, use OVERBRIDGE_SESSION"))]
+    #[case::new_wins(&[("WS_NAME", "a"), ("OVERBRIDGE_NAME", "b")], None)]
+    fn a_removed_variable_with_no_replacement_is_an_error(
+        #[case] vars: &[(&str, &str)],
+        #[case] want: Option<&str>,
+    ) {
+        let got = removed_var_error(|key| {
             vars.iter()
                 .find(|(name, _)| *name == key)
                 .map(|(_, value)| (*value).to_owned())
         });
 
-        assert_eq!(
-            lines,
-            vec!["overbridge: WS_ROOT is deprecated, use OVERBRIDGE_ROOT".to_owned()]
-        );
+        assert_eq!(got.as_deref(), want);
     }
 
     #[test]
