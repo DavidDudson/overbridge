@@ -2006,6 +2006,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-browser"
+version = "2.0.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-cache"
 version = "2.0.0"
 dependencies = [

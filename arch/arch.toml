@@ -14,6 +14,7 @@
 [layers]
 ob = 6
 ob-apps = 1
+ob-browser = 0
 ob-cache = 1
 ob-check = 3
 ob-checkq = 2
@@ -122,6 +123,7 @@ default = 0
 [pub-budget.crates]
 ob-gui-api = 36
 ob-apps = 25
+ob-browser = 14
 ob-job = 5
 ob-localreview = 3
 ob-findings = 3
