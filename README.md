@@ -2349,4 +2349,4 @@ that includes every `overbridge-<name>` on PATH. Only put commands on PATH that 
 
 overbridge is licensed under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`).
 
-Code contributed before the relicense was released under the MIT licence; the combined work is distributed under the GPL.
+Code contributed before the relicense was released under the MIT licence, kept in [LICENSE-MIT](LICENSE-MIT); the combined work is distributed under the GPL.
