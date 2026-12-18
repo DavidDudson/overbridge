@@ -19,7 +19,7 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
     let state: Option<Value> = read_state_value(ctx)?;
     let known = match &state {
         None => false,
-        Some(root) => workspaces_of(root)?.contains_key(&name),
+        Some(root) => workspaces_of(root)?.get(&name).is_some_and(|record| !record.is_null()),
     };
 
     if known {
@@ -43,7 +43,7 @@ const fn describe(value: Option<&Value>) -> &'static str {
 }
 
 /// The `workspaces` mapping of a parsed `state.json`, worded as `tryReadState` words a file that is not one.
-fn workspaces_of(root: &Value) -> Result<&Record, Failure> {
+pub(crate) fn workspaces_of(root: &Value) -> Result<&Record, Failure> {
     let Some(top) = root.as_object() else {
         return Err(Failure::say(format!(
             "state.json: expected a mapping, got {}",

@@ -396,7 +396,7 @@ fn fetch_all(ctx: &mut Ctx<'_>, specs: &[RepoSpec], limit: Duration) {
 }
 
 /// The scan's limits: the root `config.yml`'s `cleanup` block over the defaults; a root config that does not load gives the defaults.
-fn root_limits(root: &Path) -> Limits {
+pub(crate) fn root_limits(root: &Path) -> Limits {
     let top = std::fs::read_to_string(root.join("config.yml"))
         .ok()
         .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok());

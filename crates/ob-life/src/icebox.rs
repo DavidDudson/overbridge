@@ -250,6 +250,20 @@ fn prune_paths(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> Result<PrunePaths, 
     Ok(found)
 }
 
+/// Delete the file or folder at `abs`.
+fn remove_path(abs: &Path) -> Result<(), Failure> {
+    let is_folder = std::fs::symlink_metadata(abs)
+        .map_err(|error| Failure::say(error.to_string()))?
+        .is_dir();
+    let gone = if is_folder {
+        std::fs::remove_dir_all(abs)
+    } else {
+        std::fs::remove_file(abs)
+    };
+
+    gone.map_err(|error| Failure::say(format!("{error}, rm '{}'", abs.display())))
+}
+
 /// Delete the given prune paths; returns what was removed as `repo/path`. What is kept is logged with why.
 fn prune(ctx: &mut Ctx<'_>, ws: &str, paths: &PrunePaths) -> Result<Vec<String>, Failure> {
     let mut removed = Vec::new();
@@ -272,19 +286,6 @@ fn prune(ctx: &mut Ctx<'_>, ws: &str, paths: &PrunePaths) -> Result<Vec<String>,
     Ok(removed)
 }
 
-/// Remove a file or a folder tree, saying what failed as `rm` does.
-fn remove_path(abs: &Path) -> Result<(), Failure> {
-    let is_folder = std::fs::symlink_metadata(abs)
-        .map_err(|error| Failure::say(error.to_string()))?
-        .is_dir();
-    let gone = if is_folder {
-        std::fs::remove_dir_all(abs)
-    } else {
-        std::fs::remove_file(abs)
-    };
-
-    gone.map_err(|error| Failure::say(format!("{error}, rm '{}'", abs.display())))
-}
 
 /// Ignored top-level entries of `wt` outside `pruned`: removing the worktree would lose them, and git does not count them as unsaved.
 fn ignored_left(wt: &Path, pruned: &[String]) -> Vec<String> {

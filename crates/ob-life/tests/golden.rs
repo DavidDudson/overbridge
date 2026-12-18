@@ -273,9 +273,17 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             extra.push(("CLAUDECODE", "1"));
         }
 
-        if is_checkout || is_cleanup {
+        if is_checkout || is_cleanup || name.starts_with("frzblkgh") {
             extra.push(("PATH", path.as_str()));
         }
+
+        // the claudecode cases run as an agent's shell does
+        extra.extend(
+            name.contains("-claudecode-")
+                .then_some([("CLAUDECODE", "1"), ("OVERBRIDGE_NAME", bound)])
+                .into_iter()
+                .flatten(),
+        );
         let got = drive(
             &world,
             (bound != "-").then_some(bound),

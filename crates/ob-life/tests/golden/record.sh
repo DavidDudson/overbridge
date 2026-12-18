@@ -22,10 +22,11 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
   [ "$bound" = "-" ] && bound=""
   # the newtab cases run inside a tmux whose session is gone, so the tab fails to open; the others run outside tmux
   case "$name" in newtab*) tmux=/tmp/ob-golden,1,0 ;; *) tmux= ;; esac
-  # an agent's own identity, so these refusals do not depend on whether stdin is a terminal
-  case "$name" in *-for-the-user) agent=1 ;; *) agent= ;; esac
+  # the claudecode cases run as an agent's shell does, and the refusals made to an agent do not depend on whether stdin is a terminal;
+  # the others run as a user's, whatever shell records them
+  case "$name" in *-claudecode-*|*-for-the-user) agent=1 ;; *) agent= ;; esac
   set +e
-  err="$(cd "$root" && OVERBRIDGE_ROOT="$root" OVERBRIDGE_NAME="$bound" OVERBRIDGE_SESSION=ob-golden-none OVERBRIDGE_SELF=ob CLAUDECODE="$agent" TMUX="$tmux" PATH="$root/bin:$PATH" CLAUDE_CONFIG_DIR="$root/claude-config" OVERBRIDGE_AGY_SETTINGS="$root/agy-settings.json" HOME="$root/home" XDG_CACHE_HOME="$root/cache" OVERBRIDGE_HOOK_BIN=/opt/ob-hook "${cli[@]}" "$@" 2>&1 >"$work/out")"
+  err="$(cd "$root" && OVERBRIDGE_ROOT="$root" OVERBRIDGE_NAME="$bound" OVERBRIDGE_SESSION=ob-golden-none OVERBRIDGE_SELF=ob TMUX="$tmux" CLAUDECODE="$agent" OVERBRIDGE_NO_SERVER=1 PATH="$root/bin:$PATH" CLAUDE_CONFIG_DIR="$root/claude-config" OVERBRIDGE_AGY_SETTINGS="$root/agy-settings.json" HOME="$root/home" XDG_CACHE_HOME="$root/cache" OVERBRIDGE_HOOK_BIN=/opt/ob-hook "${cli[@]}" "$@" 2>&1 >"$work/out")"
   code=$?
   set -e
   {
