@@ -1,7 +1,10 @@
 //! `topModel` of `src/gui-model.ts`.
 
+use std::collections::BTreeMap;
+
 use ob_proto::gui::{StateCard, Top, TopButton, TopLink};
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::Ordered;
 
@@ -28,6 +31,9 @@ pub struct Cache {
     pub buttons: Ordered<ButtonIn>,
     #[serde(default)]
     pub message: Option<String>,
+    /// The PRs of the workspace that have merged; the progress bar reads only whether there are any.
+    #[serde(default)]
+    pub merged: BTreeMap<String, Value>,
 }
 
 /// The inputs of `GET /view/top/<ws>`.

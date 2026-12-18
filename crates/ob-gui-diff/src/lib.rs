@@ -7,6 +7,7 @@ mod copy;
 mod marks;
 mod patch;
 mod review;
+mod review_pane;
 mod state;
 
 pub use comments::{Comment, Comments, Side, locate};
@@ -16,4 +17,5 @@ pub use review::{
     Chunk, ChunkKind, ChunkNote, Outbound, ReviewList, SHIP_PROMPT, ThawError, change_request,
     chunks_of, notes_in, risk_of,
 };
+pub use review_pane::{BodyLine, ChunkView, Effect, LineKind, ListLine, ReviewPane, ReviewView};
 pub use state::{DiffState, Move};

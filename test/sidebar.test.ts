@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { type MuxExec, tmuxMux } from "../src/mux";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -209,7 +210,7 @@ describe("one line at every width", () => {
 describe("orchestration frame: entries and clicks", () => {
   test("withCounts counts watched and needs-you workspaces on the Orchestrator only", () => {
     const stats = entry("@perf", "○", "Stats", Section.Orchestration);
-    const out = withCounts([root, stats, entry("w", "○", "w", Section.Watching), { ...entry("x"), state: "waiting" }, entry("y")]);
+    const out = withCounts([root, stats, entry("w", "○", "w", Section.Watching), withCard({ ...entry("x"), state: "waiting" }), entry("y")]);
     expect(out[0]!.counts).toEqual({ watching: 1, needsYou: 1 });
     expect(out[1]!.counts).toBeUndefined();
   });

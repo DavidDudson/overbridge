@@ -4,6 +4,7 @@
 //! A file that is missing, unreadable or misshapen reads as the empty cache, as it does there. The top cache is checked as a
 //! whole by its types; the worklist and the PR list keep the rows that read and drop the others.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -40,6 +41,7 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
             links: Vec::new(),
             buttons: Ordered::default(),
             message: None,
+            merged: BTreeMap::new(),
         });
 
     TopInput {
