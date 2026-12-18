@@ -1826,15 +1826,10 @@ fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
     out
 }
 
+const LAYER_NOT_A_MAPPING: &str = "expected a mapping in overbridge.yml's format";
+
 /// A layer the root config holds: a mapping, or null for none.
-fn layer_map(
-    pred: &mut Problems,
-    raw: &Obj,
-    key: &str,
-    expected: &str,
-    per_layer: &str,
-    lower: bool,
-) -> Obj {
+fn layer_map(pred: &mut Problems, raw: &Obj, key: &str, expected: &str, lower: bool) -> Obj {
     let mut out = Obj::new();
     let Some(val) = def(raw, key) else { return out };
     let Value::Object(layers) = val else {
@@ -1856,7 +1851,7 @@ fn layer_map(
                 );
             }
             Value::Null => {}
-            _ => pred.add(&format!("{key}.{name}"), per_layer),
+            _ => pred.add(&format!("{key}.{name}"), LAYER_NOT_A_MAPPING),
         }
     }
 
@@ -1905,7 +1900,6 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         raw,
         "owners",
         "expected a mapping of GitHub owner to settings",
-        "expected a mapping in overbridge.yml's format",
         true,
     );
     let repos = layer_map(
@@ -1913,7 +1907,6 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         raw,
         "repos",
         "expected a mapping of repo name to settings",
-        "expected a mapping in overbridge.yml's format",
         false,
     );
 

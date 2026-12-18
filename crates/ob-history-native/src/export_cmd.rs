@@ -15,8 +15,8 @@ use ob_history::record::Record;
 use ob_history::{series, store};
 
 use crate::{
-    GAP_INTERVALS, Gh, Served, USAGE_PASS_MS, claims, links_of, max_parallel, now_ms, remote_slug,
-    settings,
+    GAP_INTERVALS, Gh, Lookup, Served, USAGE_PASS_MS, claims, links_of, max_parallel, now_ms,
+    remote_slug, settings,
 };
 
 /// What a bad call prints.
@@ -108,8 +108,24 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     ob_fs::write_atomic_mode(path, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
+/// A finished export: where it went, how it was read and when.
+struct Exported<'a> {
+    path: &'a Path,
+    offline: bool,
+    started: f64,
+    ended: f64,
+    lines: usize,
+}
+
 /// `statusAfterSuccess` written over what `status.json` says now: a manual full export replaces the live file, so its status must say so.
-fn record_status(meta: &Path, path: &Path, offline: bool, started: f64, lines: usize, ended: f64) {
+fn record_status(meta: &Path, done: &Exported<'_>) {
+    let Exported {
+        path,
+        offline,
+        started,
+        ended,
+        lines,
+    } = *done;
     let file = meta.join("export").join("status.json");
     let before: Option<Value> = std::fs::read_to_string(&file)
         .ok()
@@ -144,17 +160,23 @@ fn record_status(meta: &Path, path: &Path, offline: bool, started: f64, lines: u
     write_atomic(&file, &status.to_string()).unwrap_or_default();
 }
 
-/// What `stats export ...` prints and how it exits. `argv` is the whole command line, `stats export` first; `slug` reads `owner/name` of a
-/// worktree's remote and `gh` runs `gh`, which an `--offline` export never calls.
+/// The process boundary of an export: the clock, `slug` reading `owner/name` of a worktree's remote, and `gh`, which an `--offline` export never calls.
+#[derive(Clone, Copy)]
+pub(crate) struct Ports<'a> {
+    clock: &'a dyn Fn() -> f64,
+    slug: &'a dyn Fn(&Path) -> Option<String>,
+    gh: Gh<'a>,
+}
+
+/// What `stats export ...` prints and how it exits. `argv` is the whole command line, `stats export` first.
 #[must_use]
 pub(crate) fn serve_export(
     argv: &[String],
     meta: &Path,
-    clock: &dyn Fn() -> f64,
-    slug: &dyn Fn(&Path) -> Option<String>,
-    gh: Gh<'_>,
+    ports: Ports<'_>,
     generator: &str,
 ) -> Served {
+    let Ports { clock, slug, gh } = ports;
     let now = clock();
     let (Some("stats"), Some("export")) = (
         argv.first().map(String::as_str),
@@ -188,7 +210,7 @@ pub(crate) fn serve_export(
         .map(|name| {
             let online: Option<Gh<'_>> = if flags.offline { None } else { Some(gh) };
 
-            links_of(meta, Some(name), now, slug, online, true)
+            links_of(meta, Some(name), now, Lookup { slug, gh: online }, true)
                 .and_then(|value| value.into_iter().next())
                 .map(|(_, line)| line)
                 .or_else(|| crate::links::snapshot(meta, name))
@@ -225,12 +247,7 @@ pub(crate) fn serve_export(
         usage: Some((&series, gap)),
         errors: Some(&errors),
     });
-    let mut text = String::new();
-
-    for line in &lines {
-        text.push_str(&line.to_string());
-        text.push('\n');
-    }
+    let text: String = lines.iter().map(|line| line.to_string() + "\n").collect();
 
     if flags.out.as_deref() == Some("-") {
         return Served {
@@ -250,7 +267,15 @@ pub(crate) fn serve_export(
 
     // a full export by hand replaces the live file, so its status must say so too
     if flags.ws.is_none() && flags.hours.is_none() && flags.out.is_none() {
-        record_status(meta, &path, flags.offline, now, lines.len(), clock());
+        let done = Exported {
+            path: &path,
+            offline: flags.offline,
+            started: now,
+            ended: clock(),
+            lines: lines.len(),
+        };
+
+        record_status(meta, &done);
     }
     Served {
         code: 0,
@@ -270,9 +295,11 @@ pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
     serve_export(
         argv,
         meta,
-        &now_ms,
-        &remote_slug,
-        &run_gh,
+        Ports {
+            clock: &now_ms,
+            slug: &remote_slug,
+            gh: &run_gh,
+        },
         &format!("overbridge {version}"),
     )
 }
@@ -317,9 +344,11 @@ mod tests {
         serve_export(
             &words(line),
             meta,
-            &ticking(start),
-            &|_| Some("o/r".to_owned()),
-            gh,
+            Ports {
+                clock: &ticking(start),
+                slug: &|_| Some("o/r".to_owned()),
+                gh,
+            },
             "overbridge test",
         )
     }

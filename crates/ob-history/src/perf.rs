@@ -98,15 +98,22 @@ pub fn idle_rows(
     )
 }
 
+/// A window's bounds: the time of the read and where the window starts.
+#[derive(Clone, Copy)]
+struct Bounds {
+    now: f64,
+    since: f64,
+}
+
 /// One window's views (`computeViews`' entry for it).
 fn window(
     all: &[(String, Vec<Record>)],
     errors: &[Record],
     series: &series::Series,
     deps: &Deps,
-    now: f64,
-    since: f64,
+    bounds: Bounds,
 ) -> Value {
+    let Bounds { now, since } = bounds;
     let prices = deps.prices.as_ref();
     let within: Vec<WsRecords<'_>> = all
         .iter()
@@ -189,8 +196,7 @@ fn window(
         "limits",
         series::limits_view_at(
             series,
-            since,
-            now,
+            (since, now),
             deps.usage_gap_ms,
             deps.working_hours.as_ref(),
             deps.utc_offset_minutes,
@@ -236,9 +242,9 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Result<Value, HistoryError
         let mut handles = Vec::new();
         for (_, ms) in WINDOWS {
             let since = ms.map_or(0.0, |ms| now - ms);
-            handles.push(
-                scope.spawn(move || window(all_ref, errors_ref, series_ref, deps, now, since)),
-            );
+            handles.push(scope.spawn(move || {
+                window(all_ref, errors_ref, series_ref, deps, Bounds { now, since })
+            }));
         }
         handles
             .into_iter()

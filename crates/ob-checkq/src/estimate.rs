@@ -164,19 +164,21 @@ fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
 /// waiting check starts when the first lane frees up. A check with no `run_ms` has no `done_ms`, and while it holds
 /// a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` is `redactCommand`.
 pub fn queue_etas(
-    running: &[Ticket],
-    waiting: &[Ticket],
+    live: &[Ticket],
     store: &EstimateStore,
     slots: usize,
     now_ms: i64,
     redact: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Eta> {
+    let (running, waiting): (Vec<&Ticket>, Vec<&Ticket>) =
+        live.iter().partition(|item| item.is_running());
     let run_of = |item: &Ticket| {
         estimate_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
     };
 
     let running_etas: Vec<(String, Eta)> = running
         .iter()
+        .copied()
         .map(|item| {
             let run_ms = run_of(item);
             let elapsed = ms_f64(now_ms - item.running_since_ms.unwrap_or(now_ms));
@@ -316,7 +318,8 @@ mod tests {
         slots: usize,
         now: i64,
     ) -> Vec<(i64, Eta)> {
-        let by_name = queue_etas(running, waiting, store, slots, now, &|ch| ch.to_owned());
+        let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
+        let by_name = queue_etas(&live, store, slots, now, &|ch| ch.to_owned());
         running
             .iter()
             .chain(waiting)

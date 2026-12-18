@@ -48,16 +48,17 @@ fn read(file: &Path) -> Vec<(&'static str, u64)> {
         .collect()
 }
 
+/// A hook event as the receipt sees it: its name, the tool it ran and where a session started from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Event<'a> {
+    pub name: &'a str,
+    pub tool: Option<&'a str>,
+    pub source: Option<&'a str>,
+}
+
 /// Apply `event` to `ws`'s receipt.
-pub(crate) fn record(
-    meta: &Path,
-    ws: &str,
-    event: &str,
-    tool: Option<&str>,
-    source: Option<&str>,
-    now: u64,
-) -> std::io::Result<()> {
-    let Some(change) = change(event, tool, source) else {
+pub(crate) fn record(meta: &Path, ws: &str, event: &Event<'_>, now: u64) -> std::io::Result<()> {
+    let Some(change) = change(event.name, event.tool, event.source) else {
         return Ok(());
     };
     let file = meta.join("agent").join(format!("{ws}.turn.json"));
@@ -107,8 +108,22 @@ mod tests {
 
     use super::*;
 
+    fn named<'a>(name: &'a str, source: Option<&'a str>) -> Event<'a> {
+        Event {
+            name,
+            tool: None,
+            source,
+        }
+    }
+
     fn run(meta: &Path, event: &str, tool: Option<&str>) -> String {
-        record(meta, "w", event, tool, None, 5).unwrap();
+        let event = Event {
+            name: event,
+            tool,
+            source: None,
+        };
+
+        record(meta, "w", &event, 5).unwrap();
         fs::read_to_string(meta.join("agent/w.turn.json")).unwrap_or_default()
     }
 
@@ -147,12 +162,12 @@ mod tests {
             r#"{"errors":3,"compactedAt":2}"#,
         )
         .unwrap();
-        record(meta.path(), "w", "UserPromptSubmit", None, None, 10).unwrap();
+        record(meta.path(), "w", &named("UserPromptSubmit", None), 10).unwrap();
         assert_eq!(
             fs::read_to_string(meta.path().join("agent/w.turn.json")).unwrap(),
             r#"{"compactedAt":2,"startedAt":10,"edits":0,"errors":0}"#
         );
-        record(meta.path(), "w", "Stop", None, None, 20).unwrap();
+        record(meta.path(), "w", &named("Stop", None), 20).unwrap();
         assert_eq!(
             fs::read_to_string(meta.path().join("agent/w.turn.json")).unwrap(),
             r#"{"startedAt":10,"edits":0,"errors":0,"compactedAt":2,"endedAt":20}"#
@@ -164,12 +179,12 @@ mod tests {
         let meta = tempfile::tempdir().unwrap();
 
         run(meta.path(), "PostToolUseFailure", None);
-        record(meta.path(), "w", "SessionStart", None, Some("resume"), 5).unwrap();
+        record(meta.path(), "w", &named("SessionStart", Some("resume")), 5).unwrap();
         assert!(
             meta.path().join("agent/w.turn.json").exists(),
             "kept on resume"
         );
-        record(meta.path(), "w", "SessionStart", None, Some("startup"), 5).unwrap();
+        record(meta.path(), "w", &named("SessionStart", Some("startup")), 5).unwrap();
         assert!(
             !meta.path().join("agent/w.turn.json").exists(),
             "reset on startup"

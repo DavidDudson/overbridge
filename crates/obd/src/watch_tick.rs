@@ -14,17 +14,16 @@ use ob_proto::Extra;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, WorkspaceState};
 use ob_sweep::is_orchestration_tab;
-use ob_watch::WatchedClaim;
 use ob_watch::{
     DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
-    WATCH_RETRY_MS, WatchConfig, digest_of, draft_hold_of, enroll_entry, find_watch_key,
-    holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of, mark_failed,
-    mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
+    WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of, enroll_entry,
+    find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of,
+    mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
     stopped_since_watch, triggers_for, wants_of, watch_key, watched_claims,
 };
 
 use crate::reclaim_run::iso;
-use crate::watch_nudge::{NudgeReport, StackLayer, nudge_tick};
+use crate::watch_nudge::{NudgeInput, NudgeReport, StackLayer, nudge_tick};
 
 /// The @prs list is trusted for triggers while younger than this; the tick refreshes it first.
 pub const WATCH_ROWS_MAX_AGE_MS: u64 = 15 * 60_000;
@@ -295,6 +294,14 @@ fn layer_of(state: &State, entry: &WatchEntry) -> Option<TaskLayer> {
     })
 }
 
+/// One claim of a workspace being enrolled.
+#[derive(Clone, Copy)]
+struct Enrolling<'a> {
+    ws: &'a str,
+    item: &'a WorkspaceState,
+    claim: &'a WatchedClaim,
+}
+
 struct Tick<'a, Param> {
     port: &'a mut Param,
     config: WatchConfig,
@@ -354,25 +361,19 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 continue;
             }
             for claim in watched_claims(item) {
-                self.enroll_claim(state, read, ws, item, &claim);
+                let owner = Enrolling {
+                    ws,
+                    item,
+                    claim: &claim,
+                };
+                self.enroll_claim(state, read, &owner);
             }
         }
     }
 
-    fn enroll_claim(
-        &mut self,
-        state: &State,
-        read: &WatchRows,
-        ws: &str,
-        item: &WorkspaceState,
-        claim: &WatchedClaim,
-    ) {
-        let WatchedClaim {
-            repo,
-            branch,
-            pr: claimed,
-        } = claim;
-        let pr = *claimed;
+    fn enroll_claim(&mut self, state: &State, read: &WatchRows, owner: &Enrolling<'_>) {
+        let Enrolling { ws, item, claim } = *owner;
+        let (repo, branch, pr) = (claim.repo.as_str(), claim.branch.as_str(), claim.pr);
         let now = self.port.now();
         let agent = self.port.agent(ws);
         let Some(slug) = self.port.slug(repo) else {
@@ -911,14 +912,13 @@ pub fn watch_tick<Param: WatchPort>(port: &mut Param) -> WatchReport {
     tick.reap(read.as_ref(), &gates);
     let messaged = tick.fire(read.as_ref(), &gates);
     if let Some(reply) = &read {
-        nudge_tick(
-            tick.port,
-            reply,
-            &tick.config,
-            &mut tick.report.nudge,
-            &messaged,
-            Some(&gates.red),
-        );
+        let input = NudgeInput {
+            rows: reply,
+            config: &tick.config,
+            sent: &messaged,
+            tick_red: Some(&gates.red),
+        };
+        nudge_tick(tick.port, &input, &mut tick.report.nudge);
     }
     tick.report
 }

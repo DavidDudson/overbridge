@@ -814,16 +814,7 @@ pub mod shell {
         }
     }
 
-    fn direct(argv: &[String], cwd: &Path, env: EnvVars) -> ShellInvocation {
-        ShellInvocation {
-            cmd: argv.to_vec(),
-            cwd: cwd.to_path_buf(),
-            env,
-            stdout: None,
-        }
-    }
-
-    /// How to run `argv` in `cwd` inside the repo's dev shell. With a cached env the command runs directly with
+    /// How to run `plain`, the command as it runs with no dev shell, inside the repo's dev shell. With a cached env the command runs directly with
     /// it; otherwise it goes through the `enter` prefix. No spec means the command runs as it is, and so does a
     /// shell whose program (nix, direnv, ...) is not on `PATH`, with a warning: the repo's tools may still be there.
     ///
@@ -833,12 +824,11 @@ pub mod shell {
         repo: &str,
         dir: &Path,
         spec: Option<&ShellSpec>,
-        argv: &[String],
-        cwd: &Path,
+        plain: ShellInvocation,
         deps: &dyn ShellDeps,
     ) -> Result<ShellInvocation, Stop> {
         let Some(spec) = spec else {
-            return Ok(direct(argv, cwd, Vec::new()));
+            return Ok(plain);
         };
         let driver = spec
             .env
@@ -853,14 +843,17 @@ pub mod shell {
                 "{program} not on PATH; running without {repo}'s dev shell"
             ));
 
-            return Ok(direct(argv, cwd, Vec::new()));
+            return Ok(plain);
         }
 
         if spec.env.as_deref().is_some_and(|error| !error.is_empty()) {
-            return Ok(direct(argv, cwd, resolve_env(repo, dir, spec, deps)?));
+            return Ok(ShellInvocation {
+                env: resolve_env(repo, dir, spec, deps)?,
+                ..plain
+            });
         }
 
-        Ok(through(&spec.enter, dir, cwd, argv))
+        Ok(through(&spec.enter, dir, &plain.cwd, &plain.cmd))
     }
 
     /// The real shell, disk and `PATH`; `warn` is where a warning goes.
@@ -1435,15 +1428,14 @@ mod tests {
     }
 
     fn run(fake: &Fake, spec: Option<&ShellSpec>, words: &[&str], cwd: &str) -> ShellInvocation {
-        shell_invocation(
-            "app",
-            Path::new("/wt"),
-            spec,
-            &argv(words),
-            Path::new(cwd),
-            fake,
-        )
-        .unwrap()
+        let plain = ShellInvocation {
+            cmd: argv(words),
+            cwd: PathBuf::from(cwd),
+            env: Vec::new(),
+            stdout: None,
+        };
+
+        shell_invocation("app", Path::new("/wt"), spec, plain, fake).unwrap()
     }
 
     #[test]

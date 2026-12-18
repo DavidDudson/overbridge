@@ -318,18 +318,9 @@ fn label(task: &Ticket) -> String {
 /// `; estimated start in ~2m, run ~3m10s` from past runs of the exact same commands, so the agent knows how long it waits.
 fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> String {
     let store = read_estimates(cfg.dir.parent().unwrap_or(cfg.dir));
-    let running: Vec<Ticket> = live
-        .iter()
-        .filter(|task| task.is_running())
-        .cloned()
-        .collect();
-    let waiting: Vec<Ticket> = live
-        .iter()
-        .filter(|task| !task.is_running())
-        .cloned()
-        .collect();
-    let slots = eta_slots(running.len(), cfg.settings.max_parallel);
-    let etas = queue_etas(&running, &waiting, &store, slots, now_ms, &cfg.redact);
+    let running_count = live.iter().filter(|task| task.is_running()).count();
+    let slots = eta_slots(running_count, cfg.settings.max_parallel);
+    let etas = queue_etas(live, &store, slots, now_ms, &cfg.redact);
 
     eta_summary(etas.get(&ticket_name(me)))
 }
@@ -341,17 +332,12 @@ struct Reason {
 }
 
 /// What is running, and which machine limit holds the start back (the CPU's when that is the gate, else the load's).
-fn reason_for(
-    gate: Gate,
-    live: &[Ticket],
-    machine: &Machine,
-    cfg: &WaitConfig<'_>,
-    now: i64,
-) -> Reason {
+fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'_>) -> Reason {
     let Machine {
         load1,
         cores,
         cpu_percent,
+        now_ms: now,
     } = *machine;
     let limit = cores * cfg.settings.max_load_percent / 100.0;
     let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
@@ -419,8 +405,9 @@ pub fn wait_for_start(
             load1,
             cores,
             cpu_percent,
+            now_ms: now,
         };
-        let gate = gate_for(me, &live, cfg.settings, &machine, now, &overrides);
+        let gate = gate_for(me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
             let gap = WaitsMs::from([(open.cause, now - open.at_ms)]);
@@ -442,7 +429,7 @@ pub fn wait_for_start(
         let Reason {
             running_now,
             over_machine,
-        } = reason_for(gate, &live, &machine, cfg, now);
+        } = reason_for(gate, &live, &machine, cfg);
         let machine_gate = matches!(gate, Gate::Load | Gate::Cpu);
 
         if now >= cfg.deadline_ms {
@@ -616,11 +603,17 @@ mod tests {
         now: i64,
     }
 
+    fn host(load1: f64, dead: &[i64]) -> FakeHost {
+        FakeHost {
+            load1,
+            dead: dead.to_vec(),
+        }
+    }
+
     fn run(
         query: &Queue,
         settings: &GateSettings,
-        load1: f64,
-        dead: &[i64],
+        host: &FakeHost,
         wait_seconds: u64,
         after_sleep: AfterSleep<'_>,
     ) -> Run {
@@ -629,10 +622,6 @@ mod tests {
             now: Cell::new(0),
             sleeps: Cell::new(0),
             after_sleep,
-        };
-        let host = FakeHost {
-            load1,
-            dead: dead.to_vec(),
         };
         let cfg = WaitConfig {
             dir: &query.dir,
@@ -643,7 +632,7 @@ mod tests {
         };
         let env = Env {
             clock: &clock,
-            host: &host,
+            host,
         };
         let logs = RefCell::new(Vec::new());
         let outcome = wait_for_start(
@@ -673,7 +662,13 @@ mod tests {
     fn starts_at_once_when_the_queue_is_empty() {
         let query = queue(&[]);
         me_in(&query);
-        let result = run(&query, &settings(None), 0.0, &[], 60, Box::new(|_| ()));
+        let result = run(
+            &query,
+            &settings(None),
+            &host(0.0, &[]),
+            60,
+            Box::new(|_| ()),
+        );
         assert_eq!(
             (result.outcome, result.logs, result.now),
             (
@@ -696,8 +691,7 @@ mod tests {
         let result = run(
             &query,
             &settings(None),
-            0.0,
-            &[],
+            &host(0.0, &[]),
             60,
             Box::new(move |num| {
                 if num == 2 {
@@ -726,7 +720,13 @@ mod tests {
         let holder = ticket(50, 500, Some(500));
         let query = queue(&[&holder]);
         me_in(&query);
-        let result = run(&query, &settings(Some(1)), 0.0, &[], 3, Box::new(|_| ()));
+        let result = run(
+            &query,
+            &settings(Some(1)),
+            &host(0.0, &[]),
+            3,
+            Box::new(|_| ()),
+        );
         assert_eq!(
             (result.outcome, result.logs, result.now),
             (
@@ -748,7 +748,13 @@ mod tests {
         let holder = ticket(50, 500, Some(0));
         let query = queue(&[&holder]);
         me_in(&query);
-        let result = run(&query, &settings(None), 8.0, &[], 1, Box::new(|_| ()));
+        let result = run(
+            &query,
+            &settings(None),
+            &host(8.0, &[]),
+            1,
+            Box::new(|_| ()),
+        );
         assert_eq!(
             (result.outcome.started, result.logs),
             (
@@ -770,7 +776,13 @@ mod tests {
             query.root.path(),
             &[("app".to_owned(), "build".to_owned(), 10_000.0)],
         );
-        let result = run(&query, &settings(Some(1)), 0.0, &[], 1, Box::new(|_| ()));
+        let result = run(
+            &query,
+            &settings(Some(1)),
+            &host(0.0, &[]),
+            1,
+            Box::new(|_| ()),
+        );
         assert_eq!(
             result.logs.first().map(String::as_str),
             Some(
@@ -792,7 +804,13 @@ mod tests {
         dead.command = "sleep 30".to_owned();
         let query = queue(&[&dead]);
         me_in(&query);
-        let result = run(&query, &settings(None), 0.0, &[50], 60, Box::new(|_| ()));
+        let result = run(
+            &query,
+            &settings(None),
+            &host(0.0, &[50]),
+            60,
+            Box::new(|_| ()),
+        );
         assert_eq!(orphan.wait().expect("wait").signal(), Some(9));
         assert_eq!(
             (result.outcome.started, result.logs, query.dir.join(ticket_name(&dead)).exists()),

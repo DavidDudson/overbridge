@@ -71,7 +71,7 @@ pub(crate) fn parse_flags(args: &[&str], switches: &[&str]) -> Result<Flags, Ref
                 }
             }
             _ if switches.contains(&name) && inline.is_none() => {
-                flags.switches.push(name.to_owned())
+                flags.switches.push(name.to_owned());
             }
             _ if name.starts_with('-') && name.len() > 1 => {
                 return Err(Refusal::new(format!("Unknown option '{name}'")));

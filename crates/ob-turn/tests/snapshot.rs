@@ -223,8 +223,7 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
         &meta,
         &ws_dir,
         "w",
-        1_000,
-        Some("  first line  \nsecond"),
+        (1_000, Some("  first line  \nsecond")),
         &opts,
     )
     .unwrap();
@@ -305,9 +304,9 @@ fn an_interrupted_turn_ends_where_the_next_begins() {
     busy(&ws_dir.join("app")).unwrap();
     let opts = Options::default();
 
-    snapshot_turn(&meta, &ws_dir, "w", 1, None, &opts).unwrap();
+    snapshot_turn(&meta, &ws_dir, "w", (1, None), &opts).unwrap();
     put(&ws_dir.join("app"), "later.txt", "x\n").unwrap();
-    snapshot_turn(&meta, &ws_dir, "w", 2, Some("again"), &opts).unwrap();
+    snapshot_turn(&meta, &ws_dir, "w", (2, Some("again")), &opts).unwrap();
 
     let ring = read_ring(&meta, "w");
 
@@ -329,14 +328,14 @@ fn a_disabled_snapshot_drops_the_last_start_and_closes_nothing() {
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
     busy(&ws_dir.join("app")).unwrap();
 
-    snapshot_turn(&meta, &ws_dir, "w", 1, None, &Options::default()).unwrap();
+    snapshot_turn(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
 
     let off = Options {
         disabled: true,
         ..Options::default()
     };
 
-    snapshot_turn(&meta, &ws_dir, "w", 2, None, &off).unwrap();
+    snapshot_turn(&meta, &ws_dir, "w", (2, None), &off).unwrap();
     close_turn(&meta, &ws_dir, "w", &off).unwrap();
 
     assert!(!turn_snapshot_path(&meta, "w").exists(), "no start file");
@@ -349,7 +348,7 @@ fn a_workspace_with_no_repo_records_nothing() {
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
     fs::create_dir_all(&ws_dir).unwrap();
 
-    snapshot_turn(&meta, &ws_dir, "w", 1, None, &Options::default()).unwrap();
+    snapshot_turn(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
 
     assert_eq!(
         (read_turn_snapshot(&meta, "w"), read_ring(&meta, "w").len()),

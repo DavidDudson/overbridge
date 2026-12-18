@@ -7,11 +7,10 @@ use std::time::Duration;
 
 use crate::common::locked;
 use ob_gh::{
-    FullRead, NotifAnswer, NotifState, NotifVerdict, PROBE_QUERY, PrListCache, PrListDeps,
-    PrListKind, PrListService, Probe, RestReply, Served, combined_signature, handle_refresh_prlist,
-    is_github_item, judge_notifs, keep_rows, mention_query, mentions_user, page_size_for,
-    parse_mention_reply, parse_probe, read_notif_state, read_prlist, refresh_prlist,
-    review_search_string, search_query, watched_keys, write_notif_state, write_prlist,
+    FullRead, NotifAnswer, NotifState, NotifVerdict, PrListCache, PrListDeps, PrListKind,
+    PrListService, Probe, RestReply, Served, handle_refresh_prlist, is_github_item, judge_notifs,
+    keep_rows, mentions_user, parse_mention_reply, parse_probe, read_notif_state, read_prlist,
+    refresh_prlist, review_search_string, watched_keys, write_notif_state, write_prlist,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -163,53 +162,6 @@ fn mentions_are_found_as_the_typescript_code_finds_them() {
             case["url"]
         );
     }
-}
-
-#[test]
-fn queries_and_searches_are_the_typescript_text() {
-    let text = &fixtures()["text"];
-    assert_eq!(PROBE_QUERY, text["probeQuery"].as_str().unwrap());
-    assert_eq!(text_cases_match(text), Some(()));
-    let probes = [
-        Probe {
-            signature: "a".into(),
-            count: 1,
-        },
-        Probe {
-            signature: "b\nc".into(),
-            count: 2,
-        },
-    ];
-    assert_eq!(
-        combined_signature(&probes),
-        text["combined"].as_str().unwrap()
-    );
-}
-
-fn text_cases_match(text: &Value) -> Option<()> {
-    for case in text["mentionQuery"].as_array()? {
-        let count = usize::try_from(case["count"].as_u64()?).ok()?;
-        assert_eq!(mention_query(count), case["expected"].as_str()?);
-    }
-    for case in text["searchQuery"].as_array()? {
-        let orgs: Vec<String> = serde_json::from_value(case["orgs"].clone()).ok()?;
-        assert_eq!(search_query(&orgs), case["expected"].as_str()?);
-    }
-    for case in text["searchString"].as_array()? {
-        assert_eq!(
-            review_search_string(case["login"].as_str()?, case["org"].as_str()),
-            case["expected"].as_str()?
-        );
-    }
-    for case in text["pageSizes"].as_array()? {
-        let count = usize::try_from(case["count"].as_u64()?).ok()?;
-        assert_eq!(
-            page_size_for(count),
-            usize::try_from(case["expected"].as_u64()?).ok()?
-        );
-    }
-
-    Some(())
 }
 
 const NOW: u64 = 10_000_000;

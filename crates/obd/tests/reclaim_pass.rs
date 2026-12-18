@@ -249,14 +249,24 @@ struct World {
     fx: FakeFx,
 }
 
+/// Where a pressure pass starts: the stored state, the machine reading and whether it is a dry run.
+struct Start {
+    state: PressureState,
+    raw: MachineRaw,
+    force_dry: bool,
+}
+
 fn run(
     item: &World,
     cfg: &ReclaimConfig,
     snap: Option<&UsageSnapshot>,
-    state: PressureState,
-    raw: MachineRaw,
-    force_dry: bool,
+    start: Start,
 ) -> PressureOutcome {
+    let Start {
+        state,
+        raw,
+        force_dry,
+    } = start;
     let deps = PressureDeps {
         config: cfg,
         raw: Some(raw),
@@ -296,9 +306,11 @@ fn a_hot_machine_stops_the_next_tree_after_storing_the_state() -> Res<()> {
         },
         &cfg,
         Some(&snap),
-        state,
-        raw(8_000_000.0, 95.0),
-        false,
+        Start {
+            state,
+            raw: raw(8_000_000.0, 95.0),
+            force_dry: false,
+        },
     );
 
     let got = lines(&log);
@@ -345,9 +357,11 @@ fn critical_memory_continues_then_terms_then_kills_the_survivor() -> Res<()> {
         },
         &cfg,
         Some(&snap),
-        state,
-        raw(320_000.0, 0.0),
-        false,
+        Start {
+            state,
+            raw: raw(320_000.0, 0.0),
+            force_dry: false,
+        },
     ));
 
     assert_eq!(
@@ -382,9 +396,11 @@ fn a_pressure_dry_run_logs_the_step_and_signals_nothing() -> Res<()> {
         },
         &cfg,
         Some(&snap),
-        state,
-        raw(8_000_000.0, 95.0),
-        true,
+        Start {
+            state,
+            raw: raw(8_000_000.0, 95.0),
+            force_dry: true,
+        },
     ));
 
     let got = lines(&log);
@@ -419,9 +435,11 @@ fn a_loop_turned_off_continues_what_it_held_stopped_and_forgets_it() -> Res<()> 
         },
         &cfg,
         None,
-        state,
-        raw(8_000_000.0, 0.0),
-        false,
+        Start {
+            state,
+            raw: raw(8_000_000.0, 0.0),
+            force_dry: false,
+        },
     );
 
     assert_eq!(
@@ -467,9 +485,11 @@ fn a_sleeper_past_its_cap_is_continued_when_the_process_list_is_unreadable() -> 
         },
         &cfg,
         None,
-        state,
-        raw(8_000_000.0, 0.0),
-        false,
+        Start {
+            state,
+            raw: raw(8_000_000.0, 0.0),
+            force_dry: false,
+        },
     );
 
     assert_eq!(
@@ -524,9 +544,11 @@ fn a_calm_machine_continues_the_oldest_sleeper_and_records_the_resume() -> Res<(
         },
         &cfg,
         Some(&snap),
-        state,
-        raw(8_000_000.0, 0.0),
-        false,
+        Start {
+            state,
+            raw: raw(8_000_000.0, 0.0),
+            force_dry: false,
+        },
     );
 
     let got = lines(&log);
@@ -579,9 +601,11 @@ fn workspaces_paused_by_the_ts_loop_stay_recorded_and_do_not_hold_the_episode_op
         },
         &cfg,
         Some(&snap),
-        state,
-        raw(8_000_000.0, 0.0),
-        false,
+        Start {
+            state,
+            raw: raw(8_000_000.0, 0.0),
+            force_dry: false,
+        },
     );
 
     let PressureOutcome::Ran(report) = out else {

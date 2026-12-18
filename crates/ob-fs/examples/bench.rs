@@ -28,8 +28,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for _ in 0..updates {
         update_json(
             &meta.state_file(),
-            &meta.state_lock(),
-            LockPolicy::default(),
+            (&meta.state_lock(), LockPolicy::default()),
             &SystemPace,
             || json!({"version": 1, "workspaces": {}}),
             |_state: &mut Value| Ok::<(), std::convert::Infallible>(()),

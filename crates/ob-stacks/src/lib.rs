@@ -414,12 +414,11 @@ pub fn current_branch(wt: &Path) -> Option<String> {
 pub fn holder_of(
     state: &State,
     repo: &str,
-    branch: &str,
-    pr: Option<u64>,
+    layer: &Layer,
     stacks: &[Stack],
     head_of: &dyn Fn(&str) -> Option<String>,
 ) -> Option<String> {
-    let want = cover(stacks, &[Some(branch)], &[pr]);
+    let want = cover(stacks, &[Some(layer.branch.as_str())], &[layer.pr]);
 
     state.workspaces.iter().find_map(|(ws, writer)| {
         let ch = writer.repos.get(repo)?;
@@ -448,7 +447,12 @@ pub fn holder(
 ) -> Result<Option<String>, StackError> {
     let stacks = local_stacks(root, repo)?;
 
-    Ok(holder_of(state, repo, branch, pr, &stacks, &|ws| {
+    let layer = Layer {
+        branch: branch.to_owned(),
+        pr,
+    };
+
+    Ok(holder_of(state, repo, &layer, &stacks, &|ws| {
         current_branch(&worktree_path(root, ws, repo))
     }))
 }
@@ -666,7 +670,11 @@ mod tests {
         ]);
         let stacks = [stack(&[("layer-a", None), ("layer-b", None)])];
         let head = |ws: &str| (ws == "ws2").then(|| "moved".to_owned());
-        let got = holder_of(&state, "app", branch, pr, &stacks, &head);
+        let at = Layer {
+            branch: branch.to_owned(),
+            pr,
+        };
+        let got = holder_of(&state, "app", &at, &stacks, &head);
 
         assert_eq!(got.as_deref(), want);
     }
@@ -675,7 +683,12 @@ mod tests {
     fn the_holder_of_a_repo_nobody_claimed_is_none() {
         let state = state_of(&[("ws1", "app", Some("a"), None)]);
 
-        assert_eq!(holder_of(&state, "nope", "a", None, &[], &|_| None), None);
+        let at = Layer {
+            branch: "a".to_owned(),
+            pr: None,
+        };
+
+        assert_eq!(holder_of(&state, "nope", &at, &[], &|_| None), None);
     }
 
     #[test]

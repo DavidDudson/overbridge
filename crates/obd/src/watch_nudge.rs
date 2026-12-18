@@ -206,6 +206,13 @@ struct Planned {
     shared: Vec<String>,
 }
 
+/// What a tick reads: the workspaces' state and the open PR rows.
+#[derive(Clone, Copy)]
+struct Facts<'a> {
+    state: &'a State,
+    rows: &'a WatchRows,
+}
+
 struct Ctx<'a> {
     red: &'a BTreeMap<String, MainBreak>,
     fixers: &'a BTreeMap<String, String>,
@@ -215,17 +222,30 @@ struct Ctx<'a> {
     now_iso: String,
 }
 
+/// What one nudge tick reads besides the port: the list, the config, the workspaces a trigger already messaged and the main
+/// breaks the tick found.
+#[derive(Debug, Clone, Copy)]
+pub struct NudgeInput<'a> {
+    pub rows: &'a WatchRows,
+    pub config: &'a WatchConfig,
+    /// The workspaces a trigger already messaged this tick.
+    pub sent: &'a BTreeSet<String>,
+    pub tick_red: Option<&'a BTreeMap<String, MainBreak>>,
+}
+
 /// Nudge each idle workspace whose PRs have needs: one message per workspace and repo, listing every layer of a stack bottom to
 /// top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
-/// `sent` are the workspaces a trigger already messaged this tick.
 pub fn nudge_tick<Param: WatchPort>(
     port: &mut Param,
-    rows: &WatchRows,
-    config: &WatchConfig,
+    input: &NudgeInput<'_>,
     report: &mut NudgeReport,
-    sent: &BTreeSet<String>,
-    tick_red: Option<&BTreeMap<String, MainBreak>>,
 ) {
+    let NudgeInput {
+        rows,
+        config,
+        sent,
+        tick_red,
+    } = *input;
     if !config.nudge.enabled {
         return;
     }
@@ -243,7 +263,17 @@ pub fn nudge_tick<Param: WatchPort>(
     };
     let planned: Vec<Planned> = units
         .into_iter()
-        .map(|unit| plan_unit(unit, &broken, &state, rows, config, now))
+        .map(|unit| {
+            plan_unit(
+                unit,
+                &broken,
+                &Facts {
+                    state: &state,
+                    rows,
+                },
+                (config, now),
+            )
+        })
         .collect();
 
     let (fixers, main_fix) = route_fixers(&planned, &broken, &state);
@@ -304,11 +334,10 @@ fn failing_slugs_of(units: &[Unit], state: &State, rows: &WatchRows) -> Vec<Stri
 fn plan_unit(
     unit: Unit,
     broken: &BTreeMap<String, MainBreak>,
-    state: &State,
-    rows: &WatchRows,
-    config: &WatchConfig,
-    now: u64,
+    facts: &Facts<'_>,
+    (config, now): (&WatchConfig, u64),
 ) -> Planned {
+    let Facts { state, rows } = *facts;
     let main = main_break_of(broken, &unit.slug);
     let reds: BTreeSet<&String> =
         main.map_or_else(BTreeSet::new, |item| item.failing.iter().collect());

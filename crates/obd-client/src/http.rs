@@ -31,14 +31,21 @@ pub fn encode_component(text: &str) -> String {
     utf8_percent_encode(text, COMPONENT).to_string()
 }
 
-pub(crate) fn request(
-    sock: &Path,
-    method: &str,
-    path: &str,
-    headers: &[(&str, String)],
-    body: Option<&str>,
-    timeout: Duration,
-) -> Option<Reply> {
+/// What one request says: the line, the headers and the body.
+pub(crate) struct Call<'a> {
+    pub(crate) method: &'a str,
+    pub(crate) path: &'a str,
+    pub(crate) headers: &'a [(&'a str, String)],
+    pub(crate) body: Option<&'a str>,
+}
+
+pub(crate) fn request(sock: &Path, call: &Call<'_>, timeout: Duration) -> Option<Reply> {
+    let Call {
+        method,
+        path,
+        headers,
+        body,
+    } = *call;
     // a header value with a line break would smuggle a header or a second request
     let unsafe_text = |text: &str| text.contains(['\r', '\n']);
     if unsafe_text(method)
@@ -306,7 +313,16 @@ mod tests {
         assert!(held.len() < 8, "the backlog filled up");
 
         assert_eq!(
-            request(&sock, "GET", "/", &[], None, Duration::from_millis(50)),
+            request(
+                &sock,
+                &Call {
+                    method: "GET",
+                    path: "/",
+                    headers: &[],
+                    body: None
+                },
+                Duration::from_millis(50)
+            ),
             None
         );
     }
@@ -343,10 +359,12 @@ mod tests {
         assert_eq!(
             request(
                 &sock,
-                "POST",
-                "/",
-                &[],
-                Some(&body),
+                &Call {
+                    method: "POST",
+                    path: "/",
+                    headers: &[],
+                    body: Some(&body)
+                },
                 Duration::from_millis(50)
             ),
             None

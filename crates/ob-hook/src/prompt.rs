@@ -119,15 +119,23 @@ fn newest_lines(text: &str, bytes: usize) -> String {
     }
 }
 
+/// A prompt as the Stats tab keeps it: the text, the session, when, and whether the person allows keeping it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Typed<'a> {
+    pub prompt: Option<&'a str>,
+    pub session: Option<&'a str>,
+    pub at: u64,
+    pub keep: bool,
+}
+
 /// Keep what the person typed (not a watch prompt, nothing when `keep` is false), secrets blanked, at most 8000 characters.
-pub(crate) fn record_human_input(
-    meta: &Path,
-    ws: &str,
-    prompt: Option<&str>,
-    session: Option<&str>,
-    at: u64,
-    keep: bool,
-) -> std::io::Result<()> {
+pub(crate) fn record_human_input(meta: &Path, ws: &str, typed: &Typed<'_>) -> std::io::Result<()> {
+    let Typed {
+        prompt,
+        session,
+        at,
+        keep,
+    } = *typed;
     let Some(prompt) =
         prompt.filter(|text| !text.is_empty() && keep && !is_watch_prompt(Some(text)))
     else {
@@ -203,17 +211,26 @@ mod tests {
         let meta = tempfile::tempdir().unwrap();
         let file = meta.path().join("human-input/w.jsonl");
 
+        let typed = |prompt, session, at, keep| Typed {
+            prompt: Some(prompt),
+            session,
+            at,
+            keep,
+        };
+
         record_human_input(
             meta.path(),
             "w",
-            Some("use token=abc12 now"),
-            Some("s1"),
-            7,
-            true,
+            &typed("use token=abc12 now", Some("s1"), 7, true),
         )
         .unwrap();
-        record_human_input(meta.path(), "w", Some("overbridge watch: x"), None, 8, true).unwrap();
-        record_human_input(meta.path(), "w", Some("hidden"), None, 9, false).unwrap();
+        record_human_input(
+            meta.path(),
+            "w",
+            &typed("overbridge watch: x", None, 8, true),
+        )
+        .unwrap();
+        record_human_input(meta.path(), "w", &typed("hidden", None, 9, false)).unwrap();
         assert_eq!(
             fs::read_to_string(file).unwrap(),
             "{\"at\":7,\"ws\":\"w\",\"chars\":19,\"text\":\"use token=*** now\",\"session\":\"s1\"}\n"

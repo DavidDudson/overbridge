@@ -11,7 +11,7 @@ use crate::pass::PassName;
 /// The record of one finished run of `pass` that took `ms` and ended `ok` or `error`, at epoch ms `at`.
 #[must_use]
 pub fn record(pass: PassName, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
-    ob_job::record(pass.name(), ms, ok, None, at, used)
+    ob_job::record(pass.name(), ms, ok, at, used)
 }
 
 #[cfg(test)]

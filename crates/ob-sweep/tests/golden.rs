@@ -237,7 +237,13 @@ fn review_plans() -> Res<()> {
         };
         let state: State = de(&input["state"])?;
         let config: ReviewEnvConfig = de(&input["config"])?;
-        let got = review_plan(&read, &state, &config, repo_of, NOW, &|_| true);
+        let tick = ReviewTick {
+            config: &config,
+            state: &state,
+            rows: None,
+            now: NOW,
+        };
+        let got = review_plan(&read, &tick, repo_of, &|_| true);
         let want = &case["plan"];
         let want_open: Vec<Value> = list(&want["open"])?
             .iter()

@@ -7,3 +7,4 @@ mod perf;
 mod pr_context;
 mod prlist;
 mod prlist_read;
+mod prlist_text;

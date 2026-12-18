@@ -159,7 +159,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-pub fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
+fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
@@ -281,6 +281,19 @@ pub struct Pass<'a> {
 
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
 /// it the shared process list is sampled here.
+/// The reclaim file of a disabled pass: only when it ran, so a stale one is never read as current.
+fn store_disabled(meta: &Path, now: f64) {
+    if let Err(err) = write_reclaim(
+        meta,
+        &ReclaimState {
+            at: now,
+            ..ReclaimState::default()
+        },
+    ) {
+        tracing::warn!(error = %err, "could not write reclaim.json");
+    }
+}
+
 pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, PassError> {
     let Pass {
         root,
@@ -340,15 +353,7 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, PassError> {
             &store,
         ))
     } else {
-        if let Err(err) = write_reclaim(
-            meta,
-            &ReclaimState {
-                at: now,
-                ..ReclaimState::default()
-            },
-        ) {
-            tracing::warn!(error = %err, "could not write reclaim.json");
-        }
+        store_disabled(meta, now);
         None
     };
 

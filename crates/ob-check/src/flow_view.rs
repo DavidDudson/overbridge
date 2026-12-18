@@ -86,42 +86,39 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case("a\nb\n", 0, false, None, None, "a\nb")]
-    #[case("a\nb\n", 0, true, None, None, "")]
-    #[case("a\r\nb\rc\n\n", 1, false, None, None, "a\nb\nc")]
+    #[case("a\nb\n", 0, false, (None, None), "a\nb")]
+    #[case("a\nb\n", 0, true, (None, None), "")]
+    #[case("a\r\nb\rc\n\n", 1, false, (None, None), "a\nb\nc")]
     #[case(
         "1\n2\n3\n4\n",
         1,
         false,
-        Some(2),
-        None,
+        (Some(2), None),
         "... 2 earlier lines not shown (--tail 2)\n3\n4"
     )]
     #[case(
         "keep 1\ndrop\nkeep 2\n",
         1,
         false,
-        None,
-        Some("keep"),
+        (None, Some("keep")),
         "keep 1\nkeep 2"
     )]
     #[case(
         "keep 1\ndrop\nkeep 2\n",
         1,
         false,
-        Some(1),
-        Some("keep"),
+        (Some(1), Some("keep")),
         "... 1 earlier lines not shown (--tail 1)\nkeep 2"
     )]
-    #[case("", 1, false, None, None, "")]
+    #[case("", 1, false, (None, None), "")]
     fn renders_output(
         #[case] output: &str,
         #[case] exit: i32,
         #[case] quiet: bool,
-        #[case] tail: Option<usize>,
-        #[case] grep: Option<&str>,
+        #[case] filter: (Option<usize>, Option<&str>),
         #[case] want: &str,
     ) {
+        let (tail, grep) = filter;
         let re = grep.map(|guard| args::compile_grep(guard).unwrap());
 
         assert_eq!(render_output(output, exit, quiet, tail, re.as_ref()), want);

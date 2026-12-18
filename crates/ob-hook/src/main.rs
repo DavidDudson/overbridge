@@ -135,11 +135,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
         let outcome = with_ports(&worker_env, &worker_home, |ports| {
             ob_hook::guard::run_guard(
                 &worker_env,
-                &ob_hook::guard::GuardCall {
-                    raw: &text,
-                    record,
-                    version: "",
-                },
+                &ob_hook::guard::GuardCall { raw: &text, record },
                 &var,
                 ports,
                 &mut timer,

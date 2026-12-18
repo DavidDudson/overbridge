@@ -206,16 +206,22 @@ impl SweepOutcome {
     }
 }
 
-fn check_one(
+/// What a merged-PR check reads and refreshes through.
+struct Probe<'a, F, R> {
+    facts: &'a F,
+    refresher: &'a mut R,
+}
+
+fn check_one<F: SweepFacts, R: Refresh>(
     ws: &str,
     state: &State,
     now: u64,
     alive: &impl Fn(u64) -> bool,
-    facts: &impl SweepFacts,
-    refresher: &mut impl Refresh,
+    probe: &mut Probe<'_, F, R>,
 ) -> Result<Verdict, PortError> {
+    let facts = probe.facts;
     if is_due(facts.cache_at(ws)?, now, MERGE_SWEEP_MS) {
-        refresher.refresh(ws);
+        probe.refresher.refresh(ws);
     }
     let Some(workspace) = state.workspaces.get(ws) else {
         return Ok(Verdict::Keep);
@@ -260,14 +266,14 @@ pub fn sweep_merged(
     refresher: &mut impl Refresh,
 ) -> SweepOutcome {
     let mut faults = Vec::new();
+    let mut probe = Probe { facts, refresher };
     let verdicts: BTreeMap<String, Verdict> = sweep_candidates(state, now, alive)
         .into_iter()
         .map(|ws| {
-            let verdict =
-                check_one(&ws, state, now, alive, facts, refresher).unwrap_or_else(|err| {
-                    faults.push(format!("{ws}: merged-PR check failed: {err}"));
-                    Verdict::Keep
-                });
+            let verdict = check_one(&ws, state, now, alive, &mut probe).unwrap_or_else(|err| {
+                faults.push(format!("{ws}: merged-PR check failed: {err}"));
+                Verdict::Keep
+            });
             (ws, verdict)
         })
         .collect();

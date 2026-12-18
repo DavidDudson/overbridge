@@ -386,15 +386,21 @@ fn pm_of(config: &Value) -> Option<Pm> {
     })
 }
 
+/// A repo's bare clone, the branch whose committed config is read and the repo's name.
+struct Head<'a> {
+    bare: &'a Path,
+    branch: &'a str,
+    name: &'a str,
+}
+
 /// `committedConfig`: Ok(Err(note)) is a config that does not load.
 fn committed(
     git: &dyn Git,
-    bare: &Path,
-    branch: &str,
-    name: &str,
+    head: &Head<'_>,
     layers: &RootLayers,
     owner: Option<&str>,
 ) -> Result<Result<Value, String>, Fail> {
+    let Head { bare, branch, name } = *head;
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
         Some(text) => match parse_yaml(&text, &file) {
@@ -456,7 +462,13 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
 
             let owner = crate::repos::owner_of(env, &layers, name).ok_or(Fail::Unsupported)?;
 
-            match committed(git, &bare, &branch, name, &layers, owner.as_deref())? {
+            let head = Head {
+                bare: &bare,
+                branch: &branch,
+                name,
+            };
+
+            match committed(git, &head, &layers, owner.as_deref())? {
                 Ok(config) => boards.push(RepoBoard {
                     repo: name.clone(),
                     url: url.to_owned(),

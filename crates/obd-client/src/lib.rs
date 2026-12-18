@@ -121,10 +121,12 @@ impl Client {
         }
         http::request(
             sock,
-            method,
-            path,
-            &self.headers(),
-            opts.body.as_deref(),
+            &http::Call {
+                method,
+                path,
+                headers: &self.headers(),
+                body: opts.body.as_deref(),
+            },
             opts.timeout.unwrap_or(DEFAULT_TIMEOUT),
         )
     }

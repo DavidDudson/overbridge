@@ -293,8 +293,7 @@ impl WatchStore for Port<'_> {
     fn update(&mut self, change: &mut dyn FnMut(&mut State)) {
         let done = update_json(
             &self.state_file(),
-            &self.run.meta.join("state.lock"),
-            LockPolicy::default(),
+            (&self.run.meta.join("state.lock"), LockPolicy::default()),
             &SystemPace,
             State::default,
             |text_s: &mut State| {
@@ -551,8 +550,7 @@ fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
 fn claim(run: &WatchRunner, now: u64, interval: u64) -> bool {
     let done = update_json(
         &run.meta.join("state.json"),
-        &run.meta.join("state.lock"),
-        LockPolicy::default(),
+        (&run.meta.join("state.lock"), LockPolicy::default()),
         &SystemPace,
         State::default,
         |text_s: &mut State| {
@@ -574,8 +572,7 @@ fn take_flight(run: &WatchRunner) -> bool {
     let pid = u64::from(run.pid);
     update_json(
         &run.meta.join("state.json"),
-        &run.meta.join("state.lock"),
-        LockPolicy::default(),
+        (&run.meta.join("state.lock"), LockPolicy::default()),
         &SystemPace,
         State::default,
         |text_s: &mut State| {
@@ -603,8 +600,7 @@ fn release_flight(run: &WatchRunner) {
     let pid = u64::from(run.pid);
     let _released = update_json(
         &run.meta.join("state.json"),
-        &run.meta.join("state.lock"),
-        LockPolicy::default(),
+        (&run.meta.join("state.lock"), LockPolicy::default()),
         &SystemPace,
         State::default,
         |text_s: &mut State| {

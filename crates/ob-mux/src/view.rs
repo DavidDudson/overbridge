@@ -225,19 +225,18 @@ mod tests {
     }
 
     #[rstest]
-    #[case::focused(Some("a"), "a", 0, 0, false, true)]
-    #[case::unknown_focus_never_goes_quiet(None, "a", 0, 0, false, true)]
-    #[case::hidden_waits(Some("b"), "a", 0, 29_999, false, false)]
-    #[case::hidden_polls_every_thirty_seconds(Some("b"), "a", 0, 30_000, false, true)]
-    #[case::hidden_live_stream_never_polls(Some("b"), "a", 0, 99_000, true, false)]
+    #[case::focused(Some("a"), (0, 0), false, true)]
+    #[case::unknown_focus_never_goes_quiet(None, (0, 0), false, true)]
+    #[case::hidden_waits(Some("b"), (0, 29_999), false, false)]
+    #[case::hidden_polls_every_thirty_seconds(Some("b"), (0, 30_000), false, true)]
+    #[case::hidden_live_stream_never_polls(Some("b"), (0, 99_000), true, false)]
     fn polling(
         #[case] focused: Option<&str>,
-        #[case] tab: &str,
-        #[case] last: i64,
-        #[case] now: i64,
+        #[case] last_and_now: (i64, i64),
         #[case] live: bool,
         #[case] expected: bool,
     ) {
-        assert_eq!(should_poll(tab, &view(focused), last, now, live), expected);
+        let (last, now) = last_and_now;
+        assert_eq!(should_poll("a", &view(focused), last, now, live), expected);
     }
 }

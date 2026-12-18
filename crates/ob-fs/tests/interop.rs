@@ -18,8 +18,7 @@ fn rust_writer(meta: &MetaDir) -> Result<(), Failure> {
     for index in 0..WRITES {
         update_json(
             &meta.state_file(),
-            &meta.state_lock(),
-            LockPolicy::default(),
+            (&meta.state_lock(), LockPolicy::default()),
             &SystemPace,
             || json!({"version": 1, "workspaces": {}}),
             |state: &mut Value| {

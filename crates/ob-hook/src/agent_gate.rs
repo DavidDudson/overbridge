@@ -291,15 +291,26 @@ enum Step {
     Sample,
 }
 
+/// What the loop knows before it decides: whether it sampled, the sample, and how long it has waited.
+#[derive(Clone, Copy)]
+struct Reading {
+    sampled: bool,
+    cpu_percent: Option<f64>,
+    waited: u64,
+}
+
 /// One decision under the lock.
 fn decide(
     meta: &Path,
     ports: &Ports<'_>,
     settings: Settings,
-    sampled: bool,
-    cpu_percent: Option<f64>,
-    waited: u64,
+    reading: Reading,
 ) -> io::Result<Step> {
+    let Reading {
+        sampled,
+        cpu_percent,
+        waited,
+    } = reading;
     let now = (ports.now)();
 
     prune_reservations(meta, now);
@@ -367,7 +378,16 @@ pub fn wait_for_gate(
         let waited = ((ports.now)().saturating_sub(start) + 500) / 1000;
 
         if let Some(guard) = lock(meta, (ports.now)())? {
-            let step = decide(meta, ports, settings, sampled, cpu_percent, waited);
+            let step = decide(
+                meta,
+                ports,
+                settings,
+                Reading {
+                    sampled,
+                    cpu_percent,
+                    waited,
+                },
+            );
 
             drop(guard);
 

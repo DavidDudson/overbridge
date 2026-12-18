@@ -102,14 +102,13 @@ pub fn write_json<Item: Serialize>(path: &Path, value: &Item) -> Result<(), FsEr
     write_atomic(path, text.as_bytes())
 }
 
-/// Read `file`, change it, and write it back, all under the lock at `lock`.
+/// Read `file`, change it, and write it back, all under the lock at `locking.0`, taken with the policy `locking.1`.
 ///
 /// A missing file starts from `fallback()`. A file that does not parse is an error and is left alone. When
 /// `change` returns an error nothing is written.
 pub fn update_json<Item, Output, Failure>(
     file: &Path,
-    lock: &Path,
-    policy: LockPolicy,
+    locking: (&Path, LockPolicy),
     pace: &impl Pace,
     fallback: impl FnOnce() -> Item,
     change: impl FnOnce(&mut Item) -> Result<Output, Failure>,
@@ -118,6 +117,7 @@ where
     Item: Serialize + DeserializeOwned,
     Failure: Error + 'static,
 {
+    let (lock, policy) = locking;
     let guard = StateLock::acquire(lock, policy, pace)
         .map_err(|entry| UpdateError::Fs(FsError::from(entry)))?;
     let mut value = read_json(file)
@@ -158,8 +158,7 @@ mod tests {
     fn bump(func: &Files, key: &str) -> Result<(), UpdateError<Infallible>> {
         update_json(
             &func.file,
-            &func.lock,
-            LockPolicy::default(),
+            (&func.lock, LockPolicy::default()),
             &SystemPace,
             || json!({"version": 1, "workspaces": {}}),
             |val: &mut Value| {
@@ -203,8 +202,7 @@ mod tests {
         fs::write(&func.file, "{\"a\":1}").unwrap();
         let err = update_json(
             &func.file,
-            &func.lock,
-            LockPolicy::default(),
+            (&func.lock, LockPolicy::default()),
             &SystemPace,
             || json!({}),
             |_v: &mut Value| Err::<(), _>(io::Error::other("no")),
