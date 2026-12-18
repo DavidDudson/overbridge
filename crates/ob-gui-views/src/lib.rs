@@ -10,6 +10,7 @@ mod key;
 mod prs;
 mod slot;
 mod top;
+mod turns;
 mod worklist;
 
 pub use fetch::{Fetch, FetchError, LoadError, load};
@@ -19,6 +20,7 @@ pub use slot::{Slot, compat_notice};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
 };
+pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use worklist::{
     Query, Ready, Row, Sort, epic_text, has_epic, ready_of, row_key, rows, selected_after,
 };
