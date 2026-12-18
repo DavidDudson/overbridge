@@ -33,7 +33,7 @@ fn turns_body() -> String {
                 .collect();
             format!(
                 r#"{{"at":{at},"endedAt":{},"prompt":"turn {at}","files":[{}]}}"#,
-                at + 5,
+                at.saturating_add(5),
                 files.join(",")
             )
         })
