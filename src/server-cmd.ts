@@ -41,7 +41,7 @@ export interface ServerStatus {
   rateLimit?: { paused?: boolean; untilMs?: number; trips?: number; message?: string };
 }
 
-export function duration(ms: number): string {
+function duration(ms: number): string {
   const s = Math.floor(ms / 1000);
 
   if (s < 60) return `${s}s`;
@@ -111,7 +111,7 @@ export function formatStatus(s: ServerStatus, now: number = Date.now()): string 
 }
 
 /** Ask the running server for its status; undefined when none answers. */
-export async function readStatus(sock?: string): Promise<ServerStatus | undefined> {
+async function readStatus(sock?: string): Promise<ServerStatus | undefined> {
   // no version: a server of another version still answers, and this look must never make it drain
   const options: Parameters<typeof call>[2] = { timeoutMs: 3_000, version: "" };
 
@@ -172,7 +172,7 @@ const clearFiles = () => {
  * is killed when `escalate` is set; otherwise this reports that it did not stop. Returns whether it is gone. While it runs a
  * marker tells a restart not to bring the server back.
  */
-export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?: (msg: string) => void } = {}): Promise<boolean> {
+async function stopServer(o: { graceMs?: number; escalate?: boolean; say?: (msg: string) => void } = {}): Promise<boolean> {
   const say = o.say ?? (() => undefined);
   const pid = await findServer();
 
@@ -209,7 +209,7 @@ export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?
 }
 
 /** Start the server (past the start throttle) and wait until it answers. */
-export async function startAndWait(timeoutMs = 10_000): Promise<ServerStatus | undefined> {
+async function startAndWait(timeoutMs = 10_000): Promise<ServerStatus | undefined> {
   if (!spawnServer()) return undefined;
   const end = Date.now() + timeoutMs;
 

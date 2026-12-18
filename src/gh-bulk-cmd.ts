@@ -5,14 +5,14 @@ import { OverbridgeError } from "./util";
 
 /** `overbridge gh`: bulk, cached GitHub reads. Each subcommand is one request to the server, which answers from its shared cache or one GraphQL call. */
 
-export const GH_USAGE = `usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
+const GH_USAGE = `usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
        overbridge gh pr-state [<n>...] [--repo r] [--json] [--fresh]                 checks, mergeability, review decision, unresolved threads (no number: this workspace's PR)
        overbridge gh linked <n>... [--repo r] [--json]                               PRs that close an issue / issues a PR closes
        overbridge gh prs [--head <branch>... | --search <text>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
        overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
 Reads come from the server's shared cache and say how old they are; --fresh reads live. Writes and bodies of comments are not here: use gh.`;
 
-export const ALL_FIELDS: readonly string[] = [...ITEM_FIELDS, ...PR_ONLY_FIELDS, "closedBy"];
+const ALL_FIELDS: readonly string[] = [...ITEM_FIELDS, ...PR_ONLY_FIELDS, "closedBy"];
 
 /** A number as typed: `12`, `#12`, or `owner/name#12`. */
 export function parseRef(token: string, repo: string | undefined) {

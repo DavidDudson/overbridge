@@ -10,7 +10,7 @@ import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { detailFits, emptyModel, reload, type RequestAction, renderRequests, type RequestsModel, stepRequests } from "./requests-view";
 import { Decision } from "./request-store";
 
-export const REQUESTS_REFRESH_MS = 1_000;
+const REQUESTS_REFRESH_MS = 1_000;
 
 /** Carry out a confirmed decision and say how it went in one line. */
 const READ_FAILED = "could not read requests";

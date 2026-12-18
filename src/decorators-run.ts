@@ -49,9 +49,9 @@ export const decoratorsDir = (meta = metaDir()) => join(meta, "decorators");
  * hold `@`, so no run's name is another's.
  */
 export const runName = (id: string, list: DecoratorList): string => (list === "workspaces" ? id : `${id}@${list}`);
-export const recordFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.json`);
+const recordFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.json`);
 export const inputFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.input.json`);
-export const startedFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.started.json`);
+const startedFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.started.json`);
 export const refreshFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.refresh.json`);
 export const lockDir = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.lock`);
 const OWNER_FILE = "owner.json";
@@ -242,7 +242,7 @@ export interface DecorateDeps {
   now: () => number;
 }
 
-export const realDecorateDeps: DecorateDeps = {
+const realDecorateDeps: DecorateDeps = {
   read: (name) => readRecord(name),
   started: (name) => readStarted(name),
   refreshAt: (id) => readRefresh(id),

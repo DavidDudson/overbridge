@@ -8,7 +8,7 @@ import { slugOfDir } from "./repo-slug";
 import { prChecksTarget } from "./commands";
 
 /** The real server, directory and stdio for `overbridge gh`. */
-export function defaultGhDeps(): GhDeps {
+function defaultGhDeps(): GhDeps {
   return {
     send: async (req: GhRequest) => {
       const r = await call("POST", "/gh/read", { timeoutMs: 60_000, body: JSON.stringify(req) });
