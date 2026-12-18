@@ -57,15 +57,25 @@ const WORKSPACE_KEYWORDS: &[&str] = &[
 
 /// What `show` checks before it runs anything: a plain workspace name and a rectangle with some area.
 pub(crate) fn placeable(workspace: &str, rect: Rect) -> Result<(), CompositorError> {
-    if !plain(workspace) || WORKSPACE_KEYWORDS.contains(&workspace) {
+    if !plain(workspace) || !not_keyword(workspace) {
         return Err(CompositorError(format!("not a workspace: {workspace}")));
     }
 
+    has_area(rect)
+}
+
+/// A slot a window can be put in: compositors refuse or ignore a zero size.
+pub(crate) fn has_area(rect: Rect) -> Result<(), CompositorError> {
     if rect.width == 0 || rect.height == 0 {
         return Err(CompositorError("the slot has no area".to_owned()));
     }
 
     Ok(())
+}
+
+/// Whether `name` is not a compositor keyword.
+pub(crate) fn not_keyword(name: &str) -> bool {
+    !WORKSPACE_KEYWORDS.contains(&name)
 }
 
 /// The `hyprctl` window selector of a class: a regular expression, so a dot is escaped.
