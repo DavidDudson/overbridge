@@ -14,7 +14,7 @@ export interface StateLine {
 }
 
 /** One kind of thing waiting on the user. */
-export interface StatePending {
+interface StatePending {
   kind: string;
   count: number;
   since: number;
@@ -58,7 +58,7 @@ export const glyphOf = (line: Pick<StateLine, "glyph">): string => (ICON as Reco
 export const colorOf = (line: Pick<StateLine, "color">): Color => (line.color in COLORS ? (line.color as Color) : "grey");
 
 /** The class of a card's headline. */
-export const CardClass = { Pending: "pending", Failure: "failure", Running: "running", Waiting: "waiting", Rest: "rest" } as const;
+const CardClass = { Pending: "pending", Failure: "failure", Running: "running", Waiting: "waiting", Rest: "rest" } as const;
 
 /** What the sidebar groups a card under. */
 export const CardLane = { NeedsYou: "needs-you", Checking: "checking", Waiting: "waiting", Watching: "watching", Working: "working", Stopped: "stopped" } as const;
