@@ -1950,6 +1950,15 @@ sidebar's existing redraw rate (once a second on the focused tab, slower on hidd
 frames that changed. `off` keeps the glyph still. The setting is read when the pane starts; a bad value shows in the footer
 and the glyph stays still.
 
+`overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`). It is off until you turn it on, and tmux
+stays the default interface:
+
+```toml
+# repos.toml
+[gui]
+enabled = false           # true lets `overbridge gui` open the window
+```
+
 A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards in the Workspaces frame: one
 row per workspace with its item id (the workspace name when it has no item) and the progress bar, and no title, status
 row or stack lines. The id's colour still marks a card that waits for you or has a problem. `wide` always draws the full

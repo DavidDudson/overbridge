@@ -95,6 +95,20 @@ export function sidebarLayout(): SidebarLayout {
   return known ?? fail(`repos.toml: sidebar.layout must be one of ${SIDEBAR_LAYOUTS.join(", ")}`);
 }
 
+/** `[gui] enabled` in repos.toml: whether `overbridge gui` may open the native window. Off by default; tmux stays the interface until it is turned on. */
+export function guiEnabled(): boolean {
+  if (!existsSync(reposFile())) return false;
+  const data = Bun.TOML.parse(readFileSync(reposFile(), "utf8"));
+  const gui = isRecord(data) && isRecord(data.gui) ? data.gui : {};
+  const enabled = gui.enabled;
+
+  if (enabled === undefined) return false;
+
+  if (enabled === true || enabled === false) return enabled;
+
+  return fail("repos.toml: gui.enabled must be true or false");
+}
+
 /** GitHub `owner/name` of a registered repo, or undefined when it is not registered or not on GitHub. */
 export function registeredSlug(name: string): string | undefined {
   try {
