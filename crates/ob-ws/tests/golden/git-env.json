@@ -1,0 +1,163 @@
+{
+  "agent": {
+    "skip": {
+      "GIT_CONFIG_COUNT": "1",
+      "GIT_CONFIG_KEY_0": "core.hooksPath",
+      "GIT_CONFIG_VALUE_0": "@ROOT@/.overbridge/tmp/w1/git-hooks"
+    },
+    "run-configured": {
+      "GIT_CONFIG_COUNT": "1",
+      "GIT_CONFIG_KEY_0": "core.hooksPath",
+      "GIT_CONFIG_VALUE_0": "@ROOT@/.overbridge/tmp/w1/git-hooks"
+    },
+    "keep": {},
+    "no-hook": {},
+    "none": {},
+    "appends": {
+      "GIT_CONFIG_COUNT": "3",
+      "GIT_CONFIG_KEY_2": "core.hooksPath",
+      "GIT_CONFIG_VALUE_2": "@ROOT@/.overbridge/tmp/w1/git-hooks"
+    },
+    "already-set": {}
+  },
+  "scripts": {
+    "applypatch-msg": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks applypatch-msg \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/applypatch-msg\" ]; then exec \"$d/applypatch-msg\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "commit-msg": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks commit-msg \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/commit-msg\" ]; then exec \"$d/commit-msg\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "post-applypatch": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks post-applypatch \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/post-applypatch\" ]; then exec \"$d/post-applypatch\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "post-checkout": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks post-checkout \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/post-checkout\" ]; then exec \"$d/post-checkout\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "post-commit": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks post-commit \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/post-commit\" ]; then exec \"$d/post-commit\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "post-merge": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks post-merge \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/post-merge\" ]; then exec \"$d/post-merge\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "post-rewrite": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks post-rewrite \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/post-rewrite\" ]; then exec \"$d/post-rewrite\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "pre-applypatch": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks pre-applypatch \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/pre-applypatch\" ]; then exec \"$d/pre-applypatch\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "pre-auto-gc": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks pre-auto-gc \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/pre-auto-gc\" ]; then exec \"$d/pre-auto-gc\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "pre-commit": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks pre-commit \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/pre-commit\" ]; then exec \"$d/pre-commit\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "pre-merge-commit": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks pre-merge-commit \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/pre-merge-commit\" ]; then exec \"$d/pre-merge-commit\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "pre-push": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks pre-push \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/pre-push\" ]; then exec \"$d/pre-push\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "pre-rebase": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks pre-rebase \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/pre-rebase\" ]; then exec \"$d/pre-rebase\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ],
+    "prepare-commit-msg": [
+      "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir @ROOT@/.overbridge/tmp/w1/git-hooks prepare-commit-msg \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != @ROOT@/.overbridge/tmp/w1/git-hooks ] && [ -x \"$d/prepare-commit-msg\" ]; then exec \"$d/prepare-commit-msg\" \"$@\"; fi\nexit 0\n",
+      "755"
+    ]
+  },
+  "pure": {
+    "script": "#!/bin/sh\nif [ -x /usr/bin/bun ] && [ -e '/opt/ob dir/cli.ts' ]; then exec /usr/bin/bun '/opt/ob dir/cli.ts' git-hook --dir /x/git-hooks pre-commit \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != /x/git-hooks ] && [ -x \"$d/pre-commit\" ]; then exec \"$d/pre-commit\" \"$@\"; fi\nexit 0\n",
+    "scriptPlain": "#!/bin/sh\nif [ -x /usr/bin/ob ]; then exec /usr/bin/ob git-hook --dir /x/git-hooks pre-push \"$@\"; fi\nd=$(GIT_CONFIG_COUNT=0 git config --path core.hooksPath) || d=\n[ -n \"$d\" ] || d=\"$(git rev-parse --git-common-dir)/hooks\"\nif [ \"$d\" != /x/git-hooks ] && [ -x \"$d/pre-push\" ]; then exec \"$d/pre-push\" \"$@\"; fi\nexit 0\n",
+    "hooksPathEnv": {
+      "empty": {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": "/x/git-hooks"
+      },
+      "two": {},
+      "junk": {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": "/x/git-hooks"
+      },
+      "negative": {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": "/x/git-hooks"
+      },
+      "fractional": {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": "/x/git-hooks"
+      },
+      "other": {
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_1": "core.hooksPath",
+        "GIT_CONFIG_VALUE_1": "/x/git-hooks"
+      }
+    },
+    "withoutHooksPath": {
+      "empty": {},
+      "two": {
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "a.b",
+        "GIT_CONFIG_VALUE_0": "1",
+        "GIT_CONFIG_KEY_1": "overbridge.unused",
+        "GIT_CONFIG_VALUE_1": "/x/git-hooks"
+      },
+      "junk": {
+        "GIT_CONFIG_COUNT": "abc"
+      },
+      "negative": {
+        "GIT_CONFIG_COUNT": "-1"
+      },
+      "fractional": {
+        "GIT_CONFIG_COUNT": "1.5"
+      },
+      "other": {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.hooksPath",
+        "GIT_CONFIG_VALUE_0": "/elsewhere"
+      }
+    },
+    "quote": [
+      [
+        "plain-1_2.x",
+        "plain-1_2.x"
+      ],
+      [
+        "has space",
+        "'has space'"
+      ],
+      [
+        "it's",
+        "'it'\\''s'"
+      ],
+      [
+        "",
+        "''"
+      ],
+      [
+        "a/b:c=d,e@f%g+h",
+        "a/b:c=d,e@f%g+h"
+      ]
+    ]
+  },
+  "scratch": {
+    "TMPDIR": "@ROOT@/.overbridge/tmp/w1",
+    "CLAUDE_CODE_TMPDIR": "@ROOT@/.overbridge/tmp/w1"
+  }
+}

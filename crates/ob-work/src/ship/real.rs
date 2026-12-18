@@ -8,9 +8,9 @@ use ob_cli::env::repo_of;
 use ob_cli::stack::{containing, read_stacks};
 use ob_cli::{Env, Git};
 use ob_spawn::wait_within;
+use ob_ws::{pre_commit_replacement, with_base};
 use serde_json::Value;
 
-use super::hook::{pre_commit_replacement, with_base};
 use super::prepare::{Lookup, Plain, Run, Said, prepare};
 use crate::item::{Proc, Provider, Refusal, Settings};
 
@@ -225,7 +225,8 @@ impl Run for Real<'_> {
             .pointer("/preCommit/run")
             .and_then(Value::as_str);
 
-        pre_commit_replacement(self.dir, skip, run).map(|replacement| with_base(&replacement, base))
+        pre_commit_replacement(self.dir, skip, run, &crate::git::run)
+            .map(|replacement| with_base(&replacement, base))
     }
 
     fn viewer(&self) -> Option<String> {
