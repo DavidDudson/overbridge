@@ -14,23 +14,62 @@ const REPO_EXT_DIR: &str = ".overbridge/ext";
 
 const USAGE: &str = "usage: overbridge ext <skill> <phase> | overbridge ext list";
 
+/// Why `ext` printed nothing; its text is the message it fails with.
+#[derive(Debug, thiserror::Error)]
+pub enum ExtError {
+    /// The root config cannot be read.
+    #[error(transparent)]
+    Config(#[from] ob_config::ConfigError),
+    /// `skill-extensions` is not a list.
+    #[error("skill-extensions is not a list")]
+    NotList,
+    /// `skill-extensions` holds a non-text value.
+    #[error("skill-extensions holds a value that is not text")]
+    NotText,
+    /// A `~` directory with no `HOME`.
+    #[error("HOME is not set")]
+    NoHome,
+    /// The arguments are not a known form.
+    #[error("{USAGE}")]
+    Usage,
+    /// A skill name that is not lowercase words.
+    #[error("invalid skill name '{0}'")]
+    InvalidSkill(String),
+    /// A phase name that is not lowercase words.
+    #[error("invalid phase name '{0}'")]
+    InvalidPhase(String),
+    /// An extension file cannot be read.
+    #[error("{path}: {source}")]
+    Read {
+        /// The file.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
 /// What `ext` prints, or the message it fails with.
 ///
 /// # Errors
 ///
 /// The root config cannot be read, or the arguments or extension files are invalid.
-pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Result<String, String> {
-    let layers =
-        load_root_layers(&env.root.join("config.yml")).map_err(|failure| failure.to_string())?;
+pub fn run(
+    env: &Env,
+    git: &dyn Git,
+    home: Option<&str>,
+    args: &[&str],
+) -> Result<String, ExtError> {
+    let layers = load_root_layers(&env.root.join("config.yml"))?;
     let configured: Vec<String> = layers
         .to_json()
         .get("skillExtensions")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| "skill-extensions is not a list".to_owned())?
+        .ok_or(ExtError::NotList)?
         .iter()
         .map(|data| data.as_str().map(str::to_owned))
         .collect::<Option<_>>()
-        .ok_or_else(|| "skill-extensions holds a value that is not text".to_owned())?;
+        .ok_or(ExtError::NotText)?;
     let mut dirs = Vec::new();
 
     for data in &configured {
@@ -38,7 +77,7 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Resul
             &env.root,
             data,
             home.filter(|head| !head.is_empty())
-                .ok_or_else(|| "HOME is not set".to_owned())?,
+                .ok_or(ExtError::NoHome)?,
         ));
     }
     if let Some(top) = git.toplevel(&env.cwd) {
@@ -64,7 +103,7 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Resul
 
             render(&files)
         }
-        _ => Err(USAGE.to_owned()),
+        _ => Err(ExtError::Usage),
     }
 }
 
@@ -98,12 +137,12 @@ fn valid_name(string: &str) -> bool {
 }
 
 /// The files for `skill` at `phase`, in the order to read them; an invalid name is an error.
-fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<Vec<PathBuf>, ExtError> {
     if !valid_name(skill) {
-        return Err(format!("invalid skill name '{skill}'"));
+        return Err(ExtError::InvalidSkill(skill.to_owned()));
     }
     if !valid_name(phase) {
-        return Err(format!("invalid phase name '{phase}'"));
+        return Err(ExtError::InvalidPhase(phase.to_owned()));
     }
     let names: &[&str] = if skill == "all" {
         &["all"]
@@ -171,12 +210,14 @@ fn sorted_names(dir: &Path) -> Option<Vec<String>> {
 }
 
 /// Each file's text under a comment naming it, joined by a blank line; a file that is not UTF-8 is an error.
-fn render(files: &[PathBuf]) -> Result<String, String> {
+fn render(files: &[PathBuf]) -> Result<String, ExtError> {
     let mut parts = Vec::new();
 
     for handle in files {
-        let text = std::fs::read_to_string(handle)
-            .map_err(|failure| format!("{}: {failure}", handle.display()))?;
+        let text = std::fs::read_to_string(handle).map_err(|source| ExtError::Read {
+            path: handle.display().to_string(),
+            source,
+        })?;
         parts.push(format!(
             "<!-- overbridge ext: {} -->\n{}\n",
             handle.display(),

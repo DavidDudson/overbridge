@@ -150,7 +150,7 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 88
 ob-checkq = 161
-ob-cli = 127
+ob-cli = 129
 ob-config = 46
 ob-diff = 43
 ob-diffview = 20
@@ -251,11 +251,10 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-cli = 6
+ob-cli = 1
 ob-gh = 47
 ob-testkit = 2
 obd = 18
-ob = 1
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
