@@ -11,7 +11,7 @@ use crate::{Exit, Io};
 const USAGE: &str = "usage: overbridge view sidebar|requests|agent <workspace>|turns <workspace>";
 
 /// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`. Pid 0 is never a process.
-fn pid_alive(pid: u32) -> bool {
+pub(crate) fn pid_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
     }

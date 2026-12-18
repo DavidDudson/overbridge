@@ -1120,18 +1120,39 @@ fn store(env: &Env, cfg: &Config, kind: Kind, stored: Stored) -> Result<String, 
     ))
 }
 
+/// What a refresh that could not run says: the cache is untouched.
+const STOPPED: &str =
+    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected through `gh`.
 ///
-/// The line to log comes back with the exit instead of through a callback.
+/// The line to log comes back with the exit instead of through a callback. A refresh this port does not read exits 1 with
+/// a line saying so and writes nothing.
 pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Option<String>) {
     let force = match args {
         [] => false,
         ["--force"] => true,
-        _ => return (Exit::Fallback, None),
+        _ => {
+            return (
+                Exit::Code(1),
+                Some(format!(
+                    "overbridge: usage: overbridge {} [refresh [--force]{}]",
+                    kind.name(),
+                    if kind == Kind::Prs {
+                        "|triage [--json] [--cached]"
+                    } else {
+                        ""
+                    }
+                )),
+            );
+        }
     };
 
-    refresh(env, gh, gh.now(), kind, force)
-        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
+    match refresh(env, gh, gh.now(), kind, force) {
+        Ok(line) => (Exit::Code(0), Some(line)),
+        Err(Bad::Unsupported) => (Exit::Code(1), Some(format!("{}: {STOPPED}", kind.name()))),
+        Err(Bad::Error(message)) => (Exit::Code(1), Some(format!("{}: {message}", kind.name()))),
+    }
 }
 
 /// `overbridge prs refresh` and `reviews refresh`.

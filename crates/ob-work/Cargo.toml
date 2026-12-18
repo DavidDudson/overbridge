@@ -21,6 +21,7 @@ ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-spawn = { path = "../ob-spawn" }
+ob-stacks = { path = "../ob-stacks" }
 ob-view = { path = "../ob-view" }
 ob-turn = { path = "../ob-turn" }
 ob-watch = { path = "../ob-watch" }

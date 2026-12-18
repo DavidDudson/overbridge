@@ -30,9 +30,11 @@ mod phase;
 mod pr_act;
 mod pr_checks;
 mod pr_context;
+mod pr_stage;
 mod pr_status;
 mod pr_target;
 mod pr_thread;
+mod prs_triage;
 mod registry;
 mod repo_unlock;
 mod review;
@@ -91,6 +93,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["repo"],
     &["scratch-tree"],
     &["prs", "act"],
+    &["prs", "triage"],
     &["sync-main"],
     &["view"],
 ];
@@ -201,6 +204,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             Exit::Code(1)
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
+        ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
         ["prs", "act", rest @ ..] => {
             let cwd = if env.cwd.exists() {
                 env.cwd.clone()

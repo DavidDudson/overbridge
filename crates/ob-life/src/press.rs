@@ -19,7 +19,7 @@ fn is_tab_name(tab: &str) -> bool {
 }
 
 /// `top press`: the words after `press`.
-pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+pub(crate) fn run(ctx: &Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words, &["ws"], &[]).map_err(|_unreadable| Failure::say(USAGE))?;
     let key = parsed
         .positionals
