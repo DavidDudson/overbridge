@@ -2450,11 +2450,11 @@ class SidebarPane {
       return this.show({ kind: FooterKind.Error, message: `${this.self} has no proposals waiting` });
     }
 
-    return void import("./change-proposal-run").then(({ showReview }) => {
-      const err = showReview(this.self);
-
-      if (err) this.show({ kind: FooterKind.Error, message: err });
-    }).catch((e) => this.show({ kind: FooterKind.Error, message: errorMessage(e) }));
+    return void spawnAsync([...selfCommand(), "propose", "open", "--ws", this.self])
+      .then((done) => {
+        if (done.code !== 0) this.show({ kind: FooterKind.Error, message: childError(`overbridge propose open`, done) });
+      })
+      .catch((e) => this.show({ kind: FooterKind.Error, message: errorMessage(e) }));
   }
 
   private freeze(): void {

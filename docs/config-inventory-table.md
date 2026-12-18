@@ -1113,10 +1113,10 @@ Generated from the six sweeps; see [config-inventory.md](config-inventory.md) fo
 | `ts:src/guard+request+review+history+ui` | `src/requests-run.ts:13` | `REQUESTS_REFRESH_MS` | `1000` | `inbox refresh` | `user` | `low` | `configurable` | `ui.requests.refresh` | `1s` |
 | `ts:src/guard+request+review+history+ui` | `src/proposal.ts:33` | `WHY_LIMIT 2000, PATCH_LIMIT 65536, OPEN_LIMIT 20` | `propose-change limits` |  | `operator` | `med` | `configurable` | `proposal.{why-limit,patch-limit,open-limit}` |  |
 | `ts:src/guard+request+review+history+ui` | `src/proposal.ts:38` | `CONFIG_NAME` | `config.yml` | `root config protected from proposals` | `nobody` | `high` | `keep` | `-` | `security-boundary` |
-| `ts:src/guard+request+review+history+ui` | `src/change-proposal-cmd.ts:29` | `DEFAULT_TIMEOUT_SECONDS` | `1800` | `proposal review wait` | `user` | `low` | `configurable` | `proposal.timeout` | `30m` |
-| `ts:src/guard+request+review+history+ui` | `src/change-proposal-cmd.ts:32` | `REVIEW_POLL_MS 500, UI_GRACE_MS 15000` | `poll and grace` |  | `operator` | `low` | `configurable` | `proposal.{poll,ui-grace}` |  |
-| `ts:src/guard+request+review+history+ui` | `src/change-proposal-run.ts:25` | `PANE_POLL_MS` | `400` | `pane poll` | `nobody` | `low` | `keep` | `-` | `internal` |
-| `ts:src/guard+request+review+history+ui` | `src/change-proposal-apply.ts:13` | `APPLY_TIMEOUT_MS` | `30000` | `git apply timeout` | `operator` | `low` | `configurable` | `-` | `use timeouts.git` |
+| `ts:src/guard+request+review+history+ui` | `crates/ob-propose/src/cmd.rs:358` | `DEFAULT_TIMEOUT_SECONDS` | `1800` | `proposal review wait` | `user` | `low` | `configurable` | `proposal.timeout` | `30m` |
+| `ts:src/guard+request+review+history+ui` | `crates/ob-propose/src/review.rs:15` | `REVIEW_POLL_MS 500, UI_GRACE_MS 15000` | `poll and grace` |  | `operator` | `low` | `configurable` | `proposal.{poll,ui-grace}` |  |
+| `ts:src/guard+request+review+history+ui` | `crates/ob-propose-ui/src/tty.rs:19` | `PANE_POLL_MS` | `400` | `pane poll` | `nobody` | `low` | `keep` | `-` | `internal` |
+| `ts:src/guard+request+review+history+ui` | `crates/ob-propose/src/apply.rs:10` | `APPLY_TIMEOUT_MS` | `30000` | `git apply timeout` | `operator` | `low` | `configurable` | `-` | `use timeouts.git` |
 | `ts:src/guard+request+review+history+ui` | `src/rm-allow.ts:11` | `RM_TOOL` | `mcp__overbridge__rm` | `tool name guard permits` | `nobody` | `med` | `keep` | `-` | `protocol` |
 | `ts:src/guard+request+review+history+ui` | `src/denial.ts:11` | `MAX_REASON` | `160` | `denial reason cap` | `nobody` | `low` | `keep` | `-` | `internal` |
 | `ts:src/guard+request+review+history+ui` | `src/hooks.ts:25` | `OUTPUT_TAIL_CHARS` | `400` | `hook output kept` | `operator` | `low` | `configurable` | `guard.hook-output-chars` |  |

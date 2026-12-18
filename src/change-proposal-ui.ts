@@ -1,6 +1,6 @@
 /**
  * The review pane of `overbridge propose`, pure: the keys and the screen. It shows one proposal at a time with its diff; the tty loop
- * (`change-proposal-run.ts`) feeds it input and does what its actions say.
+ * (`crates/ob-propose-ui`) is the Rust pane; this stays for the local review pane.
  */
 import { type Batch, type ChangeProposal, nextPending, progressOf, resultOf, Status, isDone, unreported } from "./change-proposal";
 import { clipAnsi, type ViewerInput } from "./diff-viewer";
