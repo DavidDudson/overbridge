@@ -31,7 +31,7 @@ lsp.max-servers: 2  # default
 lsp.on-full: refuse  # default
 lsp.idle-timeout: 3m  # default
 lsp.max-target-size: 12GiB  # default
-lsp.max-rss: 3GiB  # default
+lsp.max-rss: 4GiB  # default
 lsp.start-wait: 5s  # default
 lsp.query-timeout: 30s  # default
 lsp.restart.backoff: 2s  # default

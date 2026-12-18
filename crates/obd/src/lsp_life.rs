@@ -7,6 +7,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use ob_lsp::policy::Key;
 use ob_proto::state::State;
 use ob_sweep::is_orchestration_tab;
 
@@ -100,6 +101,13 @@ pub fn marker_plan(state: &State, existing: &[String]) -> (Vec<String>, Vec<Stri
         .collect();
 
     (add, remove)
+}
+
+/// Whether the server of `key` must stop: its path is in no workspace, or the workspace is not served (removed, iceboxed, admin,
+/// review, or not opted in). An unreadable state serves nothing, so it also stops nothing here: the caller skips this check then.
+#[must_use]
+pub fn is_unserved(root: &Path, key: &Key, state: Option<&State>) -> bool {
+    locate(root, &key.root).is_none_or(|found| refusal(&found.ws, state).is_some())
 }
 
 /// Whether the state proves the workspace is gone or going, so its build folder may be deleted. An unreadable state proves

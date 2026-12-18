@@ -804,7 +804,7 @@ mod tests {
     fn a_server_over_the_memory_cap_is_stopped() {
         let (mut pool, world) = host(3);
         ask(&mut pool, "/a", 0);
-        world.rss.store(4 * 1024 * 1024 * 1024, Ordering::SeqCst);
+        world.rss.store(5 * 1024 * 1024 * 1024, Ordering::SeqCst);
 
         let events = pool.sweep(secs(1));
 
