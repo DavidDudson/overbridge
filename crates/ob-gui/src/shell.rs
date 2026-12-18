@@ -4,15 +4,18 @@ use std::time::Instant;
 use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window, div, px, rgb};
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, Modifiers, Palette, Theme, Token};
+use ob_terminal_gpui::PaneKind;
 
 use crate::controller::{Controller, Outcome};
 use crate::options::Options;
+use crate::terminals::{Terminals, root_from};
 use crate::workspace_list;
 
 const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
 const PALETTE_ROWS: usize = 8;
 const PALETTE_PAD: f32 = 8.0;
+const LIST_WIDTH: f32 = 360.0;
 
 /// The root view of the window.
 pub(crate) struct Shell {
@@ -22,10 +25,11 @@ pub(crate) struct Shell {
     controller: Controller,
     focus: FocusHandle,
     reported: bool,
+    terminals: Terminals,
 }
 
 impl Shell {
-    pub(crate) const fn new(
+    pub(crate) fn new(
         started: Instant,
         options: Options,
         theme: Theme,
@@ -39,10 +43,41 @@ impl Shell {
             controller,
             focus,
             reported: false,
+            terminals: Terminals::new(root_from(|name| std::env::var(name).ok())),
         }
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<'_, Self>) {
+    /// Give the keyboard to the pane of the focused tab, starting its session on first use.
+    fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        self.terminals.ensure(&workspace, PaneKind::Claude, cx);
+        if let Some(handle) = self
+            .terminals
+            .focus_handle(&workspace, PaneKind::Claude, cx)
+        {
+            window.focus(&handle, cx);
+        }
+    }
+
+    /// The pane of the focused tab, or a line saying why there is none.
+    fn pane_area(&mut self) -> Option<gpui::AnyElement> {
+        let workspace = self.controller.workspaces().focused()?.to_owned();
+        Some(match self.terminals.view(&workspace, PaneKind::Claude) {
+            Ok(view) => view,
+            Err(message) => div()
+                .p(px(PALETTE_PAD))
+                .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                .child(format!("{workspace}: {message}"))
+                .into_any_element(),
+        })
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
         let keystroke = &event.keystroke;
         let modifiers = [
             (keystroke.modifiers.control, Modifiers::CTRL),
@@ -62,6 +97,9 @@ impl Shell {
             Outcome::Press(button) => {
                 writeln!(std::io::stderr(), "ob-gui: press {button}").unwrap_or_default();
             }
+        }
+        if self.controller.workspaces().focused().is_some() {
+            self.focus_tab(window, cx);
         }
         cx.notify();
     }
@@ -104,6 +142,11 @@ impl Shell {
     }
 }
 
+/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
+fn is_leave(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "escape"
+}
+
 fn on_first_frame(options: Options, started: Instant, cx: &App) {
     if options.report_first_frame {
         writeln!(
@@ -127,20 +170,38 @@ impl Render for Shell {
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
             window.focus(&self.focus, cx);
         }
+        let pane = self.pane_area();
         let palette = self
             .controller
             .palette()
             .map(|palette| self.palette_view(palette));
         div()
             .size_full()
+            .flex()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| this.on_key(event, cx)))
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if is_leave(event) {
+                    window.focus(&this.focus, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.on_key(event, window, cx);
+            }))
             .bg(rgb(self.theme.color(Token::Background).hex()))
             .text_color(rgb(self.theme.color(Token::Foreground).hex()))
-            .child(workspace_list::list(
-                self.controller.workspaces(),
-                &self.theme,
-            ))
+            .child(
+                div()
+                    .w(px(LIST_WIDTH))
+                    .h_full()
+                    .flex_none()
+                    .child(workspace_list::list(
+                        self.controller.workspaces(),
+                        &self.theme,
+                    )),
+            )
+            .children(pane.map(|pane| div().flex_1().h_full().child(pane)))
             .children(palette)
     }
 }

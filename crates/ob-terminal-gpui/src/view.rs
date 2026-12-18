@@ -14,6 +14,7 @@ use ob_terminal::{
     MouseButton as TermButton, Paint, Run, Snapshot, Style,
 };
 
+use crate::boxdraw;
 use crate::grid::{Metrics, advance_cells};
 use crate::keys::key_event;
 use crate::palette::Palette;
@@ -503,6 +504,48 @@ fn paint_run(view: &TerminalView, place: Place, run: &Run, window: &mut Window, 
     }
 }
 
+/// Paints the box-drawing characters of a run of single cell characters as quads. Returns the run with those characters
+/// blanked, for the font to paint the rest; none when the run has no such character.
+fn paint_box_drawing(
+    view: &TerminalView,
+    place: Place,
+    run: &Run,
+    window: &mut Window,
+) -> Option<Run> {
+    if run.width != run.text.chars().count()
+        || !run.text.chars().any(|ch| boxdraw::arms(ch).is_some())
+    {
+        return None;
+    }
+    let frame = place.frame;
+    let light = (frame.cell_width / 8.0).round().max(1.0);
+    let paint = color(&view.config.palette, run.style.foreground);
+    let mut blanked = String::with_capacity(run.text.len());
+    for (offset, ch) in run.text.chars().enumerate() {
+        let Some(arms) = boxdraw::arms(ch) else {
+            blanked.push(ch);
+            continue;
+        };
+        blanked.push(' ');
+        let origin = frame.origin(place.row, run.column.saturating_add(offset));
+        for (left, top, width, height) in
+            boxdraw::quads(arms, (frame.cell_width, frame.cell_height), light)
+        {
+            let bounds = rect(
+                f32::from(origin.x) + left,
+                f32::from(origin.y) + top,
+                width,
+                height,
+            );
+            window.paint_quad(fill(bounds, paint));
+        }
+    }
+    Some(Run {
+        text: blanked,
+        ..run.clone()
+    })
+}
+
 fn paint_preedit(
     view: &TerminalView,
     frame: Frame,
@@ -550,7 +593,8 @@ fn paint(
             per_char: false,
         };
         for run in runs {
-            paint_run(view, place, run, window, cx);
+            let drawn = paint_box_drawing(view, place, run, window);
+            paint_run(view, place, drawn.as_ref().unwrap_or(run), window, cx);
         }
     }
     if let Some(cursor) = view.snapshot.cursor {

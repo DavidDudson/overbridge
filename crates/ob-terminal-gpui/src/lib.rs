@@ -1,6 +1,7 @@
 //! The GPUI side of the GUI terminal pane: colours, keys and cell geometry in terms of GPUI, over the toolkit-free
 //! `ob-terminal`. It links GPUI, so it builds apart from the rest of the workspace like `ob-gui`.
 
+mod boxdraw;
 mod grid;
 mod keys;
 mod palette;

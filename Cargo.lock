@@ -4853,6 +4853,8 @@ dependencies = [
  "gpui_platform",
  "ob-gui-api",
  "ob-proto",
+ "ob-terminal",
+ "ob-terminal-gpui",
  "pretty_assertions",
  "serde",
  "serde_json",
