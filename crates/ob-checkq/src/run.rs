@@ -13,6 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ob_spawn::wait_within;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
+use thiserror::Error;
 
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
 use crate::watch::{StopReason, Watchdog, advance, exit_for};
@@ -557,6 +558,16 @@ pub fn reap_message(item: &Ticket) -> String {
     )
 }
 
+/// A workspace's check would not die after `SIGKILL`.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("could not stop {alive} for {ws}; kill it, then retry")]
+pub struct StopError {
+    /// The workspace whose checks were being stopped.
+    pub ws: String,
+    /// Each surviving command, as `repo: command (process group N)`, joined by `; `.
+    pub alive: String,
+}
+
 /// A dead owner's ticket: kill the command it left running, so the queue moves on, then drop the ticket.
 pub fn reap(item: &Ticket, dir: &Path, log: &mut dyn FnMut(&str)) {
     if let Some(run) = item.run_pid
@@ -579,8 +590,8 @@ fn stopped(item: &Ticket, dir: &Path) -> bool {
 ///
 /// # Errors
 ///
-/// Returns the reason a command's process group would not die.
-pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize, String> {
+/// Returns a `StopError` naming the commands whose process group would not die.
+pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize, StopError> {
     let mine: Vec<Ticket> = read_tickets(dir, &QueueOverrides::new())
         .into_iter()
         .filter(|item| item.ws == ws)
@@ -624,10 +635,10 @@ pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize
     if alive.is_empty() {
         Ok(mine.len())
     } else {
-        Err(format!(
-            "could not stop {} for {ws}; kill it, then retry",
-            alive.join("; ")
-        ))
+        Err(StopError {
+            ws: ws.to_owned(),
+            alive: alive.join("; "),
+        })
     }
 }
 

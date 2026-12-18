@@ -17,13 +17,13 @@ interface SseFrame {
   data: string;
 }
 
-export interface SseParse {
+interface SseParse {
   frames: SseFrame[];
   rest: string;
 }
 
 /** Split `buffer` into complete SSE frames (blank-line terminated) and the unfinished rest. Comment lines are skipped. */
-export function parseSse(buffer: string): SseParse {
+function parseSse(buffer: string): SseParse {
   const parts = buffer.replace(/\r\n/g, "\n").split("\n\n");
   const rest = parts.pop() ?? "";
 

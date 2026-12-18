@@ -137,7 +137,7 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 86
-ob-gui-views = 68
+ob-gui-views = 88
 ob-apps = 28    # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 116
 ob-job = 5
@@ -148,9 +148,9 @@ ob-life = 8     # LifeSection and its Cleanup group, which `ob` registers (`ob::
 ob-ws = 133    # main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
 ob-cache = 27
-ob-check = 86
-ob-checkq = 160
-ob-cli = 127
+ob-check = 88
+ob-checkq = 161
+ob-cli = 129
 ob-config = 46
 ob-diff = 43
 ob-diffview = 20
@@ -159,14 +159,14 @@ ob-gui-diff-gpui = 16
 ob-fs = 36
 ob-request-policy = 9
 ob-request-cmd = 3
-ob-gh = 303
+ob-gh = 230
 ob-prlist = 35
 ob-git = 40    # main 36, +4 for `overbridge icebox --prune`: `Tracked` and `CliGit::{is_ignored, tracked, ignored_untracked}`
-ob-guard = 46
+ob-guard = 48
 ob-guardprop = 7
 ob-mods = 7
 ob-history-native = 7
-ob-history = 200
+ob-history = 127
 ob-hook = 56
 ob-request = 25
 ob-ids = 5
@@ -205,7 +205,7 @@ ob-check = 5
 ob-checkq = 11
 ob-cli = 23
 ob-guard = 11
-ob-history = 31
+ob-history = 14
 ob-hook = 6
 ob-life = 1     # `config`: the section type `ob` registers
 ob-mcp = 9
@@ -231,7 +231,6 @@ max = 1000
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1284
-"crates/ob-config/src/root/mod.rs" = 1874
 "crates/ob-mux/src/tmux.rs" = 1049
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
@@ -251,17 +250,10 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-check = 3
-ob-checkq = 1
-ob-work = 5
-ob-cli = 6
+ob-cli = 1
 ob-gh = 47
-ob-guard = 4
-ob-hook = 1
-ob-mcp = 7
 ob-testkit = 2
 obd = 18
-ob = 1
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]

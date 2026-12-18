@@ -384,7 +384,6 @@ impl<'a> Folder<'a> {
                 session,
                 start,
                 end: rec.at,
-                duration_ms: duration,
                 tool_ms,
                 permission_ms: cur.permission_ms,
                 question_ms: cur.question_ms,

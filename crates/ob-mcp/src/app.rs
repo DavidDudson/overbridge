@@ -95,13 +95,27 @@ fn env_text(key: &str) -> Option<String> {
     std::env::var(key).ok()
 }
 
+/// Why the tool server stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum ServeError {
+    /// The embedded tool table does not load.
+    #[error(transparent)]
+    Table(#[from] crate::table::TableError),
+    /// The marker file could not be written.
+    #[error("cannot write the tool-server marker: {0}")]
+    Marker(#[source] io::Error),
+    /// Reading stdin or writing stdout failed.
+    #[error("stdio: {0}")]
+    Stdio(#[source] io::Error),
+}
+
 /// Serve stdin to stdout as this process's caller, running each call through `exec` until stdin closes.
 ///
 /// # Errors
 ///
-/// Returns a message when the embedded tool table does not load, the marker cannot be written, or reading stdin or
+/// Returns a `ServeError` when the embedded tool table does not load, the marker cannot be written, or reading stdin or
 /// writing stdout fails.
-pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
+pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
     let table = Table::embedded()?;
     let server = Server::new(table, exec, Box::new(FileSpill::from_env()));
     let (tab, name) = (env_text("OVERBRIDGE_TAB"), env_text("OVERBRIDGE_NAME"));
@@ -115,8 +129,7 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
     let pid = std::process::id();
 
     if let Some((meta, key)) = &marker {
-        write_marker(meta, key, pid)
-            .map_err(|err| format!("cannot write the tool-server marker: {err}"))?;
+        write_marker(meta, key, pid).map_err(ServeError::Marker)?;
     }
 
     let outcome = serve(&server, who, io::stdin().lock(), io::stdout());
@@ -125,7 +138,7 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
         clear_marker(meta, key, pid);
     }
 
-    outcome.map_err(|err| format!("stdio: {err}"))
+    outcome.map_err(ServeError::Stdio)
 }
 
 /// `run_stdio` with the CLI run as a child process.
@@ -133,7 +146,7 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
 /// # Errors
 ///
 /// Returns the same errors as `run_stdio`.
-pub fn run_child() -> Result<(), String> {
+pub fn run_child() -> Result<(), ServeError> {
     let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
