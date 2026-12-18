@@ -9,7 +9,7 @@ use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
-use super::run;
+use super::run_as;
 use crate::{Exit, Io};
 
 fn golden() -> Value {
@@ -31,7 +31,7 @@ fn words(value: &Value) -> Vec<String> {
 fn review(env: &Env, args: &[String]) -> (Exit, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let exit = run(
+    let exit = run_as(
         env,
         &words,
         &mut Io {
@@ -39,6 +39,7 @@ fn review(env: &Env, args: &[String]) -> (Exit, String) {
             out: &mut out,
             err: &mut err,
         },
+        &|| false,
     );
 
     (exit, String::from_utf8(out).expect("utf8"))
@@ -205,4 +206,27 @@ fn a_flag_or_word_that_does_not_fit_is_left_to_typescript() {
 
         assert_eq!(review(&env, &owned).0, Exit::Fallback, "{args:?}");
     }
+}
+
+#[test]
+fn under_an_agent_a_toggle_is_left_to_typescript_which_refuses_it() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().canonicalize().expect("canonical");
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: None,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut io = Io {
+        now_ms: 0,
+        out: &mut out,
+        err: &mut err,
+    };
+
+    assert_eq!(
+        run_as(&env, &["toggle", "0"], &mut io, &|| true),
+        Exit::Fallback
+    );
+    assert_eq!(out, Vec::<u8>::new());
 }

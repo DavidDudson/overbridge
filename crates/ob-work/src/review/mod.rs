@@ -184,9 +184,16 @@ fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
 
 /// Run `review <words>` (the words after `review`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+    run_as(env, args, io, &crate::audited::is_agent)
+}
+
+/// `run` with the agent check injected. Changing held feedback is the user's: under an agent a `toggle` is left to TypeScript,
+/// which refuses it (an agent can clear `CLAUDECODE`, but not the `claude` process it runs under).
+fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> bool) -> Exit {
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
+        ["toggle", ..] if under_agent() => Exit::Fallback,
         ["toggle", rest @ ..] => toggle(env, rest, io),
         _ => Exit::Fallback,
     }
