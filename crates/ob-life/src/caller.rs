@@ -1,5 +1,5 @@
 //! Who runs the command: the workspace whose supervisor is above this process, else `$OVERBRIDGE_NAME`, and whether it is an agent
-//! (`currentCaller` in `src/relaunch.ts`).
+//! (the deleted `currentCaller` of `src/relaunch.ts`).
 
 use std::io::IsTerminal as _;
 use std::path::Path;

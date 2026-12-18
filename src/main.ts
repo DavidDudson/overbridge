@@ -6,8 +6,6 @@ import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
 import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
-import { block, blockCallerRefusal } from "./block";
-import { currentCaller } from "./relaunch";
 import { item } from "./item";
 import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
@@ -804,33 +802,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runBlock({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { on: { type: "string" }, "on-pr": { type: "string" } });
-  const ws = positionals[0];
-  const onPr = values["on-pr"];
-
-  if (positionals.length !== 1 || (values.on === undefined) === (onPr === undefined)) throw new OverbridgeError("usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>");
-  cmd.requireWs(ws!);
-  const caller = currentCaller();
-
-  const refusal = blockCallerRefusal(caller, ws!);
-
-  if (refusal) throw new OverbridgeError(refusal);
-
-  if (onPr !== undefined) {
-    const { blockOnPr } = await import("./block-pr-run");
-    const handoff = await blockOnPr(ws!, onPr);
-    console.log(`blocked ${ws} on ${onPr}; handoff at ${handoff}; the watch thaws it when that PR merges, or its CI fails or it conflicts`);
-
-    return 0;
-  }
-
-  const handoff = await block(ws!, cmd.requireWs(values.on!));
-  console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
-
-  return 0;
-}
-
 function parseStartArgs(rest: string[]) {
   return opts(rest, {
     prompt: { type: "string" },
@@ -1146,7 +1117,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["gh", runGh],
   ["up", runUp],
   ["watch", runWatch],
-  ["block", runBlock],
   ["start", runStart],
   ["claude", runClaude],
   ["shell", runShell],

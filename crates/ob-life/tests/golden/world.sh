@@ -284,7 +284,7 @@ case "${2:-}" in
   thawdrophook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "added $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n    post-checkout:\n      - '"'"'echo "checked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH pr=$OVERBRIDGE_PR" >&2'"'"'\n' > "$root/config.yml" ;;
 esac
 
-# frz variants (icebox): w1 and w2 count as pushed (a remote-tracking ref holds their commit) unless the variant is frzunpushed
+# frz variants (icebox; the frzblk ones are block's): w1 and w2 count as pushed (a remote-tracking ref holds their commit) unless the variant is frzunpushed
 case "${2:-}" in
   frz*)
     mkdir -p "$root/home"
@@ -333,4 +333,62 @@ case "${2:-}" in
       printf '{"pid": %s, "port": 4100, "startedAtMs": 1}\n' "$!" > "$root/w1/.overbridge/apps/app/$id.json"
     done
     ;;
+esac
+
+# frzblk variants (block): the frz world with one thing changed. blkjq <jq program> edits state.json.
+blkjq() {
+  jq "$1" "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+  mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+}
+case "${2:-}" in
+  frzblkpr) blkjq '.workspaces.w1.repos.app.pr = 7' ;;
+  frzblktwo) blkjq '.workspaces.w1.repos.docs = {branch: "feat/d"}' ;;
+  frzblkbare) blkjq '.workspaces.w1.repos.app = {}' ;;
+  frzblkoddvalues) blkjq '.workspaces.w1.repos.app = {branch: 5, pr: "7"}' ;;
+  frzblknoclaim) blkjq '.workspaces.w1.repos.app = "x"' ;;
+  frzblkcycle) blkjq '.workspaces.w1.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w2"}}}' ;;
+  frzblkchain) blkjq '.workspaces.w1.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w3"}}} | .workspaces.w3.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w2"}}}' ;;
+  frzblkprwait) blkjq '.workspaces.w1.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {onPr: {slug: "o/r", pr: 3}}}' ;;
+  frzblkremoving) blkjq '.workspaces.w1.removing = {since: "2100-01-01T00:00:00.000Z"}' ;;
+  frzblkroot) blkjq '.workspaces["@root"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' ;;
+  frzblknullice) blkjq '.workspaces.w2.iceboxed = null' ;;
+  frzblkblocked) blkjq '.workspaces.w2.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w1"}}}' ;;
+  frzblkdirty) echo loose > "$root/w2/app/loose.txt" ;;
+esac
+
+# frzblkgh variants (block --on-pr): a fake gh that answers the one items read with bin/reply.json; the suffix picks the PR 4 it describes
+blkreply() { # state mergeable checks head
+  cat > "$root/bin/reply.json" <<REPLY
+{"data":{"repository":{"i4":{"__typename":"PullRequest","number":4,"title":"t","state":"$1","url":"https://github.com/acme/app/pull/4","closedAt":null,"mergedAt":null,"updatedAt":"2026-01-01T00:00:00Z","body":"","isDraft":false,"headRefName":"feat/o","baseRefName":"main","headRefOid":"$4","mergeable":"$2","mergeStateStatus":"CLEAN","reviewDecision":null,"author":{"login":"a"},"repository":{"nameWithOwner":"acme/app"},"labels":{"nodes":[]},"closingIssuesReferences":{"nodes":[]},"reviewThreads":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"$3"}}}]}}}}}
+REPLY
+}
+case "${2:-}" in
+  frzblkgh*)
+    mkdir -p "$root/bin"
+    cat > "$root/bin/gh" <<'GH'
+#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
+[ -e "$here/gh-down" ] && { echo "gh: down" >&2; exit 1; }
+case "$1 $2" in
+  "api graphql") cat "$here/reply.json" ;;
+  *) echo "fake gh: $*" >&2; exit 2 ;;
+esac
+GH
+    chmod +x "$root/bin/gh"
+    case "${2:-}" in
+      frzblkghfail) blkreply OPEN MERGEABLE FAILURE abc123 ;;
+      frzblkghconf) blkreply OPEN CONFLICTING SUCCESS def456 ;;
+      frzblkghboth) blkreply OPEN CONFLICTING ERROR 789aaa ;;
+      frzblkghmerged) blkreply MERGED UNKNOWN SUCCESS abc123 ;;
+      frzblkghclosed) blkreply CLOSED UNKNOWN NONE abc123 ;;
+      frzblkghmissing) printf '%s\n' '{"data":{"repository":{"i4":null}},"errors":[{"type":"NOT_FOUND","path":["repository","i4"],"message":"Could not resolve"}]}' > "$root/bin/reply.json" ;;
+      frzblkghdown) : > "$root/bin/gh-down" ;;
+      frzblkghbad) echo 'not json' > "$root/bin/reply.json" ;;
+      *) blkreply OPEN MERGEABLE SUCCESS abc123 ;;
+    esac
+    case "${2:-}" in
+      frzblkghnowatch) printf 'watch:\n  enabled: false\n' > "$root/config.yml" ;;
+      frzblkghbadcfg) printf 'watch: 5\n' > "$root/config.yml" ;;
+      frzblkghremoving) blkjq '.workspaces.w2.removing = {since: "2100-01-01T00:00:00.000Z"}' ;;
+    esac ;;
 esac
