@@ -43,29 +43,6 @@ export function watchMarks(state: Pick<State, "watching" | "nudges">, rows: read
   );
 }
 
-/** Pause or resume watching `slug#pr`, or let enrollment retake a PR `watch rm` opted out; returns what it did. */
-export function toggleWatch(s: State, slug: string, pr: number, nowIso: string): string {
-  const key = findWatchKey(s.watching, slug, pr);
-  const entry = key ? s.watching?.[key] : undefined;
-
-  if (key && entry) {
-    const { paused: _p, ...resumed } = entry;
-    s.watching = { ...s.watching, [key]: isPaused(entry) ? resumed : { ...entry, paused: nowIso } };
-
-    return isPaused(entry) ? `watching ${key} again` : `paused watching ${key}`;
-  }
-
-  const optedOut = matchWatchKey(s.unwatched ?? [], slug, pr);
-
-  if (optedOut) {
-    s.unwatched = (s.unwatched ?? []).filter((k) => k !== optedOut);
-
-    return `${optedOut} is watched again once its workspace finishes`;
-  }
-
-  return `${watchKey(slug, pr)} is not watched: the watch takes a PR once its workspace finishes with it open`;
-}
-
 /** What brings a watched workspace back. */
 export const TriggerKind = { Feedback: "feedback", Conflict: "conflict", Ci: "ci" } as const;
 

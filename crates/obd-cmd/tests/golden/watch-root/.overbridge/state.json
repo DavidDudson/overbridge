@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {},
+    "w2": {}
+  },
+  "watching": {
+    "owner/r#7": {
+      "repo": "r",
+      "slug": "owner/r",
+      "branch": "feat/x",
+      "pr": 7,
+      "ws": "w1",
+      "since": "2026-01-01T00:00:00.000Z",
+      "noticedAt": "2026-01-01T00:00:00.000Z"
+    },
+    "owner/r#9": {
+      "repo": "r",
+      "slug": "owner/r",
+      "branch": "feat/y",
+      "pr": 9,
+      "ws": "gone",
+      "since": "2026-01-01T00:00:00.000Z",
+      "noticedAt": "2026-01-02T00:00:00.000Z",
+      "firedAt": "2026-01-03T00:00:00.000Z",
+      "firedFor": "ci",
+      "paused": "2026-01-04T00:00:00.000Z"
+    },
+    "Owner/R#3": {
+      "repo": "r",
+      "slug": "Owner/R",
+      "branch": "feat/z",
+      "pr": 3,
+      "ws": "w2",
+      "since": "2026-01-01T00:00:00.000Z",
+      "noticedAt": "2026-01-02T00:00:00.000Z",
+      "firedAt": "2026-01-03T00:00:00.000Z",
+      "failure": "checkout refused",
+      "failedAt": "2026-01-05T00:00:00.000Z"
+    }
+  },
+  "unwatched": [
+    "o/x#1"
+  ],
+  "nudges": {
+    "w1": {
+      "hash": "h",
+      "at": "2026-01-01T00:00:00.000Z",
+      "count": 3,
+      "flagged": "2026-01-02T00:00:00.000Z"
+    },
+    "w2": {
+      "hash": "h",
+      "at": "2026-01-01T00:00:00.000Z",
+      "count": 1
+    }
+  }
+}

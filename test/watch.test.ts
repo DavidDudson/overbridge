@@ -21,7 +21,6 @@ import {
   manualTriggers,
   OPEN_GATE,
   rearmFired,
-  toggleWatch,
   watchMarks,
   WatchMark,
 } from "../src/watch";
@@ -496,22 +495,6 @@ describe("watching from @prs", () => {
   test("a paused PR that closed is still dropped", () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: { ...paused, seen: true } } };
     expect(watchTick(world({ state, rows: [] }).deps).dropped).toEqual([key]);
-  });
-
-  test("toggle pauses, then resumes, matching the key without case", () => {
-    const s: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
-    expect(toggleWatch(s, "ACME/app", 7, T1)).toBe(`paused watching ${key}`);
-    expect(s.watching?.[key]?.paused).toBe(T1);
-    expect(toggleWatch(s, "acme/app", 7, T2)).toBe(`watching ${key} again`);
-    expect(s.watching?.[key]).toEqual(entry);
-  });
-
-  test("toggle on an opted-out PR lets enrollment take it again; on any other PR it changes nothing", () => {
-    const s: State = { version: 1, workspaces: {}, unwatched: [key, "o/x#1"] };
-    expect(toggleWatch(s, "Acme/app", 7, T1)).toContain("watched again once its workspace finishes");
-    expect(s.unwatched).toEqual(["o/x#1"]);
-    expect(toggleWatch(s, "o/y", 2, T1)).toContain("is not watched");
-    expect(s.watching).toBeUndefined();
   });
 
   test("marks show which rows are watched and which are paused", () => {
