@@ -7,6 +7,10 @@
 //! as the TypeScript command does (an unknown flag, a bad value, an unported view, any error) is `None`, so the caller
 //! runs the TypeScript command and its text stays the CLI's own.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -80,9 +84,7 @@ pub(crate) fn parse(argv: &[String]) -> Option<Options> {
 fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |dir| {
-            ob_fs::f64_from_u64(u64::try_from(dir.as_millis()).unwrap_or(u64::MAX))
-        })
+        .map_or(0.0, |dir| ob_history::num::to_f64(dir.as_millis()))
 }
 
 /// The root settings the views read (`rootPerf`): none of them when the file is missing or invalid.
@@ -278,10 +280,15 @@ pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
 }
 
 /// What [`serve_probing`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
-#[expect(missing_debug_implementations, reason = "two borrowed closures")]
 pub struct Probe<'a> {
     pub offset: &'a dyn Fn() -> Option<f64>,
     pub slug: &'a dyn Fn(&Path) -> Option<String>,
+}
+
+impl fmt::Debug for Probe<'_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("Probe").finish_non_exhaustive()
+    }
 }
 
 /// `slugOfDir`: the `origin` remote of the repo checked out in `dir`, a local read.
@@ -339,7 +346,7 @@ pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_
     };
     let plan = match views::plan(&opts) {
         Ok(plan) => plan,
-        Err(message) => return Served::failed(&message),
+        Err(error) => return Served::failed(&error.to_string()),
     };
 
     if let Some(ws) = opts.ws.as_deref()

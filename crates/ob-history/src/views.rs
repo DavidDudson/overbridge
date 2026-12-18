@@ -6,9 +6,11 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::call_views::{call_lines as view_lines, call_rows, call_view_json, is_call_view};
+use crate::call_text::call_lines as view_lines;
+use crate::call_views::{call_rows, call_view_json, is_call_view};
 use crate::calls::{self, call_lines};
 use crate::deps::Deps;
+use crate::error::{HistoryError, PlanError};
 use crate::filter::{self, Criteria, parse_duration, parse_size};
 use crate::num::num;
 use crate::prices::Prices;
@@ -22,8 +24,7 @@ use crate::{
 };
 use crate::{perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
 
-/// The usage line the TypeScript command throws for a bad argument list.
-pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
+pub use crate::error::USAGE;
 
 /// Every `--by` the TypeScript command accepts.
 const VIEWS: [&str; 26] = [
@@ -88,16 +89,16 @@ pub struct Plan {
 ///
 /// # Errors
 /// The usage line, with a note when a duration or size did not parse or a filter has no view to apply to.
-pub fn plan(opts: &Options) -> Result<Plan, String> {
+pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
     if opts.hours.is_some_and(|head| head.is_nan() || head <= 0.0) {
-        return Err(USAGE.to_owned());
+        return Err(PlanError::Usage);
     }
     if opts
         .by
         .as_deref()
         .is_some_and(|second| !VIEWS.contains(&second))
     {
-        return Err(USAGE.to_owned());
+        return Err(PlanError::Usage);
     }
     let slower = opts.slower_than.as_deref().map(parse_duration);
     let larger = opts.larger_than.as_deref().map(parse_size);
@@ -106,15 +107,13 @@ pub fn plan(opts: &Options) -> Result<Plan, String> {
         || opts.flags.failed
         || opts.flags.retried;
     if slower == Some(None) || larger == Some(None) {
-        return Err(format!(
-            "{USAGE}\n--slower-than takes a duration (30s, 1m), --larger-than a character count (50k)"
-        ));
+        return Err(PlanError::BadMeasure);
     }
     let tool = match opts.tool.as_deref().map(str::to_lowercase).as_deref() {
         None | Some("all") => Tool::All,
         Some("bash") => Tool::Bash,
         Some("repl") => Tool::Repl,
-        Some(_) => return Err(USAGE.to_owned()),
+        Some(_) => return Err(PlanError::Usage),
     };
     let commands_filters = opts.by.as_deref() == Some("commands")
         && opts.tool.is_none()
@@ -124,9 +123,7 @@ pub fn plan(opts: &Options) -> Result<Plan, String> {
         && opts.by.as_deref() != Some("calls")
         && !commands_filters
     {
-        return Err(format!(
-            "{USAGE}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)"
-        ));
+        return Err(PlanError::FilterWithoutCalls);
     }
     Ok(Plan {
         criteria: Criteria {
@@ -181,7 +178,7 @@ fn array(val: Value) -> Vec<Value> {
 }
 
 /// One workspace's records, or every workspace's.
-fn read(env: &Env<'_>, ws: Option<&str>) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
+fn read(env: &Env<'_>, ws: Option<&str>) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     let dir = env.meta.join("history");
     ws.map_or_else(
         || perf::read_all(&dir),
@@ -663,7 +660,7 @@ fn by_merged(by_total: bool, opts: &Options, point: &Plan, env: &Env<'_>, rows: 
 ///
 /// # Errors
 /// A history reader thread panicked.
-pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
+pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryError> {
     let by = opts.by.as_deref();
     if opts.idle {
         return Ok(env.deps.map_or(Ran::NotPorted, |data| {

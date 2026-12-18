@@ -98,13 +98,12 @@ fn top_cache(meta: &Path, ws: &str) -> Obj {
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .filter(cache_ok)
-        .and_then(|value| match value {
-            Value::Object(obj) => Some(obj),
-            Value::Null
-            | Value::Bool(_)
-            | Value::Number(_)
-            | Value::String(_)
-            | Value::Array(_) => None,
+        .and_then(|value| {
+            if let Value::Object(obj) = value {
+                Some(obj)
+            } else {
+                None
+            }
         })
         .unwrap_or_else(|| {
             Obj::from_iter([
@@ -119,13 +118,12 @@ fn greens(meta: &Path) -> Obj {
     std::fs::read_to_string(meta.join("pr-green.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|value| match value {
-            Value::Object(obj) => Some(obj),
-            Value::Null
-            | Value::Bool(_)
-            | Value::Number(_)
-            | Value::String(_)
-            | Value::Array(_) => None,
+        .and_then(|value| {
+            if let Value::Object(obj) = value {
+                Some(obj)
+            } else {
+                None
+            }
         })
         .map_or_else(Obj::new, |obj| {
             obj.into_iter()

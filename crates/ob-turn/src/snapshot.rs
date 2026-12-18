@@ -15,7 +15,7 @@ use crate::diffcache::{
     CACHE_MAX_AGE, MIN_CONTEXT, focused_diff_args, prune_diff_cache, write_cached_diff,
 };
 use crate::gitexec::{run, run_trim};
-use crate::js::write_atomic;
+use crate::js::{ms_float, write_atomic};
 use crate::ring::{
     self, EndExtra, MAX_TURN_FILES, Trees, TurnFile, end_turn, prompt_title, start_turn,
 };
@@ -209,7 +209,7 @@ pub fn record(
     write_atomic(&file, Value::Object(doc).to_string().as_bytes(), None)?;
 
     // a turn that was interrupted fired no Stop: it ended where this one begins
-    let at = ob_fs::f64_from_i64(now_ms);
+    let at = ms_float(now_ms);
     let ring = end_turn(&ring::read(meta, ws), &trees, &EndExtra::default());
 
     ring::write(
@@ -256,7 +256,7 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
         turn_files(ws_dir, &last.start, &end, options.git_timeout)
     };
 
-    let ended_at = ob_fs::f64_from_i64(crate::now_ms());
+    let ended_at = ms_float(crate::now_ms());
 
     ring::write(
         meta,

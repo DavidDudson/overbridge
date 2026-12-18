@@ -133,7 +133,7 @@ fn walk(items: &[Item], out: &mut Surface) {
 #[must_use]
 pub fn surface(file: &source::File) -> Surface {
     let mut out = Surface::default();
-    walk(&file.ast.items, &mut out);
+    walk(&file.ast().items, &mut out);
     out
 }
 

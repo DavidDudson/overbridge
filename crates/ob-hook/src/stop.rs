@@ -11,7 +11,6 @@ use std::sync::{LazyLock, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use ob_fs::f64_from_u64;
 use ob_proc::{Proc, ProcFs};
 use ob_shellview::js::{self, replace_with};
 use ob_turn::context;
@@ -49,7 +48,15 @@ pub(crate) fn take_compact_restart(meta: &Path, ws: &str, now: u64) -> bool {
         text.trim().parse::<f64>().ok()
     };
 
-    at.is_some_and(|at| f64_from_u64(now) - at < f64_from_u64(COMPACT_MARKER_MS))
+    at.is_some_and(|at| float(now) - at < float(COMPACT_MARKER_MS))
+}
+
+/// Epoch milliseconds as a double, as JavaScript reads them: two exact 32-bit halves, rounded once.
+fn float(millis: u64) -> f64 {
+    let high = u32::try_from(millis >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(millis & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
 }
 
 static FENCE: LazyLock<Regex> = LazyLock::new(|| js::re(r"```[\s\S]*?(```|$)", ""));

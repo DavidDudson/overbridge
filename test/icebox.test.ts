@@ -18,6 +18,7 @@ import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -85,8 +86,8 @@ beforeAll(() => {
   sh(["git", "init", "-q", "-b", "main", src], tmp);
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   sh(["git", "clone", "-q", "--bare", src, join(tmp, "remote.git")], tmp);
-  ob(["init"]);
-  ob(["repo", "add", "app", join(tmp, "remote.git")]);
+  initRoot(root);
+  registerRepo("app", join(tmp, "remote.git"), undefined, root);
 });
 
 afterAll(() => {
@@ -354,7 +355,7 @@ describe("opt-in reclaim", () => {
   });
 
   test("thaw undoes the worktrees it made when a later repo fails, and stays iceboxed", async () => {
-    ob(["repo", "add", "lib", join(tmp, "remote.git")]);
+    registerRepo("lib", join(tmp, "remote.git"), undefined, root);
     ob(["new", "duo", "-r", "app", "-r", "lib"]);
 
     for (const [repo, branch] of [["app", "feat/duo-a"], ["lib", "feat/duo-b"]] as const) {

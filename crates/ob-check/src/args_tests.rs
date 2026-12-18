@@ -63,7 +63,7 @@ fn a_plain_check_reads_every_flag() {
 
     assert_eq!(
         got,
-        Parse::Run(Parsed {
+        Parse::Run(Box::new(Parsed {
             repo: Some("app".to_owned()),
             ws: Some("w1".to_owned()),
             dir: Some("libs/ui".to_owned()),
@@ -74,7 +74,7 @@ fn a_plain_check_reads_every_flag() {
             tail: Some(20),
             grep: Some("err(or)?".to_owned()),
             command: argv(&["nx", "test", "--", "-x"]),
-        })
+        }))
     );
 }
 
@@ -84,7 +84,7 @@ fn a_bare_command_has_no_repo_and_no_flags() {
 
     assert_eq!(
         got,
-        Parse::Run(Parsed {
+        Parse::Run(Box::new(Parsed {
             repo: None,
             ws: None,
             dir: None,
@@ -95,7 +95,7 @@ fn a_bare_command_has_no_repo_and_no_flags() {
             tail: None,
             grep: None,
             command: argv(&["just", "lint"]),
-        })
+        }))
     );
 }
 
@@ -274,7 +274,7 @@ fn a_lone_dash_and_an_inline_dash_value_are_taken() {
 
     assert_eq!(
         lone,
-        Parse::Run(Parsed {
+        Parse::Run(Box::new(Parsed {
             repo: Some("-".to_owned()),
             ws: None,
             dir: None,
@@ -285,11 +285,11 @@ fn a_lone_dash_and_an_inline_dash_value_are_taken() {
             tail: None,
             grep: None,
             command: argv(&["x"])
-        })
+        }))
     );
     assert_eq!(
         inline,
-        Parse::Run(Parsed {
+        Parse::Run(Box::new(Parsed {
             repo: None,
             ws: Some("-x".to_owned()),
             dir: None,
@@ -300,7 +300,7 @@ fn a_lone_dash_and_an_inline_dash_value_are_taken() {
             tail: None,
             grep: None,
             command: argv(&["y"])
-        })
+        }))
     );
 }
 

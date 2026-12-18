@@ -1,6 +1,6 @@
 //! The `apps` list of a config layer: each entry's id, start command, ports and readiness check.
 
-use crate::js::{Obj, def, fmt_num, whole};
+use crate::js::{Obj, def, fmt_num, put, whole};
 use crate::problems::Problems;
 use crate::repo_buttons::check_app_id;
 use serde_json::Value;
@@ -53,7 +53,7 @@ pub(super) fn apps(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         }
     }
 
-    config["apps"] = Value::Array(out);
+    put(config, "apps", Value::Array(out));
 }
 
 fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {

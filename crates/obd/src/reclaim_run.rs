@@ -282,23 +282,30 @@ pub struct RunReport {
     pub machine: Option<PressureReport>,
 }
 
-/// What a reclaim pass reads from its tick: the runtime, the shared process list, the tick's own usage sample (without it the
-/// process list is sampled in the pass) and the clock.
+/// What one reclaim pass reads: the process boundary, the environment and the clock, injected by the caller.
 #[derive(Debug, Clone, Copy)]
-pub struct RunTick<'a> {
+pub struct Pass<'a> {
+    pub root: &'a Path,
+    pub meta: &'a Path,
     pub rt: &'a Handle,
     pub procs: &'a [ProcInfo],
+    /// The tick's own usage sample; without it the shared process list is sampled in the pass.
     pub taken: Option<&'a Taken>,
     pub now: f64,
+    pub dry_run: bool,
 }
 
-/// Record that the per-workspace reclaimer is off, so its streaks start over when it is switched on.
+/// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
+/// it the shared process list is sampled here.
+/// The reclaim file of a disabled pass: only when it ran, so a stale one is never read as current.
 fn store_disabled(meta: &Path, now: f64) {
-    let off = reclaim::State {
-        at: now,
-        ..reclaim::State::default()
-    };
-    if let Err(err) = write_reclaim(meta, &off) {
+    if let Err(err) = write_reclaim(
+        meta,
+        &reclaim::State {
+            at: now,
+            ..reclaim::State::default()
+        },
+    ) {
         tracing::warn!(error = %err, "could not write reclaim.json");
     }
 }
@@ -308,18 +315,16 @@ fn store_disabled(meta: &Path, now: f64) {
 /// # Errors
 ///
 /// Returns `Err` when the reclaim config cannot be read or has no `reclaim` block; the sleepers are continued first.
-pub fn run_reported(
-    root: &Path,
-    meta: &Path,
-    tick: &RunTick<'_>,
-    dry_run: bool,
-) -> Result<RunReport, pass::Failure> {
-    let RunTick {
+pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
+    let Pass {
+        root,
+        meta,
         rt,
         procs,
         taken,
         now,
-    } = *tick;
+        dry_run,
+    } = *pass;
     let config = match load_config(root) {
         Ok(config) => config,
         Err(err) => {
@@ -396,23 +401,31 @@ pub fn run_reported(
         dry_run,
         &store_pressure,
     );
-    let machine_report = match outcome {
+    Ok(RunReport {
+        reclaim,
+        machine: kept_pressure(outcome, dry_run, &store_pressure),
+    })
+}
+
+/// The machine loop's report, after the state it left is stored (a dry run stores none of its own).
+fn kept_pressure(
+    outcome: PressureOutcome,
+    dry_run: bool,
+    store: &dyn Fn(&PressureState),
+) -> Option<PressureReport> {
+    match outcome {
         PressureOutcome::Off(text_s) | PressureOutcome::NoSnapshot(text_s) => {
-            store_pressure(&text_s);
+            store(&text_s);
             None
         }
         PressureOutcome::Ran(report) => {
             if !dry_run {
-                store_pressure(&report.keep);
+                store(&report.keep);
             }
             Some(*report)
         }
         PressureOutcome::NoMachine => None,
-    };
-    Ok(RunReport {
-        reclaim,
-        machine: machine_report,
-    })
+    }
 }
 
 /// SIGCONT every recorded sleeper and forget them: obd's exit. Returns the workspaces resumed.

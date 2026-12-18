@@ -9,13 +9,8 @@ use serde_json::{Map, Value};
 
 /// A typed value and the shape of the text it was parsed from.
 #[derive(Debug, Clone)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "the value is edited in place; `shape` is the parsed text and stays private"
-)]
 pub struct Doc<T> {
-    /// The typed record; change it and write it back with [`Doc::to_string`].
-    pub value: T,
+    value: T,
     shape: Value,
 }
 
@@ -28,6 +23,21 @@ impl<T: DeserializeOwned + Serialize> Doc<T> {
         let shape: Value = serde_json::from_str(text)?;
         let value = serde_json::from_value(shape.clone())?;
         Ok(Self { value, shape })
+    }
+
+    /// The typed record.
+    #[must_use]
+    pub const fn value(&self) -> &T {
+        &self.value
+    }
+
+    /// The document with `change` applied to the typed record; the keys keep the order the text had.
+    #[must_use]
+    pub fn map(self, change: impl FnOnce(T) -> T) -> Self {
+        Self {
+            value: change(self.value),
+            shape: self.shape,
+        }
     }
 
     /// A new document: its keys follow `T`'s field order.
