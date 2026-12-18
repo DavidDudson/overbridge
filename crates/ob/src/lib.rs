@@ -143,6 +143,8 @@ mod tests {
     #[case(&["tab", "w1", "--prompt", "hi"], Route::Rust)]
     #[case(&["thaw", "w1"], Route::Rust)]
     #[case(&["next"], Route::Rust)]
+    #[case(&["keys"], Route::Rust)]
+    #[case(&["keyss"], Route::TypeScript)]
     #[case(&["nexts"], Route::TypeScript)]
     #[case(&["icebox", "w1"], Route::Rust)]
     #[case(&["block", "w1", "--on", "w2"], Route::Rust)]

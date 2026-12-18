@@ -374,14 +374,6 @@ async function runWidths(): Promise<number> {
   return 0;
 }
 
-async function runKeys({ rest }: Ctx): Promise<number> {
-  opts(rest, {});
-  const { keysCommand } = await import("./keys-cmd");
-  console.log(keysCommand());
-
-  return 0;
-}
-
 const DIFF_FLAG_OPTS = {
   "side-by-side": { type: "boolean" as const },
   follow: { type: "boolean" as const }, // accepted and ignored: older layouts still pass it
@@ -1352,7 +1344,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["app", runApp],
   ["sidebar", runSidebar],
   ["widths", runWidths],
-  ["keys", runKeys],
   ["diff", runDiff],
   ["diff focus", runDiffFocus],
   ["diff panel", runDiffPanel],

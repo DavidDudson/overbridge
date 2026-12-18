@@ -83,3 +83,30 @@ case "${2:-}" in
     done ;;
   layoutempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
 esac
+
+# keys variants: the leader in repos.toml and the bindings block of the root config
+case "${2:-}" in
+  keysleader) printf '[keys]\nleader = "alt-x"\n' >> "$root/repos.toml" ;;
+  keysoff) printf '[keys]\nleader = "off"\n' >> "$root/repos.toml" ;;
+  keysbadleader) printf '[keys]\nleader = "alt-w"\n' >> "$root/repos.toml" ;;
+  keysbindings)
+    cat > "$root/config.yml" <<'YAML'
+version: 1
+bindings:
+  sidebar:
+    N: { label: note, prompt: Note, run: 'overbridge note "$OVERBRIDGE_INPUT"' }
+    j: { label: jump, run: echo hi }
+    "1": { label: digit, run: echo one }
+  tickets:
+    T: { label: ticket sync, send: /ticket-sync, to: '@root' }
+    o: { label: opener, run: open }
+  prs:
+    C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
+    A: { label: auto, send: /auto }
+    w: { label: watching, send: /watch, prompt: Why }
+YAML
+    ;;
+  keysbadbindings)
+    printf 'version: 1\nbindings:\n  sidebar:\n    N: { label: note, run: 7 }\n    P: { label: both }\n' > "$root/config.yml" ;;
+  keysbadconfig) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
+esac
