@@ -114,6 +114,11 @@ impl Client {
         self.tracker.state()
     }
 
+    /// Count a server that sends no status notification as ready once its handshake is done. Call it after `initialize`.
+    pub const fn assume_ready(&mut self) {
+        self.tracker.assume_ready();
+    }
+
     /// The handshake: `initialize`, then `initialized`. `options` is the server's own initialization options.
     ///
     /// # Errors

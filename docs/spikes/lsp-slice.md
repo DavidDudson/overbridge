@@ -43,7 +43,6 @@ Reading them:
 
 ## Not measured, and why
 
-- Memory per server in the TypeScript case: the TS server is not wired. The sources report about 0.7 to 0.9 GiB.
 - Other workspaces' existing servers: `/proc` of other processes is refused in this sandbox.
 - Concurrent load: the probe ran next to other checks, not under a controlled load.
 - Effect on agent token use: needs the Stage 0 counters, not this spike.
@@ -63,3 +62,21 @@ Reading them:
 7. **TypeScript server** (syntax-only mode off, memory measured), then tsgo evaluation.
 8. **Whole-file read rule**: outline first, then ranged read; refuse-once only after item 6's numbers.
 9. **Worktree lifecycle**: per-worktree target dirs, cleanup on remove, icebox and reap paths.
+
+## TypeScript server and tsgo (measured with `examples/lsp_probe.rs`)
+
+Same machine, same repo (`src/ahead.ts`, symbol `aheadRows`, 20 warm queries, 10 s idle window, debug build of the probe, other workspaces running):
+
+| | typescript-language-server 6.1.0 on tsserver 5.9.3 (`useSyntaxServer: "never"`) | tsgo (TypeScript 7.0.2 `tsc --lsp --stdio`) |
+|---|---|---|
+| `initialize` answered (counted ready) | 80 ms | 3.5 ms |
+| warm `workspace/symbol`, p50 / p95 | 14 / 51 ms | 1.5 / 2.7 ms |
+| warm definition, p50 | 0.4 ms | 0.15 ms |
+| `documentSymbol` of the file | 18 ms (55 symbols) | 1.8 ms (66 symbols) |
+| diagnostics after an edit | 50 ms (pushed) | none pushed: it answers pull diagnostics only |
+| resident memory, whole process tree | 825 MiB | 207 MiB |
+| idle CPU | 0.7 % | 0.9 % |
+
+- The TypeScript default is typescript-language-server, because it pushes diagnostics and is the server the research notes' evidence is about. Its numbers match the sources' 0.7 to 0.9 GiB. It has no status extension, so obd counts it ready once `initialize` is answered (`ready-after-handshake`); a query that arrives while the project loads waits inside the server up to `query-timeout`, so the answer is complete, never partial. The checkout here has no `node_modules`, so the probe pointed it at a store tsserver with `PROBE_TSSERVER`; on a worktree with `node_modules/typescript` it needs nothing.
+- tsgo is four times smaller and ten times quicker, and is a drop-in server entry (`command`, `args: ["--lsp", "--stdio"]`, `ready-after-handshake: true`): the `servers` list in the root config replaces the default. It is not the default because the probe saw no pushed diagnostics and its readiness while a large project loads is unmeasured here (one small project). Revisit once the diagnostics rule exists and a pull-diagnostics path is decided.
+- Memory budget: with two rust-analyzers (about 1.45 GiB each) and one TypeScript server, 3.7 GiB; `max-servers` 3 and `max-rss` 3 GiB per server hold.

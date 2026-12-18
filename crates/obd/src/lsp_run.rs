@@ -93,6 +93,9 @@ impl Spawner for NativeSpawner {
         })?;
         let options = init_options(&key.lang, &target_dir(&self.meta, &workspace.ws));
         client.initialize(&key.root, &options, INITIALIZE_DEADLINE)?;
+        if entry.ready_after_handshake {
+            client.assume_ready();
+        }
 
         Ok(Box::new(client))
     }
@@ -444,7 +447,13 @@ fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
             return Reply::json(status_code, &json!({"state": "refused", "error": words}));
         }
     };
-    let doc = match body.file.as_deref().map(|file| read_doc(file, &key.lang)) {
+    let language = |file: &Path| {
+        handle
+            .section
+            .server(&key.lang)
+            .map_or_else(|| key.lang.clone(), |entry| entry.language_id(file))
+    };
+    let doc = match body.file.as_deref().map(|file| read_doc(file, &language(file))) {
         Some(Ok(doc)) => Some(doc),
         Some(Err(error)) => return Reply::json(404, &json!({"error": error.to_string()})),
         None => None,

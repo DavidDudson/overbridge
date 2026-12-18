@@ -92,7 +92,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
 /// The initialization options a server of `lang` is started with.
 ///
 /// rust-analyzer never runs `cargo check` on save (the `overbridge check` queue owns builds) and builds into its own target
-/// folder so it never contends with them.
+/// folder so it never contends with them. The TypeScript server runs without its syntax-only first phase.
 #[must_use]
 pub fn init_options(lang: &str, target_dir: &std::path::Path) -> Value {
     match lang {
@@ -101,6 +101,8 @@ pub fn init_options(lang: &str, target_dir: &std::path::Path) -> Value {
             "cargo": {"targetDir": target_dir.display().to_string()},
             "files": {"watcher": "server"},
         }),
+        // the syntax-only first phase answers references with the definition alone; the full server waits for the project
+        "typescript" => json!({"tsserver": {"useSyntaxServer": "never"}}),
         _ => json!({}),
     }
 }
@@ -230,5 +232,12 @@ mod tests {
         assert_eq!(options["checkOnSave"], json!(false));
         assert_eq!(options["cargo"]["targetDir"], json!("/t"));
         assert_eq!(init_options("other", std::path::Path::new("/t")), json!({}));
+    }
+
+    #[test]
+    fn the_typescript_server_never_starts_in_syntax_only_mode() {
+        let options = init_options("typescript", std::path::Path::new("/t"));
+
+        assert_eq!(options, json!({"tsserver": {"useSyntaxServer": "never"}}));
     }
 }

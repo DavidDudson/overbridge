@@ -536,6 +536,19 @@
                 "description": "Take the outermost folder under the worktree that holds a root marker (a Cargo workspace root) instead of the nearest.",
                 "type": "boolean",
                 "default": false
+              },
+              "ready-after-handshake": {
+                "description": "The server sends no status notification: it counts as ready once it has answered `initialize`, and a query that\narrives early waits inside the server until its project has loaded.",
+                "type": "boolean",
+                "default": false
+              },
+              "language-ids": {
+                "description": "The language id a document is opened with, by file extension; an extension not listed here opens as `lang`.",
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {}
               }
             },
             "additionalProperties": false,
@@ -555,7 +568,40 @@
               "extensions": [
                 "rs"
               ],
-              "outermost-root": true
+              "outermost-root": true,
+              "ready-after-handshake": false,
+              "language-ids": {}
+            },
+            {
+              "lang": "typescript",
+              "command": "typescript-language-server",
+              "args": [
+                "--stdio"
+              ],
+              "root-markers": [
+                "tsconfig.json",
+                "jsconfig.json",
+                "package.json"
+              ],
+              "extensions": [
+                "ts",
+                "tsx",
+                "mts",
+                "cts",
+                "js",
+                "jsx",
+                "mjs",
+                "cjs"
+              ],
+              "outermost-root": false,
+              "ready-after-handshake": true,
+              "language-ids": {
+                "cjs": "javascript",
+                "js": "javascript",
+                "jsx": "javascriptreact",
+                "mjs": "javascript",
+                "tsx": "typescriptreact"
+              }
             }
           ]
         }
