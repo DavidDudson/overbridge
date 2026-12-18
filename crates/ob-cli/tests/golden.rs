@@ -392,7 +392,10 @@ fn logs_usage_errors_fail_with_the_usage_line(#[case] args: &[&str]) {
 #[test]
 fn a_line_count_in_exponent_form_is_a_number() {
     assert_eq!(
-        native(&env("root", None).unwrap(), &["logs", "tail", "--lines", "1e1"]),
+        native(
+            &env("root", None).unwrap(),
+            &["logs", "tail", "--lines", "1e1"]
+        ),
         Outcome::Done("no logs yet\n".to_owned())
     );
 }

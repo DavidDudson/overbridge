@@ -127,7 +127,7 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 86
 ob-checkq = 153
-ob-cli = 125
+ob-cli = 124
 ob-config = 27
 ob-diff = 43
 ob-fs = 36
@@ -171,7 +171,7 @@ default = 0
 [pub-mod.crates]
 ob-check = 5
 ob-checkq = 10
-ob-cli = 24
+ob-cli = 23
 ob-guard = 11
 ob-history = 31
 ob-hook = 6

@@ -18,6 +18,24 @@ const DEFAULT_TAIL_LINES: usize = 50;
 
 const USAGE: &str = "usage: overbridge logs ls | tail [component] [--lines n] [--level error|warn|info|debug] | path [component]";
 
+/// Why a `logs` call failed.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Failure {
+    /// The command line is not one of the forms of `USAGE`.
+    Usage,
+    /// A log file or the clock could not be read; the text says which.
+    Read(String),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Usage => out.write_str(USAGE),
+            Self::Read(why) => out.write_str(why),
+        }
+    }
+}
+
 struct LogFile {
     path: PathBuf,
     component: String,
@@ -37,16 +55,18 @@ struct Opts<'a> {
 /// # Errors
 ///
 /// A usage error, or a log file that cannot be read.
-pub fn run(env: &Env, args: &[&str]) -> Result<String, String> {
+pub(crate) fn run(env: &Env, args: &[&str]) -> Result<String, Failure> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|err| err.to_string())?;
+        .map_err(|err| Failure::Read(err.to_string()))?;
 
     run_at(env, args, now.as_secs_f64() * 1000.0)
 }
 
-fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Result<String, String> {
-    let (sub, rest) = args.split_first().map_or_else(|| (None, &[][..]), |(sub, rest)| (Some(*sub), rest));
+fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Result<String, Failure> {
+    let (sub, rest) = args
+        .split_first()
+        .map_or_else(|| (None, &[][..]), |(sub, rest)| (Some(*sub), rest));
     let opts = parse(rest)?;
     let dir = env.meta().join("logs");
     let files = list(&dir);
@@ -54,7 +74,7 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Result<String, String> {
         (Some("ls"), None) => ls_lines(&files, now_ms),
         (Some("path"), component) => path_lines(&files, component, &dir),
         (Some("tail"), component) => tail_output(&files, component, &opts)?,
-        _ => return Err(USAGE.to_owned()),
+        _ => return Err(Failure::Usage),
     };
 
     let mut out = String::new();
@@ -80,7 +100,7 @@ fn tail_output(
     files: &[LogFile],
     component: Option<&str>,
     opts: &Opts<'_>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Failure> {
     let mine = files_of(files, component);
 
     if !mine.is_empty() {
@@ -125,7 +145,7 @@ fn js_number(text: &str) -> Option<f64> {
 }
 
 /// `--lines n` (a JavaScript number, floored), `--level l` and at most one component; every other shape is a usage error.
-fn parse<'a>(rest: &[&'a str]) -> Result<Opts<'a>, String> {
+fn parse<'a>(rest: &[&'a str]) -> Result<Opts<'a>, Failure> {
     let mut lines = f64::from(u32::try_from(DEFAULT_TAIL_LINES).unwrap_or(u32::MAX));
     let mut level = LEVELS.len().saturating_sub(1);
     let mut positional = Vec::new();
@@ -133,21 +153,26 @@ fn parse<'a>(rest: &[&'a str]) -> Result<Opts<'a>, String> {
 
     while let Some(&arg) = it.next() {
         match arg {
-            "--lines" | "-n" => lines = it.next().and_then(|value| js_number(value)).unwrap_or(f64::NAN),
+            "--lines" | "-n" => {
+                lines = it
+                    .next()
+                    .and_then(|value| js_number(value))
+                    .unwrap_or(f64::NAN);
+            }
             "--level" => {
-                let value = it.next().ok_or_else(|| USAGE.to_owned())?;
+                let value = it.next().ok_or(Failure::Usage)?;
 
                 level = LEVELS
                     .iter()
                     .position(|left| left == value)
-                    .ok_or_else(|| USAGE.to_owned())?;
+                    .ok_or(Failure::Usage)?;
             }
-            _ if arg.starts_with('-') => return Err(USAGE.to_owned()),
+            _ if arg.starts_with('-') => return Err(Failure::Usage),
             _ => positional.push(arg),
         }
     }
     if lines.partial_cmp(&0.0) != Some(Ordering::Greater) || positional.len() > 1 {
-        return Err(USAGE.to_owned());
+        return Err(Failure::Usage);
     }
 
     Ok(Opts {
@@ -207,10 +232,9 @@ fn files_of<'a>(files: &'a [LogFile], component: Option<&str>) -> Vec<&'a LogFil
         .collect();
 
     mine.sort_by(|left, right| {
-        right
-            .mtime_ms
-            .total_cmp(&left.mtime_ms)
-            .then_with(|| locale::compare(&right.path.to_string_lossy(), &left.path.to_string_lossy()))
+        right.mtime_ms.total_cmp(&left.mtime_ms).then_with(|| {
+            locale::compare(&right.path.to_string_lossy(), &left.path.to_string_lossy())
+        })
     });
 
     mine
@@ -279,12 +303,13 @@ fn keep(line: &str, level: usize) -> bool {
 }
 
 /// The last `n` kept lines, oldest first; the files come newest first and are read until enough lines are found.
-fn tail_lines(files: &[&LogFile], num: usize, level: usize) -> Result<Vec<String>, String> {
+fn tail_lines(files: &[&LogFile], num: usize, level: usize) -> Result<Vec<String>, Failure> {
     let mut chunks: Vec<Vec<String>> = Vec::new();
     let mut count = 0_usize;
 
     for file in files {
-        let bytes = fs::read(&file.path).map_err(|err| format!("{}: {err}", file.path.display()))?;
+        let bytes = fs::read(&file.path)
+            .map_err(|err| Failure::Read(format!("{}: {err}", file.path.display())))?;
         let lines: Vec<String> = String::from_utf8_lossy(&bytes)
             .split('\n')
             .filter(|left| !left.is_empty() && keep(left, level))
@@ -342,7 +367,7 @@ mod tests {
         (dir, env)
     }
 
-    fn out(env: &Env, args: &[&str]) -> Result<String, String> {
+    fn out(env: &Env, args: &[&str]) -> Result<String, Failure> {
         run_at(env, args, NOW)
     }
 
@@ -417,7 +442,7 @@ mod tests {
             &["nope"],
             &[],
         ] {
-            assert_eq!(out(&env, args), Err(USAGE.to_owned()), "{args:?}");
+            assert_eq!(out(&env, args), Err(Failure::Usage), "{args:?}");
         }
     }
 
@@ -425,18 +450,34 @@ mod tests {
     fn a_line_count_is_a_javascript_number_floored() {
         let (_d, env) = root(&[("a.s.1.log", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n", 5)]);
 
-        assert_eq!(out(&env, &["tail", "--lines", "1e1"]).unwrap(), "2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n");
+        assert_eq!(
+            out(&env, &["tail", "--lines", "1e1"]).unwrap(),
+            "2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n"
+        );
         assert_eq!(out(&env, &["tail", "-n", " 0x2 "]).unwrap(), "10\n11\n");
         assert_eq!(out(&env, &["tail", "-n", "1.9"]).unwrap(), "11\n");
-        assert_eq!(out(&env, &["tail", "-n", "Infinity"]).unwrap().lines().count(), 11);
+        assert_eq!(
+            out(&env, &["tail", "-n", "Infinity"])
+                .unwrap()
+                .lines()
+                .count(),
+            11
+        );
     }
 
     #[test]
     fn files_of_one_write_time_are_ordered_by_locale_path_last_first() {
-        let (data, env) = root(&[("a.s.1.log", "x", 5), ("a.s.2.log", "y", 5), ("B.s.1.log", "z", 9)]);
+        let (data, env) = root(&[
+            ("a.s.1.log", "x", 5),
+            ("a.s.2.log", "y", 5),
+            ("B.s.1.log", "z", 9),
+        ]);
         let logs = data.path().join(".overbridge/logs");
 
-        assert_eq!(out(&env, &["path", "a"]).unwrap(), format!("{}/a.s.2.log\n", logs.display()));
+        assert_eq!(
+            out(&env, &["path", "a"]).unwrap(),
+            format!("{}/a.s.2.log\n", logs.display())
+        );
         assert_eq!(
             out(&env, &["ls"]).unwrap(),
             "a              2 files       0 KB  last write 0s ago\nB              1 files       0 KB  last write 0s ago\n"
@@ -446,7 +487,11 @@ mod tests {
     #[test]
     fn a_non_utf8_file_is_read_lossily() {
         let (data, env) = root(&[("a.s.1.log", "", 5)]);
-        fs::write(data.path().join(".overbridge/logs/a.s.1.log"), [0xff, b'\n', b'k', b'\n']).unwrap();
+        fs::write(
+            data.path().join(".overbridge/logs/a.s.1.log"),
+            [0xff, b'\n', b'k', b'\n'],
+        )
+        .unwrap();
 
         assert_eq!(out(&env, &["tail"]).unwrap(), "\u{fffd}\nk\n");
     }

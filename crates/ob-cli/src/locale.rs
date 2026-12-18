@@ -15,7 +15,10 @@ fn weight(ch: char) -> (u32, u8) {
         return (u32::try_from(pos).unwrap_or(0).saturating_add(1), 0);
     }
     if ch.is_ascii_digit() {
-        return (100_u32.saturating_add(u32::from(ch).saturating_sub(u32::from('0'))), 0);
+        return (
+            100_u32.saturating_add(u32::from(ch).saturating_sub(u32::from('0'))),
+            0,
+        );
     }
     if ch.is_ascii_alphabetic() {
         let lower = ch.to_ascii_lowercase();
