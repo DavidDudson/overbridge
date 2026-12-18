@@ -41,6 +41,7 @@ pub mod upstream;
 pub mod usage_pass;
 pub mod usage_record;
 pub mod version;
+pub mod view_run;
 pub mod watch_facts;
 pub mod watch_host;
 pub mod watch_nudge;

@@ -7,7 +7,13 @@ use crate::js;
 use crate::resolve::Resolved;
 
 /// `coderabbit-cli` is the `CodeRabbit` CLI run as a panel reviewer; `coderabbit` is its PR bot.
-pub(crate) const SOURCES: [&str; 5] = ["panel", "coderabbit-cli", "coderabbit", "copilot", "other-bot"];
+pub(crate) const SOURCES: [&str; 5] = [
+    "panel",
+    "coderabbit-cli",
+    "coderabbit",
+    "copilot",
+    "other-bot",
+];
 
 const STOP: [&str; 30] = [
     "the", "and", "that", "this", "with", "for", "are", "not", "but", "can", "will", "should",
@@ -207,7 +213,9 @@ fn linked(link: &Object, index_of: &BTreeMap<String, usize>) -> Vec<usize> {
         .into_iter()
         .flatten()
         .filter_map(|id| {
-            let name = id.as_str().map_or_else(|| js::stringify(Some(id)), str::to_owned);
+            let name = id
+                .as_str()
+                .map_or_else(|| js::stringify(Some(id)), str::to_owned);
 
             index_of.get(&format!("{ws}\0{name}")).copied()
         })
@@ -313,7 +321,9 @@ mod tests {
     }
 
     fn base(id: &str, reviewer: &str, source: &str, line: u32, summary: &str) -> Resolved {
-        found(&json!({"id": id, "ws": "w", "reviewer": reviewer, "source": source, "file": "a.ts", "line": line, "summary": summary, "recommendation": ""}))
+        found(
+            &json!({"id": id, "ws": "w", "reviewer": reviewer, "source": source, "file": "a.ts", "line": line, "summary": summary, "recommendation": ""}),
+        )
     }
 
     fn shapes(groups: &[Cluster]) -> Vec<Vec<usize>> {
@@ -324,7 +334,13 @@ mod tests {
     fn a_near_spot_with_shared_words_is_one_issue() {
         let findings = [
             base("a", "security", "panel", 10, "Unvalidated shell input"),
-            base("b", "copilot-bot", "copilot", 12, "Shell input is not validated"),
+            base(
+                "b",
+                "copilot-bot",
+                "copilot",
+                12,
+                "Shell input is not validated",
+            ),
             base("c", "style", "panel", 90, "Rename the helper"),
         ];
         let groups = clusters(&findings, &[]);
@@ -368,6 +384,9 @@ mod tests {
     fn plural_words_and_stop_words_do_not_count() {
         let set = tokens(&base("a", "r", "panel", 1, "The Inputs and code").record);
 
-        assert_eq!(set.into_iter().collect::<Vec<_>>(), vec!["input".to_owned()]);
+        assert_eq!(
+            set.into_iter().collect::<Vec<_>>(),
+            vec!["input".to_owned()]
+        );
     }
 }

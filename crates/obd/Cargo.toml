@@ -43,6 +43,7 @@ ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
+ob-view = { path = "../ob-view" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }

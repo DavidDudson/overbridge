@@ -427,7 +427,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::PrContext
         | Route::PrChecks
         | Route::CiLogs) => item_route(core, &item, req).await,
-        refreshing @ (Route::Worklist | Route::Top | Route::Perf) => {
+        refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
         }
         Route::Session(call) => session(core, call, req).await,
@@ -541,6 +541,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::Worklist
         | Route::Top
         | Route::Perf
+        | Route::View
         | Route::Session(_)
         | Route::Proxy => reply(&Reply::json(
             404,
@@ -591,17 +592,39 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
     }))
 }
 
-/// What a refresh route answers; none leaves it to the TS server.
-async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
-    if matches!(route, Route::Top) {
-        return crate::top_run::answer(core.top()?, core.events(), path, query).await;
-    }
-    if matches!(route, Route::Perf) {
-        return crate::perf_run::answer(core.perf()?, core.events(), query).await;
-    }
+async fn view_reply(core: &Core, path: &str) -> Option<Reply> {
+    let rest = crate::view_run::view_of(path)?;
+
+    crate::view_run::answer(core.view()?, rest.to_owned()).await
+}
+
+async fn top_reply(core: &Core, path: &str, query: Option<&str>) -> Option<Reply> {
+    crate::top_run::answer(core.top()?, core.events(), path, query).await
+}
+
+async fn perf_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
+    crate::perf_run::answer(core.perf()?, core.events(), query).await
+}
+
+async fn worklist_reply(core: &Core, query: Option<&str>) -> Option<Reply> {
     let force = crate::prlist_run::force_of(query);
 
     crate::worklist_run::answer(core.worklist()?, core.events(), force).await
+}
+
+/// What a read or refresh route answers; none leaves it to the TS server.
+async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
+    if matches!(route, Route::Top) {
+        return top_reply(core, path, query).await;
+    }
+    if matches!(route, Route::Perf) {
+        return perf_reply(core, query).await;
+    }
+    if matches!(route, Route::View) {
+        return view_reply(core, path).await;
+    }
+
+    worklist_reply(core, query).await
 }
 
 /// The 202 an `async=1` refresh answers at once: what it queued.

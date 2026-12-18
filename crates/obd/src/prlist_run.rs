@@ -34,6 +34,7 @@ use crate::perf_run::PerfHandle;
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
 use crate::top_run::TopHandle;
+use crate::view_run::ViewHandle;
 use crate::webhook_run::github_orgs;
 use crate::worklist_run::WorklistHandle;
 
@@ -411,6 +412,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     core.set_context(context.clone());
     core.set_top(TopHandle::live(&cfg.root, Arc::clone(&gate)));
     core.set_perf(PerfHandle::new(&cfg.root));
+    core.set_view(ViewHandle::new(&cfg.root));
     core.set_worklist(WorklistHandle::new(&cfg.root, Arc::clone(&gate)));
     core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
     core.set_batch(live(Arc::new(gh.clone()), Arc::clone(&gate), &cfg.root));

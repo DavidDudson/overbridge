@@ -153,7 +153,10 @@ mod tests {
 
     #[test]
     fn a_comment_ends_at_the_first_close() {
-        assert_eq!(strip_comments("a<!-- x -->b<!-- y --> --> c<!-- open", "_"), "a_b_ --> c<!-- open");
+        assert_eq!(
+            strip_comments("a<!-- x -->b<!-- y --> --> c<!-- open", "_"),
+            "a_b_ --> c<!-- open"
+        );
         assert_eq!(strip_comments("<!-->x", "_"), "<!-->x");
     }
 

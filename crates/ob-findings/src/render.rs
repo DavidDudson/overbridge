@@ -6,7 +6,14 @@ use crate::resolve::Resolved;
 use crate::stats::{Row, Stats};
 
 const ROW_HEAD: [&str; 8] = [
-    "", "found", "actioned", "noise", "open", "overlap", "unique", "top reasons",
+    "",
+    "found",
+    "actioned",
+    "noise",
+    "open",
+    "overlap",
+    "unique",
+    "top reasons",
 ];
 
 /// Share as a whole percent: `Math.round(100 * count / of)`, none with nothing to divide.
@@ -22,11 +29,17 @@ fn shown_percent(value: Option<u64>) -> String {
 }
 
 fn pad_end(text: &str, width: usize) -> String {
-    format!("{text}{}", " ".repeat(width.saturating_sub(js::utf16_len(text))))
+    format!(
+        "{text}{}",
+        " ".repeat(width.saturating_sub(js::utf16_len(text)))
+    )
 }
 
 fn pad_start(text: &str, width: usize) -> String {
-    format!("{}{text}", " ".repeat(width.saturating_sub(js::utf16_len(text))))
+    format!(
+        "{}{text}",
+        " ".repeat(width.saturating_sub(js::utf16_len(text)))
+    )
 }
 
 fn table(head: &[String], rows: &[Vec<String>]) -> Vec<String> {
@@ -96,7 +109,12 @@ fn overlap_lines(stats: &Stats) -> Vec<String> {
         return Vec::new();
     }
     let head: Vec<String> = std::iter::once(String::new())
-        .chain(stats.matrix_sources.iter().map(|source| (*source).to_owned()))
+        .chain(
+            stats
+                .matrix_sources
+                .iter()
+                .map(|source| (*source).to_owned()),
+        )
         .collect();
     let rows: Vec<Vec<String>> = stats
         .matrix_sources
@@ -138,7 +156,8 @@ pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
             shown_percent(percent(cross, total))
         ),
         String::new(),
-        "By source (actioned and noise are shares of decided findings; open = no decision yet):".to_owned(),
+        "By source (actioned and noise are shares of decided findings; open = no decision yet):"
+            .to_owned(),
     ];
 
     out.extend(table(&head, &source_rows));
@@ -153,13 +172,23 @@ pub(crate) fn render_stats(stats: &Stats, days: f64) -> String {
         .collect();
 
     if !several.is_empty() {
-        out.extend([String::new(), format!("Issues raised by several sources: {}.", several.join(", "))]);
+        out.extend([
+            String::new(),
+            format!("Issues raised by several sources: {}.", several.join(", ")),
+        ]);
     }
 
     if !stats.reasons.is_empty() {
-        let why: Vec<String> = stats.reasons.iter().map(|(reason, count)| format!("{reason} {count}")).collect();
+        let why: Vec<String> = stats
+            .reasons
+            .iter()
+            .map(|(reason, count)| format!("{reason} {count}"))
+            .collect();
 
-        out.extend([String::new(), format!("Why findings were not acted on: {}.", why.join(", "))]);
+        out.extend([
+            String::new(),
+            format!("Why findings were not acted on: {}.", why.join(", ")),
+        ]);
     }
 
     out.join("\n")
@@ -196,7 +225,13 @@ pub(crate) fn render_finding(found: &Resolved, full: bool) -> String {
     if !full {
         return head;
     }
-    let decided = decision.map(|made| format!("    decision ({}): {}", shown(made, "by"), shown(made, "note")));
+    let decided = decision.map(|made| {
+        format!(
+            "    decision ({}): {}",
+            shown(made, "by"),
+            shown(made, "note")
+        )
+    });
     let recommendation = text(record, "recommendation").unwrap_or_default();
 
     std::iter::once(head)
@@ -232,8 +267,18 @@ mod tests {
     #[test]
     fn columns_pad_by_utf16_units() {
         let head = titles(&["", "n"]);
-        let rows = vec![vec!["\u{1f600}".to_owned(), "1".to_owned()], vec!["ab".to_owned(), "10".to_owned()]];
+        let rows = vec![
+            vec!["\u{1f600}".to_owned(), "1".to_owned()],
+            vec!["ab".to_owned(), "10".to_owned()],
+        ];
 
-        assert_eq!(table(&head, &rows), vec!["     n".to_owned(), "\u{1f600}   1".to_owned(), "ab  10".to_owned()]);
+        assert_eq!(
+            table(&head, &rows),
+            vec![
+                "     n".to_owned(),
+                "\u{1f600}   1".to_owned(),
+                "ab  10".to_owned()
+            ]
+        );
     }
 }

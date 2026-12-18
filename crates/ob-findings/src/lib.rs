@@ -180,7 +180,12 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
         return None;
     };
 
-    if command != "findings" || !matches!(sub.as_str(), "taxonomy" | "dispose" | "add" | "link" | "ls" | "stats") {
+    if command != "findings"
+        || !matches!(
+            sub.as_str(),
+            "taxonomy" | "dispose" | "add" | "link" | "ls" | "stats"
+        )
+    {
         return None;
     }
 

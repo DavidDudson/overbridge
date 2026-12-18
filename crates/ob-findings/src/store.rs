@@ -70,7 +70,11 @@ impl Store {
             .into_iter()
             .filter_map(|record| match record {
                 Value::Object(object) => Some(object),
-                Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => None,
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_) => None,
             })
             .collect()
     }
