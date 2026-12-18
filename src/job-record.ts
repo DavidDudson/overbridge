@@ -1,5 +1,5 @@
 import { TIMED_OUT_CODE } from "./bounded";
-import { startMeter, type JobUse } from "./job-meter";
+import { startMeter } from "./job-meter";
 import { fileStore, type HistoryStore, type JobOutcome, type JobRecord } from "./history";
 import { metaDir } from "./paths";
 import { join } from "node:path";
@@ -17,11 +17,6 @@ const JOB_HISTORY_MAX_BYTES = 1024 * 1024;
 const JOB_WS = "server";
 
 const jobHistoryStore = (): HistoryStore => fileStore(join(metaDir(), "job-history"), JOB_HISTORY_MAX_BYTES);
-
-/** Record one finished run of `job` that took `ms` and ended `ok` or `error`, from a process that timed it itself. */
-export function recordRun(job: string, ms: number, ok: boolean, deps: JobDeps = realJobDeps(), use?: JobUse): void {
-  put(deps, { kind: "job", at: deps.now(), job, ms, outcome: ok ? "ok" : "error", ...use });
-}
 
 const outcomeOf = (code: number): JobOutcome => (code === 0 ? "ok" : code === TIMED_OUT_CODE ? "timeout" : "error");
 

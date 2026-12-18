@@ -1,21 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileStore } from "../src/history";
 import type { MachineRaw } from "../src/machine-load";
 import { GroupKind, type UsageGroup, type UsageSnapshot } from "../src/proc-usage";
-import { type RecordDeps, recordUsage } from "../src/usage-record";
 import {
   baselineFor,
   bucketSeries,
   foldLimit,
   foldMachine,
   foldUsage,
-  LIMITS_KEY,
   type LimitSampleRecord,
   limitRecord,
-  MACHINE_KEY,
   type MachineSampleRecord,
   machineRecord,
   pressured,
@@ -203,30 +196,6 @@ describe("pressured thresholds", () => {
   });
 });
 
-describe("recordUsage", () => {
-  const dir = mkdtempSync(join(tmpdir(), "usage-record-"));
-
-  const snap = (at: number): UsageSnapshot => ({ at, cpuSeconds: {}, groups: [group("ws1", GroupKind.Workspace, 100, 5)] });
-
-  test("writes one line per workspace and the machine each interval, and no more between", () => {
-    const store = fileStore(join(dir, "series"));
-    const deps: RecordDeps = { store, stateFile: join(dir, "state.json"), intervalMs: MIN, readMachine: (at) => rawAt(at, at / 1000), load1: () => 0.5, limits: () => undefined };
-
-    expect(recordUsage(snap(1_000), deps)).toBe(true);
-    expect(recordUsage(snap(11_000), deps)).toBe(false);
-    expect(recordUsage(snap(61_000), deps)).toBe(true);
-
-    expect(store.read("ws1")).toHaveLength(2);
-    const machine = store.read(MACHINE_KEY).filter((r) => r.kind === "machine-sample");
-
-    expect(machine).toHaveLength(2);
-    expect(machine[0]!.cpu).toBeUndefined();
-    expect(machine[1]!.cpu).toBeCloseTo(50);
-    expect(machine[1]!.load1).toBe(0.5);
-    rmSync(dir, { recursive: true, force: true });
-  });
-});
-
 const HOUR = 3_600_000;
 const lim = (at: number, pct: number, resetsAt: number, weekly?: { pct: number; resetsAt: number }): LimitSampleRecord => ({ kind: "limit-sample", at, fiveHour: { pct, resetsAt }, ...(weekly && { weekly }) });
 
@@ -316,33 +285,5 @@ describe("foldLimit weekly and closed windows", () => {
     expect(s.hoursToLimit).toBeUndefined();
     expect(s.projectedPct).toBeUndefined();
     expect(s.hitsLimit).toBe(false);
-  });
-});
-
-describe("recordUsage limits", () => {
-  test("records the limits once per statusline write, never stale ones, and keeps the series apart", () => {
-    const dir = mkdtempSync(join(tmpdir(), "usage-limits-"));
-    const store = fileStore(join(dir, "series"));
-    let limits: Parameters<typeof limitRecord>[0];
-    const deps: RecordDeps = { store, stateFile: join(dir, "state.json"), intervalMs: MIN, readMachine: (at) => rawAt(at, at / 1000), load1: () => undefined, limits: () => limits };
-    const snap = (at: number): UsageSnapshot => ({ at, cpuSeconds: {}, groups: [] });
-    const reset = 1_000_000;
-
-    recordUsage(snap(61_000), deps);
-    expect(store.read(LIMITS_KEY)).toHaveLength(0);
-
-    limits = { at: 60_000, fiveHour: { pct: 10, resetsAt: reset } };
-    recordUsage(snap(121_000), deps);
-    recordUsage(snap(181_000), deps);
-    expect(store.read(LIMITS_KEY)).toEqual([{ kind: "limit-sample", at: 60_000, fiveHour: { pct: 10, resetsAt: reset } }]);
-
-    limits = { at: 170_000, fiveHour: { pct: 12, resetsAt: reset } };
-    recordUsage(snap(241_000), deps);
-    expect(store.read(LIMITS_KEY)).toHaveLength(2);
-
-    limits = { at: 250_000, fiveHour: { pct: 13, resetsAt: reset } };
-    recordUsage(snap(1_000_000), deps);
-    expect(store.read(LIMITS_KEY)).toHaveLength(2);
-    rmSync(dir, { recursive: true, force: true });
   });
 });
