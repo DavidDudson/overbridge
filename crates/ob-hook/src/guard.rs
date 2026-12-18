@@ -273,7 +273,11 @@ pub fn execute(
             &timer.finish_as(
                 (ports.now)(),
                 "guard",
-                if reason.is_some() { "block" } else { "ok" },
+                if reason.is_some() || refusal.is_some() {
+                    "block"
+                } else {
+                    "ok"
+                },
             ),
         );
     }
