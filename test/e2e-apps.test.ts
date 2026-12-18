@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+import { cliCmd } from "./helpers/e2e";
 
 /**
  * Drives the real CLI against a temp root and a local bare remote: an overbridge.yml with a fake
@@ -28,7 +29,7 @@ const env = () => ({
 });
 
 function overbridge(args: string[]) {
-  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd: tmp, env: env(), stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync({ cmd: [...cliCmd(), ...args], cwd: tmp, env: env(), stdout: "pipe", stderr: "pipe" });
   const out = p.stdout.toString();
   const err = p.stderr.toString();
 

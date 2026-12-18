@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { runHooks, runHooksReport } from "../src/hooks";
 import { parseConfig } from "../src/project-config";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+import { cliCmd } from "./helpers/e2e";
 
-const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
 let root: string;
 let logFile: string;
@@ -25,7 +25,7 @@ const env = () => ({
 });
 
 function ob(args: string[], cwd = tmp) {
-  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd, env: env(), stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync({ cmd: [...cliCmd(), ...args], cwd, env: env(), stdout: "pipe", stderr: "pipe" });
 
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 }
