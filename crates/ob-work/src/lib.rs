@@ -52,6 +52,7 @@ pub mod skill;
 mod skills;
 mod stack_verify;
 mod sync_main;
+mod tty;
 mod view;
 mod whip_plan;
 mod whoami;
