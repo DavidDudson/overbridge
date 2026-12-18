@@ -16,7 +16,6 @@ import { SessionMode } from "./agent-supervisor";
 import { currentCaller, relaunch, switchModel } from "./relaunch";
 import { getWorkspace, readState } from "./state";
 import { item } from "./item";
-import { go, GO_USAGE } from "./go";
 import { defaultMux } from "./mux";
 import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
@@ -420,15 +419,6 @@ async function runKeys({ rest }: Ctx): Promise<number> {
   opts(rest, {});
   const { keysCommand } = await import("./keys-cmd");
   console.log(keysCommand());
-
-  return 0;
-}
-
-async function runGo({ rest }: Ctx): Promise<number> {
-  const { positionals } = opts(rest, {});
-
-  if (positionals.length !== 1) throw new OverbridgeError(GO_USAGE);
-  console.log(go(positionals[0]!));
 
   return 0;
 }
@@ -1442,7 +1432,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["next", runNext],
   ["widths", runWidths],
   ["keys", runKeys],
-  ["go", runGo],
   ["diff", runDiff],
   ["diff focus", runDiffFocus],
   ["diff panel", runDiffPanel],

@@ -13,9 +13,11 @@ use ob_mux::Mux;
 mod args;
 mod cleanup_mark;
 mod failure;
+mod go;
 mod heads;
 mod host;
 mod layout;
+mod order;
 mod release;
 mod send;
 mod state;
@@ -31,6 +33,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["cleanup", "unmark"],
     &["send"],
     &["layout"],
+    &["go"],
 ];
 
 /// What a command runs against: the clock, the two streams and the multiplexer.
@@ -78,6 +81,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
+        ["go", rest @ ..] => go::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };
 

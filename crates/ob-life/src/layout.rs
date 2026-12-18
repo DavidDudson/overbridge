@@ -19,7 +19,7 @@ const TOP_ROWS: u32 = 3;
 const TURNS_ROWS: u32 = 6;
 
 /// The tabs for work across workspaces, in order: the tab and the `overbridge` pane that replaces Claude, if any.
-const ORCHESTRATION: [(&str, Option<&str>); 7] = [
+pub(crate) const ORCHESTRATION: [(&str, Option<&str>); 7] = [
     ("@root", None),
     ("@work", Some("worklist")),
     ("@prs", Some("prs")),
