@@ -55,35 +55,7 @@ adds it in step 4. If `project-management` is unset, stop: tell the user to add 
 
 ## 1a. File the item (`--tech-debt` only)
 
-Skip this step unless `--tech-debt` was given. It frames and files the item; start, plan and PR logic stay in the steps below.
-
-If `OVERBRIDGE_NAME` is empty, **stop**: this must run from a Claude session inside an overbridge workspace. Do not file an item or `cd` anywhere; name the current directory and say so. `overbridge config get project-management.name` must be set (step 1), since `overbridge item create` needs a provider.
-
-**Investigate briefly** (skip this when the caller already hands you the full item body, as `update-library` does) so the item is concrete and the fix well framed:
-
-- Locate the affected code. Use the Explore agent with `model: "sonnet"` for broad searches. No branch is claimed yet, so read the default branch rather than whatever the workspace has checked out: `git fetch origin`, then `git grep <pattern> origin/<default>` and `git show origin/<default>:<path>`. Hand those commands to the Explore agent too.
-- Summarise **what** the debt is, **why** it is a problem, and a rough **fix approach**.
-- Draft the item body with lettered acceptance criteria (`**A.**`, `**B.**`) and numbered sub-criteria where one criterion has several rules. Every criterion must be something a test, a command or a look at the running app can confirm.
-- Size it from what you found. If the investigation could not bound the work, run `scope-item` before filing, and on `SPLIT` or `CLARIFY` stop and wait.
-
-Keep it tight: this is framing, not the implementation. The detailed plan happens in step 5. File without asking.
-
-**Where it runs.** Check what this workspace holds first (`overbridge status`), per the `workspace` skill's affinity table (`../workspace/items.md` from this skill's folder):
-
-- A `task/` claim with no PR, or no claim: file the item and run it here. Step 4 re-binds a `task/` workspace to the item, so nothing is left filed with nowhere to work.
-- A claim with an open PR, or local work: the item runs in its own workspace. File it, then give `overbridge start <repo> <id>` instead of continuing here. If the item stacks on this PR (it builds on it), run it here as a new layer with `gh stack add` instead (step 4). Ask once only when it could go either way.
-
-**File it.** `ext: create-item`: use `ext.create-item` from `skill begin` if present (how to file the item). Run the humanizer pass over the body first, if the `humanizer` skill is installed.
-
-```sh
-overbridge item create --tech-debt --title "<title>" --body-file - <<'EOF'
-<the filled body>
-EOF
-```
-
-`--tech-debt` files it under the container named by `project-management.tech-debt` in `overbridge.yml`: a parent item id, or `label:<name>` to tag it instead. With that key unset the item is filed with no parent: tell the user, and offer to set the key. Never file a stray tech-debt item by hand with `gh issue create`. Add `--label` only where the repo's convention asks for it.
-
-The command prints `{id,title,url}`. Report the id, title and URL as a link. Read the item back (`gh issue view <id>` or `jira issue view <id>`, per `project-management.name`) and confirm the body landed as sent: a write can silently drop a section. Then carry on with step 2 using the new id.
+Skip this step unless `--tech-debt` was given. Read `file-item.md` (beside this file) and follow it: it files the item and supplies the id; start, plan and PR logic stay in the steps below.
 
 ## 2. Read the item
 
@@ -111,52 +83,7 @@ same workspace: never a new workspace for a layer. Keep the verdict and its one-
 
 ## 4. Claim the branch
 
-Each item gets its own workspace, named for it (`ENG-123`, `gh-app-12`). Stay in the one you are in when the work is
-related (the affinity table in the `workspace` skill's `items.md`, `../workspace/items.md` from this skill's folder). Look at `overbridge status`:
-
-- **This workspace is already on this item** (`mine` in the brief, or a claimed branch whose `overbridge item from-branch` is `<id>`; `null` means the branch names no item):
-  `overbridge start` opened it for you. Go to step 5.
-- **This workspace holds no claims** (a fresh `scratch` or by-hand workspace): claim in place.
-- **Anything else** (a stack, an item that builds on this workspace's open PR, a `task/` branch with no PR, a claim for a different item): the cases are below.
-
-Claiming in place:
-
-```sh
-overbridge checkout <repo> <proposedBranch from the brief>
-```
-
-`overbridge checkout` claims the branch for this workspace and refuses if another workspace holds it.
-If it refuses, stop and tell the user which one does. Never use `git switch` or `git checkout`.
-
-If the branch already exists with commits, say so and ask whether to continue on it.
-
-### Other cases
-
-- **This workspace holds a stack** (`overbridge start <repo> --stack <id>...` built it; `overbridge status` shows a `stack`
-  column and the prompt lists the layers): the item's branch is a layer already. If it is layer 1, go to step 5. For a
-  later layer, run `gh stack up` until HEAD is on its branch, then `overbridge pr <repo>` to move the claim, and go to step 5.
-  Never `overbridge checkout` or `gh stack init/add` a layer that exists.
-- **The item builds on this workspace's open PR** (the user says "on top of this", or the item depends on the current branch): it is the next layer of a stack here. Run `gh stack add <branch>` (the item's branch, `overbridge item branch <id>`) after `gh stack init` on the current branch if it is not in a stack yet, then `overbridge pr <repo>` and go to step 5. Never a new workspace for a layer.
-- **Its claim is a `task/` branch with no PR** (it filed this ticket, or spiked it): the work continues here. Run
-
-  ```sh
-  overbridge start <repo> <id>
-  ```
-
-  Inside a `task/` workspace it re-binds this workspace to the item: the item's branch is claimed in place
-  from the task branch's HEAD, so its commits and uncommitted changes carry over, and the task branch is
-  deleted (kept, with a log line, if the item branch already existed without its commits). No new workspace
-  or tab. Go to step 5 here. If it refuses (the item is claimed elsewhere), stop and say which workspace holds it.
-- **It holds a claim for a different item**: hand off. Run
-
-  ```sh
-  overbridge start <repo> <id>
-  ```
-
-  It creates the item's workspace, claims the item's branch there and opens a new tab in the background
-  whose Claude runs `/loop-item <id>`. If the item already has a workspace it focuses that tab instead. Tell the
-  user which workspace and tab it opened, then **stop**: the plan and the work happen in the new tab, not here.
-  If `overbridge start` refuses (the branch or issue is claimed elsewhere), stop and say which workspace holds it.
+Read `claim.md` (beside this file) and follow it: it claims the branch here, or hands the item to its own workspace. Every case ends at step 5 here, or stops this run.
 
 ## 5. Plan mode (STOP: the user approves)
 
@@ -242,7 +169,7 @@ this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer p
 
 `ship-pr` hands every PR to overbridge's watch (its steps 10-11), a stack's layers and a split's PRs included, so the turn ends
 with the PRs open and everything pushed. Do not wait on CI: the watch brings the workspace back when CI fails, a conflict appears
-or a review bot comments, and `ship-pr`'s `ci.md` says how to fix a failed build then. Do not loop on human review comments: that
+or a review bot comments, and `resolve-feedback`'s `ci.md` says how to fix a failed build then. Do not loop on human review comments: that
 is `resolve-feedback`, run on its own when the reviews land.
 
 ## Report

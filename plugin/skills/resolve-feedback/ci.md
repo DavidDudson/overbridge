@@ -1,4 +1,4 @@
-# 10. Fix a failed build, push, and stop
+# Fix a failed build, push, and stop
 
 Nothing waits on CI. The guard refuses `gh pr checks --watch`, `gh run watch`, and any `for`/`while`/`sleep` loop over `gh pr`, `gh api`, or `gh run`. After a push, end the turn. overbridge's watch follows every PR you own (each layer of a stack, each claimed branch) and brings the workspace back with a task when CI fails, a conflict appears, or a review bot comments.
 

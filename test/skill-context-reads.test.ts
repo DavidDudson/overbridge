@@ -6,7 +6,7 @@ const read = (p: string) => readFileSync(new URL(`../plugin/skills/${p}`, import
 /** A line that runs a GitHub read as a command (prose naming one, as a thing never to run, is fine). */
 const GH_READ = /^[ \t]*(?:[-*][ \t]+|\$[ \t]+)?`?(?:gh (?:api|pr (?:view|checks|list)|run view|issue view)|overbridge gh pr-state)\b/m;
 
-const SKILLS = ["resolve-feedback/SKILL.md", "merge-main/SKILL.md", "ship-pr/ci.md"];
+const SKILLS = ["resolve-feedback/SKILL.md", "merge-main/SKILL.md", "resolve-feedback/ci.md"];
 
 test("the gh-read pattern fires on the forms a skill uses", () => {
   for (const line of ["gh pr view 1", "- `gh run view 2`", "$ gh api graphql", "  overbridge gh pr-state 3"]) expect(line).toMatch(GH_READ);

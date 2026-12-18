@@ -1,6 +1,6 @@
 ---
 name: resolve-feedback
-description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, pushes and stops (the watch follows CI) and prints a summary table. Given a handle (a PR URL, PR number, work item id or branch name) it first claims that PR's branch in this workspace and syncs it with the remote (the old pickup skill). Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or passes a PR with reviews on it or a PR link, number, item id or branch to clean up.
+description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, pushes and stops (the watch follows CI) and prints a summary table. Given a handle (a PR URL, PR number, work item id or branch name) it first claims that PR's branch in this workspace and syncs it with the remote (the old pickup skill). When the watch wakes the workspace for a failed build, `ci.md` says how to fix it. Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or passes a PR with reviews on it or a PR link, number, item id or branch to clean up.
 requires: gh-stack
 ---
 
@@ -215,9 +215,9 @@ push`: a plain rebase of one mid-stack branch orphans the layers above it.
 Push, then stop: do not wait on CI. The guard refuses `gh pr checks --watch`, `gh run watch`, and a `for`/`while`/`sleep` loop
 over `gh`. When you need the checks (CI was red before this run, or the watch woke you for it), read them once with
 `overbridge pr checks <repo> --pr <n>` (a failure's log tail is in `overbridge pr context`; more lines: `overbridge ci logs <repo> --pr <n>`)
-and fix what this branch caused, as `ship-pr`'s `ci.md` says. A pending gate (a check in `ci.gates` that waits on a person) is not a
+and fix what this branch caused, as `ci.md` (beside this file) says. A pending gate (a check in `ci.gates` that waits on a person) is not a
 failure: tell the user it is waiting on them. Report failures from elsewhere (a broken default branch, a job still failing after its
-reruns) instead of chasing them. Say CI is left to the watch: it brings the workspace back when CI fails.
+reruns) instead of chasing them (the class-by-class fixes are in `ci.md`). Say CI is left to the watch: it brings the workspace back when CI fails.
 When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
 follows CI for you: say so, and give the user the PR's checks link instead. Never report a build green you did not see green.
 
