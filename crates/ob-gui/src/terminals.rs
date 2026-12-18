@@ -147,6 +147,17 @@ impl Terminals {
         }
     }
 
+    /// The message of a pane that failed to start, removing it so the tab keeps its own pane.
+    pub(crate) fn take_failure(&mut self, id: &str) -> Option<String> {
+        match self.slots.remove(id)? {
+            Slot::Failed(message) => Some(message),
+            live @ Slot::Live(_) => {
+                self.slots.insert(id.to_owned(), live);
+                None
+            }
+        }
+    }
+
     /// Forget the session `id`, so asking for it again starts it anew.
     pub(crate) fn close(&mut self, id: &str) {
         self.slots.remove(id);

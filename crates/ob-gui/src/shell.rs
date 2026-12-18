@@ -30,7 +30,7 @@ pub(crate) struct Shell {
     /// Workspaces whose tab shows the shell instead of the agent.
     shells: HashSet<String>,
     /// The editor session each workspace's tab shows over its pane, until the editor exits.
-    editors: HashMap<String, String>,
+    editors: HashMap<String, Vec<String>>,
 }
 
 impl Shell {
@@ -87,7 +87,19 @@ impl Shell {
         };
         let (file, line) = split_target(&target);
         let id = self.terminals.open_editor(&workspace, (&file, line), cx);
-        self.editors.insert(workspace, id);
+        if let Some(message) = self.terminals.take_failure(&id) {
+            writeln!(
+                std::io::stderr(),
+                "ob-gui: editor {}: {message}",
+                file.display()
+            )
+            .unwrap_or_default();
+            return;
+        }
+        let stack = self.editors.entry(workspace).or_default();
+        if !stack.contains(&id) {
+            stack.push(id);
+        }
         self.focus_tab(window, cx);
     }
 
@@ -96,19 +108,26 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        let Some(id) = self.editors.get(&workspace).cloned() else {
+        let Some(id) = self
+            .editors
+            .get(&workspace)
+            .and_then(|stack| stack.last())
+            .cloned()
+        else {
             return;
         };
         if self.terminals.is_over(&id) {
             self.terminals.close(&id);
-            self.editors.remove(&workspace);
+            if let Some(stack) = self.editors.get_mut(&workspace) {
+                stack.pop();
+            }
             self.focus_tab(window, cx);
         }
     }
 
     /// The session the focused tab shows: its editor when one is open, else the agent or the shell.
     fn session_of(&mut self, workspace: &str, cx: &mut App) -> String {
-        if let Some(id) = self.editors.get(workspace) {
+        if let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last()) {
             return id.clone();
         }
         let kind = self.kind_of(workspace);
@@ -133,6 +152,7 @@ impl Shell {
         let id = self
             .editors
             .get(&workspace)
+            .and_then(|stack| stack.last())
             .cloned()
             .unwrap_or_else(|| session_id(&workspace, self.kind_of(&workspace)));
         Some(match self.terminals.view(&id) {
