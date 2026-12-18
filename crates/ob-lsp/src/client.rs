@@ -103,6 +103,12 @@ impl Client {
         self.child.id()
     }
 
+    /// Kill the process and reap it, with no goodbye. For a server that never finished its handshake.
+    pub fn kill(mut self) {
+        drop(self.child.kill());
+        drop(self.child.wait());
+    }
+
     /// Whether the process still runs.
     pub fn alive(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
@@ -112,6 +118,11 @@ impl Client {
     #[must_use]
     pub const fn readiness(&self) -> Readiness {
         self.tracker.state()
+    }
+
+    /// Count a server that sends no status notification as ready once its handshake is done. Call it after `initialize`.
+    pub const fn assume_ready(&mut self) {
+        self.tracker.assume_ready();
     }
 
     /// The handshake: `initialize`, then `initialized`. `options` is the server's own initialization options.
@@ -335,10 +346,23 @@ fn read_messages(mut stdout: impl Read, sender: &mpsc::Sender<Value>) {
     }
 }
 
-/// A `file://` URI for an absolute path. Paths here hold no characters that need escaping beyond space.
+/// A `file://` URI for an absolute path, with the characters a URI reserves escaped.
 #[must_use]
 pub fn file_uri(path: &Path) -> String {
-    format!("file://{}", path.display()).replace(' ', "%20")
+    let mut uri = String::from("file://");
+    for ch in path.display().to_string().chars() {
+        match ch {
+            ' ' => uri.push_str("%20"),
+            '%' => uri.push_str("%25"),
+            '#' => uri.push_str("%23"),
+            '?' => uri.push_str("%3F"),
+            '[' => uri.push_str("%5B"),
+            ']' => uri.push_str("%5D"),
+            other => uri.push(other),
+        }
+    }
+
+    uri
 }
 
 #[cfg(test)]
@@ -347,8 +371,12 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     #[test]
-    fn a_file_uri_escapes_a_space() {
+    fn a_file_uri_escapes_what_a_uri_reserves() {
         assert_eq!(file_uri(Path::new("/a b/c")), "file:///a%20b/c");
+        assert_eq!(
+            file_uri(Path::new("/app/[id]/50%#a?.tsx")),
+            "file:///app/%5Bid%5D/50%25%23a%3F.tsx"
+        );
     }
 
     #[test]

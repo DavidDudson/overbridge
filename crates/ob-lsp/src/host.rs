@@ -248,7 +248,7 @@ impl<Sp: Spawner> Host<Sp> {
         if !self.running.contains_key(key)
             && let Err(refusal) = self.start(key, now)
         {
-            return refusal;
+            return *refusal;
         }
         let start_wait = to_std(self.section.start_wait);
         let query_timeout = to_std(self.section.query_timeout);
@@ -258,6 +258,7 @@ impl<Sp: Spawner> Host<Sp> {
         if !slot.server.running() {
             return self.crashed(key, now);
         }
+        slot.last_used = now;
         match slot.server.ready_within(start_wait) {
             Ok(_) => {
                 slot.ready_after
@@ -276,7 +277,6 @@ impl<Sp: Spawner> Host<Sp> {
             }
             Err(_) => return self.crashed(key, now),
         }
-        slot.last_used = now;
         if let Some(found) = doc
             && let Err(error) = sync_doc(slot, found)
         {
@@ -402,7 +402,10 @@ impl<Sp: Spawner> Host<Sp> {
             .collect();
 
         slot.server
-            .tell("workspace/didChangeWatchedFiles", &json!({"changes": changes}))
+            .tell(
+                "workspace/didChangeWatchedFiles",
+                &json!({"changes": changes}),
+            )
             .is_ok()
     }
 
@@ -431,11 +434,16 @@ impl<Sp: Spawner> Host<Sp> {
         None
     }
 
-    fn start(&mut self, key: &Key, now: Duration) -> Result<(), Answer> {
+    fn start(&mut self, key: &Key, now: Duration) -> Result<(), Box<Answer>> {
         if self.section.server(&key.lang).is_none() {
-            return Err(Answer::Unavailable(format!(
+            return Err(Box::new(Answer::Unavailable(format!(
                 "no server is configured for {}",
                 key.lang
+            ))));
+        }
+        if self.section.polite && !self.spawner.may_start() {
+            return Err(Box::new(Answer::Unavailable(
+                "the machine is busy; a cold start waits".into(),
             )));
         }
         let candidates: Vec<Candidate> = self
@@ -452,13 +460,10 @@ impl<Sp: Spawner> Host<Sp> {
             Admission::Admit => {}
             Admission::Evict(victim) => self.stop_server(&victim),
             Admission::Full => {
-                return Err(Answer::Unavailable("every server slot is busy".into()));
+                return Err(Box::new(Answer::Unavailable(
+                    "every server slot is busy".into(),
+                )));
             }
-        }
-        if self.section.polite && !self.spawner.may_start() {
-            return Err(Answer::Unavailable(
-                "the machine is busy; a cold start waits".into(),
-            ));
         }
         match self.spawner.spawn(key, &self.section) {
             Ok(server) => {
@@ -476,7 +481,7 @@ impl<Sp: Spawner> Host<Sp> {
             }
             Err(error) => {
                 self.note_crash(key, now);
-                Err(Answer::Unavailable(error.to_string()))
+                Err(Box::new(Answer::Unavailable(error.to_string())))
             }
         }
     }

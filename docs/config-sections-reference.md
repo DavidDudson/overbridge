@@ -68,7 +68,7 @@ Reload: restart. Set from: the root config.yml only.
 | `lsp.restart.give-up-after` | integer | `5` | Crashes inside `window` after which the server stays failed and calls answer "unavailable". |
 | `lsp.restart.window` | string (such as 30s) | `"10m"` | How far back a crash counts toward `give-up-after`. |
 | `lsp.polite` | boolean | `true` | Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine. |
-| `lsp.servers` | array | `[{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true}]` | The servers, one entry per language. A list in the user's file replaces this one. |
+| `lsp.servers` | array | `[{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]` | The servers, one entry per language. A list in the user's file replaces this one. |
 
 ## state
 

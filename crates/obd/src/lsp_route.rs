@@ -101,18 +101,42 @@ pub fn init_options(lang: &str, target_dir: &std::path::Path) -> Value {
             "cargo": {"targetDir": target_dir.display().to_string()},
             "files": {"watcher": "server"},
         }),
+        // the syntax-only first phase answers references with the definition alone; the full server waits for the project
+        "typescript" => json!({"tsserver": {"useSyntaxServer": "never"}}),
         _ => json!({}),
     }
 }
 
-/// The HTTP status and body of an answer. Every body carries `state`.
+/// Most locations one answer carries; the rest is a count and a `more` marker.
+const MAX_LOCATIONS: usize = 100;
+
+const REFERENCES_CAVEAT: &str =
+    "server view, confirm with text search before delete or signature change";
+
+/// The HTTP status and body of an answer to `method`. Every body carries `state`.
 #[must_use]
-pub fn reply_of(answer: &Answer) -> (u16, Value) {
+pub fn reply_of(answer: &Answer, method: &str) -> (u16, Value) {
     match answer {
-        Answer::Value { value, ready_after } => (
-            200,
-            json!({"state": "ready", "result": value, "readyAfterMs": millis(*ready_after)}),
-        ),
+        Answer::Value { value, ready_after } => {
+            let mut body = serde_json::Map::new();
+            body.insert("state".into(), json!("ready"));
+            body.insert("readyAfterMs".into(), json!(millis(*ready_after)));
+            match value.as_array() {
+                Some(items) if items.len() > MAX_LOCATIONS => {
+                    let kept: Vec<&Value> = items.iter().take(MAX_LOCATIONS).collect();
+                    body.insert("result".into(), json!(kept));
+                    body.insert("total".into(), json!(items.len()));
+                    body.insert("more".into(), json!(true));
+                }
+                _ => {
+                    body.insert("result".into(), value.clone());
+                }
+            }
+            if method == "textDocument/references" {
+                body.insert("caveat".into(), json!(REFERENCES_CAVEAT));
+            }
+            (200, Value::Object(body))
+        }
         Answer::NotReady { state, elapsed } => (
             200,
             json!({"state": "not-ready", "serverState": format!("{state:?}").to_lowercase(),
@@ -206,21 +230,40 @@ mod tests {
         };
 
         assert_eq!(
-            reply_of(&ready),
+            reply_of(&ready, "textDocument/hover"),
             (
                 200,
                 json!({"state": "ready", "result": [1], "readyAfterMs": 2400})
             )
         );
         assert_eq!(
-            reply_of(&loading),
+            reply_of(&loading, "textDocument/hover"),
             (
                 200,
                 json!({"state": "not-ready", "serverState": "indexing", "elapsedMs": 3000})
             )
         );
-        assert_eq!(reply_of(&Answer::Unavailable("x".into())).0, 503);
-        assert_eq!(reply_of(&Answer::Failed("x".into())).0, 502);
+        assert_eq!(reply_of(&Answer::Unavailable("x".into()), "m").0, 503);
+        assert_eq!(reply_of(&Answer::Failed("x".into()), "m").0, 502);
+    }
+
+    #[test]
+    fn a_long_list_is_capped_with_a_count_and_references_carry_a_caveat() {
+        let many = Answer::Value {
+            value: Value::Array((0..150).map(|index| json!(index)).collect()),
+            ready_after: Duration::from_millis(5),
+        };
+
+        let (_, body) = reply_of(&many, "textDocument/references");
+
+        assert_eq!(body["result"].as_array().map(Vec::len), Some(100));
+        assert_eq!(body["total"], json!(150));
+        assert_eq!(body["more"], json!(true));
+        assert_eq!(body["caveat"], json!(REFERENCES_CAVEAT));
+        assert_eq!(
+            reply_of(&many, "textDocument/definition").1.get("caveat"),
+            None
+        );
     }
 
     #[test]
@@ -230,5 +273,12 @@ mod tests {
         assert_eq!(options["checkOnSave"], json!(false));
         assert_eq!(options["cargo"]["targetDir"], json!("/t"));
         assert_eq!(init_options("other", std::path::Path::new("/t")), json!({}));
+    }
+
+    #[test]
+    fn the_typescript_server_never_starts_in_syntax_only_mode() {
+        let options = init_options("typescript", std::path::Path::new("/t"));
+
+        assert_eq!(options, json!({"tsserver": {"useSyntaxServer": "never"}}));
     }
 }

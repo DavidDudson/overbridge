@@ -1,8 +1,10 @@
 //! The `lsp:` config section: whether the language server host runs and what bounds it.
 //!
 //! Off by default. Only the root `config.yml` sets it: the bounds decide how much memory and CPU the daemon spends on
-//! servers, and a repo file must not loosen them. The numbers come from `docs/spikes/lsp-slice.md`: one rust-analyzer
-//! on this workspace is about 1.45 GiB resident and flat when idle, so memory, not latency, is the budget.
+//! servers, and a repo file must not loosen them. Memory, not latency, is the budget: see
+//! `docs/spikes/lsp-slice.md` for the measurements.
+
+use std::collections::BTreeMap;
 
 use ob_section::{Reload, Scope, Section, SectionError};
 use ob_units::{ByteSize, Bytes, Duration, Millis};
@@ -71,6 +73,25 @@ pub struct ServerEntry {
     /// Take the outermost folder under the worktree that holds a root marker (a Cargo workspace root) instead of the nearest.
     #[serde(default)]
     pub outermost_root: bool,
+    /// The server sends no status notification: it counts as ready once it has answered `initialize`, and a query that
+    /// arrives early waits inside the server until its project has loaded.
+    #[serde(default)]
+    pub ready_after_handshake: bool,
+    /// The language id a document is opened with, by file extension; an extension not listed here opens as `lang`.
+    #[serde(default)]
+    pub language_ids: BTreeMap<String, String>,
+}
+
+impl ServerEntry {
+    /// The language id to open `path` with.
+    #[must_use]
+    pub fn language_id(&self, path: &std::path::Path) -> String {
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .and_then(|extension| self.language_ids.get(extension))
+            .unwrap_or(&self.lang)
+            .clone()
+    }
 }
 
 impl Default for Restart {
@@ -96,14 +117,42 @@ impl Default for LspSection {
             query_timeout: Duration::from(Millis::from(30_000)),
             restart: Restart::default(),
             polite: true,
-            servers: vec![ServerEntry {
-                lang: "rust".into(),
-                command: "rust-analyzer".into(),
-                args: Vec::new(),
-                root_markers: vec!["Cargo.toml".into()],
-                extensions: vec!["rs".into()],
-                outermost_root: true,
-            }],
+            servers: vec![
+                ServerEntry {
+                    lang: "rust".into(),
+                    command: "rust-analyzer".into(),
+                    args: Vec::new(),
+                    root_markers: vec!["Cargo.toml".into()],
+                    extensions: vec!["rs".into()],
+                    outermost_root: true,
+                    ready_after_handshake: false,
+                    language_ids: BTreeMap::new(),
+                },
+                ServerEntry {
+                    lang: "typescript".into(),
+                    command: "typescript-language-server".into(),
+                    args: vec!["--stdio".into()],
+                    root_markers: vec![
+                        "tsconfig.json".into(),
+                        "jsconfig.json".into(),
+                        "package.json".into(),
+                    ],
+                    extensions: ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]
+                        .map(String::from)
+                        .to_vec(),
+                    outermost_root: false,
+                    ready_after_handshake: true,
+                    language_ids: [
+                        ("tsx", "typescriptreact"),
+                        ("js", "javascript"),
+                        ("mjs", "javascript"),
+                        ("cjs", "javascript"),
+                        ("jsx", "javascriptreact"),
+                    ]
+                    .map(|(extension, id)| (extension.to_owned(), id.to_owned()))
+                    .into(),
+                },
+            ],
         }
     }
 }
@@ -163,23 +212,53 @@ impl LspSection {
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-
-    #[test]
-    fn a_file_extension_picks_the_server() {
-        let section = LspSection::default();
-        let pick = |path: &str| {
-            section
-                .server_for(std::path::Path::new(path))
-                .map(|entry| entry.lang.clone())
-        };
-
-        assert_eq!(pick("/a/lib.rs"), Some("rust".to_owned()));
-        assert_eq!(pick("/a/notes.txt"), None);
-        assert_eq!(pick("/a/Makefile"), None);
-    }
     use serde_json::json;
 
     use super::*;
+
+    #[rstest]
+    #[case::rust("/a/lib.rs", Some("rust"))]
+    #[case::typescript("/a/index.ts", Some("typescript"))]
+    #[case::javascript("/a/index.mjs", Some("typescript"))]
+    #[case::unknown("/a/notes.txt", None)]
+    #[case::no_extension("/a/Makefile", None)]
+    fn a_file_extension_picks_the_server(#[case] path: &str, #[case] want: Option<&str>) {
+        let section = LspSection::default();
+        let got = section
+            .server_for(std::path::Path::new(path))
+            .map(|entry| entry.lang.as_str());
+
+        assert_eq!(got, want);
+    }
+
+    #[rstest]
+    #[case::ts("/a/x.ts", "typescript")]
+    #[case::tsx("/a/x.tsx", "typescriptreact")]
+    #[case::js("/a/x.js", "javascript")]
+    #[case::jsx("/a/x.jsx", "javascriptreact")]
+    #[case::rust("/a/x.rs", "rust")]
+    fn a_document_is_opened_under_its_language_id(#[case] path: &str, #[case] want: &str) {
+        let section = LspSection::default();
+        let entry = section
+            .server_for(std::path::Path::new(path))
+            .expect("a server");
+
+        assert_eq!(entry.language_id(std::path::Path::new(path)), want);
+    }
+
+    #[test]
+    fn only_typescript_is_ready_once_it_answers_initialize() {
+        let section = LspSection::default();
+
+        assert_eq!(
+            section
+                .servers
+                .iter()
+                .map(|entry| (entry.lang.as_str(), entry.ready_after_handshake))
+                .collect::<Vec<_>>(),
+            [("rust", false), ("typescript", true)]
+        );
+    }
 
     #[test]
     fn defaults_match_the_spike_numbers() {
@@ -190,7 +269,14 @@ mod tests {
                 "start-wait": "5s", "query-timeout": "30s", "polite": true,
                 "restart": {"backoff": "2s", "backoff-max": "1m", "give-up-after": 5, "window": "10m"},
                 "servers": [{"lang": "rust", "command": "rust-analyzer", "args": [],
-                    "root-markers": ["Cargo.toml"], "extensions": ["rs"], "outermost-root": true}],
+                    "root-markers": ["Cargo.toml"], "extensions": ["rs"], "outermost-root": true,
+                    "ready-after-handshake": false, "language-ids": {}},
+                    {"lang": "typescript", "command": "typescript-language-server", "args": ["--stdio"],
+                    "root-markers": ["tsconfig.json", "jsconfig.json", "package.json"],
+                    "extensions": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "outermost-root": false,
+                    "ready-after-handshake": true,
+                    "language-ids": {"cjs": "javascript", "js": "javascript", "jsx": "javascriptreact",
+                        "mjs": "javascript", "tsx": "typescriptreact"}}],
             })
         );
     }

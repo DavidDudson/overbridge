@@ -97,7 +97,7 @@ ob-sweep = 4
 ob-view = 4
 ob-gui-diff-gpui = 4
 ob-hook = 10
-obd = 21   # +ob-lsp: the language server host
+obd = 23   # +ob-lsp: the language server host
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -129,7 +129,7 @@ ob-guard = 6
 ob-history = 5
 ob-mcp = 2
 ob-mux = 2
-obd = 26   # +lsp_run, which names `handler::Reply` as `session_run` does
+obd = 27   # +lsp_run, which names `handler::Reply` as `session_run` does
 
 # `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
 # syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
@@ -144,7 +144,7 @@ ob-browser = 116
 ob-job = 5
 ob-localreview = 3
 ob-findings = 6       # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
-ob-lsp = 60   # +policy::Folder, over_budget and Host::keys/changed for the worktree lifecycle
+ob-lsp = 64   # +policy::Folder, over_budget, Host::keys/changed for the worktree lifecycle, Client::kill for failed starts
 ob-life = 25          # +begin_removal, Begin, BeginIo, SpawnError, Landing, leave_tab, worker_spawner, stop_apps, record_cleanup, CleanupRecord, Outcome for the Rust ports that start or finish a removal; LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
 ob-ws = 133           # main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
@@ -194,7 +194,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 17
 obd-client = 14
 obd-cmd = 2
-obd = 560
+obd = 433
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -221,7 +221,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 52   # +lsp_life
+obd = 34   # +lsp_life
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
@@ -258,7 +258,7 @@ default = 0
 ob-cli = 1
 ob-gh = 43
 ob-testkit = 2
-obd = 19
+obd = 19   # +lsp_run::resolve, which refuses with an HTTP status and words
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]

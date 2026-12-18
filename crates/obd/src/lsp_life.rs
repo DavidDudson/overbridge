@@ -24,8 +24,7 @@ pub struct Located {
 pub fn locate(root: &Path, path: &Path) -> Option<Located> {
     let rest = path.strip_prefix(root).ok()?;
     let mut parts = rest.components();
-    let (Some(Component::Normal(ws)), Some(Component::Normal(repo))) =
-        (parts.next(), parts.next())
+    let (Some(Component::Normal(ws)), Some(Component::Normal(repo))) = (parts.next(), parts.next())
     else {
         return None;
     };
@@ -103,7 +102,10 @@ pub fn project_root(
     let mut folder = file.parent();
 
     while let Some(current) = folder.filter(|item| item.starts_with(worktree)) {
-        if markers.iter().any(|marker| has_marker(&current.join(marker))) {
+        if markers
+            .iter()
+            .any(|marker| has_marker(&current.join(marker)))
+        {
             if !outermost {
                 return Some(current.to_path_buf());
             }
@@ -194,7 +196,10 @@ mod tests {
     fn the_root_is_a_marker_folder_under_the_worktree(#[case] outermost: bool, #[case] want: &str) {
         let markers = vec!["Cargo.toml".to_owned()];
         let has = |path: &Path| {
-            matches!(path.to_str(), Some("/w/r/Cargo.toml" | "/w/r/crates/a/Cargo.toml" | "/w/Cargo.toml"))
+            matches!(
+                path.to_str(),
+                Some("/w/r/Cargo.toml" | "/w/r/crates/a/Cargo.toml" | "/w/Cargo.toml")
+            )
         };
 
         let got = project_root(
@@ -213,13 +218,22 @@ mod tests {
         let markers = vec!["Cargo.toml".to_owned()];
 
         assert_eq!(
-            project_root(Path::new("/w/r"), Path::new("/w/r/a.rs"), &markers, true, |_| false),
+            project_root(
+                Path::new("/w/r"),
+                Path::new("/w/r/a.rs"),
+                &markers,
+                true,
+                |_| false
+            ),
             None
         );
     }
 
     #[test]
     fn the_build_folder_is_per_workspace() {
-        assert_eq!(target_dir(Path::new("/m"), "ws1"), PathBuf::from("/m/lsp/ws1/target"));
+        assert_eq!(
+            target_dir(Path::new("/m"), "ws1"),
+            PathBuf::from("/m/lsp/ws1/target")
+        );
     }
 }

@@ -140,7 +140,8 @@ fn every_recorded_transcript_replays_identically() -> io::Result<()> {
 
     for path in names {
         let case = Json::parse(&std::fs::read_to_string(&path)?).map_err(io::Error::other)?;
-        let (got, want, name) = replay(&case)?;        assert_eq!(got.len(), want.len(), "{name}: reply count");
+        let (got, want, name) = replay(&case)?;
+        assert_eq!(got.len(), want.len(), "{name}: reply count");
 
         for (index, (group, work)) in got.iter().zip(&want).enumerate() {
             if group != work {
