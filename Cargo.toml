@@ -189,6 +189,9 @@ unused_trait_names = "deny"
 # arithmetic_side_effects 616 (denied in ob-ids and ob-proto only; ob-units is the audited arithmetic crate).
 # Skipped on purpose: integer_division (110) and impl_trait_in_params (69) are idiomatic here.
 # missing_docs waits on shrinking the pub surface.
+# Thresholds stay at the clippy defaults (too-many-lines 100, type-complexity 250, large-error 128,
+# struct bools 3): tightening to 80 / 150 / 64 / 2 adds dozens of hits per lint for no defect found.
+# Migrated `#[allow]`s count against arch/expect-budget.toml; each crate's number only goes down.
 
 
 clone_on_ref_ptr = "warn"
