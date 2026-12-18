@@ -12,7 +12,7 @@ use ob_browser::{
     profile_dir, window_class,
 };
 use ob_cli::Env;
-use ob_config::{load_config_file, load_root_layers};
+use ob_config::{ConfigError, load_config_file, load_root_layers};
 use serde_json::Value;
 
 use crate::{Exit, Io};
@@ -284,18 +284,27 @@ fn pick<'a>(repos: &'a [String], wanted: Option<&str>) -> Option<&'a String> {
     )
 }
 
-fn config_of(env: &Env, ws: &str, repo: &str) -> Option<BrowserConfig> {
-    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
-    let owner = ob_cli::repos::owner_of(env, &layers, repo)?;
+fn judge(error: &ConfigError) -> Option<Fail> {
+    if matches!(*error, ConfigError::Defer(_)) {
+        None
+    } else {
+        Some(Fail(error.to_string()))
+    }
+}
+
+/// `Err(None)` is a config only the TypeScript parser can judge; `Err(Some)` is a config that is wrong.
+fn config_of(env: &Env, ws: &str, repo: &str) -> Result<BrowserConfig, Option<Fail>> {
+    let layers = load_root_layers(&env.root.join("config.yml")).map_err(|error| judge(&error))?;
+    let owner = ob_cli::repos::owner_of(env, &layers, repo).ok_or(None)?;
     let resolved = load_config_file(
         &env.root.join(ws).join(repo).join("overbridge.yml"),
         Some(repo),
         &layers,
         owner.as_deref(),
     )
-    .ok()?;
+    .map_err(|error| judge(&error))?;
 
-    BrowserConfig::from_resolved(&resolved).ok()
+    BrowserConfig::from_resolved(&resolved).map_err(|error| Some(Fail(error.to_string())))
 }
 
 fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
@@ -331,8 +340,14 @@ pub(crate) fn run(env: &Env, machine: &dyn Machine, args: &[&str], io: &mut Io<'
 
         return Exit::Code(1);
     };
-    let Some(config) = config_of(env, &ws, repo) else {
-        return Exit::Fallback;
+    let config = match config_of(env, &ws, repo) {
+        Ok(config) => config,
+        Err(None) => return Exit::Fallback,
+        Err(Some(Fail(msg))) => {
+            writeln!(io.err, "overbridge: {msg}").unwrap_or_default();
+
+            return Exit::Code(1);
+        }
     };
     let program = std::env::var(PROGRAM_VAR).unwrap_or_else(|_| DEFAULT_PROGRAM.to_owned());
 
