@@ -1,4 +1,4 @@
-import { guiEnabled, guiTheme } from "./config";
+import { guiDefault, guiEnabled, guiTheme } from "./config";
 
 type GuiLaunch = { kind: "disabled" } | { kind: "missing" } | { kind: "run"; bin: string };
 
@@ -8,6 +8,13 @@ export function resolveGui(enabled: boolean, env: Record<string, string | undefi
   const bin = env.OVERBRIDGE_GUI_BIN || which("ob-gui");
 
   return bin ? { kind: "run", bin } : { kind: "missing" };
+}
+
+/** What a bare `overbridge up` does: the GUI only when it is the default and can run; `fallback` is tmux with a reason. */
+export function chooseUp(defaultOn: boolean, launch: GuiLaunch): "tmux" | "gui" | "fallback" {
+  if (!defaultOn) return "tmux";
+
+  return launch.kind === "run" ? "gui" : "fallback";
 }
 
 const GUI_DISABLED = "the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default)";
@@ -35,4 +42,20 @@ export async function guiCommand(args: string[]): Promise<number> {
   const child = Bun.spawn({ cmd: [launch.bin, ...args], env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
 
   return await child.exited;
+}
+
+/** `overbridge up` with no name: the window when `[gui] default` says so, else undefined and the caller starts tmux. */
+export async function upInGui(): Promise<number | undefined> {
+  const launch = resolveGui(guiEnabled(), process.env, (name) => Bun.which(name));
+  const choice = chooseUp(guiDefault(), launch);
+
+  if (choice === "tmux") return undefined;
+
+  if (choice === "fallback") {
+    console.error(`${launch.kind === "disabled" ? GUI_DISABLED : GUI_MISSING}; starting tmux instead`);
+
+    return undefined;
+  }
+
+  return guiCommand([]);
 }

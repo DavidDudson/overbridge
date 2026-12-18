@@ -810,7 +810,13 @@ async function runUp({ rest }: Ctx): Promise<number> {
     if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
     showTab(cmd.requireWs(positionals[0]!));
   }
-  else cmd.up(!!values.fresh);
+  else {
+    const { upInGui } = await import("./gui-cmd");
+    const opened = values.fresh || defaultMux().inSession() ? undefined : await upInGui();
+
+    if (opened !== undefined) return opened;
+    cmd.up(!!values.fresh);
+  }
 
   return 0;
 }

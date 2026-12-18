@@ -95,7 +95,10 @@ export function sidebarLayout(): SidebarLayout {
   return known ?? fail(`repos.toml: sidebar.layout must be one of ${SIDEBAR_LAYOUTS.join(", ")}`);
 }
 
-type GuiSection = { enabled?: Json; theme?: Json };
+type GuiSection = { enabled?: Json; theme?: Json; default?: Json };
+
+/** Whether `overbridge up` opens the GUI when `[gui] default` is not set. Stays false until `just gui-parity` passes (docs/gui/cutover.md). */
+export const BUILTIN_GUI_DEFAULT = false;
 
 /** The `[gui]` table of repos.toml; empty when the file or table is missing. */
 function readGuiSection(): GuiSection {
@@ -112,6 +115,17 @@ export function guiTheme(): string | undefined {
   if (theme === undefined) return undefined;
 
   return isString(theme) && theme !== "" ? theme : fail("repos.toml: gui.theme must be the path of a JSON file");
+}
+
+/** `[gui] default` in repos.toml: whether a bare `overbridge up` opens the GUI instead of tmux (it also needs `enabled`). */
+export function guiDefault(): boolean {
+  const value = readGuiSection().default;
+
+  if (value === undefined) return BUILTIN_GUI_DEFAULT;
+
+  if (value === true || value === false) return value;
+
+  return fail("repos.toml: gui.default must be true or false");
 }
 
 /** `[gui] enabled` in repos.toml: whether `overbridge gui` may open the native window. Off by default; tmux stays the interface until it is turned on. */
