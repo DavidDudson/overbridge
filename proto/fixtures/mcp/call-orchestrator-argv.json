@@ -119,7 +119,7 @@
         "content": [
           {
             "type": "text",
-            "text": "unknown tool checkout for orchestrator; tools: status, ahead, whoami, ext, skill_begin, start, send, block, tab, rm, cleanup, prs_triage, worklist, guard_propose, guard_draft, guard_ls, guard_show, pr_checks, release, pr_context, pr_status, item_view, item_brief, item_from_branch, item_branch, item_assigned, config_get, config_show, config_check, propose_add, propose_add_comments, propose_update, propose_review, propose_status, propose_clear, history, logs_ls, logs_tail, logs_path, repo_ls, repo_add, gh_issues"
+            "text": "unknown tool checkout for orchestrator; tools: status, ahead, whip_plan, whoami, ext, skill_begin, start, send, block, tab, rm, cleanup, prs_triage, worklist, guard_propose, guard_draft, guard_ls, guard_show, pr_checks, release, pr_context, pr_status, item_view, item_brief, item_from_branch, item_branch, item_assigned, config_get, config_show, config_check, propose_add, propose_add_comments, propose_update, propose_review, propose_status, propose_clear, history, logs_ls, logs_tail, logs_path, repo_ls, repo_add, gh_issues"
           }
         ],
         "isError": true

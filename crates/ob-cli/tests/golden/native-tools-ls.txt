@@ -1,5 +1,6 @@
 mcp__overbridge__status [any]                   overbridge status
 mcp__overbridge__ahead [orchestrator]           overbridge ahead
+mcp__overbridge__whip_plan [orchestrator]       overbridge whip plan
 mcp__overbridge__whoami [any]                   overbridge whoami
 mcp__overbridge__prereqs [workspace]            overbridge prereqs
 mcp__overbridge__ext [any]                      overbridge ext
