@@ -167,6 +167,7 @@ redundant_lifetimes = "deny"
 unnameable_types = "deny"
 redundant_imports = "deny"
 missing_copy_implementations = "deny"
+unused_crate_dependencies = "deny"  # a declared dependency no target uses; machete misses test-only targets
 let_underscore_drop = "deny"  # a dropped guard or handle is released at once, not held
 
 [workspace.lints.rustdoc]
