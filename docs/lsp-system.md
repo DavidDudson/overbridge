@@ -129,6 +129,17 @@ Additions, all recorded as data with no prompt or command text:
 - **New view `--by lsp`**: per language: state time, cold start p50/p95, query latency p50/p95, not-ready answers, servers evicted, restarts, rss peak, queries by tool, and "reads avoided" (an outline call followed by a ranged read of that file versus a whole read).
 - **Effect**: weekly whole-file read characters, symbol-grep calls, edits followed by a failed check on a type error, against the 168 h baseline in section 1. The seven-day baseline table is the control; we compare before and after on the same workspaces.
 
+### 4f. Opt-in per workspace and hard bounds
+
+A dozen workspaces must never start a swarm of memory-heavy servers, so every server is opt-in per workspace and bounded for the whole machine.
+
+- **Default off, twice.** `lsp.enabled` is false, and even when it is true no workspace is served until it opts in; a global enable never starts anything for all workspaces. The flag is `workspaces.<ws>.lsp` in `state.json`. `overbridge lsp enable|disable [--ws <name>]` and the native tools `lsp_enable` / `lsp_disable` set it; `lsp_status` lists the opted-in workspaces, the servers and the bounds in force. The sidebar and `overbridge status` read the same state record.
+- **Lazy.** Enabling starts nothing. The first `lsp_*` query starts the server.
+- **Freed.** Opting out, icebox, removal and the idle timeout stop the server (the sweep runs every 30 s). Admin, review and orchestration workspaces cannot opt in.
+- **Bounds** (the `lsp` section, root config only): `max-servers` 2 across the machine; `on-full: refuse` answers a call that would need a third server with "the machine-wide limit of N language servers is reached" and touches nothing, `evict-idle` stops the least recently used idle server instead; `idle-timeout` 3m; `max-rss` 4GiB, stop-and-restart above it, overridable per entry; `servers` is a list of entries (`lang`, `command`, `extensions`, `init-options`, `max-rss`, ...), with no language named in code.
+- **Hooks.** The symbol-grep and whole-file-read nudges, the refuse-once and the post-edit diagnostics read the marker `<meta>/lsp-optin/<ws>` (a stat) and do nothing without it.
+- **Measured** (this repo, release probe `ob-lsp/examples/lsp_probe.rs`, 15 s idle window): rust-analyzer idles at 3.4 GiB (3396 MiB) with cold start to ready 10.7 s and 0.5 % idle CPU; typescript-language-server idles at 826 MiB, ready 56 ms after `initialize`, 0.3 % idle CPU. At two servers the ceiling is about 8 GiB (two rust-analyzers at the 4 GiB cap), not 12 x 3.4 GiB = 41 GiB. The simulated twelve-workspace run (`crates/obd/tests/lsp_optin_sim.rs`, a fake process at the process boundary) spawns exactly 2 servers, refuses the other 10 workspaces on every round and never exceeds 2 running.
+
 ## 5. Risks
 
 | Risk | Likelihood | Mitigation |

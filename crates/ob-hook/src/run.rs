@@ -15,7 +15,7 @@ use crate::history::{
 };
 use crate::lsp_diagnostics::{NoHost, diagnostics_advice, judge_check};
 use crate::lsp_nudge::lsp_advice;
-use crate::lsp_rules::Tuning;
+use crate::lsp_rules::{Tuning, opted_in};
 use crate::missing_path::{RealFs, missing_read, scope_for};
 use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
@@ -253,7 +253,10 @@ fn lsp_replies(call: &Hook<'_>) -> Option<String> {
         ..
     } = *call;
 
-    if !env.lsp_nudge || event != "PostToolUse" && event != "PostToolUseFailure" {
+    if !env.lsp_nudge
+        || !opted_in(meta, ws)
+        || event != "PostToolUse" && event != "PostToolUseFailure"
+    {
         return None;
     }
 

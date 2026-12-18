@@ -7,6 +7,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use ob_lsp::policy::Key;
 use ob_proto::state::State;
 use ob_sweep::is_orchestration_tab;
 
@@ -69,9 +70,44 @@ pub fn refusal(ws: &str, state: Option<&State>) -> Option<&'static str> {
         Some("the workspace is being removed")
     } else if item.iceboxed.is_some() {
         Some("the workspace is iceboxed")
+    } else if item.lsp.is_none() {
+        Some(NOT_OPTED_IN)
     } else {
         None
     }
+}
+
+/// What a refused call says to a workspace that never opted in.
+pub const NOT_OPTED_IN: &str = "language servers are off for this workspace; run `overbridge lsp enable` to opt in (nothing was started)";
+
+/// The marker files to write and to delete so `<meta>/lsp-optin` lists exactly the workspaces that may be served.
+#[must_use]
+pub fn marker_plan(state: &State, existing: &[String]) -> (Vec<String>, Vec<String>) {
+    let served: Vec<String> = state
+        .workspaces
+        .keys()
+        .filter(|ws| plain_segment(ws) && refusal(ws, Some(state)).is_none())
+        .cloned()
+        .collect();
+    let add = served
+        .iter()
+        .filter(|ws| !existing.contains(ws))
+        .cloned()
+        .collect();
+    let remove = existing
+        .iter()
+        .filter(|ws| !served.contains(ws))
+        .cloned()
+        .collect();
+
+    (add, remove)
+}
+
+/// Whether the server of `key` must stop: its path is in no workspace, or the workspace is not served (removed, iceboxed, admin,
+/// review, or not opted in). An unreadable state serves nothing, so it also stops nothing here: the caller skips this check then.
+#[must_use]
+pub fn is_unserved(root: &Path, key: &Key, state: Option<&State>) -> bool {
+    locate(root, &key.root).is_none_or(|found| refusal(&found.ws, state).is_some())
 }
 
 /// Whether the state proves the workspace is gone or going, so its build folder may be deleted. An unreadable state proves
@@ -137,10 +173,12 @@ mod tests {
     fn world() -> State {
         state(
             r#"{"version":1,"workspaces":{
-                "live":{"repos":{}}, "ice":{"repos":{},"iceboxed":{"since":"x"}},
-                "gone":{"repos":{},"removing":{"since":"x"}}, "ad":{"repos":{},"admin":{"since":"x"}},
-                "rev":{"repos":{},"review":{"slug":"o/n","pr":1,"status":"ready","since":"x"}},
-                "@perf":{"repos":{}}}}"#,
+                "live":{"repos":{},"lsp":{"since":"x"}}, "plain":{"repos":{}},
+                "ice":{"repos":{},"lsp":{"since":"x"},"iceboxed":{"since":"x"}},
+                "gone":{"repos":{},"lsp":{"since":"x"},"removing":{"since":"x"}},
+                "ad":{"repos":{},"lsp":{"since":"x"},"admin":{"since":"x"}},
+                "rev":{"repos":{},"lsp":{"since":"x"},"review":{"slug":"o/n","pr":1,"status":"ready","since":"x"}},
+                "@perf":{"repos":{},"lsp":{"since":"x"}}}}"#,
         )
     }
 
@@ -162,6 +200,7 @@ mod tests {
 
     #[rstest]
     #[case::live("live", None)]
+    #[case::never_opted_in("plain", Some(NOT_OPTED_IN))]
     #[case::iceboxed("ice", Some("the workspace is iceboxed"))]
     #[case::removing("gone", Some("the workspace is being removed"))]
     #[case::admin("ad", Some("an admin workspace has no language server"))]
@@ -170,6 +209,26 @@ mod tests {
     #[case::unknown("nobody", Some("not a registered workspace"))]
     fn only_a_live_workspace_is_served(#[case] ws: &str, #[case] want: Option<&str>) {
         assert_eq!(refusal(ws, Some(&world())), want);
+    }
+
+    #[rstest]
+    #[case::adds_the_served_only(&[], &["live"], &[])]
+    #[case::keeps_a_right_one(&["live"], &[], &[])]
+    #[case::removes_every_stale_one(&["live", "plain", "ice", "gone", "ghost"], &[], &["plain", "ice", "gone", "ghost"])]
+    fn markers_follow_the_workspaces_that_may_be_served(
+        #[case] existing: &[&str],
+        #[case] add: &[&str],
+        #[case] remove: &[&str],
+    ) {
+        let existing: Vec<String> = existing.iter().map(|ws| (*ws).to_owned()).collect();
+
+        assert_eq!(
+            marker_plan(&world(), &existing),
+            (
+                add.iter().map(|ws| (*ws).to_owned()).collect::<Vec<_>>(),
+                remove.iter().map(|ws| (*ws).to_owned()).collect::<Vec<_>>()
+            )
+        );
     }
 
     #[test]

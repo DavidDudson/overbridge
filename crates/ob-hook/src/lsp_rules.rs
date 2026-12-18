@@ -19,6 +19,16 @@ pub(crate) const SYMBOL_GREP: &str = "symbol-grep";
 pub(crate) const WHOLE_FILE_READ: &str = "whole-file-read";
 pub(crate) const POST_EDIT_DIAGNOSTICS: &str = "post-edit-diagnostics";
 
+/// Whether the workspace opted in to language servers: the marker `overbridge lsp enable` writes and obd keeps in step with the
+/// state. Every LSP rule is silent without it, so no advice points at a tool that would refuse. A name that is not one plain
+/// folder name never matches.
+pub(crate) fn opted_in(meta: &Path, ws: &str) -> bool {
+    !ws.is_empty()
+        && !ws.starts_with('.')
+        && !ws.contains(['/', '\\'])
+        && meta.join("lsp-optin").join(ws).is_file()
+}
+
 /// The event log is cut to its newest half past this size.
 const LOG_MAX_BYTES: u64 = 1024 * 1024;
 
@@ -333,6 +343,24 @@ pub(crate) fn refuse_once(
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn only_a_workspace_with_its_marker_is_opted_in() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("lsp-optin")).unwrap();
+        fs::write(dir.path().join("lsp-optin/yes"), "").unwrap();
+
+        for (ws, want) in [
+            ("yes", true),
+            ("no", false),
+            ("", false),
+            (".", false),
+            ("../yes", false),
+            ("a/../yes", false),
+        ] {
+            assert_eq!(opted_in(dir.path(), ws), want, "{ws:?}");
+        }
+    }
 
     fn hit(rule: &'static str, key: &str) -> Seen {
         Seen::Hit {

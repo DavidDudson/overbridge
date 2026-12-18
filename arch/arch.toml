@@ -151,7 +151,7 @@ ob-browser = 116
 ob-job = 5
 ob-localreview = 3
 ob-findings = 6       # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
-ob-lsp = 64   # +policy::Folder, over_budget, Host::keys/changed for the worktree lifecycle, Client::kill for failed starts
+ob-lsp = 65   # +config::OnFull, the machine-wide cap policy; +policy::Folder, over_budget, Host::keys/changed for the worktree lifecycle, Client::kill for failed starts
 ob-life = 25          # +begin_removal, Begin, BeginIo, SpawnError, Landing, leave_tab, worker_spawner, stop_apps, record_cleanup, CleanupRecord, Outcome for the Rust ports that start or finish a removal; LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
 ob-ws = 133           # main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
@@ -185,7 +185,7 @@ ob-mux = 44
 ob-proc = 87
 ob-propose = 48
 ob-propose-ui = 6
-ob-proto = 124
+ob-proto = 125   # +state::LspOptIn, the per-workspace language server opt-in
 ob-pty = 83
 ob-shellview = 36
 ob-spawn = 3
@@ -204,7 +204,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 19
 obd-client = 14
 obd-cmd = 2
-obd = 433
+obd = 436   # +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.

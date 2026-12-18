@@ -380,6 +380,19 @@
       ],
       "type": "object"
     },
+    "LspOptIn": {
+      "additionalProperties": true,
+      "description": "A workspace's opt-in to language servers: when (ISO) it was given.",
+      "properties": {
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "type": "object"
+    },
     "NudgeRecord": {
       "additionalProperties": true,
       "description": "The last nudge of an idle workspace's PR or stack.",
@@ -863,6 +876,17 @@
               "type": "null"
             }
           ]
+        },
+        "lsp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LspOptIn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace opted in to language servers (`overbridge lsp enable`). Servers never start for a workspace without it."
         },
         "removalBlocked": {
           "anyOf": [

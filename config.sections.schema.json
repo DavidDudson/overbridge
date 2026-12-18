@@ -390,20 +390,36 @@
           "default": false
         },
         "max-servers": {
-          "description": "The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one.",
+          "description": "The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that\nopted in (`overbridge lsp enable`); this caps how many of those run together.",
           "type": "integer",
           "format": "uint32",
           "minimum": 1,
-          "default": 3
+          "default": 2
+        },
+        "on-full": {
+          "description": "What a call that needs a new server does when `max-servers` are already running.",
+          "oneOf": [
+            {
+              "description": "Refuse the call with a message naming the cap; no running server is touched.",
+              "type": "string",
+              "const": "refuse"
+            },
+            {
+              "description": "Stop the least recently used idle server to make room; refuse only when every server is busy.",
+              "type": "string",
+              "const": "evict-idle"
+            }
+          ],
+          "default": "refuse"
         },
         "idle-timeout": {
-          "description": "How long a server may go without a query before obd stops it.",
+          "description": "How long a server may go without a query before obd stops it and frees its memory.",
           "type": "string",
           "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
           "examples": [
             "30s"
           ],
-          "default": "10m"
+          "default": "3m"
         },
         "max-target-size": {
           "description": "All servers' build folders together may take this much disk; the quietest workspace's folder goes first.",
@@ -415,13 +431,13 @@
           "default": "12GiB"
         },
         "max-rss": {
-          "description": "A server whose resident memory passes this is restarted, so a leak never grows without bound.",
+          "description": "A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without\nbound. A server entry's own `max-rss` replaces it for that language.",
           "type": "string",
           "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
           "examples": [
             "64MiB"
           ],
-          "default": "3GiB"
+          "default": "4GiB"
         },
         "start-wait": {
           "description": "How long a call that has to start a server waits for it to be ready before it answers \"not ready\".",
@@ -504,6 +520,17 @@
                 "description": "The language name a query names.",
                 "type": "string"
               },
+              "max-rss": {
+                "description": "Stop this language's server above this much resident memory; left out, the section's `max-rss` applies.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+                "examples": [
+                  "64MiB"
+                ]
+              },
               "command": {
                 "description": "The program to run, found on `PATH`.",
                 "type": "string"
@@ -542,6 +569,9 @@
                 "type": "boolean",
                 "default": false
               },
+              "init-options": {
+                "description": "The `initializationOptions` the server starts with. A string equal to `{target-dir}` becomes the workspace's own build\nfolder under the daemon's metadata folder, so a server never builds into the worktree."
+              },
               "language-ids": {
                 "description": "The language id a document is opened with, by file extension; an extension not listed here opens as `lang`.",
                 "type": "object",
@@ -570,6 +600,15 @@
               ],
               "outermost-root": true,
               "ready-after-handshake": false,
+              "init-options": {
+                "checkOnSave": false,
+                "cargo": {
+                  "targetDir": "{target-dir}"
+                },
+                "files": {
+                  "watcher": "server"
+                }
+              },
               "language-ids": {}
             },
             {
@@ -595,6 +634,11 @@
               ],
               "outermost-root": false,
               "ready-after-handshake": true,
+              "init-options": {
+                "tsserver": {
+                  "useSyntaxServer": "never"
+                }
+              },
               "language-ids": {
                 "cjs": "javascript",
                 "js": "javascript",
