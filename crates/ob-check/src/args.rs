@@ -263,6 +263,52 @@ pub fn parse(args: &[String]) -> Parse {
     }))
 }
 
+/// The `usage` text of `overbridge shell` in `src/main.ts`.
+pub const SHELL_USAGE: &str = "usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...";
+
+/// Parse the arguments after `shell`.
+///
+/// The result is a [`Parsed`] with only the repo, `--ws`, `--dir` and the command set; an option `shell` does not take is
+/// TypeScript's to word.
+#[must_use]
+pub fn parse_shell(args: &[String]) -> Parse {
+    let cut = args.iter().position(|left| left == "--");
+    let before = cut.map_or(args, |at| args.get(..at).unwrap_or(args));
+    let Some(flags) = read_flags(before) else {
+        return Parse::Fallback;
+    };
+
+    if flags.force
+        || flags.fresh
+        || flags.quiet
+        || flags.timeout.is_some()
+        || flags.tail.is_some()
+        || flags.grep.is_some()
+    {
+        return Parse::Fallback;
+    }
+    let command = cut
+        .and_then(|at| args.get(at.saturating_add(1)..))
+        .unwrap_or_default();
+
+    if flags.positionals.len() != 1 || cut.is_none() || command.is_empty() {
+        return Parse::Refuse(SHELL_USAGE.to_owned());
+    }
+
+    Parse::Run(Box::new(Parsed {
+        repo: flags.positionals.into_iter().next(),
+        ws: flags.ws,
+        dir: flags.dir,
+        timeout_seconds: None,
+        force: false,
+        fresh: false,
+        quiet: false,
+        tail: None,
+        grep: None,
+        command: command.to_vec(),
+    }))
+}
+
 /// Why a command stops before it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {

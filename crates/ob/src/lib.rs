@@ -46,6 +46,7 @@ pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
 /// The commands Rust runs itself, with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
 pub const CLIENTS: &[Ported] = &[
     &["check"],
+    &["shell"],
     &["worklist", "refresh"],
     &["top", "refresh"],
     &["prs", "refresh"],
@@ -111,6 +112,7 @@ mod tests {
 
     #[rstest]
     #[case(CLIENTS, &["check", "--", "true"], Route::Rust)]
+    #[case(CLIENTS, &["shell", "app", "--", "true"], Route::Rust)]
     #[case(CLIENTS, &["checkout"], Route::TypeScript)]
     #[case(PORTED, &["check"], Route::TypeScript)]
     #[case(CLIENTS, &["prs", "refresh", "--force"], Route::Rust)]

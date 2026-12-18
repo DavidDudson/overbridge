@@ -8,5 +8,7 @@ pub mod record;
 mod flow_git;
 mod flow_heavy;
 mod flow_view;
+mod shell_cmd;
 
 pub use flow::{Exit, run};
+pub use shell_cmd::run_shell;

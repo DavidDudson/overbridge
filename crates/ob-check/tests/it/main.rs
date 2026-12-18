@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod flow;
 #[cfg(test)]
+mod shell;
+#[cfg(test)]
 mod signals;
 #[cfg(test)]
 mod support;
