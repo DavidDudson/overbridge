@@ -1202,7 +1202,7 @@ async function runGuard({ rest }: Ctx): Promise<number> {
     return guardSubcommand(rest);
   }
 
-  console.error("overbridge guard: expected propose, draft, ls, show, apply or reject");
+  console.error("overbridge guard: expected propose, draft, apply or reject");
 
   return 1;
 }

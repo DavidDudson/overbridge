@@ -154,6 +154,30 @@ impl InProcess {
         })
     }
 
+    /// `guard ls|show|propose|draft`, library code with no CLI form: answered here, never by the child. Other words are none.
+    fn guard(&self, argv: &[String]) -> Option<Ran> {
+        let env = self.env.as_ref()?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
+        let meta = env.meta();
+        let config_file = env.root.join("config.yml");
+        let reply = ob_guardprop::run(
+            argv.get(1..).unwrap_or_default(),
+            &ob_guardprop::Env {
+                meta: &meta,
+                config_file: &config_file,
+                now_ms,
+            },
+        )?;
+
+        Some(Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        })
+    }
+
     fn on(&self, command: &str) -> bool {
         self.commands.iter().any(|ch| ch == command)
     }
@@ -192,6 +216,7 @@ impl Exec for InProcess {
             Some("comment-recommend") => Some(self.recommend(argv)),
             Some("local-review") => Some(self.local_review(argv)),
             Some("findings") => self.findings(argv),
+            Some("guard") => self.guard(argv),
             _ => None,
         };
 

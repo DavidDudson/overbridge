@@ -2192,6 +2192,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-guardprop"
+version = "2.0.0"
+dependencies = [
+ "ob-config",
+ "ob-fs",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-gui-api"
 version = "2.0.0"
 dependencies = [
@@ -2337,6 +2349,7 @@ dependencies = [
  "getrandom 0.4.4",
  "ob-cli",
  "ob-findings",
+ "ob-guardprop",
  "ob-history-native",
  "ob-localreview",
  "ob-recommend",

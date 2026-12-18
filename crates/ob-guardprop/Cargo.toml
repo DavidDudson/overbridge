@@ -1,0 +1,23 @@
+[package]
+name = "ob-guardprop"
+description = "Rule-change proposals: the store under <meta>/proposals, the patch checks, and the guard ls|show|propose|draft|apply|reject commands (port of proposal.ts and proposal-cmd.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-config = { path = "../ob-config" }
+ob-fs = { path = "../ob-fs" }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true
