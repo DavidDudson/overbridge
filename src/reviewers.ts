@@ -38,6 +38,11 @@ export interface ReviewerView {
 const COPILOT = /copilot/i;
 const CODERABBIT = /coderabbit/i;
 const RATE_LIMITED = "rate limited by coderabbit.ai";
+const FAILURE_MARKER = "failure by coderabbit.ai";
+const PAUSED_WORDS = ["review paused", "reviews paused"];
+
+/** How long a started CodeRabbit check stays pending before it reads as absent: it is advisory, so nothing waits past this. */
+export const DEFAULT_RABBIT_PENDING_MS = 300_000;
 
 /** `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`. */
 export const shortDuration = (text: string): string =>
@@ -70,9 +75,11 @@ function copilot(view: ReviewerView, pr: string): ReviewerStatus {
  * newer than its last review means it is out of quota (the comment says when it is back); otherwise the
  * check says whether it is running, skipped (draft, ignored branch) or done.
  */
-function codeRabbit(view: ReviewerView, pr: string): ReviewerStatus {
+function codeRabbit(view: ReviewerView, pr: string, now: number): ReviewerStatus {
   const review = view.latestReviews?.find((r) => CODERABBIT.test(r.author?.login ?? ""));
-  const limit = (view.comments ?? []).filter((c) => CODERABBIT.test(c.author?.login ?? "") && c.body?.includes(RATE_LIMITED)).at(-1);
+  const notices = (view.comments ?? []).filter((c) => CODERABBIT.test(c.author?.login ?? ""));
+  const noticeWith = (needle: string) => notices.filter((c) => (c.body ?? "").toLowerCase().includes(needle)).at(-1);
+  const limit = noticeWith(RATE_LIMITED);
 
   if (limit && newerThan(limit.createdAt, review?.submittedAt)) return rateLimited(limit, pr);
 
@@ -80,7 +87,23 @@ function codeRabbit(view: ReviewerView, pr: string): ReviewerStatus {
 
   if (review) return { name: "CodeRabbit", state: review.state === "CHANGES_REQUESTED" ? "changes" : "reviewed", url: review.url ?? checkUrl(check, pr) };
 
-  return check ? { name: "CodeRabbit", state: checkState(check.conclusion || check.state || check.status || ""), url: checkUrl(check, pr) } : { name: "CodeRabbit", state: "none", url: pr };
+  if (noticeWith(FAILURE_MARKER)) return { name: "CodeRabbit", state: "failed", url: checkUrl(check, pr) };
+
+  if (PAUSED_WORDS.some((words) => noticeWith(words))) return { name: "CodeRabbit", state: "skipped", detail: "paused", url: checkUrl(check, pr) };
+
+  return rabbitCheck(check, pr, now);
+}
+
+/** CodeRabbit's state from its check alone; a check still running past the window is treated as absent, not waited for. */
+function rabbitCheck(check: ReviewerCheck | undefined, pr: string, now: number): ReviewerStatus {
+  if (!check) return { name: "CodeRabbit", state: "none", url: pr };
+
+  const state = checkState(check.conclusion || check.state || check.status || "");
+  const started = Date.parse(check.startedAt ?? "");
+
+  if (state === "reviewing" && Number.isFinite(started) && now - started > DEFAULT_RABBIT_PENDING_MS) return { name: "CodeRabbit", state: "none", url: pr };
+
+  return { name: "CodeRabbit", state, url: checkUrl(check, pr) };
 }
 
 /** Whether a comment is newer than the last review; any comment is newer than no review. */
@@ -115,8 +138,8 @@ function checkState(outcome: string): ReviewerState {
 }
 
 /** Both reviewers' statuses for a PR at `pr` (its URL). CodeRabbit is left out when the repo never uses it. */
-export function reviewerStatuses(view: ReviewerView, pr: string): ReviewerStatus[] {
-  const rabbit = codeRabbit(view, pr);
+export function reviewerStatuses(view: ReviewerView, pr: string, now: number = Date.now()): ReviewerStatus[] {
+  const rabbit = codeRabbit(view, pr, now);
 
   // unresolved threads beat every other state: they are what needs doing next
   const flag = (r: ReviewerStatus): ReviewerStatus => {

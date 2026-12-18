@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use crate::gates::is_running;
+use crate::gates::{is_rabbit, is_running};
 use crate::prlist_read::PR_FRAGMENT;
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reviewers::reviewer_statuses;
@@ -275,8 +275,12 @@ pub fn settled(node: &Value) -> bool {
     }
     let mapped = map_pr(node);
     if str_of(node, "mergeable") == Some("UNKNOWN")
-        || mapped.reviewer.checks.is_empty()
-        || mapped.reviewer.checks.iter().any(is_running)
+        || mapped.reviewer.checks.iter().all(is_rabbit)
+        || mapped
+            .reviewer
+            .checks
+            .iter()
+            .any(|check| is_running(check) && !is_rabbit(check))
     {
         return false;
     }
@@ -284,7 +288,10 @@ pub fn settled(node: &Value) -> bool {
 
     !reviewer_statuses(&mapped.reviewer, url)
         .iter()
-        .any(|status| status.get("state").and_then(Value::as_str) == Some("reviewing"))
+        .any(|status| {
+            status.get("name").and_then(Value::as_str) == Some("Copilot")
+                && status.get("state").and_then(Value::as_str) == Some("reviewing")
+        })
 }
 
 fn held_of(node: Option<&Value>) -> BatchPr {
