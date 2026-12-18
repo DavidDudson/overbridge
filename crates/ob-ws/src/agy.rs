@@ -21,7 +21,7 @@ const AGY_BRIEF: &str = "AGENTS.md";
 const HOOK_NAME: &str = "overbridge";
 
 /// Plugin folders in the package, each with a `skills/` folder.
-const PLUGIN_FOLDERS: [&str; 2] = ["plugin", "plugin-review"];
+pub(crate) const PLUGIN_FOLDERS: [&str; 2] = ["plugin", "plugin-review"];
 
 /// The file in `.agents/skills` that lists the skill folders overbridge put there, so a re-scaffold removes only those.
 const SKILLS_MANIFEST: &str = ".overbridge.json";

@@ -1,0 +1,226 @@
+//! What would leave a new tab's agent without the overbridge skills, checked before the workspace exists (`pluginProblems`,
+//! `requiredSkillProblems` and `agyPluginProblems` of `src/plugins.ts` and `src/agy.ts`, `bundledModProblems` of `src/mods.ts`).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value as Json;
+
+use crate::agy::{PLUGIN_FOLDERS, REQUIRED_SKILLS};
+use crate::plugins::{REINSTALL_HINT, marketplace_entries};
+
+const MARKETPLACE_FILE: &str = ".claude-plugin/marketplace.json";
+
+/// Problems that leave a new session without the overbridge skills, each with its fix.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PluginProblems {
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+/// A marketplace Claude already knows, as `claude plugin marketplace list --json` prints it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownMarketplace {
+    pub name: String,
+    pub source: String,
+    pub path: Option<String>,
+    pub repo: Option<String>,
+    pub url: Option<String>,
+}
+
+/// The marketplaces in `claude plugin marketplace list --json` output; none when it is not JSON.
+#[must_use]
+pub fn parse_known_marketplaces(stdout: &str) -> Vec<KnownMarketplace> {
+    let Ok(Json::Array(rows)) = serde_json::from_str::<Json>(stdout) else {
+        return Vec::new();
+    };
+    let text = |row: &Json, key: &str| row.get(key).and_then(Json::as_str).map(str::to_owned);
+
+    rows.iter()
+        .filter_map(|row| {
+            Some(KnownMarketplace {
+                name: text(row, "name")?,
+                source: text(row, "source")?,
+                path: text(row, "path"),
+                repo: text(row, "repo"),
+                url: text(row, "url"),
+            })
+        })
+        .collect()
+}
+
+/// The marketplace name and the `(name, source)` of each plugin the package at `root` ships, or why it cannot be read.
+fn read_marketplace(root: &Path) -> Result<(String, Vec<(String, String)>), String> {
+    let file = root.join(MARKETPLACE_FILE);
+    let shown = file.display();
+
+    if !file.exists() {
+        return Err(format!(
+            "{shown} is missing, so this overbridge install has no Claude plugins"
+        ));
+    }
+    let text = fs::read_to_string(&file).map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
+    let parsed: Json =
+        serde_json::from_str(&text).map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
+    let (Some(name), Some(plugins)) = (
+        parsed.get("name").and_then(Json::as_str),
+        parsed.get("plugins").and_then(Json::as_array),
+    ) else {
+        return Err(format!("{shown} has no marketplace name and plugin list"));
+    };
+    let entries = plugins
+        .iter()
+        .filter_map(|plugin| {
+            Some((
+                plugin.get("name")?.as_str()?.to_owned(),
+                plugin.get("source")?.as_str()?.to_owned(),
+            ))
+        })
+        .collect();
+
+    Ok((name.to_owned(), entries))
+}
+
+/// The bundled mod folders the package's marketplace lists but does not hold, leaving out `overridden` names, each with its fix.
+#[must_use]
+pub fn bundled_mod_problems(dir: &Path, overridden: &[&str]) -> Vec<String> {
+    match marketplace_entries(dir, REINSTALL_HINT) {
+        Err(fault) => vec![fault.to_string()],
+        Ok(entries) => entries
+            .iter()
+            .filter(|(name, _)| !overridden.contains(&name.as_str()))
+            .map(|(_, source)| dir.join(source))
+            .filter(|folder| !folder.exists())
+            .map(|folder| {
+                format!(
+                    "bundled mod folder {} is missing. Reinstall overbridge.",
+                    folder.display()
+                )
+            })
+            .collect(),
+    }
+}
+
+/// Check the package at `root` can supply the plugins.
+///
+/// A missing bundle is an error. A marketplace of the same name registered from
+/// elsewhere is a warning: its skills still load, but they may not match this overbridge. `bundled` are the warnings about bundled mods.
+#[must_use]
+pub fn plugin_problems(
+    root: &Path,
+    known: &[KnownMarketplace],
+    bundled: Vec<String>,
+) -> PluginProblems {
+    let (name, plugins) = match read_marketplace(root) {
+        Ok(found) => found,
+        Err(why) => {
+            return PluginProblems {
+                errors: vec![format!(
+                    "{why}. Reinstall overbridge from a build that ships .claude-plugin/, plugin/ and plugin-review/."
+                )],
+                warnings: Vec::new(),
+            };
+        }
+    };
+    let errors = plugins
+        .iter()
+        .map(|(_, source)| root.join(source))
+        .filter(|folder| !folder.exists())
+        .map(|folder| format!("plugin folder {} is missing. Reinstall overbridge.", folder.display()))
+        .collect();
+    let here = root.to_string_lossy();
+    let clash = known
+        .iter()
+        .find(|market| market.name == name && !(market.source == "directory" && market.path.as_deref() == Some(here.as_ref())));
+    let mut warnings = Vec::new();
+
+    if let Some(market) = clash {
+        let from = market
+            .path
+            .as_ref()
+            .or(market.repo.as_ref())
+            .or(market.url.as_ref())
+            .unwrap_or(&market.source);
+
+        warnings.push(format!(
+            "Claude has a '{}' marketplace from {from}, not this install ({here}), so its skills may not match. Remove it with `claude plugin marketplace remove {}`.",
+            market.name, market.name
+        ));
+    }
+    warnings.extend(bundled);
+
+    PluginProblems { errors, warnings }
+}
+
+/// Where Claude loads skills from: the user's skills folder and the `skills/` of each installed plugin. `config` is Claude's config folder.
+#[must_use]
+pub fn skill_dirs(config: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![config.join("skills")];
+    let listed = fs::read_to_string(config.join("plugins").join("installed_plugins.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Json>(&text).ok());
+
+    if let Some(Json::Object(plugins)) = listed.as_ref().and_then(|list| list.get("plugins")) {
+        let installs = plugins
+            .values()
+            .flat_map(|entries| entries.as_array().into_iter().flatten())
+            .filter_map(|entry| entry.get("installPath").and_then(Json::as_str))
+            .filter(|path| !path.is_empty());
+
+        dirs.extend(installs.map(|path| Path::new(path).join("skills")));
+    }
+
+    dirs
+}
+
+/// One error per required skill that no skills folder holds, each with its fix.
+#[must_use]
+pub fn required_skill_problems(dirs: &[PathBuf]) -> Vec<String> {
+    REQUIRED_SKILLS
+        .iter()
+        .filter(|name| !dirs.iter().any(|dir| dir.join(name).join("SKILL.md").exists()))
+        .map(|name| {
+            let first = dirs.first().map_or_else(String::new, |dir| dir.display().to_string());
+
+            format!(
+                "the '{name}' skill is not installed, and the overbridge skills depend on it. Install it (a skill folder with {name}/SKILL.md under {first})."
+            )
+        })
+        .collect()
+}
+
+/// Problems that leave a new agy workspace without its agent, the overbridge skills or the skills they require, each with its fix.
+///
+/// `agent` is the name of agy's program, `on_path` whether it was found, `skills` what `required_skill_problems` said.
+#[must_use]
+pub fn agy_plugin_problems(
+    package: &Path,
+    agent: &str,
+    on_path: bool,
+    skills: Vec<String>,
+) -> PluginProblems {
+    let mut errors = Vec::new();
+
+    if !on_path {
+        errors.push(format!(
+            "{agent} is not on PATH. Install the Antigravity CLI, or start the workspace with --agent claude."
+        ));
+    }
+
+    for folder in PLUGIN_FOLDERS {
+        let dir = package.join(folder).join("skills");
+
+        if !dir.exists() {
+            errors.push(format!(
+                "skills folder {} is missing. Reinstall overbridge.",
+                dir.display()
+            ));
+        }
+    }
+    errors.extend(skills);
+
+    PluginProblems {
+        errors,
+        warnings: Vec::new(),
+    }
+}

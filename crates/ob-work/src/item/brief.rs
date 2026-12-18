@@ -120,7 +120,7 @@ fn shell_quote(text: &str) -> String {
 }
 
 /// Minutes since the epoch in base 36, left-padded to six characters.
-fn branch_stamp(now_ms: u64) -> String {
+pub(super) fn branch_stamp(now_ms: u64) -> String {
     let mut minutes = now_ms / 60_000;
     let mut digits = Vec::new();
 

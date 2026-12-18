@@ -167,9 +167,10 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
-        let is_new = name.starts_with("new");
+        let is_start = name.starts_with("start");
+        let is_new = name.starts_with("new") || is_start;
         let is_add = name.starts_with("add") || is_new;
-        let is_checkout = name.starts_with("checkout");
+        let is_checkout = name.starts_with("checkout") || is_start;
         let is_cleanup = name.starts_with("cleanup");
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");

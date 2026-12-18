@@ -1,0 +1,111 @@
+//! What `overbridge start` reads of a repo's `project-management` provider: an item's title, the branch and workspace names for it, the
+//! item an existing branch names and the facts `agent-rules` match on.
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use super::pm::{Provider, ProcPath, Settings};
+
+/// What `agent-rules` match an item on.
+pub use super::pm::ItemFacts;
+
+/// A `project-management` block, bound to the repo folder and the `PATH` its `gh` and `jira` run with.
+#[derive(Debug, Clone)]
+pub struct ItemNames<'run> {
+    settings: Settings,
+    dir: &'run Path,
+    path: Option<&'run str>,
+    tracker: String,
+}
+
+/// Minutes since the epoch in base 36, left-padded to six characters: the suffix of a stamped branch name.
+#[must_use]
+pub fn branch_stamp(now_ms: u64) -> String {
+    super::brief::branch_stamp(now_ms)
+}
+
+impl<'run> ItemNames<'run> {
+    /// The provider `block` names, or why it cannot be used.
+    ///
+    /// # Errors
+    /// The block names no known tracker or project, or its settings do not fit the tracker.
+    pub fn new(block: &Value, dir: &'run Path, path: Option<&'run str>) -> Result<Self, String> {
+        let settings = Settings::from_json(block)
+            .ok_or_else(|| "project-management names no known tracker or project".to_owned())?;
+        let proc = ProcPath { dir, path };
+
+        Provider::new(settings.clone(), &proc).map_err(|refusal| refusal.0)?;
+
+        Ok(Self {
+            settings,
+            dir,
+            path,
+            tracker: block
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+        })
+    }
+
+    /// The tracker's name, as `not found in <tracker>` says it.
+    #[must_use]
+    pub fn tracker(&self) -> &str {
+        &self.tracker
+    }
+
+    fn with<Out>(&self, read: impl FnOnce(&Provider<'_>) -> Result<Out, String>) -> Result<Out, String> {
+        let proc = ProcPath {
+            dir: self.dir,
+            path: self.path,
+        };
+        let provider = Provider::new(self.settings.clone(), &proc).map_err(|refusal| refusal.0)?;
+
+        read(&provider)
+    }
+
+    /// An item's title, none when it cannot be read.
+    ///
+    /// # Errors
+    /// The tracker cannot be reached at all.
+    pub fn title(&self, id: &str) -> Result<Option<String>, String> {
+        self.with(|provider| provider.title(id).map_err(|refusal| refusal.0))
+    }
+
+    /// The branch name for an item, ending in `-<stamp>` when one is given.
+    ///
+    /// # Errors
+    /// The tracker refuses to say the item's type, which a `{type}` template needs.
+    pub fn branch_name(&self, id: &str, title: &str, stamp: Option<&str>) -> Result<String, String> {
+        self.with(|provider| {
+            provider
+                .branch_name_stamped(id, title, stamp)
+                .map_err(|refusal| refusal.0)
+        })
+    }
+
+    /// The name of the workspace of an item of `repo`.
+    ///
+    /// # Errors
+    /// The provider cannot be set up.
+    pub fn workspace_name(&self, id: &str, repo: &str) -> Result<String, String> {
+        self.with(|provider| Ok(provider.workspace_name(id, repo)))
+    }
+
+    /// The id of the item a branch names, empty when it names none.
+    ///
+    /// # Errors
+    /// The provider cannot be set up.
+    pub fn id_from_branch(&self, branch: &str) -> Result<String, String> {
+        self.with(|provider| Ok(provider.id_from_branch(branch)))
+    }
+
+    /// The facts `agent-rules` match on, none when the item cannot be read.
+    ///
+    /// # Errors
+    /// The tracker cannot be reached at all.
+    pub fn facts(&self, id: &str) -> Result<Option<ItemFacts>, String> {
+        self.with(|provider| super::pm::facts(provider, id).map_err(|refusal| refusal.0))
+    }
+}

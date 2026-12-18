@@ -15,7 +15,11 @@ use ob_spawn::wait_within;
 use super::Refusal;
 use serde_json::{Value, json};
 
+mod facts;
 mod write;
+pub use facts::ItemFacts;
+pub(crate) use facts::facts;
+
 pub(super) use write::NewItem;
 
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
@@ -64,40 +68,63 @@ fn text(reader: JoinHandle<Vec<u8>>) -> String {
 
 impl Cli for Proc<'_> {
     fn run(&self, program: &str, args: &[&str]) -> Ran {
-        let spawned = Command::new(program)
-            .args(args)
-            .current_dir(self.0)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn();
-        let mut child = match spawned {
-            Ok(child) => child,
-            Err(why) => {
-                return Ran {
-                    ok: false,
-                    stdout: String::new(),
-                    stderr: why.to_string(),
-                };
-            }
-        };
-        let (out, err) = (drain(child.stdout.take()), drain(child.stderr.take()));
-        let status = wait_within(&mut child, LIMIT);
-        let (stdout, stderr) = (text(out), text(err));
+        run_program(self.0, None, program, args)
+    }
+}
 
-        status.map_or_else(
-            || Ran {
+/// The real programs, run in a folder with the `PATH` a caller was given and time-limited.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ProcPath<'dir> {
+    pub dir: &'dir Path,
+    pub path: Option<&'dir str>,
+}
+
+impl Cli for ProcPath<'_> {
+    fn run(&self, program: &str, args: &[&str]) -> Ran {
+        run_program(self.dir, self.path, program, args)
+    }
+}
+
+/// Run `program` in `dir`, with `path` as its `PATH` when given, and read what it printed.
+fn run_program(dir: &Path, path: Option<&str>, program: &str, args: &[&str]) -> Ran {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    if let Some(search) = path {
+        command.env("PATH", search);
+    }
+    let spawned = command.spawn();
+    let mut child = match spawned {
+        Ok(child) => child,
+        Err(why) => {
+            return Ran {
                 ok: false,
                 stdout: String::new(),
-                stderr: format!("{program} timed out after {}s", LIMIT.as_secs()),
-            },
-            |done| Ran {
-                ok: done.success(),
-                stdout,
-                stderr,
-            },
-        )
-    }
+                stderr: why.to_string(),
+            };
+        }
+    };
+    let (out, err) = (drain(child.stdout.take()), drain(child.stderr.take()));
+    let status = wait_within(&mut child, LIMIT);
+    let (stdout, stderr) = (text(out), text(err));
+
+    status.map_or_else(
+        || Ran {
+            ok: false,
+            stdout: String::new(),
+            stderr: format!("{program} timed out after {}s", LIMIT.as_secs()),
+        },
+        |done| Ran {
+            ok: done.success(),
+            stdout,
+            stderr,
+        },
+    )
 }
 
 /// An item as a provider lists it.
@@ -128,6 +155,7 @@ pub(crate) struct Settings {
     project: String,
     url: Option<String>,
     branch: Option<String>,
+    workspace: Option<String>,
     branch_types: Vec<(String, String)>,
     block: Value,
 }
@@ -156,6 +184,7 @@ impl Settings {
             project: text("project")?.to_owned(),
             url: text("url").map(str::to_owned),
             branch: text("branch").map(str::to_owned),
+            workspace: text("workspace").map(str::to_owned),
             branch_types,
             block: block.clone(),
         })
@@ -508,6 +537,21 @@ impl<'run> Provider<'run> {
         );
 
         Ok(stamp.map_or_else(|| name.clone(), |text| format!("{name}-{text}")))
+    }
+
+    /// The name of the workspace for an item of repo `repo`: the `project-management.workspace` template, or the tracker's own.
+    pub(crate) fn workspace_name(&self, id: &str, repo: &str) -> String {
+        let default = match self.settings.kind {
+            Kind::Github => ["gh-{repo", "}-{number}"].concat(),
+            Kind::Jira => ["{i", "d}"].concat(),
+        };
+        let template = self.settings.workspace.as_deref().unwrap_or(&default);
+        let id = self.normalize(id);
+
+        render(
+            template,
+            &[("id", id.as_str()), ("number", trailing_number(&id)), ("repo", repo)],
+        )
     }
 
     /// Whether this tracker is GitHub.

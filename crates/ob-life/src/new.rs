@@ -17,13 +17,13 @@ use crate::state::{read_state_value, read_workspace, with_state};
 const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
 /// The agents a workspace can run.
-const AGENTS: [&str; 2] = ["claude", "agy"];
+pub(crate) const AGENTS: [&str; 2] = ["claude", "agy"];
 
 /// `agyTrust`'s settings file when `OVERBRIDGE_AGY_SETTINGS` does not name one, under the home folder.
 const AGY_SETTINGS: [&str; 3] = [".gemini", "antigravity-cli", "settings.json"];
 
 /// Whether `name` is a workspace name: `NAME_RE` of `src/paths.ts`.
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     let mut letters = name.chars();
 
     letters
@@ -32,12 +32,12 @@ fn valid_name(name: &str) -> bool {
         && letters.all(|rest| rest.is_ascii_alphanumeric() || matches!(rest, '.' | '_' | '-'))
 }
 
-fn non_empty(ctx: &Ctx<'_>, name: &str) -> Option<String> {
+pub(crate) fn non_empty(ctx: &Ctx<'_>, name: &str) -> Option<String> {
     (ctx.var)(name).filter(|text| !text.is_empty())
 }
 
 /// Claude's global config: `.claude.json` in `CLAUDE_CONFIG_DIR`, else the home folder.
-fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
+pub(crate) fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
     let base = non_empty(ctx, "CLAUDE_CONFIG_DIR")
         .or_else(|| non_empty(ctx, "HOME"))
         .unwrap_or_default();
@@ -46,7 +46,7 @@ fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
 }
 
 /// agy's user settings: `OVERBRIDGE_AGY_SETTINGS`, else the file under the home folder.
-fn agy_settings(ctx: &Ctx<'_>) -> PathBuf {
+pub(crate) fn agy_settings(ctx: &Ctx<'_>) -> PathBuf {
     non_empty(ctx, "OVERBRIDGE_AGY_SETTINGS").map_or_else(
         || {
             AGY_SETTINGS.iter().fold(
@@ -72,7 +72,7 @@ fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
 }
 
 /// Print what a trust change warned about, then fail with what it refused.
-fn trusted<Fault: std::fmt::Display>(
+pub(crate) fn trusted<Fault: std::fmt::Display>(
     ctx: &mut Ctx<'_>,
     change: impl FnOnce(&dyn Fn(&str)) -> Result<(), Fault>,
 ) -> Result<(), Failure> {
@@ -172,11 +172,8 @@ pub(crate) fn create_workspace(
     Ok(())
 }
 
-/// `overbridge new`.
-pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict_short(words, &[("repo", Some('r')), ("agent", None)], &[])?;
-    let agent = parsed.value("agent");
-
+/// `--agent` must name an agent a workspace can run.
+pub(crate) fn check_agent(agent: Option<&str>) -> Result<(), Failure> {
     if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
         return Err(Failure::say(format!(
             "--agent: unknown agent {}; use one of {}",
@@ -184,6 +181,16 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             AGENTS.join(", ")
         )));
     }
+
+    Ok(())
+}
+
+/// `overbridge new`.
+pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    let parsed = parse_strict_short(words, &[("repo", Some('r')), ("agent", None)], &[])?;
+    let agent = parsed.value("agent");
+
+    check_agent(agent)?;
     let Some(name) = parsed.positionals.first().filter(|text| !text.is_empty()) else {
         return Err(Failure::say(USAGE));
     };
