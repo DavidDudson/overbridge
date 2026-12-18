@@ -13,7 +13,8 @@ use crate::gh::{gh_writes, invalidate_path};
 use crate::history::{
     MAX_FILE_BYTES, append_trim, claude_record, enrich, is_not_found_error, store_file,
 };
-use crate::lsp_nudge::lsp_advice_for;
+use crate::lsp_nudge::lsp_advice;
+use crate::lsp_rules::Tuning;
 use crate::missing_path::{RealFs, missing_read, scope_for};
 use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
@@ -224,17 +225,7 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
     let read = (!env.is_off(Nudge::Read))
         .then(|| read_advice_for(&view, stdout, &store))
         .flatten();
-    let lsp = env
-        .lsp_nudge
-        .then(|| {
-            lsp_advice_for(
-                command,
-                &meta.join("lsp-nudge").join(format!("{ws}.json")),
-                now,
-            )
-        })
-        .flatten();
-    let parts: Vec<String> = [cd(), read, lsp].into_iter().flatten().collect();
+    let parts: Vec<String> = [cd(), read].into_iter().flatten().collect();
 
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
@@ -287,6 +278,19 @@ fn advice(call: &Hook<'_>) -> Option<Reply> {
             block: false,
             proceed: false,
         });
+    }
+
+    if event == "PostToolUse"
+        && env.lsp_nudge
+        && let Some(text) = lsp_advice(
+            input,
+            &meta.join("lsp-nudge").join(format!("{ws}.json")),
+            &store_file(meta, "lsp-rules", ws),
+            now,
+            Tuning::default(),
+        )
+    {
+        reply = Some(Reply::append(reply, &text));
     }
 
     if named
