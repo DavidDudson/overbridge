@@ -10,7 +10,7 @@ use ob_shellview::shell_view;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-use crate::comments::added_comments;
+use ob_comments::added_comments;
 use crate::missing_path::{PathFs, PathScope, missing_path, nearest};
 use crate::read_nudge::{
     ReadDeps, ReadState, cd_advice, paths_in_output, read_advice_for, scan, segments,

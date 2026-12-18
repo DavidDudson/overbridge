@@ -6,7 +6,6 @@ use std::sync::LazyLock;
 use ob_shellview::js;
 use regress::Regex;
 
-use crate::util::test;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Family {
@@ -84,8 +83,9 @@ const fn block(family: Family) -> Option<(&'static str, &'static str)> {
 }
 
 /// README and docs files: a change to one is a docs edit.
-fn is_docs_path(path: &str) -> bool {
-    test(&DOCS_PATH, path)
+#[must_use]
+pub fn is_docs_path(path: &str) -> bool {
+    js::is_match(&DOCS_PATH, path)
 }
 
 fn ext_of(path: &str) -> String {
@@ -181,7 +181,7 @@ fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
     let at = comment_start(line, family);
     let rest = at.and_then(|index| line.get(index..)).unwrap_or(line);
 
-    if at.is_none() || test(&DIRECTIVE, rest) {
+    if at.is_none() || js::is_match(&DIRECTIVE, rest) {
         return Scan {
             comment: false,
             in_block: false,
@@ -200,17 +200,17 @@ fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
 
 /// A comment line an edit added.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct AddedComment {
+pub struct AddedComment {
     /// Line in the new file.
-    pub(crate) line: u64,
-    pub(crate) text: String,
+    pub line: u64,
+    pub text: String,
 }
 
 /// What an edit added: comment lines (none for a generated file, and none for a licence header) and whether it touched README or docs.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Added {
-    pub(crate) comments: Vec<AddedComment>,
-    pub(crate) docs: bool,
+pub struct Added {
+    pub comments: Vec<AddedComment>,
+    pub docs: bool,
 }
 
 /// The added comment lines of an edit, and the run of them being read.
@@ -235,9 +235,9 @@ impl Collect {
             .join("\n");
         let header = first.line <= HEADER_LINES;
 
-        if header && test(&GENERATED_TEXT, &text) {
+        if header && js::is_match(&GENERATED_TEXT, &text) {
             self.generated = true;
-        } else if !(header && test(&LICENCE, &text)) {
+        } else if !(header && js::is_match(&LICENCE, &text)) {
             self.comments.append(&mut self.run);
         }
 
@@ -285,11 +285,12 @@ fn is_skipped_diff_line(raw: &str) -> bool {
 }
 
 /// The comments and docs change in `diff`, the unified diff of one edit to `path`.
-pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
+#[must_use]
+pub fn added_comments(path: &str, diff: &str) -> Added {
     let docs = is_docs_path(path);
     let family = if docs { None } else { family_of(path) };
 
-    if test(&GENERATED_PATH, path) {
+    if js::is_match(&GENERATED_PATH, path) {
         return Added::default();
     }
 

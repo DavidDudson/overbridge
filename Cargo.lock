@@ -4720,6 +4720,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-comments"
+version = "2.0.0"
+dependencies = [
+ "ob-shellview",
+ "regress",
+]
+
+[[package]]
 name = "ob-config"
 version = "2.0.0"
 dependencies = [
@@ -4942,6 +4950,7 @@ version = "2.0.0"
 dependencies = [
  "assert_cmd",
  "ob-checkq",
+ "ob-comments",
  "ob-config",
  "ob-fs",
  "ob-guard",
