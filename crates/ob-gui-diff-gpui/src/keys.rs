@@ -1,8 +1,8 @@
 //! Keys of the diff pane and what each does to the state. Pure: the pane maps a GPUI key to `ob_gui_api::Key`.
 
+use ob_diffview::Mode;
 use ob_gui_api::{Key, Modifiers};
 use ob_gui_diff::{DiffState, Move, PatchAction};
-use ob_diffview::Mode;
 
 /// What a key asks of the diff.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,7 +175,10 @@ mod tests {
             (press("u", none), Some(Command::Patch(PatchAction::Unstage))),
             (press("u", Modifiers::CTRL), Some(Command::PageUp)),
             (press("r", none), None),
-            (press("r", Modifiers::SHIFT), Some(Command::Patch(PatchAction::Revert))),
+            (
+                press("r", Modifiers::SHIFT),
+                Some(Command::Patch(PatchAction::Revert)),
+            ),
             (press("n", Modifiers::SHIFT), Some(Command::PrevHunk)),
             (press("j", Modifiers::ALT), None),
             (press("q", none), None),

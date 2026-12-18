@@ -1,7 +1,9 @@
 //! The diff pane on the shell's `Pane` trait. State and logic stay in `ob-gui-diff`; this file maps a window of
 //! rows to GPUI elements, and nothing else in the crate names the toolkit.
 
-use gpui::{AnyElement, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px, rgb};
+use gpui::{
+    AnyElement, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px, rgb,
+};
 use ob_diff::FileDiff;
 use ob_diffview::{Mode, SpanCache};
 use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
@@ -54,7 +56,8 @@ fn rows_that_fit(pixels: u32, row_height: u16) -> usize {
 
 /// Text as drawn: tabs become spaces and spaces do not collapse.
 fn display(text: &str) -> String {
-    text.replace('\t', &" ".repeat(TAB_COLUMNS)).replace(' ', "\u{a0}")
+    text.replace('\t', &" ".repeat(TAB_COLUMNS))
+        .replace(' ', "\u{a0}")
 }
 
 /// The diff pane: a window of rows over a [`DiffState`], a change bar per row and a minimap strip.
@@ -65,7 +68,7 @@ pub struct DiffPane {
     config: DiffConfig,
     cache: SpanCache,
     rows: usize,
-    effect: Option<Effect>,
+    effects: Vec<Effect>,
 }
 
 impl DiffPane {
@@ -79,7 +82,7 @@ impl DiffPane {
             config,
             cache,
             rows: 1,
-            effect: None,
+            effects: Vec::new(),
         }
     }
 
@@ -99,9 +102,9 @@ impl DiffPane {
         self.state.scroll(step, self.rows);
     }
 
-    /// What the last key asked the shell to do (copy, stage, unstage, revert), once.
-    pub const fn take_effect(&mut self) -> Option<Effect> {
-        self.effect.take()
+    /// What the keys since the last call asked the shell to do (copy, stage, unstage, revert), oldest first.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
     }
 
     /// The state, for the shell to read the cursor's file or hunk.
@@ -152,15 +155,27 @@ impl DiffPane {
     }
 
     fn half(&self, cell: Option<&Cell>) -> Div {
-        let side = div().flex().flex_row().flex_1().min_w(px(0.0)).overflow_hidden();
+        let side = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_hidden();
         match cell {
-            Some(cell) => side.child(self.number(Some(cell.number))).child(self.text(cell)),
+            Some(cell) => side
+                .child(self.number(Some(cell.number)))
+                .child(self.text(cell)),
             None => side.bg(self.colour(Token::Panel)),
         }
     }
 
     fn body(&self, view: &RowView) -> Div {
-        let wide = div().flex().flex_row().flex_1().min_w(px(0.0)).overflow_hidden();
+        let wide = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_hidden();
         match view {
             RowView::File { label } => wide
                 .bg(self.colour(Token::Panel))
@@ -169,7 +184,10 @@ impl DiffPane {
             RowView::Hunk { header, folded } => wide
                 .bg(self.colour(Token::Muted))
                 .text_color(self.colour(Token::Link))
-                .child(display(&format!("{} {header}", if *folded { "+" } else { "-" }))),
+                .child(display(&format!(
+                    "{} {header}",
+                    if *folded { "+" } else { "-" }
+                ))),
             RowView::Line { old, new, cell } => wide
                 .child(self.number(*old))
                 .child(self.number(*new))
@@ -245,7 +263,7 @@ impl Pane<AnyElement> for DiffPane {
         };
         let effect = apply(&mut self.state, command, self.rows);
         if effect != Effect::None {
-            self.effect = Some(effect);
+            self.effects.push(effect);
         }
         KeyOutcome::Consumed
     }
@@ -264,7 +282,10 @@ impl Pane<AnyElement> for DiffPane {
             .iter()
             .zip(marks)
             .filter_map(|(row, mark)| {
-                Some((row_view(self.state.files(), row, mode, &mut self.cache)?, mark))
+                Some((
+                    row_view(self.state.files(), row, mode, &mut self.cache)?,
+                    mark,
+                ))
             })
             .collect();
         let rows: Vec<Div> = views

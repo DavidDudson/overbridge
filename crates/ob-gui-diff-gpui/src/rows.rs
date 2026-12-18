@@ -93,7 +93,12 @@ fn cut(text: &str, spans: &[Span]) -> Vec<Segment> {
             })
         })
         .collect();
-    if segments.iter().map(|segment| segment.text.len()).sum::<usize>() == text.len() {
+    if segments
+        .iter()
+        .map(|segment| segment.text.len())
+        .sum::<usize>()
+        == text.len()
+    {
         segments
     } else {
         plain(text)
@@ -261,7 +266,12 @@ mod tests {
             (changed(&left), changed(&right), left.number, right.number),
             (vec!["two".to_owned()], vec!["three".to_owned()], 2, 2)
         );
-        let joined = |cell: &Cell| cell.segments.iter().map(|segment| segment.text.as_str()).collect::<String>();
+        let joined = |cell: &Cell| {
+            cell.segments
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect::<String>()
+        };
         assert_eq!(
             (joined(&left), joined(&right)),
             ("let two = 2;".to_owned(), "let three = 2;".to_owned())

@@ -49,7 +49,6 @@ fn synthetic() -> Result<String, std::fmt::Error> {
     Ok(text)
 }
 
-
 fn p50(mut times: Vec<f64>) -> f64 {
     times.sort_by(f64::total_cmp);
     times.get(times.len() / 2).copied().unwrap_or(f64::NAN)
@@ -93,7 +92,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("one key and the view after it", p50(scrolled)),
     ];
     let mut out = std::io::stdout().lock();
-    writeln!(out, "{rows} rows, {VIEWPORT} px window, p50 of {RUNS} runs, ms")?;
+    writeln!(
+        out,
+        "{rows} rows, {VIEWPORT} px window, p50 of {RUNS} runs, ms"
+    )?;
     let mut over = false;
     for (name, ms) in &results {
         writeln!(out, "{name:<34} {ms:>8.3}")?;
