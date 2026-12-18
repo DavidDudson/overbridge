@@ -5456,6 +5456,7 @@ dependencies = [
  "ob-history",
  "ob-history-native",
  "ob-job",
+ "ob-lsp",
  "ob-meter",
  "ob-mux",
  "ob-prlist",
