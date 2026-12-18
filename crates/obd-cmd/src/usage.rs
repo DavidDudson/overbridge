@@ -10,7 +10,8 @@ use obd::usage_pass::{COMPARABLE_MS, read_usage, sample_against};
 
 use crate::{Exit, Io, jsnum, scan};
 
-const NO_PROCS: &str = "overbridge usage: could not list processes (ps failed or timed out)";
+/// What the TS command threw, as its CLI printed it: `overbridge: <message>`.
+const NO_PROCS: &str = "overbridge: overbridge usage: could not list processes (ps failed or timed out)";
 
 /// How long `usage` waits between its own two samples when there is no recent one to compare with.
 const BASELINE: Duration = Duration::from_secs(1);
