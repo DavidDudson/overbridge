@@ -94,7 +94,7 @@ describe("listDecor", () => {
     expect({ ...decor.rows.get("ENG-1")!.fields }).toEqual({ constructor: "c", toString: "t", ["__proto__"]: "p" });
     // ENG-2 has none of them: its cells are blank, never an inherited function
     expect(fieldColumns(decor, 120, 20).map((c) => c.width)).toEqual([11, 8, 9]);
-    const out = renderWorklist(rank([work("ENG-1"), work("ENG-2")]), 0, 0, 12, 120, "", [], "", 0, new Set(), "", undefined, decor).map(strip);
+    const out = renderWorklist(rank([work("ENG-1"), work("ENG-2")]), { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", decor }).map(strip);
     expect(out[2]).toMatch(/ENG-1\s+c\s+t\s+p\s+title ENG-1/);
   });
 
@@ -122,7 +122,7 @@ describe("the lists drawn with decorations", () => {
   const ticketDecor: ListDecor = { rows: new Map([["ENG-1", { badges: [{ text: "⚑ blocked", color: "red" }], fields: { pr: "#4353" } }]]), columns: ["pr"] };
 
   test("Tickets: a column before the title, its value on the row, and the badge after the title", () => {
-    const out = renderWorklist(tickets, 1, 0, 12, 120, "", [], "", 0, new Set(), "", undefined, ticketDecor).map(strip);
+    const out = renderWorklist(tickets, { selected: 1, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", decor: ticketDecor }).map(strip);
     expect(out[1]).toMatch(/item\s+pr\s+title/);
     expect(out[2]).toMatch(/ENG-1\s+#4353 title ENG-1 ⚑ blocked/);
     expect(out[3]).toMatch(/ENG-2\s+ {5} title ENG-2/);
@@ -130,7 +130,7 @@ describe("the lists drawn with decorations", () => {
   });
 
   test("Tickets: a sorted list keeps its sort mark and title with a decorator's column beside it", () => {
-    const out = renderWorklist(tickets, 0, 0, 12, 120, "", [], "", 0, new Set(), "", { column: "title", desc: true }, ticketDecor).map(strip);
+    const out = renderWorklist(tickets, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", sort: { column: "title", desc: true }, decor: ticketDecor }).map(strip);
     expect(out[0]).toContain("Tickets · ");
     expect(out[1]).toMatch(/item\s+pr\s+title▼/);
     expect(new Set(out.map((l) => textWidth(l))).size).toBe(1);
@@ -138,7 +138,7 @@ describe("the lists drawn with decorations", () => {
 
   test("Tickets: with no decorations, the list is exactly today's", () => {
     const empty: ListDecor = { rows: new Map(), columns: [] };
-    expect(renderWorklist(tickets, 0, 0, 12, 120, "", [], "", 0, new Set(), "", undefined, empty)).toEqual(renderWorklist(tickets, 0, 0, 12, 120, "", [], "", 0));
+    expect(renderWorklist(tickets, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(), bound: "", decor: empty })).toEqual(renderWorklist(tickets, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0 }));
   });
 
   const reviewsDecor: ListDecor = { rows: new Map([["https://github.com/o/r/pull/2", { badges: [{ text: "⟳ re-review", color: "yellow" }], fields: { mine: "c1" } }]]), columns: ["mine"] };
@@ -171,7 +171,7 @@ describe("a selected or quiet row with badges", () => {
   test("Tickets: the badge is painted on a plain row, and drawn with the row when it is selected or silenced", () => {
     const list = rank([work("ENG-1"), work("ENG-2"), work("ENG-3")]);
     const decor: ListDecor = { rows: new Map(["ENG-1", "ENG-2", "ENG-3"].map((k) => [k, badge])), columns: ["f"] };
-    const out = renderWorklist(list, 0, 0, 12, 120, "", [], "", 0, new Set(["uENG-3"]), "", undefined, decor);
+    const out = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: 0, silenced: new Set(["uENG-3"]), bound: "", decor });
     const selected = lineOf(out, "title ENG-1");
     const plain = lineOf(out, "title ENG-2");
     const silenced = lineOf(out, "title ENG-3");

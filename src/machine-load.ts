@@ -96,12 +96,18 @@ const read = (file: string): string | undefined => {
   }
 };
 
-/** Read the machine now: /proc on Linux, `os` elsewhere (no swap traffic or PSI there). */
-export function readMachine(now = Date.now()): MachineRaw {
+/** Cumulative CPU time: /proc/stat, or the `os` counters where it is missing. */
+function readCpu(): { busy: number; total: number } {
   const stat = read("/proc/stat");
   const fromStat = stat ? parseProcStat(stat) : undefined;
   const times = cpus().reduce((a, c) => ({ idle: a.idle + c.times.idle, total: a.total + Object.values(c.times).reduce((x, y) => x + y, 0) }), { idle: 0, total: 0 });
-  const cpu = fromStat ?? { busy: times.total - times.idle, total: times.total };
+
+  return fromStat ?? { busy: times.total - times.idle, total: times.total };
+}
+
+/** Read the machine now: /proc on Linux, `os` elsewhere (no swap traffic or PSI there). */
+export function readMachine(now = Date.now()): MachineRaw {
+  const cpu = readCpu();
   const info = existsSync("/proc/meminfo") ? parseMeminfo(read("/proc/meminfo") ?? "") : {};
   const vm = read("/proc/vmstat");
 

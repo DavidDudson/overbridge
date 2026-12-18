@@ -61,7 +61,7 @@ function sampleWithBaseline(): UsageSnapshot | undefined {
 }
 
 /** One row per group: name, kind, processes, CPU and memory. */
-export function formatUsage(snapshot: UsageSnapshot): string {
+function formatUsage(snapshot: UsageSnapshot): string {
   const row = (g: UsageGroup) => [g.name, g.kind, String(g.procs), formatCpu(g.cpuPercent), formatKb(g.rssKb), g.subagents.length ? String(g.subagents.length) : ""];
   const header = ["group", "kind", "procs", "cpu", "mem", "subagents"];
   const body = snapshot.groups.map(row);

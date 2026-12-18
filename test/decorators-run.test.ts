@@ -351,18 +351,18 @@ describe("configuredDecorators", () => {
   });
 });
 
-describe("decorators over the Tickets and Pull Requests lists", () => {
-  const NOW = 2_000_000;
-  const both = { ...spec("re"), lists: ["tickets", "prs"] } as const satisfies DecoratorSpec;
+const LIST_NOW = 2_000_000;
+const bothLists = { ...spec("re"), lists: ["tickets", "prs"] } as const satisfies DecoratorSpec;
 
+describe("decorators over the Tickets and Pull Requests lists", () => {
   test("a list runs only the decorators that name it, under `<id>@<list>`, and a refresh of the id reaches every list", () => {
     const claimed: string[] = [];
     const started: string[] = [];
 
     const deps: DecorateDeps = {
       read: () => undefined,
-      started: (name) => (name === "re@prs" ? { key: "k", at: NOW - 10_000 } : undefined),
-      refreshAt: (id) => (id === "re" ? NOW - 1_000 : undefined),
+      started: (name) => (name === "re@prs" ? { key: "k", at: LIST_NOW - 10_000 } : undefined),
+      refreshAt: (id) => (id === "re" ? LIST_NOW - 1_000 : undefined),
       claim: (_s, _now, _key, name) => {
         claimed.push(name);
 
@@ -370,10 +370,10 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
       },
       start: (s, _key, _input, token, list) => started.push(`${s.id}:${list}:${token}`),
       failed: () => undefined,
-      now: () => NOW,
+      now: () => LIST_NOW,
     };
 
-    const records = decorateList("prs", [spec("cards"), both], { prs: [] }, "k", deps);
+    const records = decorateList("prs", [spec("cards"), bothLists], { prs: [] }, "k", deps);
     expect([...records.keys()]).toEqual(["re"]);
     expect(claimed).toEqual(["re@prs"]);
     expect(started).toEqual(["re:prs:t-re@prs"]);
@@ -386,7 +386,7 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
     const written: Record<string, DecorRecord> = {};
 
     const d: RunDeps = {
-      specs: () => [both],
+      specs: () => [bothLists],
       readInput: (name, list) => (name === "re@tickets" && list === "tickets" ? { key: "k2", input: { tickets: [] } } : undefined),
       read: () => undefined,
       write: (name, r) => {
@@ -403,14 +403,16 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
     expect(await runDecorator("re", undefined, d, "workspaces")).toBe(1);
     expect(written.re).toBeUndefined();
   });
+});
 
+describe("decorators over the lists, records and options", () => {
   test("each list reads its own record and start stamp: one run for prs leaves tickets due, and is not rerun itself", () => {
-    const rec: DecorRecord = { key: "k", at: NOW - 5_000, rows: { u: { badges: [{ text: "prs" }] } } };
+    const rec: DecorRecord = { key: "k", at: LIST_NOW - 5_000, rows: { u: { badges: [{ text: "prs" }] } } };
     const claimed: string[] = [];
 
     const deps: DecorateDeps = {
       read: (name) => (name === "re@prs" ? rec : undefined),
-      started: (name) => (name === "re@prs" ? { key: "k", at: NOW - 5_000 } : undefined),
+      started: (name) => (name === "re@prs" ? { key: "k", at: LIST_NOW - 5_000 } : undefined),
       refreshAt: () => undefined,
       claim: (_s, _now, _key, name) => {
         claimed.push(name);
@@ -419,11 +421,11 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
       },
       start: () => undefined,
       failed: () => undefined,
-      now: () => NOW,
+      now: () => LIST_NOW,
     };
 
-    expect(decorateList("prs", [both], { prs: [] }, "k", deps).get("re")).toEqual(rec);
-    expect(decorateList("tickets", [both], { tickets: [] }, "k", deps).get("re")).toBeUndefined();
+    expect(decorateList("prs", [bothLists], { prs: [] }, "k", deps).get("re")).toEqual(rec);
+    expect(decorateList("tickets", [bothLists], { tickets: [] }, "k", deps).get("re")).toBeUndefined();
     expect(claimed).toEqual(["re@tickets"]);
   });
 
@@ -433,9 +435,9 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
     process.env.OVERBRIDGE_SELF = "true";
 
     try {
-      const token = claimRun(both, NOW, "k3", undefined, undefined, "re@tickets")!;
+      const token = claimRun(bothLists, LIST_NOW, "k3", { name: "re@tickets" })!;
       const rows = { tickets: [{ key: "ENG-1", title: "one" }] };
-      startRun(both, "k3", rows, token, undefined, "tickets");
+      startRun(bothLists, "k3", rows, token, { list: "tickets" });
       expect(existsSync(inputFile("re@tickets"))).toBe(true);
       expect(existsSync(inputFile("re"))).toBe(false);
       expect(realRunDeps().readInput("re@tickets", "tickets")).toEqual({ key: "k3", input: rows });
@@ -453,7 +455,7 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
   });
 
   test("ls lists each list a decorator runs for", () => {
-    const records = new Map([["re@prs", { key: "k", at: NOW - 3_000, rows: { u: {} } }]]);
-    expect(listDecorators([both], (name) => records.get(name), NOW, () => undefined)).toEqual(["re@tickets  never ran", "re@prs  ran 3s ago  1 row"]);
+    const records = new Map([["re@prs", { key: "k", at: LIST_NOW - 3_000, rows: { u: {} } }]]);
+    expect(listDecorators([bothLists], (name) => records.get(name), LIST_NOW, () => undefined)).toEqual(["re@tickets  never ran", "re@prs  ran 3s ago  1 row"]);
   });
 });

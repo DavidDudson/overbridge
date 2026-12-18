@@ -22,57 +22,48 @@ export interface PlanFacts {
 /** What a mob-review panel left to fix: change-requested findings and nits after the aggregate's filters, not future ones. */
 export const findingsToFix = (r: Pick<ReviewRecord, "reviewers">): number => r.reviewers.reduce((n, t) => n + t.kept.changeRequested + t.kept.nit, 0);
 
+/** Who the panel ran for, when, and what became of it. */
+export interface ReviewRecordMeta {
+  own: boolean;
+  at: number;
+  repo?: string | undefined;
+  status?: ReviewRunStatus | undefined;
+}
+
+/** Copy the fields of `fields` that are set onto `record`. */
+function assignDefined(record: ReviewRecord, fields: Partial<ReviewRecord>): void {
+  Object.assign(record, Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)));
+}
+
+const nonEmpty = <T>(v: T | undefined): T | undefined => (v ? v : undefined);
+
+/** Where the panel ran: repo, branch, head, tree, PR and size. */
+const identityFields = (plan: PlanFacts | undefined, repo: string | undefined): Partial<ReviewRecord> => ({ repo, branch: plan?.scope?.branch, head: plan?.scope?.head, tree: plan?.scope?.tree, pr: plan?.pr?.number, lines: plan?.size?.lines });
+
+/** The second-generation record: absent on a plan from before it was kept. */
+function runFields(plan: PlanFacts | undefined, at: number): Partial<ReviewRecord> {
+  const started = plan?.startedAt;
+  const { branch, head } = plan?.scope ?? {};
+
+  return {
+    base: plan?.scope?.base,
+    trigger: nonEmpty(plan?.trigger),
+    startedAt: started,
+    wallMs: started === undefined ? undefined : Math.max(0, at - started),
+    run: started === undefined ? undefined : runId(started, branch, head),
+    skippedWhy: plan?.skipped?.length ? plan.skipped.map((s) => ({ name: s.name, reason: (s.reason ?? "").slice(0, 120) })) : undefined,
+    codeReview: plan?.codeReview,
+    panel: nonEmpty(plan?.panel),
+  };
+}
+
 /** The history record for one aggregated panel. */
-export function reviewRecord(plan: PlanFacts | undefined, tally: readonly ReviewerTally[], own: boolean, at: number, repo: string | undefined, status?: ReviewRunStatus): ReviewRecord {
-  const record: ReviewRecord = { kind: "review", at, own, reviewers: [...tally], skipped: (plan?.skipped ?? []).map((s) => s.name) };
-  const { branch, head, tree } = plan?.scope ?? {};
-  const pr = plan?.pr?.number;
-  const lines = plan?.size?.lines;
+export function reviewRecord(plan: PlanFacts | undefined, tally: readonly ReviewerTally[], meta: ReviewRecordMeta): ReviewRecord {
+  const record: ReviewRecord = { kind: "review", at: meta.at, own: meta.own, reviewers: [...tally], skipped: (plan?.skipped ?? []).map((s) => s.name) };
 
-  if (repo !== undefined) {
-    record.repo = repo;
-  }
-
-  if (branch !== undefined) {
-    record.branch = branch;
-  }
-
-  if (head !== undefined) {
-    record.head = head;
-  }
-
-  if (tree !== undefined) {
-    record.tree = tree;
-  }
-
-  if (pr !== undefined) {
-    record.pr = pr;
-  }
-
-  if (lines !== undefined) {
-    record.lines = lines;
-  }
-
-  // everything below is the second-generation record: absent on a plan from before it was kept
-  const base = plan?.scope?.base;
-
-  if (base !== undefined) record.base = base;
-
-  if (plan?.trigger) record.trigger = plan.trigger;
-
-  if (plan?.startedAt !== undefined) {
-    record.startedAt = plan.startedAt;
-    record.wallMs = Math.max(0, at - plan.startedAt);
-    record.run = runId(plan.startedAt, branch, head);
-  }
-
-  if (plan?.skipped?.length) record.skippedWhy = plan.skipped.map((s) => ({ name: s.name, reason: (s.reason ?? "").slice(0, 120) }));
-
-  if (plan?.codeReview !== undefined) record.codeReview = plan.codeReview;
-
-  if (plan?.panel) record.panel = plan.panel;
-
-  record.status = status ?? panelStatus(record.reviewers);
+  assignDefined(record, identityFields(plan, meta.repo));
+  assignDefined(record, runFields(plan, meta.at));
+  record.status = meta.status ?? panelStatus(record.reviewers);
 
   return record;
 }
@@ -107,7 +98,7 @@ export function panelStatus(reviewers: readonly ReviewerTally[]): ReviewRunStatu
 /** A panel that actually reviewed the tree: a reused mark or a skipped run says nothing about the reviewers. */
 export const ranPanel = (r: Pick<ReviewRecord, "status">): boolean => r.status !== "mark-reused" && r.status !== "skipped";
 
-export interface ReviewerRow {
+interface ReviewerRow {
   name: string;
   /** Panels it ran in. */
   runs: number;

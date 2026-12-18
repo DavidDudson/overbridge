@@ -29,7 +29,7 @@ export const PARALLEL_CALLS = 4;
 export const MERGED_PAGE_SIZE = 10;
 
 /** How far back the merged section looks. */
-export const MERGED_WINDOW_MS = 24 * 3_600_000;
+const MERGED_WINDOW_MS = 24 * 3_600_000;
 
 /** The search for what I merged since `now - MERGED_WINDOW_MS` (GitHub takes a date, so it can include a few hours more). */
 export const mergedQuery = (orgs: readonly string[], now: number): string =>
@@ -80,6 +80,46 @@ export function activityOf(view: Pick<PrView, "latestReviews" | "comments">): Re
   return Object.fromEntries(kept);
 }
 
+const nonEmpty = <T>(v: T | undefined): T | undefined => (v ? v : undefined);
+
+const flagged = (on: boolean): true | undefined => (on ? true : undefined);
+
+/** The row fields for its merge state, failing and pending checks and unresolved threads. */
+function statusFields(node: JsonObject, view: PrView): Partial<PrRow> {
+  const failing = failingChecks(view.statusCheckRollup ?? []);
+
+  return {
+    mergeState: nonEmpty(view.mergeStateStatus),
+    failing: failing.length ? failing : undefined,
+    pending: rollupState(node) === "PENDING" ? pendingChecks(view.statusCheckRollup ?? []) : undefined,
+    humanThreads: nonEmpty(view.humanUnresolved),
+    botThreads: nonEmpty(view.botUnresolved),
+  };
+}
+
+/** The row fields for its branches and merge flags. */
+const flagFields = (node: JsonObject, view: PrView): Partial<PrRow> => ({
+  branch: nonEmpty(stringField(node, "headRefName")),
+  base: nonEmpty(stringField(node, "baseRefName")),
+  crossRepo: flagged(node.isCrossRepository === true),
+  reviewRequested: flagged((view.reviewRequests ?? []).length > 0),
+  queued: flagged(node.isInMergeQueue === true),
+  autoMerge: flagged(isJsonObject(node.autoMergeRequest)),
+  mergeable: stringField(node, "mergeable"),
+});
+
+/** The row fields for its head commit and bot activity. */
+function headFields(node: JsonObject, view: PrView): Partial<PrRow> {
+  const activity = activityOf(view);
+
+  return {
+    head: nonEmpty(view.headRefOid),
+    headPushedAt: nonEmpty(view.headPushedAt),
+    checksCut: flagged(checksCut(node)),
+    activity: Object.keys(activity).length ? activity : undefined,
+  };
+}
+
 /** One search node as a row; a node with no URL (GitHub returned it null or as another type) has none. */
 function rowOf(node: JsonObject): PrRow[] {
   const url = stringField(node, "url");
@@ -102,53 +142,9 @@ function rowOf(node: JsonObject): PrRow[] {
     bots: reviewerStatuses(view, url),
   };
 
-  if (view.mergeStateStatus) row.mergeState = view.mergeStateStatus;
-
-  const failing = failingChecks(view.statusCheckRollup ?? []);
-
-  if (failing.length) row.failing = failing;
-
-  if (rollupState(node) === "PENDING") {
-    row.pending = pendingChecks(view.statusCheckRollup ?? []);
+  for (const fields of [statusFields(node, view), flagFields(node, view), headFields(node, view)]) {
+    Object.assign(row, Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)));
   }
-
-  if (view.humanUnresolved) row.humanThreads = view.humanUnresolved;
-
-  if (view.botUnresolved) row.botThreads = view.botUnresolved;
-
-  const branch = stringField(node, "headRefName");
-
-  if (branch) row.branch = branch;
-
-  const base = stringField(node, "baseRefName");
-
-  if (base) row.base = base;
-
-  if (node.isCrossRepository === true) row.crossRepo = true;
-
-  if ((view.reviewRequests ?? []).length > 0) row.reviewRequested = true;
-
-  if (node.isInMergeQueue === true) row.queued = true;
-
-  if (isJsonObject(node.autoMergeRequest)) row.autoMerge = true;
-
-  const mergeable = stringField(node, "mergeable");
-
-  if (mergeable !== undefined) row.mergeable = mergeable;
-
-  if (view.headRefOid) row.head = view.headRefOid;
-
-  if (view.headPushedAt) {
-    row.headPushedAt = view.headPushedAt;
-  }
-
-  if (checksCut(node)) {
-    row.checksCut = true;
-  }
-
-  const activity = activityOf(view);
-
-  if (Object.keys(activity).length) row.activity = activity;
 
   return [row];
 }

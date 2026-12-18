@@ -8,7 +8,7 @@ import { isBoolean, isNumber, isRecord, isString, type Json } from "./util";
 export const WORKSPACE_ENV = "OVERBRIDGE_NAME";
 
 /** What one pass found and set for a workspace. */
-export interface WorkspacePriority {
+interface WorkspacePriority {
   class: string;
   nice: number;
   background: boolean;
@@ -25,14 +25,14 @@ export interface PriorityReport {
   workspaces: Record<string, WorkspacePriority>;
 }
 
-export const priorityReportPath = () => join(metaDir(), "cpu-priority.json");
+const priorityReportPath = () => join(metaDir(), "cpu-priority.json");
 
 const isPidList = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => isNumber(n));
 
 const isWorkspacePriority = (v: unknown): v is WorkspacePriority =>
   isRecord(v) && isString(v.class) && isNumber(v.nice) && isBoolean(v.background) && isNumber(v.procs) && isNumber(v.stuck) && isPidList(v.backgroundPids);
 
-export const emptyReport = (): PriorityReport => ({ at: 0, workspaces: {} });
+const emptyReport = (): PriorityReport => ({ at: 0, workspaces: {} });
 
 /** A report from parsed JSON, keeping only the well-formed workspace entries; undefined when the shape is wrong. */
 function parseReport(raw: Json): PriorityReport | undefined {

@@ -118,7 +118,7 @@ export interface ViewCtx {
   height: number;
 }
 
-export type ViewAction = "quit" | "reload" | "scope" | "none";
+type ViewAction = "quit" | "reload" | "scope" | "none";
 
 export interface ViewStepResult {
   state: ViewState;
@@ -135,47 +135,37 @@ export function viewStep(state: ViewState, input: ViewerInput, ctx: ViewCtx): Vi
 
   if (input.kind !== "key") return { state, action: "none" };
 
-  switch (input.key) {
-    case "q":
-    case "ctrl-c":
-    case "escape":
-      return { state, action: "quit" };
-    case "j":
-    case "down":
-      return scroll(state.top + 1);
-    case "k":
-    case "up":
-      return scroll(state.top - 1);
-    case " ":
-    case "pgdn":
-      return scroll(state.top + ctx.height - 1);
-    case "b":
-    case "pgup":
-      return scroll(state.top - ctx.height + 1);
-    case "halfdown":
-      return scroll(state.top + Math.floor(ctx.height / 2));
-    case "halfup":
-      return scroll(state.top - Math.floor(ctx.height / 2));
-    case "g":
-    case "home":
-      return scroll(0);
-    case "G":
-    case "end":
-      return scroll(maxTop);
-    case "n":
-    case "J":
-    case "tab":
-      return pick(state.sel + 1);
-    case "p":
-    case "K":
-      return pick(state.sel - 1);
-    case "w":
-      return { state: { ...state, all: !state.all, sel: 0, top: 0 }, action: "scope" };
-    case "r":
-      return { state, action: "reload" };
-    default:
-      return { state, action: "none" };
-  }
+  const bare = (action: ViewAction): ViewStepResult => ({ state, action });
+  const half = Math.floor(ctx.height / 2);
+
+  const handlers = {
+    q: () => bare("quit"),
+    "ctrl-c": () => bare("quit"),
+    escape: () => bare("quit"),
+    j: () => scroll(state.top + 1),
+    down: () => scroll(state.top + 1),
+    k: () => scroll(state.top - 1),
+    up: () => scroll(state.top - 1),
+    " ": () => scroll(state.top + ctx.height - 1),
+    pgdn: () => scroll(state.top + ctx.height - 1),
+    b: () => scroll(state.top - ctx.height + 1),
+    pgup: () => scroll(state.top - ctx.height + 1),
+    halfdown: () => scroll(state.top + half),
+    halfup: () => scroll(state.top - half),
+    g: () => scroll(0),
+    home: () => scroll(0),
+    G: () => scroll(maxTop),
+    end: () => scroll(maxTop),
+    n: () => pick(state.sel + 1),
+    J: () => pick(state.sel + 1),
+    tab: () => pick(state.sel + 1),
+    p: () => pick(state.sel - 1),
+    K: () => pick(state.sel - 1),
+    w: () => ({ state: { ...state, all: !state.all, sel: 0, top: 0 }, action: "scope" }),
+    r: () => bare("reload"),
+  } satisfies Record<string, () => ViewStepResult>;
+
+  return new Map<string, () => ViewStepResult>(Object.entries(handlers)).get(input.key)?.() ?? bare("none");
 }
 
 export const VIEW_LEGEND = "j/k scroll  space/b page  n/p artifact  w this ws/all  r refresh  q close";

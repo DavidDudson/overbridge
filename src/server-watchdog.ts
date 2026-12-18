@@ -5,9 +5,9 @@
  */
 
 /** No heartbeat for this long: the main thread is blocked or dead. Longer than any sync step the server takes. */
-export const HUNG_MS = 30_000;
-export const BEAT_MS = 1_000;
-export const CHECK_MS = 5_000;
+const HUNG_MS = 30_000;
+const BEAT_MS = 1_000;
+const CHECK_MS = 5_000;
 
 export type Verdict = "ok" | "hung" | "slept";
 

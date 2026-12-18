@@ -3,7 +3,7 @@
  * run it with a fake git, editor and agent pane.
  */
 import { join } from "node:path";
-import { type Batch, decide, type Decision, Status } from "./change-proposal";
+import { type Batch, type ChangeProposal, decide, type Decision, Status } from "./change-proposal";
 import { ApplyMode } from "./change-proposal-apply";
 import { parsePatch } from "./change-proposal-classify";
 import { readBatch, updateBatch } from "./change-proposal-store";
@@ -22,8 +22,50 @@ export interface ActDeps {
 }
 
 /** The message an agent with no waiting review call gets typed into its pane. */
-export const reviseMessage = (id: number, file: string, note: string): string =>
+const reviseMessage = (id: number, file: string, note: string): string =>
   `The user wants proposal ${id} (${file}) changed: ${note}. Revise it with the propose_update tool, then call propose_review again.`;
+
+interface Ctx {
+  deps: ActDeps;
+  p: ChangeProposal;
+  set: (d: Decision, undo?: ApplyMode) => Batch | undefined;
+}
+
+const pending = (error: string, applied?: boolean): Decision => (applied === undefined ? { status: Status.Pending, error } : { status: Status.Pending, error, applied });
+
+function approve({ deps, p, set }: Ctx): Batch | undefined {
+  const error = p.applied ? undefined : deps.apply(p.dir, p.diff, ApplyMode.Apply);
+
+  return set(error ? pending(error) : { status: Status.Approved, applied: true }, p.applied || error ? undefined : ApplyMode.Revert);
+}
+
+function deny({ deps, p, set }: Ctx): Batch | undefined {
+  const error = p.applied ? deps.apply(p.dir, p.diff, ApplyMode.Revert) : undefined;
+
+  return set(error ? pending(error) : { status: Status.Denied, applied: false }, p.applied && !error ? ApplyMode.Apply : undefined);
+}
+
+function edit({ deps, p, set }: Ctx): Batch | undefined {
+  const parsed = parsePatch(p.diff);
+
+  if (!parsed.ok) return set(pending(parsed.error));
+
+  const failed = p.applied ? undefined : deps.apply(p.dir, p.diff, ApplyMode.Apply);
+
+  if (failed) return set(pending(failed));
+
+  const error = deps.edit(join(p.dir, p.file), parsed.value.firstChange);
+
+  return set(error ? pending(error, true) : { status: Status.Edited, applied: true }, p.applied ? undefined : ApplyMode.Revert);
+}
+
+function change({ deps, p, set }: Ctx, read: Batch, id: number, note: string): Batch | undefined {
+  const waiting = read.waiter !== undefined && deps.alive(read.waiter);
+  const sent = waiting ? false : deps.type(reviseMessage(id, p.file, note));
+
+  // a waiting review call returns the note itself; otherwise it is typed into the agent's pane, and only then is it delivered
+  return set({ status: Status.Changed, note, reported: sent });
+}
 
 /** Applies `action` to proposal `id` as it stands at revision `rev`; a proposal the agent revised meanwhile is left alone. */
 export function act(deps: ActDeps, id: number, rev: number, action: UiAction): Batch | undefined {
@@ -49,40 +91,20 @@ export function act(deps: ActDeps, id: number, rev: number, action: UiAction): B
     return next;
   };
 
+  const ctx: Ctx = { deps, p, set };
+
   switch (action.kind) {
-    case "approve": {
-      const error = p.applied ? undefined : deps.apply(p.dir, p.diff, ApplyMode.Apply);
+    case "approve":
+      return approve(ctx);
 
-      return set(error ? { status: Status.Pending, error } : { status: Status.Approved, applied: true }, p.applied || error ? undefined : ApplyMode.Revert);
-    }
+    case "deny":
+      return deny(ctx);
 
-    case "deny": {
-      const error = p.applied ? deps.apply(p.dir, p.diff, ApplyMode.Revert) : undefined;
+    case "edit":
+      return edit(ctx);
 
-      return set(error ? { status: Status.Pending, error } : { status: Status.Denied, applied: false }, p.applied && !error ? ApplyMode.Apply : undefined);
-    }
-
-    case "edit": {
-      const parsed = parsePatch(p.diff);
-
-      if (!parsed.ok) return set({ status: Status.Pending, error: parsed.error });
-
-      const failed = p.applied ? undefined : deps.apply(p.dir, p.diff, ApplyMode.Apply);
-
-      if (failed) return set({ status: Status.Pending, error: failed });
-
-      const error = deps.edit(join(p.dir, p.file), parsed.value.firstChange);
-
-      return set(error ? { status: Status.Pending, error, applied: true } : { status: Status.Edited, applied: true }, p.applied ? undefined : ApplyMode.Revert);
-    }
-
-    case "change": {
-      const waiting = read.waiter !== undefined && deps.alive(read.waiter);
-      const sent = waiting ? false : deps.type(reviseMessage(id, p.file, action.note));
-
-      // a waiting review call returns the note itself; otherwise it is typed into the agent's pane, and only then is it delivered
-      return set({ status: Status.Changed, note: action.note, reported: sent });
-    }
+    case "change":
+      return change(ctx, read, id, action.note);
 
     default:
       return undefined;

@@ -191,13 +191,13 @@ describe("proposals", () => {
   });
 });
 
+const drafted = async () => {
+  await guardCommand(["propose", "--why", "raise the cap", "--patch", patchFile(PATCH)], deps());
+
+  return idOf();
+};
+
 describe("apply", () => {
-  const drafted = async () => {
-    await guardCommand(["propose", "--why", "raise the cap", "--patch", patchFile(PATCH)], deps());
-
-    return idOf();
-  };
-
   test("shows the diff, asks, then writes the patched config with a backup", async () => {
     const id = await drafted();
     const out = await guardCommand(["apply", id], deps());
@@ -230,6 +230,9 @@ describe("apply", () => {
     expect(asked).toEqual([]);
   });
 
+});
+
+describe("apply refusals", () => {
   test("a patch that no longer applies is refused at apply time", async () => {
     const id = await drafted();
     writeFileSync(config, "version: 1\nrequest:\n  max-pending: 2\n");

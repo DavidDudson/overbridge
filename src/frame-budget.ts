@@ -5,7 +5,7 @@
  */
 
 /** A timer's id, as `Clock.setTimer` hands it out. */
-export type TimerId = number;
+type TimerId = number;
 
 export interface Clock {
   now(): number;
@@ -16,7 +16,7 @@ export interface Clock {
 const live = new Map<TimerId, ReturnType<typeof setTimeout>>();
 let nextId = 0;
 
-export const realClock: Clock = {
+const realClock: Clock = {
   now: () => Date.now(),
   setTimer(fn, ms) {
     const id = ++nextId;
@@ -35,7 +35,7 @@ export const realClock: Clock = {
 };
 
 /** Most redraws a second for work an event triggers. */
-export const MAX_FPS = 10;
+const MAX_FPS = 10;
 
 /** Frame budget in ms for `MAX_FPS`. */
 export const FRAME_MS = Math.floor(1_000 / MAX_FPS);

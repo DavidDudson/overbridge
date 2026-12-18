@@ -11,7 +11,7 @@ import { metaDir } from "./paths";
  * memory: the callers are synchronous and must work with the server down. Imports node builtins and `paths.ts` only.
  */
 
-export const USER_TTL_MS = 60 * 60_000;
+const USER_TTL_MS = 60 * 60_000;
 export const MERGE_SETTINGS_TTL_MS = 60 * 60_000;
 
 /** Entries older than this are dropped on write. Long, so a repo's last-good merge settings still back a failed fetch. */

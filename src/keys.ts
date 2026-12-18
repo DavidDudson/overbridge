@@ -140,19 +140,32 @@ export interface LegendEntry {
   word: string;
 }
 
+/** Two keys the legend folds into one item (`j/k`). `word` is the default; `skipEmpty` lets a pane drop the item with `""`. */
+interface LegendPair {
+  first: Action;
+  second: Action;
+  word: string;
+  skipEmpty: boolean;
+}
+
+const LEGEND_PAIRS: readonly LegendPair[] = [
+  { first: Action.Down, second: Action.Up, word: "move", skipEmpty: false },
+  { first: Action.Top, second: Action.Bottom, word: "ends", skipEmpty: false },
+  { first: Action.SortPrev, second: Action.SortNext, word: "column", skipEmpty: true },
+];
+
+const PAIRED: ReadonlySet<Action> = new Set(LEGEND_PAIRS.flatMap((p) => [p.first, p.second]));
+
 /** The items `legendOf` joins, so the sidebar's help panel lists the same keys with the same words. */
 export function legendEntries(keyset: readonly Action[], words: Partial<Record<Action, string>> = {}): LegendEntry[] {
-  const has = (a: Action) => keyset.includes(a);
   const out: LegendEntry[] = [];
 
-  if (has(Action.Down) && has(Action.Up)) out.push({ key: `${keyLabel(Action.Down)}/${keyLabel(Action.Up)}`, word: words[Action.Down] ?? "move" });
-
-  if (has(Action.Top) && has(Action.Bottom)) out.push({ key: `${keyLabel(Action.Top)}/${keyLabel(Action.Bottom)}`, word: words[Action.Top] ?? "ends" });
-
-  if (has(Action.SortPrev) && has(Action.SortNext) && words[Action.SortPrev] !== "") out.push({ key: `${keyLabel(Action.SortPrev)}/${keyLabel(Action.SortNext)}`, word: words[Action.SortPrev] ?? "column" });
+  for (const { first, second, word, skipEmpty } of LEGEND_PAIRS) {
+    if (keyset.includes(first) && keyset.includes(second) && !(skipEmpty && words[first] === "")) out.push({ key: `${keyLabel(first)}/${keyLabel(second)}`, word: words[first] ?? word });
+  }
 
   for (const action of keyset) {
-    if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom || action === Action.SortPrev || action === Action.SortNext) continue;
+    if (PAIRED.has(action)) continue;
     const word = words[action] ?? WORD[action];
 
     if (word) out.push({ key: keyLabel(action), word });

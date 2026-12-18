@@ -18,7 +18,7 @@ import {
   spreadKeys,
   writeOverrides,
 } from "../src/check-priority";
-import { byQueueOrder, comparatorFor, Gate, gateFor, queueComparator, readTickets, type Ticket, ticketName } from "../src/check-queue";
+import { byQueueOrder, comparatorFor, Gate, gateFor, gateWith, queueComparator, readTickets, type Ticket, ticketName } from "../src/check-queue";
 import { defaultCheckQueue } from "../src/project-config";
 
 const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): Ticket => ({ pid, ws: `w${pid}`, repo: "app", command: "just test", queuedAtMs, ...extra });
@@ -89,7 +89,7 @@ describe("queue order by class", () => {
     const feature = ranked(2, 2, 0);
     expect(gateFor(feature, [debt, feature], settings, machine, 10)).toBe(Gate.Start);
     expect(gateFor(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Queue);
-    expect(gateFor(debt, [debt, feature], settings, machine, 10, { [ticketName(debt)]: 0 })).toBe(Gate.Start);
+    expect(gateWith({ [ticketName(debt)]: 0 })(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Start);
   });
 
   test("while a ticket from an older build is live, the gate uses time order and ignores overrides", () => {
@@ -100,8 +100,8 @@ describe("queue order by class", () => {
     const feature = ranked(3, 3, 0);
     expect(gateFor(feature, [legacy, feature], settings, machine, 10)).toBe(Gate.Queue);
     expect(gateFor(feature, [feature], settings, machine, 10)).toBe(Gate.Start);
-    expect(gateFor(debt, [legacy, debt, feature], settings, machine, 10, { [ticketName(debt)]: 0 })).toBe(Gate.Queue);
-    expect(gateFor(debt, [debt, feature], settings, machine, 10, { [ticketName(debt)]: 0 })).toBe(Gate.Start);
+    expect(gateWith({ [ticketName(debt)]: 0 })(debt, [legacy, debt, feature], settings, machine, 10)).toBe(Gate.Queue);
+    expect(gateWith({ [ticketName(debt)]: 0 })(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Start);
   });
 
   test("the load cap counts a just-started run that sorts behind the waiting ticket", () => {

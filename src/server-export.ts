@@ -11,10 +11,10 @@ import { ExportMode, type ExportStatus, statusAfterFailure, statusAfterSuccess }
 export const EXPORT_TICK_MS = 15_000;
 
 /** At most one export per this: a full export re-reads every workspace's history. */
-export const EXPORT_MIN_INTERVAL_MS = 60_000;
+const EXPORT_MIN_INTERVAL_MS = 60_000;
 
 /** How often an export reads `gh` for PR state and lifecycle; the others use the links snapshots. */
-export const EXPORT_ONLINE_INTERVAL_MS = 60 * 60_000;
+const EXPORT_ONLINE_INTERVAL_MS = 60 * 60_000;
 
 /** What one export reports. */
 export interface ExportResult {

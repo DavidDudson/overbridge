@@ -25,7 +25,7 @@ export interface SortState {
 }
 
 /** Numbers start largest first, text starts A to Z. */
-export const naturalDesc = (column: Pick<Column<never>, "kind" | "startsAsc">): boolean => column.kind !== ColumnKind.String && !column.startsAsc;
+const naturalDesc = (column: Pick<Column<never>, "kind" | "startsAsc">): boolean => column.kind !== ColumnKind.String && !column.startsAsc;
 
 const compare = (kind: ColumnKind, a: number | string, b: number | string): number => (kind === ColumnKind.String ? String(a).localeCompare(String(b)) : Number(a) - Number(b));
 

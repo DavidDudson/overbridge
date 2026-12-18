@@ -20,7 +20,7 @@ export type FactsOf = (repo: string, item: string) => Pick<ClaimFacts, "type" | 
 const needsItemFacts = (config: ProjectConfig) => config.checkQueue.priorityRules.some((r) => r.type !== undefined || r.label !== undefined);
 
 /** The class of one claim: its repo's first matching rule, else the repo's `priority`, else the default class. */
-export function claimClass({ config, dir, branch, repo }: ClaimContext, factsOf: FactsOf, make?: MakeProvider): ClassInfo {
+function claimClass({ config, dir, branch, repo }: ClaimContext, factsOf: FactsOf, make?: MakeProvider): ClassInfo {
   const item = itemIdOf(config.projectManagement, dir, branch, make) || undefined;
   const known = item && repo && needsItemFacts(config) ? factsOf(repo, item) : undefined;
 

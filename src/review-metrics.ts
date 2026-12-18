@@ -207,7 +207,7 @@ export function renderMetrics(rows: readonly ReviewerMetrics[]): string[] {
   return out;
 }
 
-export interface StatsReport {
+interface StatsReport {
   days: number;
   panels: number;
   reused: number;

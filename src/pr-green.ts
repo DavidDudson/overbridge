@@ -12,7 +12,7 @@ import type { PrView } from "./top";
  * `owner/name#number` to an ISO time; the stats export reads it.
  */
 
-export const greenFile = () => join(metaDir(), "pr-green.json");
+const greenFile = () => join(metaDir(), "pr-green.json");
 
 const keyOf = (repo: string, number: number) => `${repo}#${number}`;
 

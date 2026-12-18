@@ -21,7 +21,7 @@ export interface ReviewPayload {
   comments: { path: string; line: number; side: "RIGHT"; body: string }[];
 }
 
-export interface GhResult {
+interface GhResult {
   ok: boolean;
   stdout: string;
   stderr: string;
@@ -74,15 +74,11 @@ function currentHead(gh: Gh, slug: string, pr: number): string {
   return r.stdout.trim();
 }
 
-/** Post (or approve) `ws`'s held review. Falls back to one body comment when GitHub refuses a line comment. */
-export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
-  const review = readState().workspaces[ws]?.review;
-  const held = readHeld(ws);
+/** Whether GitHub's reply says it refused a line comment, not the whole review. */
+const lineCommentRefused = (reply: string): boolean => /HTTP 422|Unprocessable/i.test(reply) && /line|position|path|diff/i.test(reply);
 
-  if (!review) fail(`${ws} is not a review environment`);
-
-  if (!held) fail(`nothing is held for ${ws}: the review has not been prepared yet`);
-
+/** Refuses (by failing) a send that would repeat a posted review, go out unseen, or go to a PR that has moved on. */
+function assertSendable(ws: string, opts: PostOptions, review: { status?: string }, held: Held, gh: Gh): void {
   if (opts.confirmed && JSON.stringify(opts.confirmed) !== JSON.stringify(held)) {
     fail("the feedback changed after you opened it; open it again to see what would be sent");
   }
@@ -96,6 +92,18 @@ export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
   if (head !== held.head && !opts.force) {
     fail(`${held.slug}#${held.pr} has new commits since the feedback was prepared (${held.head.slice(0, 8)} -> ${head.slice(0, 8)}); wait for the refresh or pass --force`);
   }
+}
+
+/** Post (or approve) `ws`'s held review. Falls back to one body comment when GitHub refuses a line comment. */
+export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
+  const review = readState().workspaces[ws]?.review;
+  const held = readHeld(ws);
+
+  if (!review) fail(`${ws} is not a review environment`);
+
+  if (!held) fail(`nothing is held for ${ws}: the review has not been prepared yet`);
+
+  assertSendable(ws, opts, review, held, gh);
 
   const payload = buildPayload(held, opts.event, opts.withComments);
 
@@ -107,7 +115,7 @@ export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
   let sent = gh(["api", "-X", "POST", url, "--input", "-"], JSON.stringify(payload));
   let used = payload;
 
-  if (!sent.ok && payload.comments.length && /HTTP 422|Unprocessable/i.test(sent.stderr + sent.stdout) && /line|position|path|diff/i.test(sent.stderr + sent.stdout)) {
+  if (!sent.ok && payload.comments.length && lineCommentRefused(sent.stderr + sent.stdout)) {
     used = foldedPayload(held, opts.event, opts.withComments);
     sent = gh(["api", "-X", "POST", url, "--input", "-"], JSON.stringify(used));
   }

@@ -37,9 +37,11 @@ const MIXED = /\.(vue|svelte)$/i;
 
 const markerFor = (file: string, family: Family, text: string): string => (BLOCK_ONLY.test(file) ? `/* ${text} */` : MARKERS[family](text));
 
+const isUnsafePath = (file: string): boolean => !file || file.startsWith("/") || file.split("/").includes("..");
+
 /** Why a proposal cannot be applied, or undefined when it can. */
 export function problemWith(p: Proposal): string | undefined {
-  if (!p.file || p.file.startsWith("/") || p.file.split("/").includes("..")) return `${p.file || "(no file)"}: the path must be relative to the repo`;
+  if (isUnsafePath(p.file)) return `${p.file || "(no file)"}: the path must be relative to the repo`;
 
   if (isDocsPath(p.file)) return `${p.file}: a README or docs file takes no comment in this mode`;
 

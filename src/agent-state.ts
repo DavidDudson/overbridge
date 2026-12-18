@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJsonNumber, isJsonObject, numberField, parseJson, stringField, type JsonValue } from "./json";
+import { isJsonNumber, isJsonObject, numberField, parseJson, stringField, type JsonObject, type JsonValue } from "./json";
 import { metaDir } from "./paths";
 import { pidAlive } from "./proc";
 import { ICON } from "./icons";
@@ -9,7 +9,7 @@ import { ICON } from "./icons";
  * What a workspace's agent is doing. `empty` is a session just started or cleared: no conversation to lose. `bg` is never recorded: it is `done` read while background
  * tasks recorded at the end of the turn are still running.
  */
-export const AGENT_STATES = ["empty", "idle", "busy", "done", "bg", "waiting", "end"] as const;
+const AGENT_STATES = ["empty", "idle", "busy", "done", "bg", "waiting", "end"] as const;
 
 export type AgentState = (typeof AGENT_STATES)[number];
 
@@ -24,14 +24,11 @@ export const EndReason = {
 
 export type EndReason = (typeof EndReason)[keyof typeof EndReason];
 
-/** End reasons that start another session in the same pane, so the workspace is still in use. */
-export const CONTINUING_END_REASONS: readonly string[] = [EndReason.Clear, EndReason.Resume];
-
 /**
  * Whether a session that ended for `reason` was closed on purpose, so its workspace can go. Quitting tmux or
  * rebooting also ends every session (reason `other`), and those workspaces resume when the session is relaunched.
  */
-export const endedForGood = (reason: string | undefined): boolean => reason === EndReason.PromptInputExit;
+const endedForGood = (reason: string | undefined): boolean => reason === EndReason.PromptInputExit;
 
 /** Agent states with no turn in progress: removing the workspace cannot cut off work. */
 export const AT_REST: ReadonlySet<AgentState | undefined> = new Set<AgentState | undefined>([undefined, "empty", "idle", "done", "end"]);
@@ -75,10 +72,8 @@ export const STALE_MS: Record<AgentState, number> = {
 export const agentStatePath = (meta: string, ws: string) => join(meta, "agent", `${ws}.json`);
 export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
-export { pidAlive };
-
 /** A goal as read back from the state file: letters and spaces, bounded (`fixing CI` has capitals). */
-export const GOAL_TEXT = /^[A-Za-z][A-Za-z ]{0,31}$/;
+const GOAL_TEXT = /^[A-Za-z][A-Za-z ]{0,31}$/;
 
 /** An `action` older than this is a call whose end the hook never saw. */
 const ACTION_MAX_MS = 30 * 60_000;
@@ -87,7 +82,7 @@ const ACTION_MAX_MS = 30 * 60_000;
 const TOOLING_MAX_MS = 30 * 60_000;
 
 /** `<meta>/agent/<ws>.tooling/`: one empty file per running Bash call that is not a check, named by its tool call id. */
-export const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
+const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
 
 /** Marks Bash call `id` as running for `ws`; overlapping calls each keep their own mark. */
 export function markTooling(meta: string, ws: string, id = ""): void {
@@ -118,7 +113,7 @@ export const isCheckCommand = (command: string): boolean => /^\s*(?:\w+=\S*\s+)*
 export const SUBAGENT_MAX_MS = 6 * 3600_000;
 
 /** `<meta>/agent/<ws>.sub/`: one empty file per running subagent, written by the SubagentStart/Stop hooks. */
-export const subagentDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.sub`);
+const subagentDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.sub`);
 
 const markerName = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100) || "_";
 
@@ -182,7 +177,7 @@ export function runningSubagents(meta: string, ws: string, now = Date.now()): nu
 }
 
 /** A tool name safe to draw in a terminal: no control characters, bounded. */
-export const TOOL_NAME = /^[\w.:-]{1,64}$/;
+const TOOL_NAME = /^[\w.:-]{1,64}$/;
 
 export interface AgentRecord {
   state: AgentState;
@@ -203,54 +198,54 @@ export interface AgentRecord {
 }
 
 
+/** The optional fields of a record: each kept only when it is well formed and not stale. */
+function recordDetail(raw: JsonObject, known: AgentState, agents: number, now: number): Omit<AgentRecord, "state" | "reason"> {
+  const detail: Omit<AgentRecord, "state" | "reason"> = { agents };
+  const began = numberField(raw, "since") ?? numberField(raw, "at");
+  const tool = stringField(raw, "tool");
+  const goal = stringField(raw, "goal");
+  const action = stringField(raw, "action");
+  const actionSince = numberField(raw, "actionSince");
+
+  if (began !== undefined) detail.since = began;
+
+  if (tool !== undefined && known === "waiting" && TOOL_NAME.test(tool)) detail.tool = tool;
+
+  if (goal !== undefined && GOAL_TEXT.test(goal)) detail.goal = goal;
+
+  // a call whose end the hook never saw (a denied tool) must not stay on the card
+  if (action !== undefined && TOOL_NAME.test(action) && (actionSince === undefined || now - actionSince < ACTION_MAX_MS)) {
+    detail.action = action;
+
+    if (actionSince !== undefined) detail.actionSince = actionSince;
+  }
+
+  return detail;
+}
+
+function parseAgentRecord(raw: JsonValue, ws: string, now: number, alive: (pid: number) => boolean): AgentRecord | undefined {
+  if (!isJsonObject(raw)) return undefined;
+  const known = AGENT_STATES.find((s) => s === raw.state);
+
+  if (!known) return undefined;
+  const at = numberField(raw, "at");
+  const subagents = runningSubagents(metaDir(), ws, now);
+  const hasSubagents = subagents > 0;
+  const liveBg = Array.isArray(raw.bg) ? raw.bg.filter((p) => isJsonNumber(p) && alive(p)).length : 0;
+
+  // a subagent can run for longer than a turn goes without a tool call, so it keeps `busy` alive
+  if (at !== undefined && now - at > STALE_MS[known] && !(known === "busy" && hasSubagents)) return undefined;
+  const detail = recordDetail(raw, known, subagents + liveBg, now);
+
+  if (known === "done" && (hasSubagents || liveBg > 0)) return { state: "bg", ...detail };
+  const reason = stringField(raw, "reason");
+
+  return reason === undefined ? { state: known, ...detail } : { state: known, reason, ...detail };
+}
+
 function readAgentRecord(ws: string, now: number, alive: (pid: number) => boolean): AgentRecord | undefined {
   try {
-    const raw = parseJson(readFileSync(agentStateFile(ws), "utf8"));
-
-    if (!isJsonObject(raw)) return undefined;
-    const { state, bg } = raw;
-    const at = numberField(raw, "at");
-    const known = AGENT_STATES.find((s) => s === state);
-
-    if (!known) {
-      return undefined;
-    }
-
-    const subagents = runningSubagents(metaDir(), ws, now);
-    const hasSubagents = subagents > 0;
-    const liveBg = Array.isArray(bg) ? bg.filter((p) => isJsonNumber(p) && alive(p)).length : 0;
-    const began = numberField(raw, "since") ?? at;
-    const tool = stringField(raw, "tool");
-    const detail: Omit<AgentRecord, "state" | "reason"> = { agents: subagents + liveBg };
-
-    if (began !== undefined) detail.since = began;
-
-    if (tool !== undefined && known === "waiting" && TOOL_NAME.test(tool)) detail.tool = tool;
-    const goal = stringField(raw, "goal");
-    const action = stringField(raw, "action");
-    const actionSince = numberField(raw, "actionSince");
-
-    if (goal !== undefined && GOAL_TEXT.test(goal)) detail.goal = goal;
-
-    // a call whose end the hook never saw (a denied tool) must not stay on the card
-    if (action !== undefined && TOOL_NAME.test(action) && (actionSince === undefined || now - actionSince < ACTION_MAX_MS)) {
-      detail.action = action;
-
-      if (actionSince !== undefined) detail.actionSince = actionSince;
-    }
-
-    // a subagent can run for longer than a turn goes without a tool call, so it keeps `busy` alive
-    if (at !== undefined && now - at > STALE_MS[known] && !(known === "busy" && hasSubagents)) {
-      return undefined;
-    }
-
-    if (known === "done" && (hasSubagents || liveBg > 0)) {
-      return { state: "bg", ...detail };
-    }
-
-    const reason = stringField(raw, "reason");
-
-    return reason === undefined ? { state: known, ...detail } : { state: known, reason, ...detail };
+    return parseAgentRecord(parseJson(readFileSync(agentStateFile(ws), "utf8")), ws, now, alive);
   } catch {
     return undefined;
   }
@@ -318,10 +313,10 @@ function turnFrom(raw: JsonValue): TurnSummary {
 export const turnPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.turn.json`);
 
 /** Tools whose successful call counts as an edit. */
-export const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
 /** What `event` does to the turn summary: undefined for the many events (most tool calls) that leave it alone, so they cost no I/O. */
-export function turnChange(event: string, tool: string | undefined, source: string | undefined, now: number): ((t: TurnSummary) => TurnSummary) | "reset" | undefined {
+function turnChange(event: string, tool: string | undefined, source: string | undefined, now: number): ((t: TurnSummary) => TurnSummary) | "reset" | undefined {
   switch (event) {
     case "SessionStart":
       return source === "resume" || source === "compact" ? undefined : "reset";
@@ -350,9 +345,16 @@ export function turnChange(event: string, tool: string | undefined, source: stri
   }
 }
 
+/** The hook event a turn summary reacts to, with the tool and session source it carried. */
+interface TurnHook {
+  event: string;
+  tool?: string;
+  source?: string;
+}
+
 /** Apply `event` to `ws`'s turn summary. Best effort: a parallel hook may lose a count. */
-export function recordTurn(meta: string, ws: string, event: string, tool: string | undefined, source: string | undefined, now = Date.now()) {
-  const change = turnChange(event, tool, source, now);
+export function recordTurn(meta: string, ws: string, hook: TurnHook, now = Date.now()) {
+  const change = turnChange(hook.event, hook.tool, hook.source, now);
 
   if (!change) return;
   const file = turnPath(meta, ws);

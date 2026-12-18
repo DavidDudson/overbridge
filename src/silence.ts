@@ -15,7 +15,7 @@ import { ICON } from "./icons";
 
 export type SilenceState = "silenced" | "unsilenced";
 
-export interface SilenceEntry {
+interface SilenceEntry {
   state: SilenceState;
   /** ISO time of the toggle; a mention after it lifts a silence. */
   at: string;
@@ -44,9 +44,9 @@ export interface Silenceable {
   updatedAt?: string;
 }
 
-export const silencePath = () => join(metaDir(), "silenced.json");
+const silencePath = () => join(metaDir(), "silenced.json");
 
-export const mentionsPath = () => join(metaDir(), "mentions.json");
+const mentionsPath = () => join(metaDir(), "mentions.json");
 
 /** When a pane last started a mention scan (ms, as text): kept apart from `mentions.json` so a claim never overwrites a scan's result. */
 export const mentionClaimPath = () => join(metaDir(), "mentions.claim");
@@ -141,18 +141,6 @@ export function writeStore(store: SilenceStore) {
 
   for (const [url, e] of store) items[url] = { state: e.state, at: e.at };
   writeJson(silencePath(), { items });
-}
-
-export function writeMentions(cache: MentionCache) {
-  const mentions: JsonObject = {};
-
-  for (const [url, at] of cache.mentions) mentions[url] = at;
-  const body: JsonObject = { at: cache.at, mentions };
-
-  if (cache.error !== undefined) body.error = cache.error;
-
-  if (cache.signature !== undefined) body.signature = cache.signature;
-  writeJson(mentionsPath(), body);
 }
 
 /**

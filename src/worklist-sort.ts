@@ -45,13 +45,13 @@ const MAX_CLASS_RANK = 999;
  * A sort `s` offers that is no printed column: the priority field (p0 first, none last), then the priority class, so
  * `overbridge prio`-style class rules order tickets of equal priority. `<`/`>` skip it and no header cell is marked.
  */
-export const PRIORITY_COLUMN: Column<Ranked> = { id: "priority", label: "priority", kind: ColumnKind.Number, startsAsc: true, value: (r) => r.prio * (MAX_CLASS_RANK + 1) + Math.min(r.classRank, MAX_CLASS_RANK) };
+const PRIORITY_COLUMN: Column<Ranked> = { id: "priority", label: "priority", kind: ColumnKind.Number, startsAsc: true, value: (r) => r.prio * (MAX_CLASS_RANK + 1) + Math.min(r.classRank, MAX_CLASS_RANK) };
 
 /** Every sort the pane can be in: the printed columns and the priority sort. */
 export const SORT_COLUMNS: readonly Column<Ranked>[] = [...WORK_COLUMNS, PRIORITY_COLUMN];
 
 /** The sorts `s` steps through, in order; after the last, `s` goes back to no sort (the ranked list, as unsorted). */
-export const WORK_PRESETS: readonly string[] = ["epic", "priority", "item"];
+const WORK_PRESETS: readonly string[] = ["epic", "priority", "item"];
 
 /** The presets for this list: epic only when some ticket has one, so the first press always changes something. */
 const presetsFor = (hasEpic: boolean): readonly string[] => (hasEpic ? WORK_PRESETS : WORK_PRESETS.filter((id) => id !== "epic"));
