@@ -782,27 +782,6 @@ async function runGh({ rest }: Ctx): Promise<number> {
   return ghMain(rest);
 }
 
-async function runUp({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { fresh: { type: "boolean" } });
-
-  if (positionals.length > 1 || (positionals.length === 1 && values.fresh)) throw new OverbridgeError("usage: overbridge up [--fresh] | overbridge up <name>");
-
-  // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
-  if (positionals.length === 1) {
-    if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
-    showTab(cmd.requireWs(positionals[0]!));
-  }
-  else {
-    const { upInGui } = await import("./gui-cmd");
-    const opened = values.fresh || defaultMux().inSession() ? undefined : await upInGui();
-
-    if (opened !== undefined) return opened;
-    cmd.up(!!values.fresh);
-  }
-
-  return 0;
-}
-
 async function runTab({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { prompt: { type: "string" } });
 
@@ -1155,12 +1134,6 @@ async function runCheck({ rest, ws }: Ctx): Promise<number> {
   return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
 }
 
-async function runAdmin({ rest }: Ctx): Promise<number> {
-  const { adminCommand } = await import("./admin-cmd");
-
-  return adminCommand(rest);
-}
-
 async function runGuard({ rest }: Ctx): Promise<number> {
   if (isGuardSubcommand(rest[0])) {
     const { guardSubcommand } = await import("./proposal-cmd");
@@ -1221,7 +1194,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["review", runReview],
   ["artifacts", runArtifacts],
   ["gh", runGh],
-  ["up", runUp],
   ["tab", runTab],
   ["icebox", runIcebox],
   ["watch", runWatch],
@@ -1232,7 +1204,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["start", runStart],
   ["shell", runShell],
   ["check", runCheck],
-  ["admin", runAdmin],
   ["guard", runGuard],
 ]);
 

@@ -1,17 +1,6 @@
 import type { PaneSpec, TabSpec } from "./layout";
-import { DEFAULT_LEADER, type Leader, tmuxLeaderLines } from "./leader";
 import { SIDEBAR_PERCENT } from "./pane-widths";
 import { shellQuote } from "./util";
-
-/**
- * tmux events after which the widths are re-fitted: a client attaching or resizing, a pane opening or closing, and a tab
- * being shown (a tab opened while detached keeps its 80 columns until then, and tmux resizes it proportionally).
- * Each run changes only what differs, so none of them churns the layout.
- */
-const FIT_HOOKS = ["client-attached", "client-resized", "client-session-changed", "after-select-window", "after-split-window", "after-kill-pane", "after-new-window"];
-
-/** The border text of a pane with a border status: its title in bold between corners, as the Workspaces frame has it. */
-const BORDER_FORMAT = "╭─ #[bold]#{pane_title}#[nobold] ─╮";
 
 /** A tmux command as argv, without the leading `tmux`. */
 export type TmuxCommand = string[];
@@ -60,79 +49,4 @@ export function tabFill(win: string, t: TabSpec): TmuxCommand[] {
     ["split-window", "-f", "-b", "-h", "-l", `${SIDEBAR_PERCENT}%`, "-t", win, "-c", t.sidebar.cwd, word(t.sidebar)],
     title(t.sidebar),
   ];
-}
-
-/** One argument in tmux's own command syntax: double quotes, escaping `\`, `"` and `$`. */
-export const tmuxQuote = (s: string) => `"${s.replace(/[\\"$]/g, "\\$&")}"`;
-
-const tmuxLine = (cmd: TmuxCommand) => cmd.map(tmuxQuote).join(" ");
-
-/**
- * The tmux script `overbridge layout` prints and `up` sources: the first tab creates the session, the others follow,
- * then the first is selected. Windows are addressed by index, which `base-index 0` in `tmuxConf` makes the tab's
- * position. A pure function of its arguments.
- */
-export function layoutScript(session: string, tabs: TabSpec[]): string {
-  if (!tabs.length) return "";
-  const cmds = tabs.flatMap((t, i) => [tabOpen(session, t, { first: i === 0 }), ...tabFill(`${session}:${i}`, t)]);
-
-  return `${[...cmds, ["select-window", "-t", `${session}:0`]].map(tmuxLine).join("\n")}\n`;
-}
-
-/**
- * The wheel over a pane. An app that asked for the mouse (a full-screen Claude, `less --mouse`) gets the event. Else an
- * alternate-screen app (the diff pager) gets arrow keys, three lines a notch, since tmux would otherwise enter copy mode
- * on a screen with no history; any other pane scrolls its history in copy mode.
- */
-const WHEEL_BINDINGS = (["Up", "Down"] as const).map((dir) => {
-  const key = `Wheel${dir}Pane`;
-  const copy = dir === "Up" ? "copy-mode -e ; send-keys -X -N 3 scroll-up" : "send-keys -M";
-
-  return `bind -n ${key} if -F -t = "#{||:#{mouse_any_flag},#{pane_in_mode}}" "send-keys -M" "if -F -t = '#{alternate_on}' 'send-keys -N 3 ${dir}' '${copy}'"`;
-});
-
-/**
- * The server config: no prefix and no status bar (so no key is taken from the apps), the mouse on, extended keys
- * forwarded so Shift+Enter and Ctrl+Enter reach Claude, pane titles left to overbridge, and truecolour. The only
- * bindings are the root-table Alt keys that run the CLI's `go` and `next`, and the leader chord (Ctrl+Space by default),
- * which opens a key table whose keys run `overbridge top press`. `include` (the root `tmux-conf`, resolved) is sourced last,
- * quietly, so the user's own lines can add bindings or override these, and a missing file is no error. `base-index 0` is
- * set again after it: `layoutScript` addresses tabs by index from 0, so a personal `base-index 1` would scramble the layout.
- */
-export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER, include?: string): string {
-  const cmd = self.map(shellQuote).join(" ");
-  const go = (arg: string) => `run-shell -b ${tmuxQuote(`${cmd} go ${arg}`)}`;
-
-  return `${[
-    "set -g base-index 0",
-    "set -g prefix None",
-    "unbind C-b",
-    "set -g status off",
-    "set -g mouse on",
-    // an app's OSC 52 (the diff viewer copies a selection that way) reaches the terminal's clipboard
-    "set -g set-clipboard on",
-    "set -s extended-keys always",
-    "set -as terminal-features 'xterm*:extkeys'",
-    "set -g allow-set-title off",
-    "set -g default-terminal tmux-256color",
-    "set -as terminal-overrides ',*:RGB'",
-    // each framed pane gets its title set into the border above it, in the Workspaces frame's grey. The status is set per pane
-    // (`titled`), so the sidebar, the top panel and a tab's self-framed panes keep their rows
-    "set -g pane-border-style fg=brightblack",
-    "set -g pane-active-border-style fg=brightblack",
-    "set -g pane-border-lines single",
-    `set -g pane-border-format ${tmuxQuote(BORDER_FORMAT)}`,
-    "set -g escape-time 10",
-    // no dragging a border with the mouse, and `widths` puts the sidebar (a quarter) and the Claude and diff panes
-    // (an even split of the rest) back whenever a client attaches or resizes or a pane opens or closes
-    "unbind -n MouseDrag1Border",
-    ...FIT_HOOKS.map((hook) => `set-hook -g ${hook} ${tmuxQuote(`run-shell -b ${tmuxQuote(`${cmd} widths`)}`)}`),
-    ...WHEEL_BINDINGS,
-    ...Array.from({ length: 9 }, (_, i) => `bind -n M-${i + 1} ${go(String(i + 1))}`),
-    `bind -n M-, ${go("prev")}`,
-    `bind -n M-. ${go("next")}`,
-    `bind -n M-w run-shell -b ${tmuxQuote(`${cmd} next`)}`,
-    ...(leader ? tmuxLeaderLines(self, leader) : []),
-    ...(include ? [`source-file -q ${tmuxQuote(include)}`, "set -g base-index 0"] : []),
-  ].join("\n")}\n`;
 }

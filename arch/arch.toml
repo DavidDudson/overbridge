@@ -83,7 +83,7 @@ ob-mcp = 7
 ob-check = 7
 ob-cli = 6
 ob-guard = 4
-ob-life = 18   # +ob-section and ob-units (the `life` config section, docs/config-sections.md), +ob-proc, ob-pty, ob-ws and ob-spawn (the hosted client and the `claude` supervisor)
+ob-life = 19   # +obd (`up` stops the processes of gone workspaces through its reap pass), +ob-section and ob-units (the `life` config section, docs/config-sections.md), +ob-proc, ob-pty, ob-ws and ob-spawn (the hosted client and the `claude` supervisor)
 ob-request-cmd = 6
 ob-work = 14
 ob-ws = 6
@@ -166,7 +166,7 @@ ob-request = 25
 ob-ids = 5
 ob-mcp = 83
 ob-recommend = 2
-ob-mux = 44
+ob-mux = 45   # +`conf::conf`, the server config `up` writes
 ob-proc = 86
 ob-proto = 121
 ob-pty = 86
@@ -187,7 +187,7 @@ ob-work = 12
 ob = 16
 obd-client = 14
 obd-cmd = 2
-obd = 534
+obd = 535   # +`reap_run::format_report`, shared by `obd-cmd reap` and `ob up`
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -203,7 +203,7 @@ ob-history = 31
 ob-hook = 6
 ob-life = 1     # `config`: the section type `ob` registers
 ob-mcp = 9
-ob-mux = 6
+ob-mux = 7    # +`conf`
 ob-proc = 8
 ob-proto = 10
 ob-pty = 13
@@ -226,7 +226,7 @@ max = 1000
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob-config/src/root/mod.rs" = 1874
-"crates/ob-mux/src/tmux.rs" = 1049
+"crates/ob-mux/src/tmux.rs" = 1055
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
 # ceiling sits above the real count). Each layer of the typed-error migration lowers the rows of the crates it

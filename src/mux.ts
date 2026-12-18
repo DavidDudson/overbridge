@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import type { TabSpec } from "./layout";
 import { activeIsStale, type HeightStep, type PaneBox, planHeights, planWidths, type WidthStep } from "./pane-widths";
-import { metaDir, sessionName as configuredSession } from "./paths";
+import { sessionName as configuredSession } from "./paths";
 import { tabFill, tabOpen } from "./tmux-layout";
 import { recordRender, STATS_ENV } from "./render-stats";
 import { run, shellQuote } from "./util";
@@ -95,10 +94,6 @@ export interface Mux {
   /** Whether the CLI reaches session `name` and it is running; undefined when the check itself failed. */
   sessionRunning(name: string): boolean | undefined;
   killSession(name: string): void;
-  /** The command that attaches to `name`. */
-  attachCommand(name: string): string[];
-  /** The command that creates the session `name` from the generated `layout` file and attaches to it. */
-  createCommand(name: string, layout: string): string[];
 }
 
 /** `run`, but a missing binary reads as a failed call, the same as running outside a session. */
@@ -135,8 +130,6 @@ const SEP = "|||";
 export interface TmuxOptions {
   session?: string;
   env?: Record<string, string | undefined>;
-  /** The tmux config `createCommand` starts the server with. */
-  conf?: () => string;
 }
 
 interface TmuxCtx {
@@ -159,7 +152,7 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
     ownPaneId: () => env.TMUX_PANE,
     ...tabOps(ctx),
     ...paneOps(ctx),
-    ...sessionOps(ctx.tmux, opts),
+    ...sessionOps(ctx.tmux),
   };
 }
 
@@ -346,16 +339,14 @@ function paneOps({ tmux, session }: TmuxCtx): PaneOps {
   };
 }
 
-type SessionOps = Pick<Mux, "sessionExists" | "sessionRunning" | "killSession" | "attachCommand" | "createCommand">;
+type SessionOps = Pick<Mux, "sessionExists" | "sessionRunning" | "killSession">;
 
-function sessionOps(tmux: TmuxCtx["tmux"], opts: TmuxOptions): SessionOps {
+function sessionOps(tmux: TmuxCtx["tmux"]): SessionOps {
   return {
     sessionExists: (name) => tmux("has-session", "-t", `=${name}`).ok,
     // has-session also fails with no server running, which means the session is not running either
     sessionRunning: (name) => tmux("has-session", "-t", `=${name}`).ok,
     killSession: (name) => void tmux("kill-session", "-t", `=${name}`),
-    attachCommand: (name) => ["tmux", "attach-session", "-t", `=${name}`],
-    createCommand: (name, layout) => ["tmux", ...(opts.conf ? ["-f", opts.conf()] : []), "start-server", ";", "source-file", layout, ";", "attach-session", "-t", `=${name}`],
   };
 }
 
@@ -370,16 +361,10 @@ export function metered(exec: MuxExec, env: Record<string, string | undefined> =
   };
 }
 
-/** Where `up` writes the tmux config for the server it starts. */
-export const tmuxConfPath = () => join(metaDir(), "tmux.conf");
-
-/** Where `up` writes the generated layout script. */
-export const layoutPath = () => join(metaDir(), "layout.tmux");
-
 /**
  * The multiplexer for this process. Outside its session (a window-manager key) it reaches the session by name,
  * so `overbridge go` works from anywhere.
  */
 export function defaultMux(env: Record<string, string | undefined> = process.env, exec: MuxExec = safeExec): Mux {
-  return tmuxMux(env[STATS_ENV] ? metered(exec, env) : exec, { env, conf: tmuxConfPath });
+  return tmuxMux(env[STATS_ENV] ? metered(exec, env) : exec, { env });
 }

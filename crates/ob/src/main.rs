@@ -177,7 +177,10 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         .ok()
         .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
 
-    let mux = ob_life::tmux(&|key| std::env::var(key).ok());
+    let mux = ob_life::tmux(
+        &|key| std::env::var(key).ok(),
+        Some(&env.meta().join("tmux.conf")),
+    );
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
     let host = session_host();
     let code = ob_life::run(

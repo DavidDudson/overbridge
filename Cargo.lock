@@ -4980,6 +4980,7 @@ dependencies = [
  "ob-units",
  "ob-watch",
  "ob-ws",
+ "obd",
  "pretty_assertions",
  "regex",
  "rstest",

@@ -180,3 +180,30 @@ newtrust-keeps-keys | - | new fresh --agent agy
 newbadtrust-warns | - | new fresh
 newtab-open-fails | - | new fresh -r docs
 newtab-no-repo | - | new fresh
+
+# up: the generated tmux script and server config, the launch line, and the tmux words the launch spoke
+up-create | - | up
+upfresh-kills-and-rebuilds | - | up --fresh
+upattach-attaches | - | up
+upinside-refuses | - | up
+upname-outside-tmux | - | up w1
+upusage-two-names | - | up w1 w2
+upusage-fresh-and-name | - | up --fresh w1
+upusage-bad-option | - | up --nope
+upempty-no-workspaces | - | up
+upleader-alt-chord-and-relative-include | - | up
+upinclude-home-include | - | up
+upoff-no-chord | - | up
+upbadleader-warns | - | up
+upbadconfig-root-config | - | up
+upwidth-sidebar | - | up
+upresume-continues | - | up
+upguioff-falls-back | - | up
+upguibad-default-not-boolean | - | up
+upguirun-opens-the-window | - | up
+upguifresh-skips-the-window | - | up --fresh
+upguinotheme-empty-theme | - | up
+# admin: refused for a bound caller before its arguments are read (the TypeScript also refuses an agent by its ancestors, which this port does not
+# read, so the cases that start one are pinned by e2e_admin.rs: the recording itself ran inside an agent)
+admin-refused-bound | w1 | admin start x
+admin-refused-before-usage | w1 | admin stop

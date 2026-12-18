@@ -326,17 +326,3 @@ export function sweepDeadTmp(dir: string, alive: (pid: number) => boolean = pidA
     return [];
   }
 }
-
-/** Kill the processes of gone workspaces before `overbridge up` starts or attaches. */
-export function reapForUp() {
-  if (!loadRootLayers().reap) {
-    return;
-  }
-
-  const report = reap(defaultReapDeps());
-
-  if (report?.orphans.length || report?.husks.length || report?.failed.length) {
-    record(report);
-    console.log(formatReap(report, false));
-  }
-}

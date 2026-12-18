@@ -43,7 +43,7 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go | next*) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layout* | go | next* | up*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
@@ -82,6 +82,47 @@ case "${2:-}" in
       mkdir -p "$folder" && : > "$folder/a.jsonl"
     done ;;
   layoutempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
+esac
+
+# up variants: a tmux that logs its words to tmux.log (a session is alive while tmux.alive exists), a GUI that reports and exits 3
+case "${2:-}" in
+  up*)
+    mkdir -p "$root/bin" "$root/home" "$root/claude-config"
+    cat > "$root/bin/tmux" <<'SH'
+#!/bin/sh
+here="$(cd "$(dirname "$0")/.." && pwd)"
+printf '%s\n' "$*" >> "$here/tmux.log"
+if [ "$1" = has-session ] && [ ! -e "$here/tmux.alive" ]; then exit 1; fi
+exit 0
+SH
+    cat > "$root/bin/ob-gui" <<'SH'
+#!/bin/sh
+echo "gui theme=$OB_GUI_THEME args=$#" >> "$(dirname "$0")/../gui.log"
+exit 3
+SH
+    chmod +x "$root/bin/tmux" "$root/bin/ob-gui" ;;
+esac
+case "${2:-}" in
+  upfresh | upattach) : > "$root/tmux.alive" ;;
+  upleader)
+    printf '[keys]\nleader = "alt-x"\n' >> "$root/repos.toml"
+    printf 'version: 1\ntmux-conf: extra.conf\n' > "$root/config.yml" ;;
+  upinclude) printf 'version: 1\ntmux-conf: ~/tmux.extra\n' > "$root/config.yml" ;;
+  upoff) printf '[keys]\nleader = "off"\n' >> "$root/repos.toml" ;;
+  upbadleader) printf '[keys]\nleader = "ctrl-c"\n' >> "$root/repos.toml" ;;
+  upbadconfig) printf 'version: 1\nagent: nope\n' > "$root/config.yml" ;;
+  upwidth) printf '[sidebar]\nwidth = 80\n' >> "$root/repos.toml" ;;
+  upempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
+  upresume)
+    real="$(cd "$root" && pwd -P)"
+    for dir in "$real/w1/app" "$real/w3" "$real"; do
+      folder="$real/claude-config/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')"
+      mkdir -p "$folder" && : > "$folder/a.jsonl"
+    done ;;
+  upguioff) printf '[gui]\ndefault = true\n' >> "$root/repos.toml" ;;
+  upguibad) printf '[gui]\ndefault = "yes"\n' >> "$root/repos.toml" ;;
+  upguirun | upguifresh) printf '[gui]\nenabled = true\ndefault = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
+  upguinotheme) printf '[gui]\nenabled = true\ndefault = true\ntheme = ""\n' >> "$root/repos.toml" ;;
 esac
 
 # keys variants: the leader in repos.toml and the bindings block of the root config

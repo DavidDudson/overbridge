@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use common::{Res, drive, golden_dir, world};
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
@@ -15,7 +17,9 @@ fn package_dir() -> std::path::PathBuf {
 /// `@ROOT@`, `@PKG@`, `<sha>` and `<at>` for what varies between runs, as `record.sh` writes them.
 fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let rooted = text.replace(root, "@ROOT@").replace(package, "@PKG@");
-    let shas = regex::Regex::new("[0-9a-f]{40}")?.replace_all(&rooted, "<sha>");
+    let launched =
+        regex::Regex::new("pid=[0-9]+ ppid=[0-9]+")?.replace_all(&rooted, "pid=<pid> ppid=<ppid>");
+    let shas = regex::Regex::new("[0-9a-f]{40}")?.replace_all(&launched, "<sha>");
 
     Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
         .replace_all(&shas, "<at>")
@@ -37,6 +41,29 @@ struct GoneTmux;
 impl Exec for GoneTmux {
     fn run(&self, _cmd: &[String]) -> Outcome {
         Outcome::failure("error connecting to /tmp/ob-golden (No such file or directory)")
+    }
+}
+
+/// The tmux the `up` recordings ran against: a stub that logs its words and has a session only while `tmux.alive` exists.
+/// What the stub tmux was asked, shared with the case that reads it back.
+type Heard = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
+struct StubTmux {
+    alive: bool,
+    heard: Heard,
+}
+
+impl Exec for StubTmux {
+    fn run(&self, cmd: &[String]) -> Outcome {
+        self.heard
+            .borrow_mut()
+            .push(cmd.get(1..).unwrap_or_default().join(" "));
+
+        if cmd.get(1).map(String::as_str) == Some("has-session") && !self.alive {
+            return Outcome::failure("");
+        }
+
+        Outcome::success("")
     }
 }
 
@@ -70,8 +97,8 @@ fn named(root: &std::path::Path, folder: &str, suffix: &str) -> Res<Vec<String>>
         .collect())
 }
 
-/// What the `add` cases keep besides the state: the files a scaffold writes, in the order `record.sh` lists them.
-fn scaffold_files(root: &std::path::Path) -> Res<String> {
+/// The files a scaffold writes under `root`, sorted as `record.sh` lists them.
+fn scaffold_names(root: &std::path::Path) -> Res<Vec<String>> {
     let mut found: Vec<String> = Vec::new();
 
     for name in named(root, "", "")? {
@@ -95,7 +122,13 @@ fn scaffold_files(root: &std::path::Path) -> Res<String> {
     found.extend(named(root, ".overbridge/workspaces", ".settings.json")?);
     found.extend(named(root, ".overbridge/agent", ".zero-comments")?);
     found.sort();
-    found
+
+    Ok(found)
+}
+
+/// What the `add` cases keep besides the state: the files a scaffold writes and their text.
+fn scaffold_files(root: &std::path::Path) -> Res<String> {
+    scaffold_names(root)?
         .iter()
         .map(|file| {
             Ok(format!(
@@ -104,6 +137,59 @@ fn scaffold_files(root: &std::path::Path) -> Res<String> {
             ))
         })
         .collect()
+}
+
+/// What the `up` cases keep after the state: the scaffolded file names, the tmux files they wrote and what the stub heard
+/// (`tmux.log` is written here, from the words it was given).
+fn up_files(name: &str, root: &std::path::Path, heard: &[String]) -> Res<String> {
+    let mut text = String::from("--- scaffolded\n");
+
+    for scaffolded in scaffold_names(root)? {
+        writeln!(text, "{scaffolded}")?;
+    }
+    let mut files: Vec<&str> = Vec::new();
+
+    if ["up-", "upleader", "upinclude", "upoff", "upbadleader"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+    {
+        files.push(".overbridge/tmux.conf");
+    }
+    if name.starts_with("up-") || name.starts_with("upresume") || name.starts_with("upwidth") {
+        files.push(".overbridge/layout.tmux");
+    }
+    files.extend([".overbridge/launch.log", "tmux.log", "gui.log"]);
+
+    if !heard.is_empty() {
+        std::fs::write(root.join("tmux.log"), format!("{}\n", heard.join("\n")))?;
+    }
+
+    for file in files {
+        if let Ok(body) = std::fs::read_to_string(root.join(file)) {
+            write!(text, "--- file {file}\n{body}")?;
+        }
+    }
+
+    Ok(text)
+}
+
+/// The tmux client of an `up` case, and the argv the stub tmux heard: the session is alive when the case wrote `tmux.alive`.
+fn stub_tmux(name: &str, root: &std::path::Path) -> (Client<StubTmux>, Heard) {
+    let heard = Heard::default();
+    let client = Client::new(
+        StubTmux {
+            alive: root.join("tmux.alive").exists(),
+            heard: std::rc::Rc::clone(&heard),
+        },
+        Options {
+            session: "ob-golden-none".to_owned(),
+            in_session: name.starts_with("upinside"),
+            conf: Some(format!("{}/.overbridge/tmux.conf", root.display())),
+            ..Options::default()
+        },
+    );
+
+    (client, heard)
 }
 
 /// Words as a shell reads them for these cases: plain words and single-quoted ones.
@@ -135,6 +221,33 @@ fn words(line: &str) -> Vec<String> {
     found
 }
 
+/// The files a case keeps after its state: the scaffold of `add` and `new` (with the trust files of `new`), the tmux files of `up`.
+fn case_files(name: &str, root: &std::path::Path, heard: &[String]) -> Res<String> {
+    if name.starts_with("up") {
+        return up_files(name, root, heard);
+    }
+
+    if !(name.starts_with("add") || name.starts_with("new")) {
+        return Ok(String::new());
+    }
+    let scaffold = scaffold_files(root)?;
+
+    Ok(if name.starts_with("new") {
+        format!("{scaffold}{}", trust_files(root))
+    } else {
+        scaffold
+    })
+}
+
+/// The `--- out` section of a command that printed on stdout; none when it printed nothing.
+fn out_section(out: &str) -> String {
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("--- out\n{out}\n")
+    }
+}
+
 #[test]
 fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
     let cases = std::fs::read_to_string(golden_dir().join("cases.txt"))?;
@@ -163,8 +276,16 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         )
         .with_pause(|_ms| {});
         let none = Client::new(NoTmux, Options::default());
-        let mux: &dyn ob_life::Session = if is_tab { &gone } else { &none };
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
+        let is_up = name.starts_with("up");
+        let (stub, heard) = stub_tmux(name, &world.root);
+        let mux: &dyn ob_life::Session = if is_up {
+            &stub
+        } else if is_tab {
+            &gone
+        } else {
+            &none
+        };
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
         let is_new = name.starts_with("new");
@@ -177,7 +298,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
         let mut extra: Vec<(&str, &str)> = Vec::new();
 
-        if is_add || is_checkout {
+        if is_add || is_checkout || is_up {
             extra.extend([
                 ("HOME", home.as_str()),
                 ("XDG_CACHE_HOME", cache.as_str()),
@@ -187,7 +308,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             ]);
         }
 
-        if is_checkout || is_cleanup {
+        if is_checkout || is_cleanup || is_up {
             extra.push(("PATH", path.as_str()));
         }
         let got = drive(
@@ -198,27 +319,13 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             &extra,
         )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-        let files = if is_add {
-            let scaffold = scaffold_files(&world.root)?;
-
-            if is_new {
-                format!("{scaffold}{}", trust_files(&world.root))
-            } else {
-                scaffold
-            }
-        } else {
-            String::new()
-        };
+        let files = case_files(name, &world.root, &heard.borrow())?;
         let text = redact(
             &format!(
                 "exit {}\n{}\n{}--- state\n{state}{files}",
                 got.code,
                 got.err,
-                if got.out.is_empty() {
-                    String::new()
-                } else {
-                    format!("--- out\n{}\n", got.out)
-                }
+                out_section(&got.out)
             ),
             root,
             package,
