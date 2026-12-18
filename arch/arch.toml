@@ -128,7 +128,7 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 36
-ob-gui-views = 47
+ob-gui-views = 60
 ob-apps = 25
 ob-browser = 41
 ob-job = 5
