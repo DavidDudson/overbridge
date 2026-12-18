@@ -1,11 +1,6 @@
 //! `overbridge prs refresh` and `reviews refresh` over the fixture in `tests/prlist`, with its fake `gh` script: the files in
 //! `tests/prlist/expected` are what the TypeScript CLI writes and sends (`test/prlist-refresh-parity.test.ts` fails when they go stale).
 
-#![expect(
-    clippy::unwrap_used,
-    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
-)]
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -61,57 +56,61 @@ impl Gh for Script {
     }
 }
 
-fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
+type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
+fn copy(from: &Path, to: &Path) -> Fallible {
+    std::fs::create_dir_all(to)?;
+
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
         let target = to.join(entry.file_name());
 
-        if entry.file_type().unwrap().is_dir() {
-            copy(&entry.path(), &target);
+        if entry.file_type()?.is_dir() {
+            copy(&entry.path(), &target)?;
         } else {
-            std::fs::copy(entry.path(), target).unwrap();
+            std::fs::copy(entry.path(), target)?;
         }
     }
+
+    Ok(())
 }
 
-fn root() -> (tempfile::TempDir, Env) {
-    let dir = tempfile::tempdir().unwrap();
+fn root() -> Fallible<(tempfile::TempDir, Env)> {
+    let dir = tempfile::tempdir()?;
     let root = dir.path().join("root");
 
-    copy(&fixture().join("root"), &root);
+    copy(&fixture().join("root"), &root)?;
 
     let env = Env {
         cwd: root.clone(),
-        root: root.canonicalize().unwrap(),
+        root: root.canonicalize()?,
         name: None,
     };
 
-    (dir, env)
+    Ok((dir, env))
 }
 
-fn replace_all(re: &Regex, text: &str, with: impl Fn(&str) -> String) -> String {
+fn replace_all(re: &Regex, text: &str, with: impl Fn(&str) -> String) -> Fallible<String> {
     let mut out = String::new();
     let mut at = 0;
 
     for module in re.find_iter(text) {
-        let key = module.group(1).unwrap();
+        let key = module.group(1).ok_or("a key group")?;
 
-        out.push_str(text.get(at..key.end).unwrap());
-        out.push_str(&with(text.get(module.range()).unwrap()));
+        out.push_str(text.get(at..key.end).ok_or("text before the key")?);
+        out.push_str(&with(text.get(module.range()).ok_or("the match")?));
         at = module.end();
     }
-    out.push_str(text.get(at..).unwrap());
+    out.push_str(text.get(at..).ok_or("text after the last match")?);
 
-    out
+    Ok(out)
 }
 
 /// The clock is the only thing that differs between two runs.
-fn unclocked(text: &str) -> String {
-    let times = Regex::new(r#"("(?:at|fullAt|realAt)": ?)\d+"#).unwrap();
-    let seen = Regex::new(r#"("seenAt": ?")(?!1999)[^"]*""#).unwrap();
-    let text = replace_all(&times, text, |_| "0".to_owned());
+fn unclocked(text: &str) -> Fallible<String> {
+    let times = Regex::new(r#"("(?:at|fullAt|realAt)": ?)\d+"#).map_err(|err| err.to_string())?;
+    let seen = Regex::new(r#"("seenAt": ?")(?!1999)[^"]*""#).map_err(|err| err.to_string())?;
+    let text = replace_all(&times, text, |_| "0".to_owned())?;
 
     replace_all(&seen, &text, |_| "NOW\"".to_owned())
 }
@@ -123,8 +122,7 @@ fn run(
     kind: Kind,
     args: &[&str],
 ) -> (Exit, Vec<String>) {
-    let mut log = Vec::new();
-    let exit = run_with(
+    let (exit, line) = run_with(
         env,
         gh,
         &|key_k| {
@@ -135,25 +133,25 @@ fn run(
         &|| NOW,
         kind,
         args,
-        &mut |line| log.push(line.to_owned()),
     );
 
-    (exit, log)
+    (exit, line.into_iter().collect())
 }
 
-fn expected(name: &str) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(fixture().join("expected").join(name)).unwrap())
-        .unwrap()
+fn expected(name: &str) -> Fallible<Value> {
+    Ok(serde_json::from_str(&std::fs::read_to_string(
+        fixture().join("expected").join(name),
+    )?)?)
 }
 
 #[test]
 fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
-    let (dir, env) = root();
+    let (dir, env) = root().unwrap();
     let config = dir.path().join("gh");
     let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
     let mut got = Vec::new();
 
-    for step in expected("steps.json").as_array().unwrap() {
+    for step in expected("steps.json").unwrap().as_array().unwrap() {
         let args: Vec<&str> = step["args"]
             .as_array()
             .unwrap()
@@ -176,7 +174,7 @@ fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
 
                 (
                     file.clone(),
-                    text.map_or(Value::Null, |item| Value::String(unclocked(&item))),
+                    text.map_or(Value::Null, |item| Value::String(unclocked(&item).unwrap())),
                 )
             })
             .collect();
@@ -193,7 +191,7 @@ fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
         }));
     }
 
-    assert_eq!(Value::Array(got), expected("steps.json"));
+    assert_eq!(Value::Array(got), expected("steps.json").unwrap());
 }
 
 #[test]
@@ -215,12 +213,12 @@ fn the_commands_are_the_ones_typescript_sends() {
         "reviewSearch": review_search("me", Some("Acme")),
     });
 
-    assert_eq!(got, expected("commands.json"));
+    assert_eq!(got, expected("commands.json").unwrap());
 }
 
 #[test]
 fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
-    let (dir, env) = root();
+    let (dir, env) = root().unwrap();
     let config = dir.path().join("gh");
     let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
     let gh = Script::new("");
@@ -249,7 +247,7 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
 
 #[test]
 fn a_gh_token_names_the_account_by_bun_hash_in_the_values_key() {
-    let (_dir, env) = root();
+    let (_dir, env) = root().unwrap();
     let gh = Script::new("");
     let (exit, log) = run(&env, &gh, &[("GH_TOKEN", "t")], Kind::Reviews, &[]);
     let values = std::fs::read_to_string(env.meta().join("values.json")).unwrap();
@@ -281,18 +279,19 @@ impl Spy {
     }
 
     fn notifications(&self) -> usize {
-        self.seen
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|ch| ch.contains("notifications"))
-            .count()
+        self.seen.lock().map_or(0, |seen| {
+            seen.iter()
+                .filter(|ch| ch.contains("notifications"))
+                .count()
+        })
     }
 }
 
 impl Gh for Spy {
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
-        self.seen.lock().unwrap().push(cmd.join(" "));
+        if let Ok(mut seen) = self.seen.lock() {
+            seen.push(cmd.join(" "));
+        }
 
         if cmd.iter().any(|first| first.starts_with("notifications")) {
             return Some(Done {
@@ -310,8 +309,8 @@ impl Gh for Spy {
 const URL: &str = "https://github.com/Acme/app/pull/1";
 
 /// A young cache of one open PR, a quiet-able notification state and `extra` after the config's `github-orgs`.
-fn young(extra: &str) -> (tempfile::TempDir, Env, String) {
-    let (dir, env) = root();
+fn young(extra: &str) -> Fallible<(tempfile::TempDir, Env, String)> {
+    let (dir, env) = root()?;
     let cache = json!({
         "at": NOW - 1000,
         "rows": [{"url": URL, "repo": "Acme/app", "number": 1, "ci": "pending", "pending": ["Deploy prod"]}],
@@ -319,29 +318,27 @@ fn young(extra: &str) -> (tempfile::TempDir, Env, String) {
         "fullAt": NOW - 1000
     });
     let path = env.meta().join("prlist-prs.json");
-    let text = format!("{}\n", serde_json::to_string_pretty(&cache).unwrap());
+    let text = format!("{}\n", serde_json::to_string_pretty(&cache)?);
 
     std::fs::write(
         env.root.join("config.yml"),
         format!("version: 1\ngithub-orgs: [Acme]\n{extra}"),
-    )
-    .unwrap();
-    std::fs::write(&path, &text).unwrap();
+    )?;
+    std::fs::write(&path, &text)?;
     std::fs::write(
         env.meta().join("notif-probe.json"),
         format!(
             "{{\"nextAt\":0,\"retryAt\":0,\"realAt\":{},\"seen\":{{}}}}\n",
             NOW - 1000
         ),
-    )
-    .unwrap();
+    )?;
 
-    (dir, env, text)
+    Ok((dir, env, text))
 }
 
 #[test]
 fn a_quiet_feed_keeps_the_young_cache_and_notes_the_next_poll() {
-    let (_dir, env, _) = young("");
+    let (_dir, env, _) = young("").unwrap();
     let gh = Spy::new("HTTP/2.0 304 Not Modified\netag: \"e1\"\nx-poll-interval: 90\n");
     let (exit, log) = run(&env, &gh, &[], Kind::Prs, &[]);
     let cache: Value =
@@ -371,7 +368,7 @@ fn a_quiet_feed_keeps_the_young_cache_and_notes_the_next_poll() {
 
 #[test]
 fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
-    let (_dir, env, text) = young("");
+    let (_dir, env, text) = young("").unwrap();
     let body = "HTTP/2.0 200 OK\netag: \"e2\"\n\n[{\"updated_at\":\"2026-01-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/Acme/app/pulls/1\"},\"repository\":{\"full_name\":\"Acme/app\"}}]";
     let gh = Spy::new(body);
 
@@ -388,7 +385,7 @@ fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
 
 #[test]
 fn a_feed_that_is_no_clear_answer_is_left_to_typescript() {
-    let (_dir, env, text) = young("");
+    let (_dir, env, text) = young("").unwrap();
     let gh = Spy::new("not http");
 
     assert_eq!(
@@ -403,7 +400,7 @@ fn a_feed_that_is_no_clear_answer_is_left_to_typescript() {
 
 #[test]
 fn a_webhook_hint_skips_the_feed_and_reads_in_full() {
-    let (_dir, env, _) = young("watch:\n  webhooks:\n    enabled: true\n");
+    let (_dir, env, _) = young("watch:\n  webhooks:\n    enabled: true\n").unwrap();
     let hint = format!(
         "{{\"repo\":\"Acme/app\",\"at\":{},\"numbers\":[1]}}\n",
         NOW - 5000
@@ -423,7 +420,7 @@ fn a_webhook_hint_skips_the_feed_and_reads_in_full() {
 
 #[test]
 fn ci_gates_pass_a_row_whose_pending_checks_are_all_gates() {
-    let (_dir, env, _) = young("defaults:\n  ci:\n    gates: ['^deploy']\n");
+    let (_dir, env, _) = young("defaults:\n  ci:\n    gates: ['^deploy']\n").unwrap();
     let gh = Spy::new("HTTP/2.0 304 Not Modified\n");
     let (exit, _) = run(&env, &gh, &[], Kind::Prs, &[]);
     let cache: Value =

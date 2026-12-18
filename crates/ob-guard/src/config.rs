@@ -115,12 +115,15 @@ fn key_matches(key: &str, config: &Path, version: &str) -> bool {
         && close(ch, meta.ctime(), meta.ctime_nsec())
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a timestamp in ms fits a double's 53 bits, as it does in JavaScript"
-)]
+/// A timestamp part as a double, as JavaScript reads it: two exact 32-bit halves, rounded once.
+fn float(value: i64) -> f64 {
+    let high = i32::try_from(value >> 32).unwrap_or(i32::MAX);
+    let low = u32::try_from(value & i64::from(u32::MAX)).unwrap_or(u32::MAX);
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
+}
+
 fn close(cached_ms: f64, secs: i64, nanos: i64) -> bool {
-    (cached_ms - (secs as f64).mul_add(1000.0, nanos as f64 / 1e6)).abs() <= MS_SLACK
+    (cached_ms - float(secs).mul_add(1000.0, float(nanos) / 1e6)).abs() <= MS_SLACK
 }
 
 fn strings(value: &Value) -> Option<Vec<String>> {
@@ -246,8 +249,7 @@ mod tests {
     fn key_of(config: &Path, version: &str) -> String {
         let found = std::fs::metadata(config).unwrap();
 
-        #[expect(clippy::cast_precision_loss, reason = "test timestamps fit a double")]
-        let ms = |text: i64, name: i64| (text as f64).mul_add(1000.0, name as f64 / 1e6);
+        let ms = |text: i64, name: i64| float(text).mul_add(1000.0, float(name) / 1e6);
 
         format!(
             "{version}|{}|{}|{}",

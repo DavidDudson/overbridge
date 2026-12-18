@@ -27,16 +27,12 @@ pub const IDLE_EXIT: Duration = Duration::from_mins(10);
 
 /// What every request reads: who this daemon is, and whether it is on its way out.
 #[derive(Debug)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "private fields hold state the other fields must not outrun"
-)]
 pub struct Core {
-    pub id: BuildId,
-    pub pid: u32,
-    pub events: Events,
+    id: BuildId,
+    pid: u32,
+    events: Events,
     /// The TS server behind this daemon; none means obd answers alone (the sidecar).
-    pub upstream: Option<Upstream>,
+    upstream: Option<Upstream>,
     /// The PR list refresh; the TS server answers when obd has no service.
     prlist: OnceLock<PrListHandle>,
     /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
@@ -52,6 +48,24 @@ pub struct Core {
 }
 
 impl Core {
+    /// This daemon's process id.
+    #[must_use]
+    pub(crate) const fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// The event stream every request publishes to.
+    #[must_use]
+    pub const fn events(&self) -> &Events {
+        &self.events
+    }
+
+    /// The TS server behind this daemon, when obd fronts one.
+    #[must_use]
+    pub(crate) const fn upstream(&self) -> Option<&Upstream> {
+        self.upstream.as_ref()
+    }
+
     #[must_use]
     pub fn new(id: BuildId, pid: u32, started: Instant, upstream: Option<Upstream>) -> Self {
         Self {

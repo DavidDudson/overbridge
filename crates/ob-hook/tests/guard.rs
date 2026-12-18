@@ -1,14 +1,7 @@
 //! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy answers in its own shape.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "integration tests: a failed unwrap is the failure"
-)]
-
 use std::fs;
+use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -20,27 +13,34 @@ use serde_json::{Value, json};
 struct World {
     dir: tempfile::TempDir,
     root: PathBuf,
+    ts: PathBuf,
 }
 
 impl World {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+    fn new() -> io::Result<Self> {
+        let dir = tempfile::tempdir()?;
         let root = dir.path().join("root");
+        let ts = dir.path().join("ts.sh");
 
-        fs::create_dir_all(root.join(".overbridge/top")).unwrap();
-        fs::create_dir_all(root.join("ws1/app")).unwrap();
-        fs::write(root.join(".overbridge/top/ws1.json"), "{}").unwrap();
+        fs::create_dir_all(root.join(".overbridge/top"))?;
+        fs::create_dir_all(root.join("ws1/app"))?;
+        fs::write(root.join(".overbridge/top/ws1.json"), "{}")?;
         fs::write(
             root.join(".overbridge/state.json"),
             json!({ "workspaces": { "ws1": { "repos": { "app": {} } } } }).to_string(),
-        )
-        .unwrap();
-        fs::write(root.join("config.yml"), "version: 1\n").unwrap();
+        )?;
+        fs::write(root.join("config.yml"), "version: 1\n")?;
+        fs::write(
+            &ts,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OUT/ts-args\"\ncat > /dev/null\n",
+        )?;
+        fs::set_permissions(&ts, fs::Permissions::from_mode(0o755))?;
 
-        Self {
+        Ok(Self {
             dir,
-            root: fs::canonicalize(root).unwrap(),
-        }
+            root: fs::canonicalize(root)?,
+            ts,
+        })
     }
 
     fn call(
@@ -49,7 +49,7 @@ impl World {
         input: &Value,
         env: &[(&str, &str)],
     ) -> assert_cmd::assert::Assert {
-        let mut cmd = Command::cargo_bin("ob-hook").unwrap();
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ob-hook"));
 
         cmd.env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
@@ -58,7 +58,7 @@ impl World {
             .env("OVERBRIDGE_NAME", "ws1")
             .env("OVERBRIDGE_NO_SERVER", "1")
             .env("OVERBRIDGE_NO_GUARD_CACHE", "1")
-            .env("OVERBRIDGE_TS", self.fake_ts())
+            .env("OVERBRIDGE_TS", &self.ts)
             .env("OUT", self.dir.path())
             .arg("guard")
             .args(args)
@@ -71,26 +71,13 @@ impl World {
         cmd.assert()
     }
 
-    fn fake_ts(&self) -> PathBuf {
-        let script = self.dir.path().join("ts.sh");
-
-        fs::write(
-            &script,
-            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OUT/ts-args\"\ncat > /dev/null\n",
-        )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
-
-        script
-    }
-
     fn lines(&self, rel: &str) -> Vec<Value> {
         fs::read_to_string(self.root.join(".overbridge").join(rel)).map_or_else(
             |_| Vec::new(),
             |ticket| {
                 ticket
                     .lines()
-                    .map(|line| serde_json::from_str(line).unwrap())
+                    .map(|line| serde_json::from_str(line).unwrap_or(Value::Null))
                     .collect()
             },
         )
@@ -103,7 +90,7 @@ fn read(path: &Path, tool: &str) -> Value {
 
 #[test]
 fn a_read_inside_the_workspace_is_allowed_and_recorded() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
 
     ws.call(&["--record"], &read(&ws.root, "Read"), &[])
         .success()
@@ -123,7 +110,7 @@ fn a_read_inside_the_workspace_is_allowed_and_recorded() {
 
 #[test]
 fn a_read_outside_is_blocked_with_the_reason_and_counted_as_a_denial() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
     let mut input = read(&ws.root, "Read");
 
     let foreign = ws.root.join("ws2/a.ts");
@@ -149,7 +136,7 @@ fn a_read_outside_is_blocked_with_the_reason_and_counted_as_a_denial() {
 
 #[test]
 fn a_bash_call_the_rules_refuse_is_blocked() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
     let input = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": ws.root.join("ws1/app"), "tool_input": { "command": format!("ls {}", ws.root.join("ws2").display()) } });
 
     ws.call(&[], &input, &[]).code(2);
@@ -157,7 +144,7 @@ fn a_bash_call_the_rules_refuse_is_blocked() {
 
 #[test]
 fn the_orchestrator_may_read_but_not_run_arbitrary_commands() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
     let bash = |command: &str| json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": ws.root, "tool_input": { "command": command } });
     let tab = [("OVERBRIDGE_TAB", "@root"), ("OVERBRIDGE_NAME", "")];
 
@@ -167,7 +154,7 @@ fn the_orchestrator_may_read_but_not_run_arbitrary_commands() {
 
 #[test]
 fn an_unreadable_config_blocks_every_call() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
 
     fs::write(ws.root.join("config.yml"), "version: [unclosed\n").unwrap();
 
@@ -188,8 +175,8 @@ fn an_unreadable_config_blocks_every_call() {
 
 #[test]
 fn a_missing_home_blocks_the_call() {
-    let ws = World::new();
-    let mut cmd = Command::cargo_bin("ob-hook").unwrap();
+    let ws = World::new().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ob-hook"));
 
     cmd.env_clear()
         .env("OVERBRIDGE_ROOT", &ws.root)
@@ -202,7 +189,7 @@ fn a_missing_home_blocks_the_call() {
 
 #[test]
 fn the_orchestrator_removal_of_an_unmarked_workspace_gets_no_allow() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
     let rm = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": ws.root, "tool_input": { "command": "overbridge rm ws1" } });
     let tab = [("OVERBRIDGE_TAB", "@root"), ("OVERBRIDGE_NAME", "")];
     let out = ws.call(&[], &rm, &tab).get_output().stdout.clone();
@@ -216,8 +203,8 @@ fn the_orchestrator_removal_of_an_unmarked_workspace_gets_no_allow() {
 
 #[test]
 fn a_payload_that_is_not_json_is_blocked() {
-    let ws = World::new();
-    let mut cmd = Command::cargo_bin("ob-hook").unwrap();
+    let ws = World::new().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ob-hook"));
 
     cmd.env_clear()
         .env("HOME", ws.dir.path())
@@ -234,7 +221,7 @@ fn agy_call(path: &Path, name: &str, args: &Value) -> Value {
 
 #[test]
 fn agy_allows_by_saying_nothing_and_still_records_the_call() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
     let input = agy_call(
         &ws.root,
         "read_file",
@@ -254,7 +241,7 @@ fn agy_allows_by_saying_nothing_and_still_records_the_call() {
 
 #[test]
 fn agy_denies_with_its_json_and_exit_zero() {
-    let ws = World::new();
+    let ws = World::new().unwrap();
     let foreign = ws.root.join("ws2/a.ts");
     let outside = agy_call(&ws.root, "read_file", &json!({ "AbsolutePath": foreign }));
     let reason = format!(
@@ -286,7 +273,7 @@ fn agy_calls_it_cannot_allow_are_denied(
     #[case] args: Value,
     #[case] reason: &str,
 ) {
-    let ws = World::new();
+    let ws = World::new().unwrap();
     let want = format!(
         "{}\n",
         json!({ "decision": "deny", "reason": format!("overbridge guard: {reason}") })

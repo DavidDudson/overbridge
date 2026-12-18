@@ -1,7 +1,7 @@
 //! Tags the noise in each file: whole-file noise first (generated, rename, mode), then block by block,
 //! then the kinds that need the whole diff to be proven (renames, threaded edits, mirrors, repeated files).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use crate::error::DiffError;
 use crate::js::trim;
@@ -49,13 +49,14 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
             };
             let plain =
                 |noise: Option<Noise>, hunks: Vec<AnalyzedHunk>| to_analyzed(file, noise, hunks);
+            let empty = Pool::new();
             let no_pools = || {
-                analyze_all(&HunkCtx {
+                analyze_hunks(&Scope {
                     pred,
                     file,
                     lang,
-                    removed_pool: &Pool::new(),
-                    added_pool: &Pool::new(),
+                    removed_pool: &empty,
+                    added_pool: &empty,
                     keep,
                     facts: None,
                     hide_imports: false,
@@ -104,7 +105,7 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
 
             plain(
                 None,
-                analyze_all(&HunkCtx {
+                analyze_hunks(&Scope {
                     pred,
                     file,
                     lang,
@@ -134,8 +135,8 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
     }
 }
 
-/// What every hunk of one file is analyzed against.
-struct HunkCtx<'a> {
+/// What a hunk is analyzed against: its file, the language, the pools of line keys and the facts of the syntax-aware differ.
+struct Scope<'a> {
     pred: &'a Patterns,
     file: &'a FileDiff,
     lang: &'a Lang,
@@ -146,18 +147,19 @@ struct HunkCtx<'a> {
     hide_imports: bool,
 }
 
-impl HunkCtx<'_> {
+impl Scope<'_> {
     /// An added or deleted file: every line is new or gone, so no line-level noise applies.
     fn whole_file(&self) -> bool {
         matches!(self.file.status, FileStatus::Added | FileStatus::Deleted)
     }
 }
 
-fn analyze_all(ctx: &HunkCtx<'_>) -> Vec<AnalyzedHunk> {
-    ctx.file
+fn analyze_hunks(scope: &Scope<'_>) -> Vec<AnalyzedHunk> {
+    scope
+        .file
         .hunks
         .iter()
-        .map(|handle| analyze_hunk(ctx, handle))
+        .map(|handle| analyze_hunk(scope, handle))
         .collect()
 }
 
@@ -185,56 +187,45 @@ fn tokens_for(facts: &FileFacts, gone: &[&DiffLine], came: &[&DiffLine], paired:
     }
 }
 
-/// One run of removed and added lines between context.
+/// One run of changed lines between two stretches of context.
 struct Block<'a> {
-    removed: Vec<&'a DiffLine>,
-    added: Vec<&'a DiffLine>,
+    removed_lines: Vec<&'a DiffLine>,
+    added_lines: Vec<&'a DiffLine>,
+    removed: Vec<String>,
+    added: Vec<String>,
 }
 
-impl Block<'_> {
-    fn paired(&self) -> bool {
-        !self.removed.is_empty() && !self.added.is_empty()
-    }
-}
+impl<'a> Block<'a> {
+    /// The run that starts at `start`, and the index just past it.
+    fn take(lines: &'a [DiffLine], start: usize) -> (Self, usize) {
+        let mut idx = start;
+        let mut removed_lines: Vec<&DiffLine> = Vec::new();
+        let mut added_lines: Vec<&DiffLine> = Vec::new();
 
-/// Take the run of context lines starting at `idx`.
-fn take_context(lines: &[DiffLine], idx: &mut usize) -> Vec<String> {
-    let mut context = Vec::new();
-
-    while let Some(line) = lines
-        .get(*idx)
-        .filter(|line| line.kind == LineKind::Context)
-    {
-        context.push(line.text.clone());
-        *idx += 1;
-    }
-
-    context
-}
-
-/// Take the run of removed and added lines starting at `idx`.
-fn take_block<'a>(lines: &'a [DiffLine], idx: &mut usize) -> Block<'a> {
-    let mut block = Block {
-        removed: Vec::new(),
-        added: Vec::new(),
-    };
-
-    while let Some(line) = lines
-        .get(*idx)
-        .filter(|line| line.kind != LineKind::Context)
-    {
-        if line.kind == LineKind::Removed {
-            block.removed.push(line);
-        } else {
-            block.added.push(line);
+        while let Some(line) = lines.get(idx).filter(|line| line.kind != LineKind::Context) {
+            if line.kind == LineKind::Removed {
+                removed_lines.push(line);
+            } else {
+                added_lines.push(line);
+            }
+            idx += 1;
         }
-        *idx += 1;
+        let block = Self {
+            removed: texts(&removed_lines),
+            added: texts(&added_lines),
+            removed_lines,
+            added_lines,
+        };
+
+        (block, idx)
     }
 
-    block
+    fn paired(&self) -> bool {
+        !self.removed_lines.is_empty() && !self.added_lines.is_empty()
+    }
 }
 
-fn analyze_hunk(ctx: &HunkCtx<'_>, hunk: &Hunk) -> AnalyzedHunk {
+fn analyze_hunk(scope: &Scope<'_>, hunk: &Hunk) -> AnalyzedHunk {
     let mut parts: Vec<Part> = Vec::new();
     let mut seen: Vec<String> = Vec::new(); // the new-side lines before the current part, for imports inside braces
     let lines = &hunk.lines;
@@ -245,17 +236,22 @@ fn analyze_hunk(ctx: &HunkCtx<'_>, hunk: &Hunk) -> AnalyzedHunk {
             .get(idx)
             .is_some_and(|line| line.kind == LineKind::Context)
         {
-            let context = take_context(lines, &mut idx);
+            let mut ctx = Vec::new();
 
-            seen.extend(context.iter().cloned());
-            parts.push(Part::Context(context));
+            while let Some(line) = lines.get(idx).filter(|line| line.kind == LineKind::Context) {
+                ctx.push(line.text.clone());
+                idx += 1;
+            }
+            seen.extend(ctx.iter().cloned());
+            parts.push(Part::Context(ctx));
             continue;
         }
-        let block = take_block(lines, &mut idx);
+        let (block, end) = Block::take(lines, idx);
+        idx = end;
         let next = lines.get(idx).map_or("", |line| line.text.as_str());
 
-        parts.push(Part::Change(analyze_block(ctx, &block, next, &seen)));
-        seen.extend(texts(&block.added));
+        parts.push(Part::Change(analyze_change(scope, &block, next, &seen)));
+        seen.extend(block.added);
     }
 
     AnalyzedHunk {
@@ -265,38 +261,31 @@ fn analyze_hunk(ctx: &HunkCtx<'_>, hunk: &Hunk) -> AnalyzedHunk {
 }
 
 /// The noise verdict of one block, first from the syntax-aware facts, then from the line patterns.
-fn block_noise(ctx: &HunkCtx<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Option<Noise> {
-    ctx.facts
-        .and_then(|func| facts_verdict(ctx.pred, func, &block.removed, &block.added))
-        .or_else(|| {
-            classify(
-                ctx.pred,
-                &texts(&block.removed),
-                &texts(&block.added),
-                next,
-                seen,
-                ctx.lang,
-                ctx.removed_pool,
-                ctx.added_pool,
-                ctx.facts.is_none(),
-            )
-        })
+fn block_noise(scope: &Scope<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Option<Noise> {
+    scope
+        .facts
+        .and_then(|func| facts_verdict(scope.pred, func, &block.removed_lines, &block.added_lines))
+        .or_else(|| classify(scope, block, next, seen))
 }
 
 /// Attach the changed tokens to `change`; a block that only changed modifiers gets that noise when it has none.
 fn attach_tokens(
-    ctx: &HunkCtx<'_>,
+    scope: &Scope<'_>,
     block: &Block<'_>,
     change: &mut Change,
     noise: Option<Noise>,
 ) -> Option<Noise> {
-    let Some(func) = ctx
-        .facts
-        .filter(|func| func.old_tokens.is_some() && func.new_tokens.is_some() && !ctx.whole_file())
-    else {
+    let Some(func) = scope.facts.filter(|func| {
+        func.old_tokens.is_some() && func.new_tokens.is_some() && !scope.whole_file()
+    }) else {
         return noise;
     };
-    let set = tokens_for(func, &block.removed, &block.added, block.paired());
+    let set = tokens_for(
+        func,
+        &block.removed_lines,
+        &block.added_lines,
+        block.paired(),
+    );
     let modifiers = noise.is_none() && modifiers_only(&set.removed, &set.added);
 
     change.tokens = Some(set);
@@ -308,19 +297,52 @@ fn attach_tokens(
     }
 }
 
-/// The lines of `lines` whose position is not in `skip`.
-fn without_positions<'a>(lines: &[&'a DiffLine], skip: &BTreeSet<usize>) -> Vec<&'a DiffLine> {
+/// The verdict on one block of changes.
+fn analyze_change(scope: &Scope<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Change {
+    let mut change = Change {
+        removed: block.removed.clone(),
+        added: block.added.clone(),
+        ..Change::default()
+    };
+    let whole_file = scope.whole_file();
+    let noise = if whole_file {
+        None
+    } else {
+        block_noise(scope, block, next, seen)
+    };
+    let noise = attach_tokens(scope, block, &mut change, noise);
+
+    if scope.hide_imports
+        && !whole_file
+        && scope.lang.imports.is_some()
+        && drop_imports(scope, block, seen, noise, &mut change)
+    {
+        return change;
+    }
+
+    if let Some(num) = noise.filter(|num| !scope.keep.contains(num)) {
+        change.noise = Some(num);
+    } else if noise.is_none()
+        && let Some(func) = scope.facts.filter(|_| !whole_file)
+    {
+        trim_layout(&mut change, &block.removed_lines, &block.added_lines, func);
+    }
+
+    change
+}
+
+fn without<'a>(lines: &[&'a DiffLine], hidden: impl Fn(usize) -> bool) -> Vec<&'a DiffLine> {
     lines
         .iter()
         .enumerate()
-        .filter(|(num, _)| !skip.contains(num))
+        .filter(|(num, _)| !hidden(*num))
         .map(|(_, line)| *line)
         .collect()
 }
 
 /// Narrow `change` to the lines that are not imports; the tokens follow, so the cross-block rules never see an import.
 fn keep_non_imports(
-    ctx: &HunkCtx<'_>,
+    scope: &Scope<'_>,
     change: &mut Change,
     rest_removed: &[&DiffLine],
     rest_added: &[&DiffLine],
@@ -329,34 +351,33 @@ fn keep_non_imports(
     change.removed = texts(rest_removed);
     change.added = texts(rest_added);
 
-    if let Some(func) = ctx.facts {
+    if let Some(func) = scope.facts {
         trim_layout(change, rest_removed, rest_added, func);
     }
 
-    if let Some(func) = ctx.facts.filter(|_| change.tokens.is_some()) {
+    if let Some(func) = scope.facts.filter(|_| change.tokens.is_some()) {
         change.tokens = Some(tokens_for(func, rest_removed, rest_added, paired));
     }
 }
 
-/// Hide the import lines of a block. True when `change` is final, false when the block goes on to the noise step.
-fn trim_imports(
-    ctx: &HunkCtx<'_>,
+/// Keeps only what is not an import; with nothing left the whole block is silent. `true` when that settled the block.
+fn drop_imports(
+    scope: &Scope<'_>,
     block: &Block<'_>,
     seen: &[String],
     noise: Option<Noise>,
     change: &mut Change,
 ) -> bool {
-    let removed_imports = lexer::import_lines(ctx.pred, &change.removed, seen, ctx.lang);
-    let added_imports = lexer::import_lines(ctx.pred, &change.added, seen, ctx.lang);
-    let any_import = !removed_imports.is_empty() || !added_imports.is_empty();
+    let removed_imports = lexer::import_lines(scope.pred, &block.removed, seen, scope.lang);
+    let added_imports = lexer::import_lines(scope.pred, &block.added, seen, scope.lang);
 
-    if noise != Some(Noise::Imports) && !(noise.is_none() && any_import) {
+    if noise != Some(Noise::Imports)
+        && (noise.is_some() || (removed_imports.is_empty() && added_imports.is_empty()))
+    {
         return false;
     }
-
-    // keep only what is not an import; with nothing left the whole block is silent
-    let rest_removed = without_positions(&block.removed, &removed_imports);
-    let rest_added = without_positions(&block.added, &added_imports);
+    let rest_removed = without(&block.removed_lines, |num| removed_imports.contains(&num));
+    let rest_added = without(&block.added_lines, |num| added_imports.contains(&num));
     let left: Vec<String> = texts(&rest_removed)
         .into_iter()
         .chain(texts(&rest_added))
@@ -372,43 +393,9 @@ fn trim_imports(
     if noise.is_some() {
         return false;
     }
-
-    keep_non_imports(ctx, change, &rest_removed, &rest_added, block.paired());
+    keep_non_imports(scope, change, &rest_removed, &rest_added, block.paired());
 
     true
-}
-
-fn analyze_block(ctx: &HunkCtx<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Change {
-    let mut change = Change {
-        removed: texts(&block.removed),
-        added: texts(&block.added),
-        ..Change::default()
-    };
-    let whole_file = ctx.whole_file();
-    let noise = if whole_file {
-        None
-    } else {
-        block_noise(ctx, block, next, seen)
-    };
-    let noise = attach_tokens(ctx, block, &mut change, noise);
-
-    if ctx.hide_imports
-        && !whole_file
-        && ctx.lang.imports.is_some()
-        && trim_imports(ctx, block, seen, noise, &mut change)
-    {
-        return change;
-    }
-
-    if let Some(num) = noise.filter(|num| !ctx.keep.contains(num)) {
-        change.noise = Some(num);
-    } else if noise.is_none()
-        && let Some(func) = ctx.facts.filter(|_| !whole_file)
-    {
-        trim_layout(&mut change, &block.removed, &block.added, func);
-    }
-
-    change
 }
 
 /// Drops from a signal block the lines the syntax-aware differ did not report: they only changed in layout.
@@ -472,26 +459,14 @@ fn facts_verdict(
     None
 }
 
-/// With `lex_comments` off the syntax-aware differ owns the comment call, so the lexer's guess at it is skipped.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a direct port of classify; every argument is a distinct input of the step"
-)]
-fn classify(
-    pred: &Patterns,
-    removed: &[String],
-    added: &[String],
-    next: &str,
-    before: &[String],
-    lang: &Lang,
-    removed_pool: &Pool,
-    added_pool: &Pool,
-    lex_comments: bool,
-) -> Option<Noise> {
-    if lexer::format_only(pred, removed, added, next, lang) {
+/// With no syntax-aware facts the lexer's guess at comments stands; with them the differ owns the comment call.
+fn classify(scope: &Scope<'_>, block: &Block<'_>, next: &str, before: &[String]) -> Option<Noise> {
+    let (pred, lang) = (scope.pred, scope.lang);
+
+    if lexer::format_only(pred, &block.removed, &block.added, next, lang) {
         return Some(Noise::Format);
     }
-    let both: Vec<String> = removed.iter().chain(added).cloned().collect();
+    let both: Vec<String> = block.removed.iter().chain(&block.added).cloned().collect();
 
     if lexer::only_imports(pred, &both, before, lang) {
         return Some(Noise::Imports);
@@ -505,8 +480,8 @@ fn classify(
         .collect();
     let moved = !keys.is_empty()
         && keys.iter().all(|key_k| {
-            removed_pool.get(key_k).copied().unwrap_or(0)
-                == added_pool.get(key_k).copied().unwrap_or(0)
+            scope.removed_pool.get(key_k).copied().unwrap_or(0)
+                == scope.added_pool.get(key_k).copied().unwrap_or(0)
         });
 
     if moved
@@ -519,7 +494,7 @@ fn classify(
         return Some(Noise::Moved);
     }
 
-    if lex_comments && lexer::only_comments(pred, &real, before, lang) {
+    if scope.facts.is_none() && lexer::only_comments(pred, &real, before, lang) {
         return Some(Noise::Comments);
     }
 

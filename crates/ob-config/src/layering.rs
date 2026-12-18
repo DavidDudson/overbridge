@@ -1,12 +1,7 @@
 //! Layering: how the root `defaults`, `owners` and `repos` and a repo's own file merge into one config.
 
-#![allow(
-    clippy::indexing_slicing,
-    reason = "these values are objects this module built or just matched, so a key it indexes exists"
-)]
-
 use crate::error::ConfigError;
-use crate::js::{Json, Obj, is_extension_key, js_keys};
+use crate::js::{Json, Obj, is_extension_key, js_keys, put_in};
 use crate::repo::{Options, validate_config};
 use crate::root::RootLayers;
 use serde_json::Value;
@@ -182,7 +177,11 @@ pub fn resolve_config(
     )?;
 
     // an unknown class name falls back to the default class, so a repo file naming a class this user's root lacks never blocks loading
-    config["checkQueue"]["classes"] = layers.check_classes().clone();
+    put_in(
+        &mut config,
+        &["checkQueue", "classes"],
+        layers.check_classes().clone(),
+    );
 
     Ok(config)
 }

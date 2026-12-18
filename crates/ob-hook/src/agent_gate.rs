@@ -21,7 +21,7 @@ const LOCK_STALE_MS: u64 = 10_000;
 const POLL_MS: u64 = 2_000;
 
 /// A wait this long gets a message when it ends.
-pub const WAIT_NOTICE_MS: u64 = 3_000;
+const WAIT_NOTICE_MS: u64 = 3_000;
 
 /// Whether a new subagent starts now, and if not, what holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

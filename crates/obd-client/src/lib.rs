@@ -2,6 +2,9 @@
 //! `notifyRefresh`, `startServer`): blocking, no async runtime, std and `percent-encoding` only, since the hook runs on every tool call.
 //! Every failure to reach the server is `None`/`false`, so the caller falls back to its own local path.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 mod http;
 
 pub use http::encode_component;

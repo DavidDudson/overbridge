@@ -133,6 +133,10 @@ pub(crate) struct Activity<'a> {
     pub action: Option<&'a Call>,
     /// Background shells of the session (a finished turn only).
     pub bg: &'a [u32],
+    /// Why the session ended (an `End` only).
+    pub end_reason: Option<&'a str>,
+    /// The tool the card is waiting on.
+    pub tool: Option<&'a str>,
 }
 
 /// What a hook event does to the card's goal: a prompt sets the one it states or clears it.
@@ -306,24 +310,23 @@ fn insert_kept(record: &mut Map<String, Value>, kept: Kept) {
 }
 
 /// Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 pub(crate) fn record_state(
     meta: &Path,
     ws: &str,
     state: State,
     now: u64,
-    end_reason: Option<&str>,
-    tool: Option<&str>,
     activity: &Activity<'_>,
 ) -> std::io::Result<()> {
+    let Activity {
+        bg,
+        end_reason,
+        tool,
+        ..
+    } = *activity;
     let file = agent_file(meta, ws);
     let prior = Prior::read(&file, state);
     let keeps = matches!(state, State::Busy | State::Waiting);
     let kept = kept_activity(activity, keeps, &prior, now);
-    let bg = activity.bg;
 
     if prior.repeats(&kept, activity, now) {
         return Ok(());
@@ -403,8 +406,6 @@ mod tests {
             "w",
             State::Busy,
             now,
-            None,
-            None,
             &Activity {
                 action,
                 ..Activity::default()

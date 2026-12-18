@@ -1,0 +1,1331 @@
+//! The plain `overbridge check [repo] -- <cmd>` flow: `checkOnce` of `src/commands.ts` and `runCheck` of `src/check-queue.ts`,
+//! composed from the pieces of this crate and `ob-checkq`. Output text is the TypeScript text.
+//!
+//! What native code does not judge is [`Exit::Fallback`], decided before anything is printed or run: the caller then runs the
+//! TypeScript CLI with the same arguments. Those are the agent wake and holder logic (`CLAUDECODE`, `OVERBRIDGE_CHECK_HOLD`),
+//! every flag `args::parse` leaves to TypeScript, and a repo whose priority rules need a work item's facts.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::io::{IsTerminal as _, Read as _, Write};
+use std::os::unix::process::ExitStatusExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
+use ob_checkq::estimate::{estimate_for, read_estimates, record_run_time};
+use ob_checkq::gate::{GateSettings, skips_queue};
+use ob_checkq::pass::{
+    Failure, ReplayScope, Worktree, failed_on, failure_kind, failure_marker, passed_on,
+    read_failures, read_passes, reads_a_ref, record_failure, record_pass, ref_stamp, replay_line,
+    replayable_failure, should_record, worktree_inputs_stamp,
+};
+use ob_checkq::run::{Limits, RunResult, RunSpec, kill_group, run_held, system_clock_ms};
+use ob_checkq::scope::{refusal_message, scope_refusal};
+use ob_checkq::ticket::{Ticket, ticket_name};
+use ob_checkq::timeout::{TimeoutRule, TimeoutSettings, TimeoutSource, timeout_for};
+use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
+use ob_cli::Env;
+use ob_shellview::{invocations, runner_in, shell_quote};
+use ob_spawn::wait_within;
+use serde_json::Value;
+use tokio::runtime::Builder;
+use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::oneshot;
+
+mod session;
+
+use crate::args::shell::{ShellDeps, ShellInvocation, SystemShell, shell_invocation};
+use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
+use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
+use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, workspace_class};
+use session::queued;
+
+use crate::flow_view::outcome_lines;
+
+/// How a native check ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    /// Nothing was printed or run: the caller runs the TypeScript CLI with the same arguments.
+    Fallback,
+    /// The process exit code.
+    Code(i32),
+}
+
+/// Set in a run's environment: a nested `overbridge check` then runs at once.
+const HELD_ENV: &str = "OVERBRIDGE_CHECK_HELD";
+/// Set to capture a run's output as if stdout and stderr were pipes. The tests set it: a nix build
+/// runs its builder on a pty, which would otherwise switch capture, and the failure replay, off.
+const CAPTURE_ENV: &str = "OVERBRIDGE_CHECK_CAPTURE";
+/// Set by the TypeScript holder that detaches a check for an agent.
+const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
+/// The exit code of a check that never got its turn.
+const GAVE_UP: i32 = 75;
+/// How long a `git` call that stamps a tree may run.
+const GIT_TIMEOUT_MS: u64 = 10_000;
+/// How long a `git` call that reads the repo may run (`DEFAULT_TIMEOUT_SECONDS.git`).
+const GIT_QUERY_TIMEOUT_MS: u64 = 30_000;
+/// The largest `git ls-files` listing read.
+const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
+/// How often the wait looks for a stop signal while it sleeps.
+const SLICE_MS: u64 = 20;
+/// `DEFAULT_REQUIRE_CHECK_SCRIPTS`: package scripts that are heavy.
+const HEAVY_SCRIPTS: [&str; 10] = [
+    "build",
+    "test",
+    "lint",
+    "typecheck",
+    "e2e",
+    "compile",
+    "check",
+    "verify",
+    "ci",
+    "tsc",
+];
+/// `HEAVY_PROGRAMS` of `src/heavy.ts`.
+const HEAVY_PROGRAMS: &[&str] = &[
+    "ng",
+    "ngc",
+    "ng-packagr",
+    "nx",
+    "tsc",
+    "vue-tsc",
+    "karma",
+    "cypress",
+    "playwright",
+    "webpack",
+    "vite",
+    "esbuild",
+    "rollup",
+    "rspack",
+    "turbo",
+    "storybook",
+    "vitest",
+    "jest",
+    "bun test",
+];
+/// `nx` subcommands that only read the project graph or configuration.
+const LIGHT_NX: &[&str] = &[
+    "graph",
+    "show",
+    "list",
+    "report",
+    "reset",
+    "daemon",
+    "format:check",
+    "format:write",
+    "format",
+    "connect",
+    "login",
+    "logout",
+    "init",
+    "--version",
+    "-v",
+    "--help",
+    "-h",
+];
+
+fn set(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> bool {
+    vars(key).is_some_and(|val| !val.is_empty())
+}
+
+fn refused(log: &mut dyn FnMut(&str), message: &str) -> Exit {
+    log(&format!("overbridge: {message}"));
+
+    Exit::Code(1)
+}
+
+fn stopped(log: &mut dyn FnMut(&str), stop: Stop) -> Exit {
+    match stop {
+        Stop::Fallback => Exit::Fallback,
+        Stop::Refuse(message) => refused(log, &message),
+    }
+}
+
+/// `runnerRefusal` of `src/runner-ban.ts`.
+fn runner_refusal(command: &str) -> Option<String> {
+    runner_in(command).map(|runner| {
+        format!("`{runner}` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user.")
+    })
+}
+
+/// `isLight` of `src/heavy.ts`.
+fn is_light(program: &str, args: &[String]) -> bool {
+    let first = args
+        .iter()
+        .find(|lhs| !lhs.starts_with('-') || *lhs == "--version" || *lhs == "--help");
+
+    if program == "nx" {
+        return first.is_some_and(|fmt| LIGHT_NX.contains(&fmt.as_str()));
+    }
+
+    args.iter().any(|lhs| lhs == "--version" || lhs == "--help")
+}
+
+/// `isHeavy` of `src/heavy.ts`: whether the command compiles or runs a whole toolchain.
+fn is_heavy(argv: &[String]) -> bool {
+    invocations(argv, 0).iter().any(|inv| {
+        if inv.is_package_script {
+            let script = inv.program.split(':').next().unwrap_or_default();
+
+            return HEAVY_SCRIPTS.contains(&script) && inv.program != "check";
+        }
+
+        HEAVY_PROGRAMS.contains(&inv.program.as_str()) && !is_light(&inv.program, &inv.args)
+    })
+}
+
+/// The variables of `checkEnv` in `src/check-queue.ts`: each tool capped at `threads` workers and one nx cache per repo.
+fn check_env(
+    caps: &Caps,
+    who: &Who<'_>,
+    meta: &Path,
+    vars: &dyn Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let node = vars("NODE_OPTIONS").unwrap_or_default();
+    let memory = who.heavy && caps.heavy_memory_mb > 0 && !node.contains("--max-old-space-size");
+    let node_options = memory.then(|| {
+        let joined = [
+            node.as_str(),
+            &format!("--max-old-space-size={}", caps.heavy_memory_mb),
+        ]
+        .iter()
+        .filter(|string| !string.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+
+        ("NODE_OPTIONS".to_owned(), joined)
+    });
+    let width = if who.heavy && caps.heavy_threads > 0 {
+        caps.heavy_threads
+    } else {
+        caps.threads
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+
+    if width > 0 {
+        let threads = width.to_string();
+        out.push(("NX_DAEMON".to_owned(), "false".to_owned()));
+        for key in [
+            "NX_PARALLEL",
+            "NG_BUILD_MAX_WORKERS",
+            "GOMAXPROCS",
+            "UV_THREADPOOL_SIZE",
+            "VITEST_MAX_WORKERS",
+        ] {
+            out.push((key.to_owned(), threads.clone()));
+        }
+        if !set(vars, "NX_CACHE_DIRECTORY") {
+            let mut cache = meta.join("nx-cache").join(who.repo);
+            if who.review {
+                cache.push(who.ws);
+            }
+            out.push((
+                "NX_CACHE_DIRECTORY".to_owned(),
+                cache.to_string_lossy().into_owned(),
+            ));
+        }
+    }
+    out.extend(node_options);
+
+    out
+}
+
+/// The worker caps of a run (`threads`, `heavy-threads`, `heavy-memory-mb`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Caps {
+    threads: u64,
+    heavy_threads: u64,
+    heavy_memory_mb: u64,
+}
+
+/// Who a run is for.
+#[derive(Debug, Clone, Copy)]
+struct Who<'a> {
+    ws: &'a str,
+    repo: &'a str,
+    review: bool,
+    heavy: bool,
+}
+
+fn cq_u64(config: &Value, key: &str, default: u64) -> u64 {
+    config
+        .pointer(&format!("/checkQueue/{key}"))
+        .and_then(Value::as_u64)
+        .unwrap_or(default)
+}
+
+fn cq_f64(config: &Value, key: &str, default: f64) -> f64 {
+    config
+        .pointer(&format!("/checkQueue/{key}"))
+        .and_then(Value::as_f64)
+        .unwrap_or(default)
+}
+
+fn strings(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn gate_settings(config: &Value) -> GateSettings {
+    GateSettings {
+        max_load_percent: cq_f64(config, "maxLoadPercent", 300.0),
+        max_cpu_percent: cq_f64(config, "maxCpuPercent", 75.0),
+        max_parallel: config
+            .pointer("/checkQueue/maxParallel")
+            .and_then(Value::as_u64)
+            .and_then(|count| usize::try_from(count).ok()),
+        heavy_max_parallel: usize::try_from(cq_u64(config, "heavyMaxParallel", 1)).unwrap_or(1),
+        skip_queue_seconds: cq_f64(config, "skipQueueSeconds", 10.0),
+    }
+}
+
+fn timeout_settings(config: &Value) -> TimeoutSettings {
+    let rules: Vec<TimeoutRule> = config
+        .pointer("/checkQueue/timeoutRules")
+        .and_then(|val| serde_json::from_value(val.clone()).ok())
+        .unwrap_or_default();
+
+    TimeoutSettings {
+        timeout_seconds: cq_u64(config, "timeoutSeconds", 120),
+        heavy_timeout_seconds: cq_u64(config, "heavyTimeoutSeconds", 360),
+        timeout_rules: rules,
+        timeout_headroom: cq_f64(config, "timeoutHeadroom", 2.0),
+        max_timeout_seconds: cq_u64(config, "maxTimeoutSeconds", 480),
+    }
+}
+
+/// The state file, as a JSON value.
+fn read_state(meta: &Path) -> Option<Value> {
+    serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()
+}
+
+/// `tryReview`: whether the workspace is a review environment; an unreadable state counts as one for a `review-` name.
+fn is_review(meta: &Path, ws: &str) -> bool {
+    read_state(meta).map_or_else(
+        || ws.starts_with("review-"),
+        |string| {
+            string
+                .pointer(&format!("/workspaces/{}/review", pointer_key(ws)))
+                .is_some_and(|res| !res.is_null())
+        },
+    )
+}
+
+fn pointer_key(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+/// Everything decided before the queue.
+#[derive(Debug)]
+struct Plan {
+    target: Target,
+    /// The shell-quoted command: what tickets, history and the pass store call it.
+    command: String,
+    inv: ShellInvocation,
+    heavy: bool,
+    class: Option<Class>,
+    timeout_seconds: u64,
+    stall_seconds: u64,
+    wait_seconds: u64,
+    gate: GateSettings,
+    caps: Caps,
+}
+
+struct Warnings(RefCell<Vec<String>>);
+
+/// The system shell lookups, with its warnings kept for the caller to print.
+struct Deps<'a> {
+    inner: SystemShell,
+    warnings: &'a Warnings,
+}
+
+fn ignore(_: &str) {}
+
+/// Drop a result that only says the other side is gone.
+fn swallow<Item, ErrorKind>(_: Result<Item, ErrorKind>) {}
+
+impl ShellDeps for Deps<'_> {
+    fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
+        self.inner.capture(command, dir)
+    }
+
+    fn read(&self, file: &Path) -> Option<String> {
+        self.inner.read(file)
+    }
+
+    fn store(&self, file: &Path, text: &str) -> std::io::Result<()> {
+        self.inner.store(file, text)
+    }
+
+    fn cache_dir(&self) -> PathBuf {
+        self.inner.cache_dir()
+    }
+
+    fn base(&self) -> HashMap<String, String> {
+        self.inner.base()
+    }
+
+    fn has(&self, command: &str) -> bool {
+        self.inner.has(command)
+    }
+
+    fn warn(&self, msg: &str) {
+        self.warnings.0.borrow_mut().push(msg.to_owned());
+    }
+}
+
+/// A repo's rules that need a work item's facts (its id, type or labels) are TypeScript's to judge.
+fn needs_item_facts(config: &Value) -> bool {
+    config
+        .pointer("/checkQueue/priorityRules")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|res| {
+            ["item", "type", "label"]
+                .iter()
+                .any(|kind| res.get(kind).is_some_and(|val| !val.is_null()))
+        })
+}
+
+/// `workspaceClass(claimContexts(...))`: the highest class of the workspace's claims. A claimed repo whose config does not load is
+/// left out, with a line in `notes`.
+fn class_of(
+    env: &Env,
+    located: &Located,
+    target: &Target,
+    notes: &mut Vec<String>,
+) -> Result<Option<Class>, Stop> {
+    let state = read_state(&env.meta()).ok_or(Stop::Fallback)?;
+    let claims = state
+        .pointer(&format!("/workspaces/{}/repos", pointer_key(&target.ws)))
+        .and_then(Value::as_object)
+        .ok_or(Stop::Fallback)?;
+    let mut loaded: Vec<(String, Option<String>, Value)> = Vec::new();
+
+    for (name, claim) in claims {
+        let branch = claim
+            .get("branch")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let config = if *name == target.repo {
+            target.config.clone()
+        } else {
+            let other = Located {
+                ws: target.ws.clone(),
+                repo: name.clone(),
+                repos: located.repos.clone(),
+                cwd: env.root.join(&target.ws).join(name),
+            };
+            match args::load(env, &other) {
+                Ok(tick) => tick.config,
+                Err(Stop::Fallback) => return Err(Stop::Fallback),
+                Err(Stop::Refuse(why)) => {
+                    notes.push(format!(
+                        "overbridge check: {name}'s config did not load, so its class is left out of {}'s: {why}",
+                        target.ws
+                    ));
+                    continue;
+                }
+            }
+        };
+        if needs_item_facts(&config) {
+            return Err(Stop::Fallback);
+        }
+        loaded.push((name.clone(), branch, config));
+    }
+    let contexts: Vec<ClaimContext<'_>> = loaded
+        .iter()
+        .map(|(name, branch, config)| ClaimContext {
+            config,
+            branch: branch.clone(),
+            item: None,
+            repo: Some(name.clone()),
+        })
+        .collect();
+
+    Ok(workspace_class(&contexts, &|_, _| None))
+}
+
+/// Everything from the repo's config to the class: the refusals and the settings of the run.
+fn plan(
+    env: &Env,
+    parsed: &Parsed,
+    located: &Located,
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+) -> Result<Plan, Exit> {
+    let argv = parsed.command.clone();
+    let target = args::load(env, located).map_err(|string| stopped(log, string))?;
+    let dir = target.dir.to_string_lossy().into_owned();
+    let cwd = target.cwd.to_string_lossy().into_owned();
+    let bin_dirs = strings(target.config.pointer("/checkQueue/binDirs"));
+    let local = with_local_bin(&argv, &cwd, &dir, &bin_dirs, &path_exists);
+    let warnings = Warnings(RefCell::new(Vec::new()));
+    let deps = Deps {
+        inner: SystemShell { warn: ignore },
+        warnings: &warnings,
+    };
+    let inv = shell_invocation(
+        &target.repo,
+        &target.dir,
+        target.shell_spec().as_ref(),
+        &local,
+        &target.cwd,
+        &deps,
+    );
+    for line in warnings.0.take() {
+        log(&line);
+    }
+    let inv = inv.map_err(|string| stopped(log, string))?;
+    let command = argv
+        .iter()
+        .map(|lhs| shell_quote(lhs))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    scope_check(&target.config, &argv, &command, vars, log)?;
+
+    let heavy = is_heavy(&argv);
+    let meta = env.meta();
+    let estimate = estimate_for(
+        &read_estimates(&meta),
+        &target.repo,
+        &redact_command(&command),
+    );
+    let limit = timeout_for(
+        &timeout_settings(&target.config),
+        &command,
+        heavy,
+        estimate.map(|err| err.run_ms),
+    );
+
+    if let Some(too_long) = timeout_refusal(parsed.timeout_seconds, limit.seconds) {
+        return Err(refused(log, &too_long));
+    }
+    let mut notes = Vec::new();
+    let class =
+        class_of(env, located, &target, &mut notes).map_err(|string| stopped(log, string))?;
+
+    if parsed.timeout_seconds.is_none() && limit.source != TimeoutSource::Default {
+        log(&format!(
+            "overbridge check: time limit {}s ({}): {command}",
+            limit.seconds,
+            limit.source.as_str()
+        ));
+    }
+    for note in &notes {
+        log(note);
+    }
+    let config = &target.config;
+
+    Ok(Plan {
+        timeout_seconds: parsed.timeout_seconds.unwrap_or(limit.seconds),
+        stall_seconds: cq_u64(config, "stallSeconds", 60),
+        wait_seconds: cq_u64(config, "waitSeconds", 900),
+        gate: gate_settings(config),
+        caps: Caps {
+            threads: cq_u64(config, "threads", 2),
+            heavy_threads: cq_u64(config, "heavyThreads", 1),
+            heavy_memory_mb: cq_u64(config, "heavyMemoryMb", 4096),
+        },
+        command,
+        inv,
+        heavy,
+        class,
+        target,
+    })
+}
+
+/// The scope rule of `check-scope.mode`: refuse (`enforce`), warn and go on, or skip the check (`off`).
+fn scope_check(
+    config: &Value,
+    argv: &[String],
+    command: &str,
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+) -> Result<(), Exit> {
+    let mode = config
+        .pointer("/checkScope/mode")
+        .and_then(Value::as_str)
+        .unwrap_or("enforce");
+
+    if mode == "off" {
+        return Ok(());
+    }
+    let max = config
+        .pointer("/checkScope/maxProjects")
+        .and_then(Value::as_u64)
+        .and_then(|count| usize::try_from(count).ok())
+        .unwrap_or(5);
+    let inherited: HashMap<String, String> = vars("NX_SKIP_NX_CACHE")
+        .map(|val| ("NX_SKIP_NX_CACHE".to_owned(), val))
+        .into_iter()
+        .collect();
+    let Some(refusal) = scope_refusal(argv, max, &inherited) else {
+        return Ok(());
+    };
+
+    if mode == "enforce" {
+        return Err(refused(
+            log,
+            &refusal_message(&format!("overbridge check refused: {command}"), &refusal),
+        ));
+    }
+    log(&refusal_message(
+        &format!(
+            "overbridge check: unscoped, running it anyway (check-scope.mode: warn): {command}"
+        ),
+        &refusal,
+    ));
+
+    Ok(())
+}
+
+/// The output of a bounded `git` (or other) call, or none when it fails, runs over `timeout_ms` or prints over `max_bytes`.
+fn bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child: Child = cmd.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let limit = u64::try_from(max_bytes)
+        .unwrap_or(u64::MAX)
+        .saturating_add(1);
+    let reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        drop(stdout.by_ref().take(limit).read_to_end(&mut buf));
+        buf
+    });
+    let status = wait_within(&mut child, Duration::from_millis(timeout_ms));
+    let bytes = reader.join().ok()?;
+
+    (status?.success() && bytes.len() <= max_bytes)
+        .then(|| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn git(dir: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C").arg(dir);
+
+    cmd
+}
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// `worktreeTree` of `src/turn-snapshot.ts`: the tree object of the worktree as it is now, tracked and untracked files, built in a
+/// throwaway index so the repo's own is never touched.
+fn worktree_tree(dir: &Path) -> Option<String> {
+    let tmp = std::env::temp_dir().join(format!(
+        "overbridge-turn-{}-{}",
+        std::process::id(),
+        TEMP_SEQ.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir_all(&tmp).ok()?;
+    let index = tmp.join("index");
+    let step = |args: &[&str]| {
+        let mut cmd = git(dir);
+        cmd.args(args).env("GIT_INDEX_FILE", &index);
+
+        bounded(cmd, GIT_TIMEOUT_MS, 64 * 1024 * 1024)
+    };
+    // no commit yet: the index then starts empty
+    drop(step(&["read-tree", "HEAD"]));
+    let tree = step(&["add", "-A", "--", "."])
+        .and_then(|_| step(&["write-tree"]))
+        .map(|tick| tick.trim().to_owned())
+        .filter(|tick| !tick.is_empty());
+    drop(std::fs::remove_dir_all(&tmp));
+
+    tree
+}
+
+/// `resolveRef`: the commit `reference` names in `dir`.
+fn resolve_ref(dir: &Path, reference: &str) -> Option<String> {
+    let mut cmd = git(dir);
+    cmd.args(["rev-parse", "--verify", "--quiet"])
+        .arg(format!("{reference}^{{commit}}"));
+
+    bounded(cmd, GIT_QUERY_TIMEOUT_MS, 1024 * 1024)
+        .map(|string| string.trim().to_owned())
+        .filter(|string| !string.is_empty())
+}
+
+/// The real `git ls-files` and file reads of a worktree.
+struct GitWorktree;
+
+impl Worktree for GitWorktree {
+    fn ls_files(&self, dir: &str) -> Option<String> {
+        let mut cmd = Command::new("git");
+        cmd.args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ])
+        .current_dir(dir);
+
+        bounded(cmd, GIT_QUERY_TIMEOUT_MS, LS_FILES_MAX_BYTES)
+    }
+
+    fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>> {
+        std::fs::read(Path::new(dir).join(path)).ok()
+    }
+}
+
+/// What a check's reuse is stamped with.
+struct Stamper<'a> {
+    worktree: &'a Path,
+    cwd: &'a Path,
+    command: &'a str,
+    /// The command's `check-inputs` globs.
+    inputs: Option<Vec<String>>,
+    ref_reuse: bool,
+}
+
+impl Stamper<'_> {
+    /// `currentStamp`: the inputs' stamp, else the tree (with the refs it names when the command reads any).
+    fn current(&self) -> Option<String> {
+        if let Some(globs) = &self.inputs {
+            return worktree_inputs_stamp(&self.worktree.to_string_lossy(), globs, &GitWorktree);
+        }
+        let tree = worktree_tree(self.worktree)?;
+
+        if self.ref_reuse {
+            return ref_stamp(&tree, self.command, &|res| resolve_ref(self.cwd, res));
+        }
+
+        Some(tree)
+    }
+}
+
+/// The wait for a turn sees time stop when a signal arrives, so it ends at once.
+struct StopClock<'a> {
+    stop: &'a Shared,
+}
+
+impl Clock for StopClock<'_> {
+    fn now_ms(&self) -> i64 {
+        if self.stop.signo.load(Ordering::SeqCst) == 0 {
+            SystemClock.now_ms()
+        } else {
+            i64::MAX / 2
+        }
+    }
+
+    fn sleep_ms(&self, ms: u64) {
+        let mut left = ms;
+
+        while left > 0 && self.stop.signo.load(Ordering::SeqCst) == 0 {
+            let slice = left.min(SLICE_MS);
+            SystemClock.sleep_ms(slice);
+            left -= slice;
+        }
+    }
+}
+
+/// What the signal thread and the run share.
+#[derive(Debug, Default)]
+struct Shared {
+    /// The first stop signal that arrived, or 0.
+    signo: AtomicI32,
+    /// The run's group leader, or 0 before it started.
+    run_pid: AtomicI64,
+}
+
+/// A thread that kills the run's group when SIGINT, SIGTERM or SIGHUP arrives.
+struct Watcher {
+    shared: Arc<Shared>,
+    shutdown: Option<oneshot::Sender<()>>,
+    handle: Option<JoinHandle<()>>,
+}
+
+fn signal_thread(
+    shared: &Shared,
+    grace_ms: u64,
+    ready: &mpsc::Sender<()>,
+    mut stop: oneshot::Receiver<()>,
+) {
+    let Ok(rt) = Builder::new_current_thread().enable_all().build() else {
+        swallow(ready.send(()));
+        return;
+    };
+    rt.block_on(async {
+        let (Ok(mut int), Ok(mut term), Ok(mut hup)) = (
+            signal(SignalKind::interrupt()),
+            signal(SignalKind::terminate()),
+            signal(SignalKind::hangup()),
+        ) else {
+            swallow(ready.send(()));
+            return;
+        };
+        swallow(ready.send(()));
+        let signo = tokio::select! {
+            _ = int.recv() => 2,
+            _ = term.recv() => 15,
+            _ = hup.recv() => 1,
+            _ = &mut stop => return,
+        };
+        shared.signo.store(signo, Ordering::SeqCst);
+        let pid = shared.run_pid.load(Ordering::SeqCst);
+
+        if pid > 0 {
+            kill_group(pid, grace_ms);
+        }
+    });
+}
+
+impl Watcher {
+    /// Start listening; returns once the handlers are installed.
+    fn start(grace_ms: u64) -> Self {
+        let shared = Arc::new(Shared::default());
+        let (shutdown, stop) = oneshot::channel();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let mine = Arc::clone(&shared);
+        let handle = thread::spawn(move || signal_thread(&mine, grace_ms, &ready_tx, stop));
+        swallow(ready_rx.recv());
+
+        Self {
+            shared,
+            shutdown: Some(shutdown),
+            handle: Some(handle),
+        }
+    }
+
+    fn signo(&self) -> i32 {
+        self.shared.signo.load(Ordering::SeqCst)
+    }
+
+    fn finish(mut self) {
+        if let Some(tx) = self.shutdown.take() {
+            swallow(tx.send(()));
+        }
+        if let Some(handle) = self.handle.take() {
+            drop(handle.join());
+        }
+    }
+}
+
+impl std::fmt::Debug for Watcher {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Watcher").finish_non_exhaustive()
+    }
+}
+
+/// The wait split in `record`'s unsigned form.
+fn record_waits(waits: &queue::WaitsMs) -> record::WaitsMs {
+    waits
+        .iter()
+        .filter_map(|(cause, ms)| {
+            let cause = match cause {
+                queue::WaitCause::Queue => record::WaitCause::Queue,
+                queue::WaitCause::HeadOfLine => record::WaitCause::HeadOfLine,
+                queue::WaitCause::Parallel => record::WaitCause::Parallel,
+                queue::WaitCause::Heavy => record::WaitCause::Heavy,
+                queue::WaitCause::Load => record::WaitCause::Load,
+                queue::WaitCause::Cpu => record::WaitCause::Cpu,
+                queue::WaitCause::Overhead => record::WaitCause::Overhead,
+                queue::WaitCause::Detached => record::WaitCause::Detached,
+            };
+
+            Some((cause, u64::try_from(*ms).ok().filter(|map_m| *map_m > 0)?))
+        })
+        .collect()
+}
+
+fn exit_code_of(status: ExitStatus) -> i32 {
+    status
+        .code()
+        .or_else(|| status.signal().map(|string| 128 + string))
+        .unwrap_or(1)
+}
+
+/// What a finished run left for the caller.
+#[derive(Debug)]
+struct Outcome {
+    code: i32,
+    /// The tail a failure replays.
+    tail: String,
+    /// The whole output, when a view asked for it.
+    output: String,
+}
+
+/// The paths and facts a run needs besides its plan.
+struct Ctx<'a> {
+    meta: &'a Path,
+    plan: &'a Plan,
+    vars: &'a dyn Fn(&str) -> Option<String>,
+    parsed: &'a Parsed,
+    /// Whether the run's output is read for the tail a failure replays.
+    reuse: bool,
+}
+
+fn has_view(pred: &Parsed) -> bool {
+    pred.quiet || pred.tail.is_some() || pred.grep.is_some()
+}
+
+/// A nested check inside a held run: the command runs at once, with no ticket and no history.
+fn run_nested(plan: &Plan) -> Result<Outcome, String> {
+    let inv = &plan.inv;
+    let (program, rest) = inv
+        .cmd
+        .split_first()
+        .ok_or_else(|| "empty command".to_owned())?;
+    let status = Command::new(program)
+        .args(rest)
+        .current_dir(&inv.cwd)
+        .envs(inv.env.iter().map(|(kind, val)| (kind, val)))
+        .status()
+        .map_err(|err| format!("{program}: {err}"))?;
+
+    Ok(Outcome {
+        code: exit_code_of(status),
+        tail: String::new(),
+        output: String::new(),
+    })
+}
+
+/// `ms` as an `f64`, exact below 2^53, which no millisecond timestamp or span reaches.
+fn ms_f64(ms: i64) -> f64 {
+    let fallback = if ms < 0 { i32::MIN } else { i32::MAX };
+    let high = i32::try_from(ms >> 32).unwrap_or(fallback);
+    let low = u32::try_from(ms & 0xFFFF_FFFF).unwrap_or(0);
+
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
+}
+
+/// What a check ran on: the tree or inputs stamp (none when it cannot be stamped), where it ran, and which of the two.
+#[derive(Debug, Clone, Copy)]
+struct Content<'a> {
+    stamp: Option<&'a str>,
+    pass_dir: &'a str,
+    scope: ReplayScope,
+}
+
+/// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content.
+fn replay(
+    meta: &Path,
+    plan: &Plan,
+    content: &Content<'_>,
+    failures_since_ms: f64,
+    log: &mut dyn FnMut(&str),
+) -> Option<i32> {
+    let (repo, command) = (&plan.target.repo, &plan.command);
+    let Content {
+        stamp,
+        pass_dir,
+        scope,
+    } = *content;
+    let stamp = stamp?;
+
+    if passed_on(&read_passes(meta), repo, command, stamp, pass_dir) {
+        log(&format!(
+            "overbridge check: already passed on {}, not running it again (--force runs it anyway): {command}",
+            scope.text()
+        ));
+
+        return Some(0);
+    }
+    let now = ms_f64(system_clock_ms());
+    let failures = read_failures(meta);
+    let cached = failed_on(&failures, repo, command, stamp, pass_dir, now)?;
+
+    if cached.at_ms < failures_since_ms {
+        return None;
+    }
+    log(&replay_line(
+        cached.exit,
+        now - cached.at_ms,
+        scope,
+        command,
+    ));
+
+    if !cached.tail.is_empty() {
+        log(&format!(
+            "--- last output of that run ---\n{}\n---",
+            cached.tail
+        ));
+    }
+    log(&failure_marker(failure_kind(cached.exit, command), true));
+
+    Some(i32::try_from(cached.exit).unwrap_or(1))
+}
+
+/// Record what a finished run says about its stamp: a pass, a failure to replay, or that an older failure no longer stands.
+fn record_outcome(
+    meta: &Path,
+    plan: &Plan,
+    stamp: &str,
+    after: Option<&str>,
+    pass_dir: &str,
+    out: &Outcome,
+) {
+    let (repo, command) = (&plan.target.repo, &plan.command);
+    let code = i64::from(out.code);
+    let now = ms_f64(system_clock_ms());
+
+    if should_record(code, Some(stamp), after) {
+        record_pass(meta, repo, command, stamp, now, pass_dir);
+        record_failure(meta, repo, command, None, pass_dir);
+    } else if after == Some(stamp) && replayable_failure(code, &out.tail) {
+        let failure = Failure {
+            tree: stamp.to_owned(),
+            at_ms: now,
+            exit: code,
+            tail: out.tail.clone(),
+        };
+        record_failure(meta, repo, command, Some(failure), pass_dir);
+    } else if after == Some(stamp) && code > 0 && code < i64::from(GAVE_UP) {
+        // the command ran to an end that cannot be replayed: an older failure on this tree no longer stands
+        record_failure(meta, repo, command, None, pass_dir);
+    }
+}
+
+/// Run `overbridge check [repo] -- <cmd>`: `args` are the words after `check`, `vars` reads the environment, `log` gets each line
+/// for stderr (without its newline). The command's own output goes straight to this process's stdout and stderr, so `out` is not written.
+pub fn run(
+    env: &Env,
+    args: &[String],
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+    _out: &mut dyn Write,
+) -> Exit {
+    let parsed = match args::parse(args) {
+        Parse::Run(pred) => *pred,
+        Parse::Fallback => return Exit::Fallback,
+        Parse::Refuse(message) => return refused(log, &message),
+    };
+
+    if set(vars, "CLAUDECODE") || set(vars, HOLD_ENV) {
+        return Exit::Fallback;
+    }
+    let located = match args::locate(env, &parsed) {
+        Ok(lhs_line) => lhs_line,
+        Err(stop) => return stopped(log, stop),
+    };
+
+    if let Some(runner) = runner_refusal(&parsed.command.join(" ")) {
+        return refused(log, &runner);
+    }
+    if let Some(chained) = chain_refusal(&parsed.command, &located.repo) {
+        return refused(log, &chained);
+    }
+    let plan = match plan(env, &parsed, &located, vars, log) {
+        Ok(pred) => pred,
+        Err(exit) => return exit,
+    };
+
+    match finish(env, &parsed, &plan, vars, log) {
+        Ok(code) | Err(Exit::Code(code)) => Exit::Code(code),
+        Err(Exit::Fallback) => Exit::Fallback,
+    }
+}
+
+/// From the stamps to the last line: reuse, the run, the records and the printed output.
+fn finish(
+    env: &Env,
+    parsed: &Parsed,
+    plan: &Plan,
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+) -> Result<i32, Exit> {
+    let meta = env.meta();
+    let config = &plan.target.config;
+    let command = &plan.command;
+    let inputs = config
+        .get("checkInputs")
+        .and_then(|idx| idx.get(command.as_str()))
+        .map(|guard| strings(Some(guard)));
+    let reads_ref = reads_a_ref(command);
+    let ref_reuse = reads_ref && inputs.is_none() && ref_reuse_configured(config);
+    let stamper = Stamper {
+        worktree: &plan.target.dir,
+        cwd: &plan.inv.cwd,
+        command,
+        inputs,
+        ref_reuse,
+    };
+    let stamp = run_stamp(parsed, &stamper, reads_ref, log);
+    let pass_dir = js_relative(&plan.target.dir, &plan.inv.cwd);
+    let scope = replay_scope(&stamper);
+    let since = if parsed.fresh { f64::INFINITY } else { 0.0 };
+
+    let content = Content {
+        stamp: stamp.as_deref(),
+        pass_dir: &pass_dir,
+        scope,
+    };
+
+    if let Some(code) = replay(&meta, plan, &content, since, log) {
+        return Ok(code);
+    }
+    let view = has_view(parsed);
+    let reuse = stamp.is_some() && output_is_piped(vars);
+    let ctx = Ctx {
+        meta: &meta,
+        plan,
+        vars,
+        parsed,
+        reuse,
+    };
+    let started = system_clock_ms();
+    let outcome = if set(vars, HELD_ENV) {
+        run_nested(plan).map_err(|err| refused(log, &err))?
+    } else {
+        queued(&ctx, log)?
+    };
+    let code = outcome.code;
+    let after = stamp.as_deref().and_then(|_| stamper.current());
+
+    if let Some(st) = stamp.as_deref() {
+        record_outcome(&meta, plan, st, after.as_deref(), &pass_dir, &outcome);
+    }
+
+    if view {
+        let elapsed_ms = system_clock_ms() - started;
+
+        for line in outcome_lines(parsed, &outcome.output, code, elapsed_ms, command) {
+            log(&line);
+        }
+    }
+    if code != 0 {
+        log(&failure_marker(
+            failure_kind(i64::from(code), command),
+            false,
+        ));
+    }
+
+    Ok(code)
+}
+
+/// Whether the config lets a check that reads refs reuse a pass (on unless configured off).
+fn ref_reuse_configured(config: &Value) -> bool {
+    config
+        .pointer("/checkQueue/reuseRefChecks")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// The stamp to reuse a pass by, or `None` when this run may not reuse one.
+fn run_stamp(
+    parsed: &Parsed,
+    stamper: &Stamper<'_>,
+    reads_ref: bool,
+    log: &mut dyn FnMut(&str),
+) -> Option<String> {
+    let stamp = if parsed.force || (reads_ref && !stamper.ref_reuse) {
+        None
+    } else {
+        stamper.current()
+    };
+
+    if stamper.inputs.is_some() && !parsed.force && stamp.is_none() && !reads_ref {
+        log(&format!(
+            "overbridge check: check-inputs for this command matched no readable file (or git ls-files failed), so it runs without reuse: {}",
+            stamper.command
+        ));
+    }
+
+    stamp
+}
+
+fn replay_scope(stamper: &Stamper<'_>) -> ReplayScope {
+    if stamper.inputs.is_some() {
+        ReplayScope::Inputs
+    } else {
+        ReplayScope::Tree
+    }
+}
+
+/// Whether the output is captured by a caller or neither stream is a terminal.
+fn output_is_piped(vars: &dyn Fn(&str) -> Option<String>) -> bool {
+    set(vars, CAPTURE_ENV) || (!std::io::stdout().is_terminal() && !std::io::stderr().is_terminal())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    fn words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[rstest]
+    #[case("nx run web:test", true)]
+    #[case("nx graph", false)]
+    #[case("nx show projects", false)]
+    #[case("nx", true)]
+    #[case("tsc --noEmit", true)]
+    #[case("tsc --version", false)]
+    #[case("vitest run a.ts", true)]
+    #[case("bun test", true)]
+    #[case("pnpm test", true)]
+    #[case("pnpm test:unit", true)]
+    #[case("pnpm dev", false)]
+    #[case("echo hi", false)]
+    #[case("sh -c vitest", true)]
+    fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
+        assert_eq!(is_heavy(&words(command)), heavy, "{command}");
+    }
+
+    #[rstest]
+    #[case(
+        "npx vitest",
+        Some(
+            "`npx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
+        )
+    )]
+    #[case(
+        "pnpm dlx tsc",
+        Some(
+            "`pnpm dlx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
+        )
+    )]
+    #[case("vitest run", None)]
+    fn bans_package_runners(#[case] command: &str, #[case] want: Option<&str>) {
+        assert_eq!(runner_refusal(command).as_deref(), want);
+    }
+
+    fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(kind, val)| ((*kind).to_owned(), (*val).to_owned()))
+            .collect();
+
+        move |kind| map.get(kind).cloned()
+    }
+
+    fn pairs(env: &[(String, String)]) -> Vec<(&str, &str)> {
+        env.iter()
+            .map(|(kind, val)| (kind.as_str(), val.as_str()))
+            .collect()
+    }
+
+    const CAPS: Caps = Caps {
+        threads: 2,
+        heavy_threads: 1,
+        heavy_memory_mb: 4096,
+    };
+
+    const WHO: Who<'static> = Who {
+        ws: "w",
+        repo: "app",
+        review: false,
+        heavy: false,
+    };
+
+    #[test]
+    fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
+        let env = check_env(&CAPS, &WHO, Path::new("/m"), &vars(&[]));
+
+        assert_eq!(
+            pairs(&env),
+            vec![
+                ("NX_DAEMON", "false"),
+                ("NX_PARALLEL", "2"),
+                ("NG_BUILD_MAX_WORKERS", "2"),
+                ("GOMAXPROCS", "2"),
+                ("UV_THREADPOOL_SIZE", "2"),
+                ("VITEST_MAX_WORKERS", "2"),
+                ("NX_CACHE_DIRECTORY", "/m/nx-cache/app"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memory() {
+        let env = check_env(
+            &CAPS,
+            &Who {
+                heavy: true,
+                review: true,
+                ..WHO
+            },
+            Path::new("/m"),
+            &vars(&[("NODE_OPTIONS", "--trace-warnings")]),
+        );
+
+        assert_eq!(
+            pairs(&env),
+            vec![
+                ("NX_DAEMON", "false"),
+                ("NX_PARALLEL", "1"),
+                ("NG_BUILD_MAX_WORKERS", "1"),
+                ("GOMAXPROCS", "1"),
+                ("UV_THREADPOOL_SIZE", "1"),
+                ("VITEST_MAX_WORKERS", "1"),
+                ("NX_CACHE_DIRECTORY", "/m/nx-cache/app/w"),
+                ("NODE_OPTIONS", "--trace-warnings --max-old-space-size=4096"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
+        let kept = check_env(
+            &CAPS,
+            &WHO,
+            Path::new("/m"),
+            &vars(&[("NX_CACHE_DIRECTORY", "/mine")]),
+        );
+        let zero = Caps {
+            threads: 0,
+            heavy_threads: 0,
+            ..CAPS
+        };
+        let heavy = check_env(
+            &zero,
+            &Who { heavy: true, ..WHO },
+            Path::new("/m"),
+            &vars(&[]),
+        );
+        let own = check_env(
+            &CAPS,
+            &Who { heavy: true, ..WHO },
+            Path::new("/m"),
+            &vars(&[("NODE_OPTIONS", "--max-old-space-size=100")]),
+        );
+
+        assert!(
+            !pairs(&kept)
+                .iter()
+                .any(|(kind, _)| *kind == "NX_CACHE_DIRECTORY")
+        );
+        assert_eq!(
+            pairs(&heavy),
+            vec![("NODE_OPTIONS", "--max-old-space-size=4096")]
+        );
+        assert!(!pairs(&own).iter().any(|(kind, _)| *kind == "NODE_OPTIONS"));
+    }
+
+    #[test]
+    fn waits_convert_to_the_records_unsigned_form() {
+        let waits = queue::WaitsMs::from([
+            (queue::WaitCause::Parallel, 1_500),
+            (queue::WaitCause::Queue, 20),
+            (queue::WaitCause::Cpu, 0),
+            (queue::WaitCause::Load, -5),
+        ]);
+        let want = record::WaitsMs::from([
+            (record::WaitCause::Queue, 20),
+            (record::WaitCause::Parallel, 1_500),
+        ]);
+
+        assert_eq!(record_waits(&waits), want);
+    }
+}

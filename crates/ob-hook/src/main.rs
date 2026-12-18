@@ -3,8 +3,7 @@
 use std::io::{Read as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{Pace as _, SystemPace};
@@ -127,32 +126,41 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
         });
-    let answered = Arc::new(AtomicBool::new(false));
-    let watchdog = Arc::clone(&answered);
-
-    std::thread::spawn(move || {
-        SystemPace.pause(GUARD_DEADLINE);
-
-        if !watchdog.swap(true, Ordering::SeqCst) {
-            let outcome = ob_hook::guard::timed_out(tool.as_deref(), agent);
-
-            emit(&outcome);
-            #[expect(
-                clippy::exit,
-                reason = "the deadline answered; the guard thread is still deciding and must not answer twice"
-            )]
-            std::process::exit(i32::from(outcome.code));
-        }
-    });
-
     let record = args.iter().any(|arg| arg == "--record");
-    let outcome = with_ports(env, home, |ports| {
-        ob_hook::guard::run_guard(env, &text, record, &var, "", ports, &mut timer)
+    let (sender, receiver) = mpsc::channel();
+    let (worker_env, worker_home) = (env.clone(), home.to_path_buf());
+
+    // the guard decides on a worker so the deadline can answer without it: when main returns, the worker ends with the process
+    std::thread::spawn(move || {
+        let outcome = with_ports(&worker_env, &worker_home, |ports| {
+            ob_hook::guard::run_guard(
+                &worker_env,
+                &ob_hook::guard::GuardCall {
+                    raw: &text,
+                    record,
+                    version: "",
+                },
+                &var,
+                ports,
+                &mut timer,
+            )
+        });
+
+        drop(sender.send(outcome));
     });
 
-    if answered.swap(true, Ordering::SeqCst) {
-        return ExitCode::from(2);
-    }
+    let outcome = match receiver.recv_timeout(GUARD_DEADLINE) {
+        Ok(outcome) => outcome,
+        Err(RecvTimeoutError::Timeout) => ob_hook::guard::timed_out(tool.as_deref(), agent),
+        Err(RecvTimeoutError::Disconnected) => ob_hook::guard::Outcome {
+            code: 2,
+            stdout: None,
+            stderr: Some(
+                "overbridge guard: internal error, blocking to be safe: the guard stopped without an answer"
+                    .to_owned(),
+            ),
+        },
+    };
 
     emit(&outcome);
 

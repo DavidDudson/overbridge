@@ -8,6 +8,9 @@
 //! the stale value with a [`Refresh`] future. The refetch makes progress while anything polls it (that future, or
 //! any later call for the key); spawn it to run it in the background.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 mod cache;
 mod clock;
 mod flight;

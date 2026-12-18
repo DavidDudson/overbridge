@@ -530,14 +530,15 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
 }
 
 /// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
+///
+/// The line to log comes back with the exit instead of through a callback.
 pub fn run_with(
     env: &Env,
     git: &dyn Git,
     runner: &dyn Runner,
     vars: &dyn Fn(&str) -> Option<String>,
     now: &dyn Fn() -> i64,
-    log: &mut dyn FnMut(&str),
-) -> Exit {
+) -> (Exit, Option<String>) {
     let values = Values::new(&env.meta());
     let ctx = Ctx {
         runner,
@@ -547,12 +548,8 @@ pub fn run_with(
     };
 
     match try_refresh(env, git, &ctx, now()) {
-        Ok(line) => {
-            log(&line);
-
-            Exit::Code(0)
-        }
-        Err(_) => Exit::Fallback,
+        Ok(line) => (Exit::Code(0), Some(line)),
+        Err(_) => (Exit::Fallback, None),
     }
 }
 
@@ -566,14 +563,19 @@ pub fn run(env: &Env, git: &dyn Git, _args: &[&str], log: &mut dyn FnMut(&str)) 
             .unwrap_or_default()
     };
 
-    run_with(
+    let (exit, line) = run_with(
         env,
         git,
         &CommandRunner,
         &|key_k| std::env::var(key_k).ok(),
         &now,
-        log,
-    )
+    );
+
+    if let Some(line) = line {
+        log(&line);
+    }
+
+    exit
 }
 
 #[cfg(test)]

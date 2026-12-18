@@ -9,7 +9,7 @@ use crate::config::{self, GuardConfig, Sources};
 use crate::orchestrator::{OrchCtx, check_orchestrator};
 use crate::rm_allow;
 use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
-use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
+use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 
 /// What the guard decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,7 +125,7 @@ pub fn decide(
                 home,
                 read_paths: cfg.read_paths,
                 read_root_config: cfg.read_root_config,
-                review,
+                setting: Setting::from(review),
                 deny: cfg.deny,
                 require_check: cfg.require_check,
                 require_check_scripts: cfg.require_check_scripts,

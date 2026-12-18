@@ -38,6 +38,7 @@ ob-proto = 0
 ob-shellview = 0
 ob-spawn = 0
 ob-smoke = 0
+ob-stacks = 1
 ob-sweep = 3
 ob-work = 3
 ob-testkit = 0
@@ -58,12 +59,12 @@ default = 3
 [fan-out.crates]
 ob = 8
 ob-check = 7
-ob-cli = 5
+ob-cli = 6
 ob-guard = 4
-ob-work = 7
+ob-work = 8
 obd-cmd = 4
 ob-hook = 9
-obd = 14
+obd = 15
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -108,9 +109,9 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 83
 ob-checkq = 153
-ob-cli = 116
+ob-cli = 113
 ob-config = 20
-ob-diff = 44
+ob-diff = 43
 ob-fs = 29
 ob-gh = 265
 ob-prlist = 22
@@ -127,6 +128,7 @@ ob-proto = 117
 ob-pty = 69
 ob-shellview = 36
 ob-spawn = 1
+ob-stacks = 18
 ob-sweep = 51
 ob-testkit = 8
 ob-turn = 63
@@ -137,7 +139,7 @@ ob-work = 12
 ob = 14
 obd-client = 14
 obd-cmd = 2
-obd = 476
+obd = 461
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -171,17 +173,14 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-gh/tests/prlist.rs" = 1025
-"crates/ob-cli/src/prlist_refresh.rs" = 1235
-"crates/ob-check/src/args.rs" = 1803
-"crates/ob-check/src/flow.rs" = 1575
-"crates/ob-checkq/src/pass.rs" = 1669
-"crates/ob-config/src/repo.rs" = 1586
-"crates/ob-config/src/root.rs" = 2048
-"crates/ob-history/src/call_views.rs" = 1119
-"crates/ob-history/src/summary/mod.rs" = 1127
-"crates/ob-mux/src/tmux.rs" = 1057
-"crates/obd/src/daemon.rs" = 1150
+"crates/ob-gh/tests/it/prlist.rs" = 1009
+"crates/ob-cli/src/prlist_refresh.rs" = 1229
+"crates/ob-check/src/args.rs" = 1799
+"crates/ob-check/src/flow/mod.rs" = 1331
+"crates/ob-checkq/src/pass.rs" = 1660
+"crates/ob-config/src/repo/mod.rs" = 1488
+"crates/ob-config/src/root/mod.rs" = 1980
+"crates/ob-mux/src/tmux.rs" = 1052
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
 # ceiling sits above the real count). Each layer of the typed-error migration lowers the rows of the crates it
@@ -193,10 +192,7 @@ max = 1000
 default = 0
 
 [panic-allow.crates]
-ob-config = 6
-ob-history = 1
 ob-shellview = 1
-obd = 1
 
 # Functions outside tests returning Result<_, String | &str | Box<dyn Error>>.
 [stringly-error]
@@ -206,20 +202,18 @@ default = 0
 ob-check = 3
 ob-checkq = 1
 ob-cli = 1
-ob-gh = 47
+ob-gh = 46
 ob-guard = 4
-ob-history = 1
 ob-hook = 1
 ob-mcp = 7
 ob-testkit = 2
-obd = 16
+obd = 7
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
 default = 0
 
 [anyhow-in-lib.crates]
-ob-history = 12
 obd = 2
 
 # assert!, assert_eq!, assert_ne! and debug_assert* outside tests; const { assert!(..) } is fine.
