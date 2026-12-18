@@ -50,7 +50,7 @@ pub(crate) fn set_mark(
     let at = i64::try_from(ctx.now_ms)
         .ok()
         .and_then(ob_cli::prlist_rows::iso)
-        .ok_or(Failure::Fallback)?;
+        .ok_or_else(|| Failure::say("Invalid time value"))?;
     let mut mark = Map::new();
     mark.insert("reason".to_owned(), json!(reason));
     mark.insert("at".to_owned(), json!(at));

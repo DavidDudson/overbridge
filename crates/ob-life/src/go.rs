@@ -12,6 +12,19 @@ use crate::state::read_state_value;
 
 const USAGE: &str = "usage: overbridge go <n>|<name>|next|prev";
 
+/// The digits `digits` as JavaScript's `String(Number(digits))` shows them: a double, in exponent form from 1e21, `Infinity` past its range.
+fn js_number(digits: &str) -> String {
+    let value: f64 = digits.parse().unwrap_or(f64::INFINITY);
+
+    if value.is_infinite() {
+        "Infinity".to_owned()
+    } else if value < 1e21 {
+        format!("{value}")
+    } else {
+        format!("{value:e}").replacen('e', "e+", 1)
+    }
+}
+
 /// The tab `arg` asks for among `tabs`, or why not.
 fn pick(
     tabs: &[String],
@@ -20,16 +33,19 @@ fn pick(
     pinned: usize,
 ) -> Result<String, Failure> {
     if !arg.is_empty() && arg.bytes().all(|byte| byte.is_ascii_digit()) {
-        let number: usize = arg.parse().map_err(|_huge| Failure::Fallback)?;
         let numbered = tabs.len().saturating_sub(pinned);
-        let found = number
-            .checked_sub(1)
+        // a number too big for usize is past the end of any list
+        let found = arg
+            .parse::<usize>()
+            .ok()
+            .and_then(|number| number.checked_sub(1))
             .filter(|index| *index < numbered)
             .and_then(|index| tabs.get(pinned.saturating_add(index)));
 
         return found.cloned().ok_or_else(|| {
             Failure::say(format!(
-                "no workspace {number}: {numbered} workspace{}",
+                "no workspace {}: {numbered} workspace{}",
+                js_number(arg),
                 if numbered == 1 { "" } else { "s" }
             ))
         });
@@ -54,7 +70,8 @@ fn pick(
             .checked_rem(tabs.len())
             .and_then(|index| tabs.get(index))
             .cloned()
-            .ok_or(Failure::Fallback);
+            // the remainder is none only for no tabs, and a current tab was found in them
+            .ok_or_else(|| Failure::say("only one tab"));
     }
 
     if tabs.iter().any(|tab| tab == arg) {
@@ -94,28 +111,15 @@ fn tabless_hint(ctx: &Ctx<'_>, arg: &str) -> String {
     }
 }
 
-/// `overbridge go`. TypeScript has no `go` to fall back to, so what this port cannot read is a message.
+/// `overbridge go`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    go(ctx, words).map_err(|failure| match failure {
-        Failure::Fallback => Failure::say(
-            "go: an argument or a state.json record of a shape this command does not read",
-        ),
-        Failure::Message(text) => Failure::Message(text),
-    })
-}
-
-fn go(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(words, &[], &[])?;
     let [arg] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
     };
     let list = sidebar_tabs(ctx, &ctx.mux.tabs())?;
-    let tab = pick(&list, ctx.mux.current_tab().as_deref(), arg, pinned()).map_err(|failure| {
-        match failure {
-            Failure::Message(text) => Failure::say(format!("{text}{}", tabless_hint(ctx, arg))),
-            Failure::Fallback => Failure::Fallback,
-        }
-    })?;
+    let tab = pick(&list, ctx.mux.current_tab().as_deref(), arg, pinned())
+        .map_err(|failure| Failure::say(format!("{failure}{}", tabless_hint(ctx, arg))))?;
     let moved = ctx.mux.go_to_tab(&tab, None);
 
     if !moved.ok {
@@ -180,6 +184,20 @@ mod tests {
         let got = pick(&tabs(), current, arg, 1).map_err(|failure| failure.to_string());
 
         assert_eq!(got, want.map(str::to_owned).map_err(str::to_owned));
+    }
+
+    #[rstest]
+    #[case::exact("9007199254740993", "9007199254740992")]
+    #[case::beyond_a_u64("123456789012345678901", "123456789012345680000")]
+    #[case::exponent_form("1000000000000000000000", "1e+21")]
+    #[case::exponent_digits("12345600000000000000000000", "1.23456e+25")]
+    #[case::past_the_double_range(&"9".repeat(400), "Infinity")]
+    fn a_huge_number_is_printed_as_javascript_prints_it(#[case] digits: &str, #[case] want: &str) {
+        assert_eq!(super::js_number(digits), want);
+        assert_eq!(
+            pick(&tabs(), Some("a"), digits, 1).map_err(|failure| failure.to_string()),
+            Err(format!("no workspace {want}: 2 workspaces"))
+        );
     }
 
     #[test]

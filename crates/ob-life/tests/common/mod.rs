@@ -87,8 +87,7 @@ pub(crate) fn drive(
             mux,
             var: &|key| vars.get(key).cloned(),
         },
-    )
-    .unwrap_or(-1);
+    );
 
     Ok(Ran {
         code,

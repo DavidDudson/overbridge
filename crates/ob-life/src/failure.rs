@@ -1,20 +1,14 @@
-//! How a command stops: with TypeScript's words, or by handing the whole command back.
+//! How a command stops: with TypeScript's words, printed as `overbridge: <message>` with exit code 1.
 
 use thiserror::Error;
 
-/// Why a command did not finish.
+/// Why a command did not finish: the message to print.
 #[derive(Debug, Error)]
-pub(crate) enum Failure {
-    /// TypeScript words this failure: print it as `overbridge: <message>` and exit 1.
-    #[error("{0}")]
-    Message(String),
-    /// Nothing was changed and this port does not read the input: run the TypeScript CLI.
-    #[error("run the TypeScript CLI")]
-    Fallback,
-}
+#[error("{0}")]
+pub(crate) struct Failure(String);
 
 impl Failure {
     pub(crate) fn say(text: impl Into<String>) -> Self {
-        Self::Message(text.into())
+        Self(text.into())
     }
 }

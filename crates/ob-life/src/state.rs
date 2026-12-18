@@ -32,7 +32,7 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
 }
 
 /// What `describeValue` in `src/util.ts` calls `value`, for an error about a value that should have been something else.
-const fn describe(value: Option<&Value>) -> &'static str {
+pub(crate) const fn describe(value: Option<&Value>) -> &'static str {
     match value {
         None => "missing",
         Some(Value::Null) => "null",
@@ -151,6 +151,16 @@ pub(crate) fn mapping_or_empty(value: Option<&Value>) -> Record {
         .unwrap_or_default()
 }
 
+/// The claims of a workspace record, worded as `repo_names` words a record whose `repos` is not a mapping.
+pub(crate) fn repos_of_mut(record: &mut Record) -> Result<&mut Record, Failure> {
+    repo_names(record)?;
+
+    record
+        .get_mut("repos")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| Failure::say("state record has no repos"))
+}
+
 /// The repos a workspace record holds, in the order JavaScript lists them: integer-like names ascending, then the rest as written.
 pub(crate) fn repo_names(record: &Record) -> Result<Vec<String>, Failure> {
     let repos = match record.get("repos") {
@@ -199,7 +209,7 @@ mod tests {
 
     fn fault(result: Result<impl std::fmt::Debug, Failure>) -> String {
         match result {
-            Err(Failure::Message(text)) => text,
+            Err(failure) => failure.to_string(),
             other => panic!("{other:?}"),
         }
     }

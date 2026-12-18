@@ -84,3 +84,38 @@ fn a_mark_goes_stale_when_head_moves() -> Res<()> {
 
     Ok(())
 }
+
+#[test]
+fn unmark_drops_the_mark_and_a_record_without_repos_is_refused() -> Res<()> {
+    let world = world("")?;
+    let drive_ws =
+        |name: &str, words: &[&str]| drive(&world, Some(name), &args(words), &mux(), &[]);
+    drive_ws("w1", &["cleanup", "mark", "--reason", "spike"])?;
+    let ran = drive_ws("w1", &["cleanup", "unmark"])?;
+    let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
+        world.root.join(".overbridge/state.json"),
+    )?)?;
+
+    assert_eq!(
+        (
+            ran.code,
+            ran.err.as_str(),
+            state.pointer("/workspaces/w1/cleanup")
+        ),
+        (0, "w1 is no longer marked for cleanup", None)
+    );
+
+    let path = world.root.join(".overbridge/state.json");
+    std::fs::write(
+        &path,
+        std::fs::read_to_string(&path)?.replacen("\"repos\": {", "\"repos\": 5, \"was\": {", 1),
+    )?;
+    let odd = drive_ws("w1", &["release"])?;
+
+    assert_eq!(
+        (odd.code, odd.err.as_str()),
+        (1, "overbridge: state record has repos as a number")
+    );
+
+    Ok(())
+}
