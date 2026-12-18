@@ -2,12 +2,13 @@
 
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, Stdio};
-use std::thread::sleep;
 use std::time::Duration;
 
-use rustix::process::{Pid, Signal, kill_process_group};
+use ob_fs::{Pace as _, SystemPace};
+use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 
 use crate::driver::{Process, ProcessError};
+use crate::launch::BROWSER_TMPDIR;
 
 /// Time the browser gets to leave after SIGTERM before SIGKILL, and after SIGKILL before giving up.
 const TERM_GRACE_MS: u64 = 5_000;
@@ -40,16 +41,24 @@ impl ChildProcess {
             .is_none_or(|child| child.try_wait().map_or(true, |status| status.is_some()))
     }
 
-    fn wait_gone(&mut self, grace_ms: u64) -> bool {
+    /// Waits until the leader is reaped and no member of its group is left, or the grace is over.
+    fn wait_gone(&mut self, pid: u32, grace_ms: u64) -> bool {
         let mut waited = 0;
 
-        while !self.exited() && waited < grace_ms {
-            sleep(Duration::from_millis(POLL_MS));
+        while (group_alive(pid) || !self.exited()) && waited < grace_ms {
+            SystemPace.pause(Duration::from_millis(POLL_MS));
             waited = waited.saturating_add(POLL_MS);
         }
 
-        self.exited()
+        self.exited() && !group_alive(pid)
     }
+}
+
+fn group_alive(pid: u32) -> bool {
+    i32::try_from(pid)
+        .ok()
+        .and_then(Pid::from_raw)
+        .is_some_and(|group| test_kill_process_group(group).is_ok())
 }
 
 fn signal_group(pid: u32, signal: Signal) {
@@ -61,8 +70,19 @@ fn signal_group(pid: u32, signal: Signal) {
 
 impl Process for ChildProcess {
     fn launch(&mut self) -> Result<u32, ProcessError> {
+        if self.args.iter().any(|arg| arg == "--remote-debugging-pipe") {
+            return Err(ProcessError(
+                "--remote-debugging-pipe needs the pipe fds of the screencast layer".to_owned(),
+            ));
+        }
+
+        if let Some(child) = self.child.take() {
+            self.terminate(child.id());
+        }
+
         let child = Command::new(&self.program)
             .args(&self.args)
+            .env("TMPDIR", BROWSER_TMPDIR)
             .envs(self.env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -84,12 +104,20 @@ impl Process for ChildProcess {
     fn terminate(&mut self, pid: u32) {
         signal_group(pid, Signal::TERM);
 
-        if !self.wait_gone(TERM_GRACE_MS) {
+        if !self.wait_gone(pid, TERM_GRACE_MS) {
             signal_group(pid, Signal::KILL);
-            self.wait_gone(KILL_GRACE_MS);
+            self.wait_gone(pid, KILL_GRACE_MS);
         }
 
         self.child = None;
+    }
+}
+
+impl Drop for ChildProcess {
+    fn drop(&mut self) {
+        if let Some(pid) = self.child.as_ref().map(Child::id) {
+            self.terminate(pid);
+        }
     }
 }
 
@@ -109,6 +137,32 @@ mod tests {
         assert!(process.alive(pid));
         process.terminate(pid);
         assert!(!process.alive(pid));
+        assert!(!group_alive(pid), "a member of the group survived");
+    }
+
+    #[test]
+    fn dropping_the_runner_ends_the_group() {
+        let mut process = ChildProcess::new(
+            "sh".to_owned(),
+            vec!["-c".to_owned(), "sleep 30 & wait".to_owned()],
+            Vec::new(),
+        );
+        let pid = process.launch().unwrap();
+
+        drop(process);
+
+        assert!(!group_alive(pid));
+    }
+
+    #[test]
+    fn the_pipe_flag_is_refused_until_its_fds_exist() {
+        let mut process = ChildProcess::new(
+            "true".to_owned(),
+            vec!["--remote-debugging-pipe".to_owned()],
+            Vec::new(),
+        );
+
+        process.launch().unwrap_err();
     }
 
     #[test]
@@ -116,7 +170,7 @@ mod tests {
         let mut process = ChildProcess::new("true".to_owned(), Vec::new(), Vec::new());
         let pid = process.launch().unwrap();
 
-        assert!(process.wait_gone(2_000));
+        assert!(process.wait_gone(pid, 2_000));
         assert!(!process.alive(pid));
     }
 

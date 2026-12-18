@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 pub const MAX_MESSAGE_BYTES: usize = 32 * 1024 * 1024;
 
 /// What the browser sent.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
     /// The answer to the request with this id.
     Response {

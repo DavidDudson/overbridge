@@ -86,8 +86,11 @@ impl<P: Process, S: Surface> Driver<P, S> {
                 }
             }
             None => {
-                if event == Event::Crashed {
-                    self.pid = None;
+                if event == Event::Crashed
+                    && let Some(pid) = self.pid.take()
+                {
+                    // the leader is gone; its helpers are not
+                    self.process.terminate(pid);
                 }
             }
         }
@@ -204,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn a_process_that_dies_unasked_is_a_crash_without_a_terminate() {
+    fn a_process_that_dies_unasked_is_a_crash_and_its_group_is_cleaned_up() {
         let (mut driver, log, alive) = driver(false);
 
         driver.handle(Event::Open, 0).unwrap();
@@ -212,7 +215,7 @@ mod tests {
         *alive.borrow_mut() = false;
         driver.tick(20).unwrap();
 
-        assert_eq!(*log.borrow(), ["launch", "reveal"]);
+        assert_eq!(*log.borrow(), ["launch", "reveal", "terminate 42"]);
         assert_eq!((driver.phase(), driver.pid()), (Phase::Closed, None));
     }
 }
