@@ -89,7 +89,7 @@ A registry maps each state and pending kind to a label, glyph and colour. Defaul
 
 A new crate `ob-state`: pure, depending on `serde` and `serde_json` only (no workspace crate), one workspace member, so the 270-crate budget is untouched. It keeps the pub surface of `ob-proto` and `ob-view` from growing beyond what the view-model fields need; the ceilings are in `arch/arch.toml`. `ob-view`, `obd` and `ob-watch` depend on it; panes read the JSON.
 
-The view-model gains an optional `state` object (`headline`, `chips[]`, `pending[]`, `regions`) on `/view/sidebar`, `/view/top` and `/view/prs`. `schemaVersion` gets a minor bump; existing fields stay for all of 2.x and a reader ignores unknown fields, so the GUI stacks (`gui-stack-*`) keep working.
+The view-model gains an optional `state` object (`headline`, `chips[]`, `pending[]`) on `/view/sidebar` rows, `/view/agent/<ws>` and `/view/top/<ws>`. The change is additive, so `SCHEMA_VERSION` stays 1; existing fields stay for all of 2.x and a reader ignores unknown fields, so the GUI stacks (`gui-stack-*`) keep working.
 
 ### D6. Migration
 

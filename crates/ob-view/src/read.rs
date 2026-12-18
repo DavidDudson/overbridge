@@ -3,6 +3,7 @@
 //! Those are `state.json`, the agent files, the turn receipts and ring, and the request store (`src/gui-views-run.ts`).
 //! The clock and the pid probe are injected.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -13,7 +14,7 @@ use ob_request::{Kind, Status, Store};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
-use crate::{caches, prs, requests, top, turns, worklist};
+use crate::{caches, facts, prs, requests, state as card, top, turns, worklist};
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
@@ -280,6 +281,25 @@ fn model<Out: serde::Serialize>(made: &Out) -> Result<Value, ViewError> {
     serde_json::to_value(made).map_err(|err| ViewError::State(err.to_string()))
 }
 
+fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
+    serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))
+}
+
+/// How many requests await an answer, by workspace.
+fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
+    let mut counts = BTreeMap::new();
+
+    for record in Store::new(meta).list() {
+        if matches!(record.effective_status(now), Status::Pending | Status::Manual) {
+            let count: &mut u32 = counts.entry(record.ws).or_default();
+
+            *count = count.saturating_add(1);
+        }
+    }
+
+    counts
+}
+
 fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     let mut waiting: Vec<_> = Store::new(meta)
         .list()
@@ -351,7 +371,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
                 .iter()
                 .map(|(ws, _)| ws.to_owned())
                 .collect();
-            let agents = names
+            let agents: BTreeMap<String, AgentIn> = names
                 .iter()
                 .filter_map(|ws| agent_detail(meta, ws, probe).map(|agent| (ws.clone(), agent)))
                 .collect();
@@ -360,18 +380,36 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
                 .filter_map(|ws| turn_summary(meta, ws).map(|turn| (ws.clone(), turn)))
                 .collect();
 
+            let waiting = waiting_requests(meta, probe.now_ms);
+            let cards = names
+                .iter()
+                .map(|ws| {
+                    let asked = waiting.get(ws).copied().unwrap_or(0);
+                    let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
+
+                    (ws.clone(), card::card(&seen, probe.now_ms))
+                })
+                .collect();
+
             model(&sidebar::sidebar(&sidebar::Input {
                 state: read,
                 agents,
                 turns,
+                cards,
             }))
         }
         ("agent", _) => {
             let ws = for_ws()?;
 
+            let agent = agent_detail(meta, &ws, probe);
+            let read = state_in(meta)?;
+            let asked = waiting_requests(meta, probe.now_ms).get(&ws).copied().unwrap_or(0);
+            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+
             model(&sidebar::agent(AgentInput {
-                agent: agent_detail(meta, &ws, probe),
+                agent,
                 turn: turn_summary(meta, &ws),
+                state: Some(card::card(&seen, probe.now_ms)),
                 ws,
             }))
         }
@@ -386,7 +424,14 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
         ("top", _) => {
             let ws = for_ws()?;
 
-            model(&top::top(caches::top(meta, &ws)))
+            let agent = agent_detail(meta, &ws, probe);
+            let read = state_in(meta)?;
+            let asked = waiting_requests(meta, probe.now_ms).get(&ws).copied().unwrap_or(0);
+            let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
+            let mut input = caches::top(meta, &ws);
+
+            input.state = Some(card::card(&seen, probe.now_ms));
+            model(&top::top(input))
         }
         ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),
         ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(caches::prs(meta, kind))),

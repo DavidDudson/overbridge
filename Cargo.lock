@@ -5237,6 +5237,7 @@ version = "2.0.0"
 dependencies = [
  "ob-proto",
  "ob-request",
+ "ob-state",
  "ob-testkit",
  "ob-turn",
  "pretty_assertions",
