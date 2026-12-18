@@ -295,7 +295,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             {
                 let mut guard = self.lock();
                 guard.hits = guard.hits.saturating_add(1);
-            }
+            };
             return ContextReply::Ok(Box::new(ContextOk {
                 ok: true,
                 bundle: byte.clone(),
@@ -337,7 +337,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         {
             let mut guard = self.lock();
             guard.stale = guard.stale.saturating_add(1);
-        }
+        };
         ContextReply::Ok(Box::new(ContextOk {
             ok: true,
             age_ms: self.inner.deps.now().saturating_sub(byte.built_at),

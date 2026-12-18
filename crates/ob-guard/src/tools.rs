@@ -188,6 +188,12 @@ impl<'a> Scope<'a> {
             .is_some_and(|tmp| is_inside(abs, tmp))
     }
 
+    /// Under the root but outside this workspace and its scratch folder: a bare clone, an `@explore` checkout, another workspace.
+    /// Unlike [`Self::foreign`], `read-paths` do not relax it.
+    pub(crate) fn shared(&self, abs: &Path) -> bool {
+        is_inside(abs, &self.root_path) && !is_inside(abs, &self.ws_path) && !self.in_tmp(abs)
+    }
+
     /// Under the root but outside this workspace; `read-paths` only ever relax reads, never writes.
     pub(crate) fn foreign(&self, abs: &Path) -> bool {
         is_inside(abs, &self.root_path)

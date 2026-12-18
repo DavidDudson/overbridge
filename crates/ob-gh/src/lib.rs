@@ -20,6 +20,8 @@ mod gates;
 mod item;
 mod mention;
 mod notif;
+mod pr_batch;
+mod pr_green;
 mod prlist;
 mod prlist_read;
 mod probe;
@@ -48,8 +50,8 @@ pub use checks::{
     looks_infra, newest_per_name, row_of, run_ids,
 };
 pub use ci_logs::{
-    Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_logs, gh_run,
-    render_hinted, render_sections,
+    Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_gated, fetch_logs,
+    gh_run, render_hinted, render_sections,
 };
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GH_USAGE, GhDeps, gh_command, group_refs, parse_ref, render_items};
@@ -83,6 +85,11 @@ pub use notif::{
     NotifVerdict, is_quiet, judge_notifs, notif_request, notif_state_path, probe_notifs,
     read_notif_state, watched_keys, write_notif_state,
 };
+pub use pr_batch::{
+    BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
+    parse_batch, settled, ttl_for, view_json,
+};
+pub use pr_green::{GREEN_FILE, green_at, read_greens, record_greens};
 pub use prlist::{
     FULL_MAX_AGE_MS, FullRead, NOTIF_RETRY_MS, PRLIST_TTL_MS, PrListCache, PrListDeps, PrListKind,
     PrListService, Served, handle_refresh_prlist, keep_rows, prlist_path, read_prlist,
@@ -110,9 +117,9 @@ pub use review_rows::{
     filter_orgs, merge_rows, read_reviews, review_query, row_from_node, rows_from_reviews,
 };
 pub use reviewers::{
-    Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved,
-    count_bot_unresolved, count_human_unresolved, count_unresolved, reviewer_statuses,
-    short_duration,
+    Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,
+    count_bot_unresolved, count_human_unresolved, count_unresolved, rabbit_state,
+    reviewer_statuses, reviewer_statuses_at, short_duration,
 };
 pub use rows::{
     PrView, activity_of, checks_cut, map_pr, merged_row_of, open_row_of, strip_control,

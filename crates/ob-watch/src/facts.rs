@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use ob_prlist::is_rabbit_check;
 use serde::de::{MapAccess, Visitor};
 use serde::ser::SerializeMap as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -156,7 +157,7 @@ pub fn failing_checks(contexts: &[CheckContext]) -> Vec<String> {
         .iter()
         .filter(|check| check.failed())
         .filter_map(|check| check.name.as_ref().or(check.context.as_ref()))
-        .filter(|name| !name.is_empty())
+        .filter(|name| !name.is_empty() && !is_rabbit_check(name))
         .cloned()
         .collect::<BTreeSet<_>>()
         .into_iter()

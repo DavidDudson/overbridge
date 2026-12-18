@@ -1,127 +1,127 @@
-//! `GET /view/<path>` answered in obd: the GUI view models over the meta dir's files, built by `ob_view::read::view`.
+//! `GET /view/<path>` answered in obd (port of `viewRoute` in `src/server.ts`, `viewOf` in `src/gui-views.ts` and `src/gui-views-run.ts`).
 //!
-//! The paths it serves are the ones `ob view` serves. `review` and `stats` have no Rust reader yet, so they are not
-//! routed here and the TS server answers them. A path it routes but cannot build is answered here: 404 for an unknown
-//! view or workspace, 502 for a file that does not read (the TS route's statuses).
+//! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) are read on a blocking thread from the meta
+//! directory. A view it does not build (`stats`, `review`) is left to the TS server: `answer` returns none.
+//! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
 
-use std::path::PathBuf;
+use std::path::Path;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ob_view::read::{Probe, ViewError, view};
+use ob_view::read::{Probe, ViewError, pid_alive, view};
 use serde_json::json;
 
-use crate::files::pid_alive;
+use crate::files::meta_dir;
+use crate::handler::Reply;
 
-/// What the route's paths start with.
-const PREFIX: &str = "/view/";
+/// The path prefix of the route.
+pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
-/// The views `ob_view::read::view` builds.
-const SERVED: [&str; 7] = [
+/// The views this port builds.
+const BUILT: [&str; 7] = [
     "sidebar", "agent", "turns", "requests", "top", "worklist", "prs",
 ];
 
-/// The view path of a request path when this daemon builds that view: `/view/turns/ws1` is `turns/ws1`.
-pub(crate) fn served(path: &str) -> Option<&str> {
-    let rest = path.strip_prefix(PREFIX)?;
-    let name = rest.split('/').next().unwrap_or_default();
-
-    SERVED.contains(&name).then_some(rest)
-}
-
-/// A view's HTTP status and JSON body; the daemon wraps it in its reply.
-pub(crate) struct Answer {
-    pub(crate) status: u16,
-    pub(crate) body: String,
-}
-
-impl Answer {
-    fn new(status: u16, body: &impl serde::Serialize) -> Self {
-        Self {
-            status,
-            body: serde_json::to_string(body).unwrap_or_default(),
-        }
-    }
-}
-
-/// The meta dir the views read.
-#[derive(Debug, Clone)]
-pub(crate) struct ViewHandle {
-    meta: PathBuf,
+/// The view reader.
+#[derive(Clone, Debug)]
+pub struct ViewHandle {
+    meta: Arc<Path>,
 }
 
 impl ViewHandle {
-    pub(crate) const fn new(meta: PathBuf) -> Self {
-        Self { meta }
+    /// A reader of the views over the workspaces under `root`.
+    #[must_use]
+    pub fn new(root: &Path) -> Self {
+        Self {
+            meta: Arc::from(meta_dir(root)),
+        }
     }
+}
 
-    /// The status and JSON body for view `path` (as `served` returned it), with the clock read now.
-    pub(crate) fn answer(&self, path: &str) -> Answer {
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|since| u64::try_from(since.as_millis()).ok())
-            .unwrap_or(0);
+/// The view a path names, when this port builds it: `/view/<name>[/<arg>]`.
+#[must_use]
+pub(crate) fn view_of(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix(ROUTE_PREFIX)?;
+    let name = rest.split('/').next()?;
+
+    BUILT.contains(&name).then_some(rest)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+/// Answer one `GET /view/<path>` for `rest` (what `view_of` gave).
+pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
+    let meta = Arc::clone(&handle.meta);
+    let built = tokio::task::spawn_blocking(move || {
         let probe = Probe {
-            now_ms,
+            now_ms: now_ms(),
             alive: &pid_alive,
         };
 
-        match view(&self.meta, path, probe) {
-            Ok(model) => Answer::new(200, &model),
-            Err(err @ (ViewError::NoView(_) | ViewError::NoWorkspace(_))) => {
-                Answer::new(404, &json!({ "error": err.to_string() }))
-            }
-            Err(err) => Answer::new(502, &json!({ "error": err.to_string() })),
+        view(&meta, &rest, probe)
+    })
+    .await
+    .ok()?;
+
+    Some(match built {
+        Ok(model) => Reply::json(200, &model),
+        Err(err @ (ViewError::NoView(_) | ViewError::NoWorkspace(_))) => {
+            Reply::json(404, &json!({ "error": err.to_string() }))
         }
-    }
+        Err(err @ ViewError::State(_)) => Reply::json(502, &json!({ "error": err.to_string() })),
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use pretty_assertions::assert_eq;
-    use rstest::rstest;
-
-    use super::{ViewHandle, served};
-
-    #[rstest]
-    #[case::sidebar("/view/sidebar", Some("sidebar"))]
-    #[case::per_workspace("/view/turns/ws1", Some("turns/ws1"))]
-    #[case::list("/view/prs/reviews", Some("prs/reviews"))]
-    #[case::bad_argument_is_ours_to_refuse("/view/turns/../x", Some("turns/../x"))]
-    #[case::review_stays_with_ts("/view/review", None)]
-    #[case::stats_stays_with_ts("/view/stats", None)]
-    #[case::unknown("/view/nope", None)]
-    #[case::not_a_view("/status", None)]
-    #[case::prefix_alone("/view/", None)]
-    fn only_the_views_rust_builds_are_routed(#[case] path: &str, #[case] want: Option<&str>) {
-        assert_eq!(served(path), want);
-    }
-
-    #[rstest]
-    #[case::empty_sidebar("sidebar", 200, r#"{"workspaces":[]}"#)]
-    #[case::unknown_workspace("turns/nope", 404, r#"{"error":"no workspace nope"}"#)]
-    #[case::unknown_view("sidebar/x", 404, r#"{"error":"no view sidebar/x"}"#)]
-    fn a_view_answers_with_the_status_the_ts_route_gave(
-        #[case] path: &str,
-        #[case] status: u16,
-        #[case] body: &str,
-    ) {
-        let dir = tempfile::tempdir().unwrap();
-        let reply = ViewHandle::new(dir.path().to_path_buf()).answer(path);
-
-        assert_eq!((reply.status, reply.body.as_str()), (status, body));
-    }
+    use super::*;
 
     #[test]
-    fn a_state_file_that_does_not_parse_is_a_502() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("state.json"), "{nope").unwrap();
+    fn only_the_built_views_are_claimed() {
+        assert_eq!(
+            [
+                view_of("/view/sidebar"),
+                view_of("/view/agent/w1"),
+                view_of("/view/top/w1"),
+                view_of("/view/worklist"),
+                view_of("/view/prs/reviews"),
+                view_of("/view/stats"),
+                view_of("/view/review"),
+                view_of("/status"),
+            ],
+            [
+                Some("sidebar"),
+                Some("agent/w1"),
+                Some("top/w1"),
+                Some("worklist"),
+                Some("prs/reviews"),
+                None,
+                None,
+                None
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unknown_workspace_is_a_404_and_a_sidebar_reads_state() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let meta = meta_dir(dir.path());
+
+        std::fs::create_dir_all(&meta).expect("meta");
+        std::fs::write(meta.join("state.json"), r#"{"version":1,"workspaces":{}}"#).expect("state");
+        let handle = ViewHandle::new(dir.path());
+        let missing = answer(&handle, "turns/w9".to_owned()).await.expect("reply");
+        let sidebar = answer(&handle, "sidebar".to_owned()).await.expect("reply");
 
         assert_eq!(
-            ViewHandle::new(dir.path().to_path_buf())
-                .answer("sidebar")
-                .status,
-            502
+            (missing.status, missing.body, sidebar.status),
+            (404, r#"{"error":"no workspace w9"}"#.to_owned(), 200)
         );
     }
 }

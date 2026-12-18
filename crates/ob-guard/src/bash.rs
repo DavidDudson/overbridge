@@ -17,6 +17,7 @@ use crate::refusals::{
     CI_WAIT_REASON, check_wait_refusal, runner_refusal, title_refusal, wrapper_refusal,
 };
 use crate::rules::{AGENTS_MANAGED, AGY_BASH_RULES, BASH_RULES, GH_WRITES, REVIEW_BLOCK};
+use crate::shared_git;
 use crate::suggest::{suggest_check, unchecked_tool};
 use crate::tools::{Agent, GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
@@ -37,6 +38,21 @@ static GH_READ: LazyLock<Regex> = LazyLock::new(|| {
 pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
     let ctx = scope.ctx;
     let cwd = scope.cwd();
+
+    // first, so the denial names the alternative instead of "outside workspace"
+    if let Some(reason) = shared_git::rebase_reason(
+        input
+            .tool_input
+            .as_ref()
+            .and_then(|text| text.get("command"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default(),
+        &cwd,
+        &|dir, part| scope.expand_in(dir, part),
+        &|abs| scope.shared(abs),
+    ) {
+        return Verdict::Block(reason);
+    }
 
     // the folder the command runs in, whole: the token scan below stops at a space in it
     if scope.foreign(&cwd) {

@@ -1,0 +1,94 @@
+//! The cache files behind `GET /view/top/<ws>`, `/view/worklist` and `/view/prs/<kind>`, read into the inputs of the builders
+//! (`readTopCache`, `readWorklist` and `readPrList` of the TypeScript side).
+//!
+//! A file that is missing, unreadable or misshapen reads as the empty cache, as it does there. The top cache is checked as a
+//! whole by its types; the worklist and the PR list keep the rows that read and drop the others.
+
+use std::fs;
+use std::path::Path;
+
+use ob_proto::gui::{PrRow, WorkRow, Worklist};
+use serde_json::Value;
+
+use crate::top::{Cache, Input as TopInput};
+use crate::{Ordered, prs, worklist};
+
+fn read_json(file: &Path) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
+}
+
+/// The rows of `value` that read as `Row`.
+fn rows_of<Row: serde::de::DeserializeOwned>(value: &Value) -> Vec<Row> {
+    value
+        .get("rows")
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |rows| {
+            rows.iter()
+                .filter_map(|row| serde_json::from_value(row.clone()).ok())
+                .collect()
+        })
+}
+
+/// `<meta>/top/<ws>.json`; the empty cache when it does not read.
+pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
+    let cache = read_json(&meta.join("top").join(format!("{ws}.json")))
+        .and_then(|raw| serde_json::from_value::<Cache>(raw).ok())
+        .unwrap_or_else(|| Cache {
+            at: 0,
+            headline: None,
+            title: None,
+            links: Vec::new(),
+            buttons: Ordered::default(),
+            message: None,
+        });
+
+    TopInput {
+        ws: ws.to_owned(),
+        cache,
+    }
+}
+
+/// `<meta>/worklist.json`; no rows when it does not read. A row that does not read is dropped, and so is a note that is not text.
+pub(crate) fn worklist(meta: &Path) -> worklist::Input {
+    let cache = read_json(&meta.join("worklist.json"))
+        .filter(|raw| {
+            raw.get("rows").is_some_and(Value::is_array)
+                && raw.get("notes").is_some_and(Value::is_array)
+        })
+        .map_or_else(
+            || Worklist {
+                at: 0,
+                rows: Vec::new(),
+                notes: Vec::new(),
+            },
+            |raw| Worklist {
+                at: raw.get("at").and_then(Value::as_u64).unwrap_or(0),
+                rows: rows_of::<WorkRow>(&raw),
+                notes: raw
+                    .get("notes")
+                    .and_then(Value::as_array)
+                    .map_or_else(Vec::new, |notes| {
+                        notes
+                            .iter()
+                            .filter_map(|note| note.as_str().map(str::to_owned))
+                            .collect()
+                    }),
+            },
+        );
+
+    worklist::Input { cache }
+}
+
+/// `<meta>/prlist-<kind>.json`; no rows when it does not read.
+pub(crate) fn prs(meta: &Path, kind: &str) -> prs::Input {
+    let raw = read_json(&meta.join(format!("prlist-{kind}.json")));
+
+    prs::Input {
+        kind: kind.to_owned(),
+        at: raw
+            .as_ref()
+            .and_then(|value| value.get("at")?.as_u64())
+            .unwrap_or(0),
+        rows: raw.as_ref().map_or_else(Vec::new, rows_of::<PrRow>),
+    }
+}

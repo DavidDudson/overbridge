@@ -4,11 +4,12 @@
 //! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]: the refresh is left to
 //! TypeScript before it writes anything. A reply shape TypeScript would trip over is a failed read (`shape()`).
 
+use ob_prlist::is_rabbit_check;
 use serde_json::{Map, Value, json};
 
 use crate::prlist_status::{
-    Author, Bad, Check, Comment, Request, Review, Thread, View, count_threads, failing_checks,
-    pending_checks, reviewer_statuses, sorted16,
+    Author, Bad, Check, Comment, Request, Review, Thread, View, ci_of_checks, count_threads,
+    failing_checks, pending_checks, reviewer_statuses, sorted16,
 };
 
 mod review;
@@ -478,6 +479,7 @@ fn activity_of(view: &View) -> Result<Option<Obj>, Bad> {
     let comments = view
         .comments
         .iter()
+        .filter(|ch| !is_rabbit_check(ch.author.login.as_deref().unwrap_or("")))
         .map(|ch| (&ch.author, ch.created_at.as_deref()));
 
     for (who, at) in reviews.chain(comments) {
@@ -507,16 +509,6 @@ fn activity_of(view: &View) -> Result<Option<Obj>, Bad> {
     Ok((!out.is_empty()).then_some(out))
 }
 
-/// `ciFromRollup`.
-fn ci_from_rollup(state: Option<&str>) -> &'static str {
-    match state {
-        Some("SUCCESS") => "success",
-        Some("FAILURE" | "ERROR") => "failure",
-        Some("PENDING" | "EXPECTED") => "pending",
-        _ => "none",
-    }
-}
-
 /// The identity fields both kinds of row of the list start with.
 fn identity(node: &Obj, url: &str, number: i64) -> Obj {
     let mut row = Obj::new();
@@ -544,7 +536,7 @@ fn identity(node: &Obj, url: &str, number: i64) -> Obj {
 }
 
 /// The merge state, failing and pending checks and thread counts of an open row.
-fn insert_state_fields(row: &mut Obj, module: &Mapped, state: Option<&str>) {
+fn insert_state_fields(row: &mut Obj, module: &Mapped, ci: &str, rollup: Option<&str>) {
     if let Some(string) = module
         .merge_state
         .as_deref()
@@ -558,7 +550,7 @@ fn insert_state_fields(row: &mut Obj, module: &Mapped, state: Option<&str>) {
         row.insert("failing".into(), json!(failing));
     }
 
-    if state == Some("PENDING") {
+    if ci == "pending" && rollup == Some("PENDING") {
         row.insert("pending".into(), json!(pending_checks(&module.view.checks)));
     }
 
@@ -635,7 +627,8 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
         "updatedAt".into(),
         json!(text(node, "updatedAt").unwrap_or("")),
     );
-    row.insert("ci".into(), json!(ci_from_rollup(state.as_deref())));
+    let ci = ci_of_checks(state.as_deref(), &module.view.checks);
+    row.insert("ci".into(), json!(ci));
     row.insert(
         "decision".into(),
         json!(text(node, "reviewDecision").unwrap_or("")),
@@ -645,7 +638,7 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
         Value::Array(reviewer_statuses(&module.view, url)?),
     );
 
-    insert_state_fields(&mut row, &module, state.as_deref());
+    insert_state_fields(&mut row, &module, ci, state.as_deref());
     insert_ref_fields(&mut row, node, &module);
     insert_head_fields(&mut row, node, &module);
 

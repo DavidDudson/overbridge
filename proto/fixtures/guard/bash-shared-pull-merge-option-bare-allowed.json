@@ -1,0 +1,24 @@
+{
+  "name": "bash-shared-pull-merge-option-bare-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git -C /w/.bare/app.git pull -Xours origin main"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": [
+        "/w/.bare"
+      ]
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

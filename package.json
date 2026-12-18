@@ -2,7 +2,7 @@
   "name": "@daviddudson/overbridge",
   "version": "0.0.0-semantic-release",
   "description": "Multi-repo workspaces with bound Claude sessions in tmux",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "author": "David Dudson",
   "type": "module",
   "repository": {

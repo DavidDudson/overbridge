@@ -263,49 +263,11 @@ fn requests_list_what_waits_oldest_first_and_leave_the_rest() -> Res {
     Ok(())
 }
 
-fn model_of(meta: &Path, path: &str) -> Result<Value, String> {
-    get(meta, path).map_err(|err| err.to_string())
-}
-
+/// The input fixture of a view, written as the cache file the reader reads, must give the model fixture.
 #[test]
-fn top_worklist_and_prs_come_from_their_cache_files() -> Res {
-    let dir = temp_dir()?;
-    let meta = dir.path();
-    let top = read_json(&fixture("gui-input").join("gui-top.full.json"))?;
-    let worklist = read_json(&fixture("gui-input").join("gui-worklist.full.json"))?;
-    let prs = read_json(&fixture("gui-input").join("gui-prs.full.json"))?;
-    let ws = field(&top, "ws")?.as_str().ok_or("ws")?.to_owned();
-
-    put(
-        meta,
-        "state.json",
-        &json!({"version": 1, "workspaces": {ws.clone(): {"repos": {}}}}),
-    )?;
-    put(meta, &format!("top/{ws}.json"), field(&top, "cache")?)?;
-    put(meta, "worklist.json", field(&worklist, "cache")?)?;
-    put(
-        meta,
-        "prlist-reviews.json",
-        &json!({"at": field(&prs, "at")?, "rows": field(&prs, "rows")?}),
-    )?;
-
-    assert_eq!(
-        model_of(meta, &format!("top/{ws}"))?,
-        read_json(&fixture("gui").join("gui-top.full.json"))?
-    );
-    assert_eq!(
-        model_of(meta, "worklist")?,
-        read_json(&fixture("gui").join("gui-worklist.full.json"))?
-    );
-    assert_eq!(
-        model_of(meta, "prs/reviews")?,
-        json!({"kind": "reviews", "at": field(&prs, "at")?, "rows": field(&prs, "rows")?})
-    );
-    Ok(())
-}
-
-#[test]
-fn a_missing_or_broken_cache_reads_as_an_empty_one() -> Res {
+fn the_cache_views_are_built_from_the_files_the_panes_read() -> Res {
+    let model = |name: &str| read_json(&fixture("gui").join(name));
+    let input = |name: &str| read_json(&fixture("gui-input").join(name));
     let dir = temp_dir()?;
     let meta = dir.path();
 
@@ -314,28 +276,64 @@ fn a_missing_or_broken_cache_reads_as_an_empty_one() -> Res {
         "state.json",
         &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
     )?;
-    fs::write(meta.join("prlist-prs.json"), "{not json").map_err(|err| err.to_string())?;
+    put(
+        meta,
+        "top/ws1.json",
+        field(&input("gui-top.full.json")?, "cache")?,
+    )?;
     put(
         meta,
         "worklist.json",
-        &json!({"at": 5, "rows": [{"id": 1}, 7], "notes": ["kept", 3]}),
+        field(&input("gui-worklist.full.json")?, "cache")?,
+    )?;
+    put(meta, "prlist-prs.json", &input("gui-prs.full.json")?)?;
+
+    assert_eq!(
+        get(meta, "top/ws1").map_err(|err| err.to_string())?,
+        model("gui-top.full.json")?
+    );
+    assert_eq!(
+        get(meta, "worklist").map_err(|err| err.to_string())?,
+        model("gui-worklist.full.json")?
+    );
+    assert_eq!(
+        get(meta, "prs/prs").map_err(|err| err.to_string())?,
+        model("gui-prs.full.json")?
+    );
+    Ok(())
+}
+
+#[test]
+fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let row = json!({"repo": "a/b", "id": "1", "title": "t", "url": "u", "status": "todo", "labels": [], "blockedBy": [], "updatedAt": "x"});
+
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
+    put(meta, "top/ws1.json", &json!({"at": "x"}))?;
+    put(
+        meta,
+        "worklist.json",
+        &json!({"at": 7, "rows": [row, {"id": 3}], "notes": ["n", 4]}),
     )?;
 
     assert_eq!(
-        model_of(meta, "top/ws1")?,
-        json!({"ws": "ws1", "at": 0, "links": [], "buttons": []})
-    );
-    assert_eq!(
-        model_of(meta, "prs/prs")?,
-        json!({"kind": "prs", "at": 0, "rows": []})
-    );
-    assert_eq!(
-        model_of(meta, "worklist")?,
-        json!({"at": 5, "rows": [], "notes": ["kept"]})
-    );
-    assert_eq!(
-        model_of(meta, "prs/other").unwrap_err(),
-        "no view prs/other"
+        (
+            get(meta, "top/ws1").map_err(|err| err.to_string())?,
+            get(meta, "worklist").map_err(|err| err.to_string())?,
+            get(meta, "prs/reviews").map_err(|err| err.to_string())?,
+            get(meta, "prs/other").map_err(|err| err.to_string()),
+        ),
+        (
+            json!({"ws": "ws1", "at": 0, "links": [], "buttons": []}),
+            json!({"at": 7, "rows": [row], "notes": ["n"]}),
+            json!({"kind": "reviews", "at": 0, "rows": []}),
+            Err("no view prs/other".to_owned()),
+        )
     );
     Ok(())
 }

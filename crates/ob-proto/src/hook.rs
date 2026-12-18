@@ -131,6 +131,6 @@ mod tests {
 
     #[test]
     fn unknown_event_is_rejected() {
-        assert!(serde_json::from_str::<Input>(r#"{"hook_event_name":"Nope"}"#).is_err());
+        serde_json::from_str::<Input>(r#"{"hook_event_name":"Nope"}"#).unwrap_err();
     }
 }

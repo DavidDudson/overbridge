@@ -159,7 +159,7 @@ follows CI for you: say so, and give the user the PR's checks link instead.
 Pushing fixes can raise new bot comments:
 
 - **CodeRabbit.** Never re-request a review (ship-pr's first-review rule is the only ask) or post `@coderabbitai review` after a push: incremental review covers it, and a
-  re-request adds nothing. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
+  re-request adds nothing. CodeRabbit never blocks the PR: a running `CodeRabbit` check, a rate limit, a skip or a pause is not a reason to wait or to hold the PR, and none of them is a review to resolve. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
   not a failure: report it and carry on.
 - **Do not wait for it.** The watch brings the workspace back with `/resolve-feedback` when a bot reviews again or opens new
   threads, so end the turn after the push and say in the summary which reviews may still come.

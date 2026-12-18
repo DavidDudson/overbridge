@@ -10,7 +10,7 @@ requires: gh-stack
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Two modes. **Merge** is the default: it never rewrites commits, so it is safe on a branch other people build on. **Rebase** only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first.
+Two modes. **Merge** is the default: it never rewrites commits, so it is safe on a branch other people build on. **Rebase** only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs): the guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace), where they collide with fetches on the same locks.
 
 ## Stacks first
 
@@ -77,8 +77,10 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 **Merge:** `git commit` (default message, no AI attribution), then a plain `git push`. If rejected, fetch and merge again; never force.
 
 **Rebase:** compare with the backup so nothing was lost:
-`git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The user asked for the
-rebase, so push without asking: `git push --force-with-lease`. If rejected, fetch, read what they added and
+`git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The rewrite changes
+published history, so show the range-diff result and ask the user once before
+`git push --force-with-lease`. With no one to answer (a watch-started run), do not push: report the range-diff and
+the backup ref and leave the push to the user. If rejected, fetch, read what they added and
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
@@ -96,5 +98,5 @@ overbridge pr context --fresh     # merge state and conflict facts for the pushe
 
 - Never resolve a conflict you do not understand. Ask.
 - Never take one side wholesale without reading the other.
-- Never force-push in merge mode; in rebase mode only with a lease.
+- Never force-push in merge mode; in rebase mode only with a lease, after the user confirms.
 - Report what you resolved and how (per file or commit), and anything unsure.

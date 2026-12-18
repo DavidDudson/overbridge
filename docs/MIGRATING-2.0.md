@@ -37,6 +37,7 @@ The built-in persona names that were merged no longer resolve. `review.personas`
 | `test-design` | `tests` |
 | `a11y` | `ui` |
 | `pr-size` | none (`review plan` sizes the panel) |
+| `shell`, `api-design`, `integration-test` | none (dropped: no findings in 14 days; `code-review` and `tests` still see the code) |
 
 ## Sidebar and caches
 

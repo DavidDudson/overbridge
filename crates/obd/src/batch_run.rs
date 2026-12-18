@@ -1,0 +1,483 @@
+//! `GET /pr-checks?repo=&pr=[&head=]` answered in obd (port of `PrBatcher` in `src/pr-batch.ts` and the route in `src/server.ts`).
+//!
+//! Every read of a PR of `owner/name` within one window shares a single call, which reads that repo's claimed PRs along with the
+//! ones asked for (paged by `PRS_PER_QUERY`). Each PR is then served from the repo's cache entry for `PR_TTL_MS`, or
+//! `PR_SETTLED_TTL_MS` once nothing in it is moving (`ob_gh::ttl_for`). The reply is `{view}`, `{view: null}` for a PR GitHub does not
+//! return, `{}` for one the batch cut short (the client reads it itself) and `{error}` added when a stale reply is served after a failure.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use ob_cache::{Cache, GetOptions, Options, Served as How};
+use ob_gh::{
+    BatchPr, GREEN_FILE, GraphQl, PRS_PER_QUERY, RateGate, batch_query, parse_batch, record_greens,
+    system_clock, ttl_for,
+};
+use serde_json::{Value, json};
+
+use crate::claims::{CLAIMED_TTL_MS, ClaimedCache, claimed_by_repo};
+use crate::context_run::is_slug;
+use crate::files::meta_dir;
+use crate::gh_run::query_value;
+use crate::handler::Reply;
+
+/// The path of the route.
+pub(crate) const ROUTE: &str = "/pr-checks";
+
+/// Refreshes that start inside this window add their PRs before the one call reads the set.
+pub const BATCH_WINDOW_MS: u64 = 250;
+
+/// A reply older than this is not served even stale.
+const PR_STALE_MS: i64 = 10 * 60_000;
+
+/// Calls in flight at once across every repo.
+const IN_FLIGHT: usize = 2;
+
+/// One repo's PRs by number.
+pub type Prs = Arc<BTreeMap<u64, BatchPr>>;
+
+/// The claimed PRs of a repo (`owner/name`).
+pub type Claimed = Arc<dyn Fn(&str) -> Vec<u64> + Send + Sync>;
+
+/// Why GitHub calls are paused, or none.
+pub type Paused = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
+/// Told of each repo's fresh reply, so facts such as the first green can be noted. It must not fail the read.
+pub type Views = Arc<dyn Fn(&str, &BTreeMap<u64, BatchPr>) + Send + Sync>;
+
+/// What a read serves: the PRs, and the failure a stale reply was served after.
+#[derive(Debug, Clone)]
+pub struct Served {
+    /// The repo's PRs.
+    pub prs: Prs,
+    /// The last failure, or the pause, when `prs` is an older reply.
+    pub error: Option<String>,
+}
+
+/// What a batcher needs besides its client.
+pub struct Wiring {
+    /// The claimed PRs of a repo.
+    pub claimed: Claimed,
+    /// Why calls are paused.
+    pub paused: Paused,
+    /// Told of each fresh reply.
+    pub views: Option<Views>,
+    /// The window of one call.
+    pub window: Duration,
+}
+
+impl std::fmt::Debug for Wiring {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Wiring")
+            .field("window", &self.window)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Coalesces PR reads over one GraphQL client.
+pub struct Batcher<Gql> {
+    gql: Arc<Gql>,
+    cache: Cache<Prs>,
+    wanted: Mutex<HashMap<String, BTreeSet<u64>>>,
+    wiring: Wiring,
+}
+
+impl<Gql> std::fmt::Debug for Batcher<Gql> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("Batcher").finish_non_exhaustive()
+    }
+}
+
+fn key_of(repo: &str) -> String {
+    format!("gh:prs:{repo}")
+}
+
+impl<Gql: GraphQl> Batcher<Gql> {
+    /// A batcher over `gql`.
+    #[must_use]
+    pub fn new(gql: Arc<Gql>, wiring: Wiring) -> Arc<Self> {
+        let cache = Cache::new(Options {
+            max_in_flight: IN_FLIGHT,
+            on_error: Some(Arc::new(|key, message| {
+                tracing::warn!("{key}: {message}");
+            })),
+            ..Options::default()
+        });
+
+        Arc::new(Self {
+            gql,
+            cache,
+            wanted: Mutex::new(HashMap::new()),
+            wiring,
+        })
+    }
+
+    /// The PRs `numbers` of `repo`. A PR GitHub does not return is `BatchPr::Missing`.
+    ///
+    /// `force` is a refresh the user asked for, which a rate pause lets through; `heads` are the local HEADs of PRs whose reply must
+    /// match them to be served for the longer settled TTL.
+    ///
+    /// # Errors
+    /// The call failed (or is paused) and no earlier reply exists; with one, it is served and the failure is in `error`.
+    pub async fn get(
+        self: &Arc<Self>,
+        repo: &str,
+        numbers: &[u64],
+        force: bool,
+        heads: &BTreeMap<u64, String>,
+    ) -> Result<Served, String> {
+        self.wanted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(repo.to_owned())
+            .or_default()
+            .extend(numbers.iter().copied());
+        let key = key_of(repo);
+        let held = self.cache.peek(&key);
+        // paused by a rate limit: serve the last reply with no call, so the pause counts as no failure and leaves no backoff
+        if let Some(why) = (!force).then(|| (self.wiring.paused)()).flatten() {
+            return held.map_or(Err(why.clone()), |prs| {
+                Ok(Served {
+                    prs,
+                    error: Some(why),
+                })
+            });
+        }
+        let opts = GetOptions::new(
+            i64::try_from(ttl_for(held.as_deref(), heads)).unwrap_or(i64::MAX),
+            PR_STALE_MS,
+        );
+        let opts = if force { opts.force() } else { opts };
+        let mut got = self
+            .cache
+            .get(&key, self.fetcher(repo), opts)
+            .await
+            .map_err(|err| err.to_string())?;
+        // a PR opened since the reply was read is not in it: read again once
+        if numbers.iter().any(|number| !got.value.contains_key(number))
+            && got.served != How::Stale
+            && let Ok(again) = self.cache.get(&key, self.fetcher(repo), opts.force()).await
+        {
+            got = again;
+        }
+
+        Ok(Served {
+            prs: got.value,
+            error: got.error,
+        })
+    }
+
+    fn fetcher(
+        self: &Arc<Self>,
+        repo: &str,
+    ) -> impl FnOnce() -> std::pin::Pin<Box<dyn Future<Output = Result<Prs, String>> + Send>>
+    + Send
+    + 'static {
+        let me = Arc::clone(self);
+        let repo = repo.to_owned();
+
+        move || Box::pin(async move { me.fetch(&repo).await })
+    }
+
+    async fn fetch(&self, repo: &str) -> Result<Prs, String> {
+        // the window: refreshes that start together all add their PRs before the one call reads the set
+        tokio::time::sleep(self.wiring.window).await;
+        let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
+        let mut all: BTreeSet<u64> = self
+            .wanted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(repo)
+            .unwrap_or_default();
+        all.extend((self.wiring.claimed)(repo));
+        let numbers: Vec<u64> = all.into_iter().collect();
+        let variables = json!({ "owner": owner, "name": name });
+        let mut out = BTreeMap::new();
+        for page in numbers.chunks(PRS_PER_QUERY) {
+            let reply = self
+                .gql
+                .query(&batch_query(page), &variables, false)
+                .await
+                .map_err(|err| err.to_string())?;
+            out.extend(parse_batch(&reply, page)?.prs);
+        }
+        if let Some(views) = &self.wiring.views {
+            views(repo, &out);
+        }
+
+        Ok(Arc::new(out))
+    }
+}
+
+/// A batcher with its client erased, so `Core` holds one type.
+#[derive(Clone)]
+pub struct BatchHandle {
+    get: Arc<dyn Fn(String, u64, Option<String>) -> Answering + Send + Sync>,
+}
+
+type Answering = std::pin::Pin<Box<dyn Future<Output = Reply> + Send>>;
+
+impl std::fmt::Debug for BatchHandle {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("BatchHandle").finish_non_exhaustive()
+    }
+}
+
+/// The body of one PR's answer.
+fn body_of(prs: &BTreeMap<u64, BatchPr>, number: u64, error: Option<String>) -> Value {
+    let mut out = serde_json::Map::new();
+    match prs.get(&number) {
+        Some(BatchPr::View(view)) => {
+            out.insert("view".into(), view.json.clone());
+        }
+        Some(BatchPr::Missing) => {
+            out.insert("view".into(), Value::Null);
+        }
+        Some(BatchPr::Cut) | None => {}
+    }
+    if let Some(text) = error {
+        out.insert("error".into(), Value::from(text));
+    }
+
+    Value::Object(out)
+}
+
+impl BatchHandle {
+    /// The route over `batcher`.
+    #[must_use]
+    pub fn new<Gql: GraphQl>(batcher: Arc<Batcher<Gql>>) -> Self {
+        Self {
+            get: Arc::new(move |repo, number, head| {
+                let batcher = Arc::clone(&batcher);
+                Box::pin(async move {
+                    let heads: BTreeMap<u64, String> =
+                        head.map(|sha| (number, sha)).into_iter().collect();
+
+                    match batcher.get(&repo, &[number], false, &heads).await {
+                        Ok(got) => Reply::json(200, &body_of(&got.prs, number, got.error)),
+                        Err(text) => Reply::json(502, &json!({ "error": text })),
+                    }
+                })
+            }),
+        }
+    }
+}
+
+/// The batcher of the running daemon: claims from `state.json` and the stack catalogs under `root`, pauses from `gate`, and each
+/// fresh reply noted for the first-green record.
+#[must_use]
+pub fn live<Gql: GraphQl>(gql: Arc<Gql>, gate: Arc<RateGate>, root: &Path) -> BatchHandle {
+    let meta = meta_dir(root);
+    let clock = system_clock();
+    let claims = {
+        let root = root.to_path_buf();
+        let meta = meta.clone();
+        ClaimedCache::new(
+            move || claimed_by_repo(&root, &meta),
+            Arc::clone(&clock),
+            CLAIMED_TTL_MS,
+        )
+    };
+    let greens = meta.join(GREEN_FILE);
+    let wiring = Wiring {
+        claimed: Arc::new(move |slug| claims.of(slug)),
+        paused: Arc::new(move || gate.message()),
+        views: Some(Arc::new(move |repo, prs| {
+            let views = prs.iter().filter_map(|(number, held)| match held {
+                BatchPr::View(view) => Some((*number, &view.json)),
+                BatchPr::Missing | BatchPr::Cut => None,
+            });
+            let _added = record_greens(&greens, repo, views, clock());
+        })),
+        window: Duration::from_millis(BATCH_WINDOW_MS),
+    };
+
+    BatchHandle::new(Batcher::new(gql, wiring))
+}
+
+fn is_sha(text: &str) -> bool {
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+}
+
+/// The repo, PR number and head of a query; none when one is not valid.
+fn parse(query: Option<&str>) -> Option<(String, u64, Option<String>)> {
+    let repo = query_value(query, "repo").filter(|text| is_slug(text))?;
+    let number = query_value(query, "pr")?
+        .parse::<u64>()
+        .ok()
+        .filter(|found| *found > 0)?;
+    let head = match query_value(query, "head") {
+        Some(sha) if is_sha(&sha) => Some(sha),
+        Some(_) => return None,
+        None => None,
+    };
+
+    Some((repo, number, head))
+}
+
+/// Answer one `GET /pr-checks`.
+pub(crate) async fn answer(handle: &BatchHandle, query: Option<&str>) -> Reply {
+    match parse(query) {
+        Some((repo, number, head)) => (handle.get)(repo, number, head).await,
+        None => Reply::json(
+            400,
+            &json!({ "error": "pass repo=<owner/name>, pr=<number> and optionally head=<commit sha>" }),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+
+    use ob_gh::GhError;
+    use rstest::rstest;
+
+    use super::*;
+
+    /// A GitHub that answers each call with the next scripted reply and keeps the queries it was sent.
+    struct Scripted {
+        replies: Mutex<VecDeque<Result<Value, GhError>>>,
+        queries: Mutex<Vec<String>>,
+    }
+
+    impl Scripted {
+        fn new(replies: Vec<Result<Value, GhError>>) -> Arc<Self> {
+            Arc::new(Self {
+                replies: Mutex::new(replies.into()),
+                queries: Mutex::new(Vec::new()),
+            })
+        }
+
+        fn sent(&self) -> Vec<String> {
+            self.queries
+                .lock()
+                .map_or_else(|_| Vec::new(), |sent| sent.clone())
+        }
+    }
+
+    impl GraphQl for Scripted {
+        fn query(
+            &self,
+            query: &str,
+            _: &Value,
+            _: bool,
+        ) -> impl Future<Output = Result<Value, GhError>> + Send {
+            if let Ok(mut sent) = self.queries.lock() {
+                sent.push(query.to_owned());
+            }
+
+            std::future::ready(
+                self.replies
+                    .lock()
+                    .ok()
+                    .and_then(|mut replies| replies.pop_front())
+                    .unwrap_or_else(|| Err(GhError::Transport("no more replies".into()))),
+            )
+        }
+    }
+
+    fn reply() -> Value {
+        serde_json::from_str(include_str!(
+            "../../ob-gh/tests/fixtures/pr-batch-reply.json"
+        ))
+        .unwrap_or_default()
+    }
+
+    fn golden() -> Value {
+        serde_json::from_str(include_str!("../../ob-gh/tests/golden/pr-batch.json"))
+            .unwrap_or_default()
+    }
+
+    fn batcher(
+        gql: &Arc<Scripted>,
+        claimed: Vec<u64>,
+        paused: Option<&'static str>,
+    ) -> BatchHandle {
+        BatchHandle::new(Batcher::new(
+            Arc::clone(gql),
+            Wiring {
+                claimed: Arc::new(move |_| claimed.clone()),
+                paused: Arc::new(move || paused.map(str::to_owned)),
+                views: None,
+                window: Duration::ZERO,
+            },
+        ))
+    }
+
+    async fn body(handle: &BatchHandle, query: &str) -> (u16, Value) {
+        let got = answer(handle, Some(query)).await;
+
+        (
+            got.status,
+            serde_json::from_str(&got.body).unwrap_or_default(),
+        )
+    }
+
+    #[tokio::test]
+    async fn one_call_reads_the_claimed_prs_and_serves_the_views_of_the_recorded_reply() {
+        let gql = Scripted::new(vec![Ok(reply())]);
+        let handle = batcher(&gql, vec![8, 9, 10, 11, 12], None);
+
+        let (status, seven) = body(&handle, "repo=o/r&pr=7").await;
+        assert_eq!(
+            (status, &seven["view"]),
+            (200, &golden()["parsed"]["prs"]["7"])
+        );
+        let (_, missing) = body(&handle, "repo=o/r&pr=9").await;
+        assert_eq!(missing, json!({ "view": null }));
+        let (_, cut) = body(&handle, "repo=o/r&pr=10").await;
+        assert_eq!(cut, json!({}));
+        assert_eq!(gql.sent().len(), 1);
+        assert_eq!(
+            gql.sent().first().map(String::as_str),
+            Some(batch_query(&[7, 8, 9, 10, 11, 12]).as_str())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_call_is_a_502_with_no_reply_to_serve_and_a_pause_serves_nothing_new() {
+        let gql = Scripted::new(vec![Err(GhError::Transport("boom".into()))]);
+        let (status, got) = body(&batcher(&gql, vec![], None), "repo=o/r&pr=7").await;
+        assert_eq!(
+            (status, got),
+            (502, json!({ "error": "GitHub request failed: boom" }))
+        );
+
+        let idle = Scripted::new(vec![]);
+        let (status, got) = body(
+            &batcher(&idle, vec![], Some("paused until 12:00")),
+            "repo=o/r&pr=7",
+        )
+        .await;
+        assert_eq!(
+            (status, got),
+            (502, json!({ "error": "paused until 12:00" }))
+        );
+        assert_eq!(idle.sent(), Vec::<String>::new());
+    }
+
+    #[rstest]
+    #[case("pr=7")]
+    #[case("repo=o/r")]
+    #[case("repo=o/r&pr=0")]
+    #[case("repo=o/r&pr=7&head=abc")]
+    #[case("repo=o/r&pr=7&head=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    #[tokio::test]
+    async fn a_bad_query_is_a_400(#[case] query: &str) {
+        let handle = batcher(&Scripted::new(vec![]), vec![], None);
+
+        assert_eq!(
+            body(&handle, query).await,
+            (
+                400,
+                json!({ "error": "pass repo=<owner/name>, pr=<number> and optionally head=<commit sha>" })
+            )
+        );
+    }
+}

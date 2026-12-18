@@ -451,18 +451,16 @@ async fn a_failed_list_refresh_serves_the_old_list_with_the_error() {
             .error
             .is_some_and(|message| message.contains("rate limit reached"))
     );
-    assert!(
-        run_gh_request(
-            &rig.bulk,
-            &GhRequest::Search {
-                query: "other".into(),
-                limit: 5,
-                fresh: false
-            }
-        )
-        .await
-        .is_err()
-    );
+    run_gh_request(
+        &rig.bulk,
+        &GhRequest::Search {
+            query: "other".into(),
+            limit: 5,
+            fresh: false,
+        },
+    )
+    .await
+    .unwrap_err();
 }
 
 #[tokio::test(start_paused = true)]

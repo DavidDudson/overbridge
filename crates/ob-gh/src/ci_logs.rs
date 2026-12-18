@@ -495,6 +495,29 @@ pub fn fetch_logs(
 /// # Errors
 /// Why the log could not be read: what `gh` said, a rate limit among it.
 pub fn fetch_detail(store: &LogStore, slug: &str, target: &LogTarget) -> Result<Fetched, LogError> {
+    fetch_gated(store, slug, target, &|| None)
+}
+
+fn pause_error(pause: &dyn Fn() -> Option<String>) -> Result<(), LogError> {
+    pause().map_or(Ok(()), |reason| {
+        Err(LogError {
+            reason,
+            paused: true,
+        })
+    })
+}
+
+/// [`fetch_detail`] behind a rate pause: `paused` says why GitHub may not be called (the server's gate), or none. A cached job log is
+/// served while paused, a run is not (its attempt number comes from GitHub).
+///
+/// # Errors
+/// The pause, or why the log could not be read.
+pub fn fetch_gated(
+    store: &LogStore,
+    slug: &str,
+    target: &LogTarget,
+    pause: &dyn Fn() -> Option<String>,
+) -> Result<Fetched, LogError> {
     let (key, complete, conclusion) = match target {
         LogTarget::Job(job) => {
             let key = format!("job-{job}");
@@ -512,6 +535,7 @@ pub fn fetch_detail(store: &LogStore, slug: &str, target: &LogTarget) -> Result<
         }
         LogTarget::Run(run) => {
             // the attempt number is part of the key, and only GitHub knows it
+            pause_error(pause)?;
             let meta = gh_run(
                 None,
                 &[
@@ -554,6 +578,7 @@ pub fn fetch_detail(store: &LogStore, slug: &str, target: &LogTarget) -> Result<
             (key, complete, conclusion)
         }
     };
+    pause_error(pause)?;
     let read = match target {
         LogTarget::Job(job) => gh_run(
             None,

@@ -1,6 +1,5 @@
 import { isNumber, isRecord } from "./util";
-import { ciFromRollup } from "./pr-look";
-import { pendingChecks } from "./ci-gate";
+import { ciOfChecks, pendingChecks } from "./ci-gate";
 import type { PrReview, PrRow } from "./pr-rows";
 import { reviewerStatuses, type ReviewerView, countUnresolved } from "./reviewers";
 
@@ -143,7 +142,7 @@ function addRollupFields(row: PrRow, rollup: Rollup, view: ReviewerView) {
     row.checksCut = true;
   }
 
-  if (rollup?.state === "PENDING") {
+  if (rollup?.state === "PENDING" && ciOfChecks(rollup.state, view.statusCheckRollup ?? []) === "pending") {
     row.pending = pendingChecks(view.statusCheckRollup ?? []);
   }
 }
@@ -163,7 +162,7 @@ export function rowFromNode(node: Node, me: string): PrRow {
     author: node.author?.login ?? "",
     draft: node.isDraft,
     updatedAt: node.updatedAt,
-    ci: ciFromRollup(rollup?.state),
+    ci: ciOfChecks(rollup?.state, view.statusCheckRollup ?? []),
     bots: reviewerStatuses(view, node.url),
     group: direct ? "direct" : "team",
   };

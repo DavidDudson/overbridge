@@ -215,8 +215,8 @@ mod tests {
 
     #[test]
     fn frames_are_tag_length_payload() {
-        assert_eq!(&frame(TAG_OUTPUT, b"hi")[..], [0, 0, 0, 0, 2, b'h', b'i']);
-        assert_eq!(&frame(TAG_EXIT, b"")[..], [1, 0, 0, 0, 0]);
+        assert_eq!(&*frame(TAG_OUTPUT, b"hi"), [0, 0, 0, 0, 2, b'h', b'i']);
+        assert_eq!(&*frame(TAG_EXIT, b""), [1, 0, 0, 0, 0]);
     }
 
     #[test]

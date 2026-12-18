@@ -77,7 +77,6 @@ Migrations and data fixes: read [references/migrations.md](references/migrations
 
 - Whether the change can be switched off or reverted, its production blast radius, and the overall rollback verdict → `persona-production-protector`. You own the migration mechanics (rules 15 to 23): report a sequencing finding once, here, not as a rollback finding.
 - SQL injection, authz on admin endpoints, PII in dumps or logs → `persona-security`.
-- Request/response contracts and public sort/filter parameters, including whether sort allowlist keys are the right public contract → `persona-api-design`.
 - Code structure and layering → `persona-structure`; naming of classes and variables → `persona-readability`.
 - Branch names, commit messages, README upkeep, and queue, exchange and routing-key topology: out of scope.
 - Whether the data fix's values are correct for the business → `persona-ac-check`.
