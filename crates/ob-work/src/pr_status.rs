@@ -79,8 +79,8 @@ pub(crate) fn gates_regex(patterns: &[String]) -> Result<Option<Regex>, ReadErro
 
 /// `ci.gates` of the repo's config: its own file under the root layers.
 fn gates_of(env: &Env, target: &Target) -> Result<Option<Regex>, ReadError> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))
-        .map_err(ReadError::of)?;
+    let layers =
+        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(ReadError::of)?;
     let repo = ob_cli::env::repo_of(&env.root, &target.dir);
     let owner = target.slug.split('/').next();
     let config = ob_config::load_config_file(
@@ -277,14 +277,16 @@ pub(crate) fn run(
     };
     let fresh = flags.has("--fresh");
     let line = match resolve(env, git, &flags) {
-        Err(Refusal(message)) => failure(
-            "target",
-            &message,
-            &format!(
-                "overbridge pr status {} --pr <number>",
-                flags.repo.as_deref().unwrap_or("<repo>")
-            ),
-        ) + "\n",
+        Err(Refusal(message)) => {
+            failure(
+                "target",
+                &message,
+                &format!(
+                    "overbridge pr status {} --pr <number>",
+                    flags.repo.as_deref().unwrap_or("<repo>")
+                ),
+            ) + "\n"
+        }
         Ok(target) => {
             let answer = answer_for(env, server, &target.slug, target.pr, fresh);
 
@@ -304,7 +306,9 @@ mod tests {
 
     fn golden(file: &str) -> String {
         std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(file),
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/golden")
+                .join(file),
         )
         .unwrap_or_default()
     }
@@ -336,16 +340,20 @@ mod tests {
             dir: target["dir"].as_str().unwrap_or_default().into(),
             head: target["head"].as_str().map(str::to_owned),
         };
-        let patterns: Vec<String> = field("gates")
-            .as_array()
-            .map_or_else(Vec::new, |list| list.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect());
+        let patterns: Vec<String> = field("gates").as_array().map_or_else(Vec::new, |list| {
+            list.iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect()
+        });
         let local = Local {
             gates: gates_regex(&patterns).unwrap_or_default(),
             reruns: field("reruns")
                 .as_object()
                 .map_or_else(BTreeMap::new, |map| {
                     map.iter()
-                        .filter_map(|(key, count)| Some((key.clone(), u32::try_from(count.as_u64()?).ok()?)))
+                        .filter_map(|(key, count)| {
+                            Some((key.clone(), u32::try_from(count.as_u64()?).ok()?))
+                        })
                         .collect()
                 }),
             watch: watch_named(field("watch").as_str().unwrap_or_default()),
@@ -354,23 +362,39 @@ mod tests {
         let answer = parse_answer(&field("reply").to_string());
 
         assert_eq!(
-            answer.map(|found| status_line(&target, field("fresh").as_bool().unwrap_or_default(), &found, &local)),
+            answer.map(|found| status_line(
+                &target,
+                field("fresh").as_bool().unwrap_or_default(),
+                &found,
+                &local
+            )),
             Some(golden(&format!("pr-status-{name}.txt"))),
             "{name}"
         );
     }
 
     fn target() -> Target {
-        Target { slug: "O/R".to_owned(), pr: 7, dir: "/ws/app".into(), head: None }
+        Target {
+            slug: "O/R".to_owned(),
+            pr: 7,
+            dir: "/ws/app".into(),
+            head: None,
+        }
     }
 
     #[rstest]
     #[case(None, WatchState::None)]
     #[case(Some(r#"{"watching":{"o/r#7":{}}}"#), WatchState::Watching)]
-    #[case(Some(r#"{"watching":{"o/r#7":{"paused":"2026-01-01"}}}"#), WatchState::Paused)]
+    #[case(
+        Some(r#"{"watching":{"o/r#7":{"paused":"2026-01-01"}}}"#),
+        WatchState::Paused
+    )]
     #[case(Some(r#"{"watching":{"o/r#8":{}}}"#), WatchState::None)]
     #[case(Some(r#"{"version":1}"#), WatchState::None)]
-    fn the_watch_is_found_by_slug_without_case(#[case] state: Option<&str>, #[case] want: WatchState) {
+    fn the_watch_is_found_by_slug_without_case(
+        #[case] state: Option<&str>,
+        #[case] want: WatchState,
+    ) {
         let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
         if let Some(text) = state {
             std::fs::write(dir.path().join("state.json"), text).unwrap_or_default();
@@ -383,19 +407,34 @@ mod tests {
     fn a_garbled_state_is_noted_not_fatal() {
         let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
         std::fs::write(dir.path().join("state.json"), "{").unwrap_or_default();
-        let env = Env { root: dir.path().to_path_buf(), cwd: dir.path().to_path_buf(), name: None };
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+        };
         std::fs::create_dir_all(env.meta()).unwrap_or_default();
         std::fs::write(env.meta().join("state.json"), "{").unwrap_or_default();
         let local = Local::read(&env, &target());
 
         assert_eq!(local.watch, WatchState::None);
-        assert!(local.notes.iter().any(|note| note.starts_with("watch state not read: ")), "{:?}", local.notes);
+        assert!(
+            local
+                .notes
+                .iter()
+                .any(|note| note.starts_with("watch state not read: ")),
+            "{:?}",
+            local.notes
+        );
     }
 
     #[test]
     fn reruns_keep_only_whole_counts() {
         let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
-        std::fs::write(dir.path().join("ci-reruns.json"), r#"{"a":2,"b":"x","c":-1}"#).unwrap_or_default();
+        std::fs::write(
+            dir.path().join("ci-reruns.json"),
+            r#"{"a":2,"b":"x","c":-1}"#,
+        )
+        .unwrap_or_default();
 
         assert_eq!(reruns_of(dir.path()), BTreeMap::from([("a".to_owned(), 2)]));
         assert_eq!(reruns_of(&dir.path().join("none")), BTreeMap::new());
@@ -407,7 +446,11 @@ mod tests {
 
         assert!(matches!(gates_regex(&[]), Ok(None)));
         assert_eq!(
-            found.map(|regex| (regex.is_match("LINT"), regex.is_match("unit test"), regex.is_match("build"))),
+            found.map(|regex| (
+                regex.is_match("LINT"),
+                regex.is_match("unit test"),
+                regex.is_match("build")
+            )),
             Some((true, true, false))
         );
     }
@@ -417,9 +460,22 @@ mod tests {
     #[case("['(']", None)]
     fn gates_come_from_the_root_config(#[case] gates: &str, #[case] matched: Option<bool>) {
         let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
-        std::fs::write(dir.path().join("config.yml"), format!("defaults:\n  ci:\n    gates: {gates}\n")).unwrap_or_default();
-        let env = Env { root: dir.path().to_path_buf(), cwd: dir.path().to_path_buf(), name: None };
-        let target = Target { slug: "o/app".to_owned(), pr: 1, dir: dir.path().to_path_buf(), head: None };
+        std::fs::write(
+            dir.path().join("config.yml"),
+            format!("defaults:\n  ci:\n    gates: {gates}\n"),
+        )
+        .unwrap_or_default();
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+        };
+        let target = Target {
+            slug: "o/app".to_owned(),
+            pr: 1,
+            dir: dir.path().to_path_buf(),
+            head: None,
+        };
 
         let found = gates_of(&env, &target).ok().flatten();
 
@@ -431,9 +487,17 @@ mod tests {
     #[case(&["pr-status-no-workspace-norepo.txt"][..], &[][..])]
     fn an_unresolved_target_is_data_and_exits_zero(#[case] file: &[&str], #[case] args: &[&str]) {
         let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
-        let env = Env { root: dir.path().to_path_buf(), cwd: dir.path().to_path_buf(), name: None };
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+        };
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let mut io = Io { now_ms: 0, out: &mut out, err: &mut err };
+        let mut io = Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        };
         let code = run(&env, &ob_cli::GitCli, &crate::NoServer, args, &mut io);
 
         assert_eq!(code, Exit::Code(0));
@@ -443,11 +507,28 @@ mod tests {
     #[test]
     fn an_unknown_flag_is_refused_on_stderr_with_exit_one() {
         let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
-        let env = Env { root: dir.path().to_path_buf(), cwd: dir.path().to_path_buf(), name: None };
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().to_path_buf(),
+            name: None,
+        };
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let mut io = Io { now_ms: 0, out: &mut out, err: &mut err };
+        let mut io = Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        };
 
-        assert_eq!(run(&env, &ob_cli::GitCli, &crate::NoServer, &["--bogus"], &mut io), Exit::Code(1));
+        assert_eq!(
+            run(
+                &env,
+                &ob_cli::GitCli,
+                &crate::NoServer,
+                &["--bogus"],
+                &mut io
+            ),
+            Exit::Code(1)
+        );
         assert_eq!(out, Vec::<u8>::new());
         assert!(String::from_utf8_lossy(&err).starts_with("overbridge: "));
     }

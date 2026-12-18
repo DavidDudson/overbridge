@@ -112,7 +112,10 @@ fn the_served_bundle_prints_and_the_server_is_asked_by_repo_pr_and_fresh() {
     let (exit, out, err) = printed(&env, &server, &["pr", "context", "--fresh"]);
 
     assert_eq!((exit, err.as_str()), (Exit::Code(0), ""));
-    assert!(out.starts_with("o/r#7 Add the thing\nhttps://github.com/o/r/pull/7\nstate OPEN"), "{out}");
+    assert!(
+        out.starts_with("o/r#7 Add the thing\nhttps://github.com/o/r/pull/7\nstate OPEN"),
+        "{out}"
+    );
     assert!(out.contains("read 4s ago"), "{out}");
     assert_eq!(
         server.asked.lock().unwrap().as_slice(),
@@ -134,7 +137,11 @@ fn json_prints_one_compact_line_with_the_stale_note() {
     assert_eq!(exit, Exit::Code(0));
     assert_eq!(out.matches('\n').count(), 1);
     assert_eq!(
-        (line["pr"].as_str(), line["ageSeconds"].as_u64(), line["note"].as_str()),
+        (
+            line["pr"].as_str(),
+            line["ageSeconds"].as_u64(),
+            line["note"].as_str()
+        ),
         (Some("o/r#7"), Some(150), Some("stale: rate limit reached"))
     );
 }
@@ -143,13 +150,20 @@ fn json_prints_one_compact_line_with_the_stale_note() {
 fn a_served_refusal_exits_one_naming_the_reason() {
     let (_dir, env, _head) = world(r#"{"branch":"b1","pr":7}"#);
     let server = Canned {
-        reply: Some((502, r#"{"ok":false,"reason":"rate limit reached","paused":true}"#.to_owned())),
+        reply: Some((
+            502,
+            r#"{"ok":false,"reason":"rate limit reached","paused":true}"#.to_owned(),
+        )),
         asked: Mutex::default(),
     };
 
     assert_eq!(
         printed(&env, &server, &["pr", "context"]),
-        (Exit::Code(1), String::new(), "no context for o/r#7: rate limit reached\n".to_owned())
+        (
+            Exit::Code(1),
+            String::new(),
+            "no context for o/r#7: rate limit reached\n".to_owned()
+        )
     );
 }
 
@@ -166,12 +180,17 @@ fn a_claim_problem_is_worded_like_the_other_pr_commands() {
         (
             Exit::Code(1),
             String::new(),
-            "overbridge: w/app has no PR recorded; run overbridge pr app, or pass --pr <number>\n".to_owned()
+            "overbridge: w/app has no PR recorded; run overbridge pr app, or pass --pr <number>\n"
+                .to_owned()
         )
     );
     assert_eq!(
         printed(&env, &server, &["pr", "context", "app", "--bogus"]),
-        (Exit::Code(1), String::new(), "overbridge: Unknown option '--bogus'\n".to_owned())
+        (
+            Exit::Code(1),
+            String::new(),
+            "overbridge: Unknown option '--bogus'\n".to_owned()
+        )
     );
     assert!(server.asked.lock().unwrap().is_empty());
 }

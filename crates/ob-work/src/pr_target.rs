@@ -70,7 +70,9 @@ pub(crate) fn parse_flags(args: &[&str], switches: &[&str]) -> Result<Flags, Ref
                     flags.ws = Some(value);
                 }
             }
-            _ if switches.contains(&name) && inline.is_none() => flags.switches.push(name.to_owned()),
+            _ if switches.contains(&name) && inline.is_none() => {
+                flags.switches.push(name.to_owned())
+            }
             _ if name.starts_with('-') && name.len() > 1 => {
                 return Err(Refusal::new(format!("Unknown option '{name}'")));
             }
@@ -137,7 +139,6 @@ pub(crate) fn resolve(env: &Env, git: &dyn Git, flags: &Flags) -> Result<Target,
         head,
     })
 }
-
 
 #[cfg(test)]
 mod tests {
