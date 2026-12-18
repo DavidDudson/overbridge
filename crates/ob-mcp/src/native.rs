@@ -130,8 +130,8 @@ impl InProcess {
         }
     }
 
-    /// `findings taxonomy|dispose|add|link`, library code with no CLI form: answered here, never by the child. The readers (`ls`, `stats`)
-    /// and `ingest` are the child's, so any other word is none.
+    /// `findings taxonomy|dispose|add|link|ls|stats`, library code with no CLI form: answered here, never by the child. `ingest` is the
+    /// child's, so any other word is none.
     fn findings(&self, argv: &[String]) -> Option<Ran> {
         let env = self.env.as_ref()?;
         let now_ms = std::time::SystemTime::now()
@@ -419,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn findings_writers_are_answered_here_and_the_readers_go_to_the_child() {
+    fn findings_are_answered_here_and_ingest_goes_to_the_child() {
         let (dir, _env) = root_with("");
 
         std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
@@ -473,11 +473,19 @@ mod tests {
             say(&["findings", "link", "--key", "k", "f1", "f1"]).stdout,
             "linked 2 findings as one issue\n"
         );
+        let listed = say(&["findings", "ls"]);
+
+        assert_eq!(listed.code, 0);
+        assert!(
+            listed.stdout.starts_with("f1  copilot/"),
+            "{}",
+            listed.stdout
+        );
         assert_eq!(
-            say(&["findings", "ls", "--json"]),
+            say(&["findings", "ingest"]),
             Ran {
                 code: 9,
-                stdout: "findings ls --json".to_owned(),
+                stdout: "findings ingest".to_owned(),
                 stderr: String::new()
             }
         );

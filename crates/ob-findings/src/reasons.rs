@@ -109,6 +109,14 @@ pub(crate) fn find(id: &str) -> Option<&'static str> {
     REASON_IDS.iter().copied().find(|reason| *reason == id)
 }
 
+/// Whether a not-actioned reason counts against a reviewer's noise rate; a reason the table does not list does.
+pub(crate) fn is_noise(id: &str) -> bool {
+    MEANINGS
+        .iter()
+        .find(|(name, _, _)| *name == id)
+        .is_none_or(|(_, noise, _)| *noise)
+}
+
 /// What `findings taxonomy` prints, without the final newline.
 pub(crate) fn taxonomy() -> String {
     let mut lines = vec![
