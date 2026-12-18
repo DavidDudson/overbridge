@@ -60,7 +60,7 @@ pub fn write_stored(meta: &Path, bundle: &PrContext) -> Result<(), String> {
 
 /// What the item store knows of a PR, as the freshness rule reads it.
 #[must_use]
-pub fn probe_of(held: &Held) -> Option<ContextProbe> {
+pub(crate) fn probe_of(held: &Held) -> Option<ContextProbe> {
     let item = held.item.as_ref()?;
     Some(ContextProbe {
         at: Some(held.at),
