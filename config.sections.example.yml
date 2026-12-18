@@ -76,3 +76,8 @@ life:
     poll: "1s"
     # How long `overbridge rm` may run when it removes a workspace a failed start left half made.
     remove-timeout: "15m"
+
+# Overrides of the card rows, by key.
+state:
+  # One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.
+  rows: []

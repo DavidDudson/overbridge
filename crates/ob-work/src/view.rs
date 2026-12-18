@@ -2,7 +2,7 @@
 //! built by `ob-view` over the files the panes read. The requests view is the user's inbox, never an agent tool.
 
 use ob_cli::Env;
-use ob_view::read::{Probe, pid_alive, view};
+use ob_view::read::{Probe, look, pid_alive, view_with};
 
 use crate::{Exit, Io};
 
@@ -20,7 +20,12 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         alive: &pid_alive,
     };
 
-    match view(&env.meta(), &args.join("/"), probe) {
+    let config = std::fs::read_to_string(env.root.join("config.yml"))
+        .ok()
+        .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
+        .unwrap_or(serde_json::Value::Null);
+
+    match view_with(&env.meta(), &args.join("/"), probe, &look(&config)) {
         Ok(model) => match writeln!(io.out, "{model}") {
             Ok(()) => Exit::Code(0),
             Err(_) => Exit::Code(1),

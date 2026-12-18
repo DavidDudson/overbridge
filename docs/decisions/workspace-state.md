@@ -83,7 +83,7 @@ Every other active region becomes a chip, in the same priority order, so two sim
 
 ### D4. Labels, glyphs and colours are data
 
-A registry maps each state and pending kind to a label, glyph and colour. Defaults are compiled in; the `ui.state` config section overrides them (per-crate sections, `docs/decisions/config-per-crate.md`). Glyphs are Nerd Font glyphs named after `ICON` in `src/icons.ts` (md-* names). No emoji. Adding a phase or pending kind is one registry row and one label row; consumers iterate the registry.
+A registry maps each state and pending kind to a label, glyph and colour. Defaults are compiled in; the root `state:` config section overrides them (per-crate sections, `docs/decisions/config-per-crate.md`: the section is named for the crate, so `state:`, not `ui.state`). Glyphs are Nerd Font glyphs named after `ICON` in `src/icons.ts` (md-* names). No emoji. Adding a phase or pending kind is one registry row and one label row; consumers iterate the registry.
 
 ### D5. Where it lives
 

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ob_view::read::{Probe, ViewError, pid_alive, view};
+use ob_view::read::{Probe, ViewError, pid_alive, view_with};
 use serde_json::{Value, json};
 
 use crate::files::meta_dir;
@@ -69,6 +69,14 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
+/// The root `config.yml` parsed, or null when there is none or it does not parse (`config show` says why).
+fn root_config(root: &Path) -> Value {
+    std::fs::read_to_string(root.join("config.yml"))
+        .ok()
+        .and_then(|text| ob_config::parse_yaml(&text, "config.yml").ok())
+        .unwrap_or(Value::Null)
+}
+
 /// Answer one `GET /view/<path>` for `rest` (what `view_of` gave).
 pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
     let spawn_path = format!("/{rest}");
@@ -77,6 +85,7 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
         return Some(spawn_run::answer(&handle.root, &handle.program, encoded).await);
     }
     let meta = Arc::clone(&handle.meta);
+    let root = handle.root.clone();
     let built = tokio::task::spawn_blocking(move || {
         let probe = Probe {
             now_ms: now_ms(),
@@ -86,7 +95,7 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
         match rest.as_str() {
             "stats" => extra(view_extra::stats(&meta, probe.now_ms)),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
-            _ => view(&meta, &rest, probe),
+            _ => view_with(&meta, &rest, probe, &ob_view::read::look(&root_config(&root))),
         }
     })
     .await

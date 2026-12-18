@@ -6,6 +6,7 @@
 
 mod adapt;
 mod card;
+mod config;
 mod event;
 mod model;
 mod progress;
@@ -16,6 +17,7 @@ pub use adapt::{
     AgentFacts, CheckFacts, Derived, Facts, Marks, PhaseFacts, PrFacts, WatchFacts, derive, replay,
 };
 pub use card::{Card, Line, card};
+pub use config::StateSection;
 pub use event::{
     CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent,
     WatchEvent,

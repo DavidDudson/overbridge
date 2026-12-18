@@ -6,7 +6,7 @@ use std::path::Path;
 
 use ob_request::{Limits, NewRequest, Store};
 use ob_testkit::{fixture, read_json, temp_dir};
-use ob_view::read::{Probe, ViewError, view};
+use ob_view::read::{Probe, ViewError, look, view, view_with};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -140,6 +140,29 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
         field(&card, "pending")?[0],
         json!({"kind": "plan-approval", "count": 1, "since": NOW})
     );
+    Ok(())
+}
+
+#[test]
+fn a_state_section_in_the_root_config_redraws_a_card_row() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+    let config = json!({ "state": { "rows": [{ "key": "pending.plan", "label": "plan waits", "color": "red" }] } });
+    let probe = Probe { now_ms: NOW, alive: &|_| false };
+
+    put(meta, "state.json", &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}))?;
+    put(meta, "agent/ws1.json", &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}))?;
+
+    let drawn = view_with(meta, "agent/ws1", probe, &look(&config)).map_err(|err| err.to_string())?;
+    let plain = view_with(meta, "agent/ws1", probe, &look(&Value::Null)).map_err(|err| err.to_string())?;
+    let headline = |view: &Value| -> Result<(String, String), String> {
+        let line = field(field(view, "state")?, "headline")?;
+
+        Ok((field(line, "text")?.to_string(), field(line, "color")?.to_string()))
+    };
+
+    assert_eq!(headline(&drawn)?, ("\"plan waits\"".to_owned(), "\"red\"".to_owned()));
+    assert_ne!(headline(&plain)?.0, "\"plan waits\"");
     Ok(())
 }
 

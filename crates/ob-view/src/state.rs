@@ -16,9 +16,9 @@ fn line(drawn: Line) -> StateLine {
 /// The card of the workspace `facts` describe, at `at` epoch ms. The machine's refusals are dropped: they matter to a
 /// replay, not to a card.
 #[must_use]
-pub(crate) fn card(facts: &Facts, at: u64) -> StateCard {
+pub(crate) fn card(facts: &Facts, at: u64, look: &Registry) -> StateCard {
     let derived = derive(facts, at);
-    let drawn = ob_state::card(&derived.state, &Registry::default());
+    let drawn = ob_state::card(&derived.state, look);
 
     StateCard {
         headline: line(drawn.headline),
