@@ -62,6 +62,25 @@ pub(crate) fn workspace(name: &str) -> Option<String> {
     plain.then(|| name.to_owned())
 }
 
+/// `text` without what could redraw or reorder a line: control characters, line and paragraph separators, and the
+/// invisible format characters that flip direction or hide text.
+pub(crate) fn plain(text: &str) -> String {
+    text.chars().filter(|ch| !is_hidden(*ch)).collect()
+}
+
+/// Whether `ch` is a control character or an invisible format character.
+pub(crate) const fn is_hidden(ch: char) -> bool {
+    ch.is_control()
+        || matches!(
+            ch,
+            '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{206f}'
+                | '\u{feff}'
+        )
+}
+
 impl ViewKey {
     /// The view an `event: changed` key asks to read again; none for a key this build does not know.
     ///
@@ -130,6 +149,12 @@ mod tests {
     #[case::extra_arg("worklist:x", None)]
     fn a_changed_key_names_its_view(#[case] key: &str, #[case] want: Option<ViewKey>) {
         assert_eq!(ViewKey::from_changed(key), want);
+    }
+
+    #[test]
+    fn plain_text_loses_controls_separators_and_direction_marks() {
+        assert_eq!(plain("a\u{1b}b\u{202e}c\u{2028}d\u{200b}e"), "abcde");
+        assert_eq!(plain("ordinary é 日本"), "ordinary é 日本");
     }
 
     #[rstest]
