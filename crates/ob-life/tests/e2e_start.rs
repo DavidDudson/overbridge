@@ -1,5 +1,5 @@
 //! `start` over a real bare clone, fixture root, fake `gh` and tmux server: the new workspace and its tab, the focused existing one, the in-place
-//! re-bind, `--task` and the rollback of a refused claim.
+//! re-bind, `--task`, `--stack` and the rollback of a refused claim.
 
 mod common;
 mod tmux;
@@ -247,6 +247,87 @@ fn a_task_branch_held_elsewhere_leaves_no_workspace_behind() -> Res<()> {
     );
     assert!(state(&world)?["workspaces"]["spike"].is_null());
     assert!(!world.root.join("spike").exists());
+    assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+/// What `git` prints for `args` in `dir`, or none when it fails.
+fn git(dir: &std::path::Path, args: &[&str]) -> Res<Option<String>> {
+    let ran = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()?;
+
+    Ok(ran
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&ran.stdout).trim().to_owned()))
+}
+
+#[test]
+fn a_stack_gets_one_workspace_on_its_bottom_branch_with_every_layer() -> Res<()> {
+    let server = Server::start("start-stack");
+    session(&server)?;
+    let world = world("start")?;
+    let tree = world.root.join("gh-app-5-stack/app");
+
+    let ran = start(&world, &server, None, &["app", "--stack", "5", "6"])?;
+
+    assert_eq!(
+        (ran.code, ran.out.as_str()),
+        (0, "gh-app-5-stack"),
+        "{}",
+        ran.err
+    );
+    assert_eq!(
+        state(&world)?["workspaces"]["gh-app-5-stack"]["repos"],
+        json!({"app": {"branch": "5-fix-the-thing"}})
+    );
+    assert_eq!(
+        git(&tree, &["branch", "--show-current"])?.as_deref(),
+        Some("5-fix-the-thing")
+    );
+    assert!(git(&tree, &["rev-parse", "--verify", "6-add-more-things"])?.is_some());
+    let catalog = std::fs::read_to_string(world.root.join(".bare/app.git/gh-stack"))?;
+    assert_eq!(
+        serde_json::from_str::<Value>(&catalog)?["stacks"][0]["branches"],
+        json!([{"branch": "5-fix-the-thing"}, {"branch": "6-add-more-things"}])
+    );
+    assert_eq!(windows(&server), ["@root", "gh-app-5-stack"]);
+    assert_eq!(active(&server), "@root");
+
+    Ok(())
+}
+
+#[test]
+fn a_stack_that_cannot_be_built_leaves_no_workspace_stack_or_new_branch() -> Res<()> {
+    let server = Server::start("start-stack-undo");
+    session(&server)?;
+    let world = world("startstackfail")?;
+    let bare = world.root.join(".bare/app.git");
+
+    let ran = start(&world, &server, None, &["app", "--stack", "5", "6"])?;
+
+    assert_eq!(ran.code, 1);
+    assert!(
+        ran.err
+            .contains("`gh stack init 5-fix-the-thing 6-add-more-things` failed"),
+        "{}",
+        ran.err
+    );
+    assert!(state(&world)?["workspaces"]["gh-app-5-stack"].is_null());
+    assert!(!world.root.join("gh-app-5-stack").exists());
+    assert!(!bare.join("gh-stack").exists());
+
+    for branch in ["5-fix-the-thing", "6-add-more-things"] {
+        let found = git(
+            &bare,
+            &["rev-parse", "--verify", &format!("refs/heads/{branch}")],
+        )?;
+        assert_eq!(found, None, "{branch} was left behind");
+    }
     assert_eq!(windows(&server), ["@root"]);
 
     Ok(())

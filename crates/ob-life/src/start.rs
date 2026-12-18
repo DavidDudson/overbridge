@@ -3,7 +3,9 @@
 //!
 //! `overbridge start <repo> --task <slug> --prompt <text>` does the same for work with no item yet.
 //!
-//! `--stack` and `--many` are served by the TypeScript CLI.
+//! `overbridge start <repo> --stack <id1> <id2>...` opens one workspace holding a `gh stack` of one layer per item (see [`stack`]).
+//!
+//! `--many` is served by the TypeScript CLI.
 
 use std::path::Path;
 use std::process::Command;
@@ -32,6 +34,8 @@ use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
 use crate::state::{agent_of, read_state_value, read_workspace};
 use crate::tab::show_tab;
 
+mod stack;
+
 const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
 
 /// How long a git call may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
@@ -53,7 +57,7 @@ struct Flags<'flags> {
 #[derive(Clone, Copy)]
 struct Prompts<'prompts> {
     prompt: Option<&'prompts str>,
-    default: &'prompts str,
+    default: Option<&'prompts str>,
 }
 
 /// The settings the item's repo resolves to: its committed `overbridge.yml` under the root config's layers.
@@ -85,6 +89,21 @@ fn committed_config(ctx: &Ctx<'_>, spec: &RepoSpec, default: &str) -> Result<Val
         owner.as_deref(),
     )
     .map_err(|fault| Failure::say(fault.to_string()))
+}
+
+/// The `project-management` block of `repo`'s resolved settings.
+fn project_management<'config>(
+    config: &'config Value,
+    (repo, default): (&str, &str),
+) -> Result<&'config Value, Failure> {
+    config
+        .get("projectManagement")
+        .filter(|found| !found.is_null())
+        .ok_or_else(|| {
+            Failure::say(format!(
+                "{repo}: no project-management in {CONFIG_FILE} on {default} or in the root {ROOT_CONFIG_FILE}"
+            ))
+        })
 }
 
 /// Fetch `spec`'s bare clone once, printing what git says.
@@ -210,8 +229,9 @@ fn rebind(
     Ok(())
 }
 
-/// What `open_workspace` is asked for: the workspace, the repo it holds and the branch it claims; its first message; and the agent and
-/// zero-comments mode a new one gets.
+/// What `open_workspace` is asked for: the workspace, the repo it holds and the branch it claims; its first message; the agent and
+/// zero-comments mode a new one gets; and the `gh stack` it is given, when it holds one.
+#[derive(Clone, Copy)]
 struct Opened<'open> {
     name: &'open str,
     repo: &'open str,
@@ -219,6 +239,7 @@ struct Opened<'open> {
     prompts: Prompts<'open>,
     agent: Option<&'open str>,
     zero_comments: Option<bool>,
+    layers: Option<stack::Layers<'open>>,
 }
 
 /// Create workspace `name` holding `repo` on `branch` and open its tab in the background, or show its tab when it already exists, since you
@@ -231,6 +252,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         prompts,
         agent,
         zero_comments,
+        layers,
     } = *at;
     let existing = read_state_value(ctx)?
         .as_ref()
@@ -257,14 +279,14 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
                 &format!("--{sign}zero-comments applies only to a new workspace"),
             );
         }
-        show_tab(ctx, name, prompts.prompt, Some(prompts.default))?;
+        show_tab(ctx, name, prompts.prompt, prompts.default)?;
         drop(writeln!(ctx.out, "{name}"));
 
         return Ok(());
     }
     create_workspace(ctx, name, &[repo.to_owned()], agent, zero_comments)?;
 
-    if let Err(fault) = checkout(
+    let claimed = checkout(
         ctx,
         (name, repo),
         branch,
@@ -272,7 +294,10 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             fetch: false,
             ..Options::plain()
         },
-    ) {
+    )
+    .and_then(|()| layers.map_or(Ok(()), |built| stack::build(ctx, (name, repo), &built)));
+
+    if let Err(fault) = claimed {
         // a refused claim must not leave an empty workspace behind
         if let Err(Failure::Message(why)) = remove_new_workspace(ctx, name) {
             log(ctx, &format!("warning: {why}"));
@@ -282,7 +307,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
     }
     scaffold(ctx, name)?;
     let record = read_workspace(ctx, name)?;
-    let first = prompts.prompt.or(Some(prompts.default));
+    let first = prompts.prompt.or(prompts.default);
 
     require_tab(
         ctx,
@@ -308,14 +333,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     let default = ob_git::default_branch(&ctx.env.root, &spec, GIT_LIMIT)
         .map_err(|fault| Failure::say(fault.to_string()))?;
     let config = committed_config(ctx, &spec, &default)?;
-    let block = config
-        .get("projectManagement")
-        .filter(|found| !found.is_null())
-        .ok_or_else(|| {
-            Failure::say(format!(
-                "{repo}: no project-management in {CONFIG_FILE} on {default} or in the root {ROOT_CONFIG_FILE}"
-            ))
-        })?;
+    let block = project_management(&config, (repo, &default))?;
     let bare = bare_path(&ctx.env.root, repo);
     let path = (ctx.var)("PATH");
     let names = ItemNames::new(block, &bare, path.as_deref()).map_err(Failure::say)?;
@@ -333,7 +351,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     let default_prompt = format!("/loop-item {id}");
     let prompts = Prompts {
         prompt: flags.prompt,
-        default: &default_prompt,
+        default: Some(&default_prompt),
     };
     let state = read_state_value(ctx)?.unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
     let item = Item { id, names, title };
@@ -381,7 +399,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
 
         require_plugins(ctx, &agent)?;
         log(ctx, &format!("{id} is in {holder}"));
-        show_tab(ctx, &holder, prompts.prompt, Some(prompts.default))?;
+        show_tab(ctx, &holder, prompts.prompt, prompts.default)?;
         drop(writeln!(ctx.out, "{holder}"));
 
         return Ok(());
@@ -405,6 +423,7 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
             prompts,
             agent: agent.as_deref(),
             zero_comments: flags.zero_comments,
+            layers: None,
         },
     )
 }
@@ -419,11 +438,11 @@ fn refuse_or_defer(parsed: &Parsed) -> Result<(), Failure> {
         ));
     }
 
-    if parsed.flag("many") || parsed.flag("stack") {
+    if parsed.flag("many") {
         return Err(Failure::Fallback);
     }
 
-    if parsed.value("name").is_some() {
+    if parsed.value("name").is_some() && !parsed.flag("stack") {
         return Err(Failure::say("--name only goes with --stack"));
     }
 
@@ -467,10 +486,11 @@ fn start_task(
             branch: &branch,
             prompts: Prompts {
                 prompt: Some(prompt),
-                default: prompt,
+                default: Some(prompt),
             },
             agent: flags.agent,
             zero_comments: flags.zero_comments,
+            layers: None,
         },
     )
 }
@@ -506,6 +526,28 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     } else {
         None
     };
+
+    if parsed.flag("stack") {
+        let [repo, ids @ ..] = parsed.positionals.as_slice() else {
+            return Err(Failure::say(USAGE));
+        };
+
+        if parsed.value("task").is_some() || parsed.flag("here") || ids.len() < 2 {
+            return Err(Failure::say(USAGE));
+        }
+
+        return stack::start_stack(
+            ctx,
+            repo,
+            ids,
+            &stack::StackFlags {
+                name: parsed.value("name"),
+                prompt: parsed.value("prompt"),
+                agent: parsed.value("agent"),
+                zero_comments,
+            },
+        );
+    }
 
     if let Some(slug) = parsed.value("task") {
         let (Some(prompt), [repo]) = (parsed.value("prompt"), parsed.positionals.as_slice()) else {

@@ -23,7 +23,7 @@ import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
-import { showTab, startStack } from "./start";
+import { showTab } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -973,13 +973,6 @@ async function startManyCmd(values: StartFlags, positionals: string[], agent: Ag
   return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
 }
 
-function startStackCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): number {
-  if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);
-  startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent, zeroComments });
-
-  return 0;
-}
-
 async function runStart({ rest }: Ctx): Promise<number> {
   const { values, positionals } = parseStartArgs(rest);
   const agent = agentFlag(values.agent);
@@ -989,11 +982,7 @@ async function runStart({ rest }: Ctx): Promise<number> {
 
   if (values.many) return startManyCmd(values, positionals, agent, zeroComments);
 
-  if (values.stack) return startStackCmd(values, positionals, agent, zeroComments);
-
-  if (values.name !== undefined) throw new OverbridgeError("--name only goes with --stack");
-
-  // a single item is served by the native `start`; only --many and --stack reach TypeScript
+  // the native `start` serves a single item, --task and --stack; only --many reaches TypeScript
   throw new OverbridgeError(START_USAGE);
 }
 

@@ -1,0 +1,295 @@
+//! `overbridge start <repo> --stack <id1> <id2>... [--name slug]` (`startStack` and `undoStack` of `src/start.ts`): ids in dependency
+//! order, bottom first. One workspace (named `--name`, else the bottom item's workspace name plus `-stack`) holds `repo` with a `gh stack`
+//! of one layer per item, each on its item's branch. The claim sits on the bottom branch and HEAD stays there; `claim_owner` sees the
+//! other layers through gh-stack's catalog, so no other workspace can take any of them. The tab's agent runs `/loop-item` for the bottom
+//! item and is told the layers above it are queued.
+
+use std::path::Path;
+
+use ob_git::{bare_path, default_branch};
+use ob_stacks::{cover, local_stacks, worktree_path};
+use ob_work::ItemNames;
+
+use super::{
+    GIT_LIMIT, Opened, Prompts, committed_config, fetch_once, git_ok, open_workspace,
+    project_management,
+};
+use crate::Ctx;
+use crate::add::get_repo;
+use crate::checkout::{claim_owner, holder_note};
+use crate::checkout_pr::Gh;
+use crate::failure::Failure;
+use crate::new::valid_name;
+use crate::start_agent::{ItemRef, new_agent};
+use crate::start_branch::Probe;
+use crate::state::read_state_value;
+
+/// Suffix of the workspace name derived from the bottom item.
+const STACK_SUFFIX: &str = "-stack";
+
+/// What a caller gave besides the repo and the ids.
+pub(super) struct StackFlags<'flags> {
+    pub(super) name: Option<&'flags str>,
+    pub(super) prompt: Option<&'flags str>,
+    pub(super) agent: Option<&'flags str>,
+    pub(super) zero_comments: Option<bool>,
+}
+
+/// The layers of the stack a new workspace is given: every branch bottom first, and those of them that did not exist before.
+#[derive(Clone, Copy)]
+pub(super) struct Layers<'layers> {
+    pub(super) branches: &'layers [String],
+    pub(super) made: &'layers [String],
+}
+
+/// The first of `words` that an earlier one repeats.
+fn repeated<'words, Word: PartialEq>(words: &'words [Word]) -> Option<&'words Word> {
+    words
+        .iter()
+        .enumerate()
+        .find(|(at, word)| words.get(..*at).is_some_and(|before| before.contains(word)))
+        .map(|(_at, word)| word)
+}
+
+/// The first message of the stack's agent, after the bottom item's `/loop-item`.
+fn brief(repo: &str, items: &[(&str, &str)]) -> String {
+    let layers = items
+        .iter()
+        .enumerate()
+        .map(|(at, (id, branch))| format!("{}. {id} ({branch})", at + 1))
+        .collect::<Vec<_>>()
+        .join("; ");
+
+    format!(
+        "This workspace holds a gh stack of {} layers, bottom first: {layers}. You start on layer 1; move up with 'gh stack up' and run 'overbridge pr {repo}' after each move.",
+        items.len()
+    )
+}
+
+/// Drop a half-built local stack and the branches that were made for it; nothing was pushed.
+fn undo_stack(ctx: &Ctx<'_>, tree: &Path, bare: &Path, made: &[String]) {
+    git_ok(ctx, tree, &["switch", "--quiet", "--detach"]);
+    drop(
+        Gh {
+            var: ctx.var,
+            dir: tree,
+        }
+        .run(&["stack", "unstack", "--local"]),
+    );
+
+    for branch in made {
+        git_ok(ctx, bare, &["branch", "-D", branch]);
+    }
+}
+
+/// Build the stack in `ws`'s worktree of `repo`, whose bottom branch is claimed: `gh stack init` adopts the bottom branch and makes the
+/// rest, then HEAD goes back to the bottom, which it leaves for the top. A failure undoes what was built.
+pub(super) fn build(
+    ctx: &mut Ctx<'_>,
+    (ws, repo): (&str, &str),
+    layers: &Layers<'_>,
+) -> Result<(), Failure> {
+    let tree = worktree_path(&ctx.env.root, ws, repo);
+    let bare = bare_path(&ctx.env.root, repo);
+    let [bottom, ..] = layers.branches else {
+        return Err(Failure::say("a stack needs at least two items"));
+    };
+    let built = Gh {
+        var: ctx.var,
+        dir: &tree,
+    }
+    .stack_init(layers.branches)
+    .and_then(|()| {
+        if git_ok(ctx, &tree, &["switch", bottom]) {
+            Ok(())
+        } else {
+            Err(Failure::say(format!(
+                "`git -C {} switch {bottom}` failed",
+                tree.display()
+            )))
+        }
+    });
+
+    if built.is_err() {
+        undo_stack(ctx, &tree, &bare, layers.made);
+    }
+
+    built
+}
+
+/// `overbridge start <repo> --stack <id>...`.
+pub(super) fn start_stack(
+    ctx: &mut Ctx<'_>,
+    repo: &str,
+    ids: &[String],
+    flags: &StackFlags<'_>,
+) -> Result<(), Failure> {
+    let said = Failure::say;
+
+    if let Some(twice) = repeated(ids) {
+        return Err(said(format!("{twice} is listed twice in --stack")));
+    }
+    let installed = Gh {
+        var: ctx.var,
+        dir: &ctx.env.root,
+    }
+    .has_stack();
+
+    if !installed {
+        return Err(Failure::say(
+            "gh-stack is not installed: run `gh extension install github/gh-stack`",
+        ));
+    }
+    let spec = get_repo(ctx, repo)?;
+
+    fetch_once(ctx, &spec)?;
+    let default =
+        default_branch(&ctx.env.root, &spec, GIT_LIMIT).map_err(|fault| said(fault.to_string()))?;
+    let config = committed_config(ctx, &spec, &default)?;
+    let block = project_management(&config, (repo, &default))?;
+    let bare = bare_path(&ctx.env.root, repo);
+    let path = (ctx.var)("PATH");
+    let names = ItemNames::new(block, &bare, path.as_deref()).map_err(said)?;
+
+    // resolve every item before anything exists, so a typo in the last id leaves nothing behind
+    let mut branches = Vec::new();
+
+    for id in ids {
+        let title = names
+            .title(id)
+            .map_err(said)?
+            .ok_or_else(|| said(format!("{id}: not found in {}", names.tracker())))?;
+
+        branches.push(names.branch_name(id, &title, None).map_err(said)?);
+    }
+
+    if let Some(same) = repeated(&branches) {
+        return Err(said(format!("two items map to branch {same}")));
+    }
+    let [bottom_id, ..] = ids else {
+        return Err(Failure::say("a stack needs at least two items"));
+    };
+    let name = match flags.name {
+        Some(chosen) => chosen.to_owned(),
+        None => format!(
+            "{}{STACK_SUFFIX}",
+            names.workspace_name(bottom_id, repo).map_err(said)?
+        ),
+    };
+
+    if !valid_name(&name) {
+        return Err(said(format!("invalid workspace name '{name}'")));
+    }
+    let item = ItemRef {
+        names: &names,
+        id: bottom_id,
+    };
+    let state = read_state_value(ctx)?.unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
+    let [bottom_branch, ..] = branches.as_slice() else {
+        return Err(Failure::say("a stack needs at least two items"));
+    };
+
+    if state.pointer(&format!("/workspaces/{name}")).is_some() {
+        let agent = new_agent(ctx, &name, flags.agent, &item)?;
+        let prompts = Prompts {
+            prompt: flags.prompt,
+            default: None,
+        };
+
+        return open_workspace(
+            ctx,
+            &Opened {
+                name: &name,
+                repo,
+                branch: bottom_branch,
+                prompts,
+                agent: agent.as_deref(),
+                zero_comments: flags.zero_comments,
+                layers: None,
+            },
+        );
+    }
+    let probe = Probe {
+        var: ctx.var,
+        bare: &bare,
+    };
+
+    // layers must be new: a branch already on origin belongs to checking out its existing PR or stack
+    if let Some(remote) = branches
+        .iter()
+        .find(|branch| probe.has_ref(&format!("refs/remotes/origin/{branch}")))
+    {
+        return Err(said(format!(
+            "{remote} already exists on origin; pull an existing stack with `overbridge checkout {repo} '#<pr>'`"
+        )));
+    }
+    let stacks = local_stacks(&ctx.env.root, repo).map_err(|fault| said(fault.to_string()))?;
+    let wanted: Vec<Option<&str>> = branches
+        .iter()
+        .map(|branch| Some(branch.as_str()))
+        .collect();
+    let want = cover(&stacks, &wanted, &[]);
+
+    if let Some(owner) = claim_owner(ctx, &state, (&name, repo), &stacks, &want)? {
+        return Err(said(format!(
+            "{repo} {} (or a stack or issue it touches) is claimed by workspace {owner}{}",
+            branches.join(" <- "),
+            holder_note(ctx, &state, &owner)
+        )));
+    }
+    // after the cheap refusals, since agent-rules may read the bottom item and its parents
+    let agent = new_agent(ctx, &name, flags.agent, &item)?;
+    let made: Vec<String> = branches
+        .iter()
+        .filter(|branch| !probe.has_ref(&format!("refs/heads/{branch}")))
+        .cloned()
+        .collect();
+    let pairs: Vec<(&str, &str)> = ids
+        .iter()
+        .map(String::as_str)
+        .zip(branches.iter().map(String::as_str))
+        .collect();
+    let default_prompt = format!("/loop-item {bottom_id}. {}", brief(repo, &pairs));
+    let prompts = Prompts {
+        prompt: flags.prompt,
+        default: Some(&default_prompt),
+    };
+    let layers = Layers {
+        branches: &branches,
+        made: &made,
+    };
+
+    open_workspace(
+        ctx,
+        &Opened {
+            name: &name,
+            repo,
+            branch: bottom_branch,
+            prompts,
+            agent: agent.as_deref(),
+            zero_comments: flags.zero_comments,
+            layers: Some(layers),
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn the_repeat_is_the_second_one() {
+        assert_eq!(repeated(&["5", "6", "5", "6"]), Some(&"5"));
+        assert_eq!(repeated(&["5", "6"]), None);
+    }
+
+    #[test]
+    fn the_brief_numbers_the_layers_from_the_bottom() {
+        assert_eq!(
+            brief("app", &[("5", "5-a"), ("6", "6-b")]),
+            "This workspace holds a gh stack of 2 layers, bottom first: 1. 5 (5-a); 2. 6 (6-b). You start on layer 1; move up with 'gh stack up' and run 'overbridge pr app' after each move."
+        );
+    }
+}

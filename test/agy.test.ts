@@ -7,7 +7,6 @@ import { agyArgs, agyHooks, agyPluginProblems, agySettingsPath, agySkills, agyTr
 import { agentDir } from "../src/layout";
 import { agentFlag } from "../src/main";
 import { root, wsDir } from "../src/paths";
-import { pluginCheckFor } from "../src/start";
 import { agentOf, workspaceFault } from "../src/state";
 
 const saved = { ...process.env };
@@ -34,11 +33,6 @@ describe("agent kind", () => {
     expect(agentOf({ created: "", repos: {} })).toBe(AgentKind.Claude);
     expect(workspaceFault({ created: "", repos: {}, agent: "codex" })).toBe('state record has agent as "codex"');
     expect(workspaceFault({ created: "", repos: {}, agent: AgentKind.Agy })).toBeUndefined();
-  });
-
-  test("each agent gets its own skills check", () => {
-    expect(pluginCheckFor(AgentKind.Agy)).toBe(agyPluginProblems);
-    expect(pluginCheckFor(AgentKind.Claude)).not.toBe(agyPluginProblems);
   });
 });
 

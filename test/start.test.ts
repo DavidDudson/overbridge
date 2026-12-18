@@ -3,16 +3,14 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
-import { checkout, createWorkspace, removeWorkspace } from "../src/commands";
+import { createWorkspace, removeWorkspace } from "../src/commands";
 import { registerRepo } from "./helpers/register-repo";
 import { scaffold } from "../src/scaffold";
-import { localStacks } from "../src/stack";
-import { agentFor, showTab, startStack } from "../src/start";
+import { showTab } from "../src/start";
 import { readState, withState } from "../src/state";
 import { tmuxMux } from "../src/mux";
 import { openTab, requireTab, TabFocus, tabRetry } from "../src/tab";
 import type { RunResult } from "../src/util";
-import { fakeProvider } from "./helpers/fake-provider";
 
 let tmp: string;
 
@@ -48,96 +46,6 @@ afterAll(() => {
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
   rmSync(tmp, { recursive: true, force: true });
-});
-
-const noProblems = () => ({ errors: [], warnings: [] });
-
-describe("start --stack", () => {
-  const items = [
-    { id: "31", title: "Base layer", url: "" },
-    { id: "32", title: "Middle layer", url: "" },
-    { id: "33", title: "Top layer", url: "" },
-  ];
-
-  const stackProvider = () => fakeProvider(items);
-  const BRANCHES = ["feat/31-base-layer", "feat/32-middle-layer", "feat/33-top-layer"];
-  const wtOf = (ws: string) => join(tmp, "workspaces", ws, "app");
-
-  const git = (cwd: string, ...args: string[]) => {
-    const p = Bun.spawnSync({ cmd: ["git", ...args], cwd, env: process.env, stdout: "pipe" });
-
-    return p.stdout.toString().trim();
-  };
-
-  const ghStack = () => Bun.spawnSync({ cmd: ["gh", "stack", "--version"], stdout: "pipe", stderr: "pipe" }).exitCode === 0;
-  const stackTest = ghStack() ? test : test.skip;
-
-  stackTest("one workspace, a layer per item bottom first, claim and HEAD on the bottom", () => {
-    startStack("app", ["31", "32", "33"], {}, { provider: stackProvider(), plugins: noProblems });
-    const w = readState().workspaces["gh-app-31-stack"]!;
-    expect(w.repos.app?.branch).toBe(BRANCHES[0]);
-    expect(git(wtOf("gh-app-31-stack"), "branch", "--show-current")).toBe(BRANCHES[0]!);
-    const stack = localStacks("app").find((s) => s.layers.some((l) => l.branch === BRANCHES[0]))!;
-    expect(stack.layers.map((l) => l.branch)).toEqual(BRANCHES);
-
-    // each layer sits on the one below it
-    const isAncestor = (a: string, b: string) =>
-      Bun.spawnSync({ cmd: ["git", "merge-base", "--is-ancestor", a, b], cwd: wtOf("gh-app-31-stack") }).exitCode === 0;
-
-    expect(isAncestor(BRANCHES[0]!, BRANCHES[1]!)).toBe(true);
-    expect(isAncestor(BRANCHES[1]!, BRANCHES[2]!)).toBe(true);
-  });
-
-  stackTest("the claim covers every layer: another workspace cannot take a middle or top one", () => {
-    createWorkspace("rival", ["app"]);
-
-    for (const b of BRANCHES.slice(1)) {
-      expect(() => checkout(["app", b], "rival")).toThrow("claimed by workspace gh-app-31-stack");
-    }
-  });
-
-  stackTest("an existing stack workspace is not started twice", () => {
-    startStack("app", ["31", "32", "33"], {}, { provider: stackProvider(), plugins: noProblems });
-    expect(Object.keys(readState().workspaces).filter((n) => n.endsWith("-stack"))).toEqual(["gh-app-31-stack"]);
-  });
-
-  stackTest("a layer claimed elsewhere refuses the whole start and leaves nothing behind", () => {
-    const p = fakeProvider([
-      { id: "41", title: "A", url: "" },
-      { id: "42", title: "B", url: "" },
-    ]);
-
-    checkout(["app", "feat/42-b"], "rival");
-    expect(() => startStack("app", ["41", "42"], {}, { provider: p, plugins: noProblems })).toThrow("claimed by workspace rival");
-    expect(readState().workspaces["gh-app-41-stack"]).toBeUndefined();
-    expect(git(join(tmp, "remote.git"), "branch", "--list", "feat/41-a")).toBe("");
-  });
-
-  stackTest("--name sets the workspace name", () => {
-    const p = fakeProvider([
-      { id: "51", title: "A", url: "" },
-      { id: "52", title: "B", url: "" },
-    ]);
-
-    startStack("app", ["51", "52"], { name: "perf-one" }, { provider: p, plugins: noProblems });
-    expect(readState().workspaces["perf-one"]?.repos.app?.branch).toBe("feat/51-a");
-  });
-
-  test("fewer than two items, a repeated id, a missing item or a bad name is an error and creates nothing", () => {
-    const run = (ids: string[], name?: string) => startStack("app", ids, { name }, { provider: stackProvider(), plugins: noProblems, ghStack: () => true });
-    expect(() => run(["31"])).toThrow("at least two items");
-    expect(() => run(["31", "31"])).toThrow("listed twice");
-    expect(() => run(["31", "99"])).toThrow("99: not found");
-    expect(() => run(["31", "32"], "../x")).toThrow("invalid workspace name");
-    expect(Object.keys(readState().workspaces)).not.toContain("../x");
-  });
-
-  test("missing gh-stack stops before anything is created", () => {
-    expect(() =>
-      startStack("app", ["61", "62"], {}, { provider: fakeProvider(), plugins: noProblems, ghStack: () => false }),
-    ).toThrow("gh-stack is not installed");
-    expect(readState().workspaces["gh-app-61-stack"]).toBeUndefined();
-  });
 });
 
 /**
@@ -321,12 +229,6 @@ describe("start --agent", () => {
     expect(existsSync(join(tmp, "workspaces", "agy-c", "AGENTS.md"))).toBe(false);
   });
 
-  test("an existing workspace keeps its agent whatever --agent or the root config says", () => {
-    expect(agentFor("agy-a", AgentKind.Claude)).toBe(AgentKind.Agy);
-    expect(agentFor("agy-c", AgentKind.Agy)).toBe(AgentKind.Claude);
-    expect(agentFor("not-yet", AgentKind.Agy)).toBe(AgentKind.Agy);
-  });
-
   test("removing an agy workspace drops its trust, and a Claude removal leaves agy's settings alone", () => {
     const dir = realpathSync(join(tmp, "workspaces", "agy-a"));
     removeWorkspace("agy-a", true);
@@ -341,71 +243,6 @@ describe("start --agent", () => {
     writeFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "{");
     removeWorkspace("agy-d", true);
     expect(readState().workspaces["agy-d"]).toBeUndefined();
-  });
-});
-
-describe("agent-rules", () => {
-  const rootConfig = () => join(tmp, "workspaces", "config.yml");
-  const RULES = "agent-rules:\n  - { agent: agy, priority: [Low, Lowest], labels: [tech-debt] }\n  - { agent: agy, parent: [DEBT-1] }\n";
-
-  const ruleItems = () =>
-    fakeProvider(
-      [
-        { id: "DEBT-1", title: "Debt epic", url: "" },
-        { id: "90", title: "Low debt", url: "" },
-        { id: "91", title: "High debt", url: "" },
-        { id: "92", title: "Under the debt epic", url: "" },
-        { id: "93", title: "Low debt forced claude", url: "" },
-        { id: "94", title: "Spike on claude", url: "" },
-        { id: "95", title: "Low debt without agy skills", url: "" },
-        { id: "96", title: "Low debt stack base", url: "" },
-        { id: "97", title: "Plain stack top", url: "" },
-      ],
-      "github",
-      [],
-      { "92": "DEBT-1" },
-      {
-        "90": { priority: "low", labels: ["Tech-Debt"] },
-        "91": { priority: "High", labels: ["tech-debt"] },
-        "93": { priority: "Low", labels: ["tech-debt"] },
-        "94": { labels: ["spike"] },
-        "95": { priority: "Low", labels: ["tech-debt"] },
-        "96": { priority: "Low", labels: ["tech-debt"] },
-      },
-    );
-
-  afterEach(() => rmSync(rootConfig(), { force: true }));
-
-  test("an existing workspace keeps its agent, and no rules means the item is never read", () => {
-    writeFileSync(rootConfig(), RULES);
-    const p = ruleItems();
-    createWorkspace("rule-kept", ["app"]);
-    expect(agentFor("rule-kept", undefined, { provider: p, id: "90" })).toBe(AgentKind.Claude);
-    rmSync(rootConfig());
-    expect(agentFor("not-yet", undefined, { provider: p, id: "90" })).toBe(AgentKind.Claude);
-    expect(p.factCalls).toBe(0);
-  });
-
-  test("an item it can't read runs the default agent", () => {
-    writeFileSync(rootConfig(), `agent: claude\n${RULES}`);
-    expect(agentFor("not-yet", undefined, { provider: ruleItems(), id: "404" })).toBe(AgentKind.Claude);
-  });
-
-  test("a stack picks its agent from the bottom item", () => {
-    writeFileSync(rootConfig(), RULES);
-    const plugins = () => ({ errors: ["no skills"], warnings: [] });
-    const run = () => startStack("app", ["96", "97"], { name: "debt-stack" }, { provider: ruleItems(), plugins, ghStack: () => true });
-
-    expect(run).toThrow("the new tab's agy would not have the overbridge skills");
-    expect(readState().workspaces["debt-stack"]).toBeUndefined();
-  });
-
-  const hasGhStack = Bun.spawnSync({ cmd: ["gh", "stack", "--version"], stdout: "pipe", stderr: "pipe" }).exitCode === 0;
-
-  (hasGhStack ? test : test.skip)("a stack workspace stores the bottom item's agent", () => {
-    writeFileSync(rootConfig(), RULES);
-    startStack("app", ["96", "97"], { name: "debt-stack" }, { provider: ruleItems(), plugins: noProblems });
-    expect(readState().workspaces["debt-stack"]?.agent).toBe(AgentKind.Agy);
   });
 });
 
