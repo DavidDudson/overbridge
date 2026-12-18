@@ -498,6 +498,120 @@ fn skills_lint_prints_what_typescript_printed() -> Res<()> {
     Ok(())
 }
 
+/// One refused or failing command: its words, whether the skill folders are empty, the workspace name, the golden file and the exit.
+struct Refusal {
+    args: &'static [&'static str],
+    without_skill: bool,
+    name: &'static str,
+    file: &'static str,
+    code: Exit,
+}
+
+/// What a refused or failing `prereqs` and `skill begin` print (stdout and stderr together), over the fixture root.
+#[test]
+fn skill_failures_print_what_typescript_prints() -> Res<()> {
+    let bare = |world: &World| Host {
+        home: world.root.join("none"),
+        claude_config_dir: Some(world.root.join("none")),
+    };
+    let cases = [
+        Refusal {
+            args: &["prereqs"],
+            without_skill: true,
+            name: "w",
+            file: "prereqs-missing.txt",
+            code: Exit::Code(1),
+        },
+        Refusal {
+            args: &["skill", "begin", "x"],
+            without_skill: true,
+            name: "w",
+            file: "skill-begin-missing.txt",
+            code: Exit::Code(0),
+        },
+        Refusal {
+            args: &["skill", "begin"],
+            without_skill: false,
+            name: "w",
+            file: "skill-begin-usage.txt",
+            code: Exit::Code(1),
+        },
+        Refusal {
+            args: &["skill", "begin", "x", "--phase", "Bad Phase"],
+            without_skill: false,
+            name: "w",
+            file: "skill-begin-bad-phase.txt",
+            code: Exit::Code(0),
+        },
+        Refusal {
+            args: &["skill", "begin", "Bad", "--phase", "plan"],
+            without_skill: false,
+            name: "w",
+            file: "skill-begin-bad-skill.txt",
+            code: Exit::Code(0),
+        },
+        Refusal {
+            args: &["skill", "begin", "x"],
+            without_skill: false,
+            name: "zzz",
+            file: "skill-begin-no-workspace.txt",
+            code: Exit::Code(0),
+        },
+        Refusal {
+            args: &["skill", "begin", "x", "--wat"],
+            without_skill: false,
+            name: "w",
+            file: "skill-begin-unknown-option.txt",
+            code: Exit::Code(1),
+        },
+        Refusal {
+            args: &["skill", "begin", "x", "--phase"],
+            without_skill: false,
+            name: "w",
+            file: "skill-begin-no-value.txt",
+            code: Exit::Code(1),
+        },
+    ];
+
+    for Refusal {
+        args,
+        without_skill,
+        name,
+        file,
+        code,
+    } in cases
+    {
+        let mut world = world()?;
+        let host = if without_skill {
+            bare(&world)
+        } else {
+            world.host.clone()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+
+        world.env.name = Some(name.to_owned());
+        let exit = {
+            let mut io = Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            };
+
+            match args {
+                ["prereqs"] => prereqs(&host, &mut io),
+                [_, rest @ ..] => begin(&world.env, &GitCli, &host, rest, &mut io),
+                [] => Exit::Fallback,
+            }
+        };
+        let text = format!("{}{}", String::from_utf8(out)?, String::from_utf8(err)?);
+
+        assert_eq!(exit, code, "{args:?}");
+        assert_eq!(shown(&world, &text)?, want(file)?, "{args:?}");
+    }
+
+    Ok(())
+}
+
 /// A route added without a golden case would answer natively unchecked against TypeScript.
 #[test]
 fn every_route_has_a_golden_case() {

@@ -142,7 +142,7 @@ export function envCell(r: PrRow, now: number, animated: boolean): Cell {
 }
 
 /** `org/core, org/infra` as `core, infra`: the filter keeps one owner, so the org is noise. */
-export const teamNames = (via: string | undefined): string => (via ? via.split(", ").map((t) => t.split("/").pop()).join(", ") : "team");
+const teamNames = (via: string | undefined): string => (via ? via.split(", ").map((t) => t.split("/").pop()).join(", ") : "team");
 
 const hasMotion = (r: PrRow) => r.review?.status === "preparing" || r.mergeable === "CONFLICTING" || r.ci === "pending" || (r.bots ?? []).some((b) => b.state === "reviewing");
 
@@ -156,7 +156,16 @@ interface Part {
  * One table row: coloured cells, or plain text in inverse when selected. A draft or a silenced row is dim. A decorator's
  * `fields` columns come before the title and its badges after it, each badge in its own colour.
  */
-export function rowText(r: PrRow, cols: readonly Column[], inner: number, selected: boolean, now: number, animated: boolean, silenced = false, fields: readonly FieldColumn[] = [], extra?: RowDecor): string {
+interface RowContext {
+  inner: number;
+  selected: boolean;
+  now: number;
+  animated: boolean;
+  silenced: boolean;
+  extra?: RowDecor | undefined;
+}
+
+function rowText(r: PrRow, cols: readonly Column[], fields: readonly FieldColumn[], { inner, selected, now, animated, silenced, extra }: RowContext): string {
   const cells = cellsFor(r, now, animated);
   const titleWidth = Math.max(1, inner - cols.reduce((n, c) => n + c.width + 1, 0) - fields.reduce((n, c) => n + c.width + 1, 0));
   const titled = titleCell(silencedTitle(`${stackPrefix(r)}${r.title}`, silenced), extra?.badges ?? [], titleWidth);
@@ -219,7 +228,7 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
 
     const r = ordered[line.row]!;
 
-    return boxRow(rowText(r, cols, inner, line.row === selected, now, true, silenced.has(r.url), fields, decor?.rows.get(r.url)));
+    return boxRow(rowText(r, cols, fields, { inner, selected: line.row === selected, now, animated: true, silenced: silenced.has(r.url), extra: decor?.rows.get(r.url) }));
   });
 
   const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));

@@ -10,7 +10,7 @@ import { run, type RunResult } from "./util";
  * workspace's folder must unregister them first: `dropScratchTrees` stays here until `rm` itself is ported.
  */
 
-export const scratchRoot = (ws: string): string => join(wsTmpPath(ws), "scratch");
+const scratchRoot = (ws: string): string => join(wsTmpPath(ws), "scratch");
 
 export type Git = (args: string[]) => RunResult;
 

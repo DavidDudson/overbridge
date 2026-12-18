@@ -8,7 +8,7 @@ import type { HelpGroup } from "./help-keys";
  */
 
 /** What the bottom border shows to say the panel exists; a click on it opens the panel. */
-export const HELP_HINT = "? keys";
+const HELP_HINT = "? keys";
 
 /** Under this many inner columns, each key takes its own line. */
 export const NARROW_INNER = 40;

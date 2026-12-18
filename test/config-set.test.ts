@@ -123,8 +123,7 @@ describe("inlineYaml", () => {
   });
 });
 
-describe("setYamlValue", () => {
-  const FILE = `# root config
+const FILE = `# root config
 version: 1
 
 defaults:
@@ -139,6 +138,7 @@ repos:
 # trailing note
 `;
 
+describe("setYamlValue", () => {
   test("replaces a value, keeping its comment and every other line", () => {
     expect(setYamlValue(FILE, ["defaults", "ide"], "zed")).toBe(FILE.replace("ide: vscode   # change me", "ide: zed   # change me"));
   });
@@ -228,14 +228,19 @@ repos:
   });
 });
 
-describe("configSet", () => {
-  let tmp: string;
+/** A fresh OVERBRIDGE_ROOT for each test of the calling describe; `dir` is its path while a test runs. */
+interface TempRoot {
+  dir: string;
+}
+
+function useTempRoot(): TempRoot {
+  const root = { dir: "" };
   let saved: string | undefined;
 
   beforeEach(() => {
     saved = process.env.OVERBRIDGE_ROOT;
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-config-set-")));
-    process.env.OVERBRIDGE_ROOT = tmp;
+    root.dir = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-config-set-")));
+    process.env.OVERBRIDGE_ROOT = root.dir;
   });
 
   afterEach(() => {
@@ -245,8 +250,14 @@ describe("configSet", () => {
       process.env.OVERBRIDGE_ROOT = saved;
     }
 
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(root.dir, { recursive: true, force: true });
   });
+
+  return root;
+}
+
+describe("configSet", () => {
+  useTempRoot();
 
   test("creates config.yml and writes the value", () => {
     configSet("defaults.ide", "zed");
@@ -284,6 +295,10 @@ describe("configSet", () => {
     configSet("bindings.prs.C", "{label: copy link, run: x}");
     expect(readFileSync(rootConfigPath(), "utf8")).toBe(`version: 1\nbindings:\n  prs:\n    C: {"label":"copy link","run":"x"}\n`);
   });
+});
+
+describe("configSet files", () => {
+  const root = useTempRoot();
 
   test("leaves the file alone when the editor refuses", () => {
     const yaml = "defaults:\n  ide: &e vscode\nrepos:\n  web:\n    ide: *e\n";
@@ -293,7 +308,7 @@ describe("configSet", () => {
   });
 
   test("writes through a symlinked config.yml", () => {
-    const target = join(tmp, "real.yml");
+    const target = join(root.dir, "real.yml");
     writeFileSync(target, "version: 1\n");
     symlinkSync(target, rootConfigPath());
     configSet("defaults.ide", "zed");
@@ -306,7 +321,7 @@ describe("configSet", () => {
   });
 
   test("reports a repos.toml it cannot read and still writes", () => {
-    writeFileSync(join(tmp, "repos.toml"), "not = [toml");
+    writeFileSync(join(root.dir, "repos.toml"), "not = [toml");
     const messages: string[] = [];
     const spy = spyOn(console, "error").mockImplementation((msg: string) => messages.push(msg));
 

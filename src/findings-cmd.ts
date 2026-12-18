@@ -143,6 +143,44 @@ const renderFinding = (f: Resolved, full: boolean) => {
   return full ? [head, ...(d ? [`    decision (${d.by}): ${d.note}`] : []), ...f.recommendation.split("\n").map((l) => "    " + l)].join("\n") : head;
 };
 
+/** The flags `ls` and `stats` read. */
+interface ListFlags {
+  days?: string | undefined;
+  ws?: string | undefined;
+  repo?: string | undefined;
+  source?: string | undefined;
+  json?: boolean | undefined;
+  open?: boolean | undefined;
+  full?: boolean | undefined;
+}
+
+/** `findings ls` and `findings stats`: the filtered findings in the window, as text or JSON. */
+function listOrStats(sub: "ls" | "stats", values: ListFlags, days: number): number {
+  if (!Number.isInteger(days) || days <= 0) return fail(`--days ${values.days}: expected a whole number of days above 0`);
+
+  if (values.source !== undefined && !SOURCES.some((s) => s === values.source)) return fail(`--source ${values.source}: expected ${SOURCES.join(", ")}`);
+  const o: ReadOptions = { days };
+
+  if (values.ws) o.ws = values.ws;
+
+  if (values.repo) o.repo = values.repo;
+
+  if (values.source) o.source = values.source;
+  const { findings, links } = readFindings(o);
+
+  if (sub === "stats") {
+    const stats = findingsStats(findings, links);
+    console.log(values.json ? JSON.stringify(stats) : renderFindingsStats(stats, days));
+
+    return 0;
+  }
+
+  const shown = findings.filter((f) => !values.open || !f.disposition || f.disposition.reason === "needs-human").toSorted((a, b) => b.at - a.at);
+  console.log(values.json ? JSON.stringify(shown) : shown.length ? shown.map((f) => renderFinding(f, values.full === true)).join("\n") : "no findings");
+
+  return 0;
+}
+
 /** `overbridge findings`. Resolves the exit code. */
 export async function findingsCommand(args: string[]): Promise<number> {
   const [sub, ...rest] = args;
@@ -155,7 +193,6 @@ export async function findingsCommand(args: string[]): Promise<number> {
   });
 
   // `--items` is the batch payload of dispose and add; `--json` switches ls and stats to JSON
-  const payload = sub === "dispose" || sub === "add";
   const days = values.days === undefined ? DEFAULT_DAYS : Number(values.days);
 
   if (sub === "taxonomy") {
@@ -188,31 +225,7 @@ export async function findingsCommand(args: string[]): Promise<number> {
     return 0;
   }
 
-  if ((sub === "ls" || sub === "stats") && !payload) {
-    if (!Number.isInteger(days) || days <= 0) return fail(`--days ${values.days}: expected a whole number of days above 0`);
-
-    if (values.source !== undefined && !SOURCES.some((s) => s === values.source)) return fail(`--source ${values.source}: expected ${SOURCES.join(", ")}`);
-    const o: ReadOptions = { days };
-
-    if (values.ws) o.ws = values.ws;
-
-    if (values.repo) o.repo = values.repo;
-
-    if (values.source) o.source = values.source;
-    const { findings, links } = readFindings(o);
-
-    if (sub === "stats") {
-      const stats = findingsStats(findings, links);
-      console.log(values.json ? JSON.stringify(stats) : renderFindingsStats(stats, days));
-
-      return 0;
-    }
-
-    const shown = findings.filter((f) => !values.open || !f.disposition || f.disposition.reason === "needs-human").toSorted((a, b) => b.at - a.at);
-    console.log(values.json ? JSON.stringify(shown) : shown.length ? shown.map((f) => renderFinding(f, values.full === true)).join("\n") : "no findings");
-
-    return 0;
-  }
+  if (sub === "ls" || sub === "stats") return listOrStats(sub, values, days);
 
   return fail(USAGE);
 }

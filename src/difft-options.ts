@@ -22,7 +22,7 @@ export interface DifftOptions {
 export const hasOpenComments = (batch: Batch): boolean => batch.proposals.some((p) => p.kind === Kind.Comments && isOpen(p));
 
 /** Whether `ws` has a comment proposal waiting for the user: the review shows comments, so the diff must too. */
-export function proposingComments(ws: string): boolean {
+function proposingComments(ws: string): boolean {
   try {
     return hasOpenComments(readBatch(metaDir(), ws));
   } catch {

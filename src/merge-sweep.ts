@@ -50,7 +50,7 @@ export interface VerdictInput {
 }
 
 /** The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user. */
-export const singleClaim = (w: WorkspaceState): boolean => Object.values(w.repos).filter((c) => c.branch).length === 1;
+const singleClaim = (w: WorkspaceState): boolean => Object.values(w.repos).filter((c) => c.branch).length === 1;
 
 /**
  * Decide one workspace. Orchestration tabs, multi-claim workspaces, workspaces being removed and ones whose last removal failed within its backoff are kept.
@@ -78,7 +78,7 @@ export const everyClaimHasPr = (w: WorkspaceState): boolean => {
 };
 
 /** The workspaces a sweep checks: one claim, with a PR, and none is being removed. */
-export const sweepCandidates = (): string[] =>
+const sweepCandidates = (): string[] =>
   Object.entries(readState().workspaces)
     .filter(([ws, w]) => !isOrchestrationTab(ws) && !w.review && !isAdmin(w) && !isRemoving(w) && singleClaim(w) && everyClaimHasPr(w))
     .map(([ws]) => ws);
@@ -87,7 +87,7 @@ export const sweepCandidates = (): string[] =>
  * Workspaces with no PR to read whose agent marked them ready for cleanup (`overbridge cleanup mark`): a task that filed tickets, a spike that
  * came to nothing. They have no merge to wait for, so the mark is what finishes them. A workspace whose claims all have PRs is the PR check's.
  */
-export const markedCandidates = (): string[] =>
+const markedCandidates = (): string[] =>
   Object.entries(readState().workspaces)
     .filter(([ws, w]) => w.cleanup !== undefined && !isOrchestrationTab(ws) && !w.review && !isAdmin(w) && !isRemoving(w) && !everyClaimHasPr(w))
     .map(([ws]) => ws);

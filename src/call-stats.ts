@@ -40,7 +40,7 @@ export function contextByCall(records: readonly HistoryRecord[]): Map<string, Co
 }
 
 /** A character count as an approximate token count (about 3.5 characters a token, rounded up). */
-export const approxTokens = (chars: number) => Math.ceil(chars / 3.5);
+const approxTokens = (chars: number) => Math.ceil(chars / 3.5);
 
 const isCall = (r: HistoryRecord): r is ClaudeRecord & { id: string; tool: string } =>
   r.kind === "claude" && (r.event === "PreToolUse" || r.event === "PostToolUse" || r.event === "PostToolUseFailure") && r.id !== undefined && r.tool !== undefined;
@@ -403,36 +403,17 @@ export function scriptTallies(rows: readonly CallRow[]): ScriptTally[] {
   }).sort((a, b) => b.calls - a.calls);
 }
 
-export const CALL_VIEWS = ["patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates"] as const;
+const CALL_VIEWS = ["patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates"] as const;
 
 export type CallView = (typeof CALL_VIEWS)[number];
 
-/** Whether `by` names a call view (`--by patterns|output|retries|repl|chains|failures|scripts|gates`). */
-export const isCallView = (by: string | undefined): by is CallView => CALL_VIEWS.some((v) => v === by);
-
-export const secs = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
+const secs = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
 
 const kilo = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : String(n));
 
 const cut = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 const num = (n: number, width: number) => String(n).padStart(width);
-
-export type CallViewData = PatternTally[] | OutputTally[] | RetryTally[] | ReplTally | ChainTally[] | FailureTally[] | ScriptTally[] | GateTally[];
-
-const DATA: Record<CallView, (rows: readonly CallRow[]) => CallViewData> = {
-  patterns: patternTallies,
-  output: outputTallies,
-  retries: retryTallies,
-  repl: replTally,
-  chains: (rows) => chainTallies(rows),
-  failures: failureTallies,
-  scripts: scriptTallies,
-  gates: gateTallies,
-};
-
-/** The data of one view, for `--json`. */
-export const callView = (view: CallView, rows: readonly CallRow[]): CallViewData => DATA[view](rows);
 
 type Renderer = (rows: readonly CallRow[], limit: number) => string[];
 

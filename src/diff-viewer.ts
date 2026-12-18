@@ -5,7 +5,7 @@
  */
 import { type DiffView, headerLine, type Numstat } from "./diff-view";
 import type { SideRow } from "./focused-diff";
-import { dim, fit, inverse, stripControl, textWidth } from "./term";
+import { dim, fit, inverse, isUnsafeCode, stripControl, textWidth } from "./term";
 import { paintSegs, type Seg, wordSegments, type WordPair } from "./word-diff";
 
 const ESC = "\x1b";
@@ -25,7 +25,7 @@ export interface ViewerFile {
 }
 
 /** The list takes a quarter of the width, at least this many columns. */
-export const LIST_MIN_COLUMNS = 14;
+const LIST_MIN_COLUMNS = 14;
 
 export interface Widths {
   list: number;
@@ -51,9 +51,7 @@ export function widths(columns: number, layout: ViewerLayout = ViewerLayout.Spli
 /** Colour and weight only: no conceal, reverse or blink, so a file cannot hide or fake diff content. */
 const SGR = "\\x1b\\[(?:(?:0|1|2|3|4|22|23|24|27|3[0-79]|4[0-79]|9[0-7]|10[0-7]|[34]8;5;\\d{1,3}|[34]8;2;\\d{1,3};\\d{1,3};\\d{1,3})(?:;|(?=m)))*m";
 
-/** Control characters (C0 but tab and newline, DEL, C1) and bidi or line-separator characters that reorder or break a line. */
-// eslint-disable-next-line no-control-regex -- the control characters are what is being removed
-const UNSAFE = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const unsafe = (ch: string): boolean => isUnsafeCode(ch.codePointAt(0)!);
 
 /**
  * Text that came from a changed file or a tool, made safe to write to the terminal: the colour sequences above stay, and
@@ -61,7 +59,7 @@ const UNSAFE = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a
  * A dropped escape leaves its parameters behind as inert, visible text, so nothing after it is lost.
  */
 export function sgrOnly(text: string): string {
-  return text.replace(new RegExp(`(${SGR})|${UNSAFE.source}`, "gu"), (_m, colour: string | undefined) => colour ?? "");
+  return text.replace(new RegExp(`(${SGR})|[\\s\\S]`, "gu"), (ch, colour: string | undefined) => colour ?? (unsafe(ch) ? "" : ch));
 }
 
 /** `s` cut to `width` visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset. Everything else unsafe is dropped. */
@@ -84,7 +82,7 @@ export function clipAnsi(s: string, width: number): string {
 
     const ch = String.fromCodePoint(s.codePointAt(i)!);
 
-    if (UNSAFE.test(ch)) {
+    if (unsafe(ch)) {
       i += ch.length;
       continue;
     }
@@ -295,7 +293,7 @@ function walkCells(s: string, each: (piece: string, isChar: boolean, col: number
     const ch = String.fromCodePoint(s.codePointAt(i)!);
     const w = textWidth(ch);
 
-    if (!UNSAFE.test(ch)) each(ch, true, w > 0 ? col : last, w);
+    if (!unsafe(ch)) each(ch, true, w > 0 ? col : last, w);
 
     if (w > 0) last = col;
 
@@ -368,7 +366,22 @@ const MOUSE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/;
 const CSI = /^\x1b\[[0-9;?]*[ -/]*[@-~]/;
 
 /** Lines one wheel notch scrolls. */
-export const WHEEL_LINES = 3;
+const WHEEL_LINES = 3;
+
+/** One SGR mouse report as an input: a wheel notch or a left button event; undefined for any other button. */
+function decodeMouse(mouse: RegExpExecArray): ViewerInput | undefined {
+  const button = Number(mouse[1]);
+
+  if (button === 64 || button === 65) return { kind: "wheel", lines: button === 64 ? -WHEEL_LINES : WHEEL_LINES };
+  const at = { col: Number(mouse[2]) - 1, row: Number(mouse[3]) - 1 };
+  const left = (button & ~(4 | 8 | 16 | 32)) === 0;
+
+  if (left && mouse[4] === "m") return { kind: "release", ...at };
+
+  if (left && (button & 32) !== 0) return { kind: "drag", ...at };
+
+  return left ? { kind: "click", ...at } : undefined;
+}
 
 /** Reads a chunk from a raw terminal with SGR mouse reporting on: keys, wheel notches and left clicks. */
 export function decodeViewerInput(data: string): ViewerInput[] {
@@ -379,18 +392,9 @@ export function decodeViewerInput(data: string): ViewerInput[] {
     const mouse = MOUSE.exec(rest);
 
     if (mouse) {
-      const button = Number(mouse[1]);
+      const input = decodeMouse(mouse);
 
-      if (button === 64 || button === 65) out.push({ kind: "wheel", lines: button === 64 ? -WHEEL_LINES : WHEEL_LINES });
-      else {
-        const at = { col: Number(mouse[2]) - 1, row: Number(mouse[3]) - 1 };
-        const left = (button & ~(4 | 8 | 16 | 32)) === 0;
-
-        if (left && mouse[4] === "m") out.push({ kind: "release", ...at });
-        else if (left && (button & 32) !== 0) out.push({ kind: "drag", ...at });
-        else if (left) out.push({ kind: "click", ...at });
-      }
-
+      if (input) out.push(input);
       rest = rest.slice(mouse[0].length);
       continue;
     }
@@ -404,13 +408,8 @@ export function decodeViewerInput(data: string): ViewerInput[] {
     }
 
     if (rest.startsWith(ESC)) {
-      if (rest.length === 1) {
-        out.push({ kind: "key", key: "escape" });
-        rest = "";
-      } else {
-        rest = rest.slice(CSI.exec(rest)?.[0].length ?? 1);
-      }
-
+      if (rest.length === 1) out.push({ kind: "key", key: "escape" });
+      rest = rest.slice(CSI.exec(rest)?.[0].length ?? 1);
       continue;
     }
 
@@ -433,7 +432,7 @@ export interface ViewerState {
 }
 
 /** What a key asks of the loop beyond moving: close, flip a switch, or read git again. */
-export type ViewerAction = "quit" | "mode" | "scope" | "context" | "refresh" | "older" | "newer";
+type ViewerAction = "quit" | "mode" | "scope" | "context" | "refresh" | "older" | "newer";
 
 export interface ViewerContext {
   /** First line of each file in the diff. */
@@ -464,19 +463,77 @@ export function jump(state: ViewerState, ctx: ViewerContext, sel: number): Viewe
   };
 }
 
+/** Keys that only ask the loop for something. */
+const KEY_ACTIONS: ReadonlyMap<string, ViewerAction> = new Map<string, ViewerAction>([
+  ["q", "quit"],
+  ["escape", "quit"],
+  ["ctrl-c", "quit"],
+  ["v", "mode"],
+  ["t", "scope"],
+  ["c", "context"],
+  ["r", "refresh"],
+  ["[", "older"],
+  ["]", "newer"],
+]);
+
+/** Keys that choose another file, as an offset from the chosen one. */
+const FILE_STEPS: ReadonlyMap<string, number> = new Map([
+  ["up", -1],
+  ["p", -1],
+  ["down", 1],
+  ["n", 1],
+  ["enter", 0],
+]);
+
+const pageLines = (height: number): number => Math.max(1, height - 1);
+
+const halfLines = (height: number): number => Math.max(1, Math.floor(height / 2));
+
+/** Keys that scroll: where each puts the top line, from the current one, the document's length and the body's height. */
+const SCROLL_KEYS: ReadonlyMap<string, (top: number, total: number, height: number) => number> = new Map([
+  ["j", (top: number) => top + 1],
+  ["k", (top: number) => top - 1],
+  ["pgdn", (top: number, _total: number, height: number) => top + pageLines(height)],
+  [" ", (top: number, _total: number, height: number) => top + pageLines(height)],
+  ["pgup", (top: number, _total: number, height: number) => top - pageLines(height)],
+  ["b", (top: number, _total: number, height: number) => top - pageLines(height)],
+  ["halfdown", (top: number, _total: number, height: number) => top + halfLines(height)],
+  ["halfup", (top: number, _total: number, height: number) => top - halfLines(height)],
+  ["g", () => 0],
+  ["home", () => 0],
+  ["G", (_top: number, total: number) => total],
+  ["end", (_top: number, total: number) => total],
+]);
+
+/** Scrolling moves the diff, and the list's choice follows to the file in view. */
+function scrolled(state: ViewerState, ctx: ViewerContext, top: number): StepResult {
+  const total = state.summary ? ctx.summaryLines : ctx.docLines;
+  const next = clampTop(top, total, ctx.height);
+  const sel = state.summary ? state.sel : fileAt(ctx.starts, next);
+
+  return { state: { ...state, top: next, sel, listTop: listTopFor(sel, state.listTop, ctx.height, ctx.starts.length) } };
+}
+
+/** The state after a key, and the action it asks for. */
+function stepKey(state: ViewerState, key: string, ctx: ViewerContext): StepResult {
+  const action = KEY_ACTIONS.get(key);
+
+  if (action) return { state, action };
+
+  if (key === "s") return { state: state.summary ? jump(state, ctx, state.sel) : { ...state, summary: true, top: 0 } };
+  const fileStep = FILE_STEPS.get(key);
+
+  if (fileStep !== undefined) return { state: jump(state, ctx, state.sel + fileStep) };
+  const scroll = SCROLL_KEYS.get(key);
+
+  if (!scroll) return { state };
+
+  return scrolled(state, ctx, scroll(state.top, state.summary ? ctx.summaryLines : ctx.docLines, ctx.height));
+}
+
 /** The state after one input, and the action it asks for. */
 export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext): StepResult {
-  const total = state.summary ? ctx.summaryLines : ctx.docLines;
-
-  /** Scrolling moves the diff, and the list's choice follows to the file in view. */
-  const scrollTo = (top: number): StepResult => {
-    const next = clampTop(top, total, ctx.height);
-    const sel = state.summary ? state.sel : fileAt(ctx.starts, next);
-
-    return { state: { ...state, top: next, sel, listTop: listTopFor(sel, state.listTop, ctx.height, ctx.starts.length) } };
-  };
-
-  if (input.kind === "wheel") return scrollTo(state.top + input.lines);
+  if (input.kind === "wheel") return scrolled(state, ctx, state.top + input.lines);
 
   if (input.kind === "drag" || input.kind === "release") return { state };
 
@@ -488,56 +545,7 @@ export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext)
     return { state };
   }
 
-  switch (input.key) {
-    case "q":
-    case "escape":
-    case "ctrl-c":
-      return { state, action: "quit" };
-    case "v":
-      return { state, action: "mode" };
-    case "t":
-      return { state, action: "scope" };
-    case "c":
-      return { state, action: "context" };
-    case "r":
-      return { state, action: "refresh" };
-    case "[":
-      return { state, action: "older" };
-    case "]":
-      return { state, action: "newer" };
-    case "s":
-      return { state: state.summary ? jump(state, ctx, state.sel) : { ...state, summary: true, top: 0 } };
-    case "up":
-    case "p":
-      return { state: jump(state, ctx, state.sel - 1) };
-    case "down":
-    case "n":
-      return { state: jump(state, ctx, state.sel + 1) };
-    case "enter":
-      return { state: jump(state, ctx, state.sel) };
-    case "j":
-      return scrollTo(state.top + 1);
-    case "k":
-      return scrollTo(state.top - 1);
-    case "pgdn":
-    case " ":
-      return scrollTo(state.top + Math.max(1, ctx.height - 1));
-    case "pgup":
-    case "b":
-      return scrollTo(state.top - Math.max(1, ctx.height - 1));
-    case "halfdown":
-      return scrollTo(state.top + Math.max(1, Math.floor(ctx.height / 2)));
-    case "halfup":
-      return scrollTo(state.top - Math.max(1, Math.floor(ctx.height / 2)));
-    case "g":
-    case "home":
-      return scrollTo(0);
-    case "G":
-    case "end":
-      return scrollTo(total);
-    default:
-      return { state };
-  }
+  return stepKey(state, input.key, ctx);
 }
 
 /** The keys the footer lists. */

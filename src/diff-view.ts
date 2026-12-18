@@ -8,9 +8,9 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
 
-export type DiffScope = "branch" | "turn";
+type DiffScope = "branch" | "turn";
 
-export type DiffMode = "focused" | "full";
+type DiffMode = "focused" | "full";
 
 export interface DiffView {
   scope: DiffScope;
@@ -23,7 +23,7 @@ export interface DiffView {
 
 export const DEFAULT_VIEW: DiffView = { scope: "branch", mode: "focused", relaxed: false };
 
-export const diffViewPath = (meta: string, ws: string) => join(meta, "diff-view", `${ws}.json`);
+const diffViewPath = (meta: string, ws: string) => join(meta, "diff-view", `${ws}.json`);
 
 /** The view a file holds; any field it does not hold validly keeps its default. */
 export function parseView(text: string): DiffView {
@@ -109,7 +109,7 @@ export function parseNumstat(text: string): Numstat {
 export const addNumstat = (a: Numstat, b: Numstat): Numstat => ({ files: a.files + b.files, added: a.added + b.added, deleted: a.deleted + b.deleted });
 
 /** `3 files +68 −14`, additions green and deletions red. */
-export const statsText = (n: Numstat) => `${n.files} file${n.files === 1 ? "" : "s"} ${GREEN}+${n.added}${RESET} ${RED}−${n.deleted}${RESET}`;
+const statsText = (n: Numstat) => `${n.files} file${n.files === 1 ? "" : "s"} ${GREEN}+${n.added}${RESET} ${RED}−${n.deleted}${RESET}`;
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 

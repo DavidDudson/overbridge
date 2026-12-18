@@ -64,7 +64,15 @@ const MAX_JOBS = 5;
 
 const isFailed = (r: CheckRow) => r.bucket === CheckBucket.Fail || r.bucket === CheckBucket.Cancel;
 
-function show(reply: LogsReply, label: string, a: CiLogsArgs, run: string | undefined, checkOf: (job: string) => string, out: (t: string) => void): number {
+interface ShowContext {
+  label: string;
+  args: CiLogsArgs;
+  run: string | undefined;
+  checkOf: (job: string) => string;
+  out: (t: string) => void;
+}
+
+function show(reply: LogsReply, { label, args: a, run, checkOf, out }: ShowContext): number {
   if (!reply.ok) {
     out(label + ": " + (reply.paused ? "GitHub is rate limited, " : "") + reply.reason + "\n");
 
@@ -92,7 +100,7 @@ function show(reply: LogsReply, label: string, a: CiLogsArgs, run: string | unde
 /** Print the failing step output for a run, or for each failed check of a PR. Resolves the exit code: 1 when a read failed. */
 export async function ciLogs(a: CiLogsArgs, deps: CiLogsDeps): Promise<number> {
   if (a.run !== undefined) {
-    return show(await deps.fetch({ slug: a.slug, run: a.run }), "run " + a.run, a, a.run, (j) => j, deps.out);
+    return show(await deps.fetch({ slug: a.slug, run: a.run }), { label: "run " + a.run, args: a, run: a.run, checkOf: (j) => j, out: deps.out });
   }
 
   const read = await deps.rows();
@@ -131,7 +139,7 @@ export async function ciLogs(a: CiLogsArgs, deps: CiLogsDeps): Promise<number> {
 
     if (shown++ >= MAX_JOBS) continue;
     const req: LogsRequest = ids.job ? { slug: a.slug, job: ids.job } : { slug: a.slug, run: ids.run };
-    code = Math.max(code, show(await deps.fetch(req), "check '" + row.name + "'", a, ids.run, () => row.name, deps.out));
+    code = Math.max(code, show(await deps.fetch(req), { label: "check '" + row.name + "'", args: a, run: ids.run, checkOf: () => row.name, out: deps.out }));
   }
 
   if (seen.size > MAX_JOBS) deps.out("(" + (seen.size - MAX_JOBS) + " more failed checks not shown; pass --run <id> for one)\n");

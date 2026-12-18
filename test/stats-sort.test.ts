@@ -18,8 +18,7 @@ import { cyclePreset, type SortState, sortRows, stepColumn } from "../src/table-
 
 import { ranked, REPO_COLUMNS, renderPerf, renderRepos, WORKSPACE_COLUMNS } from "../src/perf-run";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 describe("the keys", () => {
   test("< > [ ] move the sort column and S flips it, in every sortable pane", () => {
@@ -82,8 +81,8 @@ describe("commands", () => {
   });
 
   test("the header marks the sorted column and keeps its width", () => {
-    const plain = renderCommands(listCommands(rows, "all"), 0, 0, 20, 110, "7d", "all", undefined).map(strip)[1]!;
-    const marked = renderCommands(listCommands(rows, "all"), 0, 0, 20, 110, "7d", "all", { column: "runs", desc: true }).map(strip);
+    const plain = renderCommands(listCommands(rows, "all"), { selected: 0, offset: 0 }, { height: 20, width: 110, windowLabel: "7d" }, "all").map(strip)[1]!;
+    const marked = renderCommands(listCommands(rows, "all"), { selected: 0, offset: 0 }, { height: 20, width: 110, windowLabel: "7d", sort: { column: "runs", desc: true } }, "all").map(strip);
     expect(marked[1]).toContain("▼runs");
     expect(marked[0]).toContain("by runs ▼");
     expect(marked[1]!.length).toBe(plain.length);
@@ -109,7 +108,7 @@ describe("denials", () => {
   });
 
   test("the header marks the column", () => {
-    expect(renderDenials(listDenials(rows, { column: "last", desc: false }), 0, 0, 20, 120, "7d", { column: "last", desc: false }).map(strip)[1]).toContain("last seen▲");
+    expect(renderDenials(listDenials(rows, { column: "last", desc: false }), { selected: 0, offset: 0 }, { height: 20, width: 120, windowLabel: "7d", sort: { column: "last", desc: false } }).map(strip)[1]).toContain("last seen▲");
   });
 });
 
@@ -132,7 +131,7 @@ describe("processes", () => {
   });
 
   test("the header marks the column", () => {
-    const text = renderProcs(procRows(snapshot, { tree: false, expanded: new Set(), sort: PROC_DEFAULT }), 0, 0, 20, 100, { snapshot, sort: PROC_DEFAULT, tree: false, now: 1 }).map(strip);
+    const text = renderProcs(procRows(snapshot, { tree: false, expanded: new Set(), sort: PROC_DEFAULT }), { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "", sort: PROC_DEFAULT }, { snapshot, tree: false, now: 1 }).map(strip);
     expect(text[1]).toContain("▼cpu");
     expect(text[0]).toContain("by cpu ▼");
   });
@@ -161,7 +160,7 @@ describe("mob review", () => {
 
   test("the panels header names every counted column, so each sorted column shows its marker", () => {
     for (const column of ["rev", "found", "kept", "fixed", "wall"]) {
-      const screen = renderMobReview({ kind: "review runs", rows: runList(reviews, {}) }, 0, 0, 24, 140, "7d", { mode: "runs", sort: { column, desc: true } }, "", 1000).map(strip);
+      const screen = renderMobReview({ list: { kind: "review runs", rows: runList(reviews, {}) }, selected: 0, offset: 0, height: 24, width: 140, windowLabel: "7d", state: { mode: "runs", sort: { column, desc: true } }, message: "", now: 1000 }).map(strip);
 
       expect(screen[1]).toMatch(new RegExp(`▼${column}|${column}▼`));
     }
@@ -178,8 +177,8 @@ describe("workspaces and repos", () => {
     expect(by("turns", true)).toBe("bca");
     expect(by("in turns", true)).toBe("cab");
     expect(by("workspace", true)).toBe("cba");
-    expect(renderPerf(list, 0, 0, 24, 120, "7d", "", { column: "model", desc: true }).map(strip)[1]).toContain("▼model");
-    expect(renderPerf(list, 0, 0, 24, 120, "7d", "", { column: "model", desc: true }).map(strip)[0]).toContain("by model ▼");
+    expect(renderPerf(list, 0, { offset: 0, height: 24, width: 120, windowLabel: "7d" }, "", { column: "model", desc: true }).map(strip)[1]).toContain("▼model");
+    expect(renderPerf(list, 0, { offset: 0, height: 24, width: 120, windowLabel: "7d" }, "", { column: "model", desc: true }).map(strip)[0]).toContain("by model ▼");
   });
 
   test("each column of the repo table sorts, and the header marks it", () => {
@@ -194,7 +193,7 @@ describe("workspaces and repos", () => {
     expect(by("run time", true)).toBe("xy");
     expect(by("failed", true)).toBe("yx");
     expect(by("repo", false)).toBe("xy");
-    expect(renderRepos(repos, 0, 0, 20, 120, "7d", "", { column: "queued", desc: true }).map(strip)[1]).toContain("▼queued");
+    expect(renderRepos(repos, 0, { offset: 0, height: 20, width: 120, windowLabel: "7d" }, "", { column: "queued", desc: true }).map(strip)[1]).toContain("▼queued");
   });
 });
 

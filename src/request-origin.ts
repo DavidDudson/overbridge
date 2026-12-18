@@ -18,12 +18,12 @@ export interface Origin {
   startedAt: number;
 }
 
-export const originPath = (meta: string, ws: string): string => join(meta, "agent", `${ws}.origin.json`);
+const originPath = (meta: string, ws: string): string => join(meta, "agent", `${ws}.origin.json`);
 
 const MESSAGE_MARKERS = ["<teammate-message", "<task-notification", "<cross-session-message"];
 
 /** The taint a prompt carries by itself. */
-export function promptTaint(prompt: string | undefined): string[] {
+function promptTaint(prompt: string | undefined): string[] {
   const taint: string[] = [];
 
   if (isWatchPrompt(prompt)) taint.push("the turn began with a task the watch typed from PR feedback");
@@ -113,15 +113,17 @@ export function recordOrigin(meta: string, ws: string, event: string, input: Ori
   if (event !== "PostToolUse") return;
   const reason = toolTaint(input.tool_name, input.command);
 
-  if (!reason) return;
+  if (reason) mergeTaint(meta, ws, reason, input.session_id, now);
+}
 
+function mergeTaint(meta: string, ws: string, reason: string, sessionId: string | undefined, now: number): void {
   // hooks of parallel tool calls race on this file: write, read back and merge again if another hook's reason went missing
   for (let attempt = 0; attempt < MERGE_TRIES; attempt++) {
     const current = readOrigin(meta, ws);
 
     if (current?.taint.includes(reason)) return;
     const origin: Origin = { turn: current?.turn ?? randomUUID(), taint: [...(current?.taint ?? []), reason], startedAt: current?.startedAt ?? now };
-    const session = input.session_id ?? current?.session;
+    const session = sessionId ?? current?.session;
 
     if (session) origin.session = session;
     writeOrForget(meta, ws, origin);

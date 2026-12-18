@@ -108,46 +108,6 @@ describe("GET /events", () => {
     sub.stop();
   });
 
-  test("a perf rebuild publishes perf, and a worklist rebuild publishes worklist once per build", async () => {
-    let at = 1;
-    const wl = createHandler({ refreshTop: async () => ({ links: [], at: 0 }), refreshPerf: async () => Date.now(), refreshWorklist: async () => at, workspaceExists: () => true, cacheFileAt: () => 0, version: overbridgeVersion(), onVersionMismatch: () => undefined });
-    const keys: string[] = [];
-    wl.handle(new Request("http://x/events")).then(async (res) => {
-      const reader = res.body!.getReader();
-
-      for (;;) {
-        const { value, done } = await reader.read();
-
-        if (done) return;
-        keys.push(new TextDecoder().decode(value));
-      }
-    });
-    await Bun.sleep(20);
-    await wl.handle(new Request("http://x/refresh/perf?force=1", { method: "POST" }));
-    await wl.handle(new Request("http://x/refresh/worklist", { method: "POST" }));
-    await wl.handle(new Request("http://x/refresh/worklist", { method: "POST" }));
-    at = 2;
-    await wl.handle(new Request("http://x/refresh/worklist", { method: "POST" }));
-    const text = keys.join("");
-    expect(text).toContain(changedFrame("perf"));
-    expect(text.split(changedFrame("worklist")).length - 1).toBe(2);
-    wl.closeStreams();
-  });
-
-  test("a subscriber holds off idle exit, and a dropped one releases it", async () => {
-    let t = 0;
-    const idle = createHandler({ refreshTop: async () => ({ links: [], at: 0 }), refreshPerf: async () => 0, workspaceExists: () => true, cacheFileAt: () => 0, version: overbridgeVersion(), onVersionMismatch: () => undefined, now: () => t });
-    const res = await idle.handle(new Request("http://x/events"));
-    t = 20 * 60_000;
-    expect(idle.idleForMs()).toBe(0);
-    await res.body!.cancel();
-    expect(idle.subscribers()).toBe(0);
-    // idle counts from the stream closing, not from when it opened
-    expect(idle.idleForMs()).toBe(0);
-    t += 60_000;
-    expect(idle.idleForMs()).toBe(60_000);
-  });
-
   test("closeStreams ends the stream so the pane sees the server go and reconnects when one returns", async () => {
     const states: boolean[] = [];
     const sub = subscribeEvents({ sock, reconnectMinMs: 20, onChange: () => undefined, onConnection: (v) => states.push(v) });
@@ -186,5 +146,48 @@ describe("GET /events", () => {
     expect(await until(() => states.at(-1) === false)).toBe(true);
     sub.stop();
     await q.stop(true);
+  });
+});
+
+
+describe("GET /events on a handler of its own", () => {
+  test("a perf rebuild publishes perf, and a worklist rebuild publishes worklist once per build", async () => {
+    let at = 1;
+    const wl = createHandler({ refreshTop: async () => ({ links: [], at: 0 }), refreshPerf: async () => Date.now(), refreshWorklist: async () => at, workspaceExists: () => true, cacheFileAt: () => 0, version: overbridgeVersion(), onVersionMismatch: () => undefined });
+    const keys: string[] = [];
+    wl.handle(new Request("http://x/events")).then(async (res) => {
+      const reader = res.body!.getReader();
+
+      for (;;) {
+        const { value, done } = await reader.read();
+
+        if (done) return;
+        keys.push(new TextDecoder().decode(value));
+      }
+    });
+    await Bun.sleep(20);
+    await wl.handle(new Request("http://x/refresh/perf?force=1", { method: "POST" }));
+    await wl.handle(new Request("http://x/refresh/worklist", { method: "POST" }));
+    await wl.handle(new Request("http://x/refresh/worklist", { method: "POST" }));
+    at = 2;
+    await wl.handle(new Request("http://x/refresh/worklist", { method: "POST" }));
+    const text = keys.join("");
+    expect(text).toContain(changedFrame("perf"));
+    expect(text.split(changedFrame("worklist")).length - 1).toBe(2);
+    wl.closeStreams();
+  });
+
+  test("a subscriber holds off idle exit, and a dropped one releases it", async () => {
+    let t = 0;
+    const idle = createHandler({ refreshTop: async () => ({ links: [], at: 0 }), refreshPerf: async () => 0, workspaceExists: () => true, cacheFileAt: () => 0, version: overbridgeVersion(), onVersionMismatch: () => undefined, now: () => t });
+    const res = await idle.handle(new Request("http://x/events"));
+    t = 20 * 60_000;
+    expect(idle.idleForMs()).toBe(0);
+    await res.body!.cancel();
+    expect(idle.subscribers()).toBe(0);
+    // idle counts from the stream closing, not from when it opened
+    expect(idle.idleForMs()).toBe(0);
+    t += 60_000;
+    expect(idle.idleForMs()).toBe(60_000);
   });
 });

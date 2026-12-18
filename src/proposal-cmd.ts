@@ -95,83 +95,77 @@ export function inlineFlagValues(args: readonly string[]): string[] {
   return joined.flag === undefined ? [...joined.out] : [...joined.out, joined.flag];
 }
 
+/** `guard propose`: save a proposal, and its patch when one is given. */
+function proposeCommand(rest: readonly string[], d: GuardDeps, now: number): Reply {
+  const { values } = parseArgs({ args: inlineFlagValues(rest), options: { why: { type: "string" }, patch: { type: "string" }, diff: { type: "string" } }, strict: true });
+
+  if (!d.ws) return reply(1, "overbridge guard propose: run it from a workspace or the orchestrator tab");
+  const conflict = patchConflict(values);
+
+  if (conflict) return reply(1, `overbridge guard propose: ${conflict}`);
+  const made = createProposal(d.meta, { ws: d.ws, why: values.why ?? "" }, now);
+
+  if (!made.ok) return reply(1, `overbridge guard propose: ${made.reason}`);
+
+  if (values.patch !== undefined || values.diff !== undefined) {
+    const problem = draftFrom(d, made.proposal, values);
+
+    if (problem) return reply(1, `proposal ${made.proposal.id} is saved without a patch: ${problem}. Read the root config.yml again and attach a fixed diff with \`overbridge guard draft ${made.proposal.id.slice(0, 8)} --diff <text>\` (tool guard_draft); do not propose again`);
+  }
+
+  return reply(0, `proposal ${made.proposal.id}: the user decides with \`overbridge guard apply ${made.proposal.id.slice(0, 8)}\``);
+}
+
+/** `guard draft`: attach a patch to a proposal. */
+function draftCommand(rest: readonly string[], d: GuardDeps): Reply {
+  const { values, positionals } = parseArgs({ args: inlineFlagValues(rest), options: { patch: { type: "string" }, diff: { type: "string" } }, allowPositionals: true, strict: true });
+  const hit = find(d, positionals[0]);
+
+  if ("problem" in hit) return reply(1, hit.problem);
+  const found = hit.proposal;
+
+  if (d.underAgent && !d.admin && (d.ws === undefined || found.ws !== d.ws)) {
+    return reply(77, "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch; propose with --diff to attach one to your own proposal");
+  }
+
+  if (found.status === ProposalStatus.Applied || found.status === ProposalStatus.Rejected) return reply(1, `proposal ${found.id.slice(0, 8)} is already ${found.status}`);
+
+  if (values.patch === undefined && values.diff === undefined) return reply(1, USAGE);
+  const conflict = patchConflict(values);
+
+  if (conflict) return reply(1, `overbridge guard draft: ${conflict}`);
+  const problem = draftFrom(d, found, values);
+
+  return problem ? reply(1, `overbridge guard draft: ${problem}`) : reply(0, `patch saved on ${found.id.slice(0, 8)}: the user reviews it with \`overbridge guard show\` and applies it`);
+}
+
+/** `guard ls`: the proposals still open. */
+function lsCommand(d: GuardDeps, now: number): Reply {
+  const open = listProposals(d.meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted);
+
+  return reply(0, ...(open.length ? open.map((p) => line(p, now)) : ["no open proposals"]));
+}
+
+/** `guard show`: one proposal as the user reads it. */
+function showCommand(rest: readonly string[], d: GuardDeps, now: number): Reply {
+  const hit = find(d, rest[0]);
+
+  if ("problem" in hit) return reply(1, hit.problem);
+
+  return reply(0, ...describe(hit.proposal, shownDiff(d, hit.proposal), now));
+}
+
 export async function guardCommand(args: readonly string[], d: GuardDeps): Promise<Reply> {
   const [sub, ...rest] = args;
   const now = d.now();
 
-  if (sub === "propose") {
-    const { values } = parseArgs({ args: inlineFlagValues(rest), options: { why: { type: "string" }, patch: { type: "string" }, diff: { type: "string" } }, strict: true });
+  if (sub === "propose") return proposeCommand(rest, d, now);
 
-    if (!d.ws) {
-      return reply(1, "overbridge guard propose: run it from a workspace or the orchestrator tab");
-    }
+  if (sub === "draft") return draftCommand(rest, d);
 
-    const conflict = patchConflict(values);
+  if (sub === "ls") return lsCommand(d, now);
 
-    if (conflict) {
-      return reply(1, `overbridge guard propose: ${conflict}`);
-    }
-
-    const made = createProposal(d.meta, { ws: d.ws, why: values.why ?? "" }, now);
-
-    if (!made.ok) return reply(1, `overbridge guard propose: ${made.reason}`);
-
-    if (values.patch !== undefined || values.diff !== undefined) {
-      const problem = draftFrom(d, made.proposal, values);
-
-      if (problem) {
-        return reply(1, `proposal ${made.proposal.id} is saved without a patch: ${problem}. Read the root config.yml again and attach a fixed diff with \`overbridge guard draft ${made.proposal.id.slice(0, 8)} --diff <text>\` (tool guard_draft); do not propose again`);
-      }
-    }
-
-    return reply(0, `proposal ${made.proposal.id}: the user decides with \`overbridge guard apply ${made.proposal.id.slice(0, 8)}\``);
-  }
-
-  if (sub === "draft") {
-    const { values, positionals } = parseArgs({ args: inlineFlagValues(rest), options: { patch: { type: "string" }, diff: { type: "string" } }, allowPositionals: true, strict: true });
-    const hit = find(d, positionals[0]);
-
-    if ("problem" in hit) return reply(1, hit.problem);
-    const found = hit.proposal;
-
-    if (d.underAgent && !d.admin && (d.ws === undefined || found.ws !== d.ws)) {
-      return reply(77, "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch; propose with --diff to attach one to your own proposal");
-    }
-
-    if (found.status === ProposalStatus.Applied || found.status === ProposalStatus.Rejected) {
-      return reply(1, `proposal ${found.id.slice(0, 8)} is already ${found.status}`);
-    }
-
-    if (values.patch === undefined && values.diff === undefined) {
-      return reply(1, USAGE);
-    }
-
-    const conflict = patchConflict(values);
-
-    if (conflict) {
-      return reply(1, `overbridge guard draft: ${conflict}`);
-    }
-
-    const problem = draftFrom(d, found, values);
-
-    return problem ? reply(1, `overbridge guard draft: ${problem}`) : reply(0, `patch saved on ${found.id.slice(0, 8)}: the user reviews it with \`overbridge guard show\` and applies it`);
-  }
-
-  if (sub === "ls") {
-    const open = listProposals(d.meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted);
-
-    return reply(0, ...(open.length ? open.map((p) => line(p, now)) : ["no open proposals"]));
-  }
-
-  if (sub === "show") {
-    const hit = find(d, rest[0]);
-
-    if ("problem" in hit) return reply(1, hit.problem);
-    const found = hit.proposal;
-
-
-    return reply(0, ...describe(found, shownDiff(d, found), now));
-  }
+  if (sub === "show") return showCommand(rest, d, now);
 
   if (sub === "apply" || sub === "reject") return decide(sub, rest, d, now);
 

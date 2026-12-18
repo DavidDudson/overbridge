@@ -79,6 +79,9 @@ describe("verifyStack", () => {
     expect(r.layers[0]).toMatchObject({ applied: false, stop: expect.stringContaining("could not be moved") });
   });
 
+});
+
+describe("verifyStack with a missing, unpushed or diverged branch", () => {
   test("a branch with no local copy is created from origin with --fix", () => {
     const f = world((x) => {
       x.git(["checkout", "-q", "main"]);
