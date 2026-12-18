@@ -258,9 +258,7 @@ impl GhHandle {
             Box::pin(async move { read_body(&store, &body, !settings.enabled).await })
         });
         let invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync> =
-            Arc::new(move |query| {
-                Box::pin(invalidate_call(bulk.clone(), links.clone(), query))
-            });
+            Arc::new(move |query| Box::pin(invalidate_call(bulk.clone(), links.clone(), query)));
         Self { read, invalidate }
     }
 }

@@ -118,14 +118,14 @@ impl Rig {
         };
         let daemon =
             Daemon::start(&cfg, |_| true, SystemTime::now())?.ok_or("the daemon did not start")?;
-        daemon.core().set_context(ContextHandle::new(PrContextStore::new(
-            ContextReads::new(
+        daemon
+            .core()
+            .set_context(ContextHandle::new(PrContextStore::new(ContextReads::new(
                 make(),
                 &meta_dir(dir.path()),
                 Box::new(|_| None),
                 None,
-            ),
-        )));
+            ))));
         daemon.core().set_gh(GhHandle::new(
             make(),
             make,
@@ -276,7 +276,10 @@ async fn pr_context_answers_a_failed_build_as_data_and_a_bad_query_as_400() -> R
     let (status, bad) = rig.get("/pr-context?repo=o%2Fweb").await?;
     assert_eq!(
         (status, bad),
-        (400, json!({ "error": "pass repo=<owner/name> and pr=<number>" }))
+        (
+            400,
+            json!({ "error": "pass repo=<owner/name> and pr=<number>" })
+        )
     );
 
     let (status, none) = rig.get("/pr-context?repo=o%2Fweb&pr=7").await?;

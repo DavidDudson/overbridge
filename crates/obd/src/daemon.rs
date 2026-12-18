@@ -532,7 +532,10 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::PrList
         | Route::Silence
         | Route::Session(_)
-        | Route::Proxy => reply(&Reply::json(404, &serde_json::json!({ "error": "not found" }))),
+        | Route::Proxy => reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        )),
     }
 }
 
