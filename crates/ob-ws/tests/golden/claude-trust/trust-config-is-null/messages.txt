@@ -1,0 +1,1 @@
+warn warning: <config> is not a JSON object; left it alone, so Claude may ask to trust this workspace

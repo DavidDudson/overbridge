@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "/elsewhere": {
+      "allowedTools": [
+        "x"
+      ],
+      "hasTrustDialogAccepted": true
+    },
+    "<root>/w1": {
+      "hasTrustDialogAccepted": true
+    }
+  },
+  "theme": "dark"
+}

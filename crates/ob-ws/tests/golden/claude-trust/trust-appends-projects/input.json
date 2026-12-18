@@ -1,0 +1,9 @@
+{
+  "numStartups": 3,
+  "theme": "dark",
+  "ratio": 0.5,
+  "empty": {},
+  "none": [],
+  "note": "café ✓ \"quoted\" slash/",
+  "list": [1, [2, 3], {"a": null}]
+}

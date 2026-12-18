@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "<root>/w2": {
+      "hasTrustDialogAccepted": true
+    },
+    "<root>/w1": {
+      "allowedTools": [
+        "x"
+      ],
+      "last": 1
+    }
+  },
+  "k": 1
+}

@@ -1,0 +1,1 @@
+error refusing to change Claude trust for /nonexistent-elsewhere: it is not a workspace folder under <root>

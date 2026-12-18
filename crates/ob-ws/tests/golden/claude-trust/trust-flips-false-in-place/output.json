@@ -1,0 +1,9 @@
+{
+  "projects": {
+    "<root>/w1": {
+      "hasTrustDialogAccepted": true,
+      "allowedTools": []
+    },
+    "/z": {}
+  }
+}

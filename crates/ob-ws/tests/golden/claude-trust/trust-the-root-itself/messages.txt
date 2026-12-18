@@ -1,0 +1,1 @@
+error refusing to change Claude trust for <root>: it is not a workspace folder under <root>
