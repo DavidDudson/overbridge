@@ -10,6 +10,7 @@ mod key;
 mod prs;
 mod requests;
 mod slot;
+mod stats;
 mod top;
 mod turns;
 mod worklist;
@@ -21,6 +22,7 @@ pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
 };
 pub use slot::{Slot, compat_notice};
+pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
 };
