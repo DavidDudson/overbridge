@@ -34,6 +34,13 @@ pub struct LspSection {
     pub start_wait: Duration,
     /// How long one query to a ready server may take.
     pub query_timeout: Duration,
+    /// How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch)
+    /// and tells the server. Zero turns the look off.
+    pub watch_interval: Duration,
+    /// A project with more watched files than this is not watched: past it a look would cost more than it saves.
+    pub watch_max_files: u32,
+    /// Folder names the look never enters.
+    pub watch_skip: Vec<String>,
     /// When a crashed server is started again and when obd stops trying.
     pub restart: Restart,
     /// Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine.
@@ -137,6 +144,19 @@ impl Default for LspSection {
             max_rss: ByteSize::from(Bytes::from(4 * 1024 * 1024 * 1024)),
             start_wait: Duration::from(Millis::from(5_000)),
             query_timeout: Duration::from(Millis::from(30_000)),
+            watch_interval: Duration::from(Millis::from(2_000)),
+            watch_max_files: 20_000,
+            watch_skip: [
+                ".git",
+                "target",
+                "node_modules",
+                "dist",
+                "build",
+                ".next",
+                ".nx",
+            ]
+            .map(String::from)
+            .to_vec(),
             restart: Restart::default(),
             polite: true,
             servers: vec![
@@ -300,6 +320,8 @@ mod tests {
             json!({
                 "enabled": false, "max-servers": 2, "on-full": "refuse", "idle-timeout": "3m", "max-rss": "4GiB", "max-target-size": "12GiB",
                 "start-wait": "5s", "query-timeout": "30s", "polite": true,
+                "watch-interval": "2s", "watch-max-files": 20000,
+                "watch-skip": [".git", "target", "node_modules", "dist", "build", ".next", ".nx"],
                 "restart": {"backoff": "2s", "backoff-max": "1m", "give-up-after": 5, "window": "10m"},
                 "servers": [{"lang": "rust", "init-options": {"checkOnSave": false,
                     "cargo": {"targetDir": "{target-dir}"}, "files": {"watcher": "server"}},

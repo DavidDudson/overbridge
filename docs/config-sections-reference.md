@@ -64,6 +64,9 @@ Reload: restart. Set from: the root config.yml only.
 | `lsp.max-rss` | string (such as 64MiB) | `"4GiB"` | A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language. |
 | `lsp.start-wait` | string (such as 30s) | `"5s"` | How long a call that has to start a server waits for it to be ready before it answers "not ready". |
 | `lsp.query-timeout` | string (such as 30s) | `"30s"` | How long one query to a ready server may take. |
+| `lsp.watch-interval` | string (such as 30s) | `"2s"` | How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch) and tells the server. Zero turns the look off. |
+| `lsp.watch-max-files` | integer | `20000` | A project with more watched files than this is not watched: past it a look would cost more than it saves. |
+| `lsp.watch-skip` | array | `[".git","target","node_modules","dist","build",".next",".nx"]` | Folder names the look never enters. |
 | `lsp.restart.backoff` | string (such as 30s) | `"2s"` | The wait before the first restart; it doubles after each crash. |
 | `lsp.restart.backoff-max` | string (such as 30s) | `"1m"` | The longest wait between restarts. |
 | `lsp.restart.give-up-after` | integer | `5` | Crashes inside `window` after which the server stays failed and calls answer "unavailable". |

@@ -34,6 +34,9 @@ lsp.max-target-size: 12GiB  # default
 lsp.max-rss: 4GiB  # default
 lsp.start-wait: 5s  # default
 lsp.query-timeout: 30s  # default
+lsp.watch-interval: 2s  # default
+lsp.watch-max-files: 20000  # default
+lsp.watch-skip: [".git","target","node_modules","dist","build",".next",".nx"]  # default
 lsp.restart.backoff: 2s  # default
 lsp.restart.backoff-max: 1m  # default
 lsp.restart.give-up-after: 5  # default

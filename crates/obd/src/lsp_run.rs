@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use ob_lsp::config::LspSection;
+use ob_lsp::config::{LspSection, ServerEntry};
 use ob_lsp::host::{Doc, Event, Host, Request, Server, Spawner};
 use ob_lsp::policy::{Folder, Key, over_budget};
+use ob_lsp::watch::{Scan, Stamp, Watch};
 use ob_lsp::{Client, ClientError, file_uri};
 use ob_proc::{ProcFs, ProcInfo};
 use ob_proto::state::State;
@@ -143,6 +144,7 @@ pub struct LspHandle {
     meta: PathBuf,
     section: LspSection,
     heads: Arc<Mutex<HashMap<Key, String>>>,
+    watches: Arc<Mutex<HashMap<Key, Watch>>>,
     sweeps: Arc<AtomicU32>,
 }
 
@@ -166,6 +168,7 @@ impl LspHandle {
             meta,
             section,
             heads: Arc::default(),
+            watches: Arc::default(),
             sweeps: Arc::default(),
         }
     }
@@ -188,6 +191,7 @@ impl LspHandle {
         self.delete_gone_folders(state.as_ref());
         self.reconcile_markers(state.as_ref());
         self.sync_heads();
+        self.sync_files();
         if self
             .sweeps
             .fetch_add(1, Ordering::Relaxed)
@@ -336,6 +340,45 @@ impl LspHandle {
         }
     }
 
+    /// A formatter, a generator or a shell edit rewrites files behind a server's back. For each running server whose look is due
+    /// (`lsp.watch-interval`), scan its project's source files and tell the server which ones differ from the last scan. A
+    /// project with more files than `lsp.watch-max-files` is not watched.
+    fn sync_files(&self) {
+        let interval = Duration::from_millis(u64::from(self.section.watch_interval.millis()));
+        let now = self.epoch.elapsed();
+        let keys = self.lock().keys();
+
+        self.watches
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|key, _| keys.contains(key));
+        for key in keys {
+            let due = self
+                .watches
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(key.clone())
+                .or_default()
+                .due(now, interval);
+            let Some(entry) = self.section.server(&key.lang).filter(|_| due) else {
+                continue;
+            };
+            let scan = scan_tree(&key.root, entry, &self.section).unwrap_or_default();
+            let changed = self
+                .watches
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(key.clone())
+                .or_default()
+                .fold(now, scan);
+
+            if !changed.is_empty() {
+                let uris: Vec<String> = changed.iter().map(|file| file_uri(file)).collect();
+                self.lock().changed(&key, &uris);
+            }
+        }
+    }
+
     /// The server a query goes to, or the HTTP status and words of why it cannot be served.
     fn resolve(&self, body: &QueryBody, state: Option<&State>) -> Result<Key, (u16, String)> {
         let refuse = |status: u16, words: &str| Err((status, words.to_owned()));
@@ -416,6 +459,65 @@ fn changed_files(worktree: &Path, before: &str, after: &str) -> Option<Vec<PathB
 
     out.success
         .then(|| out.stdout.lines().map(|line| worktree.join(line)).collect())
+}
+
+/// The source files of a project (the server's extensions and root marker names) and how they look now, without entering the
+/// folders `lsp.watch-skip` names or following links. None when there are more than `lsp.watch-max-files`.
+fn scan_tree(root: &Path, entry: &ServerEntry, section: &LspSection) -> Option<Scan> {
+    let max = usize::try_from(section.watch_max_files).unwrap_or(usize::MAX);
+    let mut scan = Scan::new();
+    let mut queue = vec![root.to_path_buf()];
+
+    while let Some(folder) = queue.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for item in entries.flatten() {
+            let Ok(kind) = item.file_type() else {
+                continue;
+            };
+            let name = item.file_name();
+            let name = name.to_string_lossy();
+
+            if kind.is_dir() {
+                if !section.watch_skip.iter().any(|skip| *skip == *name) {
+                    queue.push(item.path());
+                }
+                continue;
+            }
+            let wanted = kind.is_file()
+                && (entry.root_markers.iter().any(|marker| *marker == *name)
+                    || item
+                        .path()
+                        .extension()
+                        .and_then(|extension| extension.to_str())
+                        .is_some_and(|extension| {
+                            entry.extensions.iter().any(|known| known == extension)
+                        }));
+            let Some(meta) = item.metadata().ok().filter(|_| wanted) else {
+                continue;
+            };
+            let modified_nanos = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .and_then(|span| u64::try_from(span.as_nanos()).ok())
+                .unwrap_or_default();
+
+            scan.insert(
+                item.path(),
+                Stamp {
+                    modified_nanos,
+                    bytes: meta.len(),
+                },
+            );
+            if scan.len() > max {
+                return None;
+            }
+        }
+    }
+
+    Some(scan)
 }
 
 /// Bytes of every file under `path`, links not followed.
@@ -541,6 +643,7 @@ fn prepare(handle: &LspHandle, body: &mut QueryBody) -> Result<Prepared, Reply> 
         None => None,
     };
     handle.sync_heads();
+    handle.sync_files();
 
     Ok(Prepared { key, doc })
 }
@@ -787,6 +890,39 @@ mod tests {
         assert_eq!(body["maxServers"], json!(2));
         assert_eq!(body["onFull"], json!("refuse"));
         assert_eq!(body["idleTimeoutSeconds"], json!(180));
+    }
+
+    #[test]
+    fn a_scan_takes_source_files_and_markers_and_skips_build_folders() {
+        let (dir, _meta) = world();
+        let repo = dir.path().join("live/repo");
+        std::fs::create_dir_all(repo.join("target/debug")).unwrap();
+        std::fs::write(repo.join("target/debug/gen.rs"), "x").unwrap();
+        std::fs::write(repo.join("src/notes.md"), "x").unwrap();
+        let section = LspSection::default();
+        let entry = section.server("rust").unwrap();
+
+        let scan = scan_tree(&repo, entry, &section).unwrap();
+
+        assert_eq!(
+            scan.keys()
+                .map(|path| path.strip_prefix(&repo).unwrap().to_owned())
+                .collect::<Vec<_>>(),
+            [PathBuf::from("Cargo.toml"), PathBuf::from("src/lib.rs")]
+        );
+    }
+
+    #[test]
+    fn a_project_over_the_file_cap_is_not_scanned() {
+        let (dir, _meta) = world();
+        let repo = dir.path().join("live/repo");
+        let section = LspSection {
+            watch_max_files: 1,
+            ..LspSection::default()
+        };
+        let entry = section.server("rust").unwrap();
+
+        assert_eq!(scan_tree(&repo, entry, &section), None);
     }
 
     #[test]

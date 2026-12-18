@@ -95,6 +95,12 @@ lsp:
   start-wait: "5s"
   # How long one query to a ready server may take.
   query-timeout: "30s"
+  # How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch) and tells the server. Zero turns the look off.
+  watch-interval: "2s"
+  # A project with more watched files than this is not watched: past it a look would cost more than it saves.
+  watch-max-files: 20000
+  # Folder names the look never enters.
+  watch-skip: [".git","target","node_modules","dist","build",".next",".nx"]
   # When a crashed server is started again and when obd stops trying.
   restart:
     # The wait before the first restart; it doubles after each crash.
