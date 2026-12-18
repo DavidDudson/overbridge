@@ -75,7 +75,7 @@ const CASES: &[(&[&str], &str)] = &[
 ];
 
 /// Routes whose output depends on the live process list: their goldens are unit tests over a fixed snapshot (`src/usage.rs`).
-const UNIT_GOLDEN: [&str; 1] = ["usage"];
+const UNIT_GOLDEN: [&str; 2] = ["usage", "reap"];
 
 #[test]
 fn commands_print_what_typescript_prints() {

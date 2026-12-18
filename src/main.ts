@@ -246,9 +246,6 @@ Workspaces
                                         one every 20 s) and tells its agent to use CI instead. The same pass
                                         keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
                                         then kill); resume continues everything it stopped
-  overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
-                                        not reach) and kill processes of gone workspaces; the server runs
-                                        one every minute
   overbridge whoami                             workspace for the current dir/session
   overbridge skill begin <skill> [--phase a,b] [--config k,..]
                                         a skill's preamble in one call: prereqs, workspace, claims, the
@@ -615,12 +612,6 @@ async function runPassTick({ rest }: Ctx): Promise<number> {
   const { passTickCommand } = await import("./pass-tick");
 
   return passTickCommand(rest);
-}
-
-async function runReap({ rest }: Ctx): Promise<number> {
-  const { reapCommand } = await import("./reap");
-
-  return reapCommand(rest);
 }
 
 async function runDecorators({ rest }: Ctx): Promise<number> {
@@ -1344,7 +1335,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["pass-tick", runPassTick],
-  ["reap", runReap],
   ["decorators", runDecorators],
   ["upgrade", runUpgrade],
   ["mods", runMods],
