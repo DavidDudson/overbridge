@@ -10,6 +10,7 @@ use hyper::header::HeaderMap;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
 use crate::prlist_run::{PrListHandle, is_route};
@@ -40,6 +41,8 @@ pub struct Core {
     silence: OnceLock<SilenceHandle>,
     /// The item store routes (`/gh/read`, `/gh/invalidate`), once obd holds the client they read through.
     gh: OnceLock<GhHandle>,
+    /// `GET /pr-context`, once obd holds the bundle store.
+    context: OnceLock<ContextHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -79,6 +82,7 @@ impl Core {
             prlist: OnceLock::new(),
             silence: OnceLock::new(),
             gh: OnceLock::new(),
+            context: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -101,6 +105,17 @@ impl Core {
     /// Let obd answer `/gh/read` and `/gh/invalidate` from now on. The first handle set stays.
     pub fn set_gh(&self, handle: GhHandle) {
         let _first = self.gh.set(handle).is_ok();
+    }
+
+    /// Let obd answer `GET /pr-context` from now on. The first handle set stays.
+    pub fn set_context(&self, handle: ContextHandle) {
+        let _first = self.context.set(handle).is_ok();
+    }
+
+    /// The PR context route, when obd answers it.
+    #[must_use]
+    pub fn context(&self) -> Option<&ContextHandle> {
+        self.context.get()
     }
 
     /// The item store routes, when obd answers them.
@@ -230,6 +245,8 @@ pub enum Route {
     GhRead,
     /// `POST /gh/invalidate`; only once the item store is installed.
     GhInvalidate,
+    /// `GET /pr-context`, the bundle read in obd; only once the store is installed.
+    PrContext,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -306,6 +323,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
+        (&Method::GET, PR_CONTEXT) if core.context().is_some() => Route::PrContext,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

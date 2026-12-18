@@ -5,10 +5,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
-use ob_gh::{GhBulk, GhError, GraphQl, RateGate};
+use ob_gh::{ContextReads, GhBulk, GhError, GraphQl, PrContextStore, RateGate};
+use obd::context_run::ContextHandle;
 use obd::daemon::{Config, Daemon};
 use obd::files::meta_dir;
-use obd::gh_run::{BULK_WINDOW, GhHandle, Settings};
+use obd::gh_run::{BULK_WINDOW, GhHandle, Links, Settings};
 use obd::version::BuildId;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -117,12 +118,23 @@ impl Rig {
         };
         let daemon =
             Daemon::start(&cfg, |_| true, SystemTime::now())?.ok_or("the daemon did not start")?;
+        daemon
+            .core()
+            .set_context(ContextHandle::new(PrContextStore::new(ContextReads::new(
+                make(),
+                &meta_dir(dir.path()),
+                Box::new(|_| None),
+                None,
+            ))));
         daemon.core().set_gh(GhHandle::new(
             make(),
             make,
             settings,
-            dir.path().to_path_buf(),
-            None,
+            Links {
+                root: dir.path().to_path_buf(),
+                upstream: None,
+                also: Arc::new(|_, _| 0),
+            },
         ));
         let task = tokio::spawn(daemon.run(std::future::pending()));
         Ok(Self {
@@ -139,6 +151,17 @@ impl Rig {
             "POST {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
             body.len()
         );
+        text.write_all(req.as_bytes()).await?;
+        let mut raw = String::new();
+        text.read_to_string(&mut raw).await?;
+        let status = raw.split(' ').nth(1).ok_or("no status line")?.parse()?;
+        let body = raw.split("\r\n\r\n").nth(1).unwrap_or_default();
+        Ok((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+    }
+
+    async fn get(&self, target: &str) -> Res<(u16, Value)> {
+        let mut text = UnixStream::connect(&self.sock).await?;
+        let req = format!("GET {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n");
         text.write_all(req.as_bytes()).await?;
         let mut raw = String::new();
         text.read_to_string(&mut raw).await?;
@@ -241,6 +264,27 @@ async fn bad_requests_are_refused_with_the_text_the_ts_server_gave() -> Res {
         );
     }
     assert_eq!(rig.world.queries(), 0);
+    rig.stop();
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn pr_context_answers_a_failed_build_as_data_and_a_bad_query_as_400() -> Res {
+    let rig = Rig::new("version: 1\n")?;
+
+    let (status, bad) = rig.get("/pr-context?repo=o%2Fweb").await?;
+    assert_eq!(
+        (status, bad),
+        (
+            400,
+            json!({ "error": "pass repo=<owner/name> and pr=<number>" })
+        )
+    );
+
+    let (status, none) = rig.get("/pr-context?repo=o%2Fweb&pr=7").await?;
+    assert_eq!((status, none["ok"].clone()), (200, json!(false)));
+    assert_eq!(none["reason"].is_string(), true);
     rig.stop();
 
     Ok(())
