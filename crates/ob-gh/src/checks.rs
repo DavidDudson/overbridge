@@ -70,6 +70,8 @@ pub struct Context {
     pub target_url: Option<String>,
     /// When the run started.
     pub started_at: Option<String>,
+    /// When the run finished.
+    pub completed_at: Option<String>,
 }
 
 impl Context {
@@ -86,6 +88,7 @@ impl Context {
             details_url: text("detailsUrl"),
             target_url: text("targetUrl"),
             started_at: text("startedAt"),
+            completed_at: text("completedAt"),
         }
     }
 
