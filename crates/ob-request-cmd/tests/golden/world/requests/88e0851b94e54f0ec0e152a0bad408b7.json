@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "id": "88e0851b94e54f0ec0e152a0bad408b7",
+  "argv": [
+    "cat",
+    "y"
+  ],
+  "tainted": false,
+  "taint": [],
+  "status": "refused",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "read",
+  "argvKey": "dc8b30105214c6ab199fa32303d406881ebcaffefdd161878b21d0b725f81d21",
+  "digest": "ec2a9804338a0df41bdfd8288786dcdd93a1abb57e77668daa756a020cc117df",
+  "createdAt": 1799999190000,
+  "expiresAt": 1799999790000,
+  "timeoutMs": 120000,
+  "decidedAt": 1799999200000
+}

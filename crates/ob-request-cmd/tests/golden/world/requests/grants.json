@@ -1,0 +1,30 @@
+[
+  {
+    "ws": "w1",
+    "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+    "cwd": "/r/w1/app",
+    "at": 1799996400000,
+    "expiresAt": 1800039600000
+  },
+  {
+    "ws": "w1",
+    "argvKey": "b9fbb5f3712786e92c42192d1108a39c020308ae2c95a2bc0990fe8a12df06e9",
+    "cwd": "/r/w1",
+    "at": 1799999940000,
+    "expiresAt": 1800043140000
+  },
+  {
+    "ws": "w2",
+    "argvKey": "4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906",
+    "cwd": "/r/w2",
+    "at": 1799978400000,
+    "expiresAt": 1800021600000
+  },
+  {
+    "ws": "w3",
+    "argvKey": "7d4ce5421bfc70fa03d2bdeb7028e13a7871612273ebf15d46ce16196ea5cea6",
+    "cwd": "/r/w3",
+    "at": 1799820000000,
+    "expiresAt": 1799820001000
+  }
+]

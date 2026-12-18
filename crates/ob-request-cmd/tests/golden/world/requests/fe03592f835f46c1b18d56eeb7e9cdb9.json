@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "fe03592f835f46c1b18d56eeb7e9cdb9",
+  "argv": [
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six"
+  ],
+  "argvKey": "e16bf6596176e3e30a200aee58b76145a286f7f1513256338c17698fb855e313",
+  "cwd": "/r/w3",
+  "ws": "w3-with-a-rather-long-name-here",
+  "why": "many",
+  "tainted": false,
+  "taint": [],
+  "createdAt": 1799994300000,
+  "expiresAt": 1799994900000,
+  "timeoutMs": 120000,
+  "status": "pending",
+  "digest": "255432b06ed0ec90f1eea37f034b59fb4c40ebddc8ffe2c3a22bfa0ee5a2d83a"
+}

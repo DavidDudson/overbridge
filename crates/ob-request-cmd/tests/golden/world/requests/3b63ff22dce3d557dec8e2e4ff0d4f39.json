@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "id": "3b63ff22dce3d557dec8e2e4ff0d4f39",
+  "argv": [
+    "cat",
+    "x"
+  ],
+  "tainted": false,
+  "taint": [],
+  "status": "refused",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "read",
+  "argvKey": "e8e3a84a5c7973f15dc0a846269e23924f9357a53524cc3a59221f97b893ae5c",
+  "digest": "f221450ec183ccae57f8741e9c5a4ba048947725ff8c622294512f1194c8e80b",
+  "createdAt": 1799999200000,
+  "expiresAt": 1799999800000,
+  "timeoutMs": 120000,
+  "refusal": "the folder is gone",
+  "decidedAt": 1799999210000
+}
