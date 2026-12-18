@@ -8,10 +8,12 @@
 mod api;
 mod bulk;
 mod checks;
+mod ci_logs;
 mod client;
 mod cmd;
 mod context;
 mod context_files;
+mod context_reads;
 mod context_store;
 mod files;
 mod gates;
@@ -53,9 +55,11 @@ pub use context::{
     MAX_THREADS, PrContext, RawContext, UNPROBED_TTL_MS, conflict_of, context_key_of,
     context_query, failing_rows, is_fresh, log_target_of, parse_context, rollup_of,
 };
+pub use ci_logs::{LogError, LogStore, Section, fetch_logs, render_sections};
 pub use context_files::{
     bundle_file, context_dir, list_stored, probe_of, read_stored, write_stored,
 };
+pub use context_reads::{BareGit, BareOf, ContextReads};
 pub use context_store::{
     ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, LOG_LINES, MAX_LOGS,
     PrContextStore,

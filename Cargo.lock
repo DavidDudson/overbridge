@@ -2109,6 +2109,7 @@ dependencies = [
  "jiff",
  "ob-fs",
  "ob-prlist",
+ "ob-spawn",
  "pretty_assertions",
  "regex",
  "reqwest",
