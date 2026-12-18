@@ -51,9 +51,11 @@ pub fn claimed_by_repo(root: &Path, meta: &Path) -> ClaimedMap {
             let stacks = catalogs
                 .entry(repo.clone())
                 .or_insert_with(|| display_stacks(root, repo).unwrap_or_default());
-            out.entry(slug.clone())
-                .or_default()
-                .extend(claim_prs(pr, claim.branch.as_deref(), stacks));
+            out.entry(slug.clone()).or_default().extend(claim_prs(
+                pr,
+                claim.branch.as_deref(),
+                stacks,
+            ));
         }
     }
 
@@ -170,7 +172,9 @@ mod tests {
         #[case] want: Vec<u64>,
     ) {
         assert_eq!(
-            claim_prs(pr, branch, &stacks).into_iter().collect::<Vec<_>>(),
+            claim_prs(pr, branch, &stacks)
+                .into_iter()
+                .collect::<Vec<_>>(),
             want
         );
     }
