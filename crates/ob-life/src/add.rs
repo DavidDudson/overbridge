@@ -21,15 +21,15 @@ const USAGE: &str = "usage: overbridge add <repo>... [--ws name]";
 /// How long a git write may run: `RUN_TIMEOUT_MS` of `src/util.ts`, which `addWorktree` runs under.
 const GIT_LIMIT: Duration = Duration::from_mins(15);
 
-/// The registered repo `name`: `repos.toml` names its url and, optionally, its default branch.
-pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
-    let table: toml::Table = match std::fs::read_to_string(ctx.env.root.join("repos.toml")) {
+/// Every registered repo, in the order `repos.toml` lists them.
+pub(crate) fn read_repos(root: &Path) -> Result<Vec<RepoSpec>, Failure> {
+    let table: toml::Table = match std::fs::read_to_string(root.join("repos.toml")) {
         Ok(text) => text.parse().map_err(|fault: toml::de::Error| {
             Failure::say(format!("repos.toml: {}", fault.message()))
         })?,
         Err(_missing) => toml::Table::new(),
     };
-    let mut found = None;
+    let mut found = Vec::new();
 
     if let Some(toml::Value::Table(repos)) = table.get("repos") {
         for (repo, entry) in repos {
@@ -39,24 +39,30 @@ pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
                 .filter(|text| !text.is_empty())
                 .ok_or_else(|| Failure::say(format!("repos.toml: repos.{repo} has no url")))?;
 
-            if repo == name {
-                found = Some(RepoSpec {
-                    name: repo.clone(),
-                    url: url.to_owned(),
-                    default_branch: entry
-                        .get("default_branch")
-                        .and_then(toml::Value::as_str)
-                        .map(str::to_owned),
-                });
-            }
+            found.push(RepoSpec {
+                name: repo.clone(),
+                url: url.to_owned(),
+                default_branch: entry
+                    .get("default_branch")
+                    .and_then(toml::Value::as_str)
+                    .map(str::to_owned),
+            });
         }
     }
 
-    found.ok_or_else(|| {
-        Failure::say(format!(
-            "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
-        ))
-    })
+    Ok(found)
+}
+
+/// The registered repo `name`: `repos.toml` names its url and, optionally, its default branch.
+pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
+    read_repos(&ctx.env.root)?
+        .into_iter()
+        .find(|spec| spec.name == name)
+        .ok_or_else(|| {
+            Failure::say(format!(
+                "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
+            ))
+        })
 }
 
 /// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above the `overbridge` command that holds a plugin marketplace.

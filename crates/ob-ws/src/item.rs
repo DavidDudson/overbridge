@@ -19,7 +19,8 @@ pub fn is_owner_repo(text: &str) -> bool {
 }
 
 /// Whether a GitHub branch template puts `{id}` or `{number}` first or after `/` or `#`, before `-` or the end.
-fn template_fits(template: &str) -> bool {
+#[must_use]
+pub fn template_fits(template: &str) -> bool {
     ["{id}", "{number}"].iter().any(|holder| {
         template.match_indices(holder).any(|(at, _)| {
             let before = template.get(..at).unwrap_or_default();

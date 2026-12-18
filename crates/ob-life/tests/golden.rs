@@ -137,6 +137,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let package = package.to_str().ok_or("package is not UTF-8")?;
         let is_add = name.starts_with("add");
         let is_checkout = name.starts_with("checkout");
+        let is_cleanup = name.starts_with("cleanup");
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");
         let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
@@ -151,7 +152,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             ]);
         }
 
-        if is_checkout {
+        if is_checkout || is_cleanup {
             extra.push(("PATH", path.as_str()));
         }
         let got = drive(
