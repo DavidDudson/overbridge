@@ -1,6 +1,6 @@
 # The native GUI
 
-`overbridge gui` opens a native window (`ob-gui`, built on GPUI) beside the tmux interface. tmux stays the default; the GUI is off until you turn it on.
+`overbridge gui` opens a native window (`ob-gui`, built on GPUI) beside the tmux interface. tmux stays the default; the GUI is off until you turn it on. [cutover.md](cutover.md) says when that changes.
 
 ## Turn it on
 
@@ -8,6 +8,7 @@
 # repos.toml
 [gui]
 enabled = true                # false (default): overbridge gui refuses to open the window
+default = false               # true: a bare overbridge up opens the window instead of tmux
 theme = "~/gui-theme.json"    # optional: token colours laid over Darcula
 ```
 

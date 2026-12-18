@@ -1949,7 +1949,7 @@ sidebar's existing redraw rate (once a second on the focused tab, slower on hidd
 frames that changed. `off` keeps the glyph still. The setting is read when the pane starts; a bad value shows in the footer
 and the glyph stays still.
 
-`overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`); see [docs/gui](docs/gui/README.md) for its keys, theme and budgets. It is off until you turn it on, and tmux
+`overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`); see [docs/gui](docs/gui/README.md) for its keys, theme and budgets, and [the cutover](docs/gui/cutover.md) for when it becomes the default (`[gui] default`). It is off until you turn it on, and tmux
 stays the default interface:
 
 ```toml

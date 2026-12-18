@@ -1,0 +1,93 @@
+[
+  {
+    "id": "sidebar",
+    "surface": "Workspace list, selection and tabs",
+    "status": "partial",
+    "note": "The window lists workspaces, moves the selection and opens tabs; expanded cards, the new-item prompt and the live feed are missing.",
+    "blocking": true
+  },
+  {
+    "id": "terminal",
+    "surface": "Agent terminal of each workspace",
+    "status": "missing",
+    "note": "No terminal pane crate is on main, so the window cannot host an agent session.",
+    "blocking": true
+  },
+  {
+    "id": "top",
+    "surface": "Top panel: lineage, PRs and buttons",
+    "status": "partial",
+    "note": "Configured buttons reach the palette; the lineage and PR rows are not drawn.",
+    "blocking": true
+  },
+  {
+    "id": "worklist",
+    "surface": "Worklist",
+    "status": "missing",
+    "note": "ob-gui-views has the models; nothing is mounted in the window.",
+    "blocking": true
+  },
+  {
+    "id": "prs",
+    "surface": "PRs and reviews tables",
+    "status": "missing",
+    "note": "ob-gui-views has the models; nothing is mounted in the window.",
+    "blocking": true
+  },
+  {
+    "id": "diff",
+    "surface": "Diff panel",
+    "status": "missing",
+    "note": "ob-gui-diff exists; it is not mounted in the window.",
+    "blocking": true
+  },
+  {
+    "id": "keys",
+    "surface": "One key table for every list",
+    "status": "done",
+    "note": "Parity with src/keys.ts is tested.",
+    "blocking": true
+  },
+  {
+    "id": "theme",
+    "surface": "Darcula theme and terminal palette",
+    "status": "done",
+    "note": "Tokens, contrast floors and a user overlay are tested.",
+    "blocking": true
+  },
+  {
+    "id": "budget",
+    "surface": "Startup, idle CPU and memory gate in CI",
+    "status": "done",
+    "note": "gui-bench compares head and base on every change.",
+    "blocking": true
+  },
+  {
+    "id": "checks",
+    "surface": "Checks queue and recent runs",
+    "status": "missing",
+    "note": "Not mounted.",
+    "blocking": false
+  },
+  {
+    "id": "perf",
+    "surface": "Perf and stats tabs",
+    "status": "missing",
+    "note": "Not mounted.",
+    "blocking": false
+  },
+  {
+    "id": "requests",
+    "surface": "Requests and local review",
+    "status": "missing",
+    "note": "Not mounted.",
+    "blocking": false
+  },
+  {
+    "id": "browser",
+    "surface": "Browser pane",
+    "status": "missing",
+    "note": "ob-browser exists; it is not mounted in the window.",
+    "blocking": false
+  }
+]
