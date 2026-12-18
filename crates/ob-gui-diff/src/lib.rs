@@ -3,6 +3,8 @@
 
 mod anchor;
 mod copy;
+mod marks;
 mod state;
 
+pub use marks::{Mark, gutter, minimap};
 pub use state::{DiffState, Move};

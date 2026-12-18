@@ -5,6 +5,7 @@ use ob_diffview::{Folds, HunkId, Layout, Mode, Row};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::copy::rows_text;
+use crate::marks::{Mark, gutter, minimap};
 
 /// A step of a number of rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +204,18 @@ impl DiffState {
     pub fn selection(&self) -> Option<(usize, usize)> {
         let mark = self.mark?;
         Some((mark.min(self.cursor), mark.max(self.cursor)))
+    }
+
+    /// The gutter bars of the rows a window of `height` rows draws.
+    #[must_use]
+    pub fn gutter_marks(&self, height: usize) -> Vec<Mark> {
+        self.visible(height).iter().map(gutter).collect()
+    }
+
+    /// The strip beside the scrollbar, in `buckets` markers.
+    #[must_use]
+    pub fn minimap(&self, buckets: usize) -> Vec<Mark> {
+        minimap(&self.layout, buckets)
     }
 
     /// What copying the selection puts on the clipboard; the cursor row alone when none is on.
