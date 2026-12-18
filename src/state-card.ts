@@ -64,7 +64,15 @@ const isLine = (value: unknown): value is StateLine =>
   isJsonObject(value) && ["key", "class", "glyph", "color", "text"].every((field) => isJsonString(value[field]));
 
 const isCard = (value: unknown): value is StateCard =>
-  isJsonObject(value) && isLine(value.headline) && Array.isArray(value.chips) && value.chips.every(isLine) && Array.isArray(value.pending) && (value.progress === undefined || isProgress(value.progress));
+  isJsonObject(value) && isLine(value.headline) && Array.isArray(value.chips) && value.chips.every(isLine) && Array.isArray(value.pending);
+
+/** `card` without a progress block this build cannot read, so an unusable bar never costs a workspace its headline and chips. */
+const withValidProgress = (card: StateCard): StateCard => {
+  if (card.progress === undefined || isProgress(card.progress)) return card;
+  const { progress: _unreadable, ...rest } = card;
+
+  return rest;
+};
 
 /** A `sidebar` view body: the parsed JSON, or its rows with their cards already typed. */
 type SidebarBody = JsonValue | { workspaces: readonly { ws: string; state?: StateCard | JsonValue }[] };
@@ -75,7 +83,7 @@ export function cardsFrom(body: SidebarBody): Map<string, StateCard> {
   const rows = isJsonObject(body) && Array.isArray(body.workspaces) ? body.workspaces : [];
 
   for (const row of rows) {
-    if (isJsonObject(row) && isJsonString(row.ws) && isCard(row.state)) cards.set(row.ws, row.state);
+    if (isJsonObject(row) && isJsonString(row.ws) && isCard(row.state)) cards.set(row.ws, withValidProgress(row.state));
   }
 
   return cards;

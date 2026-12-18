@@ -107,7 +107,7 @@ describe("the progress a card carries", () => {
     const body = (progress: StateProgress) => ({ workspaces: [{ ws: "a", state: { headline: line("rest.idle"), chips: [], pending: [], progress } }] });
 
     expect(cardsFrom(body(sent)).has("a")).toBe(true);
-    expect(cardsFrom(body({ ...sent, cells: ["done"] })).has("a")).toBe(false);
-    expect(cardsFrom(body({ ...sent, current: "nope" })).has("a")).toBe(false);
+    expect(cardsFrom(body({ ...sent, cells: ["done"] })).get("a")?.progress).toBeUndefined();
+    expect(cardsFrom(body({ ...sent, current: "nope" })).get("a")?.headline.key).toBe("rest.idle");
   });
 });

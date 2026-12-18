@@ -1395,6 +1395,26 @@ export const EMPTY_MODEL: Model = { list: [], limits: undefined, state: { versio
 
 const NO_REAP: ReapResult = { unsaved: new Set(), faults: new Map() };
 
+/** The tabs of the workspaces that have stopped, which the finish verdicts are read for. */
+const stoppedTabs = (list: Entry[]): string[] => list.flatMap((e) => (e.section !== Section.Orchestration && e.state === "done" && !e.fault ? [e.tab] : []));
+
+/** `raw` with the card the server sent and what comes of it: the bar, the task text and the finish verdict. Records the stage the bar is at. */
+function withCardFacts(raw: Entry, card: StateCard | undefined, finish: Finish | undefined): Entry {
+  const progress = card && !raw.fault ? progressOfCard(card) : undefined;
+
+  if (progress) stageTracker.note(raw.tab, progress);
+  const e: Entry = { ...raw };
+
+  if (card) e.card = card;
+
+  if (progress) e.progress = progress;
+  const task = raw.task ?? ([progress?.text, raw.localNote].filter(Boolean).join(" · ") || undefined);
+
+  if (task) e.task = task;
+
+  return withFinish(e, finish);
+}
+
 /**
  * One poll. Each reader runs on its own: the first failure becomes `fault`, and its part keeps `last`'s value or an
  * empty one. State is read first, so a bad state file is reported as itself, not as whatever reader hit it next; the
@@ -1437,23 +1457,16 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   const listed = attempt("workspace list", () => readers.entries(order, state, attempt<QueueView | undefined>("check queue", readers.queue, undefined)), last.list);
   const reaped = attempt("auto-remove", () => readers.reap(listed), NO_REAP);
 
-  const stopped = listed.filter((e) => e.section !== Section.Orchestration && e.state === "done" && !e.fault).map((e) => e.tab);
-  const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
+  const finished = attempt("finish", () => readers.finish?.(stoppedTabs(listed)) ?? new Map<string, Finish>(), new Map<string, Finish>());
 
   const cards = attempt("state cards", () => readers.cards?.() ?? new Map<string, StateCard>(), new Map<string, StateCard>());
 
   const list = listed.map((raw) => {
-    const card = cards.get(raw.tab);
-    const progress = card && !raw.fault ? progressOfCard(card) : undefined;
-
-    if (progress) stageTracker.note(raw.tab, progress);
-    const task = raw.task ?? ([progress?.text, raw.localNote].filter(Boolean).join(" · ") || undefined);
-    const e = withFinish({ ...raw, ...(card ? { card } : {}), ...(progress ? { progress } : {}), ...(task ? { task } : {}) }, finished.get(raw.tab));
+    const e = withCardFacts(raw, cards.get(raw.tab), finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
-    const flagged = fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
 
     // the hourglass goes on last: a card the reaper moved to Needs you keeps its own glyph
-    return withWaitingGlyph(flagged);
+    return withWaitingGlyph(fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e);
   });
 
   const decorated = attempt("decorators", () => readers.decorate?.(list, state), undefined);
