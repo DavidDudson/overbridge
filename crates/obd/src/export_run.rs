@@ -25,7 +25,7 @@ pub(crate) const CHILD_LIMIT: Duration = Duration::from_secs(120);
 const OB_VAR: &str = "OVERBRIDGE_OB";
 
 /// The `ob` binary: `OVERBRIDGE_OB`, else the one next to this daemon, else `ob` on `PATH`.
-fn ob_program() -> OsString {
+pub(crate) fn ob_program() -> OsString {
     std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())
         .or_else(|| {
