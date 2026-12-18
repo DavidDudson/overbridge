@@ -556,12 +556,6 @@ async function runPrs({ rest, sub }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runPassTick({ rest }: Ctx): Promise<number> {
-  const { passTickCommand } = await import("./pass-tick");
-
-  return passTickCommand(rest);
-}
-
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
@@ -921,7 +915,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["explore", runExplore],
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
-  ["pass-tick", runPassTick],
   ["agent-spawn-spec", runAgentSpawnSpec],
   ["top", runTop],
   ["server", runServer],
