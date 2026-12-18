@@ -308,7 +308,7 @@ pub fn finish_reads(
 
     notes.extend(read.notes);
     if !write_cache(&meta, &json!({ "at": now, "rows": rows, "notes": notes })) {
-        return Err(Fail::Unsupported);
+        return Err(Fail::Failed("cannot write the cache".to_owned()));
     }
 
     Ok(count)
@@ -420,8 +420,9 @@ fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
         .cloned()
         .collect();
 
+    // a row this port cannot rewrite byte for byte is not carried over, so the refresh that replaces it can run
     if kept.iter().any(has_float) {
-        return Err(Fail::Unsupported);
+        return Ok(Vec::new());
     }
 
     Ok(kept)
@@ -599,6 +600,11 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
     Ok((filter_by_org(sources, &orgs), notes))
 }
 
+/// What `refresh` says when a config, cache or reply is of a shape this port does not read. TypeScript wrote the engine's
+/// own error text there.
+const UNSUPPORTED: &str =
+    "refresh stopped: a config, cache or reply is of a shape that is not read; nothing was written";
+
 fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
     let (sources, plan_notes) = plan(env, git)?;
     let mut reads = Vec::new();
@@ -613,7 +619,7 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
         .iter()
         .any(|pred| needs(pred) && !ctx.runner.available(pred))
     {
-        return Err(Fail::Unsupported);
+        return Err(Fail::Failed("gh or jira is not installed".to_owned()));
     }
 
     for state in &sources {
@@ -652,8 +658,11 @@ pub fn run_with(
         now,
     };
 
-    try_refresh(env, git, &ctx, now())
-        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
+    match try_refresh(env, git, &ctx, now()) {
+        Ok(line) => (Exit::Code(0), Some(line)),
+        Err(Fail::Failed(why)) => (Exit::Code(1), Some(format!("worklist: {why}"))),
+        Err(Fail::Unsupported) => (Exit::Code(1), Some(format!("worklist: {UNSUPPORTED}"))),
+    }
 }
 
 /// `overbridge worklist refresh`; the words after it are ignored, as TypeScript ignores them.

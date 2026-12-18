@@ -516,25 +516,58 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         .collect()
 }
 
-/// `overbridge worklist show`: the text TypeScript prints, or None to leave it to TypeScript. It reads no flag, as in
-/// TypeScript, so the caller drops whatever follows `show`.
-pub fn show(env: &Env, git: &dyn Git) -> Option<String> {
-    let (rows, notes) = read_cache(&env.meta().join("worklist.json"))?;
+/// Why `show` printed nothing: the cache file is not one this port reads.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Unserved(std::path::PathBuf);
+
+impl std::fmt::Display for Unserved {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            out,
+            "worklist: {} is not a cache this command reads; delete it and run `overbridge worklist refresh`",
+            self.0.display()
+        )
+    }
+}
+
+/// The note `show` ends with when a repo's check-queue rules cannot be read: the list is ranked without classes, as the
+/// TypeScript `loadClassOf` did.
+const QUEUES_NOTE: &str =
+    "note: check-queue rules or repos.toml could not be read; rows are ranked without classes";
+
+/// `overbridge worklist show`: the text TypeScript printed. It reads no flag, as in TypeScript, so the caller drops
+/// whatever follows `show`.
+///
+/// # Errors
+///
+/// [`Unserved`] when the cache is not one this port reads. Unreadable queue rules are not an error: the list is ranked
+/// without classes and says so.
+pub(crate) fn show(env: &Env, git: &dyn Git) -> Result<String, Unserved> {
+    let path = env.meta().join("worklist.json");
+    let (rows, notes) = read_cache(&path).ok_or_else(|| Unserved(path.clone()))?;
     let names: HashSet<String> = rows
         .iter()
         .flat_map(|result| result.repos().into_iter().map(str::to_owned))
         .collect();
     let queues = if rows.is_empty() {
-        HashMap::new()
+        Some(HashMap::new())
     } else {
-        load_queues(env, git, &names)?
+        load_queues(env, git, &names)
     };
-    let classes = best_classes(&rows, &queues)?;
+    let classes = queues.and_then(|found| best_classes(&rows, &found));
+    let degraded = classes.is_none() && !rows.is_empty();
+    let classes = classes.unwrap_or_default();
     let ranked = rank(&rows, &|result| {
         classes.get(&std::ptr::from_ref(result)).cloned().flatten()
     });
+    let mut text = render_ranked(&ranked, &notes);
 
-    Some(render_ranked(&ranked, &notes))
+    if degraded {
+        text.push_str(QUEUES_NOTE);
+        text.push('\n');
+    }
+
+    Ok(text)
 }
 
 /// The best class of each row over its repos' queues, by row address.
@@ -654,7 +687,7 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake(config)),
-            Some(
+            Ok(
                 "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
             )
@@ -673,7 +706,7 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake(config)),
-            Some(
+            Ok(
                 "1\tready\tapp#1\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
             )
@@ -686,27 +719,33 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake("")),
-            Some("nothing assigned to you\n".to_owned())
+            Ok("nothing assigned to you\n".to_owned())
         );
     }
 
     #[test]
-    fn a_pattern_regress_cannot_compile_is_left_to_typescript() {
+    fn a_pattern_regress_cannot_compile_ranks_without_classes() {
         let (_d, env) = root(ROWS);
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: \"(\"\n";
 
-        assert_eq!(show(&env, &Fake(config)), None);
+        let text = show(&env, &Fake(config)).unwrap();
+
+        assert!(
+            text.starts_with("1\tready\tapp#1\tslow one\tready\n2\tready\tapp#2\tplain\tready\n"),
+            "{text}"
+        );
+        assert!(text.ends_with(&format!("{QUEUES_NOTE}\n")), "{text}");
     }
 
     #[test]
-    fn a_cache_only_javascript_reads_is_left_to_typescript() {
+    fn a_cache_only_javascript_reads_fails_the_command() {
         for text in [
             r#"{"rows":[{"repo":"app","id":"\ud800","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x"}],"notes":[]}"#,
             r#"{"rows":[{"repo":"app","id":"1","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x","priority":1e999}],"notes":[]}"#,
         ] {
             let (_dir, env) = root(text);
 
-            assert_eq!(show(&env, &Fake("")), None, "{text}");
+            assert!(show(&env, &Fake("")).is_err(), "{text}");
         }
     }
 
@@ -721,7 +760,7 @@ mod tests {
 
         assert_eq!(
             show(&env, &Fake("")),
-            Some(
+            Ok(
                 "1\tready\tapp#2\thalf\tready, priority p0.5, class normal\n2\tready\tapp#1\tlabel p1\tready, priority p1, class normal\n"
                     .to_owned()
             )

@@ -28,7 +28,7 @@ import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
-import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
+import { worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
@@ -562,13 +562,7 @@ async function runExplore({ rest }: Ctx): Promise<number> {
 async function runWorklist({ rest }: Ctx): Promise<number> {
   const sub = rest[0];
 
-  if (sub === "refresh") {
-    const cache = refreshWorklist();
-    log(`worklist: ${cache.rows.length} open item(s)${cache.notes.length ? `; ${cache.notes.join("; ")}` : ""}`);
-  } else if (sub === "show") {
-    const cache = readWorklist();
-    console.log(showWorklist(cache, loadClassOf(cache.rows)).join("\n"));
-  } else if (sub !== undefined) {
+  if (sub !== undefined) {
     throw new OverbridgeError("usage: overbridge worklist [refresh|show]");
   } else {
     await worklistPane();
