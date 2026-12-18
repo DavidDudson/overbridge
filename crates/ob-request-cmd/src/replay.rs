@@ -8,7 +8,8 @@ use std::path::Path;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
-use crate::cmd::{Facts, route};
+use crate::cmd::route;
+use crate::reply::Facts;
 
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).expect("create the copy");
@@ -33,6 +34,69 @@ fn words(value: &Value) -> Vec<String> {
         .collect()
 }
 
+fn json_lines(path: &Path) -> Value {
+    Value::Array(
+        fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(|line| serde_json::from_str(line).expect("a json line"))
+            .collect(),
+    )
+}
+
+/// The request files, the audit lines and each history file a command left behind.
+fn world_after(meta: &Path, original: &Path) -> Value {
+    let mut requests = serde_json::Map::new();
+    for entry in fs::read_dir(meta.join("requests")).expect("requests dir") {
+        let name = entry
+            .expect("entry")
+            .file_name()
+            .into_string()
+            .expect("name");
+
+        if Path::new(&name)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+            && name != "grants.json"
+        {
+            let text = fs::read_to_string(meta.join("requests").join(&name)).expect("file");
+
+            if fs::read_to_string(original.join("requests").join(&name))
+                .ok()
+                .as_deref()
+                == Some(text.as_str())
+            {
+                continue;
+            }
+
+            requests.insert(
+                name,
+                serde_json::from_str(&text)
+                    .unwrap_or_else(|_| Value::String("unparsable".to_owned())),
+            );
+        }
+    }
+    let mut history = serde_json::Map::new();
+    for entry in fs::read_dir(meta.join("history")).into_iter().flatten() {
+        let path = entry.expect("entry").path();
+
+        history.insert(
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .expect("name")
+                .to_owned(),
+            json_lines(&path),
+        );
+    }
+
+    serde_json::json!({
+        "requests": requests,
+        "audit": json_lines(&meta.join("requests/audit.jsonl")),
+        "history": history,
+    })
+}
+
 #[test]
 fn every_recorded_command_prints_what_typescript_printed() {
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
@@ -50,6 +114,13 @@ fn every_recorded_command_prints_what_typescript_printed() {
         let clock = Cell::new(start);
         let now = || clock.get();
         let sleep = |ms: i64| clock.set(clock.get().saturating_add(ms));
+        let answer = case["answer"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase();
+        let said_yes = |_: &str| answer == "y";
+        let confirm: &dyn Fn(&str) -> bool = &said_yes;
         let flag = |key: &str, otherwise: bool| case[key].as_bool().unwrap_or(otherwise);
         let facts = Facts {
             meta: dir.path(),
@@ -59,6 +130,7 @@ fn every_recorded_command_prints_what_typescript_printed() {
             enabled: flag("enabled", true),
             under_agent: flag("underAgent", false),
             admin: flag("admin", false),
+            confirm: flag("interactive", false).then_some(confirm),
         };
         let reply = route(&words(&case["args"]), &facts)
             .unwrap_or_else(|| panic!("{name}: left to TypeScript"))
@@ -72,6 +144,13 @@ fn every_recorded_command_prints_what_typescript_printed() {
             ),
             "{name}"
         );
+        if !case["after"].is_null() {
+            assert_eq!(
+                world_after(dir.path(), &golden.join("world")),
+                case["after"],
+                "{name}: files after"
+            );
+        }
         if let Some(after) = case["grantsAfter"].as_str() {
             let grants =
                 fs::read_to_string(dir.path().join("requests/grants.json")).expect("grants after");

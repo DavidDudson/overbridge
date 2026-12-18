@@ -65,7 +65,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 10
+ob = 11
 ob-mcp = 5
 ob-check = 7
 ob-cli = 6
