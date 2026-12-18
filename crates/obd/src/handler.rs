@@ -15,6 +15,7 @@ use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
+use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
@@ -55,6 +56,8 @@ pub struct Core {
     worklist: OnceLock<WorklistHandle>,
     /// `POST /refresh/top/<ws>`, once obd holds the rate gate it reads behind.
     top: OnceLock<TopHandle>,
+    /// `POST /refresh/perf`, once obd rebuilds the perf views.
+    perf: OnceLock<PerfHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -99,6 +102,7 @@ impl Core {
             ci: OnceLock::new(),
             worklist: OnceLock::new(),
             top: OnceLock::new(),
+            perf: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -146,6 +150,17 @@ impl Core {
     /// Let obd refresh the top caches from now on. The first handle set stays.
     pub fn set_top(&self, handle: TopHandle) {
         let _first = self.top.set(handle).is_ok();
+    }
+
+    /// Let obd rebuild the perf views from now on. The first handle set stays.
+    pub fn set_perf(&self, handle: PerfHandle) {
+        let _first = self.perf.set(handle).is_ok();
+    }
+
+    /// The perf refresher, when obd answers the route.
+    #[must_use]
+    pub fn perf(&self) -> Option<&PerfHandle> {
+        self.perf.get()
     }
 
     /// The top refresher, when obd answers the route.
@@ -315,6 +330,8 @@ pub enum Route {
     Worklist,
     /// `POST /refresh/top/<ws>`, a top refresh in obd; only once the refresher is installed.
     Top,
+    /// `POST /refresh/perf`, a perf rebuild in obd; only once the refresher is installed.
+    Perf,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -376,6 +393,7 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::GET, PR_CHECKS) if core.batch().is_some() => Some(Route::PrChecks),
         (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
+        (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
         (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {
             Some(Route::Top)
         }

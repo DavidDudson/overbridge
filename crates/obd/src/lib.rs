@@ -20,6 +20,7 @@ pub mod handler;
 pub mod job_record;
 pub mod mux_run;
 pub mod pass;
+pub mod perf_run;
 pub mod pressure;
 pub mod pressure_state;
 pub mod priority;
