@@ -6,14 +6,14 @@ NixOS, one local run, release build.
 
 | page | mode | fps | browser CPU % | pump CPU % | PSS MB |
 | --- | --- | ---: | ---: | ---: | ---: |
-| idle (static) | working | 0.0 | 1.1 | 0.2 | 408 |
-| idle (static) | resting | 0.0 | 0.3 | 0.2 | 408 |
-| scrolling (60 Hz JS) | working | 9.8 | 28.0 | 0.7 | 447 |
-| scrolling (60 Hz JS) | resting | 2.7 | 17.2 | 0.2 | 436 |
-| animated (CSS) | working | 9.8 | 18.5 | 0.3 | 424 |
-| animated (CSS) | resting | 2.7 | 13.8 | 0.2 | 415 |
+| idle (static) | working | 0.0 | 0.5 | 0.2 | 408 |
+| idle (static) | resting | 0.0 | 0.3 | 0.1 | 408 |
+| scrolling (60 Hz JS) | working | 9.5 | 35.1 | 0.3 | 439 |
+| scrolling (60 Hz JS) | resting | 2.7 | 16.8 | 0.2 | 436 |
+| animated (CSS) | working | 9.7 | 25.1 | 0.3 | 415 |
+| animated (CSS) | resting | 2.8 | 13.4 | 0.1 | 415 |
 
-A static page costs nothing: the screencast sends no frame when nothing changed (damage-only), and the 0.3 % is Chromium's own idle. A page that keeps repainting costs 14 to 28 % of a core in Chromium, which is the page's own rendering plus encoding, and it stays high even at 2.7 fps, so lowering the rate does not bring it near the epic's 6 % budget. The spike's 24 % GPUI side was the decode and paint of 60 fps; at 2 to 10 fps that part is a fraction, but it is unmeasured here.
+A static page costs nothing: the screencast sends no frame when nothing changed (damage-only), and the 0.3 to 0.5 % is Chromium's own idle. A page that keeps repainting costs 13 to 35 % of a core in Chromium, which is the page's own rendering plus encoding, and it stays at 13 to 17 % even at 2.7 fps, so lowering the rate does not bring it near the epic's 6 % budget. The spike's 24 % GPUI side was the decode and paint of 60 fps; at 2 to 10 fps that part is a fraction, but it is unmeasured here.
 
 Findings that changed the code:
 

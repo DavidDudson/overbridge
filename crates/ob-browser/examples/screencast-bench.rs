@@ -110,6 +110,7 @@ fn run(name: &str, html: &str, working: bool) -> Result<String, Box<dyn std::err
     let (mut browser_start, mut own_start) = (0, 0);
     let mut measuring = false;
     let mut frames = 0_usize;
+    let mut next_key_ms = 0_u64;
 
     bridge.pane().resized(Size { width: 1280, height: 720 });
     bridge.pane().shown(true);
@@ -119,7 +120,8 @@ fn run(name: &str, html: &str, working: bool) -> Result<String, Box<dyn std::err
         let now_ms = u64::try_from(started.elapsed().as_millis())?;
         let pumped = bridge.pump(now_ms, PUMP_WAIT_MS)?;
 
-        if working && now_ms.checked_rem(KEY_EVERY_MS).is_some_and(|late| late < PUMP_WAIT_MS.saturating_mul(2)) {
+        if working && now_ms >= next_key_ms {
+            next_key_ms = now_ms.saturating_add(KEY_EVERY_MS);
             bridge.pane().key(&Key {
                 name: "a".to_owned(),
                 modifiers: Modifiers::NONE,
