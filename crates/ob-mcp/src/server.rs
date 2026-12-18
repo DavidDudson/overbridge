@@ -288,10 +288,10 @@ impl Server {
                 cut(&shown, || None)
             };
 
-            return match soft_failure(spec, &text) {
-                Some(soft) => text_result(soft, false),
-                None => text_result(failure_text(&self.table, spec, &text), true),
-            };
+            return soft_failure(spec, &text).map_or_else(
+                || text_result(failure_text(&self.table, spec, &text), true),
+                |soft| text_result(soft, false),
+            );
         }
 
         let out = cut(&normalize(&ran.stdout), || {

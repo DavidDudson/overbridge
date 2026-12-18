@@ -51,7 +51,7 @@ pub(super) fn cache_hit_rate(user: &Usage) -> Option<f64> {
     (all > 0.0).then(|| user.tokens.cache_read / all)
 }
 
-pub(super) fn wait_kind(key_x: WaitKind) -> &'static str {
+pub(super) const fn wait_kind(key_x: WaitKind) -> &'static str {
     match key_x {
         WaitKind::Permission => "blocked_permission",
         WaitKind::Question => "blocked_question",

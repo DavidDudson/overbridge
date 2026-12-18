@@ -387,10 +387,14 @@ fn pr_list_command(reads: &[GhRead], repo: &str) -> String {
 
 /// The command for a `pr checks` read.
 fn checks_command(first: &GhRead) -> String {
-    match first.numbers.first().filter(|count| **count != 0) {
-        Some(count) => format!("overbridge pr checks --pr {count}"),
-        None => "overbridge pr checks".to_owned(),
-    }
+    first
+        .numbers
+        .first()
+        .filter(|count| **count != 0)
+        .map_or_else(
+            || "overbridge pr checks".to_owned(),
+            |count| format!("overbridge pr checks --pr {count}"),
+        )
 }
 
 /// The one `overbridge` command that replaces `reads`, which are all one kind.

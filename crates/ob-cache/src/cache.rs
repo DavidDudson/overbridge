@@ -492,29 +492,15 @@ impl<T: Clone + Send + 'static> Cache<T> {
     }
 
     pub fn stats(&self) -> Stats {
-        let map = lock(&self.inner.map);
         let now = self.now();
-        let keys = map
-            .order
-            .iter()
-            .filter_map(|key| map.by_key.get(key).map(|cell| (key, cell)))
-            .map(|(key, cell)| {
-                let entry = lock(cell);
-                let stat = KeyStats {
-                    at_ms: entry.at_ms,
-                    hits: entry.hits,
-                    misses: entry.misses,
-                    in_flight: entry.flight.is_some(),
-                    failures: entry.failures,
-                    error: entry.error.clone(),
-                    last_error: entry.last_error.clone(),
-                    last_error_at_ms: entry.last_error.as_ref().and(entry.last_error_at_ms),
-                    retry_at_ms: (entry.retry_at_ms > now).then_some(entry.retry_at_ms),
-                };
-
-                (key.clone(), stat)
-            })
-            .collect();
+        let keys = {
+            let map = lock(&self.inner.map);
+            map.order
+                .iter()
+                .filter_map(|key| map.by_key.get(key).map(|cell| (key, cell)))
+                .map(|(key, cell)| (key.clone(), Self::key_stats(cell, now)))
+                .collect()
+        };
         let (in_flight, queued) = self.inner.limiter.counts();
 
         Stats {
@@ -525,6 +511,21 @@ impl<T: Clone + Send + 'static> Cache<T> {
             in_flight,
             queued,
             keys,
+        }
+    }
+
+    fn key_stats(cell: &SharedEntry<T>, now: i64) -> KeyStats {
+        let entry = lock(cell);
+        KeyStats {
+            at_ms: entry.at_ms,
+            hits: entry.hits,
+            misses: entry.misses,
+            in_flight: entry.flight.is_some(),
+            failures: entry.failures,
+            error: entry.error.clone(),
+            last_error: entry.last_error.clone(),
+            last_error_at_ms: entry.last_error.as_ref().and(entry.last_error_at_ms),
+            retry_at_ms: (entry.retry_at_ms > now).then_some(entry.retry_at_ms),
         }
     }
 
@@ -568,6 +569,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
                     entry.retry_at_ms = 0;
                     entry.error = None;
                     entry.flight = None;
+                    drop(entry);
 
                     Ok(value)
                 }

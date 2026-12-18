@@ -55,7 +55,7 @@ impl Upstream {
     }
 
     #[must_use]
-    pub fn new(sock: PathBuf, pid_file: PathBuf, start: Vec<String>) -> Self {
+    pub const fn new(sock: PathBuf, pid_file: PathBuf, start: Vec<String>) -> Self {
         Self {
             sock,
             pid_file,

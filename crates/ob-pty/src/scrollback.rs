@@ -12,7 +12,7 @@ pub struct Scrollback {
 
 impl Scrollback {
     #[must_use]
-    pub fn new(cap: usize) -> Self {
+    pub const fn new(cap: usize) -> Self {
         Self {
             cap,
             bytes: VecDeque::new(),

@@ -44,6 +44,19 @@ fn number_of(value: &Value, key: &str) -> Fallible<f64> {
         .ok_or_else(|| format!("number field {key}"))?)
 }
 
+fn write_text(op: &Value) -> Fallible<String> {
+    if let Some(text) = op.get("text").and_then(Value::as_str) {
+        return Ok(text.to_owned());
+    }
+    let line = text_of(op, "line")?;
+    let times = op
+        .get("times")
+        .and_then(Value::as_u64)
+        .ok_or("a write has no times")?;
+
+    Ok(format!("{line}\n").repeat(usize::try_from(times)?))
+}
+
 fn name_of(case: &Value) -> String {
     case["name"].as_str().unwrap_or("?").to_owned()
 }
@@ -231,12 +244,7 @@ fn transcript_offsets_match_typescript() {
         for op in case["ops"].as_array().unwrap() {
             match op["op"].as_str().unwrap() {
                 "write" => {
-                    let text = match op["text"].as_str() {
-                        Some(text) => text.to_owned(),
-                        None => format!("{}\n", op["line"].as_str().unwrap())
-                            .repeat(usize::try_from(op["times"].as_u64().unwrap()).unwrap()),
-                    };
-                    fs::write(&file, text).unwrap();
+                    fs::write(&file, write_text(op).unwrap()).unwrap();
                 }
                 "append" => {
                     use std::io::Write as _;

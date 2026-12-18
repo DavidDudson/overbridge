@@ -24,7 +24,7 @@ pub struct Blocked {
 }
 
 /// A character that makes a word in a regular expression: letter, digit or underscore.
-fn word_char(ch: char) -> bool {
+const fn word_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_'
 }
 

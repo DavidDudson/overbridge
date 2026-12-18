@@ -530,19 +530,21 @@ async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {
             &serde_json::json!({ "error": "bad body" }),
         ));
     };
-    match serde_json::from_slice::<serde_json::Value>(&bytes)
+    serde_json::from_slice::<serde_json::Value>(&bytes)
         .ok()
         .and_then(|value| value.get("key")?.as_str().map(str::to_owned))
-    {
-        Some(key) => {
-            core.events().publish(&key);
-            reply(&Reply::json(200, &serde_json::json!({ "ok": true })))
-        }
-        None => reply(&Reply::json(
-            400,
-            &serde_json::json!({ "error": "expected a key string" }),
-        )),
-    }
+        .map_or_else(
+            || {
+                reply(&Reply::json(
+                    400,
+                    &serde_json::json!({ "error": "expected a key string" }),
+                ))
+            },
+            |key| {
+                core.events().publish(&key);
+                reply(&Reply::json(200, &serde_json::json!({ "ok": true })))
+            },
+        )
 }
 
 async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Body> {

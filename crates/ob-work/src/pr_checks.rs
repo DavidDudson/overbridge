@@ -64,7 +64,7 @@ pub(crate) struct Printed {
 }
 
 impl Printed {
-    fn gh() -> Self {
+    const fn gh() -> Self {
         Self {
             code: 0,
             out: String::new(),

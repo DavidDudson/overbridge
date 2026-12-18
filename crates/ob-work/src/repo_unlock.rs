@@ -109,14 +109,11 @@ fn holders_of<'procs>(
             }
 
             is_git(proc)
-                && match &proc.cwd {
-                    None => true,
-                    Some(cwd) => {
-                        in_scope(Path::new(cwd), gitdir, worktree)
-                            || proc.command.contains(&gitdir.display().to_string())
-                            || proc.command.contains(&worktree.display().to_string())
-                    }
-                }
+                && proc.cwd.as_ref().is_none_or(|cwd| {
+                    in_scope(Path::new(cwd), gitdir, worktree)
+                        || proc.command.contains(&gitdir.display().to_string())
+                        || proc.command.contains(&worktree.display().to_string())
+                })
         })
         .collect()
 }

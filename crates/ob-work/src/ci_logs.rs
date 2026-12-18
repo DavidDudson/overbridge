@@ -132,13 +132,13 @@ pub(crate) fn clean_line(raw: &str) -> Option<String> {
     {
         return None;
     }
-    let marked = if let Some(rest) = line.strip_prefix("##[error]") {
-        format!("error: {rest}")
-    } else if let Some(rest) = line.strip_prefix("##[warning]") {
-        format!("warning: {rest}")
-    } else {
-        line.to_owned()
-    };
+    let marked = line.strip_prefix("##[error]").map_or_else(
+        || {
+            line.strip_prefix("##[warning]")
+                .map_or_else(|| line.to_owned(), |rest| format!("warning: {rest}"))
+        },
+        |rest| format!("error: {rest}"),
+    );
 
     Some(marked.trim_end().to_owned())
 }
@@ -314,14 +314,14 @@ fn gh_out(args: &[&str]) -> GhOut {
         stderr.join().unwrap_or_default(),
     );
 
-    match status {
-        Some(done) => GhOut {
+    status.map_or_else(
+        || failed("gh timed out".to_owned()),
+        |done| GhOut {
             ok: done.success(),
             stdout,
             stderr,
         },
-        None => failed("gh timed out".to_owned()),
-    }
+    )
 }
 
 /// Why a failed `gh` read failed: the last three lines of what it said.

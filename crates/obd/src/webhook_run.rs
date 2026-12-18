@@ -439,7 +439,9 @@ impl Shared {
             on_hint: &mut on_hint,
             persist: Some(&mut persist),
         };
-        answer(&decide(secret.as_deref(), &body, &header, &mut data))
+        let decided = decide(secret.as_deref(), &body, &header, &mut data);
+        drop(ring);
+        answer(&decided)
     }
 }
 

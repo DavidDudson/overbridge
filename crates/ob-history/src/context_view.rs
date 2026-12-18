@@ -50,12 +50,10 @@ fn entry_of<Item>(
     found: impl Fn(&Item) -> bool,
     make: impl FnOnce() -> Item,
 ) -> Option<&mut Item> {
-    let at = if let Some(idx) = list.iter().position(found) {
-        idx
-    } else {
+    let at = list.iter().position(found).unwrap_or_else(|| {
         list.push(make());
         list.len().saturating_sub(1)
-    };
+    });
     list.get_mut(at)
 }
 

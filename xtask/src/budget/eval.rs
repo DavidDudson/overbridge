@@ -47,7 +47,7 @@ pub(crate) struct Verdict {
 }
 
 /// The time limit: the cap plus its tolerance.
-pub(crate) fn time_limit(budget: &Budget) -> Duration {
+pub(crate) const fn time_limit(budget: &Budget) -> Duration {
     let millis = budget
         .max_check_seconds
         .saturating_mul(1000)

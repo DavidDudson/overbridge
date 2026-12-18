@@ -127,7 +127,7 @@ pub fn unwatch(state: &mut State, key: &str) -> bool {
 
 /// Agent states with no turn running and nobody being asked. An unknown state is not one: a busy record goes stale while a
 /// long tool runs, so a missing state may be an agent still at work.
-pub fn is_resting(state: Option<&AgentState>) -> bool {
+pub const fn is_resting(state: Option<&AgentState>) -> bool {
     matches!(
         state,
         Some(AgentState::Empty | AgentState::Idle | AgentState::Done | AgentState::End)
@@ -327,7 +327,7 @@ pub fn mark_failed(entry: &WatchEntry, failure: &str, now_iso: &str) -> WatchEnt
 }
 
 /// Whether a tick may watch an agent that stopped at `stopped_ms`: only stops after the watch first ran (`watch_since_ms`) count.
-pub fn stopped_since_watch(stopped_ms: Option<u64>, watch_since_ms: Option<u64>) -> bool {
+pub const fn stopped_since_watch(stopped_ms: Option<u64>, watch_since_ms: Option<u64>) -> bool {
     matches!((stopped_ms, watch_since_ms), (Some(stopped), Some(since)) if stopped >= since)
 }
 

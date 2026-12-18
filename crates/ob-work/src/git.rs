@@ -124,12 +124,12 @@ pub(crate) fn run_out(dir: &Path, args: &[&str]) -> Out {
         stderr.join().unwrap_or_default(),
     );
 
-    match status {
-        Some(text) => Out {
+    status.map_or_else(
+        || failed(format!("git timed out after {}s", WIDE_LIMIT.as_secs())),
+        |text| Out {
             ok: text.success(),
             stdout,
             stderr,
         },
-        None => failed(format!("git timed out after {}s", WIDE_LIMIT.as_secs())),
-    }
+    )
 }

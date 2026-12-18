@@ -119,15 +119,17 @@ pub fn group_refs(
 }
 
 fn fields_of(raw: Option<&str>, fallback: &[&str], body: bool) -> Result<Vec<String>, String> {
-    let mut list: Vec<String> = match raw {
-        None => fallback.iter().map(|text| (*text).to_owned()).collect(),
-        Some(repo_name) => repo_name
-            .split(',')
-            .map(str::trim)
-            .filter(|field| !field.is_empty())
-            .map(str::to_owned)
-            .collect(),
-    };
+    let mut list: Vec<String> = raw.map_or_else(
+        || fallback.iter().map(|text| (*text).to_owned()).collect(),
+        |names| {
+            names
+                .split(',')
+                .map(str::trim)
+                .filter(|field| !field.is_empty())
+                .map(str::to_owned)
+                .collect()
+        },
+    );
     let all = all_fields();
     if let Some(bad) = list.iter().find(|field| !all.contains(field)) {
         return Err(format!("unknown field '{bad}'; fields: {}", all.join(", ")));
@@ -179,14 +181,20 @@ pub fn render_items(
     }
     asked
         .iter()
-        .map(|node| match items.get(node) {
-            None => format!("#{node} not read"),
-            Some(read) => match &read.item {
-                Some(item) => format!("{}  ({})", item_line(item, state), seen(read)),
-                None => format!("#{node} not found  ({})", seen(read)),
-            },
+        .map(|node| {
+            items.get(node).map_or_else(
+                || format!("#{node} not read"),
+                |read| text_line(*node, read, state),
+            )
         })
         .collect()
+}
+
+fn text_line(node: u64, read: &ItemRead, state: bool) -> String {
+    read.item.as_ref().map_or_else(
+        || format!("#{node} not found  ({})", seen(read)),
+        |item| format!("{}  ({})", item_line(item, state), seen(read)),
+    )
 }
 
 fn unreachable_item() -> &'static GhItem {
@@ -468,14 +476,12 @@ impl From<PlanError> for String {
 }
 
 fn limit_of(flags: &Flags) -> Result<usize, PlanError> {
-    match flags.limit.as_deref() {
-        None => Ok(30),
-        Some(line) => line
-            .parse::<usize>()
+    flags.limit.as_deref().map_or(Ok(30), |line| {
+        line.parse::<usize>()
             .ok()
             .filter(|number| *number > 0)
-            .ok_or(PlanError::Limit),
-    }
+            .ok_or(PlanError::Limit)
+    })
 }
 
 fn check_repo_flag(flags: &Flags) -> Result<(), PlanError> {

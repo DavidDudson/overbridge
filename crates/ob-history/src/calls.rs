@@ -256,7 +256,7 @@ fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
     retried
 }
 
-fn result_word(ch: &Call) -> &'static str {
+const fn result_word(ch: &Call) -> &'static str {
     match (ch.end, ch.failed) {
         (None, _) => "running",
         (_, true) => "failed",

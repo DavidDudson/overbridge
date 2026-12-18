@@ -386,7 +386,7 @@ fn signature(urls: &[String], rows: &[Row]) -> String {
 }
 
 /// Whether a scan at `at` is within `MAX_AGE_MS` of `now`; a stamp further ahead than that is not trusted.
-fn is_young(at: u64, now: u64) -> bool {
+const fn is_young(at: u64, now: u64) -> bool {
     if at <= now {
         now - at < MAX_AGE_MS
     } else {
@@ -476,16 +476,18 @@ fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, Sil
         .and_then(ob_cli::prlist_rows::iso)
         .ok_or("the clock is out of range")?;
     // with no list to compare against, keep every entry rather than drop what an unread list holds
-    let mut next: Store = match listed_urls(meta) {
-        Some(urls) => Store(
-            store
-                .iter()
-                .filter(|(unit, _)| urls.contains(unit))
-                .cloned()
-                .collect(),
-        ),
-        None => store.clone(),
-    };
+    let mut next: Store = listed_urls(meta).map_or_else(
+        || store.clone(),
+        |urls| {
+            Store(
+                store
+                    .iter()
+                    .filter(|(unit, _)| urls.contains(unit))
+                    .cloned()
+                    .collect(),
+            )
+        },
+    );
     let state = if is_silenced(row, &store, &mentions) {
         "unsilenced"
     } else {

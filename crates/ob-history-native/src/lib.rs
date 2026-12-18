@@ -154,10 +154,10 @@ fn links_of(
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return None,
     };
-    let names = match ws {
-        Some(ws) => vec![ws.to_owned()],
-        None => store::workspaces(&meta.join("history")),
-    };
+    let names = ws.map_or_else(
+        || store::workspaces(&meta.join("history")),
+        |ws| vec![ws.to_owned()],
+    );
     let src = Sources {
         meta,
         root: meta.parent()?,

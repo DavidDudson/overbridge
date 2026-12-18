@@ -150,12 +150,12 @@ async fn reviews_are_read_as_the_typescript_code_reads_them() {
             .iter()
             .map(|row| (row["q"].as_str().unwrap().to_owned(), row["reply"].clone()))
             .collect();
-        let fake = Fake::new(
-            move |_, vars| match replies.get(vars["q"].as_str().unwrap()) {
-                Some(read) => reply_of(read),
-                None => Err(GhError::Paused("no scripted reply".into())),
-            },
-        );
+        let fake = Fake::new(move |_, vars| {
+            replies.get(vars["q"].as_str().unwrap()).map_or_else(
+                || Err(GhError::Paused("no scripted reply".into())),
+                reply_of,
+            )
+        });
         let sizes: Vec<usize> = case["pageSizes"]
             .as_array()
             .unwrap()

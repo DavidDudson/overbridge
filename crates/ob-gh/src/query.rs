@@ -352,12 +352,11 @@ fn repo_node<'a>(
             .unwrap_or("GitHub error")
             .to_owned());
     }
-    match obj_of(data, "repository") {
-        Some(node) => Ok((node, data)),
-        None => {
-            Err(first_message(&errors).unwrap_or_else(|| "GitHub reply had no repository".into()))
-        }
-    }
+    let node = obj_of(data, "repository").ok_or_else(|| {
+        first_message(&errors).unwrap_or_else(|| "GitHub reply had no repository".into())
+    })?;
+
+    Ok((node, data))
 }
 
 fn is_indexed(prefix: char, alias: &str) -> bool {

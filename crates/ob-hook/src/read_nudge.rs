@@ -459,19 +459,23 @@ fn read_advice(read: &FileRead) -> String {
     match read.kind {
         Kind::Cat => format!("Read {target} with the Read tool (add offset and limit for a part)"),
         Kind::Head => format!("Read {target} with offset 1, limit {lines}"),
-        Kind::Tail => match read.from {
-            Some(from) => format!("Read {target} with offset {from}"),
-            None => format!(
-                "Read {target} with the Read tool: offset near the end, limit {lines} (Read reports the line count)"
-            ),
-        },
-        Kind::SedPrint => match read.from {
-            None => format!("Read {target} with the Read tool (offset, limit)"),
-            Some(from) => format!(
-                "Read {target} with offset {from}, limit {}",
-                read.lines.unwrap_or(1)
-            ),
-        },
+        Kind::Tail => read.from.map_or_else(
+            || {
+                format!(
+                    "Read {target} with the Read tool: offset near the end, limit {lines} (Read reports the line count)"
+                )
+            },
+            |from| format!("Read {target} with offset {from}"),
+        ),
+        Kind::SedPrint => read.from.map_or_else(
+            || format!("Read {target} with the Read tool (offset, limit)"),
+            |from| {
+                format!(
+                    "Read {target} with offset {from}, limit {}",
+                    read.lines.unwrap_or(1)
+                )
+            },
+        ),
     }
 }
 

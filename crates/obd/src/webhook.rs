@@ -373,13 +373,13 @@ impl WakeBatcher {
     }
 
     /// The scheduled wake went off.
-    pub fn fired(&mut self, now: i64) {
+    pub const fn fired(&mut self, now: i64) {
         self.pending = false;
         self.last = Some(now);
     }
 
     /// A wake still waiting was cancelled.
-    pub fn dispose(&mut self) {
+    pub const fn dispose(&mut self) {
         self.pending = false;
     }
 }

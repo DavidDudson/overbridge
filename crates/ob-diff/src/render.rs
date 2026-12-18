@@ -44,7 +44,7 @@ fn target_of(pred: &Patterns, line: &str) -> String {
     ticket.strip_suffix(',').unwrap_or(ticket).to_owned()
 }
 
-fn is_signal(ch: &Change) -> bool {
+const fn is_signal(ch: &Change) -> bool {
     ch.noise.is_none()
 }
 
@@ -244,7 +244,7 @@ pub(crate) fn tally(kinds: &OrdMap<Noise, usize>) -> String {
         .join(" \u{b7} ")
 }
 
-fn plural(num: usize) -> &'static str {
+const fn plural(num: usize) -> &'static str {
     if num == 1 { "" } else { "s" }
 }
 
@@ -569,7 +569,7 @@ fn whole_file_side_rows(
     rows
 }
 
-fn change_of(part: &Part) -> Option<&Change> {
+const fn change_of(part: &Part) -> Option<&Change> {
     if let Part::Change(ch) = part {
         Some(ch)
     } else {

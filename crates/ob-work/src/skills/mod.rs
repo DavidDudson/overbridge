@@ -77,7 +77,7 @@ impl Files {
     }
 
     /// The number of files.
-    fn len(&self) -> usize {
+    const fn len(&self) -> usize {
         self.list.len()
     }
 }

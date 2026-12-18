@@ -13,7 +13,7 @@ use crate::spec::{Size, SpawnSpec};
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NativePty;
 
-fn pty_size(size: Size) -> PtySize {
+const fn pty_size(size: Size) -> PtySize {
     PtySize {
         rows: size.rows,
         cols: size.cols,
@@ -72,16 +72,16 @@ struct Reap(Box<dyn Child + Send + Sync>);
 
 impl Waiter for Reap {
     fn wait(mut self: Box<Self>) -> ExitInfo {
-        match self.0.wait() {
-            Ok(status) => ExitInfo {
-                code: i32::try_from(status.exit_code()).ok(),
-                signal: status.signal().map(signal_name),
-            },
-            Err(_) => ExitInfo {
+        self.0.wait().map_or(
+            ExitInfo {
                 code: None,
                 signal: None,
             },
-        }
+            |status| ExitInfo {
+                code: i32::try_from(status.exit_code()).ok(),
+                signal: status.signal().map(signal_name),
+            },
+        )
     }
 }
 

@@ -333,17 +333,16 @@ fn github_login(gh: &dyn Gh, values: &Values, now: i64) -> Result<String, Bad> {
         return Err(Bad::Unsupported);
     }
 
-    match found.filter(|text_s| !text_s.is_empty()) {
-        Some(me) => Ok(me),
-        None => Err(Bad::Error(format!(
+    found.filter(|text_s| !text_s.is_empty()).ok_or_else(|| {
+        Bad::Error(format!(
             "gh api user failed: {}",
             if failed.is_empty() {
                 "gh printed nothing"
             } else {
                 &failed
             }
-        ))),
-    }
+        ))
+    })
 }
 
 /// JavaScript truthiness.
@@ -599,11 +598,12 @@ fn write_file(path: &Path, text: &str, mode: Option<u32>) -> bool {
         return false;
     };
     std::fs::create_dir_all(dir).is_ok()
-        && match mode {
-            Some(msg) => ob_fs::write_atomic_mode(path, text.as_bytes(), msg),
-            None => ob_fs::write_atomic(path, text.as_bytes()),
-        }
-        .is_ok()
+        && mode
+            .map_or_else(
+                || ob_fs::write_atomic(path, text.as_bytes()),
+                |msg| ob_fs::write_atomic_mode(path, text.as_bytes(), msg),
+            )
+            .is_ok()
 }
 
 /// What the root config says that a refresh reads.
@@ -1000,15 +1000,17 @@ fn read_rows(
         .map(|pred| cap.min(page_size_for(pred.count)))
         .collect();
 
-    match login {
-        Some(me) => read_reviews(gh, orgs, &sizes, me),
-        None => read_my_prs(
-            gh,
-            orgs,
-            sizes.first().copied().unwrap_or(MAX_PAGE_SIZE),
-            now,
-        ),
-    }
+    login.map_or_else(
+        || {
+            read_my_prs(
+                gh,
+                orgs,
+                sizes.first().copied().unwrap_or(MAX_PAGE_SIZE),
+                now,
+            )
+        },
+        |me| read_reviews(gh, orgs, &sizes, me),
+    )
 }
 
 /// `cache` read at `now`, with the reviews list's login when it has one.
@@ -1126,10 +1128,8 @@ pub fn run_with(env: &Env, gh: &dyn Gh, kind: Kind, args: &[&str]) -> (Exit, Opt
         _ => return (Exit::Fallback, None),
     };
 
-    match refresh(env, gh, gh.now(), kind, force) {
-        Ok(line) => (Exit::Code(0), Some(line)),
-        Err(_) => (Exit::Fallback, None),
-    }
+    refresh(env, gh, gh.now(), kind, force)
+        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
 }
 
 /// `overbridge prs refresh` and `reviews refresh`.

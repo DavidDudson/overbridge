@@ -212,25 +212,26 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             let seq = state.seq;
             state.dirty.insert(key_of(slug, *number), seq);
         }
+        drop(state);
+
         targets.len()
     }
 
     /// The bundle of `slug#pr`: the held one while it answers, else read again (always, with `fresh`).
     pub async fn get(&self, slug: &str, pr: u64, fresh: bool) -> ContextReply {
         let mut rx = self.flight_of(slug, pr, fresh);
-        match rx.wait_for(Option::is_some).await {
-            Ok(value) => value
-                .clone()
-                .unwrap_or_else(|| failed("read dropped".into(), false)),
-            Err(_) => failed("read dropped".into(), false),
-        }
+        rx.wait_for(Option::is_some)
+            .await
+            .ok()
+            .and_then(|value| value.clone())
+            .unwrap_or_else(|| failed("read dropped".into(), false))
     }
 
     /// The read of `slug#pr` to wait on: the one already out unless `fresh`, else a new one.
     fn flight_of(&self, slug: &str, pr: u64, fresh: bool) -> watch::Receiver<Option<ContextReply>> {
         let key = key_of(slug, pr);
         let mut state = self.lock();
-        match state.flights.get(&key) {
+        let flight = match state.flights.get(&key) {
             Some(field) if !fresh => field.rx.clone(),
             _ => {
                 state.next_flight += 1;
@@ -250,7 +251,10 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
                 });
                 rx
             }
-        }
+        };
+        drop(state);
+
+        flight
     }
 
     /// Forget flight `id` of `key` once it has answered, unless a newer one replaced it.

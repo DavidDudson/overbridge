@@ -993,10 +993,10 @@ fn pre_commit(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     put(
         config,
         "preCommit",
-        match run {
-            None => json!({ "skip": skips }),
-            Some(run) => json!({ "skip": skips, "run": run }),
-        },
+        run.map_or_else(
+            || json!({ "skip": skips }),
+            |run| json!({ "skip": skips, "run": run }),
+        ),
     );
 }
 

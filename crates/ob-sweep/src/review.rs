@@ -80,7 +80,7 @@ pub struct ReviewPlan {
     pub finish: Vec<String>,
 }
 
-fn is_done(status: &EnvStatus) -> bool {
+const fn is_done(status: &EnvStatus) -> bool {
     matches!(status, EnvStatus::Posted | EnvStatus::Approved)
 }
 

@@ -66,7 +66,7 @@ static HUNK: LazyLock<Regex> =
 /// A comment that starts within this many lines of the top can be a licence header or a generated-file marker.
 const HEADER_LINES: u64 = 10;
 
-fn tokens(family: Family) -> &'static [&'static str] {
+const fn tokens(family: Family) -> &'static [&'static str] {
     match family {
         Family::Slashes => &["//", "/*"],
         Family::Hash => &["#"],
@@ -75,7 +75,7 @@ fn tokens(family: Family) -> &'static [&'static str] {
     }
 }
 
-fn block(family: Family) -> Option<(&'static str, &'static str)> {
+const fn block(family: Family) -> Option<(&'static str, &'static str)> {
     match family {
         Family::Slashes => Some(("/*", "*/")),
         Family::Html => Some(("<!--", "-->")),

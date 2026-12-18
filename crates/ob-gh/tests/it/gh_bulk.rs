@@ -343,7 +343,7 @@ async fn read(rig: &Rig, body: &str) -> (u16, Value) {
     handle_read(&rig.bulk, body).await
 }
 
-fn held(item: Option<ob_gh::GhItem>, dirty: bool) -> Held {
+const fn held(item: Option<ob_gh::GhItem>, dirty: bool) -> Held {
     Held { item, at: 0, dirty }
 }
 

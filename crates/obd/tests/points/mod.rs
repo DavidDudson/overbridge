@@ -295,6 +295,7 @@ impl World {
             text.next += 1;
             self.apply(&mut text, event)?;
         }
+        drop(text);
         Ok(())
     }
 
@@ -418,6 +419,7 @@ impl World {
             return Ok(json!({ "data": { "nodes": nodes } }));
         }
         self.charge(&mut text, "reviews", query_cost(query, 0)?)?;
+        drop(text);
         Ok(json!({ "data": { "search": { "nodes": [] } } }))
     }
 
@@ -449,7 +451,9 @@ impl World {
             });
         }
         self.charge(&mut text, "notifs-200", 0)?;
-        let body: Vec<Value> = std::mem::take(&mut text.feed).into_iter().map(|(at, repo, count)| {
+        let feed = std::mem::take(&mut text.feed);
+        drop(text);
+        let body: Vec<Value> = feed.into_iter().map(|(at, repo, count)| {
             json!({ "updated_at": at, "subject": { "url": format!("https://api.github.com/repos/{repo}/pulls/{count}") }, "repository": { "full_name": repo } })
         }).collect();
         Ok(RestReply {

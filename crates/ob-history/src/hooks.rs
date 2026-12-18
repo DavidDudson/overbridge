@@ -331,7 +331,7 @@ pub fn lines(rows: &[Row], offenders: &[Offender], missing: MissingPre) -> Vec<S
     out
 }
 
-fn or_q(text: &str) -> &str {
+const fn or_q(text: &str) -> &str {
     if text.is_empty() { "?" } else { text }
 }
 

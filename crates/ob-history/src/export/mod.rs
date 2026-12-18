@@ -219,12 +219,13 @@ fn extras_of<'a>(
     };
     let mut extra: Extras<'a> = Vec::new();
     let mut bucket = |key_x: String| -> usize {
-        if let Some(idx) = extra.iter().position(|(string, _, _)| *string == key_x) {
-            idx
-        } else {
-            extra.push((key_x, Vec::new(), Vec::new()));
-            extra.len() - 1
-        }
+        extra
+            .iter()
+            .position(|(string, _, _)| *string == key_x)
+            .unwrap_or_else(|| {
+                extra.push((key_x, Vec::new(), Vec::new()));
+                extra.len() - 1
+            })
     };
     let place_c: Vec<(usize, &'a CompactionRow)> = compactions
         .iter()

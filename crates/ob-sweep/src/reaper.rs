@@ -84,7 +84,7 @@ impl Reaper {
         Self::default()
     }
 
-    fn fresh(memo: &Memo, now: u64) -> bool {
+    const fn fresh(memo: &Memo, now: u64) -> bool {
         now.saturating_sub(memo.at()) < GIT_RECHECK_MS
     }
 

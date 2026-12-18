@@ -17,10 +17,9 @@ pub(crate) struct Fake {
 
 impl Fake {
     pub(crate) fn emit(&self, bytes: &[u8]) -> Result<(), SendError<Vec<u8>>> {
-        match &self.out {
-            Some(out) => out.send(bytes.to_vec()),
-            None => Ok(()),
-        }
+        self.out
+            .as_ref()
+            .map_or(Ok(()), |out| out.send(bytes.to_vec()))
     }
 
     /// The child exits but a descendant still holds the terminal: the output stream stays open.

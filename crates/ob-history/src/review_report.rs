@@ -58,10 +58,12 @@ fn latest(panels: &[(String, Value)]) -> Vec<&Value> {
     let mut position: HashMap<String, usize> = HashMap::new();
     let mut slots: Vec<&Value> = Vec::new();
     for (idx, row) in kept.into_iter().enumerate() {
-        let key = match text(row, "tree").filter(|item| !item.is_empty()) {
-            Some(tree) => format!("{}:{tree}", text(row, "repo").unwrap_or("")),
-            None => format!("#{idx}"),
-        };
+        let key = text(row, "tree")
+            .filter(|item| !item.is_empty())
+            .map_or_else(
+                || format!("#{idx}"),
+                |tree| format!("{}:{tree}", text(row, "repo").unwrap_or("")),
+            );
         if let Some(path) = position.get(&key) {
             if let Some(slot) = slots.get_mut(*path) {
                 *slot = row;

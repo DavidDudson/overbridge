@@ -49,7 +49,7 @@ pub fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<Vec<Cla
 
 /// The git CLI with a time limit per call, as `git -C <wt> <args>`.
 #[must_use]
-pub fn system_git() -> SystemExec {
+pub const fn system_git() -> SystemExec {
     SystemExec {
         timeout: GIT_TIMEOUT,
     }

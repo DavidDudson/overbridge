@@ -33,7 +33,7 @@ pub struct Need {
     pub text: String,
 }
 
-fn plural(count: u64) -> &'static str {
+const fn plural(count: u64) -> &'static str {
     if count == 1 { "" } else { "s" }
 }
 

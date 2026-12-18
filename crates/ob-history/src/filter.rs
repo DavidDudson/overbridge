@@ -21,7 +21,7 @@ pub struct Criteria {
 impl Criteria {
     /// `isEmptyCriteria`.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.slower_than_ms.is_none()
             && !self.failed
             && !self.retried

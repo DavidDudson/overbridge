@@ -54,7 +54,7 @@ impl<'a> Param<'a> {
         }
     }
 
-    pub fn example(&self) -> Option<&'a Json> {
+    pub const fn example(&self) -> Option<&'a Json> {
         match self {
             Self::Positional(path) => path.example.as_ref(),
             Self::Flag(file) => file.example.as_ref(),

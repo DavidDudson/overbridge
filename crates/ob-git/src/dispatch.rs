@@ -83,7 +83,7 @@ pub struct Git {
 }
 
 impl Git {
-    pub fn new(backends: Backends, cli: CliGit) -> Self {
+    pub const fn new(backends: Backends, cli: CliGit) -> Self {
         Self {
             backends,
             cli,

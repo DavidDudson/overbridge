@@ -159,12 +159,13 @@ pub fn compute(
     let mut total = Tally::default();
     for (idx, run) in spans.iter().enumerate() {
         let hour = hour_of(run.start, hour_offset_minutes);
-        let slot = if let Some(path) = hours.iter().position(|(head, _)| *head == hour) {
-            path
-        } else {
-            hours.push((hour, Tally::default()));
-            hours.len() - 1
-        };
+        let slot = hours
+            .iter()
+            .position(|(head, _)| *head == hour)
+            .unwrap_or_else(|| {
+                hours.push((hour, Tally::default()));
+                hours.len() - 1
+            });
         let Some((_, head)) = hours.get_mut(slot) else {
             continue;
         };

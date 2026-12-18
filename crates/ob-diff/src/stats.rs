@@ -102,7 +102,7 @@ fn wide(count: usize) -> i128 {
     i128::try_from(count).unwrap_or(i128::MAX / 400)
 }
 
-fn plural(name: usize) -> &'static str {
+const fn plural(name: usize) -> &'static str {
     if name == 1 { "" } else { "s" }
 }
 

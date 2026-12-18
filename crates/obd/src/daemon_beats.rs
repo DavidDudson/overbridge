@@ -96,7 +96,7 @@ pub(crate) fn owned_passes(
 
 /// Why the sweep tick ends the daemon, if it does: its code is gone, or another start took its pid file or socket.
 #[must_use]
-pub(crate) fn sweep_exit(worker_gone: bool, hold: Hold) -> Option<&'static str> {
+pub(crate) const fn sweep_exit(worker_gone: bool, hold: Hold) -> Option<&'static str> {
     if worker_gone {
         return Some("daemon code was removed by an upgrade");
     }

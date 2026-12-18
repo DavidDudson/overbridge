@@ -345,7 +345,7 @@ struct Deps<'a> {
     warnings: &'a Warnings,
 }
 
-fn ignore(_: &str) {}
+const fn ignore(_: &str) {}
 
 /// Drop a result that only says the other side is gone.
 fn swallow<Item, ErrorKind>(_: Result<Item, ErrorKind>) {}
@@ -779,7 +779,7 @@ struct Ctx<'a> {
     reuse: bool,
 }
 
-fn has_view(pred: &Parsed) -> bool {
+const fn has_view(pred: &Parsed) -> bool {
     pred.quiet || pred.tail.is_some() || pred.grep.is_some()
 }
 
@@ -1074,7 +1074,7 @@ fn run_stamp(
     stamp
 }
 
-fn replay_scope(stamper: &Stamper<'_>) -> ReplayScope {
+const fn replay_scope(stamper: &Stamper<'_>) -> ReplayScope {
     if stamper.inputs.is_some() {
         ReplayScope::Inputs
     } else {

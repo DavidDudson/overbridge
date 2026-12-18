@@ -63,14 +63,14 @@ impl Gh for GhProc<'_> {
             err.join().unwrap_or_default(),
         );
 
-        match status {
-            Some(done) => Reply {
+        status.map_or_else(
+            || failed(124, format!("gh timed out after {}s", LIMIT.as_secs())),
+            |done| Reply {
                 code: done.code().unwrap_or(1),
                 stdout,
                 stderr,
             },
-            None => failed(124, format!("gh timed out after {}s", LIMIT.as_secs())),
-        }
+        )
     }
 }
 
@@ -88,7 +88,7 @@ fn drain<Output: std::io::Read + Send + 'static>(
     })
 }
 
-fn ok(reply: &Reply) -> bool {
+const fn ok(reply: &Reply) -> bool {
     reply.code == 0
 }
 
@@ -252,20 +252,20 @@ impl Act<'_> {
     }
 
     fn merge(&self, target: &Target<'_>) -> String {
-        match self.merge_call(target, &[]) {
-            None => format!("merged PR #{}", target.number),
-            Some(why) => format!("PR #{}: {why}", target.number),
-        }
+        self.merge_call(target, &[]).map_or_else(
+            || format!("merged PR #{}", target.number),
+            |why| format!("PR #{}: {why}", target.number),
+        )
     }
 
     fn auto(&self, target: &Target<'_>, on: bool) -> String {
         let number = target.number;
 
         if on {
-            return match self.merge_call(target, &["--auto"]) {
-                None => format!("PR #{number}: auto-merge on"),
-                Some(why) => format!("PR #{number}: {why}"),
-            };
+            return self.merge_call(target, &["--auto"]).map_or_else(
+                || format!("PR #{number}: auto-merge on"),
+                |why| format!("PR #{number}: {why}"),
+            );
         }
         let reply = self.pr(target, &["merge", &number.to_string(), "--disable-auto"]);
 
@@ -454,10 +454,10 @@ fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, Str
         "merge" => run.merge(&target),
         "ready" => run.ready(&target),
         "update" => run.update(&target),
-        "rerun" => match sha {
-            Some(head) => run.rerun(&target, head),
-            None => format!("PR #{number}: no head commit known; refresh first"),
-        },
+        "rerun" => sha.map_or_else(
+            || format!("PR #{number}: no head commit known; refresh first"),
+            |head| run.rerun(&target, head),
+        ),
         "auto" => run.auto(&target, true),
         _ => run.auto(&target, false),
     })

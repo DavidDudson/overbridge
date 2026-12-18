@@ -71,7 +71,7 @@ pub fn read(dir: &Path) -> Series {
     series
 }
 
-fn limit_sample(row: &Record) -> Option<LimitSample> {
+const fn limit_sample(row: &Record) -> Option<LimitSample> {
     if let Record::LimitSample(sample) = row {
         Some(*sample)
     } else {
@@ -79,7 +79,7 @@ fn limit_sample(row: &Record) -> Option<LimitSample> {
     }
 }
 
-fn usage_sample(row: &Record) -> Option<UsageSample> {
+const fn usage_sample(row: &Record) -> Option<UsageSample> {
     if let Record::UsageSample(sample) = row {
         Some(*sample)
     } else {
@@ -546,13 +546,12 @@ fn window_progress(
 ) -> (f64, f64) {
     let start = resets_at - window_secs;
     let at = resets_at.min(start.max(now_secs));
-    match hours {
-        None => (at - start, resets_at - at),
-        Some(head) => (
+    hours.map_or((at - start, resets_at - at), |head| {
+        (
             working_seconds(head, start * 1000.0, at * 1000.0, offset_min),
             working_seconds(head, at * 1000.0, resets_at * 1000.0, offset_min),
-        ),
-    }
+        )
+    })
 }
 
 /// `windowProgress(..).leftSecs`: seconds of a limit window left at `now_secs`.

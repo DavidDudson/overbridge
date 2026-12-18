@@ -524,10 +524,15 @@ pub fn latest(
     let mut position: HashMap<String, usize> = HashMap::new();
     let mut slots: Vec<Candidate<'_>> = Vec::new();
     for (idx, ch) in kept.into_iter().enumerate() {
-        let key = match ch.review.tree.as_deref().filter(|time| !time.is_empty()) {
-            Some(tree) => format!("{}:{tree}", ch.review.repo.as_deref().unwrap_or("")),
-            None => format!("#{idx}"),
-        };
+        let key = ch
+            .review
+            .tree
+            .as_deref()
+            .filter(|time| !time.is_empty())
+            .map_or_else(
+                || format!("#{idx}"),
+                |tree| format!("{}:{tree}", ch.review.repo.as_deref().unwrap_or("")),
+            );
         if let Some(path) = position.get(&key) {
             if let Some(slot) = slots.get_mut(*path) {
                 *slot = ch;

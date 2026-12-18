@@ -31,13 +31,7 @@ pub fn ci_from_rollup(state: Option<&str>) -> &'static str {
 pub fn failing_checks(checks: &[Check]) -> Vec<String> {
     checks
         .iter()
-        .filter(|ch| match &ch.status {
-            Some(status) => {
-                status == "COMPLETED"
-                    && FAILED_CONCLUSIONS.contains(&ch.conclusion.as_deref().unwrap_or(""))
-            }
-            None => FAILED_STATES.contains(&ch.state.as_deref().unwrap_or("")),
-        })
+        .filter(|ch| has_failed(ch))
         .filter_map(|ch| ch.label())
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
@@ -47,11 +41,21 @@ pub fn failing_checks(checks: &[Check]) -> Vec<String> {
         .collect()
 }
 
+fn has_failed(ch: &Check) -> bool {
+    ch.status.as_ref().map_or_else(
+        || FAILED_STATES.contains(&ch.state.as_deref().unwrap_or("")),
+        |status| {
+            status == "COMPLETED"
+                && FAILED_CONCLUSIONS.contains(&ch.conclusion.as_deref().unwrap_or(""))
+        },
+    )
+}
+
 fn is_running(ch: &Check) -> bool {
-    match &ch.status {
-        Some(status) => status != "COMPLETED",
-        None => matches!(ch.state.as_deref(), Some("PENDING" | "EXPECTED")),
-    }
+    ch.status.as_ref().map_or(
+        matches!(ch.state.as_deref(), Some("PENDING" | "EXPECTED")),
+        |status| status != "COMPLETED",
+    )
 }
 
 /// The sorted names of the checks still running.

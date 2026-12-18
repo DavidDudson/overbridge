@@ -318,14 +318,14 @@ pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, PassError> {
             return Err(err);
         }
     };
-    let own;
-    let (snapshot, cpu_measured) = if let Some(ticket) = taken {
-        (&ticket.snapshot, ticket.measured)
-    } else {
-        let before = measured(meta, now);
-        own = sample(root, meta, procs, now);
-        (&own, before)
-    };
+    let mut own = None;
+    let ticket = taken.unwrap_or_else(|| {
+        own.insert(Taken {
+            measured: measured(meta, now),
+            snapshot: sample(root, meta, procs, now),
+        })
+    });
+    let (snapshot, cpu_measured) = (&ticket.snapshot, ticket.measured);
     let os = SystemOs { rt: rt.clone() };
     let fx = SystemEffects { meta, now_ms: now };
     let raw = read_machine(now);

@@ -218,9 +218,12 @@ impl Live {
                 rt,
             };
             let mut exporter = this.exporter.lock().unwrap_or_else(PoisonError::into_inner);
-            if exporter.tick(&mut deps) {
-                let item = exporter.counters();
-                tracing::debug!(runs = item.runs, ms = item.last_ms, error = ?item.last_error, "stats export");
+            let ticked = exporter.tick(&mut deps);
+            let item = exporter.counters();
+            let (runs, ms, error) = (item.runs, item.last_ms, item.last_error.clone());
+            drop(exporter);
+            if ticked {
+                tracing::debug!(runs, ms, error = ?error, "stats export");
             }
         }))
     }

@@ -156,6 +156,7 @@ impl Session {
         } else {
             inner.clients.push(tx);
         }
+        drop(inner);
 
         Attachment { replay, events }
     }
@@ -172,6 +173,7 @@ impl Session {
         let mut writer = lock(&self.writer);
         writer.write_all(data)?;
         writer.flush()?;
+        drop(writer);
 
         Ok(())
     }

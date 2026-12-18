@@ -143,12 +143,11 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
             continue;
         };
         let owner = slug.split('/').next();
-        let project = match pm
+        let project = pm
             .worklist_project
             .as_deref()
             .filter(|pred| !pred.is_empty())
-        {
-            Some(spec) => {
+            .and_then(|spec| {
                 let parsed = parse_project(spec, owner, pm.statuses.as_deref());
 
                 if parsed.is_none() {
@@ -156,9 +155,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
                 }
 
                 parsed
-            }
-            None => None,
-        };
+            });
 
         sources.push(Source::Github {
             repo: result.repo.clone(),
@@ -220,10 +217,10 @@ fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
             columns,
             scope,
             project,
-        } => match project {
-            Some(pred) => project_rows(ctx, pred, slug, repo, columns),
-            None => github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
-        },
+        } => project.as_ref().map_or_else(
+            || github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
+            |pred| project_rows(ctx, pred, slug, repo, columns),
+        ),
         Source::Jira {
             project,
             repos,
@@ -561,10 +558,8 @@ pub fn run_with(
         now,
     };
 
-    match try_refresh(env, git, &ctx, now()) {
-        Ok(line) => (Exit::Code(0), Some(line)),
-        Err(_) => (Exit::Fallback, None),
-    }
+    try_refresh(env, git, &ctx, now())
+        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
 }
 
 /// `overbridge worklist refresh`; the words after it are ignored, as TypeScript ignores them.

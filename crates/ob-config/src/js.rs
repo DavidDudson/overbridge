@@ -90,10 +90,11 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
 /// JS has one number type: a float with no fraction is the integer.
 pub(crate) fn normalize(value: Value) -> Value {
     match value {
-        Value::Number(num) => match num.as_f64().filter(|_| num.is_f64()).and_then(exact_i64) {
-            Some(whole) => Value::from(whole),
-            None => Value::Number(num),
-        },
+        Value::Number(num) => num
+            .as_f64()
+            .filter(|_| num.is_f64())
+            .and_then(exact_i64)
+            .map_or_else(|| Value::Number(num), Value::from),
         Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
         Value::Object(map) => Value::Object(
             map.into_iter()
