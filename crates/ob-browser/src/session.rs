@@ -10,7 +10,7 @@ use std::thread::{self, JoinHandle};
 
 use serde_json::Value;
 
-use crate::cdp::{DecodeError, Decoder, Message, encode};
+use crate::cdp::{DecodeError, Decoder, Message, encode_in};
 use crate::child::ChildProcess;
 use crate::driver::{Process as _, ProcessError};
 
@@ -73,9 +73,23 @@ impl CdpSession {
     ///
     /// The browser closed its end of the pipe.
     pub fn send(&mut self, method: &str, params: &Value) -> Result<u64, SessionError> {
+        self.send_in(None, method, params)
+    }
+
+    /// Sends one request inside the page session `session`; the id its response will carry.
+    ///
+    /// # Errors
+    ///
+    /// The browser closed its end of the pipe.
+    pub fn send_in(
+        &mut self,
+        session: Option<&str>,
+        method: &str,
+        params: &Value,
+    ) -> Result<u64, SessionError> {
         let id = self.next_id;
 
-        self.input.write_all(&encode(id, method, params))?;
+        self.input.write_all(&encode_in(id, method, params, session))?;
         self.input.flush()?;
         self.next_id = self.next_id.saturating_add(1);
 

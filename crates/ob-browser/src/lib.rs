@@ -27,7 +27,7 @@ mod xdotool;
 
 pub use adapter::Adapter;
 pub use bridge::{Bridge, Pumped};
-pub use cdp::{DecodeError, Decoder, MAX_MESSAGE_BYTES, Message, encode};
+pub use cdp::{DecodeError, Decoder, MAX_MESSAGE_BYTES, Message, encode, encode_in};
 pub use child::ChildProcess;
 pub use compositor::{Compositor, CompositorError, CompositorSurface, Hyprland, Runner};
 pub use config::{

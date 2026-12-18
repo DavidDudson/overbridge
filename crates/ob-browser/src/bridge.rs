@@ -25,6 +25,8 @@ pub struct Pumped {
 pub struct Bridge {
     session: CdpSession,
     pane: BrowserPane,
+    /// The page's flat session id once the browser has attached it; the pane's requests wait for it.
+    page: Option<String>,
 }
 
 impl Bridge {
@@ -41,11 +43,16 @@ impl Bridge {
     ) -> Result<Self, SessionError> {
         let mut session = CdpSession::start(program, args, env)?;
 
-        session.send("Page.enable", &json!({}))?;
+        // the pipe is the browser's own endpoint: a page answers only inside a session the browser attaches
+        session.send(
+            "Target.setAutoAttach",
+            &json!({"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true}),
+        )?;
 
         Ok(Self {
             session,
             pane: BrowserPane::new(config),
+            page: None,
         })
     }
 
@@ -70,11 +77,29 @@ impl Bridge {
             self.take(message, &mut pumped);
         }
 
-        for request in self.pane.take_requests() {
-            self.session.send(request.method, &request.params)?;
+        if let Some(page) = self.page.as_deref() {
+            for request in self.pane.take_requests() {
+                self.session.send_in(Some(page), request.method, &request.params)?;
+            }
         }
 
         Ok(pumped)
+    }
+
+    /// Keeps the first page that attaches and turns its page events on.
+    fn attached(&mut self, params: &Value) {
+        let is_page = params.pointer("/targetInfo/type").and_then(Value::as_str) == Some("page");
+
+        if let (true, None, Some(session)) = (
+            is_page,
+            &self.page,
+            params.get("sessionId").and_then(Value::as_str),
+        ) {
+            self.session
+                .send_in(Some(session), "Page.enable", &json!({}))
+                .unwrap_or_default();
+            self.page = Some(session.to_owned());
+        }
     }
 
     fn take(&mut self, message: Message, pumped: &mut Pumped) {
@@ -82,7 +107,9 @@ impl Bridge {
             return;
         };
 
-        if method == "Page.screencastFrame"
+        if method == "Target.attachedToTarget" {
+            self.attached(&params);
+        } else if method == "Page.screencastFrame"
             && let Some(frame) = frame_of(&params)
         {
             self.pane.frame(frame);
@@ -214,7 +241,7 @@ mod tests {
         use ob_gui_api::Pane as _;
 
         // the stand-in answers Page.enable, then sends one frame event and waits to be ended
-        let script = "head -c1 <&3 >/dev/null; printf '{\"id\":1}\\0{\"method\":\"Page.screencastFrame\",\"params\":{\"data\":\"/9j/\",\"sessionId\":9,\"metadata\":{\"deviceWidth\":800,\"deviceHeight\":600}}}\\0' >&4; sleep 30";
+        let script = "head -c1 <&3 >/dev/null; printf '{\"id\":1}\\0{\"method\":\"Target.attachedToTarget\",\"params\":{\"sessionId\":\"S\",\"targetInfo\":{\"type\":\"page\"}}}\\0{\"method\":\"Page.screencastFrame\",\"params\":{\"data\":\"/9j/\",\"sessionId\":9,\"metadata\":{\"deviceWidth\":800,\"deviceHeight\":600}}}\\0' >&4; sleep 30";
         let mut bridge = Bridge::start(
             "sh".to_owned(),
             vec!["-c".to_owned(), script.to_owned()],
@@ -226,8 +253,8 @@ mod tests {
         bridge.pane().shown(true);
         bridge.pane().focus_changed(true);
 
-        // the first message is the answer to Page.enable, the second the frame
-        let frames: usize = (0..2)
+        // answer to setAutoAttach, the attach event, then the frame
+        let frames: usize = (0..3)
             .map(|_| bridge.pump(0, 5_000).unwrap().frames)
             .sum();
 
