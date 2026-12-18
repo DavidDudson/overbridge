@@ -16,7 +16,7 @@ import { rootConfigPath } from "../src/project-config";
 import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
-import { checkout } from "../src/commands";
+import { checkout, createWorkspace } from "../src/commands";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
 import { initRoot, registerRepo } from "./helpers/register-repo";
@@ -121,7 +121,7 @@ describe("renderHandoff", () => {
 
 describe("icebox and thaw", () => {
   test("refuses a workspace with uncommitted changes and changes nothing", async () => {
-    ob(["new", "dirty", "-r", "app"]);
+    createWorkspace("dirty", ["app"]);
     writeFileSync(join(root, "dirty", "app", "scratch.txt"), "wip");
     const { deps, calls, stopped } = fakeDeps("");
     await expect(icebox("dirty", {}, deps)).rejects.toThrow("uncommitted");
@@ -131,7 +131,7 @@ describe("icebox and thaw", () => {
   });
 
   test("a check wait keeps unsaved work and queued checks, and refuses to prune", async () => {
-    ob(["new", "waiting", "-r", "app"]);
+    createWorkspace("waiting", ["app"]);
     writeFileSync(join(root, "waiting", "app", "scratch.txt"), "wip");
     const { deps, stopped } = fakeDeps("");
     await expect(icebox("waiting", { reason: IceboxReason.CheckWait, prune: true }, deps)).rejects.toThrow("keeps its worktrees");
@@ -149,7 +149,7 @@ describe("icebox and thaw", () => {
   });
 
   test("pauses a clean workspace: stops work, writes a handoff, keeps claims, closes the tab", async () => {
-    ob(["new", "calm", "-r", "app"]);
+    createWorkspace("calm", ["app"]);
     const before = readState().workspaces.calm!.repos;
     const { deps, calls, stopped } = fakeDeps("@5|||calm");
     const handoff = await icebox("calm", {}, deps);
@@ -202,7 +202,7 @@ describe("icebox and thaw", () => {
 
 /** A workspace with a committed `keep/tracked.txt`, an ignored `node_modules` and an `overbridge.yml` listing both. */
 function seeded(ws: string, branch: string): string {
-  ob(["new", ws, "-r", "app"]);
+  createWorkspace(ws, ["app"]);
   checkout(["app", branch], ws);
   const wt = join(root, ws, "app");
   mkdirSync(join(wt, "keep"), { recursive: true });
@@ -340,7 +340,7 @@ describe("opt-in reclaim: marks and config", () => {
 
 describe("opt-in reclaim: thaw and CLI", () => {
   test("a bad icebox config refuses before anything is stopped or deleted", async () => {
-    ob(["new", "badcfg", "-r", "app"]);
+    createWorkspace("badcfg", ["app"]);
     checkout(["app", "feat/badcfg"], "badcfg");
     const wt = join(root, "badcfg", "app");
     writeFileSync(join(wt, "overbridge.yml"), 'version: 1\nicebox:\n  prune: ["../x"]\n');
@@ -355,7 +355,7 @@ describe("opt-in reclaim: thaw and CLI", () => {
 
   test("thaw undoes the worktrees it made when a later repo fails, and stays iceboxed", async () => {
     registerRepo("lib", join(tmp, "remote.git"), undefined, root);
-    ob(["new", "duo", "-r", "app", "-r", "lib"]);
+    createWorkspace("duo", ["app", "lib"]);
 
     for (const [repo, branch] of [["app", "feat/duo-a"], ["lib", "feat/duo-b"]] as const) {
       checkout([repo, branch], "duo");
