@@ -2615,6 +2615,7 @@ dependencies = [
  "hyper-util",
  "num-traits",
  "ob-cache",
+ "ob-cli",
  "ob-config",
  "ob-fs",
  "ob-gh",

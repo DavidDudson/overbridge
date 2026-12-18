@@ -21,6 +21,7 @@ use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
+use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 
 pub const VERSION_HEADER: &str = "x-overbridge-version";
 /// The caller's build time (seconds since epoch), sent only when it has one.
@@ -49,6 +50,8 @@ pub struct Core {
     batch: OnceLock<BatchHandle>,
     /// `POST /ci/logs`, once obd holds the rate gate it reads behind.
     ci: OnceLock<CiHandle>,
+    /// `POST /refresh/worklist`, once obd holds the rate gate it reads behind.
+    worklist: OnceLock<WorklistHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -91,6 +94,7 @@ impl Core {
             context: OnceLock::new(),
             batch: OnceLock::new(),
             ci: OnceLock::new(),
+            worklist: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -128,6 +132,17 @@ impl Core {
     /// Let obd answer `POST /ci/logs` from now on. The first handle set stays.
     pub fn set_ci(&self, handle: CiHandle) {
         let _first = self.ci.set(handle).is_ok();
+    }
+
+    /// Let obd refresh the work list from now on. The first handle set stays.
+    pub fn set_worklist(&self, handle: WorklistHandle) {
+        let _first = self.worklist.set(handle).is_ok();
+    }
+
+    /// The work list refresher, when obd answers the route.
+    #[must_use]
+    pub fn worklist(&self) -> Option<&WorklistHandle> {
+        self.worklist.get()
     }
 
     /// The CI logs route, when obd answers it.
@@ -281,6 +296,8 @@ pub enum Route {
     PrChecks,
     /// `POST /ci/logs`, a CI log read in obd; only once the gate is installed.
     CiLogs,
+    /// `POST /refresh/worklist`, the work list refresh in obd; only once the refresher is installed.
+    Worklist,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -335,6 +352,17 @@ fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
+/// The reads and refreshes obd answers once it holds what each needs.
+fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    match (method, path) {
+        (&Method::GET, PR_CONTEXT) if core.context().is_some() => Some(Route::PrContext),
+        (&Method::GET, PR_CHECKS) if core.batch().is_some() => Some(Route::PrChecks),
+        (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
+        (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
+        _ => None,
+    }
+}
+
 /// Pick the route.
 ///
 /// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
@@ -347,7 +375,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         return refused;
     }
 
-    if let Some(found) = gh_route(core, method, path) {
+    if let Some(found) = gh_route(core, method, path).or_else(|| read_route(core, method, path)) {
         return found;
     }
 
@@ -357,9 +385,6 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
-        (&Method::GET, PR_CONTEXT) if core.context().is_some() => Route::PrContext,
-        (&Method::GET, PR_CHECKS) if core.batch().is_some() => Route::PrChecks,
-        (&Method::POST, CI_LOGS) if core.ci().is_some() => Route::CiLogs,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
