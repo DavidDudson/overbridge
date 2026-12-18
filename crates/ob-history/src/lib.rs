@@ -20,6 +20,7 @@ pub mod export;
 pub mod faults;
 pub mod filter;
 pub mod hooks;
+pub mod lsp;
 pub mod human;
 pub mod jobs;
 pub mod num;

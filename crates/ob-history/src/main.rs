@@ -149,6 +149,14 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
         writeln!(std::io::stdout(), "{text}")?;
         return Ok(ExitCode::SUCCESS);
     }
+    if options.by.as_deref() == Some("lsp") && !options.idle {
+        let since = options
+            .hours
+            .map_or(0.0, |head| (-head).mul_add(3_600_000.0, now));
+        let text = ob_history::lsp::report(&meta, options.ws.as_deref(), since, now, options.json)?;
+        writeln!(std::io::stdout(), "{text}")?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let deps = match args.deps {
         Some(path) => Some(serde_json::from_str::<ob_history::deps::Deps>(
             &std::fs::read_to_string(path)?,
