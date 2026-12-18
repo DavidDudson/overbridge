@@ -37,7 +37,6 @@ import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptTex
 import { type Limits, limitRows, readLimits } from "./limits";
 import { configuredWorkingHours } from "./working-hours-config";
 import type { WorkingHours } from "./working-hours";
-import { next } from "./next";
 import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { moveWithHistory, readHistory, Travel, travel, visit } from "./sidebar-history";
@@ -179,8 +178,6 @@ export interface Entry {
 }
 
 export { sidebarLabel, stripConventional } from "./top";
-
-export { currentTab };
 
 /** The agent-detail fields a card copies: set only when the detail has them. */
 const detailFields = (detail: ReturnType<typeof readAgentDetail>): Partial<Entry> => {
@@ -1661,6 +1658,11 @@ export function killStep(ws: string, armedAtMs: number | undefined, nowMs: numbe
   return { kind: KillStepKind.Arm, armedAtMs: nowMs, message: `press ${KILL_KEY} again within ${CLEANUP_ARM_MS / 1000}s to kill ${ws}; unsaved work is lost` };
 }
 
+/** The `a` key: `overbridge next` as a child, which picks the next tab needing the user and switches to it. */
+function goNext(): void {
+  spawnAsync([...selfCommand(), "next"]).catch((e) => reportError("sidebar", e, { what: "next failed" }));
+}
+
 /** Runs `overbridge icebox <ws>` as a child; resolves to idle, or the error when icebox refuses. */
 export async function runFreeze(ws: string, spawn: Spawner = spawnAsync): Promise<Footer> {
   const result = await spawn([...selfCommand(), "icebox", ws]).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge icebox: ${errorMessage(cause)}` }));
@@ -2356,7 +2358,7 @@ class SidebarPane {
   /** The sidebar's own keys, each run after the digit held is dropped. */
   private keyActionTable(): ReadonlyMap<string, () => void> {
     return new Map<string, () => void>([
-      [NEXT_KEY, () => next(this.self)],
+      [NEXT_KEY, () => goNext()],
       [PERF_KEY, () => this.goPerf()],
       [ARTIFACTS_KEY, () => this.openArtifacts()],
       [REVIEW_KEY, () => this.review()],

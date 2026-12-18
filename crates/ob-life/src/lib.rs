@@ -17,6 +17,7 @@ mod go;
 mod heads;
 mod host;
 mod layout;
+mod next;
 mod opening;
 mod order;
 mod release;
@@ -39,6 +40,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["go"],
     &["tab"],
     &["thaw"],
+    &["next"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -96,6 +98,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["go", rest @ ..] => go::run(&mut ctx, rest),
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
+        ["next", ..] => next::run(&mut ctx),
         _ => Err(Failure::Fallback),
     };
 

@@ -43,13 +43,31 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layout* | go | next*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
     "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
   mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
 fi
+
+# next variants: what the agent hook left for each tab (a far-future "at" never goes stale)
+agent() { mkdir -p "$root/.overbridge/agent"; printf '%s\n' "$2" > "$root/.overbridge/agent/$1.json"; }
+future=4102444800000
+case "${2:-}" in
+  nextwaiting) agent w1 "{\"state\":\"done\",\"at\":$future}"; agent w2 "{\"state\":\"waiting\",\"at\":$future}" ;;
+  nextdone) agent w1 "{\"state\":\"bg\",\"at\":$future}"; agent w2 "{\"state\":\"done\",\"at\":$future}" ;;
+  nextbg) agent w1 "{\"state\":\"bg\",\"at\":$future}"; agent w2 "{\"state\":\"busy\",\"at\":$future}" ;;
+  nextlive) agent w1 "{\"state\":\"done\",\"at\":$future,\"bg\":[1]}"; agent w2 "{\"state\":\"done\",\"at\":$future}" ;;
+  nextstale) agent w1 '{"state":"waiting","at":1}'; agent w2 '{"state":"busy","at":1}' ;;
+  nextproposal)
+    mkdir -p "$root/.overbridge/propose"
+    printf '%s\n' '{"v":1,"nextId":2,"proposals":[{"id":1,"dir":"/x","file":"CLAUDE.md","kind":"rules","why":"w","diff":"d","applied":false,"status":"pending","rev":1}]}' > "$root/.overbridge/propose/w2.json"
+    printf '%s\n' '{"v":1,"nextId":2,"proposals":[{"id":1,"dir":"/x","file":"CLAUDE.md","kind":"rules","why":"w","diff":"d","applied":false,"status":"approved","rev":1}]}' > "$root/.overbridge/propose/w1.json" ;;
+  nextice) agent w4 "{\"state\":\"waiting\",\"at\":$future}" ;;
+  nextbad) agent w1 'not json'; agent w2 '{"state":"nonsense","at":1}' ;;
+  nextroot) agent @root "{\"state\":\"waiting\",\"at\":$future}" ;;
+esac
 
 # layout variants: the sidebar width, the leader, and a transcript for resume
 case "${2:-}" in

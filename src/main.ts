@@ -16,14 +16,13 @@ import { currentCaller, relaunch, switchModel } from "./relaunch";
 import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { defaultMux } from "./mux";
-import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
 import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
-import { currentTab, sidebar } from "./sidebar";
+import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
 import { showTab, start, startStack, startTask } from "./start";
@@ -395,12 +394,6 @@ async function runApp({ rest, ws }: Ctx): Promise<number> {
 async function runSidebar({ rest, ws }: Ctx): Promise<number> {
   const { values } = opts(rest, ws);
   await sidebar(values.ws);
-
-  return 0;
-}
-
-async function runNext(): Promise<number> {
-  console.log(next(currentTab()));
 
   return 0;
 }
@@ -1395,7 +1388,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["item", runItem],
   ["app", runApp],
   ["sidebar", runSidebar],
-  ["next", runNext],
   ["widths", runWidths],
   ["keys", runKeys],
   ["diff", runDiff],
