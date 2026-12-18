@@ -37,6 +37,7 @@ mod opening;
 mod order;
 mod pr_record;
 mod press;
+mod progress_facts;
 mod relaunch;
 mod release;
 mod rm;
@@ -46,6 +47,9 @@ mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
 mod send;
+mod start;
+mod start_agent;
+mod start_branch;
 mod state;
 mod tab;
 mod thaw;
@@ -60,6 +64,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["add"],
     &["new"],
     &["checkout"],
+    &["start"],
     &["release"],
     &["rm"],
     &["cleanup"],
@@ -128,6 +133,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["add", rest @ ..] => add::run(&mut ctx, rest),
         ["new", rest @ ..] => new::run(&mut ctx, rest),
         ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
+        ["start", rest @ ..] => start::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["rm", rest @ ..] => rm::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),

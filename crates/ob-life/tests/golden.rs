@@ -262,7 +262,7 @@ fn words(line: &str) -> Vec<String> {
 
 /// What a case keeps besides the state: the scaffold of the add and new cases, the frozen files of the frz cases.
 fn case_files(name: &str, root: &Path) -> Res<String> {
-    let is_new = name.starts_with("new");
+    let is_new = name.starts_with("new") || name.starts_with("start");
 
     if name.starts_with("add") || is_new || name.starts_with("thawdrop") {
         let scaffold = scaffold_files(root)?;
@@ -319,10 +319,10 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
-        let wants_home = ["add", "new", "thawdrop", "checkout", "rm"]
+        let wants_home = ["add", "new", "thawdrop", "checkout", "rm", "start"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
-        let wants_path = ["checkout", "cleanup", "rm"]
+        let wants_path = ["checkout", "cleanup", "rm", "start"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
         let home = format!("{root}/home");

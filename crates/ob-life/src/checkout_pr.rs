@@ -78,7 +78,7 @@ pub(crate) struct Gh<'gh> {
 
 impl Gh<'_> {
     /// `run`: what `gh` printed, or none when it could not run.
-    fn run(&self, args: &[&str]) -> std::io::Result<Captured> {
+    pub(crate) fn run(&self, args: &[&str]) -> std::io::Result<Captured> {
         let mut gh = Command::new("gh");
         gh.args(args).current_dir(self.dir);
 

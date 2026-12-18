@@ -71,7 +71,7 @@ pub(crate) fn lookup_repo(root: &Path, name: &str) -> Result<RepoSpec, Failure> 
 }
 
 /// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above the `overbridge` command that holds a plugin marketplace.
-fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+pub(crate) fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     if let Some(dir) = var("OVERBRIDGE_PACKAGE").filter(|text| !text.is_empty()) {
         return Some(PathBuf::from(dir));
     }
@@ -91,7 +91,7 @@ fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 /// `name` as a path, or the first executable of that name on `PATH`.
-fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+pub(crate) fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     if name.contains('/') {
         return Some(PathBuf::from(name));
     }

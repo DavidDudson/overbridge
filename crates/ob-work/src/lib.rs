@@ -52,6 +52,7 @@ mod whip_plan;
 mod whoami;
 mod widths;
 
+pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
