@@ -13,6 +13,7 @@ publish.workspace = true
 name = "ob_cli"
 
 [dependencies]
+jiff.workspace = true
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-git = { path = "../ob-git" }

@@ -6,6 +6,11 @@
 
 use std::cmp::Ordering;
 
+use jiff::Timestamp;
+use ob_prlist::{
+    CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
+    classify,
+};
 use regress::Regex;
 use serde_json::{Map, Value, json};
 
@@ -320,83 +325,102 @@ fn short_duration(text: &str) -> Result<String, Bad> {
     Ok(js_trim(&next).to_owned())
 }
 
-/// `codeRabbit`: its rate-limit comment, its review, or its check.
+/// `codeRabbit`: what [`classify`] reads of its rate-limit comment, review and check, shown in the row's strings.
 fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
     let is_rabbit = |arg: &Author| has(login_of(arg), "coderabbit");
-    let review = view.reviews.iter().find(|row| is_rabbit(&row.author));
-    let limit = view.comments.iter().rfind(|ch| {
-        is_rabbit(&ch.author)
-            && ch
-                .body
-                .as_deref()
-                .is_some_and(|byte| byte.contains(RATE_LIMITED))
+    let mut comments: Vec<&Comment> = view
+        .comments
+        .iter()
+        .filter(|row| is_rabbit(&row.author))
+        .collect();
+    comments.sort_by(|left, right| {
+        cmp16(
+            left.created_at.as_deref().unwrap_or(""),
+            right.created_at.as_deref().unwrap_or(""),
+        )
     });
-
-    if let Some(limit) = limit {
-        let submitted = review.and_then(|row| row.submitted_at.as_deref());
-        let newer = submitted.is_none_or(|string| {
-            string.is_empty()
-                || cmp16(limit.created_at.as_deref().unwrap_or(""), string) == Ordering::Greater
-        });
-
-        if newer {
-            let re = Regex::with_flags(r"available in\s+([^*\n.]+?)\.?\s*\*\*", "i")
-                .ok()
-                .ok_or(Bad::Unsupported)?;
-            let body = limit.body.as_deref().unwrap_or("");
-            let wait = re
-                .find(body)
-                .and_then(|module| module.group(1))
-                .and_then(|guard| body.get(guard));
-            let mut limited =
-                Status::new("CodeRabbit", "limited", limit.url.as_deref().unwrap_or(pr));
-
-            if let Some(work) = wait.filter(|work| !work.is_empty()) {
-                limited.detail = Some(short_duration(work)?);
-            }
-
-            return Ok(limited);
-        }
-    }
+    let comment_rows: Vec<RabbitComment<'_>> = comments
+        .iter()
+        .map(|row| RabbitComment {
+            body: row.body.as_deref().unwrap_or(""),
+            created_at: row.created_at.as_deref().unwrap_or(""),
+        })
+        .collect();
+    let review = view.reviews.iter().find(|row| is_rabbit(&row.author));
+    let review_rows: Vec<RabbitReview<'_>> = review
+        .iter()
+        .map(|row| RabbitReview {
+            changes_requested: row.state.as_deref() == Some("CHANGES_REQUESTED"),
+            submitted_at: row.submitted_at.as_deref().unwrap_or(""),
+        })
+        .collect();
     let check = view.checks.iter().find(|ch| {
         has(
             ch.name.as_deref().or(ch.context.as_deref()).unwrap_or(""),
             "coderabbit",
         )
     });
-    let url = check
+    let check_row = check.map(|ch| RabbitCheck {
+        status: ch.status.as_deref().unwrap_or(""),
+        conclusion: ch.conclusion.as_deref().unwrap_or(""),
+        state: ch.state.as_deref().unwrap_or(""),
+        started_at: ch.started_at.as_deref().unwrap_or(""),
+    });
+    let state = classify(
+        &RabbitSignals {
+            comments: &comment_rows,
+            reviews: &review_rows,
+            check: check_row,
+        },
+        Timestamp::now(),
+        DEFAULT_PENDING,
+    );
+    let check_url = check
         .and_then(|ch| ch.details_url.as_deref().or(ch.target_url.as_deref()))
         .unwrap_or(pr);
-
-    if let Some(row) = review {
-        let state = if row.state.as_deref() == Some("CHANGES_REQUESTED") {
-            "changes"
-        } else {
-            "reviewed"
-        };
-
-        return Ok(Status::new(
-            "CodeRabbit",
-            state,
-            row.url.as_deref().unwrap_or(url),
-        ));
+    let (name, url) = match &state {
+        CodeRabbitState::Reviewed { changes_requested } => (
+            if *changes_requested {
+                "changes"
+            } else {
+                "reviewed"
+            },
+            review
+                .and_then(|row| row.url.as_deref())
+                .unwrap_or(check_url),
+        ),
+        CodeRabbitState::RateLimited { .. } => (
+            "limited",
+            comments
+                .iter()
+                .rfind(|row| {
+                    row.body
+                        .as_deref()
+                        .is_some_and(|text| text.contains(RATE_LIMITED))
+                })
+                .and_then(|row| row.url.as_deref())
+                .unwrap_or(pr),
+        ),
+        CodeRabbitState::Pending => ("reviewing", check_url),
+        CodeRabbitState::Skipped | CodeRabbitState::Paused => ("skipped", check_url),
+        CodeRabbitState::Failed => ("failed", check_url),
+        CodeRabbitState::Absent => ("none", pr),
+    };
+    let mut status = Status::new("CodeRabbit", name, url);
+    match &state {
+        CodeRabbitState::RateLimited { wait: Some(text) } => {
+            status.detail = Some(short_duration(text)?);
+        }
+        CodeRabbitState::Paused => status.detail = Some("paused".to_owned()),
+        CodeRabbitState::Reviewed { .. }
+        | CodeRabbitState::RateLimited { wait: None }
+        | CodeRabbitState::Pending
+        | CodeRabbitState::Skipped
+        | CodeRabbitState::Failed
+        | CodeRabbitState::Absent => {}
     }
-    let Some(check) = check else {
-        return Ok(Status::new("CodeRabbit", "none", pr));
-    };
-    let outcome = [&check.conclusion, &check.state, &check.status]
-        .into_iter()
-        .filter_map(|value| value.as_deref())
-        .find(|value| !value.is_empty())
-        .unwrap_or("");
-    let state = match outcome {
-        "SUCCESS" | "PASSED" => "reviewed",
-        "NEUTRAL" | "SKIPPED" => "skipped",
-        "FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" => "failed",
-        _ => "reviewing",
-    };
 
-    Ok(Status::new("CodeRabbit", state, url))
+    Ok(status)
 }
 
 /// `reviewerStatuses`: `Copilot`'s and `CodeRabbit`'s statuses for the PR at `pr`, `CodeRabbit` left out when the repo never uses it.
