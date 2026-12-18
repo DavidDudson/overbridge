@@ -17,7 +17,9 @@ path = "src/main.rs"
 async-channel = "2"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+ob-diff = { path = "../ob-diff" }
 ob-gui-api = { path = "../ob-gui-api" }
+ob-gui-diff-gpui = { path = "../ob-gui-diff-gpui" }
 ob-gui-views = { path = "../ob-gui-views" }
 ob-proto = { path = "../ob-proto" }
 ob-terminal = { path = "../ob-terminal" }
