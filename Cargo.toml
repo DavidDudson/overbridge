@@ -203,9 +203,11 @@ missing_assert_message = "deny"
 allow_attributes = "deny"
 unused_trait_names = "deny"
 
-# Tier-2 lints not denied yet (hits counted at 2026-12-16). Ratchet: a count only goes down.
-# Skipped on purpose: integer_division (110) and impl_trait_in_params (69) are idiomatic here.
+# Tier-2 lints still off: integer_division and impl_trait_in_params are skipped on purpose (idiomatic here);
 # missing_docs waits on shrinking the pub surface.
+# Thresholds not set in clippy.toml stay at the clippy defaults (max-struct-bools 3, type-complexity 250,
+# large-error 128): tightening them adds dozens of hits per lint for no defect found.
+# Migrated `#[allow]`s count against arch/expect-budget.toml; each crate's number only goes down.
 
 
 # Lints with no violations, denied so they cannot regress.
