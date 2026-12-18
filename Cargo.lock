@@ -4601,6 +4601,7 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-fs",
  "ob-guardprop",
  "ob-history-native",
  "ob-job",
@@ -5144,8 +5145,10 @@ version = "2.0.0"
 dependencies = [
  "ob-comments",
  "ob-fs",
+ "ob-mux",
  "ob-recommend",
  "ob-spawn",
+ "ob-ws",
  "pretty_assertions",
  "regex",
  "serde",

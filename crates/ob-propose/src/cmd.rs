@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::apply::ApplyMode;
 use crate::classify::{Kind, classify, code_refusal, parse_patch};
+use crate::review::{Clock, review};
 use crate::model::{Batch, NewProposal, Status, add, result_of, revise};
 use crate::store::{read_batch, update_batch};
 
@@ -19,6 +20,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["propose", "update"],
     &["propose", "status"],
     &["propose", "clear"],
+    &["propose", "review"],
+    &["propose", "open"],
 ];
 
 const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear";
@@ -64,6 +67,7 @@ pub struct Env<'env> {
     pub repo_root: &'env dyn Fn(&Path) -> Option<PathBuf>,
     pub apply: &'env dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
     pub read_file: &'env dyn Fn(&Path) -> Option<String>,
+    pub clock: &'env Clock<'env>,
 }
 
 /// `path.resolve(base, target)`: lexical, no symlinks.
@@ -347,6 +351,30 @@ fn clear(env: &Env<'_>) -> Reply {
     Reply::json(0, &json!({"ok": true}))
 }
 
+fn open(env: &Env<'_>) -> Reply {
+    (env.clock.open)().map_or_else(|| Reply::json(0, &json!({"ok": true})), |error| Reply::refused(&error))
+}
+
+const DEFAULT_TIMEOUT_SECONDS: u64 = 1800;
+
+fn review_command(env: &Env<'_>, args: &[String]) -> Reply {
+    let parsed = match parse(args, &["--timeout-seconds"], &[], false) {
+        Ok(parsed) => parsed,
+        Err(refusal) => return Reply::thrown(&refusal.to_string()),
+    };
+    let seconds = parsed
+        .value("--timeout-seconds")
+        .map_or(Some(DEFAULT_TIMEOUT_SECONDS), |text| text.parse::<u64>().ok().filter(|count| *count >= 1));
+    let Some(seconds) = seconds else {
+        return Reply::thrown("--timeout-seconds takes a number of seconds, such as 600");
+    };
+
+    match review(env.meta, env.ws, seconds, env.clock) {
+        Ok(reviewed) => Reply::json(0, &reviewed),
+        Err(error) => Reply::refused(&error.to_string()),
+    }
+}
+
 /// Run `overbridge propose <argv>`; none for a word this crate does not serve yet.
 #[must_use]
 pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
@@ -358,6 +386,8 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
         "update" => Some(update(env, rest)),
         "status" => Some(status(env)),
         "clear" => Some(clear(env)),
+        "open" => Some(open(env)),
+        "review" => Some(review_command(env, rest)),
         _ => None,
     }
 }

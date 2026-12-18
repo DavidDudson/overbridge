@@ -5,10 +5,12 @@ mod apply;
 mod classify;
 mod cmd;
 mod model;
+mod review;
 mod store;
 
 pub use apply::{ApplyMode, apply_diff, repo_root};
 pub use classify::{Kind, ParsedPatch, PatchError, PatchLine, classify, code_refusal, parse_patch};
+pub use review::{Clock, ReviewError, Reviewed, review, review_title, show_review};
 pub use cmd::{Env, ROUTES, Reply, run};
 pub use model::{
     Batch, ChangeProposal, ChangedNote, CommitDir, Decision, ModelError, NewProposal, Outcome, Status, add, decide,

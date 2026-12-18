@@ -82,9 +82,9 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 17   # +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose: the `propose` commands
+ob = 18   # +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose: the `propose` commands; +ob-fs: its review wait
 ob-gui-diff = 4
-ob-propose = 4   # ob-comments, ob-fs, ob-recommend, ob-spawn
+ob-propose = 6   # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws
 ob-mcp = 7
 ob-check = 7
 ob-cli = 6
@@ -179,7 +179,7 @@ ob-mcp = 83           # +ArgError, LoadError (TableError) and ServeError: the ty
 ob-recommend = 6
 ob-mux = 44
 ob-proc = 87
-ob-propose = 41
+ob-propose = 47
 ob-proto = 124
 ob-pty = 83
 ob-shellview = 36
