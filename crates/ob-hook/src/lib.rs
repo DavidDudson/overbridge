@@ -21,6 +21,7 @@ pub mod guard;
 mod history;
 mod missing_path;
 mod origin;
+pub mod permission_gate;
 mod prompt;
 mod read_nudge;
 mod redact;

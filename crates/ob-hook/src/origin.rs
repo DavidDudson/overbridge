@@ -33,10 +33,10 @@ fn path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.origin.json"))
 }
 
-struct Origin {
-    turn: String,
-    session: Option<String>,
-    taint: Vec<String>,
+pub(crate) struct Origin {
+    pub(crate) turn: String,
+    pub(crate) session: Option<String>,
+    pub(crate) taint: Vec<String>,
     started_at: u64,
 }
 
@@ -62,7 +62,7 @@ impl Origin {
     }
 }
 
-fn read(meta: &Path, ws: &str) -> Option<Origin> {
+pub(crate) fn read(meta: &Path, ws: &str) -> Option<Origin> {
     let raw: Value = serde_json::from_slice(&fs::read(path(meta, ws)).ok()?).ok()?;
     let taint = raw
         .get("taint")?

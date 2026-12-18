@@ -58,6 +58,28 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
     ExitCode::from(outcome.code)
 }
 
+/// `ob-hook permission-gate`: the `PermissionRequest` hook that routes a prompt to the @requests inbox.
+fn permission_gate(env: &Env) -> ExitCode {
+    let Ok(layers) = ob_config::load_root_layers(&env.root.join("config.yml")) else {
+        return ExitCode::SUCCESS;
+    };
+    let settings = ob_hook::permission_gate::Settings::from_json(&layers.to_json()["request"]);
+    let mut raw = Vec::new();
+
+    drop(std::io::stdin().read_to_end(&mut raw));
+
+    let ports = ob_hook::permission_gate::Ports {
+        now: &now_ms,
+        sleep: &|ms| SystemPace.pause(Duration::from_millis(ms)),
+    };
+
+    if let Some(text) = ob_hook::permission_gate::run_hook(env, &settings, &String::from_utf8_lossy(&raw), &ports) {
+        drop(writeln!(std::io::stdout(), "{text}"));
+    }
+
+    ExitCode::SUCCESS
+}
+
 /// Run `f` with the real ports: the clock, the server client and the refresh spawner.
 fn with_ports<Output>(
     env: &Env,
@@ -218,6 +240,7 @@ fn main() -> ExitCode {
 
     match argv.split_first().map(|(arg, rest)| (arg.as_str(), rest)) {
         Some(("agent-gate", rest)) => agent_gate(&env, rest),
+        Some(("permission-gate", _)) => permission_gate(&env),
         Some(("guard", rest)) => guard(&env, &home, rest),
         _ => hook(&env, &home),
     }
