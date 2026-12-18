@@ -35,7 +35,7 @@ export const REQUEST_MAX_AGE_MS = 60_000;
 export const RELAUNCH_SIGNAL = "SIGUSR2";
 
 const launcherPath = (ws: string, meta = metaDir()) => join(meta, "agent", `${ws}.launcher.json`);
-export const relaunchRequestPath = (ws: string, meta = metaDir()) => join(meta, "agent", `${ws}.relaunch.json`);
+const relaunchRequestPath = (ws: string, meta = metaDir()) => join(meta, "agent", `${ws}.relaunch.json`);
 
 function writeAtomic(file: string, value: Launcher | RelaunchRequest) {
   mkdirSync(dirname(file), { recursive: true });

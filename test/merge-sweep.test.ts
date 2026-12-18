@@ -11,7 +11,12 @@ import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/
 import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { refreshTop } from "../src/top";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+<<<<<<< HEAD
 import { createWorkspace } from "../src/commands";
+||||||| f80781c69
+=======
+import { tsCli } from "./helpers/new-workspace";
+>>>>>>> origin/main
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -29,7 +34,7 @@ function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
-const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
+const ob = (args: string[]) => sh(tsCli(args), tmp);
 
 /** A workspace whose `app` repo sits on a branch with one commit, claimed with PR 1. Returns that commit. */
 function mergedWorkspace(ws: string): string {

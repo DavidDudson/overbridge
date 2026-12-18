@@ -23,7 +23,7 @@ export interface VerifyDeps {
   retries: number;
 }
 
-export const liveLauncher = (ws: string): Launcher | undefined => {
+const liveLauncher = (ws: string): Launcher | undefined => {
   const l = readLauncher(ws);
 
   return l && pidAlive(l.pid) && pidAlive(l.child) ? l : undefined;

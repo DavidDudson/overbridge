@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::Ctx;
 use crate::add::{add_repo, get_repo, run_hooks};
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::checkout_pr::{Gh, parse_pr_ref};
 use crate::failure::Failure;
 use crate::opening::log;
@@ -243,7 +243,7 @@ fn repo_and_reference<'words>(
 
 /// `overbridge checkout`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(words, &["ws"], &[])?;
+    let parsed = parse(words, &["ws"], &[])?;
     let ws = require_ws(ctx, parsed.value("ws"))?;
     let record = read_workspace(ctx, &ws)?;
     let owned: Vec<String> = record

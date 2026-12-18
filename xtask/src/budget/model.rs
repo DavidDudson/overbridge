@@ -23,7 +23,7 @@ pub(crate) enum BudgetError {
     },
     /// `arch/budget.toml` did not parse.
     #[error("arch/budget.toml: {0}")]
-    Budget(#[from] toml::de::Error),
+    Budget(Box<toml::de::Error>),
     /// A cargo child failed.
     #[error("{command}: {detail}")]
     Cargo {
@@ -85,7 +85,7 @@ impl FromStr for Budget {
     type Err = BudgetError;
 
     fn from_str(text: &str) -> Result<Self, BudgetError> {
-        Ok(toml::from_str(text)?)
+        toml::from_str(text).map_err(|source| BudgetError::Budget(Box::new(source)))
     }
 }
 

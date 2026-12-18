@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { isJsonObject, objectField, parseJson } from "../src/json";
 import { HELD_ENV } from "../src/check-queue";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+<<<<<<< HEAD
 import { cliCmd } from "./helpers/e2e";
+||||||| f80781c69
+=======
+import { tsCli } from "./helpers/new-workspace";
+>>>>>>> origin/main
 
 let tmp: string;
 let root: string;
@@ -25,7 +30,13 @@ const env = () => ({
 });
 
 function ob(args: string[]) {
+<<<<<<< HEAD
   const p = Bun.spawnSync({ cmd: [...cliCmd(), ...args], cwd: tmp, env: env(), stdout: "pipe", stderr: "pipe" });
+||||||| f80781c69
+  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd: tmp, env: env(), stdout: "pipe", stderr: "pipe" });
+=======
+  const p = Bun.spawnSync({ cmd: tsCli(args), cwd: tmp, env: env(), stdout: "pipe", stderr: "pipe" });
+>>>>>>> origin/main
 
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 }

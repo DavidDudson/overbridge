@@ -293,6 +293,29 @@ jobs:
           OVERBRIDGE_BROWSER_BIN: google-chrome
         run: just browser-bench --headless --table --check
 
+  # The tmux-parity gate (docs/gui/parity.json, tools/gui-parity.ts): red while a blocking row is open, so the job reads as a progress
+  # signal, not a merge gate. Not in `ci-ok`. Runs only when the table, the checker or the window's crates changed.
+  gui-parity:
+    name: gui / parity
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: touched
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qE '^(docs/gui/|tools/gui-parity|crates/ob-gui)'; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.touched.outputs.run == 'true'
+        uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - if: steps.touched.outputs.run == 'true'
+        run: just gui-parity
+
   # Startup, idle CPU and memory of the window, the PR's build against its base's, alternating runs with a noise floor (tools/gui-bench.ts).
   # Software rendering on a virtual display, so the numbers mean something only against the base measured in the same job.
   gui-bench:

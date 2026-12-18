@@ -15,6 +15,7 @@ import { isRemoving, readState, REMOVING_GRACE_MS, watchState, withState, type W
 import type { RunResult } from "../src/util";
 import { checkout, createWorkspace } from "../src/commands";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+import { tsCli } from "./helpers/new-workspace";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -32,6 +33,14 @@ function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
+<<<<<<< HEAD
+||||||| f80781c69
+const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
+
+=======
+const ob = (args: string[]) => sh(tsCli(args), tmp);
+
+>>>>>>> origin/main
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 
 /** `id|||name` rows as `tmux list-windows` prints them. */
