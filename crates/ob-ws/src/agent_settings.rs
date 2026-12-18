@@ -77,8 +77,6 @@ pub struct HookSettings<'set> {
     pub gate_wait_seconds: u64,
     /// The permission prompt's wait, when `request.prompts` is on.
     pub prompt_seconds: Option<u64>,
-    /// The command that runs this CLI, for the permission gate.
-    pub self_command: &'set [String],
 }
 
 fn command_line(words: &[&str]) -> String {
@@ -89,28 +87,21 @@ fn command_line(words: &[&str]) -> String {
         .join(" ")
 }
 
-fn permission_gate(settings: &HookSettings<'_>, seconds: u64) -> Json {
-    let mut words: Vec<&str> = settings.self_command.iter().map(String::as_str).collect();
-    words.push("permission-gate");
-
+fn permission_gate(bin: &str, seconds: u64) -> Json {
     json!({
         "type": "command",
-        "command": command_line(&words),
+        "command": command_line(&[bin, "permission-gate"]),
         "timeout": seconds.saturating_add(GATE_SLACK_SECONDS),
     })
 }
 
 /// The hooks every Claude gets, all run by `ob-hook`.
 ///
-/// They are the guard, the agent gate and the recorder of what the agent is doing. With no binary there are no hooks at all, only
-/// the permission-prompt gate when that is on.
+/// They are the guard, the agent gate, the recorder of what the agent is doing and, when `request.prompts` is on, the permission-prompt gate. With no binary there are no hooks at all.
 #[must_use]
 pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
     let Some(bin) = settings.bin else {
-        return settings.prompt_seconds.map_or_else(
-            || json!({}),
-            |seconds| json!({ "PermissionRequest": [{ "hooks": [permission_gate(settings, seconds)] }] }),
-        );
+        return json!({});
     };
     let hook = |sub: &str, timeout: u64| {
         let mut words = vec![bin];
@@ -149,7 +140,7 @@ pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
         settings.prompt_seconds.map_or_else(
             || state.clone(),
             |seconds| {
-                json!([{ "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS), permission_gate(settings, seconds)] }])
+                json!([{ "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS), permission_gate(bin, seconds)] }])
             },
         ),
     );
@@ -289,16 +280,11 @@ mod tests {
     };
     use crate::plugins::PluginSettings;
 
-    fn settings<'set>(
-        bin: Option<&'set str>,
-        prompt_seconds: Option<u64>,
-        own: &'set [String],
-    ) -> HookSettings<'set> {
+    fn settings(bin: Option<&str>, prompt_seconds: Option<u64>) -> HookSettings<'_> {
         HookSettings {
             bin,
             gate_wait_seconds: 600,
             prompt_seconds,
-            self_command: own,
         }
     }
 
@@ -312,8 +298,7 @@ mod tests {
 
     #[test]
     fn hooks_keep_the_order_and_timeouts_the_typescript_wrote() {
-        let own = vec!["/bin/ob".to_owned()];
-        let hooks = agent_state_hooks(&settings(Some("/bin/ob-hook"), None, &own));
+        let hooks = agent_state_hooks(&settings(Some("/bin/ob-hook"), None));
 
         assert_eq!(
             keys(&hooks),
@@ -352,27 +337,21 @@ mod tests {
 
     #[test]
     fn a_permission_prompt_adds_its_gate_after_the_recorder() {
-        let own = vec!["/opt/my bin/ob".to_owned()];
-        let hooks = agent_state_hooks(&settings(Some("/bin/ob-hook"), Some(120), &own));
+        let hooks = agent_state_hooks(&settings(Some("/opt/my bin/ob-hook"), Some(120)));
 
         assert_eq!(
             hooks["PermissionRequest"],
             json!([{ "hooks": [
-                { "type": "command", "command": "/bin/ob-hook", "timeout": 15 },
-                { "type": "command", "command": "'/opt/my bin/ob' permission-gate", "timeout": 150 },
+                { "type": "command", "command": "'/opt/my bin/ob-hook'", "timeout": 15 },
+                { "type": "command", "command": "'/opt/my bin/ob-hook' permission-gate", "timeout": 150 },
             ] }])
         );
     }
 
     #[test]
-    fn with_no_hook_binary_only_the_permission_gate_remains() {
-        let own = vec!["/bin/ob".to_owned()];
-
-        assert_eq!(agent_state_hooks(&settings(None, None, &own)), json!({}));
-        assert_eq!(
-            agent_state_hooks(&settings(None, Some(10), &own)),
-            json!({ "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "/bin/ob permission-gate", "timeout": 40 }] }] })
-        );
+    fn with_no_hook_binary_there_are_no_hooks_even_with_prompts_on() {
+        assert_eq!(agent_state_hooks(&settings(None, None)), json!({}));
+        assert_eq!(agent_state_hooks(&settings(None, Some(10))), json!({}));
     }
 
     #[test]

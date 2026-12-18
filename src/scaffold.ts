@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
-import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, scratchEnv, selfCommand, worktreePath, wsDir } from "./paths";
+import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, scratchEnv, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
@@ -209,8 +209,8 @@ const permissionPromptSeconds = (): number | undefined => {
 };
 
 /** The hook that routes a permission prompt to @requests: only when `request.prompts` is on, with a timeout past the wait. */
-function permissionGateHook(seconds: number) {
-  return { type: "command", command: [...selfCommand(), "permission-gate"].map(shellQuote).join(" "), timeout: seconds + 30 };
+function permissionGateHook(bin: string, seconds: number) {
+  return { type: "command", command: hookCommand(bin, "permission-gate", []), timeout: seconds + 30 };
 }
 
 /** Claude kills a hook at its timeout and carries on without it, so each gets one: a stuck hook must not stall a tool call for Claude's long default. */
@@ -237,7 +237,7 @@ function hookCommand(bin: string, sub: string, args: readonly string[]): string 
 /**
  * The hooks every Claude gets, all run by `ob-hook`: the guard (one process that decides the call and then records it, `--record`), the agent gate, and the
  * recorder of what the agent is doing (the sidebar glyphs, and the history of where its time goes). With no `ob-hook` installed there are
- * no hooks at all, and a loud warning says so; only the permission-prompt gate, which is not a hook of `ob-hook`, stays.
+ * no hooks at all, and a loud warning says so. The permission-prompt gate (`request.prompts`) is `ob-hook permission-gate`.
  */
 function agentStateHooks() {
   const bin = rustHookBin();
@@ -246,7 +246,7 @@ function agentStateHooks() {
   if (!bin) {
     log("WARNING: no hooks written: ob-hook is not installed (set OVERBRIDGE_HOOK_BIN or put ob-hook on PATH). This agent has no guard, no sidebar state and no history.");
 
-    return promptSeconds === undefined ? {} : { PermissionRequest: [{ hooks: [permissionGateHook(promptSeconds)] }] };
+    return {};
   }
 
   const hook = (sub: string, timeout = HOOK_TIMEOUT_SECONDS) => ({ type: "command", command: hookCommand(bin, sub, sub === "guard" ? ["--record"] : []), timeout });
@@ -255,7 +255,7 @@ function agentStateHooks() {
   return {
     PreToolUse: [{ matcher: "*", hooks: [hook("guard", GUARD_TIMEOUT_SECONDS)] }, { matcher: "Agent|Task", hooks: [agentGateHook(bin)] }],
     ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
-    PermissionRequest: promptSeconds === undefined ? state : [{ hooks: [hook("hook"), permissionGateHook(promptSeconds)] }],
+    PermissionRequest: promptSeconds === undefined ? state : [{ hooks: [hook("hook"), permissionGateHook(bin, promptSeconds)] }],
     PostToolUse: [{ matcher: "*", hooks: [hook("hook")] }],
     // a tool that fails never reaches PostToolUse, and its time would count as the model's
     PostToolUseFailure: [{ matcher: "*", hooks: [hook("hook")] }],

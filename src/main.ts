@@ -248,8 +248,6 @@ Workspaces
                                         one every 20 s) and tells its agent to use CI instead. The same pass
                                         keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
                                         then kill); resume continues everything it stopped
-  overbridge permission-gate            PermissionRequest hook: with request.prompts, routes a permission prompt to @requests and
-                                        declines it after request.prompt-timeout-seconds
   overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
                                         pane, server, stray session and gone workspace (the @perf procs view)
   overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
@@ -656,12 +654,6 @@ async function runPrs({ rest, sub }: Ctx): Promise<number> {
   }
 
   return 0;
-}
-
-async function runPermissionGate(): Promise<number> {
-  const { permissionGateMain } = await import("./permission-prompt");
-
-  return permissionGateMain();
 }
 
 async function runPassTick({ rest }: Ctx): Promise<number> {
@@ -1411,7 +1403,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["explore", runExplore],
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
-  ["permission-gate", runPermissionGate],
   ["pass-tick", runPassTick],
   ["usage", runUsage],
   ["reap", runReap],

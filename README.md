@@ -1473,7 +1473,7 @@ workspace. Finished requests are removed after a day. `approve --workspace` gran
 workspace for 12 hours (`request.grant-hours`) while no outside text is in play. Every step is a line in `<meta>/requests/audit.jsonl`.
 
 **Permission prompts (overnight runs).** With `request.prompts: true` (root `config.yml`, default `false`), a workspace agent's
-permission prompt is routed to this inbox instead of waiting at its terminal: `overbridge permission-gate` is added to Claude's
+permission prompt is routed to this inbox instead of waiting at its terminal: `ob-hook permission-gate` is added to Claude's
 `PermissionRequest` hook (a session started before the key was set keeps the old hooks) and stores a `permission` request that
 shows the tool and its input, marked `PERM`. `A` (then `y`) allows that one tool call; `d` declines it. It has no workspace grant, and the
 pending and hourly caps and the one-hour block on a denied argv do not apply to it. A prompt nobody answers within

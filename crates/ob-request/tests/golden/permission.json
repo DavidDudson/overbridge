@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "id": "68ee2b037f257fac4f9efaa8508a46d0",
+  "argv": [
+    "Bash",
+    "echo é \u0001"
+  ],
+  "argvKey": "6d587f486d1e403b7f7b199640443d061b84047cbb3c15dbfc2282dd40544e35",
+  "cwd": "/w/repo",
+  "ws": "w",
+  "why": "",
+  "tainted": true,
+  "taint": [
+    "no hook record of this turn, so it is treated as tainted"
+  ],
+  "createdAt": 1700000000000,
+  "expiresAt": 1700000600000,
+  "timeoutMs": 300000,
+  "status": "pending",
+  "digest": "361d7efd1593ea35a3ce98fa6d40c8090a8014d88702ffe1f3e3507fb303996d",
+  "kind": "permission",
+  "session": "s1",
+  "turn": "t1"
+}

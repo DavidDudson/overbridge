@@ -1,0 +1,47 @@
+{
+  "base": {
+    "id": "00112233445566778899aabbccddeeff",
+    "cwd": "/w/repo",
+    "ws": "w",
+    "timeoutMs": 120000
+  },
+  "cases": [
+    {
+      "argv": [
+        "Bash",
+        "git status"
+      ],
+      "argvKey": "c0e7e1747bd18d3c48d4f6badb23d0a02d21b7df660ed95b1b9ce182a7448525",
+      "digest": "a8a7e58bb6f5cd3918198973fe53685aaeff929d9d83668277be6f4e4067aba0",
+      "permissionDigest": "88f70052105830451b009be26b38f103d39624d8882a6b184338f03fdcf31094"
+    },
+    {
+      "argv": [
+        "Edit",
+        "{\"file_path\":\"/a/ü.rs\",\"n\":1}"
+      ],
+      "argvKey": "23fca4657e0034a4983cae10669aacf0a5fc07ffbf0f097ce85863a6d8dfac16",
+      "digest": "eb2f285f240b0829cb1e04c8bb66a4e183d29f8cf1d9823916b2578d5f5e7805",
+      "permissionDigest": "2d4a69779a57cd69ca23057726d5dd84b33f560e288aee020a05f0e02b519ec8"
+    },
+    {
+      "argv": [
+        "Bash",
+        "echo \u0001 \"q\" \\  😀 é"
+      ],
+      "argvKey": "af41ad9b37f93cd7e64e21423594765e307069ad57c0172402eb1183701dc613",
+      "digest": "1f0eb08b81efa00a78db386cd220c82b6a9c80b7b7a8432cac543735b8a37271",
+      "permissionDigest": "c74be9f5408e296962d7edb1d794847783fa332ed042a325d17e4524b84ef356"
+    },
+    {
+      "argv": [
+        "git",
+        "log",
+        "--oneline"
+      ],
+      "argvKey": "41daa525dfddedaeeb3a86956b1576cd239980d347aefc57e92b086a01660156",
+      "digest": "28f3da7a22017e3e87542159623984042621d7b2f4a066bbc0878d6e189d0e80",
+      "permissionDigest": "a37d6361a90e0ed09d625cc29548ea0ec0f62ed627d5a4d38404a1bd0965bc1b"
+    }
+  ]
+}

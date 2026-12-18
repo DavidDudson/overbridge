@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "b82e6ce62bafd6ac5e78b1f69d6cbd89",
+  "argv": [
+    "git",
+    "status"
+  ],
+  "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+  "cwd": "/w/repo",
+  "ws": "w",
+  "why": "see state   now",
+  "tainted": false,
+  "taint": [],
+  "createdAt": 1700000001000,
+  "expiresAt": 1700000601000,
+  "timeoutMs": 120000,
+  "status": "pending",
+  "digest": "a793363ef60c9a1fe45fcc3919377c4b3411a7f06b3e59bfd961755dc8d45904"
+}

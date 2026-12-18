@@ -5,7 +5,7 @@
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 
 const ARGV_MAX_ITEMS = 64;
-export const ARGV_ITEM_MAX = 4096;
+const ARGV_ITEM_MAX = 4096;
 const ARGV_TOTAL_MAX = 32768;
 export const WHY_MAX = 1000;
 

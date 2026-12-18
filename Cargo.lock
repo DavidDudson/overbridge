@@ -2192,6 +2192,7 @@ dependencies = [
  "ob-guard",
  "ob-proc",
  "ob-proto",
+ "ob-request",
  "ob-shellview",
  "ob-turn",
  "obd-client",
@@ -2334,6 +2335,20 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-request"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "ob-fs",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
 ]
