@@ -8,7 +8,7 @@ import { join } from "node:path";
 const golden = join(import.meta.dir, "..", "crates", "ob-cli", "tests", "golden");
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
 
-const workspaces = ["single", "failing", "stack", "merged", "two", "restmerged", "restopen", "restrecent", "nourl"];
+const workspaces = ["single", "failing", "stack", "merged", "two", "restmerged", "restopen", "restrecent", "nourl", "ghitem", "ghnolineage", "jiraitem", "noid", "ghpr", "cached"];
 
 /** Replace what differs per run: the clock, the temp root and the time a REST check ran. */
 export const masked = (text: string, root: string, ws: string) => {
@@ -17,13 +17,17 @@ export const masked = (text: string, root: string, ws: string) => {
   return ws === "restopen" ? stamped.replace(/^ {2}"restCheckedAt": \d+,?$/m, (line) => line.replace(/\d+/, "0")) : stamped;
 };
 
+/** `titles.json` and `lineage.json` with their clocks masked. */
+const storesOf = (meta: string) =>
+  ["titles.json", "lineage.json"].map((name) => readFileSync(join(meta, name), "utf8").replace(/"at": \d+/g, '"at": 0')).join("---\n");
+
 test.each(workspaces)("%s", (ws) => {
   const dir = mkdtempSync(join(tmpdir(), "top-refresh-prs-"));
   const root = join(dir, "root");
   const bin = join(dir, "bin");
   cpSync(join(golden, "top-pr-root"), root, { recursive: true });
   mkdirSync(bin);
-  writeFileSync(join(bin, "gh"), readFileSync(join(golden, "top-pr-gh", "gh")), { mode: 0o755 });
+  for (const tool of ["gh", "jira"]) writeFileSync(join(bin, tool), readFileSync(join(golden, "top-pr-gh", tool)), { mode: 0o755 });
   const env = { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", GH_FIXTURE: join(golden, "top-pr-gh"), PATH: `${bin}:${process.env.PATH}` };
   const run = Bun.spawnSync({ cmd: ["bun", cli, "top", "refresh", "--ws", ws], env, stdout: "pipe", stderr: "pipe" });
 
@@ -41,4 +45,11 @@ test.each(workspaces)("%s", (ws) => {
   }
 
   expect(written).toBe(readFileSync(file, "utf8"));
+
+  // the title and lineage caches the item read leaves beside it
+  const stores = storesOf(join(root, ".overbridge"));
+  const storesFile = join(golden, "top-refresh-prs", `${ws}.stores.json`);
+
+  if (process.env.UPDATE_GOLDEN === "1") writeFileSync(storesFile, stores);
+  expect(stores).toBe(readFileSync(storesFile, "utf8"));
 });

@@ -1,0 +1,22 @@
+{
+  "links": [
+    {
+      "label": "12",
+      "url": "https://github.com/o/app/issues/12",
+      "item": {
+        "id": "12",
+        "title": "Fix the thing",
+        "status": "open"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/12-x"
+  },
+  "at": 0,
+  "headline": "12 Fix the thing",
+  "title": "Fix the thing",
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false
+}

@@ -76,6 +76,49 @@
           "pr": 40
         }
       }
+    },
+    "ghitem": {
+      "repos": {
+        "app": {
+          "branch": "feat/12-x"
+        }
+      }
+    },
+    "ghnolineage": {
+      "repos": {
+        "app": {
+          "branch": "13-y"
+        }
+      }
+    },
+    "jiraitem": {
+      "repos": {
+        "app": {
+          "branch": "feat/ENG-5-z"
+        }
+      }
+    },
+    "noid": {
+      "repos": {
+        "app": {
+          "branch": "main-fix"
+        }
+      }
+    },
+    "ghpr": {
+      "repos": {
+        "app": {
+          "branch": "7-x",
+          "pr": 7
+        }
+      }
+    },
+    "cached": {
+      "repos": {
+        "app": {
+          "branch": "feat/20-c"
+        }
+      }
     }
   }
 }

@@ -16,6 +16,7 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::prlist_refresh::{CommandGh, Gh};
 use crate::refresh::Exit;
+use crate::top_item::{self, Item, Pm};
 use crate::top_json::{Json, parse};
 use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
 
@@ -25,16 +26,11 @@ pub fn run(env: &Env, _git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) 
 
 /// `run` over an injected `gh`.
 pub fn run_with(env: &Env, args: &[&str], gh: &dyn Gh, log: &mut dyn FnMut(&str)) -> Exit {
-    match refresh(env, gh, args) {
-        Some(message) => {
-            if let Some(line) = message {
-                log(&line);
-            }
+    refresh(env, gh, args).map_or(Exit::Fallback, |message| {
+        message.iter().for_each(|line| log(line));
 
-            Exit::Code(0)
-        }
-        None => Exit::Fallback,
-    }
+        Exit::Code(0)
+    })
 }
 
 /// A check queue class as the card carries it.
@@ -50,11 +46,19 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
     let claims = claims_of(env, &ws)?;
     let file = env.meta().join("top").join(format!("{ws}.json"));
     let old = old_cache(&file)?;
+    let configs = repo_configs(env, &ws, &claims)?;
     let class = if claims.is_empty() {
         None
     } else {
-        Some(workspace_class(env, &ws, &claims)?)
+        Some(workspace_class(&configs)?)
     };
+    let item = read_item(
+        env,
+        gh,
+        &ws,
+        claims.iter().zip(&configs),
+        args.contains(&"--force"),
+    )?;
     let claimed: Vec<(String, Json)> = claims
         .iter()
         .filter_map(|ch| match ch.branch.as_deref() {
@@ -83,13 +87,13 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
     } else {
         Gathered::default()
     };
-    let links = if gathered.links.is_empty() {
+    let links = if gathered.links.is_empty() && item.links.is_empty() {
         old.links.clone()
     } else {
         Json::Arr(
-            gathered
-                .links
+            item.links
                 .iter()
+                .chain(&gathered.links)
                 .chain(&gathered.kept)
                 .cloned()
                 .collect(),
@@ -101,7 +105,7 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
         ("at".to_owned(), Json::Int(now_ms()?)),
     ];
 
-    cache.extend(identity(&old, class));
+    cache.extend(identity(&old, &item, class));
     cache.extend(pr_facts(
         &reader,
         &gathered,
@@ -115,11 +119,13 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
 }
 
 /// What the previous cache carries over (the headline and title) and the check queue class.
-fn identity(old: &Old, class: Option<Class>) -> Vec<(String, Json)> {
+fn identity(old: &Old, item: &Item, class: Option<Class>) -> Vec<(String, Json)> {
     let mut entries = Vec::new();
+    let headline = item.headline.as_ref().or(old.headline.as_ref());
+    let title = item.title.as_ref().or(old.title.as_ref());
 
-    for (key, text) in [("headline", &old.headline), ("title", &old.title)] {
-        if let Some(ticket) = text.as_ref().filter(|ticket| !ticket.is_empty()) {
+    for (key, text) in [("headline", headline), ("title", title)] {
+        if let Some(ticket) = text.filter(|ticket| !ticket.is_empty()) {
             entries.push((key.to_owned(), Json::Str(ticket.clone())));
         }
     }
@@ -304,18 +310,59 @@ fn old_cache(file: &Path) -> Option<Old> {
     })
 }
 
-/// The highest class of a workspace's claims, as `workspaceClass` finds it; None when a repo's config needs more than this
-/// reads, or there is no claim.
-fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
+/// Each claim's resolved repo config, in claim order; None when one cannot be read here.
+fn repo_configs(env: &Env, ws: &str, claims: &[Claim]) -> Option<Vec<Value>> {
     let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
 
+    claims
+        .iter()
+        .map(|claim| {
+            let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
+            let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
+
+            load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()
+        })
+        .collect()
+}
+
+/// The work item the first claim whose branch names one holds (`readItem`).
+fn read_item<'a>(
+    env: &Env,
+    gh: &dyn Gh,
+    ws: &str,
+    claims: impl Iterator<Item = (&'a Claim, &'a Value)>,
+    force: bool,
+) -> Option<Item> {
+    for (claim, config) in claims {
+        let (Some(pm), Some(branch)) = (
+            Pm::of(config).ok()?,
+            claim.branch.as_deref().filter(|name| !name.is_empty()),
+        ) else {
+            continue;
+        };
+        let dir = env.root.join(ws).join(&claim.repo);
+        let read = top_item::Read {
+            gh,
+            meta: &env.meta(),
+            dir: &dir,
+            force,
+        };
+
+        if let Some(found) = top_item::read(&pm, &read, branch)? {
+            return Some(found);
+        }
+    }
+
+    Some(Item::default())
+}
+
+/// The highest class of a workspace's claims, as `workspaceClass` finds it; None when a repo's config needs more than this
+/// reads, or there is no claim.
+fn workspace_class(configs: &[Value]) -> Option<Class> {
     let mut best: Option<Class> = None;
 
-    for claim in claims {
-        let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
-        let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
-        let config = load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()?;
-        let class = claim_class(&config, claim)?;
+    for config in configs {
+        let class = claim_class(config)?;
 
         if best.as_ref().is_none_or(|second| class.rank < second.rank) {
             best = Some(class);
@@ -326,16 +373,8 @@ fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
 }
 
 /// One claim's class from its resolved config: the repo's `priority`, else the default class.
-fn claim_class(config: &Value, claim: &Claim) -> Option<Class> {
-    let has_branch = claim
-        .branch
-        .as_deref()
-        .is_some_and(|second| !second.is_empty());
-    let provider = config
-        .get("projectManagement")
-        .is_some_and(|pred| !pred.is_null());
-
-    if !config.get("buttons")?.as_array()?.is_empty() || (provider && has_branch) {
+fn claim_class(config: &Value) -> Option<Class> {
+    if !config.get("buttons")?.as_array()?.is_empty() {
         return None;
     }
     let queue = config.get("checkQueue")?;
@@ -389,7 +428,7 @@ fn now_ms() -> Option<String> {
 }
 
 /// Write `text` through a temp file and a rename, as `writeFileAtomic` does; None when it fails.
-fn write_atomic(file: &Path, text: &str) -> Option<()> {
+pub(crate) fn write_atomic(file: &Path, text: &str) -> Option<()> {
     std::fs::create_dir_all(file.parent()?).ok()?;
     ob_fs::write_atomic(file, text.as_bytes()).ok()?;
 
@@ -479,13 +518,12 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_or_button_in_the_repo_config_is_left_to_typescript() {
+    fn a_button_or_priority_rule_in_the_repo_config_is_left_to_typescript() {
         let (_d, env) = fixture(STATE, None);
         let repo = env.root.join("ws/app");
         std::fs::create_dir_all(&repo).unwrap();
 
         for config in [
-            "version: 1\nproject-management:\n  name: github\n  project: o/r\n",
             "version: 1\nbuttons:\n  - id: b\n    label: B\n    run: true\n",
             "version: 1\ncheck-queue:\n  priority-rules:\n    - branch: x\n      priority: high\n",
         ] {

@@ -1,0 +1,22 @@
+{
+  "links": [
+    {
+      "label": "20",
+      "url": "https://github.com/o/app/issues/20",
+      "item": {
+        "id": "20",
+        "title": "Cached",
+        "status": "open"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/20-c"
+  },
+  "at": 0,
+  "headline": "20 Cached",
+  "title": "Cached",
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false
+}

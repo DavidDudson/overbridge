@@ -112,7 +112,7 @@ default = 0
 
 [module-cycles.crates]
 ob-cache = 2
-ob-cli = 5
+ob-cli = 6
 ob-guard = 6
 ob-history = 5
 ob-mcp = 2

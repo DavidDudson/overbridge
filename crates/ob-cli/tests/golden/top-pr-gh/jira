@@ -1,0 +1,5 @@
+#!/bin/sh
+# jira issue view KEY --raw
+file="$GH_FIXTURE/jira-$3.json"
+[ -f "$file" ] || exit 1
+cat "$file"
