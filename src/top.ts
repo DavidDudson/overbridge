@@ -571,7 +571,7 @@ function parsePrView(out: string | undefined): PrView | undefined {
 }
 
 /** PR reads the server batched for one workspace, keyed by repo name then PR number: a view, or null for a PR GitHub did not return. */
-export type PrefetchedPrs = Record<string, { prs: Record<number, PrView | null | undefined>; /** The refetch failed; `prs` is the last reply. */ error?: string } | { error: string }>;
+type PrefetchedPrs = Record<string, { prs: Record<number, PrView | null | undefined>; /** The refetch failed; `prs` is the last reply. */ error?: string } | { error: string }>;
 
 /** How long a REST merge check that found no merge stands before the next one. */
 export const REST_MERGE_CHECK_MS = 5 * 60_000;

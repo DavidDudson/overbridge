@@ -4608,7 +4608,6 @@ dependencies = [
  "ob-mcp",
  "ob-mods",
  "ob-proc",
- "ob-request",
  "ob-request-cmd",
  "ob-testkit",
  "ob-work",
@@ -4671,6 +4670,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
@@ -4692,6 +4692,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4711,6 +4712,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "thiserror 2.0.21",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -4821,6 +4823,7 @@ dependencies = [
  "rstest",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4885,6 +4888,7 @@ dependencies = [
 name = "ob-gui-views"
 version = "2.0.0"
 dependencies = [
+ "ob-gui-api",
  "ob-proto",
  "pretty_assertions",
  "rstest",
@@ -5049,6 +5053,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5196,7 +5201,6 @@ name = "ob-section"
 version = "2.0.0"
 dependencies = [
  "ob-units",
- "rstest",
  "schemars",
  "serde",
  "serde_json",
@@ -5393,6 +5397,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
 ]

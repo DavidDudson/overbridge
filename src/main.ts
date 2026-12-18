@@ -598,8 +598,21 @@ async function runServer({ rest }: Ctx): Promise<number> {
 
 async function runServe({ rest }: Ctx): Promise<number> {
   opts(rest, {});
-  const { serve } = await import("./server");
-  await serve();
+  const { obdBinary, obdCommand } = await import("./server-net");
+  const bin = obdBinary();
+
+  if (!bin) throw new OverbridgeError("obd is not installed: set OVERBRIDGE_OBD_BIN or put obd on the PATH");
+  const { cmd, env } = obdCommand(bin);
+
+  return Bun.spawn({ cmd, env: { ...process.env, ...env }, stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+}
+
+/** Internal: the daemon's `GET /ws/<name>/spawn/agent` asks for the agent's launch spec as JSON. */
+async function runAgentSpawnSpec({ rest }: Ctx): Promise<number> {
+  const [ws] = rest;
+
+  if (!ws || rest.length !== 1) throw new OverbridgeError("usage: overbridge agent-spawn-spec <name>");
+  console.log(JSON.stringify((await import("./commands")).agentSpawnSpec(ws)));
 
   return 0;
 }
@@ -1049,6 +1062,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["pass-tick", runPassTick],
+  ["agent-spawn-spec", runAgentSpawnSpec],
   ["top", runTop],
   ["server", runServer],
   ["serve", runServe],

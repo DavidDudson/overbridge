@@ -1,6 +1,6 @@
 /** The workspace state card the server builds (`ob view sidebar`): its lane, glyph and colours for the sidebar, and a bounded feed that keeps the cards fresh. */
 import { ICON } from "./icons";
-import { isJsonObject } from "./json";
+import { isJsonObject, isJsonString, type JsonValue } from "./json";
 import { obView } from "./gui-views-run";
 import { COLORS, type Color } from "./term";
 
@@ -29,32 +29,32 @@ export interface StateCard {
 }
 
 const isLine = (value: unknown): value is StateLine =>
-  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- validating a JSON payload field by field
-  isJsonObject(value) && ["key", "class", "glyph", "color", "text"].every((field) => typeof value[field] === "string");
+  isJsonObject(value) && ["key", "class", "glyph", "color", "text"].every((field) => isJsonString(value[field]));
 
 const isCard = (value: unknown): value is StateCard =>
   isJsonObject(value) && isLine(value.headline) && Array.isArray(value.chips) && value.chips.every(isLine) && Array.isArray(value.pending);
 
+/** A `sidebar` view body: the parsed JSON, or its rows with their cards already typed. */
+type SidebarBody = JsonValue | { workspaces: readonly { ws: string; state?: StateCard | JsonValue }[] };
+
 /** The cards of a `sidebar` view body, by workspace; a row with no card, or a malformed one, has none. */
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- the body is the raw view JSON, validated row by row below
-export function cardsFrom(body: unknown): Map<string, StateCard> {
+export function cardsFrom(body: SidebarBody): Map<string, StateCard> {
   const cards = new Map<string, StateCard>();
   const rows = isJsonObject(body) && Array.isArray(body.workspaces) ? body.workspaces : [];
 
   for (const row of rows) {
-    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- row comes from raw JSON
-    if (isJsonObject(row) && typeof row.ws === "string" && isCard(row.state)) cards.set(row.ws, row.state);
+    if (isJsonObject(row) && isJsonString(row.ws) && isCard(row.state)) cards.set(row.ws, row.state);
   }
 
   return cards;
 }
 
 /** The glyph a card line names; a name the icon table lacks draws as the unknown glyph. */
-// SAFETY: the icon table is a string-valued record; the lookup falls back when the name is absent.
+// SAFETY: the icon table is a string-keyed record; a glyph name the server sends may be absent from it, which `??` covers
 export const glyphOf = (line: Pick<StateLine, "glyph">): string => (ICON as Record<string, string>)[line.glyph] ?? ICON.Unknown;
 
 /** The colour a card line names; a name the palette lacks draws grey. */
-// SAFETY: `in COLORS` has just established that the name is a palette key.
+// SAFETY: `line.color in COLORS` just checked that the name is a palette key
 export const colorOf = (line: Pick<StateLine, "color">): Color => (line.color in COLORS ? (line.color as Color) : "grey");
 
 /** The class of a card's headline. */
