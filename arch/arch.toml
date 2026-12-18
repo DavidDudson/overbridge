@@ -123,7 +123,7 @@ default = 0
 [pub-budget.crates]
 ob-gui-api = 36
 ob-apps = 25
-ob-browser = 14
+ob-browser = 28
 ob-job = 5
 ob-localreview = 3
 ob-findings = 3

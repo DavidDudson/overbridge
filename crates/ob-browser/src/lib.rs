@@ -5,10 +5,14 @@
 //! caller runs (launch, reveal, conceal, terminate). Nothing here spawns a process or reads a clock, so the
 //! lifecycle is tested without a browser.
 
+mod cdp;
 mod config;
 mod host;
+mod launch;
 
+pub use cdp::{DecodeError, Decoder, MAX_MESSAGE_BYTES, Message, encode};
 pub use config::{
     BrowserConfig, BrowserMode, ConfigError, DEFAULT_IDLE_CLOSE_MINUTES, ProfileScope,
 };
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
+pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
