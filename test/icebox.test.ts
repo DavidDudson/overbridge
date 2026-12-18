@@ -20,6 +20,7 @@ import { checkout } from "../src/commands";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+import { tsCli } from "./helpers/new-workspace";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -37,7 +38,7 @@ function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
-const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
+const ob = (args: string[]) => sh(tsCli(args), tmp);
 
 /** Marks `ws` as awaiting local review at its current head, as the agent's local_review_ready tool does. */
 function markReady(ws: string, wt: string, summary: string): void {
