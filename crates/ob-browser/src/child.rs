@@ -48,6 +48,12 @@ impl ChildProcess {
     ///
     /// The program could not be spawned.
     pub fn launch_piped(&mut self) -> Result<(u32, ChildStdin, ChildStdout), ProcessError> {
+        if !self.args.iter().any(|arg| arg == "--remote-debugging-pipe") {
+            return Err(ProcessError(
+                "the browser would never read its pipe without --remote-debugging-pipe".to_owned(),
+            ));
+        }
+
         let mut command = Command::new("sh");
 
         command
@@ -174,6 +180,18 @@ mod tests {
         process.terminate(pid);
         assert!(!process.alive(pid));
         assert!(!group_alive(pid), "a member of the group survived");
+    }
+
+    #[test]
+    fn a_piped_launch_without_the_pipe_flag_is_refused() {
+        let mut process = ChildProcess::new("sh".to_owned(), Vec::new(), Vec::new());
+
+        assert_eq!(
+            process.launch_piped().map(|(pid, _, _)| pid),
+            Err(ProcessError(
+                "the browser would never read its pipe without --remote-debugging-pipe".to_owned()
+            ))
+        );
     }
 
     #[test]

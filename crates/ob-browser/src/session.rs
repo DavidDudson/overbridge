@@ -42,7 +42,11 @@ impl CdpSession {
     /// # Errors
     ///
     /// The program could not be spawned.
-    pub fn start(program: String, args: Vec<String>, env: Vec<(String, String)>) -> Result<Self, SessionError> {
+    pub fn start(
+        program: String,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+    ) -> Result<Self, SessionError> {
         let mut process = ChildProcess::new(program, args, env);
         let (pid, input, output) = process.launch_piped()?;
         let (sender, events) = mpsc::channel();
@@ -112,7 +116,9 @@ fn read_messages(mut output: ChildStdout, sender: &Sender) {
 }
 
 fn forward(messages: Vec<Result<Message, DecodeError>>, sender: &Sender) -> bool {
-    messages.into_iter().all(|message| sender.send(message).is_ok())
+    messages
+        .into_iter()
+        .all(|message| sender.send(message).is_ok())
 }
 
 impl Drop for CdpSession {
@@ -139,6 +145,8 @@ mod tests {
             vec![
                 "-c".to_owned(),
                 "head -c1 <&3 >/dev/null; printf '{\"id\":1}\\0' >&4; sleep 30".to_owned(),
+                "stub".to_owned(),
+                "--remote-debugging-pipe".to_owned(),
             ],
             Vec::new(),
         )
