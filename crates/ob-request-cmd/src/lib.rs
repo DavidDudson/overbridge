@@ -24,6 +24,7 @@ mod replay;
 mod reply;
 mod run;
 mod store;
+mod submit;
 mod view;
 
 /// The commands this crate serves: leading words of `overbridge request`.
@@ -108,8 +109,6 @@ fn request_config(env: &Env) -> Option<serde_json::Value> {
     layers.to_json().get("request").cloned()
 }
 
-const HOUR_MS: i64 = 3_600_000;
-
 /// A whole-number setting of the `request` block, or its default.
 fn setting(config: &serde_json::Value, key: &str, default: i64) -> i64 {
     config
@@ -159,6 +158,32 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
                 .filter_map(|name| name.as_str().map(str::to_owned))
                 .collect()
         });
+    let cwd = real(&env.cwd.to_string_lossy());
+    let allow: Vec<Vec<String>> = config
+        .get("allow")
+        .and_then(serde_json::Value::as_array)
+        .map_or_else(Vec::new, |argvs| {
+            argvs
+                .iter()
+                .filter_map(|argv| {
+                    argv.as_array()?
+                        .iter()
+                        .map(|word| word.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .collect()
+        });
+    let new_id = || {
+        let mut bytes = [0_u8; 16];
+
+        getrandom::fill(&mut bytes).unwrap_or_default();
+
+        bytes
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+            .collect::<String>()
+    };
     let spawn: &dyn Fn(&run::ExecInput) -> store::Finished = &run::execute;
     let git_keys: &dyn Fn(&str, &str, &run::RequestEnv) -> Vec<String> = &run::local_config_keys;
     let runner = run::RunCtx {
@@ -169,7 +194,16 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
         real: &real,
         pass_env: &pass_env,
         output_bytes: usize::try_from(setting(&config, "outputBytes", 65_536)).unwrap_or(65_536),
-        grant_ms: setting(&config, "grantHours", 12).saturating_mul(HOUR_MS),
+        grant_ms: setting(&config, "grantHours", 12).saturating_mul(store::HOUR_MS),
+        cwd: &cwd,
+        limits: store::Limits {
+            max_pending: setting(&config, "maxPending", 3),
+            expiry_ms: setting(&config, "expirySeconds", 600).saturating_mul(1000),
+            max_per_hour: setting(&config, "maxPerHour", 20),
+        },
+        timeout_seconds: setting(&config, "timeoutSeconds", 120),
+        allow: &allow,
+        new_id: &new_id,
         exec: spawn,
         config_keys: git_keys,
     };

@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::cmd::route;
 use crate::reply::Facts;
 use crate::run::{ExecInput, RequestEnv, RunCtx};
-use crate::store::Finished;
+use crate::store::{Finished, Limits};
 
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).expect("create the copy");
@@ -135,6 +135,15 @@ fn every_recorded_command_prints_what_typescript_printed() {
             pass_env: &[],
             output_bytes: 65_536,
             grant_ms: 0,
+            cwd: "/unused",
+            limits: Limits {
+                max_pending: 3,
+                expiry_ms: 600_000,
+                max_per_hour: 20,
+            },
+            timeout_seconds: 120,
+            allow: &[],
+            new_id: &|| String::new(),
             exec: &no_exec,
             config_keys: &no_keys,
         };

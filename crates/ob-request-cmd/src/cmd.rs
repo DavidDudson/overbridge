@@ -1,7 +1,7 @@
 //! `overbridge request`: what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes
 //! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
 
-use crate::outcome::{EXIT_REFUSED, outcome_reply};
+use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
 use crate::reply::{Facts, Reply, USER_USAGE, reply, reply_owned};
 use crate::store::{
     Record, Status, StoreError, find_by_prefix, list_grants, list_requests, read_request,
@@ -10,26 +10,6 @@ use crate::store::{
 use crate::view::{age_text, describe_request, short_id};
 
 const USAGE: &str = "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]";
-
-const DEFAULT_WAIT_SECONDS: i64 = 100;
-const POLL_MS: i64 = 500;
-
-fn wait_for(facts: &Facts<'_>, id: &str, seconds: i64) -> Option<Record> {
-    let until = (facts.now)().saturating_add(seconds.saturating_mul(1000));
-
-    loop {
-        let record = read_request(facts.meta, id);
-        let now = (facts.now)();
-
-        if record
-            .as_ref()
-            .is_none_or(|found| found.status_at(now).is_terminal() || now >= until)
-        {
-            return record;
-        }
-        (facts.sleep)(POLL_MS);
-    }
-}
 
 /// `status` and `wait`: an agent reads its own workspace's request by id; anyone else's looks missing.
 fn follow_up(wait: bool, id: &str, seconds: i64, facts: &Facts<'_>) -> Reply {
@@ -228,6 +208,6 @@ pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Option<Result<Reply, 
         }
         None => Some(Ok(reply(1, &[USAGE, USER_USAGE]))),
         Some("help" | "--help") => Some(Ok(reply(0, &[USAGE, USER_USAGE]))),
-        Some(_) => None,
+        Some(_) => crate::submit::submit(args, facts).map(Ok),
     }
 }

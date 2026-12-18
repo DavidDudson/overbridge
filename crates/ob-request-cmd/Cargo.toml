@@ -16,6 +16,7 @@ ob-fs = { path = "../ob-fs" }
 ob-guard = { path = "../ob-guard" }
 ob-proc = { path = "../ob-proc" }
 ob-request-policy = { path = "../ob-request-policy" }
+getrandom.workspace = true
 regex.workspace = true
 rustix.workspace = true
 serde_json.workspace = true

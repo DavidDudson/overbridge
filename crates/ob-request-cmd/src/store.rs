@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use ob_fs::{Pace, SystemPace, write_atomic_mode};
-use ob_request_policy::argv_problem;
+use ob_request_policy::{WHY_MAX, argv_problem};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
@@ -131,6 +131,7 @@ pub(crate) struct Record {
     pub(crate) digest: String,
     pub(crate) permission: bool,
     pub(crate) started_at: Option<i64>,
+    pub(crate) decided_at: Option<i64>,
     pub(crate) refusal: Option<String>,
     pub(crate) result: Option<Finished>,
 }
@@ -267,6 +268,7 @@ fn fields_of(raw: &Map<String, Value>) -> Option<Record> {
         expires_at: number_field(raw, "expiresAt")?,
         timeout_ms: number_field(raw, "timeoutMs")?,
         started_at: number_field(raw, "startedAt"),
+        decided_at: number_field(raw, "decidedAt"),
         refusal: text_field(raw, "refusal"),
         result: raw
             .get("result")
@@ -506,6 +508,230 @@ pub(crate) fn add_grant(
     })?
 }
 
+/// The grant for this workspace, argv and folder, when one is still in force.
+pub(crate) fn find_grant(
+    meta: &Path,
+    (ws, argv_key, cwd): (&str, &str, &str),
+    now: i64,
+) -> Option<Grant> {
+    list_grants(meta, now)
+        .into_iter()
+        .find(|grant| grant.ws == ws && grant.argv_key == argv_key && grant.cwd == cwd)
+}
+
+/// Finished requests are kept this long.
+const KEEP_MS: i64 = 24 * HOUR_MS;
+/// A command the user denied is blocked this long, for everyone.
+const BLOCK_MS: i64 = HOUR_MS;
+/// The window the per-hour cap counts over.
+const RATE_WINDOW_MS: i64 = HOUR_MS;
+pub(crate) const HOUR_MS: i64 = 3_600_000;
+
+/// What the store caps: pending requests, how long one waits for the user, requests per hour.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Limits {
+    pub(crate) max_pending: i64,
+    pub(crate) expiry_ms: i64,
+    pub(crate) max_per_hour: i64,
+}
+
+/// Why a new request was not stored.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Refusal(pub(crate) String);
+
+/// What an agent asked for.
+#[derive(Debug)]
+pub(crate) struct NewRequest<'a> {
+    pub(crate) argv: &'a [String],
+    pub(crate) cwd: &'a str,
+    pub(crate) ws: &'a str,
+    pub(crate) session: Option<&'a str>,
+    pub(crate) turn: Option<&'a str>,
+    pub(crate) why: &'a str,
+    pub(crate) taint: &'a [String],
+    pub(crate) timeout_ms: i64,
+    /// A sudo command: stored for the user to see, never runnable.
+    pub(crate) manual: bool,
+}
+
+/// Each run of control characters becomes one space; the text is trimmed and cut to `max` UTF-16 units.
+fn clean_text(text: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut in_run = false;
+
+    for letter in text.chars() {
+        let control = letter <= '\u{1f}' || letter == '\u{7f}';
+
+        if !control {
+            out.push(letter);
+        } else if !in_run {
+            out.push(' ');
+        }
+        in_run = control;
+    }
+    let mut used = 0_usize;
+
+    js_trim(&out)
+        .chars()
+        .take_while(|letter| {
+            used = used.saturating_add(letter.len_utf16());
+
+            used <= max
+        })
+        .collect()
+}
+
+/// JavaScript's `trim`: white space and line terminators, with the byte order mark and without U+0085.
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(|letter: char| {
+        letter == '\u{feff}' || (letter != '\u{85}' && letter.is_whitespace())
+    })
+}
+
+/// Why a new request is refused, or None when it may be stored.
+fn refusal_of(all: &[Record], new: &NewRequest<'_>, limits: &Limits, now: i64) -> Option<String> {
+    let key = argv_key_of(new.argv);
+    let denied = all.iter().find(|found| {
+        !found.permission
+            && found.status == Status::Denied
+            && argv_key_of(&found.argv) == key
+            && now.saturating_sub(found.decided_at.unwrap_or(found.created_at)) < BLOCK_MS
+    });
+
+    if let Some(found) = denied {
+        let since = now.saturating_sub(found.decided_at.unwrap_or(found.created_at));
+        let minutes = since.saturating_add(30_000).div_euclid(60_000).max(1);
+
+        return Some(format!(
+            "the user denied this exact command {minutes} minute(s) ago; it is blocked for an hour"
+        ));
+    }
+    let mine: Vec<&Record> = all
+        .iter()
+        .filter(|found| found.ws == new.ws && !found.permission)
+        .collect();
+    let pending = mine
+        .iter()
+        .filter(|found| found.status_at(now) == Status::Pending)
+        .count();
+
+    if i64::try_from(pending).unwrap_or(i64::MAX) >= limits.max_pending {
+        return Some(format!(
+            "this workspace already has {} pending requests: wait for the user to decide them",
+            limits.max_pending
+        ));
+    }
+    let recent = mine
+        .iter()
+        .filter(|found| now.saturating_sub(found.created_at) < RATE_WINDOW_MS)
+        .count();
+
+    (i64::try_from(recent).unwrap_or(i64::MAX) >= limits.max_per_hour).then(|| {
+        format!(
+            "this workspace has made {} requests in the last hour",
+            limits.max_per_hour
+        )
+    })
+}
+
+/// The file of a new pending (or manual) request, keys in the order the TypeScript store writes them.
+fn new_file(id: &str, new: &NewRequest<'_>, limits: &Limits, now: i64) -> Map<String, Value> {
+    let base = Record {
+        id: id.to_owned(),
+        argv: new.argv.to_vec(),
+        cwd: new.cwd.to_owned(),
+        ws: new.ws.to_owned(),
+        why: String::new(),
+        tainted: false,
+        taint: Vec::new(),
+        created_at: now,
+        expires_at: now,
+        timeout_ms: new.timeout_ms,
+        status: Status::Pending,
+        digest: String::new(),
+        permission: false,
+        started_at: None,
+        decided_at: None,
+        refusal: None,
+        result: None,
+    };
+    let mut file = Map::new();
+    let status = if new.manual {
+        Status::Manual
+    } else {
+        Status::Pending
+    };
+
+    file.insert("v".to_owned(), json!(1));
+    file.insert("id".to_owned(), json!(id));
+    file.insert("argv".to_owned(), json!(new.argv));
+    file.insert("argvKey".to_owned(), json!(argv_key_of(new.argv)));
+    file.insert("cwd".to_owned(), json!(new.cwd));
+    file.insert("ws".to_owned(), json!(new.ws));
+    file.insert("why".to_owned(), json!(clean_text(new.why, WHY_MAX)));
+    file.insert("tainted".to_owned(), json!(!new.taint.is_empty()));
+    file.insert("taint".to_owned(), json!(new.taint));
+    file.insert("createdAt".to_owned(), json!(now));
+    file.insert(
+        "expiresAt".to_owned(),
+        json!(now.saturating_add(limits.expiry_ms)),
+    );
+    file.insert("timeoutMs".to_owned(), json!(new.timeout_ms));
+    file.insert("status".to_owned(), json!(status.name()));
+    file.insert("digest".to_owned(), json!(digest_of(&base)));
+
+    if let Some(session) = new.session.filter(|text| !text.is_empty()) {
+        file.insert("session".to_owned(), json!(session));
+    }
+
+    if let Some(turn) = new.turn.filter(|text| !text.is_empty()) {
+        file.insert("turn".to_owned(), json!(turn));
+    }
+
+    file
+}
+
+/// Store a request, or say why not: more than `max_pending` pending for the workspace, more than `max_per_hour` in the last hour, or the same
+/// argv denied within the last hour (by anyone). Finished requests older than a day are removed.
+pub(crate) fn create_request(
+    meta: &Path,
+    new: &NewRequest<'_>,
+    limits: &Limits,
+    new_id: &dyn Fn() -> String,
+    now: i64,
+) -> Result<Result<Record, Refusal>, StoreError> {
+    locked(meta, &SystemPace, || {
+        let all = list_requests(meta);
+
+        for old in all.iter().filter(|found| {
+            found.status_at(now).is_terminal() && now.saturating_sub(found.created_at) > KEEP_MS
+        }) {
+            drop(fs::remove_file(request_file(meta, &old.id)));
+        }
+
+        if let Some(reason) = refusal_of(&all, new, limits, now) {
+            return Ok(Err(Refusal(reason)));
+        }
+        let id = new_id();
+        let file = new_file(&id, new, limits, now);
+
+        save_raw(meta, &id, file.clone())?;
+        let record = parse_record(&Value::Object(file));
+
+        if let Some(found) = &record {
+            audit(
+                meta,
+                if new.manual { "manual" } else { "created" },
+                found,
+                now,
+                &[],
+            );
+        }
+
+        Ok(record.ok_or_else(|| Refusal("the new request did not read back".to_owned())))
+    })?
+}
+
 /// Drop every grant of `ws` (or only `argv_key`'s); returns how many went.
 pub(crate) fn revoke_grants(
     meta: &Path,
@@ -539,20 +765,17 @@ fn save_raw(meta: &Path, id: &str, raw: Map<String, Value>) -> Result<(), StoreE
     })
 }
 
-/// Append one line to `audit.jsonl`. Best effort: the request's own file is the record.
-pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: &[(&str, Value)]) {
-    let mut line = json!({
-        "at": now,
-        "event": event,
-        "id": record.id,
-        "ws": record.ws,
-        "program": record.argv.first(),
-        "argvKey": argv_key_of(&record.argv),
-        "tainted": record.tainted,
-    });
+/// Append one line to `audit.jsonl` with the keys `at`, `event`, `id` and `ws`, then `fields`. Best effort: the request's own file is the record.
+pub(crate) fn audit_line(
+    meta: &Path,
+    (event, id, ws): (&str, &str, &str),
+    now: i64,
+    fields: &[(&str, Value)],
+) {
+    let mut line = json!({ "at": now, "event": event, "id": id, "ws": ws });
 
     if let Some(map) = line.as_object_mut() {
-        for (key, value) in extra {
+        for (key, value) in fields {
             map.insert((*key).to_owned(), value.clone());
         }
     }
@@ -561,6 +784,18 @@ pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: 
         &requests_dir(meta).join("audit.jsonl"),
         &[line],
     ));
+}
+
+/// Append one line about `record` to `audit.jsonl`, with `extra` fields after the usual ones.
+pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: &[(&str, Value)]) {
+    let mut fields = vec![
+        ("program", json!(record.argv.first())),
+        ("argvKey", json!(argv_key_of(&record.argv))),
+        ("tainted", json!(record.tainted)),
+    ];
+
+    fields.extend(extra.iter().map(|(key, value)| (*key, value.clone())));
+    audit_line(meta, (event, &record.id, &record.ws), now, &fields);
 }
 
 /// Move a request from one of `from` to a new state with `patch` (fields set on its file). None when it is gone, in another state, or pending
