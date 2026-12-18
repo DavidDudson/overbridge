@@ -26,7 +26,7 @@ export interface PerfViews {
 /** A pane trusts a cache file this young; the server refreshes it more often than this. */
 export const PERF_CACHE_MAX_AGE_MS = 30_000;
 
-export const perfCacheFile = () => join(metaDir(), "perf.json");
+const perfCacheFile = () => join(metaDir(), "perf.json");
 
 /** Compute every view now. */
 export function computePerf(store: HistoryStore = historyStore(), now = Date.now(), deps: ViewDeps = defaultViewDeps()): PerfViews {

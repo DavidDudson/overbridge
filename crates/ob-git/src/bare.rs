@@ -212,33 +212,32 @@ pub fn add_worktree(
     Ok(())
 }
 
-/// Remove the worktree at `path` of `repo`'s bare clone (with `--force` when `force`), then prune the clone's worktree records; nothing
-/// happens when the clone is gone.
+/// Remove the worktree at `path` (`removeWorktree` of `src/git.ts`): git forgets it, and so does the folder. A repo with no bare clone has nothing to remove.
 ///
 /// # Errors
 /// The first git command that failed.
 pub fn remove_worktree(
     root: &Path,
-    repo: &str,
+    spec: &RepoSpec,
     path: &Path,
     force: bool,
     limit: Duration,
 ) -> Result<(), GitFailure> {
-    let bare = bare_path(root, repo);
+    let bare = bare_path(root, &spec.name);
 
     if !bare.exists() {
         return Ok(());
     }
     let bare_text = bare.to_string_lossy().into_owned();
+    let path_text = path.to_string_lossy().into_owned();
 
     if path.exists() {
-        let tree = path.to_string_lossy().into_owned();
         let mut args = vec!["-C", bare_text.as_str(), "worktree", "remove"];
 
         if force {
             args.push("--force");
         }
-        args.push(tree.as_str());
+        args.push(path_text.as_str());
         must(None, &args, limit)?;
     }
     must(None, &["-C", &bare_text, "worktree", "prune"], limit)?;

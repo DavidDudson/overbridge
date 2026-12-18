@@ -3,6 +3,7 @@
 
 mod args;
 mod caller;
+mod decide;
 mod env;
 mod failure;
 mod patch;
@@ -21,7 +22,14 @@ pub use crate::env::{Env, Reply};
 pub use crate::store::random_id;
 
 /// The words `ob` runs in Rust: the terminal forms of the served words.
-pub const ROUTES: &[&[&str]] = &[&["guard", "ls"], &["guard", "show"]];
+pub const ROUTES: &[&[&str]] = &[
+    &["guard", "ls"],
+    &["guard", "show"],
+    &["guard", "apply"],
+    &["guard", "reject"],
+    &["guard", "propose"],
+    &["guard", "draft"],
+];
 
 fn ls(env: &Env<'_>) -> Reply {
     let open: Vec<String> = list(env.meta)
@@ -78,6 +86,7 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
         "show" => Some(show(env, rest.first().map(String::as_str))),
         "propose" => Some(write::propose(env, rest)),
         "draft" => Some(write::draft(env, rest)),
+        "apply" | "reject" => Some(decide::decide(env, word.as_str(), rest)),
         _ => None,
     }
 }

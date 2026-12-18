@@ -109,7 +109,7 @@ const markedCandidates = (): string[] =>
     .map(([ws]) => ws);
 
 /** Candidates whose cache is old enough for the sweep to refresh. */
-export const staleCandidates = (now: number = Date.now()): string[] => sweepCandidates().filter((ws) => isDue(readTopCache(ws).at, now, MERGE_SWEEP_MS));
+const staleCandidates = (now: number = Date.now()): string[] => sweepCandidates().filter((ws) => isDue(readTopCache(ws).at, now, MERGE_SWEEP_MS));
 
 export interface SweepDeps {
   refresh: (ws: string) => void;
@@ -118,7 +118,7 @@ export interface SweepDeps {
   now: number;
 }
 
-export const defaultSweepDeps = (): SweepDeps => ({
+const defaultSweepDeps = (): SweepDeps => ({
   refresh: (ws) => {
     refreshTop(ws);
   },

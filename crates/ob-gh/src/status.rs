@@ -9,7 +9,7 @@ use crate::checks::{CheckBucket, FailClass, RERUN_BUDGET, classify};
 use crate::context::{ContextThread, PrContext};
 
 /// Lines of a failing check's log kept: `pr context` has the rest.
-pub const STATUS_TAIL_LINES: usize = 12;
+pub(crate) const STATUS_TAIL_LINES: usize = 12;
 
 const FIRST_LINE_CUT: usize = 140;
 
@@ -310,7 +310,7 @@ fn context_command(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> St
 
 /// `s` as one shell word: a check name is set by whoever can add a check to the PR, so it is never put in a command bare or double-quoted.
 #[must_use]
-pub fn shell_word(text: &str) -> String {
+pub(crate) fn shell_word(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 

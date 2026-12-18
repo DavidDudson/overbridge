@@ -6,7 +6,7 @@ use crate::num::{js_str, to_fixed};
 use crate::report::{duration, field, pad_end, text};
 
 /// What the text says with no PR row.
-pub const NO_PRS: &str =
+pub(crate) const NO_PRS: &str =
     "no PRs linked yet: they appear after `ob stats export` or a workspace removal reads them";
 
 /// `ago(ms)` of the PR views: `n/a` or the duration.
@@ -18,7 +18,7 @@ fn span(row: &Value, key: &str) -> String {
 
 /// Plain-text lines for the PR rows.
 #[must_use]
-pub fn pr_lines(rows: &[Value]) -> Vec<String> {
+pub(crate) fn pr_lines(rows: &[Value]) -> Vec<String> {
     rows.iter()
         .map(|path| {
             let cost = path
@@ -51,7 +51,7 @@ pub fn pr_lines(rows: &[Value]) -> Vec<String> {
 
 /// Plain-text lines for the cycle rows.
 #[must_use]
-pub fn cycle_lines(rows: &[Value]) -> Vec<String> {
+pub(crate) fn cycle_lines(rows: &[Value]) -> Vec<String> {
     rows.iter()
         .map(|ch| {
             let items: Vec<&str> = ch
@@ -79,7 +79,7 @@ pub fn cycle_lines(rows: &[Value]) -> Vec<String> {
 
 /// The `--by prs` text: the PR rows, then the cycle time per item.
 #[must_use]
-pub fn text_of(prs: &[Value], cycles: &[Value]) -> String {
+pub(crate) fn text_of(prs: &[Value], cycles: &[Value]) -> String {
     let mut lines = if prs.is_empty() {
         vec![NO_PRS.to_owned()]
     } else {

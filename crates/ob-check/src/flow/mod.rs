@@ -275,7 +275,7 @@ const fn ignore(_: &str) {}
 fn swallow<Item, ErrorKind>(_: Result<Item, ErrorKind>) {}
 
 impl shell::Deps for Deps<'_> {
-    fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
+    fn capture(&self, command: &str, dir: &Path) -> Result<String, args::CaptureError> {
         self.inner.capture(command, dir)
     }
 
@@ -711,24 +711,36 @@ const fn has_view(pred: &Parsed) -> bool {
 }
 
 /// A nested check inside a held run: the command runs at once, with no ticket and no history.
-fn run_nested(plan: &Plan) -> Result<Outcome, String> {
+fn run_nested(plan: &Plan) -> Result<Outcome, NestedError> {
     let inv = &plan.inv;
-    let (program, rest) = inv
-        .cmd
-        .split_first()
-        .ok_or_else(|| "empty command".to_owned())?;
+    let (program, rest) = inv.cmd.split_first().ok_or(NestedError::Empty)?;
     let status = Command::new(program)
         .args(rest)
         .current_dir(&inv.cwd)
         .envs(inv.env.iter().map(|(kind, val)| (kind, val)))
         .status()
-        .map_err(|err| format!("{program}: {err}"))?;
+        .map_err(|source| NestedError::Spawn {
+            program: program.clone(),
+            source,
+        })?;
 
     Ok(Outcome {
         code: exit_code_of(status),
         tail: String::new(),
         output: String::new(),
     })
+}
+
+/// Why a nested check's command did not run.
+#[derive(Debug, thiserror::Error)]
+enum NestedError {
+    #[error("empty command")]
+    Empty,
+    #[error("{program}: {source}")]
+    Spawn {
+        program: String,
+        source: std::io::Error,
+    },
 }
 
 /// `ms` as an `f64`, exact below 2^53, which no millisecond timestamp or span reaches.
@@ -951,7 +963,7 @@ fn finish(
     };
     let started = system_clock_ms();
     let outcome = if set(vars, HELD_ENV) {
-        run_nested(plan).map_err(|err| refused(log, &err))?
+        run_nested(plan).map_err(|err| refused(log, &err.to_string()))?
     } else {
         queued(&ctx, log)?
     };

@@ -10,7 +10,7 @@ use crate::prices::CostTotals;
 use crate::record::{Check, Tokens, Usage};
 
 mod keyed;
-pub use keyed::Keyed;
+pub(crate) use keyed::Keyed;
 
 /// A gap between turns longer than this counts as away, not waiting.
 const AWAY_AFTER_MS: f64 = 30.0 * 60_000.0;
@@ -67,7 +67,7 @@ fn obj<const LEN: usize>(pairs: [(&str, Value); LEN]) -> Value {
 
 /// `Tally`: how often and how long.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Tally {
+pub(crate) struct Tally {
     /// Calls.
     pub count: f64,
     /// Time in them.
@@ -87,7 +87,7 @@ impl Tally {
 
 /// Check runs of one class.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct CheckTally {
+pub(crate) struct CheckTally {
     /// Runs and their time.
     pub tally: Tally,
     /// Runs that ended non-zero on their own.
@@ -109,7 +109,7 @@ impl CheckTally {
 
 /// `GroupTally`: check runs of one group.
 #[derive(Debug, Clone, Default)]
-pub struct GroupTally {
+pub(crate) struct GroupTally {
     /// Runs and their time.
     pub tally: Tally,
     /// Runs that ended non-zero on their own.
@@ -127,7 +127,7 @@ pub struct GroupTally {
 impl GroupTally {
     /// As `JSON.stringify` writes it.
     #[must_use]
-    pub fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         obj([
             ("count", num(self.tally.count)),
             ("ms", num(self.tally.ms)),
@@ -145,12 +145,12 @@ impl GroupTally {
 
 /// `checkFailed`: a run that ended non-zero on its own; a killed run is not the command's failure.
 #[must_use]
-pub fn check_failed(rec: &Check) -> bool {
+pub(crate) fn check_failed(rec: &Check) -> bool {
     rec.exit != 0.0 && rec.killed != Some(true)
 }
 
 /// `addCheck`: add a check run to `groups`.
-pub fn add_check(groups: &mut Keyed<GroupTally>, rec: &Check) {
+pub(crate) fn add_check(groups: &mut Keyed<GroupTally>, rec: &Check) {
     let key = rec.group.as_deref().unwrap_or(&rec.command);
     let full = rec.full.as_deref().unwrap_or(&rec.command);
     let grp = groups.entry(key, GroupTally::default);
@@ -167,7 +167,7 @@ pub fn add_check(groups: &mut Keyed<GroupTally>, rec: &Check) {
 
 /// Claude Bash calls of one command label.
 #[derive(Debug, Clone, Default)]
-pub struct CommandTally {
+pub(crate) struct CommandTally {
     /// Calls and their time.
     pub tally: Tally,
     /// Context the calls added, summed over the `ctx_n` calls that were measured.
@@ -185,7 +185,7 @@ pub struct CommandTally {
 impl CommandTally {
     /// As `JSON.stringify` writes it.
     #[must_use]
-    pub fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         obj([
             ("count", num(self.tally.count)),
             ("ms", num(self.tally.ms)),
@@ -218,7 +218,7 @@ fn tokens_json(item: &Tokens) -> Map<String, Value> {
 }
 
 /// `addTokens`: add `t`'s token counts into `into`.
-pub fn add_tokens(into: &mut Tokens, item: &Tokens) {
+pub(crate) fn add_tokens(into: &mut Tokens, item: &Tokens) {
     into.input += item.input;
     into.output += item.output;
     into.cache_create += item.cache_create;
@@ -232,13 +232,13 @@ pub fn add_tokens(into: &mut Tokens, item: &Tokens) {
 
 /// `contextOf`: every input token the model read for a call.
 #[must_use]
-pub fn context_of(item: &Tokens) -> f64 {
+pub(crate) fn context_of(item: &Tokens) -> f64 {
     item.input + item.cache_create + item.cache_read
 }
 
 /// Token totals with the context sizes of the turns.
 #[derive(Debug, Clone, Default)]
-pub struct TokenTotals {
+pub(crate) struct TokenTotals {
     /// The totals.
     pub totals: Tokens,
     /// Turns that have a usage record.
@@ -278,7 +278,7 @@ impl TokenTotals {
 
 /// Compactions of Claude's context.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct CompactionStats {
+pub(crate) struct CompactionStats {
     /// Compactions.
     pub count: f64,
     /// Of them, automatic.
@@ -325,7 +325,7 @@ impl CompactionStats {
 
 /// Subagents of one type.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct SubagentTally {
+pub(crate) struct SubagentTally {
     /// Runs and their time.
     pub tally: Tally,
     /// Input (with cache) plus output tokens of the runs that kept their transcript.
@@ -350,7 +350,7 @@ impl SubagentTally {
 
 /// The fan-out: subagent runs, their time, tokens and cost.
 #[derive(Debug, Clone, Default)]
-pub struct SubagentStats {
+pub(crate) struct SubagentStats {
     /// Runs and their time.
     pub tally: Tally,
     /// Runs whose transcript was read for tokens.
@@ -395,7 +395,7 @@ impl SubagentStats {
 
 /// What the turns that invoked a skill spent.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct SkillCost {
+pub(crate) struct SkillCost {
     /// Turns.
     pub turns: f64,
     /// Input (with cache) plus output tokens.
@@ -422,7 +422,7 @@ impl SkillCost {
 
 /// A workspace's folded history (`Summary`).
 #[derive(Debug, Clone, Default)]
-pub struct Summary {
+pub(crate) struct Summary {
     /// `SessionStart` events.
     pub sessions: f64,
     /// Finished turns.
@@ -486,7 +486,7 @@ pub struct Summary {
 impl Summary {
     /// The summary as `JSON.stringify` writes it.
     #[must_use]
-    pub fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         obj([
             ("sessions", num(self.sessions)),
             ("turns", num(self.turns)),
@@ -526,7 +526,7 @@ impl Summary {
 
 /// What a wait was for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WaitKind {
+pub(crate) enum WaitKind {
     Permission,
     Question,
     Idle,
@@ -535,7 +535,7 @@ pub enum WaitKind {
 
 /// A stretch spent waiting on the user.
 #[derive(Debug, Clone)]
-pub struct WaitSpan {
+pub(crate) struct WaitSpan {
     pub kind: WaitKind,
     pub start: f64,
     pub end: f64,
@@ -544,7 +544,7 @@ pub struct WaitSpan {
 
 /// One tool call: `ToolSpan`.
 #[derive(Debug, Clone)]
-pub struct ToolSpan {
+pub(crate) struct ToolSpan {
     pub tool: String,
     pub start: f64,
     pub end: f64,
@@ -559,12 +559,11 @@ pub struct ToolSpan {
 
 /// One finished turn: prompt to stop (`TurnRow`).
 #[derive(Debug, Clone)]
-pub struct TurnRow {
+pub(crate) struct TurnRow {
     pub index: f64,
     pub session: Option<String>,
     pub start: f64,
     pub end: f64,
-    pub duration_ms: f64,
     pub tool_ms: f64,
     pub permission_ms: f64,
     pub question_ms: f64,
@@ -579,7 +578,7 @@ pub struct TurnRow {
 
 /// One compaction (`CompactionRow`).
 #[derive(Debug, Clone)]
-pub struct CompactionRow {
+pub(crate) struct CompactionRow {
     pub at: f64,
     pub session: Option<String>,
     pub trigger: Option<String>,
@@ -590,7 +589,7 @@ pub struct CompactionRow {
 
 /// One subagent run (`SubagentRow`).
 #[derive(Debug, Clone)]
-pub struct SubagentRow {
+pub(crate) struct SubagentRow {
     pub agent: String,
     pub ty: Option<String>,
     pub start: Option<f64>,
@@ -602,7 +601,7 @@ pub struct SubagentRow {
 
 /// A workspace's records, folded (`Folded`).
 #[derive(Debug, Clone, Default)]
-pub struct Folded {
+pub(crate) struct Folded {
     pub summary: Summary,
     pub turns: Vec<TurnRow>,
     pub compactions: Vec<CompactionRow>,
@@ -614,7 +613,7 @@ pub(crate) use folder::{fold, fold_rows};
 
 /// `mergeSummaries`: every workspace's summary added up. Tool time adds across workspaces, which run side by side.
 #[must_use]
-pub fn merge(list: &[&Summary]) -> Summary {
+pub(crate) fn merge(list: &[&Summary]) -> Summary {
     let mut out = Summary::default();
     for text in list {
         out.sessions += text.sessions;

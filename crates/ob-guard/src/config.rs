@@ -61,15 +61,25 @@ const MS_SLACK: f64 = 0.002;
 ///
 /// # Errors
 /// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
-pub fn load(src: &Sources<'_>) -> Result<Config, String> {
+pub fn load(src: &Sources<'_>) -> Result<Config, LoadError> {
     if let Some(hit) = read_cache(src) {
         return Ok(hit);
     }
 
-    let layers = ob_config::load_root_layers(src.config).map_err(|err| err.to_string())?;
+    let layers = ob_config::load_root_layers(src.config)?;
 
-    decode_layers(Some(layers.to_json()))
-        .ok_or_else(|| "the root config has no readable guard block".to_owned())
+    decode_layers(Some(layers.to_json())).ok_or(LoadError::NoGuardBlock)
+}
+
+/// Why the guard config could not be loaded.
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    /// The root config is unreadable or invalid.
+    #[error(transparent)]
+    Config(#[from] ob_config::ConfigError),
+    /// The root config parsed but holds no guard block the guard can read.
+    #[error("the root config has no readable guard block")]
+    NoGuardBlock,
 }
 
 /// The cached config when the file's key is the one for `src.config` right now.
@@ -369,11 +379,11 @@ mod tests {
         };
 
         assert_eq!(
-            load(&src),
-            Ok(Config {
+            load(&src).unwrap(),
+            Config {
                 native_allow: vec![],
                 ..expected()
-            })
+            }
         );
     }
 
@@ -389,6 +399,9 @@ mod tests {
             no_cache: false,
         };
 
-        assert!(load(&src).is_err(), "an unreadable config must not load");
+        assert!(
+            matches!(load(&src), Err(LoadError::Config(_))),
+            "an unreadable config must not load"
+        );
     }
 }

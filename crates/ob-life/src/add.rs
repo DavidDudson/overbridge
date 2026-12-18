@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_git::RepoSpec;
-use ob_ws::{Hook, HookContext, ScaffoldSite, ScaffoldWorkspace, Sinks, Site};
+use ob_ws::{Hook, HookContext, Report, ScaffoldSite, ScaffoldWorkspace, Sinks, Site};
 use serde_json::{Map, Value, json};
 
 use crate::Ctx;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::failure::Failure;
 use crate::layout::agent_dir;
 use crate::pr_record::own_command;
@@ -19,7 +19,7 @@ use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state,
 const USAGE: &str = "usage: overbridge add <repo>... [--ws name]";
 
 /// How long a git write may run: `RUN_TIMEOUT_MS` of `src/util.ts`, which `addWorktree` runs under.
-const GIT_LIMIT: Duration = Duration::from_mins(15);
+pub(crate) const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// Every registered repo, in the order `repos.toml` lists them.
 pub(crate) fn read_repos(root: &Path) -> Result<Vec<RepoSpec>, Failure> {
@@ -55,7 +55,12 @@ pub(crate) fn read_repos(root: &Path) -> Result<Vec<RepoSpec>, Failure> {
 
 /// The registered repo `name`: `repos.toml` names its url and, optionally, its default branch.
 pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
-    read_repos(&ctx.env.root)?
+    lookup_repo(&ctx.env.root, name)
+}
+
+/// The registered repo `name` of the registry under `root`.
+pub(crate) fn lookup_repo(root: &Path, name: &str) -> Result<RepoSpec, Failure> {
+    read_repos(root)?
         .into_iter()
         .find(|spec| spec.name == name)
         .ok_or_else(|| {
@@ -236,12 +241,29 @@ fn post_add(ctx: &mut Ctx<'_>, ws: &str, repo: &str) {
 
 /// Run the `hook` commands in the worktree `context` names; a failing one is reported on stderr, between the lines about it.
 pub(crate) fn run_hooks(ctx: &mut Ctx<'_>, hook: Hook, context: &HookContext<'_>) {
-    let own = own_command(ctx.var);
-    let tree = ctx.env.root.join(context.ws).join(context.repo);
+    drop(hooks_report(
+        &ctx.env.root,
+        ctx.var,
+        &mut *ctx.err,
+        hook,
+        context,
+    ));
+}
+
+/// `run_hooks` that also says how the hooks ended, for a caller that stops on a failure.
+pub(crate) fn hooks_report(
+    root: &Path,
+    var: &dyn Fn(&str) -> Option<String>,
+    err: &mut dyn Write,
+    hook: Hook,
+    context: &HookContext<'_>,
+) -> Report {
+    let own = own_command(var);
+    let tree = root.join(context.ws).join(context.repo);
     let buffer = RefCell::new(Vec::new());
     let (mut log, mut printed) = (Shared(&buffer), Shared(&buffer));
     let site = Site {
-        root: &ctx.env.root,
+        root,
         worktree: &tree,
         own: &own,
     };
@@ -249,13 +271,15 @@ pub(crate) fn run_hooks(ctx: &mut Ctx<'_>, hook: Hook, context: &HookContext<'_>
         log: &mut log,
         err: &mut printed,
     };
-    drop(ob_ws::run(&site, hook, context, &mut sinks));
-    drop(ctx.err.write_all(&buffer.take()));
+    let report = ob_ws::run(&site, hook, context, &mut sinks);
+    drop(err.write_all(&buffer.take()));
+
+    report
 }
 
 /// `overbridge add`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(words, &["ws"], &[])?;
+    let parsed = parse(words, &["ws"], &[])?;
 
     if parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));

@@ -282,7 +282,7 @@ pub(crate) fn cycle(links: &Value) -> Option<Map<String, Value>> {
 
 /// `prRows` of every workspace, kept when the PR was touched in the window (`since`; 0 is all time), as a JSON array.
 #[must_use]
-pub fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value {
+pub(crate) fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value {
     let mut out = Vec::new();
     for line in linked {
         if let Some(links) = line.links {
@@ -294,7 +294,7 @@ pub fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value
 
 /// `prRows` of every workspace with no window filter: what `overbridge history --by prs` starts from.
 #[must_use]
-pub fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
+pub(crate) fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
     let mut out = Vec::new();
     for line in linked {
         if let Some(links) = line.links {
@@ -385,7 +385,7 @@ fn cycle_row(links: &Value) -> Option<(Map<String, Value>, Option<f64>)> {
 
 /// `cycleRow` of every workspace's links, kept when merged in the window, as a JSON array.
 #[must_use]
-pub fn cycles(linked: &[Linked<'_>], since: f64) -> Value {
+pub(crate) fn cycles(linked: &[Linked<'_>], since: f64) -> Value {
     Value::Array(
         linked
             .iter()

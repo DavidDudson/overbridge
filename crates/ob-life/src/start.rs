@@ -19,14 +19,14 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::add::{get_repo, scaffold};
-use crate::args::{Parsed, parse_strict};
+use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
 use crate::layout::tab_spec;
 use crate::new::{check_agent, create_workspace, valid_name};
 use crate::opening::{Opening, log, require_tab, verify_agent};
 use crate::progress_facts::clear_local_facts;
-use crate::rollback::remove_new_workspace;
+use crate::rm::{RemoveIo, remove_workspace};
 use crate::start_agent::{ItemRef, agent_for, new_agent, require_plugins};
 use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
 use crate::state::{agent_of, read_state_value, read_workspace};
@@ -274,7 +274,13 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         },
     ) {
         // a refused claim must not leave an empty workspace behind
-        if let Err(Failure::Message(why)) = remove_new_workspace(ctx, name) {
+        let mut io = RemoveIo {
+            err: &mut *ctx.err,
+            mux: ctx.mux,
+            var: ctx.var,
+        };
+
+        if let Err(why) = remove_workspace(ctx.env, name, true, &mut io) {
             log(ctx, &format!("warning: {why}"));
         }
 
@@ -477,7 +483,7 @@ fn start_task(
 
 /// `overbridge start`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(
+    let parsed = parse(
         words,
         &[
             "prompt",

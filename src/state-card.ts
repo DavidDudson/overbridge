@@ -1,6 +1,6 @@
 /** The workspace state card the server builds (`ob view sidebar`): its lane, glyph and colours for the sidebar, and a bounded feed that keeps the cards fresh. */
 import { ICON } from "./icons";
-import { isJsonObject } from "./json";
+import { isJsonObject, isJsonString, type JsonValue } from "./json";
 import { obView } from "./gui-views-run";
 import { COLORS, type Color } from "./term";
 
@@ -14,7 +14,7 @@ export interface StateLine {
 }
 
 /** One kind of thing waiting on the user. */
-export interface StatePending {
+interface StatePending {
   kind: string;
   count: number;
   since: number;
@@ -29,31 +29,36 @@ export interface StateCard {
 }
 
 const isLine = (value: unknown): value is StateLine =>
-  isJsonObject(value) && ["key", "class", "glyph", "color", "text"].every((field) => typeof value[field] === "string");
+  isJsonObject(value) && ["key", "class", "glyph", "color", "text"].every((field) => isJsonString(value[field]));
 
 const isCard = (value: unknown): value is StateCard =>
   isJsonObject(value) && isLine(value.headline) && Array.isArray(value.chips) && value.chips.every(isLine) && Array.isArray(value.pending);
 
+/** A `sidebar` view body: the parsed JSON, or its rows with their cards already typed. */
+type SidebarBody = JsonValue | { workspaces: readonly { ws: string; state?: StateCard | JsonValue }[] };
+
 /** The cards of a `sidebar` view body, by workspace; a row with no card, or a malformed one, has none. */
-export function cardsFrom(body: unknown): Map<string, StateCard> {
+export function cardsFrom(body: SidebarBody): Map<string, StateCard> {
   const cards = new Map<string, StateCard>();
   const rows = isJsonObject(body) && Array.isArray(body.workspaces) ? body.workspaces : [];
 
   for (const row of rows) {
-    if (isJsonObject(row) && typeof row.ws === "string" && isCard(row.state)) cards.set(row.ws, row.state);
+    if (isJsonObject(row) && isJsonString(row.ws) && isCard(row.state)) cards.set(row.ws, row.state);
   }
 
   return cards;
 }
 
 /** The glyph a card line names; a name the icon table lacks draws as the unknown glyph. */
+// SAFETY: the icon table is a string-keyed record; a glyph name the server sends may be absent from it, which `??` covers
 export const glyphOf = (line: Pick<StateLine, "glyph">): string => (ICON as Record<string, string>)[line.glyph] ?? ICON.Unknown;
 
 /** The colour a card line names; a name the palette lacks draws grey. */
+// SAFETY: `line.color in COLORS` just checked that the name is a palette key
 export const colorOf = (line: Pick<StateLine, "color">): Color => (line.color in COLORS ? (line.color as Color) : "grey");
 
 /** The class of a card's headline. */
-export const CardClass = { Pending: "pending", Failure: "failure", Running: "running", Waiting: "waiting", Rest: "rest" } as const;
+const CardClass = { Pending: "pending", Failure: "failure", Running: "running", Waiting: "waiting", Rest: "rest" } as const;
 
 /** What the sidebar groups a card under. */
 export const CardLane = { NeedsYou: "needs-you", Checking: "checking", Waiting: "waiting", Watching: "watching", Working: "working", Stopped: "stopped" } as const;

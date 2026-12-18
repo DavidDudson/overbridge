@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = mkdtempSync(join(tmpdir(), "ob-git-env-"));
+
 process.env.OVERBRIDGE_ROOT = root;
+
 process.env.OVERBRIDGE_SELF = "/usr/bin/ob";
 
 const { agentGitEnv } = await import("../../../../src/git-hook");
@@ -32,31 +34,43 @@ function repo(name: string, hook: string | undefined): string {
 
 const withHook = repo("with-hook", FRAMEWORK);
 const bare = repo("no-hook", undefined);
-const config = (skip: boolean, run?: string) => ({ skip, ...(run === undefined ? {} : { run }) });
+const config = (skip: boolean, run?: string) => (run === undefined ? { skip } : { skip, run });
 const scripts = () => Object.fromEntries(readdirSync(hooksDir).sort().map((name) => [name, [readFileSync(join(hooksDir, name), "utf8"), (statSync(join(hooksDir, name)).mode & 0o777).toString(8)]]));
 
-const agent: Record<string, unknown> = {};
+const agent: Record<string, ReturnType<typeof agentGitEnv>> = {};
+
 const run = (name: string, env: Record<string, string>, worktrees: { dir: string; config: ReturnType<typeof config> }[]) => {
+  // SAFETY: the golden passes bare {dir, config} pairs; agentGitEnv reads only those two fields
   agent[name] = agentGitEnv("w1", env, worktrees as never);
 };
+
 run("skip", base, [{ dir: withHook, config: config(true) }]);
+
 const written = scripts();
+
 run("run-configured", base, [{ dir: bare, config: config(true, "make lint") }, { dir: withHook, config: config(true, "make lint") }]);
+
 run("keep", base, [{ dir: withHook, config: config(false) }]);
+
 run("no-hook", base, [{ dir: bare, config: config(true) }]);
+
 run("none", base, []);
+
 run("appends", { ...base, GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "a.b", GIT_CONFIG_VALUE_0: "1", GIT_CONFIG_KEY_1: "c.d", GIT_CONFIG_VALUE_1: "2" }, [{ dir: withHook, config: config(true) }]);
+
 run("already-set", { ...base, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: hooksDir }, [{ dir: withHook, config: config(true) }]);
 
 const self = ["/usr/bin/bun", "/opt/ob dir/cli.ts"];
-const envs: Record<string, Record<string, string>> = {
+
+const envs = {
   empty: {},
   two: { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "a.b", GIT_CONFIG_VALUE_0: "1", GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: "/x/git-hooks" },
   junk: { GIT_CONFIG_COUNT: "abc" },
   negative: { GIT_CONFIG_COUNT: "-1" },
   fractional: { GIT_CONFIG_COUNT: "1.5" },
   other: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/elsewhere" },
-};
+} satisfies Record<string, Record<string, string>>;
+
 const pure = {
   script: hookScript(self, "/x/git-hooks", "pre-commit", shellQuote),
   scriptPlain: hookScript(["/usr/bin/ob"], "/x/git-hooks", "pre-push", shellQuote),
@@ -64,7 +78,10 @@ const pure = {
   withoutHooksPath: Object.fromEntries(Object.entries(envs).map(([name, env]) => [name, withoutHooksPath(env, "/x/git-hooks")])),
   quote: ["plain-1_2.x", "has space", "it's", "", "a/b:c=d,e@f%g+h"].map((arg) => [arg, shellQuote(arg)]),
 };
+
 const scratch = scratchEnv("w1");
 const text = JSON.stringify({ agent, scripts: written, pure, scratch }, null, 2).replaceAll(root, "@ROOT@");
+
 writeFileSync(join(import.meta.dir, "git-env.json"), text + "\n");
+
 rmSync(root, { recursive: true, force: true });

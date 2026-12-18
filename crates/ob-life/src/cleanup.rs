@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::add::read_repos;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::cleanup_gather::{Claim, LocalDeps, RemoteDeps, Target, TargetRepo, gather_facts};
 use crate::cleanup_rounds::{
     Exec, Facts, Limits, Processes, ReadError, load_facts, save_facts, scan_in_rounds,
@@ -44,7 +44,7 @@ fn is_orchestration(name: &str) -> bool {
 }
 
 /// A workspace name: a letter or digit, then letters, digits, \`.\`, \`_\` and \`-\` (`NAME_RE`).
-fn is_name(name: &str) -> bool {
+pub(crate) fn is_name(name: &str) -> bool {
     let mut letters = name.chars();
 
     letters
@@ -61,32 +61,8 @@ fn real(path: PathBuf) -> PathBuf {
     std::fs::canonicalize(&path).unwrap_or(path)
 }
 
-/// Paths of the worktrees registered in `repo`'s bare clone, from `git worktree list --porcelain`.
-fn registered_worktrees(root: &Path, repo: &str, limit: Duration) -> Vec<PathBuf> {
-    let bare = ob_git::bare_path(root, repo);
-
-    if !bare.exists() {
-        return Vec::new();
-    }
-    let mut command = std::process::Command::new("git");
-    command
-        .arg("-C")
-        .arg(&bare)
-        .args(["worktree", "list", "--porcelain"]);
-    let Ok(listed) = ob_spawn::capture(&mut command, limit) else {
-        return Vec::new();
-    };
-
-    listed
-        .stdout
-        .lines()
-        .filter_map(|line| line.strip_prefix("worktree "))
-        .map(PathBuf::from)
-        .collect()
-}
-
 /// The registered worktrees of every repo that sit inside `name`'s folder.
-fn worktrees_in(
+pub(crate) fn worktrees_in(
     root: &Path,
     specs: &[RepoSpec],
     name: &str,
@@ -97,7 +73,7 @@ fn worktrees_in(
     specs
         .iter()
         .flat_map(|spec| {
-            registered_worktrees(root, &spec.name, limit)
+            ob_git::registered_worktrees(root, &spec.name, limit)
                 .into_iter()
                 .map(real)
                 .filter(|path| path.starts_with(&dir) && *path != dir)
@@ -109,7 +85,7 @@ fn worktrees_in(
 
 /// Whether `name` is a folder under the root that state does not list and that was a workspace: it holds a registered
 /// worktree or a generated `.claude` or `.agents` folder. Any other folder under the root is not overbridge's.
-fn is_orphan(
+pub(crate) fn is_orphan(
     root: &Path,
     specs: &[RepoSpec],
     name: &str,
@@ -206,18 +182,31 @@ fn targets(
 }
 
 /// Entries of a workspace folder that are neither one of `worktrees` (folder names) nor generated.
-fn stray_files(dir: &Path, worktrees: &[String]) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut found: Vec<String> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| !worktrees.contains(name) && !GENERATED.contains(&name.as_str()))
-        .collect();
+///
+/// A folder that is not there lists nothing. One that is there but cannot be read, or an entry of it that cannot, is an error, as
+/// `readdirSync` throws in TypeScript: an unread folder must never read as one with no stray files.
+pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Result<Vec<String>, ReadError> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let unread =
+        |fault: std::io::Error| ReadError::new(format!("cannot read {}: {fault}", dir.display()));
+    let mut found: Vec<String> = Vec::new();
+
+    for entry in std::fs::read_dir(dir).map_err(unread)? {
+        let name = entry
+            .map_err(unread)?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+
+        if !worktrees.contains(&name) && !GENERATED.contains(&name.as_str()) {
+            found.push(name);
+        }
+    }
     found.sort_by(|left, right| natural(left, right));
 
-    found
+    Ok(found)
 }
 
 /// Milliseconds as the float the agent-state reader takes; an unrepresentable one reads as far in the future.
@@ -288,7 +277,7 @@ impl LocalDeps for Reads<'_> {
         })
     }
 
-    fn stray_files(&self, ws: &str, repos: &[String]) -> Vec<String> {
+    fn stray_files(&self, ws: &str, repos: &[String]) -> Result<Vec<String>, ReadError> {
         stray_files(&self.env.root.join(ws), repos)
     }
 
@@ -396,7 +385,7 @@ fn fetch_all(ctx: &mut Ctx<'_>, specs: &[RepoSpec], limit: Duration) {
 }
 
 /// The scan's limits: the root `config.yml`'s `cleanup` block over the defaults; a root config that does not load gives the defaults.
-fn root_limits(root: &Path) -> Limits {
+pub(crate) fn root_limits(root: &Path) -> Limits {
     let top = std::fs::read_to_string(root.join("config.yml"))
         .ok()
         .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok());
@@ -409,7 +398,7 @@ fn root_limits(root: &Path) -> Limits {
 
 /// `overbridge cleanup`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(words, &[], &["json", "no-fetch", "dry-run"])?;
+    let parsed = parse(words, &[], &["json", "no-fetch", "dry-run"])?;
 
     if !parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));
@@ -531,7 +520,36 @@ mod tests {
 
         assert_eq!(
             stray_files(dir.path(), &["app".to_owned()]),
-            vec!["b.txt".to_owned(), "notes.txt".to_owned()]
+            Ok(vec!["b.txt".to_owned(), "notes.txt".to_owned()])
         );
+    }
+
+    #[test]
+    fn a_missing_folder_has_no_strays() {
+        let dir = tempfile::tempdir().expect("tmp");
+
+        assert_eq!(stray_files(&dir.path().join("gone"), &[]), Ok(Vec::new()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_folder_is_an_error_not_an_empty_list() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().expect("tmp");
+        let locked = dir.path().join("w1");
+
+        std::fs::create_dir_all(&locked).expect("dir");
+        std::fs::write(locked.join("notes.txt"), "").expect("file");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+        let root = std::fs::read_dir(&locked).is_ok();
+        let got = stray_files(&locked, &[]);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        // root reads any folder, so there is nothing to refuse
+        if root {
+            return;
+        }
+        assert!(got.expect_err("unreadable").why.starts_with("cannot read "));
     }
 }

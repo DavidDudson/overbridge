@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HELD_ENV } from "../src/check-queue";
 import { registerRepo } from "./helpers/register-repo";
+import { cliCmd } from "./helpers/e2e";
 
 /** The audited commands (`scratch-tree`) through the real CLI, against a temp root and a local "remote". */
 
@@ -27,7 +28,7 @@ const env = (name = "") => ({
 
 /** Run the CLI as the agent of workspace `as`, from `cwd`. */
 function ob(args: string[], as = "", cwd = tmp) {
-  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd, env: env(as), stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync({ cmd: [...cliCmd(), ...args], cwd, env: env(as), stdout: "pipe", stderr: "pipe" });
 
   return { code: p.exitCode, out: p.stdout.toString().trim(), err: p.stderr.toString().trim() };
 }
