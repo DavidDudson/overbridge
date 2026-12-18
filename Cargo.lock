@@ -2334,6 +2334,7 @@ dependencies = [
 name = "ob-pty"
 version = "2.0.0"
 dependencies = [
+ "ob-config",
  "ob-fs",
  "portable-pty",
  "pretty_assertions",

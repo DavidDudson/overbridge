@@ -38,6 +38,7 @@ bytes = "1.12"
 rustix = { version = "1.1", default-features = false, features = [
   "std",
   "process",
+  "fs",
   "net",
   "event",
   "time",
