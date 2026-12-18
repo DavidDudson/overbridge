@@ -189,3 +189,58 @@ case "${2:-}" in
   checkoutcatalog*) printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"feat/layer-a","pullRequest":{"number":8}},{"branch":"feat/layer-b","pullRequest":{"number":7}}]}]}\n' > "$root/.bare/app.git/gh-stack" ;;
   checkouthook*) printf 'defaults:\n  hooks:\n    post-checkout:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH pr=$OVERBRIDGE_PR" >&2'"'"'\n' > "$root/config.yml" ;;
 esac
+
+# cleanup variants: a fake gh that answers the reads the scan makes from files beside it (pulls-<branch>.json, pull-<n>.json, search.json,
+# issue-<n>.state, repo.txt); a read with no file answers as GitHub does for nothing found. w9 (cleanuporphan) is a folder state does not list.
+case "${2:-}" in
+  cleanup*)
+    git -C "$root/.bare/app.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    mkdir -p "$root/home" "$root/bin"
+    cat > "$root/bin/gh" <<'GH'
+#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
+[ -e "$here/gh-down" ] && { echo "gh: down" >&2; exit 1; }
+case "$1 $2" in
+  "api repos/{owner}/{repo}/pulls?head="*)
+    branch="${2#*head={owner\}:}"; branch="${branch%%&*}"
+    if [ -e "$here/pulls-$branch.json" ]; then cat "$here/pulls-$branch.json"; else echo '[]'; fi ;;
+  "api repos/{owner}/{repo}/pulls/"*)
+    [ -e "$here/pull-${2##*/}.json" ] && cat "$here/pull-${2##*/}.json" || { echo "gh: Not Found" >&2; exit 1; } ;;
+  "api search/issues?"*) if [ -e "$here/search.json" ]; then cat "$here/search.json"; else echo '{"items":[]}'; fi ;;
+  "api repos/{owner}/{repo}/commits/"*) echo '[]' ;;
+  "issue view")
+    [ -e "$here/issue-$3.state" ] && cat "$here/issue-$3.state" || { echo "gh: Not Found" >&2; exit 1; } ;;
+  *) echo "fake gh: $*" >&2; exit 2 ;;
+esac
+GH
+    chmod +x "$root/bin/gh"
+    ;;
+esac
+merged='[{"number":5,"state":"closed","merged_at":"2026-01-01T00:00:00Z","head":{"ref":"feat/x"},"html_url":"https://github.com/o/r/pull/5","title":"x"}]'
+case "${2:-}" in
+  cleanupmerged*) printf '%s\n' "$merged" > "$root/bin/pulls-feat%2Fx.json" ;;
+esac
+case "${2:-}" in
+  cleanupdirty*) printf '%s\n' "$merged" > "$root/bin/pulls-feat%2Fx.json"; echo hi > "$root/w1/app/dirty.txt" ;;
+  cleanupstray*) printf '%s\n' "$merged" > "$root/bin/pulls-feat%2Fx.json"; echo hi > "$root/w1/notes.txt" ;;
+  cleanupbusy*) printf '%s\n' "$merged" > "$root/bin/pulls-feat%2Fx.json"; mkdir -p "$root/.overbridge/agent"; echo '{"state":"busy","at":4102444800000}' > "$root/.overbridge/agent/w1.json" ;;
+  cleanupopen*) printf '[{"number":6,"state":"open","merged_at":null,"head":{"ref":"feat/x"},"html_url":"https://github.com/o/r/pull/6","title":"x"}]\n' > "$root/bin/pulls-feat%2Fx.json" ;;
+  cleanupdown*) : > "$root/bin/gh-down" ;;
+  cleanuporphan*)
+    mkdir -p "$root/w9/.claude"
+    git -C "$root/.bare/app.git" worktree add -q --detach "$root/w9/app" main
+    echo hi > "$root/w9/notes.txt" ;;
+  cleanupitem*)
+    mkdir -p "$root/gh-app-12"
+    git -C "$root/.bare/app.git" worktree add -q -b 12-thing "$root/gh-app-12/app" main
+    jq '.workspaces["gh-app-12"] = {created: "2026-01-04T00:00:00.000Z", repos: {app: {branch: "12-thing"}}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+    mkdir -p "$root/.bare/app.git/info" && echo overbridge.yml >> "$root/.bare/app.git/info/exclude"
+    printf 'project-management:\n  name: github\n  project: o/r\n' > "$root/gh-app-12/app/overbridge.yml"
+    printf 'project-management:\n  name: github\n  project: o/r\n' > "$root/w1/app/overbridge.yml"
+    case "${2:-}" in
+      cleanupitemdone*) echo CLOSED > "$root/bin/issue-12.state" ;;
+      *) echo OPEN > "$root/bin/issue-12.state" ;;
+    esac ;;
+esac

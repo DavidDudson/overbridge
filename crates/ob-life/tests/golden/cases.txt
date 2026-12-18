@@ -122,3 +122,23 @@ checkoutheld-stack-claimed | w2 | checkout app '#7'
 checkoutremoving-note | w2 | checkout app feat/x
 checkoutcatalog-shows-stack | w2 | checkout app feat/layer-a
 checkouthook-post-checkout | w2 | checkout app '#5'
+
+# cleanup: the report over a fake gh (see world.sh); --no-fetch except where the fetch is the point
+cleanup-plain | - | cleanup --no-fetch
+cleanup-json | - | cleanup --no-fetch --json
+cleanup-dry-run-is-accepted | - | cleanup --no-fetch --dry-run
+cleanup-fetches-first | - | cleanup
+cleanup-usage | - | cleanup extra
+cleanup-bad-option | - | cleanup --nope
+cleanupmerged-removes | - | cleanup --no-fetch
+cleanupmerged-json | - | cleanup --no-fetch --json
+cleanupdirty-reviews | - | cleanup --no-fetch
+cleanupstray-reviews | - | cleanup --no-fetch --json
+cleanupbusy-reviews | - | cleanup --no-fetch
+cleanupopen-keeps | - | cleanup --no-fetch
+cleanupdown-unreadable | - | cleanup --no-fetch
+cleanupdown-json | - | cleanup --no-fetch --json
+cleanuporphan-lists-folder | - | cleanup --no-fetch
+cleanuporphan-json | - | cleanup --no-fetch --json
+cleanupitemdone-removes | - | cleanup --no-fetch
+cleanupitemopen-asks | - | cleanup --no-fetch --json
