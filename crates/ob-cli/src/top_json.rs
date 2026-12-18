@@ -11,7 +11,7 @@ const DIGITS: usize = 15;
 
 /// A read this port cannot serve: the caller leaves the command to TypeScript.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unserved;
+pub(crate) struct Unserved;
 
 /// A JSON value with its object keys in file order.
 #[derive(Debug, Clone, PartialEq, Eq)]

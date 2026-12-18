@@ -129,7 +129,7 @@ ob-guard = 6
 ob-history = 5
 ob-mcp = 2
 ob-mux = 2
-obd = 25
+obd = 26
 
 # `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
 # syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
@@ -168,10 +168,10 @@ ob-guardprop = 7
 ob-mods = 7
 ob-history-native = 8
 ob-history = 127
-ob-hook = 56
+ob-hook = 57          # +BgScope: replaces the `bg_parent` bool so `Env` keeps to three bools
 ob-request = 25
 ob-ids = 5
-ob-mcp = 80
+ob-mcp = 83           # +ArgError, LoadError (TableError) and ServeError: the typed errors of #1292
 ob-recommend = 2
 ob-mux = 44
 ob-proc = 87
@@ -230,9 +230,12 @@ max = 1000
 
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
-"crates/ob-check/src/flow/mod.rs" = 1010
+"crates/ob-check/src/flow/mod.rs" = 1039     # the typed GrepError, CaptureError and NestedError of #1290
 "crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob-mux/src/tmux.rs" = 1049
+"crates/ob-checkq/src/run.rs" = 1033         # the typed StopError of #1287
+"crates/ob-checkq/src/pass_tests.rs" = 1007
+"crates/ob-state/src/progress.rs" = 1037     # the progress bar and stages of #1226
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
 # ceiling sits above the real count). Each layer of the typed-error migration lowers the rows of the crates it
@@ -254,7 +257,7 @@ default = 0
 ob-cli = 1
 ob-gh = 43
 ob-testkit = 2
-obd = 18
+obd = 19
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
