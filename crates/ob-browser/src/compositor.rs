@@ -80,7 +80,7 @@ impl<R: Runner> Compositor for Hyprland<R> {
     fn show(&mut self, class: &str, workspace: &str, rect: Rect) -> Result<(), CompositorError> {
         let window = selector(class)?;
 
-        if !(plain(workspace) || workspace.chars().all(|part| part.is_ascii_digit())) {
+        if !plain(workspace) {
             return Err(CompositorError(format!("not a workspace: {workspace}")));
         }
 
