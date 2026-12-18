@@ -72,6 +72,12 @@ impl Palette {
         }
     }
 
+    /// The colour at a palette index, as the program asks for it (a colour query).
+    #[must_use]
+    pub fn resolve_index(&self, index: usize) -> u32 {
+        u8::try_from(index).map_or(self.foreground, |index| self.indexed(index))
+    }
+
     fn indexed(&self, index: u8) -> u32 {
         if index < FIRST_CUBE {
             return self

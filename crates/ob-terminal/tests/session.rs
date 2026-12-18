@@ -113,9 +113,10 @@ fn serve(
     if op == "attach" && script.refuse.is_none() {
         for (tag, payload) in &script.frames {
             let length = u32::try_from(payload.len())?;
-            stream.write_all(&[*tag])?;
-            stream.write_all(&length.to_be_bytes())?;
-            stream.write_all(payload)?;
+            let mut framed = vec![*tag];
+            framed.extend_from_slice(&length.to_be_bytes());
+            framed.extend_from_slice(payload);
+            stream.write_all(&framed)?;
         }
     }
     Ok(())
@@ -211,7 +212,7 @@ fn a_running_session_is_attached_without_a_spawn_and_its_replay_fills_the_screen
     )?;
 
     let mut session = open(&daemon)?;
-    session.pump(WAIT)?;
+    pump_all(&mut session)?;
 
     assert_eq!(daemon.ops()?, ["list", "attach", "resize"]);
     assert_eq!(

@@ -4,9 +4,12 @@
 mod grid;
 mod keys;
 mod palette;
+mod pane;
+mod route;
 mod view;
 
 pub use grid::{Metrics, advance_cells};
 pub use keys::key_event;
 pub use palette::Palette;
+pub use pane::{PaneConfig, PaneKind, TerminalPane, session_id, shell_request};
 pub use view::{PointerPhase, TerminalConfig, TerminalEvent, TerminalView};

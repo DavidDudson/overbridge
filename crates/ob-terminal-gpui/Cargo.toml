@@ -10,7 +10,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-channel = "2"
 gpui = "0.3.0"
+ob-gui-api = { path = "../ob-gui-api" }
 ob-terminal = { path = "../ob-terminal" }
 
 [dev-dependencies]

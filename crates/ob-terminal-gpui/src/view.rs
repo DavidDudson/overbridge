@@ -155,6 +155,8 @@ pub struct TerminalView {
     bounds: Bounds<Pixels>,
     grid: (u16, u16),
     preedit: String,
+    /// Where the last drag report was, so a move inside the same half cell is not reported again.
+    last_drag: Option<(CellPoint, CellSide)>,
     sink: Sink,
 }
 
@@ -187,8 +189,15 @@ impl TerminalView {
             bounds: Bounds::default(),
             grid: (0, 0),
             preedit: String::new(),
+            last_drag: None,
             sink: Box::new(sink),
         }
+    }
+
+    /// The handle that decides whether keys reach this view.
+    #[must_use]
+    pub const fn focus_handle(&self) -> &FocusHandle {
+        &self.focus
     }
 
     /// Shows a new snapshot.
@@ -276,6 +285,14 @@ impl TerminalView {
             return;
         };
         let (cell, side) = self.cell_at(position);
+        if phase == PointerPhase::Drag {
+            if self.last_drag == Some((cell, side)) {
+                return;
+            }
+            self.last_drag = Some((cell, side));
+        } else {
+            self.last_drag = None;
+        }
         self.emit(TerminalEvent::Pointer {
             phase,
             button,
