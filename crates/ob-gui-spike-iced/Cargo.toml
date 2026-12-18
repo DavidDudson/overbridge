@@ -1,0 +1,23 @@
+[package]
+name = "ob-gui-spike-iced"
+description = "THROWAWAY spike for #1063: the #590 GPUI spike redone in iced 0.14 (wgpu, Wayland). Never merged."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "panes-iced"
+path = "src/bin/panes/main.rs"
+
+[dependencies]
+# Same backends as the GPUI spike (wayland + x11); tokio executor because iced_term already needs tokio.
+iced = { version = "0.14.0", default-features = false, features = ["wgpu", "wayland", "x11", "crisp", "web-colors", "tokio", "advanced", "canvas"] }
+iced_term = "0.8.0"
+ob-proto = { path = "../ob-proto" }
+ob-view = { path = "../ob-view" }
+serde_json.workspace = true
+similar = "2.7"
