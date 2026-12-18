@@ -39,12 +39,17 @@ fn default_name(source: &str) -> String {
 }
 
 /// Remove a mod's folder, or only the link to a linked one.
-pub(crate) fn remove_folder(path: &Path) {
-    // a folder that is already gone is the state wanted
-    if is_link(path) {
-        fs::remove_file(path).unwrap_or_default();
+pub(crate) fn remove_folder(path: &Path) -> Res<()> {
+    let removed = if is_link(path) {
+        fs::remove_file(path)
     } else {
-        fs::remove_dir_all(path).unwrap_or_default();
+        fs::remove_dir_all(path)
+    };
+
+    // a folder that is already gone is the state wanted; any other failure leaves it on disk
+    match removed {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(Fail::io(&err)),
+        _ => Ok(()),
     }
 }
 
@@ -131,7 +136,13 @@ pub(crate) fn install(deps: &Deps<'_>, source: &str, name: Option<&str>) -> Res<
 
     fs::create_dir_all(deps.dir).map_err(|err| Fail::io(&err))?;
     if let Err(problem) = fetch_and_check(deps, source, &dest, &folder) {
-        remove_folder(&dest);
+        if let Err(leftover) = remove_folder(&dest) {
+            deps.say(&format!(
+                "warning: could not remove {}: {}",
+                dest.display(),
+                leftover.0
+            ));
+        }
         if let Err(cleanup) = write_marketplace(deps.dir, &[], std::slice::from_ref(&folder)) {
             deps.say(&format!(
                 "warning: could not update the marketplace after removing {}: {}",
