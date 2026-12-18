@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "id": "d23e5d506e2ec09c128bba08e4a2e36d",
+  "id": "488a8fbd4b29f47487d9375e9428ca65",
   "argv": [
     "git",
     "log",
@@ -14,7 +14,7 @@
   "ws": "w1",
   "why": "",
   "argvKey": "18aa14e45f400b72525a7bc0ae2d54423aec82a974cfd9cb39d7b38977f98032",
-  "digest": "39f2d328049bc22cf42ea9347e5328e0f8592c32d709f61a0266dd6daeb1cf01",
+  "digest": "e889a1efe8c4e78e0f53bff71a7cae891d24e196abe35f42f76222ce0f98da22",
   "createdAt": 1799999600000,
   "expiresAt": 1800000200000,
   "timeoutMs": 120000,

@@ -1,0 +1,45 @@
+//! What a command prints and the facts it reads besides the store.
+
+use std::path::Path;
+
+pub(crate) const USER_USAGE: &str = "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>";
+
+/// What a command prints and the code it exits with.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Reply {
+    pub(crate) code: i32,
+    pub(crate) text: String,
+}
+
+pub(crate) fn reply(code: i32, lines: &[&str]) -> Reply {
+    Reply {
+        code,
+        text: lines.join("\n"),
+    }
+}
+
+pub(crate) fn reply_owned(code: i32, lines: &[String]) -> Reply {
+    Reply {
+        code,
+        text: lines.join("\n"),
+    }
+}
+
+/// The facts a command reads, apart from the store.
+pub(crate) struct Facts<'a> {
+    pub(crate) meta: &'a Path,
+    /// The workspace this process is bound to, if any.
+    pub(crate) ws: Option<&'a str>,
+    pub(crate) now: &'a dyn Fn() -> i64,
+    /// Waits for this many milliseconds.
+    pub(crate) sleep: &'a dyn Fn(i64),
+    /// `request.enabled`.
+    pub(crate) enabled: bool,
+    /// An agent runs this process (`CLAUDECODE`, or a `claude` ancestor). User commands refuse then.
+    pub(crate) under_agent: bool,
+    /// The bound workspace is an admin workspace: like an agent, it never decides requests.
+    pub(crate) admin: bool,
+    /// Shows a question to the person at the terminal and says whether they answered `y`; None when no one is at a terminal, and then no
+    /// request can be decided.
+    pub(crate) confirm: Option<&'a dyn Fn(&str) -> bool>,
+}

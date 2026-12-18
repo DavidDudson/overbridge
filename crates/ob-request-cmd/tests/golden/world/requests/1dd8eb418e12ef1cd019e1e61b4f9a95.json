@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "id": "f943e8fd8535602bdb5300b9a83b9a62",
+  "id": "1dd8eb418e12ef1cd019e1e61b4f9a95",
   "argv": [
     "git",
     "fetch"
@@ -12,7 +12,7 @@
   "ws": "w1",
   "why": "sync",
   "argvKey": "36db5d0afa265e34ff2559b380ab59df67ce98edea237240b01fd84d71b607a3",
-  "digest": "1b5139dac2dee603d7c5f0e7049f4f5a55b0c4d99c1c02a28dfdb8ef2352e8e1",
+  "digest": "5ff6b54fdc581209592fc1529faccc9fb8e1d70adc7d73ab5ba752df28e792fc",
   "createdAt": 1799999500000,
   "expiresAt": 1800000100000,
   "timeoutMs": 120000,

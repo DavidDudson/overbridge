@@ -1,23 +1,23 @@
 {
  "now": 1800000000000,
  "ids": {
-  "pending": "1779e6caf03a36a80acf8db6cc6b8e6d",
-  "tainted": "068e96b5f0fba1fa8b5543dbc9f53f80",
-  "done": "d23e5d506e2ec09c128bba08e4a2e36d",
-  "timedOut": "f943e8fd8535602bdb5300b9a83b9a62",
-  "failed": "d8a7754057d3b0a5669da07fdc76dad2",
-  "silent": "9553f970b6e5fa44c5f5cea6e810a6a6",
-  "denied": "bcee77640ad0650d5e70a3f05bb0184b",
-  "expired": "12dd1c09bd1765a7a9b308872a70eaed",
-  "refused": "3b63ff22dce3d557dec8e2e4ff0d4f39",
-  "refusedPlain": "88e0851b94e54f0ec0e152a0bad408b7",
-  "manual": "13a147fb6a27b507b964f231aea57ab1",
-  "staleRunning": "54d15334201ab166e4954457d26d282e",
-  "running": "9e4627903385fdec8b0f524a8157b9a7",
-  "permission": "cf2bb8c096048dc70b30a47c775d90a2",
-  "wide": "6d0d68c873629a27f48f3efb9091d0be",
-  "many": "fe03592f835f46c1b18d56eeb7e9cdb9",
-  "hours": "2193de43c79f68da79bca98883f02ce9"
+  "pending": "d6ae5e86e873d8634b0780f5b8d8eaa5",
+  "tainted": "e14c4853c8766f0f66ba6c78cc2dbbe1",
+  "done": "488a8fbd4b29f47487d9375e9428ca65",
+  "timedOut": "1dd8eb418e12ef1cd019e1e61b4f9a95",
+  "failed": "5789a2150410febe0602835acecb557e",
+  "silent": "44fccf0d1eb90617b49c20645a5964c8",
+  "denied": "b926e657289bd5587318a57f46a76028",
+  "expired": "62630f04333f92031b74cb10a7a61000",
+  "refused": "0e1bb5907c140f1bd29db31b0a160e1c",
+  "refusedPlain": "9ceb4d4d3e53ef40c701a0a9c83324b7",
+  "manual": "fa88f0f7b9bbdcb888988b5f7ae782d6",
+  "staleRunning": "fd1f19181360e5f0039f1448e78dc721",
+  "running": "3f8e703fb1600ee885ceea392789eb5e",
+  "permission": "9ff634a697e9726540656d5ce78383c0",
+  "wide": "5a6fedff198e1d98e44b4235f9717f18",
+  "many": "1259934620dc0ea028ffba4f8627297b",
+  "hours": "f1ec75100661b4a81a151d83c7489873"
  },
  "cases": [
   {
@@ -25,7 +25,8 @@
    "args": [],
    "ws": "w1",
    "code": 1,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
   },
   {
    "name": "help",
@@ -34,7 +35,8 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
   },
   {
    "name": "--help",
@@ -43,7 +45,8 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
   },
   {
    "name": "ls",
@@ -52,7 +55,8 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "deadbeef  pending   w1                         10s          ls a\ndeadbeef  pending   w1                         10s          ls b\n1779e6ca  pending   w1                         30s          git status\ncf2bb8c0  pending   w1                         40s  TAINTED Bash git push origin main\n068e96b5  pending   w1                          2m  TAINTED echo héllo\nline\u001b[31m 😀 a‮b\n13a147fb  manual    w1                         15m          sudo systemctl restart x y"
+   "text": "deadbeef  pending   w1                         10s          ls a\ndeadbeef  pending   w1                         10s          ls b\nd6ae5e86  pending   w1                         30s          git status\n9ff634a6  pending   w1                         40s  TAINTED Bash git push origin main\ne14c4853  pending   w1                          2m  TAINTED echo héllo\nline\u001b[31m 😀 a‮b\nfa88f0f7  manual    w1                         15m          sudo systemctl restart x y",
+   "asked": []
   },
   {
    "name": "ls all",
@@ -62,7 +66,8 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "deadbeef  pending   w1                         10s          ls a\ndeadbeef  pending   w1                         10s          ls b\n9e462790  running   w1                         20s          sleep 5\n1779e6ca  pending   w1                         30s          git status\ncf2bb8c0  pending   w1                         40s  TAINTED Bash git push origin main\n068e96b5  pending   w1                          2m  TAINTED echo héllo\nline\u001b[31m 😀 a‮b\nd23e5d50  done      w1                          7m          git log -n 3\nf943e8fd  failed    w1                          8m          git fetch\nd8a77540  failed    w1                          9m          rg -n x\n9553f970  done      w1                          9m          true\nbcee7764  denied    w2                         12m          make test\n3b63ff22  refused   w1                         13m          cat x\n88e0851b  refused   w1                         14m          cat y\n13a147fb  manual    w1                         15m          sudo systemctl restart x y\n54d15334  failed    w1                         50m          sleep 1\n6d0d68c8  expired   w😀x                       83m          python-not-really aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nfe03592f  expired   w3-with-a-rather-long-name-here    2h          one two three four\n12dd1c09  expired   w1                          2h          ls\n2193de43  expired   w3                          7h          git diff"
+   "text": "deadbeef  pending   w1                         10s          ls a\ndeadbeef  pending   w1                         10s          ls b\n3f8e703f  running   w1                         20s          sleep 5\nd6ae5e86  pending   w1                         30s          git status\n9ff634a6  pending   w1                         40s  TAINTED Bash git push origin main\ne14c4853  pending   w1                          2m  TAINTED echo héllo\nline\u001b[31m 😀 a‮b\n488a8fbd  done      w1                          7m          git log -n 3\n1dd8eb41  failed    w1                          8m          git fetch\n5789a215  failed    w1                          9m          rg -n x\n44fccf0d  done      w1                          9m          true\nb926e657  denied    w2                         12m          make test\n0e1bb590  refused   w1                         13m          cat x\n9ceb4d4d  refused   w1                         14m          cat y\nfa88f0f7  manual    w1                         15m          sudo systemctl restart x y\nfd1f1918  failed    w1                         50m          sleep 1\n5a6fedff  expired   w😀x                       83m          python-not-really aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n12599346  expired   w3-with-a-rather-long-name-here    2h          one two three four\n62630f04  expired   w1                          2h          ls\nf1ec7510  expired   w3                          7h          git diff",
+   "asked": []
   },
   {
    "name": "ls other flag",
@@ -72,731 +77,801 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "deadbeef  pending   w1                         10s          ls a\ndeadbeef  pending   w1                         10s          ls b\n1779e6ca  pending   w1                         30s          git status\ncf2bb8c0  pending   w1                         40s  TAINTED Bash git push origin main\n068e96b5  pending   w1                          2m  TAINTED echo héllo\nline\u001b[31m 😀 a‮b\n13a147fb  manual    w1                         15m          sudo systemctl restart x y"
+   "text": "deadbeef  pending   w1                         10s          ls a\ndeadbeef  pending   w1                         10s          ls b\nd6ae5e86  pending   w1                         30s          git status\n9ff634a6  pending   w1                         40s  TAINTED Bash git push origin main\ne14c4853  pending   w1                          2m  TAINTED echo héllo\nline\u001b[31m 😀 a‮b\nfa88f0f7  manual    w1                         15m          sudo systemctl restart x y",
+   "asked": []
   },
   {
    "name": "show pending",
    "args": [
     "show",
-    "1779e6ca"
+    "d6ae5e86"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    1779e6caf03a36a80acf8db6cc6b8e6d"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5",
+   "asked": []
   },
   {
    "name": "show full pending",
    "args": [
     "show",
-    "1779e6caf03a36a80acf8db6cc6b8e6d"
+    "d6ae5e86e873d8634b0780f5b8d8eaa5"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    1779e6caf03a36a80acf8db6cc6b8e6d"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5",
+   "asked": []
   },
   {
    "name": "status pending",
    "args": [
     "status",
-    "1779e6caf03a36a80acf8db6cc6b8e6d"
+    "d6ae5e86e873d8634b0780f5b8d8eaa5"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 1779e6ca: pending; check again with: overbridge request wait 1779e6caf03a36a80acf8db6cc6b8e6d]"
+   "text": "[request d6ae5e86: pending; check again with: overbridge request wait d6ae5e86e873d8634b0780f5b8d8eaa5]",
+   "asked": []
   },
   {
    "name": "wait0 pending",
    "args": [
     "wait",
-    "1779e6caf03a36a80acf8db6cc6b8e6d",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 1779e6ca: pending; check again with: overbridge request wait 1779e6caf03a36a80acf8db6cc6b8e6d]"
+   "text": "[request d6ae5e86: pending; check again with: overbridge request wait d6ae5e86e873d8634b0780f5b8d8eaa5]",
+   "asked": []
   },
   {
    "name": "show tainted",
    "args": [
     "show",
-    "068e96b5"
+    "e14c4853"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"echo\"\n  [1] \"h\\u00e9llo\\nline\\u001b[31m\"\n  [2] \"\\ud83d\\ude00\"\n  [3] \"a\\u202eb\"\nfolder     \"/r/w1/we ird\\n\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"this turn read GitHub or web text through a shell command\"\n             - \"the turn began with a message \\u001b[0m from another session\"\nstatus     pending, expires in 8m, timeout 120s\nreason (written by the agent, not verified):\n  \"line one tab \\ud83d\\ude00 done\"\nrequest    068e96b5f0fba1fa8b5543dbc9f53f80"
+   "text": "command (exact argv, run with no shell):\n  [0] \"echo\"\n  [1] \"h\\u00e9llo\\nline\\u001b[31m\"\n  [2] \"\\ud83d\\ude00\"\n  [3] \"a\\u202eb\"\nfolder     \"/r/w1/we ird\\n\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"this turn read GitHub or web text through a shell command\"\n             - \"the turn began with a message \\u001b[0m from another session\"\nstatus     pending, expires in 8m, timeout 120s\nreason (written by the agent, not verified):\n  \"line one tab \\ud83d\\ude00 done\"\nrequest    e14c4853c8766f0f66ba6c78cc2dbbe1",
+   "asked": []
   },
   {
    "name": "show full tainted",
    "args": [
     "show",
-    "068e96b5f0fba1fa8b5543dbc9f53f80"
+    "e14c4853c8766f0f66ba6c78cc2dbbe1"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"echo\"\n  [1] \"h\\u00e9llo\\nline\\u001b[31m\"\n  [2] \"\\ud83d\\ude00\"\n  [3] \"a\\u202eb\"\nfolder     \"/r/w1/we ird\\n\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"this turn read GitHub or web text through a shell command\"\n             - \"the turn began with a message \\u001b[0m from another session\"\nstatus     pending, expires in 8m, timeout 120s\nreason (written by the agent, not verified):\n  \"line one tab \\ud83d\\ude00 done\"\nrequest    068e96b5f0fba1fa8b5543dbc9f53f80"
+   "text": "command (exact argv, run with no shell):\n  [0] \"echo\"\n  [1] \"h\\u00e9llo\\nline\\u001b[31m\"\n  [2] \"\\ud83d\\ude00\"\n  [3] \"a\\u202eb\"\nfolder     \"/r/w1/we ird\\n\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"this turn read GitHub or web text through a shell command\"\n             - \"the turn began with a message \\u001b[0m from another session\"\nstatus     pending, expires in 8m, timeout 120s\nreason (written by the agent, not verified):\n  \"line one tab \\ud83d\\ude00 done\"\nrequest    e14c4853c8766f0f66ba6c78cc2dbbe1",
+   "asked": []
   },
   {
    "name": "status tainted",
    "args": [
     "status",
-    "068e96b5f0fba1fa8b5543dbc9f53f80"
+    "e14c4853c8766f0f66ba6c78cc2dbbe1"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 068e96b5: pending; check again with: overbridge request wait 068e96b5f0fba1fa8b5543dbc9f53f80]"
+   "text": "[request e14c4853: pending; check again with: overbridge request wait e14c4853c8766f0f66ba6c78cc2dbbe1]",
+   "asked": []
   },
   {
    "name": "wait0 tainted",
    "args": [
     "wait",
-    "068e96b5f0fba1fa8b5543dbc9f53f80",
+    "e14c4853c8766f0f66ba6c78cc2dbbe1",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 068e96b5: pending; check again with: overbridge request wait 068e96b5f0fba1fa8b5543dbc9f53f80]"
+   "text": "[request e14c4853: pending; check again with: overbridge request wait e14c4853c8766f0f66ba6c78cc2dbbe1]",
+   "asked": []
   },
   {
    "name": "show done",
    "args": [
     "show",
-    "d23e5d50"
+    "488a8fbd"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"log\"\n  [2] \"-n\"\n  [3] \"3\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  (none)\nrequest    d23e5d506e2ec09c128bba08e4a2e36d"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"log\"\n  [2] \"-n\"\n  [3] \"3\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  (none)\nrequest    488a8fbd4b29f47487d9375e9428ca65",
+   "asked": []
   },
   {
    "name": "show full done",
    "args": [
     "show",
-    "d23e5d506e2ec09c128bba08e4a2e36d"
+    "488a8fbd4b29f47487d9375e9428ca65"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"log\"\n  [2] \"-n\"\n  [3] \"3\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  (none)\nrequest    d23e5d506e2ec09c128bba08e4a2e36d"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"log\"\n  [2] \"-n\"\n  [3] \"3\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  (none)\nrequest    488a8fbd4b29f47487d9375e9428ca65",
+   "asked": []
   },
   {
    "name": "status done",
    "args": [
     "status",
-    "d23e5d506e2ec09c128bba08e4a2e36d"
+    "488a8fbd4b29f47487d9375e9428ca65"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "line1\nline2\n[request d23e5d50: done, exit 0, 1234 ms]"
+   "text": "line1\nline2\n[request 488a8fbd: done, exit 0, 1234 ms]",
+   "asked": []
   },
   {
    "name": "wait0 done",
    "args": [
     "wait",
-    "d23e5d506e2ec09c128bba08e4a2e36d",
+    "488a8fbd4b29f47487d9375e9428ca65",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "line1\nline2\n[request d23e5d50: done, exit 0, 1234 ms]"
+   "text": "line1\nline2\n[request 488a8fbd: done, exit 0, 1234 ms]",
+   "asked": []
   },
   {
    "name": "show timedOut",
    "args": [
     "show",
-    "f943e8fd"
+    "1dd8eb41"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"fetch\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"sync\"\nrequest    f943e8fd8535602bdb5300b9a83b9a62"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"fetch\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"sync\"\nrequest    1dd8eb418e12ef1cd019e1e61b4f9a95",
+   "asked": []
   },
   {
    "name": "show full timedOut",
    "args": [
     "show",
-    "f943e8fd8535602bdb5300b9a83b9a62"
+    "1dd8eb418e12ef1cd019e1e61b4f9a95"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"fetch\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"sync\"\nrequest    f943e8fd8535602bdb5300b9a83b9a62"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"fetch\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"sync\"\nrequest    1dd8eb418e12ef1cd019e1e61b4f9a95",
+   "asked": []
   },
   {
    "name": "status timedOut",
    "args": [
     "status",
-    "f943e8fd8535602bdb5300b9a83b9a62"
+    "1dd8eb418e12ef1cd019e1e61b4f9a95"
    ],
    "ws": "w1",
    "code": 124,
-   "text": "partial\n[request f943e8fd: failed, exit none, 120000 ms, timed out and was killed]"
+   "text": "partial\n[request 1dd8eb41: failed, exit none, 120000 ms, timed out and was killed]",
+   "asked": []
   },
   {
    "name": "wait0 timedOut",
    "args": [
     "wait",
-    "f943e8fd8535602bdb5300b9a83b9a62",
+    "1dd8eb418e12ef1cd019e1e61b4f9a95",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 124,
-   "text": "partial\n[request f943e8fd: failed, exit none, 120000 ms, timed out and was killed]"
+   "text": "partial\n[request 1dd8eb41: failed, exit none, 120000 ms, timed out and was killed]",
+   "asked": []
   },
   {
    "name": "show failed",
    "args": [
     "show",
-    "d8a77540"
+    "5789a215"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"rg\"\n  [1] \"-n\"\n  [2] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"search\"\nrequest    d8a7754057d3b0a5669da07fdc76dad2"
+   "text": "command (exact argv, run with no shell):\n  [0] \"rg\"\n  [1] \"-n\"\n  [2] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"search\"\nrequest    5789a2150410febe0602835acecb557e",
+   "asked": []
   },
   {
    "name": "show full failed",
    "args": [
     "show",
-    "d8a7754057d3b0a5669da07fdc76dad2"
+    "5789a2150410febe0602835acecb557e"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"rg\"\n  [1] \"-n\"\n  [2] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"search\"\nrequest    d8a7754057d3b0a5669da07fdc76dad2"
+   "text": "command (exact argv, run with no shell):\n  [0] \"rg\"\n  [1] \"-n\"\n  [2] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"search\"\nrequest    5789a2150410febe0602835acecb557e",
+   "asked": []
   },
   {
    "name": "status failed",
    "args": [
     "status",
-    "d8a7754057d3b0a5669da07fdc76dad2"
+    "5789a2150410febe0602835acecb557e"
    ],
    "ws": "w1",
    "code": 3,
-   "text": "no trailing newline\n[request d8a77540: failed, exit 3, 15 ms, output cut at the limit]"
+   "text": "no trailing newline\n[request 5789a215: failed, exit 3, 15 ms, output cut at the limit]",
+   "asked": []
   },
   {
    "name": "wait0 failed",
    "args": [
     "wait",
-    "d8a7754057d3b0a5669da07fdc76dad2",
+    "5789a2150410febe0602835acecb557e",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 3,
-   "text": "no trailing newline\n[request d8a77540: failed, exit 3, 15 ms, output cut at the limit]"
+   "text": "no trailing newline\n[request 5789a215: failed, exit 3, 15 ms, output cut at the limit]",
+   "asked": []
   },
   {
    "name": "show silent",
    "args": [
     "show",
-    "9553f970"
+    "44fccf0d"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"true\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    9553f970b6e5fa44c5f5cea6e810a6a6"
+   "text": "command (exact argv, run with no shell):\n  [0] \"true\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    44fccf0d1eb90617b49c20645a5964c8",
+   "asked": []
   },
   {
    "name": "show full silent",
    "args": [
     "show",
-    "9553f970b6e5fa44c5f5cea6e810a6a6"
+    "44fccf0d1eb90617b49c20645a5964c8"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"true\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    9553f970b6e5fa44c5f5cea6e810a6a6"
+   "text": "command (exact argv, run with no shell):\n  [0] \"true\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    44fccf0d1eb90617b49c20645a5964c8",
+   "asked": []
   },
   {
    "name": "status silent",
    "args": [
     "status",
-    "9553f970b6e5fa44c5f5cea6e810a6a6"
+    "44fccf0d1eb90617b49c20645a5964c8"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "[request 9553f970: done, exit 0, 2 ms]"
+   "text": "[request 44fccf0d: done, exit 0, 2 ms]",
+   "asked": []
   },
   {
    "name": "wait0 silent",
    "args": [
     "wait",
-    "9553f970b6e5fa44c5f5cea6e810a6a6",
+    "44fccf0d1eb90617b49c20645a5964c8",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "[request 9553f970: done, exit 0, 2 ms]"
+   "text": "[request 44fccf0d: done, exit 0, 2 ms]",
+   "asked": []
   },
   {
    "name": "show denied",
    "args": [
     "show",
-    "bcee7764"
+    "b926e657"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"make\"\n  [1] \"test\"\nfolder     \"/r/w2\"\nworkspace  \"w2\"\norigin     no outside text seen this turn; still read the command\nstatus     denied, timeout 120s\nreason (written by the agent, not verified):\n  \"run tests\"\nrequest    bcee77640ad0650d5e70a3f05bb0184b"
+   "text": "command (exact argv, run with no shell):\n  [0] \"make\"\n  [1] \"test\"\nfolder     \"/r/w2\"\nworkspace  \"w2\"\norigin     no outside text seen this turn; still read the command\nstatus     denied, timeout 120s\nreason (written by the agent, not verified):\n  \"run tests\"\nrequest    b926e657289bd5587318a57f46a76028",
+   "asked": []
   },
   {
    "name": "show full denied",
    "args": [
     "show",
-    "bcee77640ad0650d5e70a3f05bb0184b"
+    "b926e657289bd5587318a57f46a76028"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"make\"\n  [1] \"test\"\nfolder     \"/r/w2\"\nworkspace  \"w2\"\norigin     no outside text seen this turn; still read the command\nstatus     denied, timeout 120s\nreason (written by the agent, not verified):\n  \"run tests\"\nrequest    bcee77640ad0650d5e70a3f05bb0184b"
+   "text": "command (exact argv, run with no shell):\n  [0] \"make\"\n  [1] \"test\"\nfolder     \"/r/w2\"\nworkspace  \"w2\"\norigin     no outside text seen this turn; still read the command\nstatus     denied, timeout 120s\nreason (written by the agent, not verified):\n  \"run tests\"\nrequest    b926e657289bd5587318a57f46a76028",
+   "asked": []
   },
   {
    "name": "status denied",
    "args": [
     "status",
-    "bcee77640ad0650d5e70a3f05bb0184b"
+    "b926e657289bd5587318a57f46a76028"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "wait0 denied",
    "args": [
     "wait",
-    "bcee77640ad0650d5e70a3f05bb0184b",
+    "b926e657289bd5587318a57f46a76028",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "show expired",
    "args": [
     "show",
-    "12dd1c09"
+    "62630f04"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"ls\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"old\"\nrequest    12dd1c09bd1765a7a9b308872a70eaed"
+   "text": "command (exact argv, run with no shell):\n  [0] \"ls\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"old\"\nrequest    62630f04333f92031b74cb10a7a61000",
+   "asked": []
   },
   {
    "name": "show full expired",
    "args": [
     "show",
-    "12dd1c09bd1765a7a9b308872a70eaed"
+    "62630f04333f92031b74cb10a7a61000"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"ls\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"old\"\nrequest    12dd1c09bd1765a7a9b308872a70eaed"
+   "text": "command (exact argv, run with no shell):\n  [0] \"ls\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"old\"\nrequest    62630f04333f92031b74cb10a7a61000",
+   "asked": []
   },
   {
    "name": "status expired",
    "args": [
     "status",
-    "12dd1c09bd1765a7a9b308872a70eaed"
+    "62630f04333f92031b74cb10a7a61000"
    ],
    "ws": "w1",
    "code": 76,
-   "text": "[request 12dd1c09: expired with no decision; ask the user in chat if it is still needed]"
+   "text": "[request 62630f04: expired with no decision; ask the user in chat if it is still needed]",
+   "asked": []
   },
   {
    "name": "wait0 expired",
    "args": [
     "wait",
-    "12dd1c09bd1765a7a9b308872a70eaed",
+    "62630f04333f92031b74cb10a7a61000",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 76,
-   "text": "[request 12dd1c09: expired with no decision; ask the user in chat if it is still needed]"
+   "text": "[request 62630f04: expired with no decision; ask the user in chat if it is still needed]",
+   "asked": []
   },
   {
    "name": "show refused",
    "args": [
     "show",
-    "3b63ff22"
+    "0e1bb590"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    3b63ff22dce3d557dec8e2e4ff0d4f39"
+   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    0e1bb5907c140f1bd29db31b0a160e1c",
+   "asked": []
   },
   {
    "name": "show full refused",
    "args": [
     "show",
-    "3b63ff22dce3d557dec8e2e4ff0d4f39"
+    "0e1bb5907c140f1bd29db31b0a160e1c"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    3b63ff22dce3d557dec8e2e4ff0d4f39"
+   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    0e1bb5907c140f1bd29db31b0a160e1c",
+   "asked": []
   },
   {
    "name": "status refused",
    "args": [
     "status",
-    "3b63ff22dce3d557dec8e2e4ff0d4f39"
+    "0e1bb5907c140f1bd29db31b0a160e1c"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request 3b63ff22: refused: the folder is gone]"
+   "text": "[request 0e1bb590: refused: the folder is gone]",
+   "asked": []
   },
   {
    "name": "wait0 refused",
    "args": [
     "wait",
-    "3b63ff22dce3d557dec8e2e4ff0d4f39",
+    "0e1bb5907c140f1bd29db31b0a160e1c",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request 3b63ff22: refused: the folder is gone]"
+   "text": "[request 0e1bb590: refused: the folder is gone]",
+   "asked": []
   },
   {
    "name": "show refusedPlain",
    "args": [
     "show",
-    "88e0851b"
+    "9ceb4d4d"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    88e0851b94e54f0ec0e152a0bad408b7"
+   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    9ceb4d4d3e53ef40c701a0a9c83324b7",
+   "asked": []
   },
   {
    "name": "show full refusedPlain",
    "args": [
     "show",
-    "88e0851b94e54f0ec0e152a0bad408b7"
+    "9ceb4d4d3e53ef40c701a0a9c83324b7"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    88e0851b94e54f0ec0e152a0bad408b7"
+   "text": "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    9ceb4d4d3e53ef40c701a0a9c83324b7",
+   "asked": []
   },
   {
    "name": "status refusedPlain",
    "args": [
     "status",
-    "88e0851b94e54f0ec0e152a0bad408b7"
+    "9ceb4d4d3e53ef40c701a0a9c83324b7"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request 88e0851b: refused: policy]"
+   "text": "[request 9ceb4d4d: refused: policy]",
+   "asked": []
   },
   {
    "name": "wait0 refusedPlain",
    "args": [
     "wait",
-    "88e0851b94e54f0ec0e152a0bad408b7",
+    "9ceb4d4d3e53ef40c701a0a9c83324b7",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request 88e0851b: refused: policy]"
+   "text": "[request 9ceb4d4d: refused: policy]",
+   "asked": []
   },
   {
    "name": "show manual",
    "args": [
     "show",
-    "13a147fb"
+    "fa88f0f7"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"sudo\"\n  [1] \"systemctl\"\n  [2] \"restart\"\n  [3] \"x y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     manual, timeout 120s\nreason (written by the agent, not verified):\n  \"restart\"\nrequest    13a147fb6a27b507b964f231aea57ab1"
+   "text": "command (exact argv, run with no shell):\n  [0] \"sudo\"\n  [1] \"systemctl\"\n  [2] \"restart\"\n  [3] \"x y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     manual, timeout 120s\nreason (written by the agent, not verified):\n  \"restart\"\nrequest    fa88f0f7b9bbdcb888988b5f7ae782d6",
+   "asked": []
   },
   {
    "name": "show full manual",
    "args": [
     "show",
-    "13a147fb6a27b507b964f231aea57ab1"
+    "fa88f0f7b9bbdcb888988b5f7ae782d6"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"sudo\"\n  [1] \"systemctl\"\n  [2] \"restart\"\n  [3] \"x y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     manual, timeout 120s\nreason (written by the agent, not verified):\n  \"restart\"\nrequest    13a147fb6a27b507b964f231aea57ab1"
+   "text": "command (exact argv, run with no shell):\n  [0] \"sudo\"\n  [1] \"systemctl\"\n  [2] \"restart\"\n  [3] \"x y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     manual, timeout 120s\nreason (written by the agent, not verified):\n  \"restart\"\nrequest    fa88f0f7b9bbdcb888988b5f7ae782d6",
+   "asked": []
   },
   {
    "name": "status manual",
    "args": [
     "status",
-    "13a147fb6a27b507b964f231aea57ab1"
+    "fa88f0f7b9bbdcb888988b5f7ae782d6"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request 13a147fb: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]"
+   "text": "[request fa88f0f7: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]",
+   "asked": []
   },
   {
    "name": "wait0 manual",
    "args": [
     "wait",
-    "13a147fb6a27b507b964f231aea57ab1",
+    "fa88f0f7b9bbdcb888988b5f7ae782d6",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "[request 13a147fb: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]"
+   "text": "[request fa88f0f7: a sudo command never runs from a request. The user can run it themselves from a terminal: \"sudo\" \"systemctl\" \"restart\" \"x y\"]",
+   "asked": []
   },
   {
    "name": "show staleRunning",
    "args": [
     "show",
-    "54d15334"
+    "fd1f1918"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"1\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    54d15334201ab166e4954457d26d282e"
+   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"1\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    fd1f19181360e5f0039f1448e78dc721",
+   "asked": []
   },
   {
    "name": "show full staleRunning",
    "args": [
     "show",
-    "54d15334201ab166e4954457d26d282e"
+    "fd1f19181360e5f0039f1448e78dc721"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"1\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    54d15334201ab166e4954457d26d282e"
+   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"1\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    fd1f19181360e5f0039f1448e78dc721",
+   "asked": []
   },
   {
    "name": "status staleRunning",
    "args": [
     "status",
-    "54d15334201ab166e4954457d26d282e"
+    "fd1f19181360e5f0039f1448e78dc721"
    ],
    "ws": "w1",
    "code": 1,
-   "text": "[request 54d15334: failed, exit none]"
+   "text": "[request fd1f1918: failed, exit none]",
+   "asked": []
   },
   {
    "name": "wait0 staleRunning",
    "args": [
     "wait",
-    "54d15334201ab166e4954457d26d282e",
+    "fd1f19181360e5f0039f1448e78dc721",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 1,
-   "text": "[request 54d15334: failed, exit none]"
+   "text": "[request fd1f1918: failed, exit none]",
+   "asked": []
   },
   {
    "name": "show running",
    "args": [
     "show",
-    "9e462790"
+    "3f8e703f"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"5\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     running, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    9e4627903385fdec8b0f524a8157b9a7"
+   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"5\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     running, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    3f8e703fb1600ee885ceea392789eb5e",
+   "asked": []
   },
   {
    "name": "show full running",
    "args": [
     "show",
-    "9e4627903385fdec8b0f524a8157b9a7"
+    "3f8e703fb1600ee885ceea392789eb5e"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"5\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     running, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    9e4627903385fdec8b0f524a8157b9a7"
+   "text": "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"5\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     running, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    3f8e703fb1600ee885ceea392789eb5e",
+   "asked": []
   },
   {
    "name": "status running",
    "args": [
     "status",
-    "9e4627903385fdec8b0f524a8157b9a7"
+    "3f8e703fb1600ee885ceea392789eb5e"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 9e462790: running; check again with: overbridge request wait 9e4627903385fdec8b0f524a8157b9a7]"
+   "text": "[request 3f8e703f: running; check again with: overbridge request wait 3f8e703fb1600ee885ceea392789eb5e]",
+   "asked": []
   },
   {
    "name": "wait0 running",
    "args": [
     "wait",
-    "9e4627903385fdec8b0f524a8157b9a7",
+    "3f8e703fb1600ee885ceea392789eb5e",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 9e462790: running; check again with: overbridge request wait 9e4627903385fdec8b0f524a8157b9a7]"
+   "text": "[request 3f8e703f: running; check again with: overbridge request wait 3f8e703fb1600ee885ceea392789eb5e]",
+   "asked": []
   },
   {
    "name": "show permission",
    "args": [
     "show",
-    "cf2bb8c0"
+    "9ff634a6"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m; unanswered, it is declined and the agent carries on with other work\nrequest    cf2bb8c096048dc70b30a47c775d90a2"
+   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m; unanswered, it is declined and the agent carries on with other work\nrequest    9ff634a697e9726540656d5ce78383c0",
+   "asked": []
   },
   {
    "name": "show full permission",
    "args": [
     "show",
-    "cf2bb8c096048dc70b30a47c775d90a2"
+    "9ff634a697e9726540656d5ce78383c0"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m; unanswered, it is declined and the agent carries on with other work\nrequest    cf2bb8c096048dc70b30a47c775d90a2"
+   "text": "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m; unanswered, it is declined and the agent carries on with other work\nrequest    9ff634a697e9726540656d5ce78383c0",
+   "asked": []
   },
   {
    "name": "status permission",
    "args": [
     "status",
-    "cf2bb8c096048dc70b30a47c775d90a2"
+    "9ff634a697e9726540656d5ce78383c0"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request cf2bb8c0: pending; check again with: overbridge request wait cf2bb8c096048dc70b30a47c775d90a2]"
+   "text": "[request 9ff634a6: pending; check again with: overbridge request wait 9ff634a697e9726540656d5ce78383c0]",
+   "asked": []
   },
   {
    "name": "wait0 permission",
    "args": [
     "wait",
-    "cf2bb8c096048dc70b30a47c775d90a2",
+    "9ff634a697e9726540656d5ce78383c0",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request cf2bb8c0: pending; check again with: overbridge request wait cf2bb8c096048dc70b30a47c775d90a2]"
+   "text": "[request 9ff634a6: pending; check again with: overbridge request wait 9ff634a697e9726540656d5ce78383c0]",
+   "asked": []
   },
   {
    "name": "show wide",
    "args": [
     "show",
-    "6d0d68c8"
+    "5a6fedff"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"python-not-really\"\n  [1] \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  [2] \"b\"\n  [3] \"c\"\nfolder     \"/r/\\ud83d\\ude00\"\nworkspace  \"w\\ud83d\\ude00x\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"wide\"\nrequest    6d0d68c873629a27f48f3efb9091d0be"
+   "text": "command (exact argv, run with no shell):\n  [0] \"python-not-really\"\n  [1] \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  [2] \"b\"\n  [3] \"c\"\nfolder     \"/r/\\ud83d\\ude00\"\nworkspace  \"w\\ud83d\\ude00x\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"wide\"\nrequest    5a6fedff198e1d98e44b4235f9717f18",
+   "asked": []
   },
   {
    "name": "show full wide",
    "args": [
     "show",
-    "6d0d68c873629a27f48f3efb9091d0be"
+    "5a6fedff198e1d98e44b4235f9717f18"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"python-not-really\"\n  [1] \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  [2] \"b\"\n  [3] \"c\"\nfolder     \"/r/\\ud83d\\ude00\"\nworkspace  \"w\\ud83d\\ude00x\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"wide\"\nrequest    6d0d68c873629a27f48f3efb9091d0be"
+   "text": "command (exact argv, run with no shell):\n  [0] \"python-not-really\"\n  [1] \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  [2] \"b\"\n  [3] \"c\"\nfolder     \"/r/\\ud83d\\ude00\"\nworkspace  \"w\\ud83d\\ude00x\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"wide\"\nrequest    5a6fedff198e1d98e44b4235f9717f18",
+   "asked": []
   },
   {
    "name": "status wide",
    "args": [
     "status",
-    "6d0d68c873629a27f48f3efb9091d0be"
+    "5a6fedff198e1d98e44b4235f9717f18"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "wait0 wide",
    "args": [
     "wait",
-    "6d0d68c873629a27f48f3efb9091d0be",
+    "5a6fedff198e1d98e44b4235f9717f18",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "show many",
    "args": [
     "show",
-    "fe03592f"
+    "12599346"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"one\"\n  [1] \"two\"\n  [2] \"three\"\n  [3] \"four\"\n  [4] \"five\"\n  [5] \"six\"\nfolder     \"/r/w3\"\nworkspace  \"w3-with-a-rather-long-name-here\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"many\"\nrequest    fe03592f835f46c1b18d56eeb7e9cdb9"
+   "text": "command (exact argv, run with no shell):\n  [0] \"one\"\n  [1] \"two\"\n  [2] \"three\"\n  [3] \"four\"\n  [4] \"five\"\n  [5] \"six\"\nfolder     \"/r/w3\"\nworkspace  \"w3-with-a-rather-long-name-here\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"many\"\nrequest    1259934620dc0ea028ffba4f8627297b",
+   "asked": []
   },
   {
    "name": "show full many",
    "args": [
     "show",
-    "fe03592f835f46c1b18d56eeb7e9cdb9"
+    "1259934620dc0ea028ffba4f8627297b"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"one\"\n  [1] \"two\"\n  [2] \"three\"\n  [3] \"four\"\n  [4] \"five\"\n  [5] \"six\"\nfolder     \"/r/w3\"\nworkspace  \"w3-with-a-rather-long-name-here\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"many\"\nrequest    fe03592f835f46c1b18d56eeb7e9cdb9"
+   "text": "command (exact argv, run with no shell):\n  [0] \"one\"\n  [1] \"two\"\n  [2] \"three\"\n  [3] \"four\"\n  [4] \"five\"\n  [5] \"six\"\nfolder     \"/r/w3\"\nworkspace  \"w3-with-a-rather-long-name-here\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"many\"\nrequest    1259934620dc0ea028ffba4f8627297b",
+   "asked": []
   },
   {
    "name": "status many",
    "args": [
     "status",
-    "fe03592f835f46c1b18d56eeb7e9cdb9"
+    "1259934620dc0ea028ffba4f8627297b"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "wait0 many",
    "args": [
     "wait",
-    "fe03592f835f46c1b18d56eeb7e9cdb9",
+    "1259934620dc0ea028ffba4f8627297b",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "show hours",
    "args": [
     "show",
-    "2193de43"
+    "f1ec7510"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"diff\"\nfolder     \"/r/w3\"\nworkspace  \"w3\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"hours\"\nrequest    2193de43c79f68da79bca98883f02ce9"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"diff\"\nfolder     \"/r/w3\"\nworkspace  \"w3\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"hours\"\nrequest    f1ec75100661b4a81a151d83c7489873",
+   "asked": []
   },
   {
    "name": "show full hours",
    "args": [
     "show",
-    "2193de43c79f68da79bca98883f02ce9"
+    "f1ec75100661b4a81a151d83c7489873"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"diff\"\nfolder     \"/r/w3\"\nworkspace  \"w3\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"hours\"\nrequest    2193de43c79f68da79bca98883f02ce9"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"diff\"\nfolder     \"/r/w3\"\nworkspace  \"w3\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"hours\"\nrequest    f1ec75100661b4a81a151d83c7489873",
+   "asked": []
   },
   {
    "name": "status hours",
    "args": [
     "status",
-    "2193de43c79f68da79bca98883f02ce9"
+    "f1ec75100661b4a81a151d83c7489873"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "wait0 hours",
    "args": [
     "wait",
-    "2193de43c79f68da79bca98883f02ce9",
+    "f1ec75100661b4a81a151d83c7489873",
     "--wait",
     "0"
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "show 6 chars",
    "args": [
     "show",
-    "1779e6"
+    "d6ae5e"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    1779e6caf03a36a80acf8db6cc6b8e6d"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5",
+   "asked": []
   },
   {
    "name": "show short",
@@ -806,7 +881,8 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "overbridge request: give at least 6 characters of the id"
+   "text": "overbridge request: give at least 6 characters of the id",
+   "asked": []
   },
   {
    "name": "show none",
@@ -816,7 +892,8 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "overbridge request: no request starts with zzzzzz"
+   "text": "overbridge request: no request starts with zzzzzz",
+   "asked": []
   },
   {
    "name": "show empty",
@@ -826,7 +903,8 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
   },
   {
    "name": "show nothing",
@@ -835,7 +913,8 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
   },
   {
    "name": "show ambiguous",
@@ -845,7 +924,8 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "overbridge request: 2 requests start with deadbeef: give more of the id"
+   "text": "overbridge request: 2 requests start with deadbeef: give more of the id",
+   "asked": []
   },
   {
    "name": "show second",
@@ -855,29 +935,32 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"ls\"\n  [1] \"b\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 8m, timeout 1s\nreason (written by the agent, not verified):\n  \"hand\"\nrequest    deadbeef000000000000000000000002"
+   "text": "command (exact argv, run with no shell):\n  [0] \"ls\"\n  [1] \"b\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 8m, timeout 1s\nreason (written by the agent, not verified):\n  \"hand\"\nrequest    deadbeef000000000000000000000002",
+   "asked": []
   },
   {
    "name": "show workspace flag",
    "args": [
     "show",
-    "1779e6ca",
+    "d6ae5e86",
     "--workspace"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    1779e6caf03a36a80acf8db6cc6b8e6d"
+   "text": "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5",
+   "asked": []
   },
   {
    "name": "show bad flag",
    "args": [
     "show",
-    "1779e6ca",
+    "d6ae5e86",
     "--x"
    ],
    "ws": "w1",
    "code": 1,
-   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
   },
   {
    "name": "show not valid",
@@ -887,7 +970,8 @@
    ],
    "ws": "w1",
    "code": 1,
-   "text": "overbridge request: no request starts with badd0000"
+   "text": "overbridge request: no request starts with badd0000",
+   "asked": []
   },
   {
    "name": "grants",
@@ -896,7 +980,8 @@
    ],
    "ws": "w1",
    "code": 0,
-   "text": "w1  /r/w1/app  15b47992  ends in 11h\nw1  /r/w1  b9fbb5f3  ends in 12h\nw2  /r/w2  4f45a0d3  ends in 6h"
+   "text": "w1  /r/w1/app  15b47992  ends in 11h\nw1  /r/w1  b9fbb5f3  ends in 12h\nw2  /r/w2  4f45a0d3  ends in 6h",
+   "asked": []
   },
   {
    "name": "revoke w1",
@@ -907,6 +992,7 @@
    "ws": "w1",
    "code": 0,
    "text": "revoked 2 grant(s) of w1",
+   "asked": [],
    "grantsAfter": "[\n  {\n    \"ws\": \"w2\",\n    \"argvKey\": \"4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906\",\n    \"cwd\": \"/r/w2\",\n    \"at\": 1799978400000,\n    \"expiresAt\": 1800021600000\n  }\n]\n"
   },
   {
@@ -918,6 +1004,7 @@
    "ws": "w1",
    "code": 0,
    "text": "revoked 1 grant(s) of w2",
+   "asked": [],
    "grantsAfter": "[\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f\",\n    \"cwd\": \"/r/w1/app\",\n    \"at\": 1799996400000,\n    \"expiresAt\": 1800039600000\n  },\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"b9fbb5f3712786e92c42192d1108a39c020308ae2c95a2bc0990fe8a12df06e9\",\n    \"cwd\": \"/r/w1\",\n    \"at\": 1799999940000,\n    \"expiresAt\": 1800043140000\n  }\n]\n"
   },
   {
@@ -929,6 +1016,7 @@
    "ws": "w1",
    "code": 0,
    "text": "revoked 0 grant(s) of nobody",
+   "asked": [],
    "grantsAfter": "[\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f\",\n    \"cwd\": \"/r/w1/app\",\n    \"at\": 1799996400000,\n    \"expiresAt\": 1800039600000\n  },\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"b9fbb5f3712786e92c42192d1108a39c020308ae2c95a2bc0990fe8a12df06e9\",\n    \"cwd\": \"/r/w1\",\n    \"at\": 1799999940000,\n    \"expiresAt\": 1800043140000\n  },\n  {\n    \"ws\": \"w2\",\n    \"argvKey\": \"4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906\",\n    \"cwd\": \"/r/w2\",\n    \"at\": 1799978400000,\n    \"expiresAt\": 1800021600000\n  }\n]\n"
   },
   {
@@ -939,6 +1027,7 @@
    "ws": "w1",
    "code": 1,
    "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": [],
    "grantsAfter": "[\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f\",\n    \"cwd\": \"/r/w1/app\",\n    \"at\": 1799996400000,\n    \"expiresAt\": 1800039600000\n  },\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"b9fbb5f3712786e92c42192d1108a39c020308ae2c95a2bc0990fe8a12df06e9\",\n    \"cwd\": \"/r/w1\",\n    \"at\": 1799999940000,\n    \"expiresAt\": 1800043140000\n  },\n  {\n    \"ws\": \"w2\",\n    \"argvKey\": \"4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906\",\n    \"cwd\": \"/r/w2\",\n    \"at\": 1799978400000,\n    \"expiresAt\": 1800021600000\n  },\n  {\n    \"ws\": \"w3\",\n    \"argvKey\": \"7d4ce5421bfc70fa03d2bdeb7028e13a7871612273ebf15d46ce16196ea5cea6\",\n    \"cwd\": \"/r/w3\",\n    \"at\": 1799820000000,\n    \"expiresAt\": 1799820001000\n  }\n]\n"
   },
   {
@@ -950,26 +1039,29 @@
    "ws": "w1",
    "code": 1,
    "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": [],
    "grantsAfter": "[\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f\",\n    \"cwd\": \"/r/w1/app\",\n    \"at\": 1799996400000,\n    \"expiresAt\": 1800039600000\n  },\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"b9fbb5f3712786e92c42192d1108a39c020308ae2c95a2bc0990fe8a12df06e9\",\n    \"cwd\": \"/r/w1\",\n    \"at\": 1799999940000,\n    \"expiresAt\": 1800043140000\n  },\n  {\n    \"ws\": \"w2\",\n    \"argvKey\": \"4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906\",\n    \"cwd\": \"/r/w2\",\n    \"at\": 1799978400000,\n    \"expiresAt\": 1800021600000\n  },\n  {\n    \"ws\": \"w3\",\n    \"argvKey\": \"7d4ce5421bfc70fa03d2bdeb7028e13a7871612273ebf15d46ce16196ea5cea6\",\n    \"cwd\": \"/r/w3\",\n    \"at\": 1799820000000,\n    \"expiresAt\": 1799820001000\n  }\n]\n"
   },
   {
    "name": "status other ws",
    "args": [
     "status",
-    "1779e6caf03a36a80acf8db6cc6b8e6d"
+    "d6ae5e86e873d8634b0780f5b8d8eaa5"
    ],
    "ws": "w2",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "status no ws",
    "args": [
     "status",
-    "1779e6caf03a36a80acf8db6cc6b8e6d"
+    "d6ae5e86e873d8634b0780f5b8d8eaa5"
    ],
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "status unknown id",
@@ -979,7 +1071,8 @@
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "status short",
@@ -989,40 +1082,44 @@
    ],
    "ws": "w1",
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "wait 3 pending",
    "args": [
     "wait",
-    "1779e6caf03a36a80acf8db6cc6b8e6d",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
     "--wait",
     "3"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 1779e6ca: pending; check again with: overbridge request wait 1779e6caf03a36a80acf8db6cc6b8e6d]"
+   "text": "[request d6ae5e86: pending; check again with: overbridge request wait d6ae5e86e873d8634b0780f5b8d8eaa5]",
+   "asked": []
   },
   {
    "name": "wait default pending",
    "args": [
     "wait",
-    "1779e6caf03a36a80acf8db6cc6b8e6d"
+    "d6ae5e86e873d8634b0780f5b8d8eaa5"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 1779e6ca: pending; check again with: overbridge request wait 1779e6caf03a36a80acf8db6cc6b8e6d]"
+   "text": "[request d6ae5e86: pending; check again with: overbridge request wait d6ae5e86e873d8634b0780f5b8d8eaa5]",
+   "asked": []
   },
   {
    "name": "wait eq",
    "args": [
     "wait",
-    "1779e6caf03a36a80acf8db6cc6b8e6d",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
     "--wait=2"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 1779e6ca: pending; check again with: overbridge request wait 1779e6caf03a36a80acf8db6cc6b8e6d]"
+   "text": "[request d6ae5e86: pending; check again with: overbridge request wait d6ae5e86e873d8634b0780f5b8d8eaa5]",
+   "asked": []
   },
   {
    "name": "wait flag first",
@@ -1030,56 +1127,61 @@
     "wait",
     "--wait",
     "2",
-    "1779e6caf03a36a80acf8db6cc6b8e6d"
+    "d6ae5e86e873d8634b0780f5b8d8eaa5"
    ],
    "ws": "w1",
    "code": 75,
-   "text": "[request 1779e6ca: pending; check again with: overbridge request wait 1779e6caf03a36a80acf8db6cc6b8e6d]"
+   "text": "[request d6ae5e86: pending; check again with: overbridge request wait d6ae5e86e873d8634b0780f5b8d8eaa5]",
+   "asked": []
   },
   {
    "name": "wait done",
    "args": [
     "wait",
-    "d23e5d506e2ec09c128bba08e4a2e36d"
+    "488a8fbd4b29f47487d9375e9428ca65"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "line1\nline2\n[request d23e5d50: done, exit 0, 1234 ms]"
+   "text": "line1\nline2\n[request 488a8fbd: done, exit 0, 1234 ms]",
+   "asked": []
   },
   {
    "name": "status with wait",
    "args": [
     "status",
-    "d23e5d506e2ec09c128bba08e4a2e36d",
+    "488a8fbd4b29f47487d9375e9428ca65",
     "--wait",
     "1"
    ],
    "ws": "w1",
    "code": 0,
-   "text": "line1\nline2\n[request d23e5d50: done, exit 0, 1234 ms]"
+   "text": "line1\nline2\n[request 488a8fbd: done, exit 0, 1234 ms]",
+   "asked": []
   },
   {
    "name": "wait expired",
    "args": [
     "wait",
-    "12dd1c09bd1765a7a9b308872a70eaed",
+    "62630f04333f92031b74cb10a7a61000",
     "--wait",
     "5"
    ],
    "ws": "w1",
    "code": 76,
-   "text": "[request 12dd1c09: expired with no decision; ask the user in chat if it is still needed]"
+   "text": "[request 62630f04: expired with no decision; ask the user in chat if it is still needed]",
+   "asked": []
   },
   {
    "name": "wait no ws",
    "args": [
     "wait",
-    "1779e6caf03a36a80acf8db6cc6b8e6d",
+    "d6ae5e86e873d8634b0780f5b8d8eaa5",
     "--wait",
     "0"
    ],
    "code": 77,
-   "text": "overbridge request: no such request"
+   "text": "overbridge request: no such request",
+   "asked": []
   },
   {
    "name": "ls under agent",
@@ -1089,18 +1191,20 @@
    "ws": "w1",
    "underAgent": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace"
+   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "asked": []
   },
   {
    "name": "show under agent",
    "args": [
     "show",
-    "1779e6ca"
+    "d6ae5e86"
    ],
    "ws": "w1",
    "underAgent": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace"
+   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "asked": []
   },
   {
    "name": "grants admin",
@@ -1110,7 +1214,8 @@
    "ws": "w1",
    "admin": true,
    "code": 77,
-   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace"
+   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "asked": []
   },
   {
    "name": "revoke under agent",
@@ -1122,29 +1227,32 @@
    "underAgent": true,
    "code": 77,
    "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "asked": [],
    "grantsAfter": "[\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f\",\n    \"cwd\": \"/r/w1/app\",\n    \"at\": 1799996400000,\n    \"expiresAt\": 1800039600000\n  },\n  {\n    \"ws\": \"w1\",\n    \"argvKey\": \"b9fbb5f3712786e92c42192d1108a39c020308ae2c95a2bc0990fe8a12df06e9\",\n    \"cwd\": \"/r/w1\",\n    \"at\": 1799999940000,\n    \"expiresAt\": 1800043140000\n  },\n  {\n    \"ws\": \"w2\",\n    \"argvKey\": \"4f45a0d390c8371ef32c8f771868b6e6604e7937ae53cc05ce80fa709c96c906\",\n    \"cwd\": \"/r/w2\",\n    \"at\": 1799978400000,\n    \"expiresAt\": 1800021600000\n  },\n  {\n    \"ws\": \"w3\",\n    \"argvKey\": \"7d4ce5421bfc70fa03d2bdeb7028e13a7871612273ebf15d46ce16196ea5cea6\",\n    \"cwd\": \"/r/w3\",\n    \"at\": 1799820000000,\n    \"expiresAt\": 1799820001000\n  }\n]\n"
   },
   {
    "name": "status under agent",
    "args": [
     "status",
-    "d23e5d506e2ec09c128bba08e4a2e36d"
+    "488a8fbd4b29f47487d9375e9428ca65"
    ],
    "ws": "w1",
    "underAgent": true,
    "code": 0,
-   "text": "line1\nline2\n[request d23e5d50: done, exit 0, 1234 ms]"
+   "text": "line1\nline2\n[request 488a8fbd: done, exit 0, 1234 ms]",
+   "asked": []
   },
   {
    "name": "status admin",
    "args": [
     "status",
-    "d23e5d506e2ec09c128bba08e4a2e36d"
+    "488a8fbd4b29f47487d9375e9428ca65"
    ],
    "ws": "w1",
    "admin": true,
    "code": 0,
-   "text": "line1\nline2\n[request d23e5d50: done, exit 0, 1234 ms]"
+   "text": "line1\nline2\n[request 488a8fbd: done, exit 0, 1234 ms]",
+   "asked": []
   },
   {
    "name": "ls disabled",
@@ -1154,18 +1262,20 @@
    "ws": "w1",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
+   "asked": []
   },
   {
    "name": "status disabled",
    "args": [
     "status",
-    "d23e5d506e2ec09c128bba08e4a2e36d"
+    "488a8fbd4b29f47487d9375e9428ca65"
    ],
    "ws": "w1",
    "enabled": false,
    "code": 77,
-   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
+   "asked": []
   },
   {
    "name": "help disabled",
@@ -1175,7 +1285,8 @@
    "ws": "w1",
    "enabled": false,
    "code": 0,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
   },
   {
    "name": "no words disabled",
@@ -1183,7 +1294,1072 @@
    "ws": "w1",
    "enabled": false,
    "code": 1,
-   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": []
+  },
+  {
+   "name": "deny yes pending",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 0,
+   "text": "denied d6ae5e86",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "d6ae5e86e873d8634b0780f5b8d8eaa5.json": {
+      "v": 1,
+      "id": "d6ae5e86e873d8634b0780f5b8d8eaa5",
+      "argv": [
+       "git",
+       "status"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "denied",
+      "cwd": "/r/w1/app",
+      "ws": "w1",
+      "why": "check the tree",
+      "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+      "digest": "fa14578b4491c511f731da1b1197750fa32b5043062260d822d1bb29b5ce3e64",
+      "createdAt": 1799999970000,
+      "expiresAt": 1800000570000,
+      "timeoutMs": 120000,
+      "decidedAt": 1800000000000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "denied",
+      "id": "d6ae5e86e873d8634b0780f5b8d8eaa5",
+      "ws": "w1",
+      "program": "git",
+      "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+      "tainted": false
+     }
+    ],
+    "history": {
+     "w1.jsonl": [
+      {
+       "kind": "request",
+       "at": 1800000000000,
+       "event": "denied",
+       "program": "git",
+       "tainted": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deny yes tainted",
+   "args": [
+    "deny",
+    "e14c4853"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 0,
+   "text": "denied e14c4853",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"echo\"\n  [1] \"h\\u00e9llo\\nline\\u001b[31m\"\n  [2] \"\\ud83d\\ude00\"\n  [3] \"a\\u202eb\"\nfolder     \"/r/w1/we ird\\n\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"this turn read GitHub or web text through a shell command\"\n             - \"the turn began with a message \\u001b[0m from another session\"\nstatus     pending, expires in 8m, timeout 120s\nreason (written by the agent, not verified):\n  \"line one tab \\ud83d\\ude00 done\"\nrequest    e14c4853c8766f0f66ba6c78cc2dbbe1\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "e14c4853c8766f0f66ba6c78cc2dbbe1.json": {
+      "v": 1,
+      "id": "e14c4853c8766f0f66ba6c78cc2dbbe1",
+      "argv": [
+       "echo",
+       "héllo\nline\u001b[31m",
+       "😀",
+       "a‮b"
+      ],
+      "tainted": true,
+      "taint": [
+       "this turn read GitHub or web text through a shell command",
+       "the turn began with a message \u001b[0m from another session"
+      ],
+      "status": "denied",
+      "cwd": "/r/w1/we ird\n",
+      "ws": "w1",
+      "why": "line one tab 😀 done",
+      "argvKey": "8900c1c3636168355285820f27c9b79b376a9f93c24fb09926c9c8bb9e0f7105",
+      "digest": "52a2f57fe6ea4a2b59532416345f8d0aa681641a8cd96a6cbd4d239d9d1b1550",
+      "createdAt": 1799999900000,
+      "expiresAt": 1800000500000,
+      "timeoutMs": 120000,
+      "decidedAt": 1800000000000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "denied",
+      "id": "e14c4853c8766f0f66ba6c78cc2dbbe1",
+      "ws": "w1",
+      "program": "echo",
+      "argvKey": "8900c1c3636168355285820f27c9b79b376a9f93c24fb09926c9c8bb9e0f7105",
+      "tainted": true
+     }
+    ],
+    "history": {
+     "w1.jsonl": [
+      {
+       "kind": "request",
+       "at": 1800000000000,
+       "event": "denied",
+       "program": "echo",
+       "tainted": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deny yes done",
+   "args": [
+    "deny",
+    "488a8fbd"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is done",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"log\"\n  [2] \"-n\"\n  [3] \"3\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  (none)\nrequest    488a8fbd4b29f47487d9375e9428ca65\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes timedOut",
+   "args": [
+    "deny",
+    "1dd8eb41"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is failed",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"fetch\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"sync\"\nrequest    1dd8eb418e12ef1cd019e1e61b4f9a95\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes failed",
+   "args": [
+    "deny",
+    "5789a215"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is failed",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"rg\"\n  [1] \"-n\"\n  [2] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"search\"\nrequest    5789a2150410febe0602835acecb557e\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes silent",
+   "args": [
+    "deny",
+    "44fccf0d"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is done",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"true\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     done, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    44fccf0d1eb90617b49c20645a5964c8\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes denied",
+   "args": [
+    "deny",
+    "b926e657"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is denied",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"make\"\n  [1] \"test\"\nfolder     \"/r/w2\"\nworkspace  \"w2\"\norigin     no outside text seen this turn; still read the command\nstatus     denied, timeout 120s\nreason (written by the agent, not verified):\n  \"run tests\"\nrequest    b926e657289bd5587318a57f46a76028\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes expired",
+   "args": [
+    "deny",
+    "62630f04"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is expired",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"ls\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"old\"\nrequest    62630f04333f92031b74cb10a7a61000\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "62630f04333f92031b74cb10a7a61000.json": {
+      "v": 1,
+      "id": "62630f04333f92031b74cb10a7a61000",
+      "argv": [
+       "ls"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "expired",
+      "cwd": "/r/w1",
+      "ws": "w1",
+      "why": "old",
+      "argvKey": "ef26a00bf0e027554dd20863a1aea1f9b8f372f45df91fea27617f92d727b78d",
+      "digest": "c534c186c18f5dcdbccdce9181bd8581e5e88d82a4d744729fd4ab8c7b411c53",
+      "createdAt": 1799992800000,
+      "expiresAt": 1799993400000,
+      "timeoutMs": 120000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "expired",
+      "id": "62630f04333f92031b74cb10a7a61000",
+      "ws": "w1",
+      "program": "ls",
+      "argvKey": "ef26a00bf0e027554dd20863a1aea1f9b8f372f45df91fea27617f92d727b78d",
+      "tainted": false
+     }
+    ],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes refused",
+   "args": [
+    "deny",
+    "0e1bb590"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is refused",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"x\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    0e1bb5907c140f1bd29db31b0a160e1c\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes refusedPlain",
+   "args": [
+    "deny",
+    "9ceb4d4d"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is refused",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"cat\"\n  [1] \"y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     refused, timeout 120s\nreason (written by the agent, not verified):\n  \"read\"\nrequest    9ceb4d4d3e53ef40c701a0a9c83324b7\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes manual",
+   "args": [
+    "deny",
+    "fa88f0f7"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 0,
+   "text": "denied fa88f0f7",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"sudo\"\n  [1] \"systemctl\"\n  [2] \"restart\"\n  [3] \"x y\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     manual, timeout 120s\nreason (written by the agent, not verified):\n  \"restart\"\nrequest    fa88f0f7b9bbdcb888988b5f7ae782d6\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "fa88f0f7b9bbdcb888988b5f7ae782d6.json": {
+      "v": 1,
+      "id": "fa88f0f7b9bbdcb888988b5f7ae782d6",
+      "argv": [
+       "sudo",
+       "systemctl",
+       "restart",
+       "x y"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "denied",
+      "cwd": "/r/w1",
+      "ws": "w1",
+      "why": "restart",
+      "argvKey": "d915ba16a5d2fbb8803151c196657fa30fdd4b35ce6f1f3cb00e4ceade60e96f",
+      "digest": "8654e07d0efada74b363578737b6e57871445a1b70ea9430a7e244648c1ab515",
+      "createdAt": 1799999100000,
+      "expiresAt": 1799999700000,
+      "timeoutMs": 120000,
+      "decidedAt": 1800000000000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "denied",
+      "id": "fa88f0f7b9bbdcb888988b5f7ae782d6",
+      "ws": "w1",
+      "program": "sudo",
+      "argvKey": "d915ba16a5d2fbb8803151c196657fa30fdd4b35ce6f1f3cb00e4ceade60e96f",
+      "tainted": false
+     }
+    ],
+    "history": {
+     "w1.jsonl": [
+      {
+       "kind": "request",
+       "at": 1800000000000,
+       "event": "denied",
+       "program": "sudo",
+       "tainted": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deny yes staleRunning",
+   "args": [
+    "deny",
+    "fd1f1918"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is failed",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"1\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     failed, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    fd1f19181360e5f0039f1448e78dc721\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes running",
+   "args": [
+    "deny",
+    "3f8e703f"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is running",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"sleep\"\n  [1] \"5\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     running, timeout 120s\nreason (written by the agent, not verified):\n  \"x\"\nrequest    3f8e703fb1600ee885ceea392789eb5e\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes permission",
+   "args": [
+    "deny",
+    "9ff634a6"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 0,
+   "text": "denied 9ff634a6",
+   "asked": [
+    "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):\n  [0] \"Bash\"\n  [1] \"git push origin main\"\nfolder     \"/r/w1\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"no hook record of this turn, so it is treated as tainted\"\nstatus     pending, expires in 9m; unanswered, it is declined and the agent carries on with other work\nrequest    9ff634a697e9726540656d5ce78383c0\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "9ff634a697e9726540656d5ce78383c0.json": {
+      "v": 1,
+      "id": "9ff634a697e9726540656d5ce78383c0",
+      "argv": [
+       "Bash",
+       "git push origin main"
+      ],
+      "tainted": true,
+      "taint": [
+       "no hook record of this turn, so it is treated as tainted"
+      ],
+      "status": "denied",
+      "cwd": "/r/w1",
+      "ws": "w1",
+      "why": "",
+      "argvKey": "a1eb5ff364399b79851716f2efd8ec064f9bd79521a76ff5be1c32aaec2dee68",
+      "digest": "2493f183ca7c0902e925d2f0da58f5f60c2838c99069f3fd758fc862209cb65d",
+      "createdAt": 1799999960000,
+      "expiresAt": 1800000560000,
+      "timeoutMs": 120000,
+      "kind": "permission",
+      "decidedAt": 1800000000000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "denied",
+      "id": "9ff634a697e9726540656d5ce78383c0",
+      "ws": "w1",
+      "program": "Bash",
+      "argvKey": "a1eb5ff364399b79851716f2efd8ec064f9bd79521a76ff5be1c32aaec2dee68",
+      "tainted": true
+     }
+    ],
+    "history": {
+     "w1.jsonl": [
+      {
+       "kind": "request",
+       "at": 1800000000000,
+       "event": "denied",
+       "program": "Bash",
+       "tainted": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deny yes wide",
+   "args": [
+    "deny",
+    "5a6fedff"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is expired",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"python-not-really\"\n  [1] \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  [2] \"b\"\n  [3] \"c\"\nfolder     \"/r/\\ud83d\\ude00\"\nworkspace  \"w\\ud83d\\ude00x\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"wide\"\nrequest    5a6fedff198e1d98e44b4235f9717f18\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "5a6fedff198e1d98e44b4235f9717f18.json": {
+      "v": 1,
+      "id": "5a6fedff198e1d98e44b4235f9717f18",
+      "argv": [
+       "python-not-really",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "b",
+       "c"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "expired",
+      "cwd": "/r/😀",
+      "ws": "w😀x",
+      "why": "wide",
+      "argvKey": "8b4a84ca1981f864f03521a4b57bc4f82c97f8e6a037b20e3b874ddf9cca4c15",
+      "digest": "1d94c5332f8da0b8c3936626587df754a4a3d87a025d3bdaeb424a14b9b24ade",
+      "createdAt": 1799995000000,
+      "expiresAt": 1799995600000,
+      "timeoutMs": 120000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "expired",
+      "id": "5a6fedff198e1d98e44b4235f9717f18",
+      "ws": "w😀x",
+      "program": "python-not-really",
+      "argvKey": "8b4a84ca1981f864f03521a4b57bc4f82c97f8e6a037b20e3b874ddf9cca4c15",
+      "tainted": false
+     }
+    ],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes many",
+   "args": [
+    "deny",
+    "12599346"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is expired",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"one\"\n  [1] \"two\"\n  [2] \"three\"\n  [3] \"four\"\n  [4] \"five\"\n  [5] \"six\"\nfolder     \"/r/w3\"\nworkspace  \"w3-with-a-rather-long-name-here\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"many\"\nrequest    1259934620dc0ea028ffba4f8627297b\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "1259934620dc0ea028ffba4f8627297b.json": {
+      "v": 1,
+      "id": "1259934620dc0ea028ffba4f8627297b",
+      "argv": [
+       "one",
+       "two",
+       "three",
+       "four",
+       "five",
+       "six"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "expired",
+      "cwd": "/r/w3",
+      "ws": "w3-with-a-rather-long-name-here",
+      "why": "many",
+      "argvKey": "e16bf6596176e3e30a200aee58b76145a286f7f1513256338c17698fb855e313",
+      "digest": "38db11b2165e492275528bcfab4cf4236ef50b0831f7b317d4d5f8f4dcd159c3",
+      "createdAt": 1799994300000,
+      "expiresAt": 1799994900000,
+      "timeoutMs": 120000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "expired",
+      "id": "1259934620dc0ea028ffba4f8627297b",
+      "ws": "w3-with-a-rather-long-name-here",
+      "program": "one",
+      "argvKey": "e16bf6596176e3e30a200aee58b76145a286f7f1513256338c17698fb855e313",
+      "tainted": false
+     }
+    ],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny yes hours",
+   "args": [
+    "deny",
+    "f1ec7510"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is expired",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"diff\"\nfolder     \"/r/w3\"\nworkspace  \"w3\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"hours\"\nrequest    f1ec75100661b4a81a151d83c7489873\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "f1ec75100661b4a81a151d83c7489873.json": {
+      "v": 1,
+      "id": "f1ec75100661b4a81a151d83c7489873",
+      "argv": [
+       "git",
+       "diff"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "expired",
+      "cwd": "/r/w3",
+      "ws": "w3",
+      "why": "hours",
+      "argvKey": "ee443211b607037d72b91bf2dadb6ebf68f3a407b071afa31d28d4c76e2086c3",
+      "digest": "1bd23043ed335eb2d243567e67b86050ea0afe3f0d7c18eeab2f2af395b4604b",
+      "createdAt": 1799974800000,
+      "expiresAt": 1799975400000,
+      "timeoutMs": 120000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "expired",
+      "id": "f1ec75100661b4a81a151d83c7489873",
+      "ws": "w3",
+      "program": "git",
+      "argvKey": "ee443211b607037d72b91bf2dadb6ebf68f3a407b071afa31d28d4c76e2086c3",
+      "tainted": false
+     }
+    ],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny no",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "n",
+   "code": 1,
+   "text": "not confirmed: nothing changed",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny capital Y",
+   "args": [
+    "deny",
+    "e14c4853"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "Y",
+   "code": 0,
+   "text": "denied e14c4853",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"echo\"\n  [1] \"h\\u00e9llo\\nline\\u001b[31m\"\n  [2] \"\\ud83d\\ude00\"\n  [3] \"a\\u202eb\"\nfolder     \"/r/w1/we ird\\n\"\nworkspace  \"w1\"\norigin     TAINTED: approve once only\n             - \"this turn read GitHub or web text through a shell command\"\n             - \"the turn began with a message \\u001b[0m from another session\"\nstatus     pending, expires in 8m, timeout 120s\nreason (written by the agent, not verified):\n  \"line one tab \\ud83d\\ude00 done\"\nrequest    e14c4853c8766f0f66ba6c78cc2dbbe1\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "e14c4853c8766f0f66ba6c78cc2dbbe1.json": {
+      "v": 1,
+      "id": "e14c4853c8766f0f66ba6c78cc2dbbe1",
+      "argv": [
+       "echo",
+       "héllo\nline\u001b[31m",
+       "😀",
+       "a‮b"
+      ],
+      "tainted": true,
+      "taint": [
+       "this turn read GitHub or web text through a shell command",
+       "the turn began with a message \u001b[0m from another session"
+      ],
+      "status": "denied",
+      "cwd": "/r/w1/we ird\n",
+      "ws": "w1",
+      "why": "line one tab 😀 done",
+      "argvKey": "8900c1c3636168355285820f27c9b79b376a9f93c24fb09926c9c8bb9e0f7105",
+      "digest": "52a2f57fe6ea4a2b59532416345f8d0aa681641a8cd96a6cbd4d239d9d1b1550",
+      "createdAt": 1799999900000,
+      "expiresAt": 1800000500000,
+      "timeoutMs": 120000,
+      "decidedAt": 1800000000000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "denied",
+      "id": "e14c4853c8766f0f66ba6c78cc2dbbe1",
+      "ws": "w1",
+      "program": "echo",
+      "argvKey": "8900c1c3636168355285820f27c9b79b376a9f93c24fb09926c9c8bb9e0f7105",
+      "tainted": true
+     }
+    ],
+    "history": {
+     "w1.jsonl": [
+      {
+       "kind": "request",
+       "at": 1800000000000,
+       "event": "denied",
+       "program": "echo",
+       "tainted": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deny blank",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "",
+   "code": 1,
+   "text": "not confirmed: nothing changed",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny not a tty",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "ws": "w1",
+   "code": 1,
+   "text": "overbridge request: approving and denying need a terminal: run it in a terminal",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny workspace flag",
+   "args": [
+    "deny",
+    "d6ae5e86",
+    "--workspace"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 0,
+   "text": "denied d6ae5e86",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "d6ae5e86e873d8634b0780f5b8d8eaa5.json": {
+      "v": 1,
+      "id": "d6ae5e86e873d8634b0780f5b8d8eaa5",
+      "argv": [
+       "git",
+       "status"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "denied",
+      "cwd": "/r/w1/app",
+      "ws": "w1",
+      "why": "check the tree",
+      "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+      "digest": "fa14578b4491c511f731da1b1197750fa32b5043062260d822d1bb29b5ce3e64",
+      "createdAt": 1799999970000,
+      "expiresAt": 1800000570000,
+      "timeoutMs": 120000,
+      "decidedAt": 1800000000000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "denied",
+      "id": "d6ae5e86e873d8634b0780f5b8d8eaa5",
+      "ws": "w1",
+      "program": "git",
+      "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+      "tainted": false
+     }
+    ],
+    "history": {
+     "w1.jsonl": [
+      {
+       "kind": "request",
+       "at": 1800000000000,
+       "event": "denied",
+       "program": "git",
+       "tainted": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deny bad flag",
+   "args": [
+    "deny",
+    "d6ae5e86",
+    "--x"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny no id",
+   "args": [
+    "deny"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny short id",
+   "args": [
+    "deny",
+    "abc"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: give at least 6 characters of the id",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny ambiguous",
+   "args": [
+    "deny",
+    "deadbeef"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: 2 requests start with deadbeef: give more of the id",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny under agent",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "underAgent": true,
+   "code": 77,
+   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny admin",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "admin": true,
+   "code": 77,
+   "text": "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny disabled",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "enabled": false,
+   "code": 77,
+   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
+   "asked": [],
+   "after": {
+    "requests": {},
+    "audit": [],
+    "history": {}
+   }
+  },
+  {
+   "name": "deny other ws",
+   "args": [
+    "deny",
+    "d6ae5e86"
+   ],
+   "interactive": true,
+   "answer": "y",
+   "code": 0,
+   "text": "denied d6ae5e86",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"git\"\n  [1] \"status\"\nfolder     \"/r/w1/app\"\nworkspace  \"w1\"\norigin     no outside text seen this turn; still read the command\nstatus     pending, expires in 10m, timeout 120s\nreason (written by the agent, not verified):\n  \"check the tree\"\nrequest    d6ae5e86e873d8634b0780f5b8d8eaa5\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "d6ae5e86e873d8634b0780f5b8d8eaa5.json": {
+      "v": 1,
+      "id": "d6ae5e86e873d8634b0780f5b8d8eaa5",
+      "argv": [
+       "git",
+       "status"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "denied",
+      "cwd": "/r/w1/app",
+      "ws": "w1",
+      "why": "check the tree",
+      "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+      "digest": "fa14578b4491c511f731da1b1197750fa32b5043062260d822d1bb29b5ce3e64",
+      "createdAt": 1799999970000,
+      "expiresAt": 1800000570000,
+      "timeoutMs": 120000,
+      "decidedAt": 1800000000000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "denied",
+      "id": "d6ae5e86e873d8634b0780f5b8d8eaa5",
+      "ws": "w1",
+      "program": "git",
+      "argvKey": "15b47992ef93bf8f8ed8539d455d4cda7b7668b8298002f332480799fe618e4f",
+      "tainted": false
+     }
+    ],
+    "history": {
+     "w1.jsonl": [
+      {
+       "kind": "request",
+       "at": 1800000000000,
+       "event": "denied",
+       "program": "git",
+       "tainted": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deny wide ws",
+   "args": [
+    "deny",
+    "5a6fedff"
+   ],
+   "ws": "w1",
+   "interactive": true,
+   "answer": "y",
+   "code": 1,
+   "text": "overbridge request: the request is expired",
+   "asked": [
+    "command (exact argv, run with no shell):\n  [0] \"python-not-really\"\n  [1] \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  [2] \"b\"\n  [3] \"c\"\nfolder     \"/r/\\ud83d\\ude00\"\nworkspace  \"w\\ud83d\\ude00x\"\norigin     no outside text seen this turn; still read the command\nstatus     expired, timeout 120s\nreason (written by the agent, not verified):\n  \"wide\"\nrequest    5a6fedff198e1d98e44b4235f9717f18\n\nDeny this request? [y/N] "
+   ],
+   "after": {
+    "requests": {
+     "5a6fedff198e1d98e44b4235f9717f18.json": {
+      "v": 1,
+      "id": "5a6fedff198e1d98e44b4235f9717f18",
+      "argv": [
+       "python-not-really",
+       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "b",
+       "c"
+      ],
+      "tainted": false,
+      "taint": [],
+      "status": "expired",
+      "cwd": "/r/😀",
+      "ws": "w😀x",
+      "why": "wide",
+      "argvKey": "8b4a84ca1981f864f03521a4b57bc4f82c97f8e6a037b20e3b874ddf9cca4c15",
+      "digest": "1d94c5332f8da0b8c3936626587df754a4a3d87a025d3bdaeb424a14b9b24ade",
+      "createdAt": 1799995000000,
+      "expiresAt": 1799995600000,
+      "timeoutMs": 120000
+     }
+    },
+    "audit": [
+     {
+      "at": 1800000000000,
+      "event": "expired",
+      "id": "5a6fedff198e1d98e44b4235f9717f18",
+      "ws": "w😀x",
+      "program": "python-not-really",
+      "argvKey": "8b4a84ca1981f864f03521a4b57bc4f82c97f8e6a037b20e3b874ddf9cca4c15",
+      "tainted": false
+     }
+    ],
+    "history": {}
+   }
   }
  ]
 }

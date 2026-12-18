@@ -290,6 +290,37 @@ pub(crate) fn list_requests(meta: &Path) -> Vec<Record> {
     records
 }
 
+/// Why a prefix names no single request.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum PrefixError {
+    #[error("give at least 6 characters of the id")]
+    TooShort,
+    #[error("no request starts with {0}")]
+    NoMatch(String),
+    #[error("{count} requests start with {prefix}: give more of the id")]
+    Ambiguous { count: usize, prefix: String },
+}
+
+/// The record named by `id_or_prefix`: a full id, or a prefix of at least 6 characters that only one request has.
+pub(crate) fn find_by_prefix(meta: &Path, id_or_prefix: &str) -> Result<Record, PrefixError> {
+    if id_or_prefix.encode_utf16().count() < 6 {
+        return Err(PrefixError::TooShort);
+    }
+    let mut hits: Vec<Record> = list_requests(meta)
+        .into_iter()
+        .filter(|record| record.id.starts_with(id_or_prefix))
+        .collect();
+
+    match (hits.pop(), hits.len()) {
+        (Some(only), 0) => Ok(only),
+        (None, _) => Err(PrefixError::NoMatch(id_or_prefix.to_owned())),
+        (Some(_), more) => Err(PrefixError::Ambiguous {
+            count: more.saturating_add(1),
+            prefix: id_or_prefix.to_owned(),
+        }),
+    }
+}
+
 fn parse_grant(raw: &Value) -> Option<Grant> {
     let raw = raw.as_object()?;
 
@@ -444,6 +475,81 @@ pub(crate) fn revoke_grants(
             .collect();
 
         write_grants(meta, &kept).map(|()| all.len().saturating_sub(kept.len()))
+    })?
+}
+
+fn request_file(meta: &Path, id: &str) -> PathBuf {
+    requests_dir(meta).join(format!("{id}.json"))
+}
+
+fn save_raw(meta: &Path, id: &str, raw: Map<String, Value>) -> Result<(), StoreError> {
+    let path = request_file(meta, id);
+    let text = serde_json::to_string_pretty(&Value::Object(raw)).unwrap_or_default();
+
+    write_atomic_mode(&path, format!("{text}\n").as_bytes(), 0o600).map_err(|err| StoreError::Io {
+        path: path.clone(),
+        source: std::io::Error::other(err.to_string()),
+    })
+}
+
+/// Append one line to `audit.jsonl`. Best effort: the request's own file is the record.
+pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64) {
+    let line = json!({
+        "at": now,
+        "event": event,
+        "id": record.id,
+        "ws": record.ws,
+        "program": record.argv.first(),
+        "argvKey": argv_key_of(&record.argv),
+        "tainted": record.tainted,
+    });
+
+    drop(ob_fs::append(
+        &requests_dir(meta).join("audit.jsonl"),
+        &[line],
+    ));
+}
+
+/// Move a request from one of `from` to a new state with `patch` (fields set on its file). None when it is gone, in another state, or pending
+/// and past its expiry (which is then recorded as expired). Two deciders cannot both win: the check and the write share the lock.
+pub(crate) fn transition(
+    meta: &Path,
+    id: &str,
+    from: &[Status],
+    patch: &[(&str, Value)],
+    now: i64,
+) -> Result<Option<Record>, StoreError> {
+    locked(meta, &SystemPace, || {
+        let Some(mut raw) = fs::read_to_string(request_file(meta, id))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|value| value.as_object().cloned())
+        else {
+            return Ok(None);
+        };
+        let Some(current) = parse_record(&Value::Object(raw.clone())) else {
+            return Ok(None);
+        };
+
+        if current.status == Status::Pending && current.status_at(now) == Status::Expired {
+            raw.insert("status".to_owned(), json!(Status::Expired.name()));
+            save_raw(meta, id, raw)?;
+            audit(meta, "expired", &current, now);
+
+            return Ok(None);
+        }
+
+        if !from.contains(&current.status) {
+            return Ok(None);
+        }
+
+        for (key, value) in patch {
+            raw.insert((*key).to_owned(), value.clone());
+        }
+        let next = parse_record(&Value::Object(raw.clone()));
+        save_raw(meta, id, raw)?;
+
+        Ok(next)
     })?
 }
 

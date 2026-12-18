@@ -6,7 +6,7 @@
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
-use std::io::Write;
+use std::io::{IsTerminal as _, Write};
 use std::path::Path;
 
 use ob_cli::Env;
@@ -15,8 +15,11 @@ use ob_proc::ProcFs;
 use ob_proc::tree::{ancestry, by_pid_of};
 
 mod cmd;
+mod decide;
+mod history;
 #[cfg(test)]
 mod replay;
+mod reply;
 mod store;
 mod view;
 
@@ -102,6 +105,19 @@ fn enabled(env: &Env) -> Option<bool> {
     layers.to_json().get("request")?.get("enabled")?.as_bool()
 }
 
+/// Show `question` and read one line: only `y` agrees.
+fn ask(question: &str) -> bool {
+    let mut out = std::io::stdout();
+
+    write!(out, "{question}").unwrap_or_default();
+    out.flush().unwrap_or_default();
+    let mut answer = String::new();
+
+    std::io::stdin().read_line(&mut answer).unwrap_or_default();
+
+    answer.trim().eq_ignore_ascii_case("y")
+}
+
 /// Run `overbridge request <words>`: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
 pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
     let meta = env.meta();
@@ -111,7 +127,8 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
             u64::try_from(ms).unwrap_or_default(),
         ));
     };
-    let facts = cmd::Facts {
+    let confirm: &dyn Fn(&str) -> bool = &ask;
+    let facts = reply::Facts {
         meta: &meta,
         ws: ws.as_deref(),
         now: &epoch_ms,
@@ -119,6 +136,7 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
         enabled: enabled(env)?,
         under_agent: under_agent(),
         admin: is_admin(&meta, ws.as_deref()),
+        confirm: std::io::stdin().is_terminal().then_some(confirm),
     };
     let args = words.get(1..)?;
     let reply = cmd::route(args, &facts)?.ok()?;

@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "id": "cf2bb8c096048dc70b30a47c775d90a2",
+  "id": "9ff634a697e9726540656d5ce78383c0",
   "argv": [
     "Bash",
     "git push origin main"
@@ -17,6 +17,6 @@
   "expiresAt": 1800000560000,
   "timeoutMs": 120000,
   "status": "pending",
-  "digest": "43eb9d8b82b4f88a2a9cc454de6824cd806ac85d3b98657569e14ecb4ba60845",
+  "digest": "2493f183ca7c0902e925d2f0da58f5f60c2838c99069f3fd758fc862209cb65d",
   "kind": "permission"
 }

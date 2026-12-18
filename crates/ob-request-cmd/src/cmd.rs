@@ -1,15 +1,14 @@
 //! `overbridge request`: what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes
 //! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
 
-use std::path::Path;
-
+use crate::reply::{Facts, Reply, USER_USAGE, reply, reply_owned};
 use crate::store::{
-    Record, Status, StoreError, list_grants, list_requests, read_request, revoke_grants,
+    Record, Status, StoreError, find_by_prefix, list_grants, list_requests, read_request,
+    revoke_grants,
 };
 use crate::view::{age_text, describe_request, short_id};
 
 const USAGE: &str = "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]";
-const USER_USAGE: &str = "user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>";
 
 /// Exit codes an agent can branch on, besides the command's own.
 const EXIT_PENDING: i32 = 75;
@@ -18,43 +17,6 @@ const EXIT_REFUSED: i32 = 77;
 
 const DEFAULT_WAIT_SECONDS: i64 = 100;
 const POLL_MS: i64 = 500;
-
-/// What a command prints and the code it exits with.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Reply {
-    pub(crate) code: i32,
-    pub(crate) text: String,
-}
-
-fn reply(code: i32, lines: &[&str]) -> Reply {
-    Reply {
-        code,
-        text: lines.join("\n"),
-    }
-}
-
-fn reply_owned(code: i32, lines: &[String]) -> Reply {
-    Reply {
-        code,
-        text: lines.join("\n"),
-    }
-}
-
-/// The facts a command reads, apart from the store.
-pub(crate) struct Facts<'a> {
-    pub(crate) meta: &'a Path,
-    /// The workspace this process is bound to, if any.
-    pub(crate) ws: Option<&'a str>,
-    pub(crate) now: &'a dyn Fn() -> i64,
-    /// Waits for this many milliseconds.
-    pub(crate) sleep: &'a dyn Fn(i64),
-    /// `request.enabled`.
-    pub(crate) enabled: bool,
-    /// An agent runs this process (`CLAUDECODE`, or a `claude` ancestor). User commands refuse then.
-    pub(crate) under_agent: bool,
-    /// The bound workspace is an admin workspace: like an agent, it never decides requests.
-    pub(crate) admin: bool,
-}
 
 /// The bracketed tail of a finished request: its exit, time and why its output may be cut.
 fn finish_note(record: &Record) -> String {
@@ -194,37 +156,6 @@ fn follow_up(wait: bool, id: &str, seconds: i64, facts: &Facts<'_>) -> Reply {
     outcome_reply(&current, (facts.now)())
 }
 
-/// Why a prefix names no single request.
-#[derive(Debug, thiserror::Error)]
-enum PrefixError {
-    #[error("give at least 6 characters of the id")]
-    TooShort,
-    #[error("no request starts with {0}")]
-    NoMatch(String),
-    #[error("{count} requests start with {prefix}: give more of the id")]
-    Ambiguous { count: usize, prefix: String },
-}
-
-/// The record named by `id_or_prefix`: a full id, or a prefix of at least 6 characters that only one request has.
-fn find_by_prefix(meta: &Path, id_or_prefix: &str) -> Result<Record, PrefixError> {
-    if id_or_prefix.encode_utf16().count() < 6 {
-        return Err(PrefixError::TooShort);
-    }
-    let mut hits: Vec<Record> = list_requests(meta)
-        .into_iter()
-        .filter(|record| record.id.starts_with(id_or_prefix))
-        .collect();
-
-    match (hits.pop(), hits.len()) {
-        (Some(only), 0) => Ok(only),
-        (None, _) => Err(PrefixError::NoMatch(id_or_prefix.to_owned())),
-        (Some(_), more) => Err(PrefixError::Ambiguous {
-            count: more.saturating_add(1),
-            prefix: id_or_prefix.to_owned(),
-        }),
-    }
-}
-
 fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -353,6 +284,7 @@ fn user_command(
         "grants" => Some(Ok(grants_command(facts, now))),
         "show" => Some(Ok(show_command(args, facts, now))),
         "revoke" => Some(revoke_command(args, facts, now)),
+        "deny" => Some(Ok(crate::decide::deny(args, facts, now))),
         _ => None,
     }
 }
@@ -400,7 +332,9 @@ pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Option<Result<Reply, 
 
     match first {
         Some(sub @ ("status" | "wait")) => follow_up_command(sub == "wait", rest, facts).map(Ok),
-        Some(sub @ ("ls" | "show" | "grants" | "revoke")) => user_command(sub, rest, facts),
+        Some(sub @ ("ls" | "show" | "grants" | "revoke" | "deny")) => {
+            user_command(sub, rest, facts)
+        }
         None => Some(Ok(reply(1, &[USAGE, USER_USAGE]))),
         Some("help" | "--help") => Some(Ok(reply(0, &[USAGE, USER_USAGE]))),
         Some(_) => None,
