@@ -19,7 +19,7 @@ const WINDOW_HEIGHT: f32 = 700.0;
 
 fn main() {
     let started = Instant::now();
-    let options = Options::from_lookup(|name| std::env::var_os(name).is_some());
+    let options = Options::from_lookup(|name| std::env::var(name).ok());
     gpui_platform::application().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
         let opened = cx.open_window(

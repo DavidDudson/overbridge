@@ -7,12 +7,17 @@ pub(crate) struct Options {
     pub(crate) report_first_frame: bool,
 }
 
+/// A flag is on when it is set to anything but nothing or `0`.
+fn is_on(value: Option<String>) -> bool {
+    value.is_some_and(|text| !text.is_empty() && text != "0")
+}
+
 impl Options {
-    /// Reads the flags through `is_set`, so tests need no real environment.
-    pub(crate) fn from_lookup(is_set: impl Fn(&str) -> bool) -> Self {
+    /// Reads the flags through `value`, so tests need no real environment.
+    pub(crate) fn from_lookup(value: impl Fn(&str) -> Option<String>) -> Self {
         Self {
-            exit_after_first_frame: is_set("OB_GUI_EXIT"),
-            report_first_frame: is_set("OB_GUI_BENCH"),
+            exit_after_first_frame: is_on(value("OB_GUI_EXIT")),
+            report_first_frame: is_on(value("OB_GUI_BENCH")),
         }
     }
 }
@@ -22,22 +27,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_flag_is_read_on_its_own() {
-        let only_exit = Options::from_lookup(|name| name == "OB_GUI_EXIT");
-        let only_bench = Options::from_lookup(|name| name == "OB_GUI_BENCH");
-        assert_eq!(
-            (
-                only_exit.exit_after_first_frame,
-                only_exit.report_first_frame
-            ),
-            (true, false)
-        );
-        assert_eq!(
-            (
-                only_bench.exit_after_first_frame,
-                only_bench.report_first_frame
-            ),
-            (false, true)
-        );
+    fn a_flag_is_on_unless_unset_empty_or_zero() {
+        let cases = [
+            (None, false),
+            (Some(""), false),
+            (Some("0"), false),
+            (Some("1"), true),
+            (Some("yes"), true),
+        ];
+        for (raw, want) in cases {
+            let options = Options::from_lookup(|name| {
+                (name == "OB_GUI_EXIT")
+                    .then(|| raw.map(str::to_owned))
+                    .flatten()
+            });
+            assert_eq!(options.exit_after_first_frame, want, "OB_GUI_EXIT={raw:?}");
+            assert!(!options.report_first_frame, "the other flag stays off");
+        }
     }
 }

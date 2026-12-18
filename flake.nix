@@ -88,7 +88,7 @@
         # (`overbridge mcp` runs `ob mcp`, the server fronts itself with `obd`). They share one bin folder, so each finds the others on PATH.
         default = pkgs.symlinkJoin {
           name = "overbridge-0.1.0";
-          paths = [ self.packages.${s}.ts self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook ] ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isLinux gui;
+          paths = [ self.packages.${s}.ts self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook ];
           meta.mainProgram = "overbridge";
         };
         # The TypeScript CLI on its own; `ob` is wired to it, so it cannot depend on `ob`.

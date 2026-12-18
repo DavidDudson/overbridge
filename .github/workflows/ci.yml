@@ -242,8 +242,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
       - run: just gui-clippy
       - run: just gui-test
+      - run: just gui-deny
 
   rs-fmt:
     name: rust / fmt
