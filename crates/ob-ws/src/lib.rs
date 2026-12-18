@@ -43,8 +43,9 @@ pub use launch::{
     uses_claude_only, with_model,
 };
 pub use plugins::{
-    BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
-    bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
+    BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, MarketplaceFault, PluginSettings, PluginSources,
+    bundled_entries, bundled_mods_settings, mods_dir, mods_entries, mods_settings, on_path,
+    package_dir, plugin_settings, workspace_plugin_settings,
 };
 pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold};
 pub use verify::{

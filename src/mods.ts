@@ -249,10 +249,6 @@ export function defaultModName(source: string): string {
 
 export interface ModsDeps {
   dir: string;
-  /** The bundled mods folder `ls` also lists; unset lists only the user's mods. */
-  bundled?: string;
-  /** False when the root config's `bundled-mods` turns them off; `ls` then shows each as not loaded. */
-  bundledEnabled?: boolean;
   run: Runner;
   out: (line: string) => void;
 }
@@ -266,7 +262,7 @@ export const safeRun: Runner = (cmd, opts) => {
   }
 };
 
-const defaultDeps = (): ModsDeps => ({ dir: configuredModsDir(), bundled: bundledModsDir(), bundledEnabled: bundledModsEnabled(), run: safeRun, out: (line) => console.log(line) });
+const defaultDeps = (): ModsDeps => ({ dir: configuredModsDir(), run: safeRun, out: (line) => console.log(line) });
 
 function validate(deps: ModsDeps, dir: string): RunResult {
   return deps.run(["claude", "plugin", "validate", dir]);
@@ -444,49 +440,6 @@ export function updateMods(name: string | undefined, deps: ModsDeps = defaultDep
   return results.filter((r) => r.outcome === UpdateOutcome.Failed || r.outcome === UpdateOutcome.Kept).length;
 }
 
-function sourceOf(mod: Mod, deps: ModsDeps): string {
-  if (mod.source === ModSource.Link) {
-    return `link ${readlinkSync(mod.dir)}`;
-  }
-
-  if (mod.source === ModSource.Git) {
-    const remote = deps.run(["git", "remote", "get-url", "origin"], { cwd: mod.dir });
-
-    return remote.ok ? `git ${remote.stdout.trim()}` : "git (no origin)";
-  }
-
-  return "folder";
-}
-
-const firstLine = (r: RunResult) => combinedOutput(r).split("\n")[0] ?? "";
-
-/** How one `ls` row reads a mod: its source label, the marketplace sources that load, and what to say when it is not among them. */
-interface RowLook {
-  source: string;
-  loaded: ReadonlySet<string>;
-  notLoaded: string;
-}
-
-/** One `ls` row; validates the mod, since a mod that fails `claude plugin validate` does not load. */
-function modRow(deps: ModsDeps, m: Mod, look: RowLook): string {
-  const validation = validate(deps, m.dir);
-  const state = !validation.ok ? `invalid: ${firstLine(validation)}` : look.loaded.has(`./${m.folder}`) ? "valid" : `valid, not loaded: ${look.notLoaded}`;
-
-  return [m.folder, m.version ?? "-", look.source, state].join("\t");
-}
-
-const sourcesOf = (entries: readonly MarketplaceEntry[]) => new Set(entries.map((p) => p.source));
-
-/** `overbridge mods ls`: one tab-separated line per mod (folder, version, source, state), the user's mods first, then the bundled ones. */
-export function listModLines(deps: ModsDeps = defaultDeps()): string[] {
-  const entries = marketplaceEntries(deps.dir);
-  const loaded = sourcesOf(entries);
-  const notLoaded = "'overbridge mods update' adds it unless another mod has its plugin name";
-  const own = listMods(deps.dir).map((m) => modRow(deps, m, { source: sourceOf(m, deps), loaded, notLoaded }));
-
-  return [...own, ...bundledModLines(deps, entries)];
-}
-
 /** The bundled marketplace's entries, or why they can't be read. */
 function readBundledEntries(dir: string): MarketplaceEntry[] | string {
   try {
@@ -514,49 +467,6 @@ export function bundledModProblems(dir = bundledModsDir(), overridden: ReadonlyS
 /** Problems with the bundled mods a workspace Claude would load: none when `bundled-mods` is off, and none for a mod the user overrides. */
 export function activeBundledModProblems(dir = bundledModsDir()): string[] {
   return bundledModsEnabled() ? bundledModProblems(dir, userModNames(modsSettings())) : [];
-}
-
-/** One `ls` line per bundled mod. A user mod with the same marketplace name overrides it, and a bad bundled marketplace is one line. */
-function bundledModLines(deps: ModsDeps, userEntries: readonly MarketplaceEntry[]): string[] {
-  if (deps.bundled === undefined) {
-    return [];
-  }
-
-  const shipped = readBundledEntries(deps.bundled);
-
-  if (isJsonString(shipped)) {
-    return [["(bundled)", "-", `bundled ${deps.bundled}`, `not loaded: ${shipped}`].join("\t")];
-  }
-
-  const off = deps.bundledEnabled === false;
-  const loaded = off ? new Set<string>() : sourcesOf(shipped);
-  const notLoaded = off ? "bundled-mods is false in the root config.yml" : "this overbridge build's mods/.claude-plugin/marketplace.json does not list it";
-
-  return listMods(deps.bundled).map((m) => {
-    const name = shipped.find((p) => p.source === `./${m.folder}`)?.name ?? m.plugin;
-    const override = userEntries.find((p) => p.name === name);
-    const source = `bundled ${m.dir}`;
-
-    if (override) {
-      return [m.folder, m.version ?? "-", source, `overridden by your mod ${override.source.replace(/^\.\//, "")}`].join("\t");
-    }
-
-    return modRow(deps, m, { source, loaded, notLoaded });
-  });
-}
-
-/** `overbridge mods rm <name>`: remove a mod's folder, or only the link to a linked one, and drop it from the marketplace. */
-export function removeMod(name: string, deps: ModsDeps = defaultDeps()) {
-  const path = join(deps.dir, name);
-
-  if (!NAME_RE.test(name) || !existsOrIsLink(path)) {
-    throw new OverbridgeError(`no mod named '${name}' in ${deps.dir}; 'overbridge mods ls' lists them`);
-  }
-
-  const linked = isLink(path);
-  removeModFolder(path);
-  writeModsMarketplace(deps.dir, { drop: [name] });
-  deps.out(linked ? `removed the link ${path} (its target is untouched)` : `removed ${path}`);
 }
 
 /** How a user mod that overrides a bundled one compares with it. `Dead` and `Stale` are moved aside on upgrade; `Newer` stays. */
