@@ -50,6 +50,7 @@ mod send;
 mod start;
 mod start_agent;
 mod start_branch;
+mod start_many;
 mod state;
 mod tab;
 mod thaw;
@@ -158,6 +159,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     match done {
         Ok(()) => Some(0),
         Err(Failure::Fallback) => None,
+        Err(Failure::Reported) => Some(1),
         Err(Failure::Message(text)) => {
             drop(writeln!(ctx.err, "overbridge: {text}"));
             Some(1)

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { agyArgs, agyHooks, agyPluginProblems, agySettingsPath, agySkills, agyTrust, agyUntrust, copyAgySkills, scaffoldAgy } from "../src/agy";
 import { agentDir } from "../src/layout";
-import { agentFlag } from "../src/main";
 import { root, wsDir } from "../src/paths";
 import { agentOf, workspaceFault } from "../src/state";
 
@@ -23,12 +22,6 @@ afterAll(() => {
 });
 
 describe("agent kind", () => {
-  test("--agent takes the two agents and names the choices otherwise", () => {
-    expect(agentFlag("agy")).toBe(AgentKind.Agy);
-    expect(agentFlag(undefined)).toBeUndefined();
-    expect(() => agentFlag("codex")).toThrow('--agent: unknown agent "codex"; use one of claude, agy');
-  });
-
   test("a workspace record without an agent runs Claude, and a bad one is a fault", () => {
     expect(agentOf({ created: "", repos: {} })).toBe(AgentKind.Claude);
     expect(workspaceFault({ created: "", repos: {}, agent: "codex" })).toBe('state record has agent as "codex"');

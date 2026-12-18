@@ -5,7 +5,7 @@
 //!
 //! `overbridge start <repo> --stack <id1> <id2>...` opens one workspace holding a `gh stack` of one layer per item (see [`stack`]).
 //!
-//! `--many` is served by the TypeScript CLI.
+//! `overbridge start <repo> <id1> <id2>... --many` runs one `overbridge start` child per item, a few at a time (see [`many`]).
 
 use std::path::Path;
 use std::process::Command;
@@ -34,6 +34,7 @@ use crate::start_branch::{Probe, Unique, wants_stamp, workspace_of};
 use crate::state::{agent_of, read_state_value, read_workspace};
 use crate::tab::show_tab;
 
+mod many;
 mod stack;
 
 const USAGE: &str = "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
@@ -434,8 +435,8 @@ fn start(ctx: &mut Ctx<'_>, (repo, id): (&str, &str), flags: &Flags<'_>) -> Resu
     )
 }
 
-/// Which flags make this a start the TypeScript CLI still serves, or a mistake.
-fn refuse_or_defer(parsed: &Parsed) -> Result<(), Failure> {
+/// Which flags make this start a mistake.
+fn refuse(parsed: &Parsed) -> Result<(), Failure> {
     check_agent(parsed.value("agent"))?;
 
     if parsed.flag("zero-comments") && parsed.flag("no-zero-comments") {
@@ -444,11 +445,7 @@ fn refuse_or_defer(parsed: &Parsed) -> Result<(), Failure> {
         ));
     }
 
-    if parsed.flag("many") {
-        return Err(Failure::Fallback);
-    }
-
-    if parsed.value("name").is_some() && !parsed.flag("stack") {
+    if parsed.value("name").is_some() && !parsed.flag("stack") && !parsed.flag("many") {
         return Err(Failure::say("--name only goes with --stack"));
     }
 
@@ -501,8 +498,77 @@ fn start_task(
     )
 }
 
-/// `overbridge start`.
+/// `start <repo> <id>... --many`: no other mode, and at least one id.
+fn start_many(
+    ctx: &mut Ctx<'_>,
+    parsed: &Parsed,
+    zero_comments: Option<bool>,
+) -> Result<(), Failure> {
+    let [repo, ids @ ..] = parsed.positionals.as_slice() else {
+        return Err(Failure::say(USAGE));
+    };
+
+    if parsed.flag("stack")
+        || parsed.value("task").is_some()
+        || parsed.flag("here")
+        || parsed.value("name").is_some()
+        || ids.is_empty()
+    {
+        return Err(Failure::say(USAGE));
+    }
+
+    many::start_many(
+        ctx,
+        repo,
+        ids,
+        &many::ManyFlags {
+            prompt: parsed.value("prompt"),
+            agent: parsed.value("agent"),
+            zero_comments,
+            jobs: parsed.value("jobs"),
+            wait_seconds: parsed.value("wait-seconds"),
+            stagger_seconds: parsed.value("stagger-seconds"),
+        },
+    )
+}
+
+/// `start <repo> <id1> <id2>... --stack`: at least two ids, no other mode.
+fn start_stack(
+    ctx: &mut Ctx<'_>,
+    parsed: &Parsed,
+    zero_comments: Option<bool>,
+) -> Result<(), Failure> {
+    let [repo, ids @ ..] = parsed.positionals.as_slice() else {
+        return Err(Failure::say(USAGE));
+    };
+
+    if parsed.value("task").is_some() || parsed.flag("here") || ids.len() < 2 {
+        return Err(Failure::say(USAGE));
+    }
+
+    stack::start_stack(
+        ctx,
+        repo,
+        ids,
+        &stack::StackFlags {
+            name: parsed.value("name"),
+            prompt: parsed.value("prompt"),
+            agent: parsed.value("agent"),
+            zero_comments,
+        },
+    )
+}
+
+/// `overbridge start`. No TypeScript handler is left to take over, so a state file the Rust cannot read is said here.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    run_modes(ctx, words).map_err(|failure| match failure {
+        Failure::Fallback => Failure::say("state.json is unreadable or not shaped as expected"),
+        Failure::Message(text) => Failure::Message(text),
+        Failure::Reported => Failure::Reported,
+    })
+}
+
+fn run_modes(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse(
         words,
         &[
@@ -524,7 +590,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         ],
     )?;
 
-    refuse_or_defer(&parsed)?;
+    refuse(&parsed)?;
     let zero_comments = if parsed.flag("zero-comments") {
         Some(true)
     } else if parsed.flag("no-zero-comments") {
@@ -533,26 +599,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         None
     };
 
+    if parsed.flag("many") {
+        return start_many(ctx, &parsed, zero_comments);
+    }
+
     if parsed.flag("stack") {
-        let [repo, ids @ ..] = parsed.positionals.as_slice() else {
-            return Err(Failure::say(USAGE));
-        };
-
-        if parsed.value("task").is_some() || parsed.flag("here") || ids.len() < 2 {
-            return Err(Failure::say(USAGE));
-        }
-
-        return stack::start_stack(
-            ctx,
-            repo,
-            ids,
-            &stack::StackFlags {
-                name: parsed.value("name"),
-                prompt: parsed.value("prompt"),
-                agent: parsed.value("agent"),
-                zero_comments,
-            },
-        );
+        return start_stack(ctx, &parsed, zero_comments);
     }
 
     if let Some(slug) = parsed.value("task") {

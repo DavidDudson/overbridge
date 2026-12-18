@@ -1,0 +1,53 @@
+exit 1
+
+--- out
+5   started gh-app-5
+8   failed: 8: not found in github
+9   failed: partial
+6   started gh-app-6
+2 started, 2 failed, 0 skipped
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {},
+      "agent": "agy"
+    },
+    "w7": {
+      "created": "<at>",
+      "repos": {},
+      "admin": {
+        "at": "<at>"
+      },
+      "zeroComments": true
+    }
+  }
+}

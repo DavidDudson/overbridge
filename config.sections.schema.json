@@ -278,6 +278,81 @@
             "git-timeout": "15m",
             "term-grace": "3s"
           }
+        },
+        "start-many": {
+          "description": "`overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.",
+          "type": "object",
+          "properties": {
+            "max-jobs": {
+              "description": "Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 4
+            },
+            "wait": {
+              "description": "How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2m"
+            },
+            "stagger": {
+              "description": "Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10s"
+            },
+            "max-queue-waiting": {
+              "description": "Checks that may wait in the check queue before a launch is held (for at most `wait`); 0 never holds.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 6
+            },
+            "child-timeout": {
+              "description": "How long one `overbridge start` child may run before it is killed and counted as failed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10m"
+            },
+            "poll": {
+              "description": "How long the scheduler sleeps between looks at the machine, the stagger gap and the queue.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "1s"
+            },
+            "remove-timeout": {
+              "description": "How long `overbridge rm` may run when it removes a workspace a failed start left half made.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "15m"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "max-jobs": 4,
+            "wait": "2m",
+            "stagger": "10s",
+            "max-queue-waiting": 6,
+            "child-timeout": "10m",
+            "poll": "1s",
+            "remove-timeout": "15m"
+          }
         }
       },
       "x-reload": "hot",

@@ -318,6 +318,41 @@ GH
     chmod +x "$root/bin/gh" "$root/bin/claude" "$root/bin/agy"
     ;;
 esac
+# start --many: the children are `ob start <repo> <id> ...`, so `ob` is a stub in bin/ that answers by item id: 5 and 6 start gh-app-5 and gh-app-6,
+# 4 prints the words it was given, 8 is refused, 9 fails with noise and exit 3, 7 makes its workspace in state.json and then fails. `ob rm` drops
+# a workspace from state.json. startmanypressure adds a pressure.json whose loop stopped a workspace.
+many_world() {
+  local real
+  real="$(cd "$root" && pwd -P)"
+  cat > "$root/bin/ob" <<STUB
+#!/usr/bin/env bash
+state="$real/.overbridge/state.json"
+case "\$1" in
+  start)
+    case "\$3" in
+      5) echo "gh-app-5" ;;
+      6) echo "gh-app-6" ;;
+      4) echo "args: \$*" ;;
+      8) echo "overbridge: 8: not found in github" >&2; exit 1 ;;
+      9) echo "noise" >&2; echo "partial" ; echo "overbridge: explosion" >&2; exit 3 ;;
+      7)
+        jq '.workspaces["gh-app-7"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' "\$state" > "\$state.tmp"
+        mv "\$state.tmp" "\$state"
+        echo "overbridge: gh-app-7 died" >&2
+        exit 1 ;;
+      *) echo "stub: unknown item \$3" >&2; exit 1 ;;
+    esac ;;
+  rm)
+    jq --arg name "\$2" 'del(.workspaces[\$name])' "\$state" > "\$state.tmp"
+    mv "\$state.tmp" "\$state"
+    echo "removed \$2" >&2 ;;
+esac
+STUB
+  chmod +x "$root/bin/ob"
+  case "${1:-}" in
+    startmanypressure) printf '{"at":1,"hot":3,"clear":0,"level":2,"actedAt":1,"deprioritised":[],"asleep":[],"paused":[],"pauseFailed":[],"reasons":[]}\n' > "$root/.overbridge/pressure.json" ;;
+  esac
+}
 # a worktree of app on a branch off main, for the workspace named: w9 <branch> [claim]
 holds() {
   mkdir -p "$root/w9"
@@ -363,6 +398,7 @@ case "${2:-}" in
     holds 5-fix-the-thing
     jq '.workspaces.w9.removing = {since: "2100-01-01T00:00:00.000Z"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  startmany*) many_world "${2:-}" ;;
 esac
 
 # rm variants: app tracks origin (so the HEAD of w1 and w2 is on a remote branch), the per-workspace files an agent leaves, and

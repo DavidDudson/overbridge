@@ -50,7 +50,7 @@ export interface PressureState {
   reasons: string[];
 }
 
-export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], pauseFailed: [], reasons: [] });
+const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], pauseFailed: [], reasons: [] });
 
 const pressureStatePath = () => join(metaDir(), "pressure.json");
 
@@ -105,7 +105,7 @@ function parsePressureState(raw: Json): PressureState {
   };
 }
 
-export function readPressureState(file = pressureStatePath()): PressureState {
+function readPressureState(file = pressureStatePath()): PressureState {
   try {
     return parsePressureState(JSON.parse(readFileSync(file, "utf8")));
   } catch {
@@ -113,7 +113,7 @@ export function readPressureState(file = pressureStatePath()): PressureState {
   }
 }
 
-export function writePressureState(state: PressureState, file = pressureStatePath()): void {
+function writePressureState(state: PressureState, file = pressureStatePath()): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(state));

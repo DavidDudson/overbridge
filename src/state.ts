@@ -16,7 +16,7 @@ export type ReboundFrom = { branch: string; pr?: number };
 export type Claim = { branch?: string; pr?: number; reboundFrom?: ReboundFrom };
 
 /** Branch prefix for a workspace started with no work item. */
-export const TASK_BRANCH_PREFIX = "task/";
+const TASK_BRANCH_PREFIX = "task/";
 
 /** A claim on a `task/` branch that has no PR yet: work with no item that can continue into one. */
 export const isTaskClaim = (c: Claim): boolean => c.branch?.startsWith(TASK_BRANCH_PREFIX) === true && c.pr === undefined;
