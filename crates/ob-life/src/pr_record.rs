@@ -107,7 +107,11 @@ fn unknown(option: &str) -> Failure {
 }
 
 /// The number of the open PR for `branch`, as `gh pr view` names it; none when there is none or `gh` fails.
-fn pr_number(var: &dyn Fn(&str) -> Option<String>, tree: &Path, branch: &str) -> Option<u64> {
+fn pr_number(
+    var: &dyn Fn(&str) -> Option<String>,
+    tree: &Path,
+    branch: &str,
+) -> Result<Option<u64>, Failure> {
     let mut gh = Command::new("gh");
     gh.args(["pr", "view", branch, "--json", "number"])
         .current_dir(tree)
@@ -118,26 +122,26 @@ fn pr_number(var: &dyn Fn(&str) -> Option<String>, tree: &Path, branch: &str) ->
     if let Some(path) = var("PATH") {
         gh.env("PATH", path);
     }
-    // no gh to run is no PR found
-    let Ok(mut child) = gh.spawn() else {
-        return None;
+    let mut child = gh
+        .spawn()
+        .map_err(|gone| Failure::say(format!("gh pr view: {gone}")))?;
+    let Some(status) = ob_spawn::wait_within(&mut child, GH_LIMIT) else {
+        return Ok(None);
     };
-    let status = ob_spawn::wait_within(&mut child, GH_LIMIT)?;
     let mut text = String::new();
 
     if !status.success() {
-        return None;
+        return Ok(None);
     }
     // a PR number is far under the pipe size, so the finished child's output is all there
-    if let Some(mut pipe) = child.stdout.take()
-        && pipe.read_to_string(&mut text).is_err()
-    {
-        return None;
+    if let Some(mut pipe) = child.stdout.take() {
+        pipe.read_to_string(&mut text)
+            .map_err(|unreadable| Failure::say(format!("gh pr view: {unreadable}")))?;
     }
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|bad| Failure::say(format!("gh pr view: unreadable reply: {bad}")))?;
 
-    serde_json::from_str::<Value>(&text)
-        .ok()
-        .and_then(|parsed| parsed.get("number").and_then(Value::as_u64))
+    Ok(parsed.get("number").and_then(Value::as_u64))
 }
 
 /// A claim's branch: none for a missing, null or empty one.
@@ -243,7 +247,7 @@ fn follow(
     let Some(branch) = branch else {
         return Ok(None);
     };
-    let pr = pr_number(ctx.var, &tree, &branch);
+    let pr = pr_number(ctx.var, &tree, &branch)?;
 
     match pr {
         Some(number) => {

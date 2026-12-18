@@ -176,10 +176,20 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
 
         return Some(1);
     };
-    let words: Vec<String> = args
+    let Some(words) = args
         .iter()
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            std::io::stderr(),
+            "overbridge: an argument is not valid UTF-8"
+        )
+        .unwrap_or_default();
+
+        return Some(1);
+    };
     let now_ms = epoch_ms();
 
     let mux = ob_life::tmux(&|key| std::env::var(key).ok());

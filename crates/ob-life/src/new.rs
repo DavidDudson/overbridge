@@ -155,7 +155,7 @@ pub(crate) fn create_workspace(
         state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
-            .ok_or_else(|| Failure::say("state.json: workspaces is missing, not a mapping"))?
+            .ok_or_else(|| Failure::say("state.json: workspaces is not a mapping"))?
             .insert(name.to_owned(), Value::Object(record));
 
         Ok(())
