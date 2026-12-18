@@ -65,9 +65,12 @@ pub fn reclaims(within: &[WsRecords<'_>]) -> Value {
         let list: Vec<&Reclaim> = weight
             .records
             .iter()
-            .filter_map(|rec| match rec {
-                Record::Reclaim(elem) => Some(elem),
-                _ => None,
+            .filter_map(|rec| {
+                if let Record::Reclaim(elem) = rec {
+                    Some(elem)
+                } else {
+                    None
+                }
             })
             .collect();
         let mut newest: Option<&Reclaim> = None;
@@ -243,7 +246,7 @@ fn truthy(value: &Value) -> bool {
         Value::Bool(second) => *second,
         Value::Number(total) => total.as_f64().is_some_and(|elem| elem != 0.0),
         Value::String(string) => !string.is_empty(),
-        _ => true,
+        Value::Array(_) | Value::Object(_) => true,
     }
 }
 
@@ -252,9 +255,14 @@ fn truthy(value: &Value) -> bool {
 pub fn errors(records: &[Record], since: f64) -> Value {
     let mut ordered: Vec<&EngineError> = records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::EngineError(err) if err.at >= since => Some(err),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::EngineError(err) = rec
+                && err.at >= since
+            {
+                Some(err)
+            } else {
+                None
+            }
         })
         .collect();
     ordered.sort_by(|left, second| left.at.total_cmp(&second.at));

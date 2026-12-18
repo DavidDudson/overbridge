@@ -146,14 +146,22 @@ fn payload(raw: &str, agent: Agent) -> Option<Value> {
     }
 }
 
+/// What one guard run is asked: the payload from stdin, and `--record`.
+#[derive(Debug, Clone, Copy)]
+pub struct GuardCall<'a> {
+    pub raw: &'a str,
+    pub record: bool,
+}
+
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
 pub fn run_guard(
     env: &Env,
-    raw: &str,
-    record: bool,
+    call: &GuardCall<'_>,
     vars: &dyn Vars,
-    (ports, timer): (&Ports<'_>, &mut Timer),
+    ports: &Ports<'_>,
+    timer: &mut Timer,
 ) -> Outcome {
+    let GuardCall { raw, record } = *call;
     let agent = env.agent;
     let Some(mut value) = payload(raw, agent) else {
         return blocked(

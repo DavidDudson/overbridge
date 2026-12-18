@@ -24,7 +24,7 @@ pub fn check(file: &SourceFile) -> Vec<Violation> {
         file,
         out: Vec::new(),
     };
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.out
 }
 
@@ -49,7 +49,7 @@ impl Finder<'_> {
         }
         if !found.is_empty() {
             self.out.push(Violation::new(
-                &self.file.path,
+                self.file.path(),
                 line_of(&sig.ident),
                 RULE,
                 format!(

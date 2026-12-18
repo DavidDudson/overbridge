@@ -1,12 +1,12 @@
 //! A tool call's arguments: the argv they become, the schema text and the error messages naming a working call.
-//! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` in `src/native-tools.ts`.
+//! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` of the removed `src/native-tools.ts`.
 
 use crate::js;
 use crate::json::{Json, insert_pair};
 use crate::table::{Flag, FlagType, Positional, Scope, Spec, Table};
 
 /// The prefix of Claude's name for a tool.
-pub const MCP_PREFIX: &str = "mcp__overbridge__";
+pub(crate) const MCP_PREFIX: &str = "mcp__overbridge__";
 
 /// What an argument accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,8 +62,8 @@ impl<'a> Param<'a> {
 
     pub const fn kind(&self) -> Kind {
         match self {
-            Self::Positional(path) if path.rest => Kind::List,
-            Self::Positional(path) if path.numeric => Kind::Id,
+            Self::Positional(path) if path.shape.rest => Kind::List,
+            Self::Positional(path) if path.shape.numeric => Kind::Id,
             Self::Positional(_) => Kind::String,
             Self::Flag(file) => match file.kind {
                 FlagType::String if file.numeric => Kind::Id,
@@ -291,9 +291,9 @@ fn push_positional(
         };
     }
 
-    if path.rest {
+    if path.shape.rest {
         let Some(words) = val.and_then(words_of) else {
-            let shape = if path.numeric {
+            let shape = if path.shape.numeric {
                 "numbers or strings"
             } else {
                 "strings"
@@ -315,8 +315,8 @@ fn push_positional(
         return Ok(());
     }
 
-    let Some(work) = word_of(val, path.text || !path.numeric) else {
-        let expected = if path.numeric {
+    let Some(work) = word_of(val, path.shape.text || !path.shape.numeric) else {
+        let expected = if path.shape.numeric {
             "a number or non-empty string"
         } else {
             "a non-empty string"
@@ -325,7 +325,7 @@ fn push_positional(
         return Err(bad(&path.name, expected, val));
     };
 
-    if path.text {
+    if path.shape.text {
         tail.push(String::from("--"));
         tail.push(work);
     } else if js::trim_start(&work).starts_with('-') {

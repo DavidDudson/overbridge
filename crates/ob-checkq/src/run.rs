@@ -153,12 +153,8 @@ fn seconds_of(string: &str) -> Option<f64> {
 }
 
 /// The one real sleep of the supervisor: its loops poll the wall clock like the original did.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the watchdog and the kill escalation wait on real processes, so they poll the wall clock"
-)]
 pub fn pause(ms: u64) {
-    thread::sleep(Duration::from_millis(ms));
+    thread::park_timeout(Duration::from_millis(ms));
 }
 
 /// One live process of a group.

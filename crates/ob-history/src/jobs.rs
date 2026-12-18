@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::num::{js_str, num, round_js, to_fixed};
+use crate::num::{js_str, num, rank_of, round_js, to_fixed};
 use crate::record::JobRun;
 use crate::report::{pad_end, pad_start};
 use crate::repos::locale_compare;
@@ -15,17 +15,7 @@ pub(crate) fn percentile(values: &[f64], path: f64) -> Option<f64> {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "a rank into a list: a small non-negative whole number; the product rounds as JavaScript does, not fused"
-    )]
-    let at = {
-        let last = sorted.len().saturating_sub(1);
-        let product = (path / 100.0) * sorted.len() as f64;
-        ((product.ceil() - 1.0).max(0.0) as usize).min(last)
-    };
+    let at = rank_of(path / 100.0, sorted.len()).min(sorted.len().saturating_sub(1));
     sorted.get(at).copied()
 }
 

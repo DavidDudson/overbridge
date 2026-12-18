@@ -127,14 +127,14 @@ pub fn test_only_modules(files: &[SourceFile]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for file in files {
         let (dir, stem) = file
-            .path
+            .path()
             .rsplit_once('/')
-            .unwrap_or(("", file.path.as_str()));
+            .unwrap_or_else(|| ("", file.path()));
         let base = match stem {
             "lib.rs" | "main.rs" | "mod.rs" => dir.to_owned(),
             other => format!("{dir}/{}", other.trim_end_matches(".rs")),
         };
-        for item in &file.ast.items {
+        for item in &file.ast().items {
             if let syn::Item::Mod(msg) = item
                 && msg.content.is_none()
                 && is_cfg_test(&msg.attrs)
@@ -252,7 +252,7 @@ fn panic_allow(file: &SourceFile) -> Vec<Violation> {
                 .filter(|left| PANIC_LINTS.contains(&left.as_str()))
             {
                 self.1.push(Violation::new(
-                    &self.0.path,
+                    self.0.path(),
                     line_of(arg),
                     PANIC_ALLOW,
                     format!("{lint} escape in non-test code; return a typed error or restructure instead"),
@@ -261,7 +261,7 @@ fn panic_allow(file: &SourceFile) -> Vec<Violation> {
         }
     }
     let mut finder = Finder(file, Vec::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.1
 }
 
@@ -332,7 +332,7 @@ fn stringly_error(file: &SourceFile) -> Vec<Violation> {
         fn check(&mut self, sig: &Signature) {
             if let Some(kind) = stringly_in(sig) {
                 self.1.push(Violation::new(
-                    &self.0.path,
+                    self.0.path(),
                     line_of(&sig.ident),
                     STRINGLY_ERROR,
                     format!(
@@ -377,7 +377,7 @@ fn stringly_error(file: &SourceFile) -> Vec<Violation> {
         }
     }
     let mut finder = Finder(file, Vec::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.1
 }
 
@@ -398,7 +398,7 @@ fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
     impl Finder<'_> {
         fn hit(&mut self, line: usize) {
             self.1.push(Violation::new(
-                &self.0.path,
+                self.0.path(),
                 line,
                 ANYHOW_IN_LIB,
                 "anyhow outside a binary's main.rs; use the crate's thiserror enum",
@@ -427,11 +427,11 @@ fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
             visit::visit_path(self, pred);
         }
     }
-    if is_binary_entry(&file.path) {
+    if is_binary_entry(file.path()) {
         return Vec::new();
     }
     let mut finder = Finder(file, Vec::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.1
 }
 
@@ -468,7 +468,7 @@ fn assert_in_src(file: &SourceFile) -> Vec<Violation> {
                 && ASSERT_MACROS.contains(&name.as_str())
             {
                 self.1.push(Violation::new(
-                    &self.0.path,
+                    self.0.path(),
                     line_of(&msg.path),
                     ASSERT_IN_SRC,
                     format!("{name}! outside tests panics at runtime; return a typed error, or use const {{ assert!(..) }} for a compile-time check"),
@@ -478,6 +478,6 @@ fn assert_in_src(file: &SourceFile) -> Vec<Violation> {
         }
     }
     let mut finder = Finder(file, Vec::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.1
 }

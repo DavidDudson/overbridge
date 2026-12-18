@@ -1,0 +1,328 @@
+//! One queued run: the ticket, the wait for the turn, the command under it and its record.
+
+use super::{
+    Cell, Ctx, Ended, Exit, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Limits, Open, Ordering, Outcome,
+    Path, PathBuf, Plan, RefCell, Run, RunResult, RunSpec, StopClock, SystemHost, Ticket,
+    WaitConfig, Watcher, Who, check_env, estimate_for, has_view, is_review, kill_grace_ms,
+    kill_group, ms_f64, queue, read_estimates, record, record_run_time, record_waits,
+    redact_command, refused, run_held, skips_queue, system_clock_ms, ticket_name, wait_for_start,
+};
+
+/// The ticket of a check, queued now.
+fn ticket_for(plan: &Plan, queued_at_ms: i64) -> Ticket {
+    Ticket {
+        pid: i64::from(std::process::id()),
+        ws: plan.target.ws.clone(),
+        repo: plan.target.repo.clone(),
+        command: plan.command.clone(),
+        queued_at_ms,
+        priority: plan.class.as_ref().map(|ch| ch.name.clone()),
+        rank: plan.class.as_ref().map(|ch| ch.rank),
+        icon: plan.class.as_ref().map(|ch| ch.icon.clone()),
+        heavy: plan.heavy.then_some(true),
+        run_pid: None,
+        running_since_ms: None,
+        hold: None,
+    }
+}
+
+fn append_history(meta: &Path, run: &Run<'_>) {
+    // best effort, as `recordCheck`: the exit code never depends on the history
+    drop(record::record_run(&meta.join("history"), run));
+}
+
+/// Queue, wait for the turn and run the command, recording the run. Returns the exit code, or the signal's when one stopped it.
+pub(super) fn queued(ctx: &Ctx<'_>, log: &mut dyn FnMut(&str)) -> Result<Outcome, Exit> {
+    let dir = ctx.meta.join("check-queue");
+    let grace = kill_grace_ms((ctx.vars)(KILL_GRACE_ENV).as_deref());
+    let watcher = Watcher::start(grace);
+    let result = queued_with(ctx, &dir, grace, &watcher, log);
+    let signo = watcher.signo();
+    watcher.finish();
+
+    match result {
+        Ok(outcome) if signo == 0 => Ok(outcome),
+        Ok(_) | Err(None) => Err(Exit::Code(128 + signo)),
+        Err(Some(exit)) => Err(exit),
+    }
+}
+
+/// What one queued run holds from its ticket to its record.
+struct Session<'a, 'c> {
+    ctx: &'a Ctx<'c>,
+    dir: &'a Path,
+    grace: u64,
+    watcher: &'a Watcher,
+    me: Ticket,
+    file: PathBuf,
+    waits: RefCell<queue::WaitsMs>,
+    open: Cell<Option<Open>>,
+}
+
+/// `Err(None)` is a stop by signal: the ticket is already gone and the run recorded as killed.
+fn queued_with(
+    ctx: &Ctx<'_>,
+    dir: &Path,
+    grace: u64,
+    watcher: &Watcher,
+    log: &mut dyn FnMut(&str),
+) -> Result<Outcome, Option<Exit>> {
+    std::fs::create_dir_all(dir).map_err(|err| Some(refused(log, &err.to_string())))?;
+    let queued_at = system_clock_ms();
+    let me = ticket_for(ctx.plan, queued_at);
+    let file = dir.join(ticket_name(&me));
+    queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
+    let session = Session {
+        ctx,
+        dir,
+        grace,
+        watcher,
+        me,
+        file,
+        waits: RefCell::default(),
+        open: Cell::new(None),
+    };
+
+    if let Some(gave_up) = session.wait_turn(queued_at, log)? {
+        return Ok(gave_up);
+    }
+
+    session.run(log)
+}
+
+impl Session<'_, '_> {
+    /// A run stopped by a signal, in the queue (`started` none) or running: kill its group, record it, leave the queue.
+    fn killed(&self, started: Option<i64>, exit: i32, run_pid: i64) {
+        if run_pid > 0 {
+            kill_group(run_pid, self.grace);
+        }
+        let now = system_clock_ms();
+        let mut writer = self.waits.borrow().clone();
+        if let (None, Some(opt)) = (started, self.open.get()) {
+            writer = queue::add_waits(
+                &writer,
+                &queue::WaitsMs::from([(opt.cause, now - opt.at_ms)]),
+            );
+        }
+        let waits_ms = record_waits(&writer);
+        append_history(
+            self.ctx.meta,
+            &Run {
+                ticket: &self.me,
+                started_ms: started.unwrap_or(now),
+                ended_ms: started.map(|_| now),
+                exit: i64::from(exit),
+                waits_ms: &waits_ms,
+                ended: Ended::Killed,
+            },
+        );
+        queue::leave(self.dir, &self.me);
+    }
+
+    /// Wait for the turn. `Ok(None)` means go; `Ok(Some(_))` is the outcome of a wait that gave up.
+    fn wait_turn(
+        &self,
+        queued_at: i64,
+        log: &mut dyn FnMut(&str),
+    ) -> Result<Option<Outcome>, Option<Exit>> {
+        let (plan, meta) = (self.ctx.plan, self.ctx.meta);
+        let shared = &self.watcher.shared;
+        let cfg = &plan.gate;
+        let estimate = estimate_for(
+            &read_estimates(meta),
+            &plan.target.repo,
+            &redact_command(&plan.command),
+        )
+        .map(|err| (err.run_ms, err.runs));
+
+        if skips_queue(estimate, cfg) && !(plan.heavy && cfg.heavy_max_parallel > 0) {
+            return Ok(None);
+        }
+        let wait_cfg = WaitConfig {
+            dir: self.dir,
+            settings: cfg,
+            wait_seconds: plan.wait_seconds,
+            deadline_ms: queued_at
+                + i64::try_from(plan.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
+            redact: redact_command,
+        };
+        let clock = StopClock { stop: shared };
+        let q_env = queue::Env {
+            clock: &clock,
+            host: &SystemHost,
+        };
+        let outcome = wait_for_start(
+            &self.me,
+            &wait_cfg,
+            &q_env,
+            &mut |line| {
+                if shared.signo.load(Ordering::SeqCst) == 0 {
+                    log(line);
+                }
+            },
+            &mut |writer, opt| {
+                if shared.signo.load(Ordering::SeqCst) == 0 {
+                    *self.waits.borrow_mut() = writer.clone();
+                    self.open.set(opt);
+                }
+            },
+        );
+
+        if self.watcher.signo() != 0 {
+            self.killed(None, 128 + self.watcher.signo(), 0);
+
+            return Err(None);
+        }
+        if outcome.started {
+            return Ok(None);
+        }
+        let waits_ms = record_waits(&outcome.waits_ms);
+        append_history(
+            meta,
+            &Run {
+                ticket: &self.me,
+                started_ms: system_clock_ms(),
+                ended_ms: None,
+                exit: i64::from(GAVE_UP),
+                waits_ms: &waits_ms,
+                ended: Ended::Exited {
+                    nx: None,
+                    limit_seconds: None,
+                },
+            },
+        );
+        queue::leave(self.dir, &self.me);
+
+        Ok(Some(Outcome {
+            code: GAVE_UP,
+            tail: String::new(),
+            output: String::new(),
+        }))
+    }
+
+    /// The command to run, with the environment a check gives it, and the limits on it.
+    fn spec(&self) -> (RunSpec, Limits) {
+        let (plan, meta) = (self.ctx.plan, self.ctx.meta);
+        let who = Who {
+            ws: &plan.target.ws,
+            repo: &plan.target.repo,
+            review: is_review(meta, &plan.target.ws),
+            heavy: plan.heavy,
+        };
+        let mut env = check_env(&plan.caps, &who, meta, self.ctx.vars);
+        env.extend(plan.inv.env.iter().cloned());
+        env.push((HELD_ENV.to_owned(), "1".to_owned()));
+        let view = has_view(self.ctx.parsed);
+        let spec = RunSpec {
+            cmd: plan.inv.cmd.clone(),
+            cwd: Some(plan.inv.cwd.clone()),
+            env,
+            stdout_file: None,
+            capture: view || self.ctx.reuse,
+            silent: view,
+            keep_output: view,
+        };
+        let limits = Limits {
+            timeout_seconds: plan.timeout_seconds,
+            stall_seconds: plan.stall_seconds,
+            kill_grace_ms: self.grace,
+        };
+
+        (spec, limits)
+    }
+
+    /// Run the command under the ticket, then record the run.
+    fn run(&self, log: &mut dyn FnMut(&str)) -> Result<Outcome, Option<Exit>> {
+        let plan = self.ctx.plan;
+        let shared = &self.watcher.shared;
+        let started = system_clock_ms();
+        let (spec, limits) = self.spec();
+        let held = Ticket {
+            running_since_ms: Some(started),
+            ..self.me.clone()
+        };
+        let ran = run_held(
+            &spec,
+            limits,
+            |pid| {
+                let pid = i64::from(pid);
+                shared.run_pid.store(pid, Ordering::SeqCst);
+                let running = Ticket {
+                    run_pid: Some(pid),
+                    ..held
+                };
+                drop(queue::write_ticket(&self.file, &running));
+
+                if shared.signo.load(Ordering::SeqCst) != 0 {
+                    kill_group(pid, self.grace);
+                }
+            },
+            &system_clock_ms,
+        );
+        let ended = system_clock_ms();
+        let run_pid = shared.run_pid.swap(0, Ordering::SeqCst);
+
+        if self.watcher.signo() != 0 {
+            self.killed(Some(started), 128 + self.watcher.signo(), run_pid);
+
+            return Err(None);
+        }
+        let RunResult {
+            code,
+            stop_message,
+            tail,
+            output,
+            ..
+        } = match ran {
+            Ok(res) => res,
+            Err(err) => {
+                queue::leave(self.dir, &self.me);
+
+                return Err(Some(refused(
+                    log,
+                    &format!("{}: {err}", plan.inv.cmd.first().map_or("", String::as_str)),
+                )));
+            }
+        };
+        if let Some(message) = stop_message {
+            log(&format!("overbridge check: {message}: {}", plan.command));
+        }
+        self.record(started, ended, code);
+
+        Ok(Outcome {
+            code,
+            tail,
+            output: output.unwrap_or_default(),
+        })
+    }
+
+    /// The history record of a finished run, its length in the estimates when it passed, and the ticket gone.
+    fn record(&self, started: i64, ended: i64, code: i32) {
+        let (plan, meta) = (self.ctx.plan, self.ctx.meta);
+        let waits_ms = record_waits(&self.waits.borrow());
+        append_history(
+            meta,
+            &Run {
+                ticket: &self.me,
+                started_ms: started,
+                ended_ms: Some(ended),
+                exit: i64::from(code),
+                waits_ms: &waits_ms,
+                ended: Ended::Exited {
+                    nx: None,
+                    limit_seconds: Some(plan.timeout_seconds),
+                },
+            },
+        );
+        // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
+        if code == 0 {
+            record_run_time(
+                meta,
+                &plan.target.repo,
+                &redact_command(&plan.command),
+                ms_f64(ended - started),
+            );
+        }
+        queue::leave(self.dir, &self.me);
+    }
+}

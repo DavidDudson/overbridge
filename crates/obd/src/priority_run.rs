@@ -162,13 +162,8 @@ pub(crate) fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
 
 /// The real effects of one pass.
 #[derive(Debug)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "private fields hold state the other fields must not outrun"
-)]
 pub struct SystemPriority<'c> {
-    pub root: PathBuf,
-    pub meta: PathBuf,
+    meta: PathBuf,
     procs: Procs,
     rt: Handle,
     config: Value,
@@ -210,7 +205,6 @@ impl<'c> SystemPriority<'c> {
         let layers = ob_config::load_root_layers(&root.join("config.yml"))
             .map_err(|err| format!("could not read config.yml: {err}"))?;
         Ok(Self {
-            root: root.to_path_buf(),
             meta: meta.to_path_buf(),
             procs: Procs::system(),
             rt: rt.clone(),
@@ -311,12 +305,6 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
-    #![allow(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        reason = "a failing setup should panic with its message"
-    )]
-
     use super::*;
     use pretty_assertions::assert_eq;
 

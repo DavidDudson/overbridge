@@ -86,7 +86,7 @@ fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
         }
     }
     let mut finder = Finder(BTreeSet::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.0
 }
 
@@ -94,7 +94,7 @@ fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
 pub fn graph(src_dir: &str, files: &[SourceFile]) -> BTreeMap<String, BTreeSet<String>> {
     let mut edges: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in files {
-        if let Some(module) = module_of(src_dir, &file.path) {
+        if let Some(module) = module_of(src_dir, file.path()) {
             edges.entry(module).or_default().extend(crate_targets(file));
         }
     }

@@ -1,5 +1,6 @@
 //! The corners of JavaScript string and number handling the ported code leans on.
 
+use ob_units::Count;
 use serde_json::{Map, Number, Value};
 
 /// A character `\s` matches in JavaScript (and `String.prototype.trim` strips).
@@ -90,19 +91,25 @@ pub(crate) fn tail16(text: &str, name: usize) -> String {
 }
 
 /// A JSON number the way JavaScript would print the value: whole numbers without a fraction.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    reason = "a whole number below 2^53 survives the round trip, checked by bits"
-)]
 pub(crate) fn num(name: f64) -> Value {
-    let whole = name as i64;
-
-    if (whole as f64).to_bits() == name.to_bits() {
+    // a double prints its whole part in full, so a whole number reads back as the integer it is
+    if let Ok(whole) = format!("{name}").parse::<i64>()
+        && !(whole == 0 && name.is_sign_negative())
+    {
         Value::from(whole)
     } else {
         Number::from_f64(name).map_or(Value::Null, Value::Number)
     }
+}
+
+/// Epoch milliseconds as a double, as JavaScript holds them; a time before the epoch is 0.
+pub(crate) fn ms_float(millis: i64) -> f64 {
+    Count::from(u64::try_from(millis).unwrap_or(0)).to_float()
+}
+
+/// A length as a double.
+pub(crate) fn len_float(len: usize) -> f64 {
+    Count::from(u64::try_from(len).unwrap_or(u64::MAX)).to_float()
 }
 
 /// `numberField`: a finite number.

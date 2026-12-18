@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::num::{js_str, num, round_js, to_fixed};
+use crate::num::{js_str, num, rank_of, round_js, to_f64, to_fixed};
 use crate::report::{field, pad_end, pad_start};
 use crate::repos::locale_compare;
 
@@ -126,13 +126,7 @@ fn percentile(values: &[f64], path: f64) -> Option<f64> {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a run count is small and the rank is clamped into the list"
-    )]
-    let rank = ((path / 100.0 * sorted.len() as f64).ceil() - 1.0).max(0.0) as usize;
+    let rank = rank_of(path / 100.0, sorted.len());
     sorted.get(rank.min(sorted.len() - 1)).copied()
 }
 
@@ -196,8 +190,7 @@ fn metrics(name: &str, first: &Acc) -> Metrics {
     } else {
         first.kept
     };
-    #[expect(clippy::cast_precision_loss, reason = "a finding count is small")]
-    let known_f = known as f64;
+    let known_f = to_f64(known);
     let total_ms = first.durations.iter().fold(0.0, |elem, other| elem + other);
     let found_total = total(first.found);
     let offered = first.runs + first.failed + first.skipped;
@@ -457,19 +450,14 @@ pub fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
         .filter(|path| text(&path.1, "status") == Some("mark-reused"))
         .fold(0.0, |size, _| size + 1.0);
     let rows = reviewer_metrics(&latest);
-    #[expect(clippy::cast_precision_loss, reason = "a panel count is small")]
-    let count = latest.len() as f64;
+    let count = to_f64(latest.len());
     let failed = latest
         .iter()
         .filter(|row| matches!(text(row, "status"), Some("failed" | "timed-out")))
         .fold(0.0, |size, _| size + 1.0);
     let sizes: Vec<f64> = latest
         .iter()
-        .map(|row| {
-            #[expect(clippy::cast_precision_loss, reason = "a reviewer count is small")]
-            let size = items(row, "reviewers").len() as f64;
-            size
-        })
+        .map(|row| to_f64(items(row, "reviewers").len()))
         .collect();
     let mean = if sizes.is_empty() {
         0.0
