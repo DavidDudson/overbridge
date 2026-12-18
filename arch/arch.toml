@@ -231,7 +231,6 @@ max = 1000
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1284
-"crates/ob-config/src/root/mod.rs" = 1874
 "crates/ob-mux/src/tmux.rs" = 1049
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
