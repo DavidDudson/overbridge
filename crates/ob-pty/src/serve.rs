@@ -4,6 +4,9 @@
 //! reply is one line (`{"ok": true, ...}` or `{"error": "..."}`). After the reply to `attach` the connection carries frames,
 //! `tag (1 byte) | length (u32 big endian) | payload`: the replay and then live output (tag 0), then the exit (tag 1,
 //! `{"code", "signal"}`) and the end of the stream.
+//!
+//! `input` carries `text` (a JSON string) and `bytes` (an array of 0 to 255), written in that order; a terminal's own
+//! reports, such as an X10 mouse event, are not always valid UTF-8, so a client sends those as `bytes`.
 use std::collections::BTreeMap;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
@@ -50,7 +53,10 @@ enum Request {
     },
     Input {
         id: String,
+        #[serde(default)]
         text: String,
+        #[serde(default)]
+        bytes: Vec<u8>,
     },
     Resize {
         id: String,
@@ -125,10 +131,11 @@ fn answer(host: &Host, request: Request) -> Value {
             "exit": item.exit.as_ref().map(exit_json),
         })).collect::<Vec<_>>() }),
         Request::Attach { .. } => json!({ "error": "attach streams" }),
-        Request::Input { id, text } => done(
-            host.get(&id)
-                .and_then(|session| session.write(text.as_bytes())),
-        ),
+        Request::Input { id, text, bytes } => done(host.get(&id).and_then(|session| {
+            let mut data = text.into_bytes();
+            data.extend(bytes);
+            session.write(&data)
+        })),
         Request::Resize { id, rows, cols } => done(
             host.get(&id)
                 .and_then(|session| session.resize(Size { rows, cols })),

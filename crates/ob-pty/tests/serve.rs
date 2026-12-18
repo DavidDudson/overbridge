@@ -190,6 +190,22 @@ fn input_resize_and_signal_reach_the_child_and_list_reports_it() -> io::Result<(
 }
 
 #[test]
+fn input_bytes_that_are_not_text_reach_the_child_after_the_text() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let fake = pty.take();
+
+    let reply = call(
+        &host,
+        &json!({ "op": "input", "id": "agent", "text": "\u{1b}[M", "bytes": [35, 200, 255] }),
+    )?;
+
+    assert_eq!(reply, json!({ "ok": true }));
+    assert_eq!(snapshot(&fake.written)?, vec![27, 91, 77, 35, 200, 255]);
+
+    Ok(())
+}
+
+#[test]
 fn a_bad_request_or_an_unknown_session_is_an_error_reply() -> io::Result<()> {
     let (host, _pty) = host_with(1024)?;
 
