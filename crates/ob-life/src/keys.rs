@@ -45,7 +45,7 @@ const KEYS: &[(&str, &[&str])] = &[
 ];
 
 /// The keys a top panel button can have, plus the panel's `r` and `o` (`PRESS_KEYS`).
-const PRESS_KEYS: &str = "123456789ipuwcetDCbymro";
+pub(crate) const PRESS_KEYS: &str = "123456789ipuwcetDCbymro";
 
 /// The actions of the panes whose keys a binding may not take (`Keyset`).
 const WORKLIST: &[&str] = &[

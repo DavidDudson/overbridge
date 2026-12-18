@@ -641,10 +641,9 @@ async function runMods({ rest }: Ctx): Promise<number> {
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
-  if (positionals[0] === "press") (await import("./top-press")).topPress(positionals[1], values.ws);
-  else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
+  if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
   else if (positionals[0] === "sweep") await sweepWithServer();
-  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep|press <key>] [--ws name] [--force]");
+  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
   else await topPanel(values.ws);
 
   return 0;
