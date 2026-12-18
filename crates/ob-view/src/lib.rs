@@ -11,6 +11,7 @@
 mod caches;
 mod facts;
 mod ordered;
+mod progress;
 pub mod prs;
 pub mod read;
 pub mod requests;

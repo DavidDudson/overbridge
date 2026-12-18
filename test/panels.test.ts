@@ -1,3 +1,5 @@
+import { Finish } from "../src/finish";
+import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { AppStatus } from "../src/apps";
 import type { AppSpec } from "../src/project-config";
@@ -7,6 +9,7 @@ import { cell, layoutTop, paintTop, type TopApp, type TopSnapshot } from "../src
 import { Screen } from "./helpers/screen";
 
 const entry = (tab: string, glyph: string, label = tab, section: Section = Section.Workspaces): Entry => ({ tab, section, glyph, label });
+const withState = (e: Entry): Entry => (e.state ? withCard(e) : e);
 
 describe("virtual screen", () => {
   test("addresses cells, clears, and tracks styles", () => {
@@ -26,10 +29,10 @@ describe("virtual screen", () => {
 
 describe("sidebar on screen", () => {
   const list: Entry[] = [
-    { ...entry("ws1", "●", "12 Add dark mode"), state: "busy" },
-    { ...entry("ws2", "?"), state: "waiting" },
+    withState({ ...entry("ws1", "●", "12 Add dark mode"), state: "busy" }),
+    withState({ ...entry("ws2", "?"), state: "waiting" }),
     entry("ws3", "·"),
-    { ...entry("ws4", "✔", "7 Fix the login redirect loop"), state: "done" },
+    withState({ ...entry("ws4", "✔", "7 Fix the login redirect loop"), state: "done", finish: Finish.Stalled }),
   ];
 
   const draw = (current: number, offset: number, height: number, width: number, items = list) =>
@@ -42,13 +45,13 @@ describe("sidebar on screen", () => {
     expect(s.line(2)).toMatch(/^│ ⌥1 ● 12 Add dark mode +│$/);
     expect(s.line(3)).toMatch(/^│ +working +│$/);
     expect(s.line(5)).toMatch(/^│ ⌥2 \? ws2 +│$/);
-    expect(s.line(6)).toMatch(/^│ +needs input +│$/);
+    expect(s.line(6)).toMatch(/^│ +permission needed +│$/);
     expect(s.inverseRows()).toEqual([5, 6]);
     expect(s.line(15)).toMatch(/^╰─ \? keys ─+╯$/);
   });
 
   test("a stacked card shows its layers under the status line", () => {
-    const items = [{ ...entry("ws1", "●", "12 Add dark mode"), state: "busy" as const, stacks: [{ prs: [11, 12, 13], current: 12 }] }, entry("ws2", "·")];
+    const items = [withState({ ...entry("ws1", "●", "12 Add dark mode"), state: "busy" as const, stacks: [{ prs: [11, 12, 13], current: 12 }] }), entry("ws2", "·")];
     const s = draw(0, 0, 16, 34, items);
     expect(s.line(3)).toMatch(/^│ +working +│$/);
     expect(s.line(4)).toMatch(/^│ +stack 11·\[12\]·13 +│$/);
@@ -59,7 +62,7 @@ describe("sidebar on screen", () => {
     const s = draw(3, 3, 20, 24);
     expect(s.line(2)).toBe("│ ⌥4 ✔ 7 Fix the login │");
     expect(s.line(3)).toBe("│      redirect loop   │");
-    expect(s.line(4)).toMatch(/^│ +finished +│$/);
+    expect(s.line(4)).toMatch(/^│ +stopped · work… +│$/);
 
     for (let y = 0; y < 20; y++) expect(textWidth(s.line(y))).toBeLessThanOrEqual(24);
   });

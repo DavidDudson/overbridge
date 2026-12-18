@@ -1,8 +1,10 @@
+import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seedState } from "./helpers/seed-state";
+import { Finish } from "../src/finish";
 import { agentStatePath, markSubagent, readAgentDetail } from "../src/agent-state";
 import { cacheIsStale, durationText, type Entry, entryLines, Section, STALE_CACHE_MS, stateText, workspacesTitle } from "../src/sidebar";
 
@@ -21,7 +23,7 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const card = (over: Partial<Entry> = {}): Entry => ({ tab: "w", section: Section.Workspaces, glyph: "·", label: "w", ...over });
+const card = (over: Partial<Entry> = {}): Entry => withCard({ tab: "w", section: Section.Workspaces, glyph: "·", label: "w", ...over });
 
 describe("durationText", () => {
   test("seconds, minutes with seconds, minutes, hours", () => {
@@ -54,7 +56,7 @@ describe("stateText", () => {
 
 describe("workspacesTitle", () => {
   test("counts attention states in the workspaces section only", () => {
-    const l = [card({ state: "waiting" }), card({ state: "done" }), card({ state: "busy" }), card({ state: "waiting", section: Section.Orchestration })];
+    const l = [card({ state: "waiting" }), card({ state: "done", finish: Finish.Stalled }), card({ state: "busy" }), card({ state: "waiting", section: Section.Orchestration })];
     expect(workspacesTitle(l)).toBe("Workspaces · 2 need you");
     expect(workspacesTitle([card({ state: "busy" })])).toBe("Workspaces");
   });
