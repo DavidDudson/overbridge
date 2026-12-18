@@ -53,11 +53,13 @@ Each region holds exactly one state. The workspace state is the product.
 |---|---|
 | `agent` | `working` (with action), `idle`, `blocked(permission \| question \| plan)`, `ended(clean \| unsaved)` |
 | `phase` | `planning`, `implementing`, `check(queued \| running \| failed)`, `review(running \| findings)`, `shipping` |
-| `remote` | `none`, `draft`, `ci(queued \| running \| failed \| green)`, `review(awaiting \| changes-requested \| approved)`, `merge(conflicted \| behind \| mergeable \| queued \| merged \| closed)` |
+| `ci` | `none`, `queued`, `running(done,total)`, `failed(checks)`, `green` |
+| `review` | `none`, `awaiting(who)`, `changes-requested`, `approved` |
+| `merge` | `none`, `draft`, `open`, `conflicted`, `behind`, `mergeable`, `queued`, `merged`, `closed` |
 | `watch` | `off`, `watching`, `paused`, `stuck` |
 | `pending` | a set of `{kind, count, since}`; kinds: `plan-approval`, `permission`, `question`, `comment-approval`, `request`, `review-to-read`, `stuck-failure` |
 
-`phase` and `remote` are separate regions because they run at once (a stack's lower layer in CI while the agent implements the next). A stack workspace holds one `remote` per claimed PR; the card shows the least advanced one, as the bar does today.
+`phase`, `ci`, `review` and `merge` are separate regions because they run at once (CI green while a reviewer is awaited; a lower layer in CI while the agent implements the next). A stack workspace holds one of each remote region per claimed PR; the card shows the least advanced one, as the bar does today.
 
 CodeRabbit is an informational chip (`ai: reviewing`, `ai: 2 comments`). It is never a `pending` kind and never a headline above running work.
 
@@ -72,7 +74,7 @@ An illegal transition returns `Err`, is logged, and leaves the state unchanged. 
 Priority, first match wins:
 
 1. **Pending items.** Specific reason and count. Order: permission, question, plan-approval, request, comment-approval, review-to-read, stuck-failure. An item that freezes the agent outranks one that does not.
-2. **Failures with no actor:** conflict, failed CI or failed local check while the agent is idle and the watch is stuck or off.
+2. **Failures with no actor:** conflict, failed CI, changes requested, unsaved work, while the agent is not working (idle, in the background, ended or absent). While the agent works they demote to a running chip (`fixing.*`), so a conflict with a working agent headlines as working. A failed local check nobody is fixing becomes a `stuck-failure` pending item.
 3. **Running activity:** agent working, local check running, CI running, mob-review running.
 4. **Passive waits:** awaiting reviewer, check queued, mergeable.
 5. **Rest:** watching, idle, ended.
@@ -85,7 +87,7 @@ A registry maps each state and pending kind to a label, glyph and colour. Defaul
 
 ### D5. Where it lives
 
-A new crate `ob-state`: pure, depending on `ob-proto` only, one workspace member and no external crate, so the 270-crate budget is untouched. It keeps `ob-proto` (ceiling 117) and `ob-view` (ceiling 31) from growing. `ob-view`, `obd` and `ob-watch` depend on it; panes read the JSON.
+A new crate `ob-state`: pure, depending on `serde` and `serde_json` only (no workspace crate), one workspace member, so the 270-crate budget is untouched. It keeps the pub surface of `ob-proto` and `ob-view` from growing beyond what the view-model fields need; the ceilings are in `arch/arch.toml`. `ob-view`, `obd` and `ob-watch` depend on it; panes read the JSON.
 
 The view-model gains an optional `state` object (`headline`, `chips[]`, `pending[]`, `regions`) on `/view/sidebar`, `/view/top` and `/view/prs`. `schemaVersion` gets a minor bump; existing fields stay for all of 2.x and a reader ignores unknown fields, so the GUI stacks (`gui-stack-*`) keep working.
 
@@ -100,16 +102,17 @@ Glyph names are `ICON` keys.
 | Scenario | Headline | Chips |
 |---|---|---|
 | Plan approval pending | `Hand plan to approve · #412 add retry` | |
-| Working, comment awaiting approval | `Cog working implement:code:Edit · #412 add retry` | `Comments 1 comment to approve` |
+| Working, comment awaiting approval | `Comments 1 comment to approve` (pending outranks running) | `Cog working · implement:Edit` |
 | Check queued | `Hourglass check queued 2nd · implement` | |
 | Check running | `PlayCircle checking lint 0:42` | |
 | Check failed, agent fixing | `Cog working check:fix · lint` | |
-| Check failed, agent gave up | `Hand stuck: check failed · lint` | |
-| CI running while idle | `Pending CI running 3/8 · #412` | `Idle agent idle`, `Watching watching` |
-| Waiting on reviewer | `Review awaiting reviewer · alice 2h` | `Ok CI green`, `Watching watching` |
-| Changes requested | `Cog working human:fix · changes requested` (idle agent: `Alert changes requested · nudged`; nudge exhausted: `Hand stuck: changes requested`) | |
-| Conflict | `Alert conflict · /merge-main sent` (watch exhausted: `Hand stuck: conflict`) | `Cog agent working` when it is |
-| Merged and watching | `Merged merged · watching main` | `BranchSync 2 layers open` on a stack |
+| Check failed, agent gave up | `Hand stuck · check failed · lint` | |
+| CI running while idle | `Pending CI running · 3/8` | `Watching watching`, `Idle agent idle` |
+| Waiting on reviewer | `Review awaiting reviewer · alice` | `Watching watching`, `Idle agent idle`, `Ok CI green` |
+| Changes requested, agent working | `Cog working` | `Alert changes requested` |
+| Changes requested, agent idle | `Alert changes requested` (nudge exhausted: `Hand stuck · changes requested`) | `Watching watching`, `Idle agent idle` |
+| Conflict, agent idle | `Alert conflict` (watch exhausted: `Hand stuck · conflict`, chip `Alert conflict`) | `Watching watching`, `Idle agent idle` |
+| Merged and watching | `Merged merged` | `Watching watching`, `Idle agent idle`, `Ok CI green`, `Ok approved`, `BranchSync 2 layers open` |
 
 Legend: `Hand` needs you (typed reason); `Alert` failing, nobody on it yet; `Cog` agent working; `PlayCircle` check running; `Hourglass` queued; `Pending` CI running; `Review` waiting on people; `Merged` landed; chips draw in brackets in the pane.
 
