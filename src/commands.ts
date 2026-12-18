@@ -3,7 +3,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
 import { getRepo } from "./config";
-import { markLive, markText, parseItems, readHeadSha } from "./cleanup-mark";
+import { markLive, markText, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
@@ -420,13 +420,6 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   runHooks("post-checkout", hookCtx);
 }
 
-/** What `release --cleanup` and `cleanup mark` record: why the workspace can go and the follow-up items it filed. */
-export interface CleanupRequest {
-  reason?: string | undefined;
-  /** Comma-separated item ids. */
-  items?: string | undefined;
-}
-
 function headsOf(w: WorkspaceState, ws: string): CleanupMark["heads"] {
   const heads: CleanupMark["heads"] = {};
 
@@ -439,26 +432,6 @@ function headsOf(w: WorkspaceState, ws: string): CleanupMark["heads"] {
   if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
 
   return heads;
-}
-
-/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
-function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
-  const reason = request.reason?.trim();
-
-  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
-
-  const heads = headsOf(w, ws);
-  const items = parseItems(request.items);
-  w.cleanup = { reason, at: new Date().toISOString(), heads };
-
-  if (items.length) w.cleanup.items = items;
-}
-
-/** `overbridge cleanup mark --reason <why> [--items a,b]`: this workspace's agent says it is done with nothing to ship. */
-export function cleanupMark(request: CleanupRequest, wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  withState((s) => setMark(getWorkspace(s, ws), ws, request));
-  log(`${ws} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)`);
 }
 
 export function localReviewReady(summary: string | undefined, wsOpt?: string) {
@@ -518,39 +491,6 @@ export function localReviewClear(wsOpt?: string) {
     }
   });
   log(`${ws} is no longer awaiting local review`);
-}
-
-/** `overbridge cleanup unmark`: take the mark back. */
-export function cleanupUnmark(wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  withState((s) => {
-    delete getWorkspace(s, ws).cleanup;
-  });
-  log(`${ws} is no longer marked for cleanup`);
-}
-
-export function release(repo: string | undefined, wsOpt?: string, cleanup?: CleanupRequest) {
-  const ws = requireWs(wsOpt);
-
-  if (cleanup && !cleanup.reason?.trim()) fail("release --cleanup needs --reason \"<why this workspace can go>\"");
-
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-    const repos = repo ? [repo] : Object.keys(w.repos);
-
-    for (const r of repos) {
-      if (!w.repos[r]) fail(`${r} is not in ${ws}`);
-      // Detach in place: keeps files untouched, frees the branch for other worktrees.
-      run(["git", "-C", worktreePath(ws, r), "switch", "--quiet", "--detach"]);
-      w.repos[r] = {};
-      log(`released ${ws}/${r}`);
-    }
-
-    if (cleanup) {
-      setMark(w, ws, cleanup);
-      log(`${ws} marked ready for cleanup`);
-    }
-  });
 }
 
 /**

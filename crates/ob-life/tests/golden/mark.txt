@@ -1,0 +1,41 @@
+exit 0
+w1 marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      },
+      "cleanup": {
+        "reason": "spike done",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        },
+        "items": [
+          "A-1",
+          "B-2"
+        ]
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    }
+  }
+}

@@ -80,8 +80,8 @@ describe("overbridge <external>", () => {
   });
 
   test("a built-in name never runs an external command", () => {
-    script(first, "overbridge-release", "echo external");
-    expect(run(["release"]).out).not.toContain("external");
+    script(first, "overbridge-send", "echo external");
+    expect(run(["send"]).out).not.toContain("external");
   });
 
   test("an unknown name still fails, and help lists the external commands", () => {

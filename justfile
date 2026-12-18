@@ -56,8 +56,10 @@ test-unit-all: (test-unit "1") (test-unit "2")
 test-e2e-check:
     bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
 
+# Drives the Rust `ob` binary: it runs the lifecycle commands it ported and execs the TypeScript CLI for the rest.
 test-e2e-workspace:
-    bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts
 
 test-e2e-misc:
     bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts test/e2e-shell.test.ts

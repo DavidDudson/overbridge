@@ -1,0 +1,23 @@
+exit 0
+w2 is no longer marked for cleanup
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "claude"
+    }
+  }
+}

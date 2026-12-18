@@ -32,9 +32,6 @@ export const markText = (mark: Pick<CleanupMark, "reason" | "items">): string =>
 
 const SHA = /^[0-9a-f]{40,64}$/;
 
-/** Split a comma list of item ids; blanks dropped. */
-export const parseItems = (text: string | undefined): string[] => (text ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-
 /**
  * HEAD of the worktree at `wt` from its git files, with no process: a detached HEAD holds the id, an attached one a
  * ref (loose, else packed). Undefined when anything is unreadable, which reads as stale.

@@ -19,6 +19,7 @@ ob-check = { path = "../ob-check" }
 ob-cli = { path = "../ob-cli" }
 ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
+ob-life = { path = "../ob-life" }
 ob-mcp = { path = "../ob-mcp" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }

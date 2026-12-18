@@ -820,18 +820,7 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
-async function runCleanup({ rest, ws }: Ctx): Promise<number> {
-  if (rest[0] === "mark" || rest[0] === "unmark") {
-    const { values, positionals } = opts(rest.slice(1), { ...ws, reason: { type: "string" }, items: { type: "string" } });
-
-    if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup mark --reason <why> [--items a,b] | cleanup unmark");
-
-    if (rest[0] === "mark") cmd.cleanupMark({ reason: values.reason, items: values.items }, values.ws);
-    else cmd.cleanupUnmark(values.ws);
-
-    return 0;
-  }
-
+async function runCleanup({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { json: { type: "boolean" }, "no-fetch": { type: "boolean" }, "dry-run": { type: "boolean" } });
 
   if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup [--json] [--no-fetch]");
@@ -881,15 +870,6 @@ async function runWhoami({ rest }: Ctx): Promise<number> {
 async function runCheckout({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, ws);
   cmd.checkout(positionals, values.ws);
-
-  return 0;
-}
-
-async function runRelease({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, cleanup: { type: "boolean" }, reason: { type: "string" }, items: { type: "string" } });
-
-  if (!values.cleanup && (values.reason !== undefined || values.items !== undefined)) throw new OverbridgeError("--reason and --items go with --cleanup");
-  cmd.release(positionals[0], values.ws, values.cleanup ? { reason: values.reason, items: values.items } : undefined);
 
   return 0;
 }
@@ -1515,7 +1495,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["phase", runPhase],
   ["whoami", runWhoami],
   ["checkout", runCheckout],
-  ["release", runRelease],
   ["pr", runPr],
   ["ship", runShip],
   ["propose", runPropose],
