@@ -523,7 +523,7 @@ export function status(all: boolean, json: boolean) {
 export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--mcp-config", mcpConfig(), "--name", ws, ...extra];
 
 /** The agent's first launch: resumes the last conversation when there is one. Shared by `claude()` and the GUI's spawn spec. */
-export const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
+const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
 
 /** `GET /ws/<ws>/spawn/agent`: what a GUI-hosted terminal runs for `ws`'s agent, from the same launch as the tmux pane. */
 export const agentSpawnSpec = (ws: string): SpawnSpec => spawnSpecOf(firstLaunch(ws, []));

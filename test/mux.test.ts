@@ -388,9 +388,11 @@ describe.skipIf(!Bun.which("tmux"))("tmuxMux against a real tmux", () => {
       ...ORCHESTRATION_TABS.slice(0, 2).map((tab) => orchestrationTabSpec(tab, sleeper, { sidebarWidth: 30 })),
       ...["a", "b"].map((ws) => workspaceTabSpec(ws, sleeper, { sidebarWidth: 30 })),
     ];
+
     const names = specs.map((spec) => spec.name);
     const [root = "", work = "", ...rest] = names;
     const mux = tmuxMux(privateExec, { session: "t", env: {} });
+
     // the first tab starts the server and the session, the others are opened behind it
     expect(privateExec(["tmux", "-f", "/dev/null", ...tabOpen("t", specs[0]!, { first: true })]).ok).toBe(true);
 

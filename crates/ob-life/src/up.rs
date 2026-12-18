@@ -16,7 +16,7 @@ use ob_proc::{ProcCache, Procs};
 
 use crate::Ctx;
 use crate::add::scaffold;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::failure::Failure;
 use crate::host::session_name;
 use crate::keys::PRESS_KEYS;
@@ -335,7 +335,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
 }
 
 fn up(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
-    let parsed = parse_strict(words, &[], &["fresh"])?;
+    let parsed = parse(words, &[], &["fresh"])?;
     let fresh = parsed.flag("fresh");
 
     match parsed.positionals.as_slice() {

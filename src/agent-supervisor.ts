@@ -31,7 +31,7 @@ export interface RelaunchRequest {
 export const REQUEST_MAX_AGE_MS = 60_000;
 
 /** The signal `relaunch` sends the supervisor (SIGUSR1 can start a debugger in a JS runtime). */
-export const RELAUNCH_SIGNAL = "SIGUSR2";
+const RELAUNCH_SIGNAL = "SIGUSR2";
 
 const launcherPath = (ws: string, meta = metaDir()) => join(meta, "agent", `${ws}.launcher.json`);
 const relaunchRequestPath = (ws: string, meta = metaDir()) => join(meta, "agent", `${ws}.relaunch.json`);

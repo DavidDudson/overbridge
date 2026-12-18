@@ -15,7 +15,7 @@ import { targetFromFlags } from "./diff-panel";
 import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
-import { showTab, start, startStack, startTask } from "./start";
+import { start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -746,25 +746,6 @@ async function runGh({ rest }: Ctx): Promise<number> {
   return ghMain(rest);
 }
 
-async function runTab({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prompt: { type: "string" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge tab <name> [--prompt text]");
-  showTab(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
-
-  return 0;
-}
-
-async function runIcebox({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prune: { type: "boolean" }, "drop-worktree": { type: "boolean" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge icebox <name> [--prune] [--drop-worktree]");
-  const handoff = await icebox(cmd.requireWs(positionals[0]!), { prune: values.prune, dropWorktree: values["drop-worktree"] });
-  console.log(`iceboxed ${positionals[0]}; handoff at ${handoff}`);
-
-  return 0;
-}
-
 async function runWatch({ rest }: Ctx): Promise<number> {
   await (await import("./watch-cmd")).watchCommand(rest);
 
@@ -1003,19 +984,6 @@ async function runCheck({ rest, ws }: Ctx): Promise<number> {
   return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
 }
 
-async function runGuard({ rest }: Ctx): Promise<number> {
-  if (isGuardSubcommand(rest[0])) {
-    const { guardSubcommand } = await import("./proposal-cmd");
-
-    return guardSubcommand(rest);
-  }
-
-  console.error("overbridge guard: expected propose, draft, apply or reject");
-
-  return 1;
-}
-
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -1061,13 +1029,10 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["review", runReview],
   ["artifacts", runArtifacts],
   ["gh", runGh],
-  ["tab", runTab],
-  ["icebox", runIcebox],
   ["watch", runWatch],
   ["start", runStart],
   ["shell", runShell],
   ["check", runCheck],
-  ["guard", runGuard],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {

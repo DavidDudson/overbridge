@@ -104,7 +104,7 @@ fn named(root: &Path, folder: &str, suffix: &str) -> Res<Vec<String>> {
 }
 
 /// The files a scaffold writes under `root`, sorted as `record.sh` lists them.
-fn scaffold_names(root: &std::path::Path) -> Res<Vec<String>> {
+fn scaffold_names(root: &Path) -> Res<Vec<String>> {
     let mut found: Vec<String> = Vec::new();
 
     for name in named(root, "", "")? {
@@ -133,7 +133,7 @@ fn scaffold_names(root: &std::path::Path) -> Res<Vec<String>> {
 }
 
 /// What the `add` cases keep besides the state: the files a scaffold writes and their text.
-fn scaffold_files(root: &std::path::Path) -> Res<String> {
+fn scaffold_files(root: &Path) -> Res<String> {
     scaffold_names(root)?
         .iter()
         .map(|file| {
@@ -147,7 +147,7 @@ fn scaffold_files(root: &std::path::Path) -> Res<String> {
 
 /// What the `up` cases keep after the state: the scaffolded file names, the tmux files they wrote and what the stub heard
 /// (`tmux.log` is written here, from the words it was given).
-fn up_files(name: &str, root: &std::path::Path, heard: &[String]) -> Res<String> {
+fn up_files(name: &str, root: &Path, heard: &[String]) -> Res<String> {
     let mut text = String::from("--- scaffolded\n");
 
     for scaffolded in scaffold_names(root)? {
@@ -180,7 +180,7 @@ fn up_files(name: &str, root: &std::path::Path, heard: &[String]) -> Res<String>
 }
 
 /// The tmux client of an `up` case, and the argv the stub tmux heard: the session is alive when the case wrote `tmux.alive`.
-fn stub_tmux(name: &str, root: &std::path::Path) -> (Client<StubTmux>, Heard) {
+fn stub_tmux(name: &str, root: &Path) -> (Client<StubTmux>, Heard) {
     let heard = Heard::default();
     let client = Client::new(
         StubTmux {
