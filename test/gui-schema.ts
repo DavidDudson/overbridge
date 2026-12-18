@@ -40,40 +40,50 @@ function check(root: JsonObject, schema: JsonValue | undefined, value: JsonValue
     if (Array.isArray(options)) return options.some((o) => check(root, o, value, at).length === 0) ? [] : [`${at}: matches none of ${key}`];
   }
 
-  const errors: string[] = [];
   const declared = schema.type;
   const types = isJsonString(declared) ? [declared] : listOf(declared).filter(isJsonString);
 
   if (types.length > 0 && !types.some((t) => typeMatches(t, typeOf(value)))) return [`${at}: ${typeOf(value)} is not ${types.join("|")}`];
 
+  return [...checkValue(schema, value, at), ...(isJsonObject(value) ? checkObject(root, schema, value, at) : []), ...(Array.isArray(value) ? checkItems(root, schema, value, at) : [])];
+}
+
+/** A value against the schema's const, enum and minimum. */
+function checkValue(schema: JsonObject, value: JsonValue, at: string): string[] {
+  const errors: string[] = [];
+  const minimum = numberField(schema, "minimum");
+
   if (schema.const !== undefined && !same(schema.const, value)) errors.push(`${at}: not ${JSON.stringify(schema.const)}`);
 
   if (schema.enum !== undefined && !listOf(schema.enum).some((e) => same(e, value))) errors.push(`${at}: not in enum`);
 
-  const minimum = numberField(schema, "minimum");
-
   if (minimum !== undefined && isJsonNumber(value) && value < minimum) errors.push(`${at}: below ${minimum}`);
 
-  if (isJsonObject(value)) {
-    const props = objectField(schema, "properties") ?? {};
+  return errors;
+}
 
-    for (const req of listOf(schema.required).filter(isJsonString)) if (!(req in value)) errors.push(`${at}: missing ${req}`);
+/** An object's required, known and unknown properties. */
+function checkObject(root: JsonObject, schema: JsonObject, value: JsonObject, at: string): string[] {
+  const errors: string[] = [];
+  const props = objectField(schema, "properties") ?? {};
 
-    for (const [k, v] of Object.entries(value)) {
-      const sub = props[k] ?? objectField(schema, "additionalProperties");
+  for (const req of listOf(schema.required).filter(isJsonString)) if (!(req in value)) errors.push(`${at}: missing ${req}`);
 
-      if (sub !== undefined && v !== undefined) errors.push(...check(root, sub, v, `${at}.${k}`));
-      else if (schema.additionalProperties === false) errors.push(`${at}: unknown ${k}`);
-    }
-  }
+  for (const [k, v] of Object.entries(value)) {
+    const sub = props[k] ?? objectField(schema, "additionalProperties");
 
-  if (Array.isArray(value)) {
-    const prefix = listOf(schema.prefixItems);
-
-    value.forEach((v, i) => errors.push(...check(root, prefix[i] ?? schema.items, v, `${at}[${i}]`)));
+    if (sub !== undefined && v !== undefined) errors.push(...check(root, sub, v, `${at}.${k}`));
+    else if (schema.additionalProperties === false) errors.push(`${at}: unknown ${k}`);
   }
 
   return errors;
+}
+
+/** An array's items, positional first. */
+function checkItems(root: JsonObject, schema: JsonObject, value: JsonValue[], at: string): string[] {
+  const prefix = listOf(schema.prefixItems);
+
+  return value.flatMap((v, i) => check(root, prefix[i] ?? schema.items, v, `${at}[${i}]`));
 }
 
 const schemaOf = (name: string): JsonObject => {

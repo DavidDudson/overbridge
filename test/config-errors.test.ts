@@ -79,7 +79,9 @@ describe("config validation messages", () => {
   test("a file that is not a mapping says so", () => {
     expect(() => parseConfig("- a\n", "f.yml")).toThrow("f.yml: expected a mapping at the top level");
   });
+});
 
+describe("config validation messages, typos and apps", () => {
   test("a typo gets a suggestion, a stranger lists the allowed keys", () => {
     expect(problems("commands:\n  tset: x\n")).toEqual(["commands.tset: unknown key, did you mean 'test'?"]);
     expect(problems("commands:\n  deploy: x\n")).toEqual([
@@ -211,7 +213,9 @@ describe("check-queue", () => {
       classes: DEFAULT_CLASSES,
     });
   });
+});
 
+describe("check-queue defaults and root-only keys", () => {
   test("reuse-ref-checks defaults on, turns off, and must be a boolean", () => {
     expect(parseConfig("check-queue:\n  reuse-ref-checks: false\n", "f.yml").checkQueue.reuseRefChecks).toBe(false);
     expect(problems("check-queue:\n  reuse-ref-checks: 1\n")).toEqual(["check-queue.reuse-ref-checks: expected true or false (got 1)"]);

@@ -52,7 +52,7 @@ export interface Artifact {
 }
 
 /** How many recent check runs show as artifacts. */
-export const CHECK_LIMIT = 10;
+const CHECK_LIMIT = 10;
 
 /** File types a scratch folder or plan folder contributes. */
 const TEXT_EXTS: ReadonlySet<string> = new Set([".md", ".txt"]);
@@ -101,9 +101,9 @@ function stateWorkspaces(): string[] {
   return [ORCHESTRATOR, ...Object.entries(workspaces).filter(([, w]) => !isIceboxed(w)).map(([name]) => name)];
 }
 
-export const registeredDirOf = (ws: string) => join(metaDir(), "artifacts", ws);
+const registeredDirOf = (ws: string) => join(metaDir(), "artifacts", ws);
 
-export const defaultArtifactDeps = (): ArtifactDeps => ({
+const defaultArtifactDeps = (): ArtifactDeps => ({
   handoffDir,
   planDirs: (ws) => {
     if (ws === ORCHESTRATOR) return [orchestrationPlansDir()];
@@ -172,7 +172,7 @@ function reviewIn(ws: string, dir: string): Artifact | undefined {
 }
 
 /** The parts of `aggregate.json` the viewer shows. */
-export interface Report {
+interface Report {
   table: string;
   notes: string[];
   findings: { severity: string; summary: string; file: string; line: string; persona: string; category: string; detail: string; suggestion: string }[];
@@ -181,7 +181,7 @@ export interface Report {
 const jsonString = (v: Json | undefined): string => (isString(v) ? v : isNumber(v) ? String(v) : "");
 
 /** `aggregate.json` read at the file boundary; undefined when it is not a report. */
-export function parseAggregate(raw: string): Report | undefined {
+function parseAggregate(raw: string): Report | undefined {
   try {
     const v: Json = JSON.parse(raw);
 
@@ -207,7 +207,7 @@ export function parseAggregate(raw: string): Report | undefined {
 }
 
 /** A check run as the text the viewer shows. */
-export function renderCheck(r: CheckRecord): string {
+function renderCheck(r: CheckRecord): string {
   const status = r.killed ? "stopped" : r.exit === 0 ? "passed" : `failed (exit ${r.exit})`;
 
   return [
@@ -281,7 +281,7 @@ export function artifactText(a: Artifact): string {
   return text;
 }
 
-export function renderReview(agg: Report): string {
+function renderReview(agg: Report): string {
   const out = ["# mob-review report", "", agg.table, "", ...agg.notes.map((n) => `- ${n}`)];
 
   for (const f of agg.findings) {
@@ -303,8 +303,16 @@ export function findArtifact(ref: string, all: readonly Artifact[]): Artifact | 
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "artifact";
 
+/** What `registerArtifact` writes: its kind, a title for the heading and file name, and the text. */
+export interface RegisteredContent {
+  kind: ArtifactKind;
+  title: string;
+  text: string;
+}
+
 /** Register content as an artifact of `ws` and return its file. A `title` with no heading in the text is added as one. */
-export function registerArtifact(ws: string, kind: ArtifactKind, title: string, text: string, now = Date.now(), deps: Pick<ArtifactDeps, "registeredDir"> = defaultArtifactDeps()): string {
+export function registerArtifact(ws: string, content: RegisteredContent, now = Date.now(), deps: Pick<ArtifactDeps, "registeredDir"> = defaultArtifactDeps()): string {
+  const { kind, title, text } = content;
   const dir = deps.registeredDir(ws);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const body = /^#{1,6}\s+\S/m.test(text) || !title ? text : `# ${title}\n\n${text}`;

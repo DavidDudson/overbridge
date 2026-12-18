@@ -7,29 +7,32 @@ import { OverbridgeError } from "./util";
 
 export const GO_USAGE = "usage: overbridge go <n>|<name>|next|prev";
 
+function pickNumbered(tabs: string[], n: number, pinned: number): { tab: string } | { error: string } {
+  const numbered = tabs.length - pinned;
+  const tab = n >= 1 && n <= numbered ? tabs[pinned + n - 1] : undefined;
+
+  return tab === undefined ? { error: `no workspace ${n}: ${numbered} workspace${numbered === 1 ? "" : "s"}` } : { tab };
+}
+
+function pickCycle(tabs: string[], current: string | undefined, direction: "next" | "prev"): { tab: string } | { error: string } {
+  const at = current === undefined ? -1 : tabs.indexOf(current);
+
+  if (at < 0) return { error: "not on a tab" };
+
+  if (tabs.length < 2) return { error: "only one tab" };
+
+  return { tab: tabs[(at + (direction === "next" ? 1 : tabs.length - 1)) % tabs.length]! };
+}
+
 /**
  * Which tab `arg` asks for among `tabs` (the sidebar's order, so numbers match its digits): a 1-based workspace
  * number (the first `pinned` tabs are orchestration tabs, which have none), `next` or `prev` from `current`
  * (wrapping), or a name (`root` reaches `@root`). An error says why not.
  */
 export function pickGo(tabs: string[], current: string | undefined, arg: string, pinned = 0): { tab: string } | { error: string } {
-  if (/^\d+$/.test(arg)) {
-    const n = Number(arg);
-    const numbered = tabs.length - pinned;
-    const tab = n >= 1 && n <= numbered ? tabs[pinned + n - 1] : undefined;
+  if (/^\d+$/.test(arg)) return pickNumbered(tabs, Number(arg), pinned);
 
-    return tab === undefined ? { error: `no workspace ${n}: ${numbered} workspace${numbered === 1 ? "" : "s"}` } : { tab };
-  }
-
-  if (arg === "next" || arg === "prev") {
-    const at = current === undefined ? -1 : tabs.indexOf(current);
-
-    if (at < 0) return { error: "not on a tab" };
-
-    if (tabs.length < 2) return { error: "only one tab" };
-
-    return { tab: tabs[(at + (arg === "next" ? 1 : tabs.length - 1)) % tabs.length]! };
-  }
+  if (arg === "next" || arg === "prev") return pickCycle(tabs, current, arg);
 
   if (tabs.includes(arg)) return { tab: arg };
   const orchestration = orchestrationTab(`@${arg}`)?.tab;

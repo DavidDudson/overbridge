@@ -87,10 +87,10 @@ export const MAX_BADGE_COLS = 32;
 export const MAX_GROUP_COLS = 24;
 
 /** Fields a row keeps from one decorator. */
-export const MAX_FIELDS = 3;
+const MAX_FIELDS = 3;
 
 /** Longest field name, which is its column's header. */
-export const MAX_FIELD_NAME_COLS = 12;
+const MAX_FIELD_NAME_COLS = 12;
 
 /** Longest field value. */
 export const MAX_FIELD_COLS = 16;

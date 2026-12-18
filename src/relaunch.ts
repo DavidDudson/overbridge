@@ -2,21 +2,21 @@ import { rmSync } from "node:fs";
 import { type AgentLaunch, DEFAULT_MODEL, EMPTY_LAUNCH, isEmptyLaunch, modelFault, onlyModelChanged, onlyShorthands, usesClaudeOnly, withModel } from "./agent-launch";
 import { AgentKind } from "./agent-kind";
 import { AT_REST, type AgentState, readAgentState } from "./agent-state";
-import { ancestry, type Launcher, readLauncher, RELAUNCH_SIGNAL, relaunchRequestPath, SessionMode, workspaceAbove, writeRelaunchRequest } from "./agent-supervisor";
+import { ancestry, type Launcher, RELAUNCH_SIGNAL, relaunchRequestPath, SessionMode, workspaceAbove, writeRelaunchRequest } from "./agent-supervisor";
 import { HandoffReason, handoffRows, thawFirstMessage, writeHandoff } from "./handoff";
 import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
-import { pidAlive, readProc } from "./proc";
+import { readProc } from "./proc";
 import { leaveTab } from "./remove";
-import { agentOf, getWorkspace, isIceboxed, isRemoving, readState, withState } from "./state";
+import { agentOf, getWorkspace, isIceboxed, isRemoving, readState, type WorkspaceState, withState } from "./state";
 import { liveLauncher, requireAgent } from "./agent-verify";
 import { requireTab, TabFocus } from "./tab";
 import { errorMessage, fail, log } from "./util";
 
 /** What a relaunch changes, which decides what an agent may pass: any launch built from the shorthands, or only a new model. */
-export const LaunchChange = { Settings: "settings", Model: "model" } as const;
+const LaunchChange = { Settings: "settings", Model: "model" } as const;
 
-export type LaunchChange = (typeof LaunchChange)[keyof typeof LaunchChange];
+type LaunchChange = (typeof LaunchChange)[keyof typeof LaunchChange];
 
 export interface RelaunchOptions {
   /** Replaces the workspace's launch settings; empty goes back to the root config's `agent-launch`. */
@@ -71,7 +71,7 @@ export function currentCaller(env: Record<string, string | undefined> = process.
   return { ws: above ?? (env.OVERBRIDGE_NAME || undefined), agent: above !== undefined || env.CLAUDECODE === "1", interactive: process.stdin.isTTY === true };
 }
 
-export const relaunchDeps = (mux: Mux = defaultMux()): RelaunchDeps => ({
+const relaunchDeps = (mux: Mux = defaultMux()): RelaunchDeps => ({
   mux,
   launcher: liveLauncher,
   caller: () => currentCaller(),
@@ -92,7 +92,7 @@ interface Relaunchable {
   launcher: Launcher | undefined;
 }
 
-function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDeps): Relaunchable {
+function assertTargetUsable(ws: string, opts: RelaunchOptions): WorkspaceState {
   if (isOrchestrationTab(ws)) {
     fail(`${ws} is an orchestration tab; it restarts its own Claude when Claude exits`);
   }
@@ -111,8 +111,11 @@ function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDep
     fail(`${ws} runs ${agentOf(w)}; --no-code-mode and --chrome are Claude Code settings`);
   }
 
-  const caller = deps.caller();
+  return w;
+}
 
+/** Refuse a caller who may not relaunch `ws` with these settings. */
+function assertCallerMay(ws: string, w: WorkspaceState, opts: RelaunchOptions, caller: Caller): void {
   if (caller.agent && caller.ws !== undefined && caller.ws !== ws) {
     fail(`an agent can relaunch only its own workspace (${caller.ws}), not ${ws}`);
   }
@@ -122,6 +125,13 @@ function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDep
   if (!agentMay && (caller.agent || !caller.interactive)) {
     fail("--env and agent arguments are for the user: run overbridge relaunch yourself, in a terminal; an agent can set only --no-code-mode, --chrome and the model (overbridge model)");
   }
+}
+
+function assertRelaunchable(ws: string, opts: RelaunchOptions, deps: RelaunchDeps): Relaunchable {
+  const w = assertTargetUsable(ws, opts);
+  const caller = deps.caller();
+
+  assertCallerMay(ws, w, opts, caller);
 
   const inOwnTab = caller.ws === ws;
   const launcher = deps.launcher(ws);

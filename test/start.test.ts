@@ -453,7 +453,8 @@ describe("tabs", () => {
   });
 });
 
-describe("start inside a task workspace", () => {
+/** The helpers of the task-workspace tests: a worktree's path, git in it, the claimable items, and running as the workspace's own Claude. */
+function taskWorkspace() {
   const wt = (ws: string) => join(tmp, "workspaces", ws, "app");
   const out = (cmd: string[], cwd: string) => Bun.spawnSync({ cmd, cwd, env: process.env, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
   const hasBranch = (ws: string, branch: string) => out(["git", "branch", "--list", branch], wt(ws)) !== "";
@@ -486,11 +487,16 @@ describe("start inside a task workspace", () => {
     }
   };
 
-  let errors: string[];
+  return { wt, out, hasBranch, commit, items, inside };
+}
+
+/** The lines `console.error` gets while each test runs. */
+function captureErrors(): string[] {
+  const errors: string[] = [];
   let spy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
-    errors = [];
+    errors.length = 0;
     spy = spyOn(console, "error").mockImplementation((msg: string) => {
       errors.push(msg);
     });
@@ -499,6 +505,13 @@ describe("start inside a task workspace", () => {
   afterEach(() => {
     spy.mockRestore();
   });
+
+  return errors;
+}
+
+describe("start inside a task workspace", () => {
+  const { wt, out, hasBranch, commit, items, inside } = taskWorkspace();
+  const errors = captureErrors();
 
   test("re-binds the task workspace to the item, carrying its commits and uncommitted work", () => {
     startTask("app", "spike-a", "spike it", { plugins: noProblems });
@@ -552,6 +565,11 @@ describe("start inside a task workspace", () => {
     expect(hasBranch("spike-b", "task/spike-b")).toBe(true);
     expect(errors.some((e) => e.includes("kept task/spike-b"))).toBe(true);
   });
+});
+
+describe("start inside a task workspace, re-binding and claims", () => {
+  const { wt, hasBranch, items, inside } = taskWorkspace();
+  const errors = captureErrors();
 
   test("a claim that is not a task branch still starts the item's own workspace", () => {
     createWorkspace("busy", ["app"]);

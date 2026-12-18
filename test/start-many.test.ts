@@ -157,6 +157,9 @@ describe("startMany", () => {
     await done;
   });
 
+});
+
+describe("startMany queue and pressure", () => {
   test("a deep check queue holds the next launch until it drains, never the first", async () => {
     let waiting = 9;
     const h = harness();
@@ -212,6 +215,9 @@ describe("startMany", () => {
     expect((await done)[0]!.status).toBe(OutcomeStatus.Started);
   });
 
+});
+
+describe("startMany failures and cleanup", () => {
   test("a refusal in the middle fails only that item and names the claim", async () => {
     const refused: StartResult = { code: 1, stdout: "", stderr: "overbridge: app 7-feat-x (or its stack or issue) is claimed by workspace gh-app-7\n   at checkout (commands.ts:378)" };
     const h = harness({ results: { "2": refused } });

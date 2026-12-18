@@ -56,8 +56,6 @@ export interface LimitSampleRecord {
   weekly?: LimitPoint;
 }
 
-export type SeriesRecord = UsageSampleRecord | MachineSampleRecord | LimitSampleRecord;
-
 /** The store key of the limits series. */
 export const LIMITS_KEY = "@limits";
 
@@ -216,10 +214,10 @@ export function foldUsage(records: readonly UsageSampleRecord[], from: number, t
 }
 
 /** PSI some-percent at or above which a machine is counted as under pressure. */
-export const PRESSURE_PSI = { memory: 10, cpu: 50, io: 50 } as const;
+const PRESSURE_PSI = { memory: 10, cpu: 50, io: 50 } as const;
 
 /** Memory in use at which a machine with no PSI (macOS) is counted as under pressure. */
-export const PRESSURE_MEM_PERCENT = 90;
+const PRESSURE_MEM_PERCENT = 90;
 
 /** Whether one machine sample is under pressure: a stall measure over its limit, or without PSI, memory nearly full. */
 export function pressured(r: MachineSampleRecord): boolean {
@@ -308,7 +306,8 @@ export interface LimitStats {
 }
 
 /** Fold one window of the limits samples in [from, to]; undefined when none carries it. */
-export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWindow, from: number, to: number, maxGapMs: number, workingHours?: WorkingHours): LimitStats | undefined {
+export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWindow, from: number, to: number, opts: { maxGapMs: number; workingHours?: WorkingHours }): LimitStats | undefined {
+  const { maxGapMs, workingHours } = opts;
   const rows = inWindow(records.filter((r) => r[which] !== undefined), from, to);
   const lastRow = rows[rows.length - 1];
 

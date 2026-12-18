@@ -11,8 +11,7 @@ import { DEFAULT_VIEW } from "../src/diff-view";
 import { readCachedDiff } from "../src/turn-diff-cache";
 import { endTurn, startTurn, turnAt, TURN_RING_MAX, TURN_CLOCK_SKEW_MS, readTurnRing, snapshotTurn, closeTurn, worktreeTree, type RingTurn } from "../src/turn-snapshot";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const edit: PanelTarget = { kind: "edit", id: "toolu_1", path: "/ws/a.ts" };
 const turn: PanelTarget = { kind: "turn", at: 1_000 };
@@ -134,8 +133,8 @@ describe("edit patches", () => {
     const meta = mkdtempSync(join(tmpdir(), "edits-"));
 
     try {
-      recordEdit(meta, "w1", "Edit", "t1", { file_path: "/x/a.ts" }, { filePath: "/x/a.ts", structuredPatch: [hunk] });
-      recordEdit(meta, "w1", "Edit", "t2", { file_path: "/x/b.ts" }, { filePath: "/x/b.ts", structuredPatch: [{ ...hunk, lines: [" k", "-a", "+b", " t"] }] });
+      recordEdit(meta, "w1", { tool: "Edit", id: "t1", input: { file_path: "/x/a.ts" }, response: { filePath: "/x/a.ts", structuredPatch: [hunk] } });
+      recordEdit(meta, "w1", { tool: "Edit", id: "t2", input: { file_path: "/x/b.ts" }, response: { filePath: "/x/b.ts", structuredPatch: [{ ...hunk, lines: [" k", "-a", "+b", " t"] }] } });
 
       expect(readEdit(meta, "w1", "t1")?.path).toBe("/x/a.ts");
       expect(readEdit(meta, "w1", "t2")?.patch).toContain("-a");
@@ -151,7 +150,7 @@ describe("edit patches", () => {
     try {
       const big = { ...hunk, lines: [" k", `-${"x".repeat(50_000)}`, "+y", " t"] };
 
-      for (let i = 0; i < Math.ceil(EDITS_MAX_BYTES / 50_000) + 2; i++) recordEdit(meta, "w1", "Edit", `t${i}`, {}, { filePath: "/x/a.ts", structuredPatch: [big] });
+      for (let i = 0; i < Math.ceil(EDITS_MAX_BYTES / 50_000) + 2; i++) recordEdit(meta, "w1", { tool: "Edit", id: `t${i}`, input: {}, response: { filePath: "/x/a.ts", structuredPatch: [big] } });
 
       expect(readFileSync(editsPath(meta, "w1"), "utf8").length).toBeLessThan(EDITS_MAX_BYTES);
       expect(readEdit(meta, "w1", "t0")).toBeUndefined();

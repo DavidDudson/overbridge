@@ -7,9 +7,9 @@ import { type Aggregate, LINE_WINDOW, Severity } from "./review-aggregate";
  */
 
 /** Findings listed in the summary; the rest are counted. The full list stays in `findings`. */
-export const SUMMARY_TOP = 12;
+const SUMMARY_TOP = 12;
 
-export interface SummaryFinding {
+interface SummaryFinding {
   id: string;
   persona: string;
   severity: string;
@@ -24,7 +24,7 @@ export interface NitLine {
   ids: string[];
 }
 
-export interface CoverageRow {
+interface CoverageRow {
   reviewer: string;
   status: string;
   found: number;

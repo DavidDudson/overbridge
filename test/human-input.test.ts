@@ -11,8 +11,7 @@ import { Action, Keyset, resolve } from "../src/keys";
 import { VIEWS } from "../src/perf-views";
 import { WATCH_MARKER } from "../src/watch-turn";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 let meta: string;
 
@@ -179,7 +178,9 @@ describe("text store", () => {
     expect(humanInputFile(meta, "../evil").startsWith(join(meta, "human-input"))).toBe(true);
     expect(readHumanInputs(meta)).toHaveLength(1);
   });
+});
 
+describe("text store, retention and parsing", () => {
   test("retention keeps the newest lines once the file passes the cap", () => {
     const path = humanInputFile(meta, "ws");
     recordHumanInput(meta, "ws", "seed", undefined, 1);
@@ -258,7 +259,7 @@ describe("the human view", () => {
 
   test("renders a row per prompt with the selected text and totals", () => {
     const stats = summarize([ev(0, "UserPromptSubmit", { chars: 50 })]).human;
-    const out = renderHuman(listHuman(rows, ""), 1, 0, 20, 100, "day", HUMAN_DEFAULT, "", false, stats).map(strip).join("\n");
+    const out = renderHuman(listHuman(rows, ""), { selected: 1, offset: 0 }, { height: 20, width: 100, windowLabel: "day", sort: HUMAN_DEFAULT }, { query: "", searching: false }, stats).map(strip).join("\n");
 
     expect(out).toContain("newest message");
     expect(out).toContain("text    a much longer message with a line break");
@@ -270,15 +271,15 @@ describe("the human view", () => {
   test("says why it is empty, and shows the search being typed", () => {
     const empty = emptyHuman();
 
-    expect(renderHuman([], 0, 0, 20, 100, "day", HUMAN_DEFAULT, "", false, empty).map(strip).join("\n")).toContain("no input yet");
-    const none = renderHuman([], 0, 0, 20, 100, "day", HUMAN_DEFAULT, "zzz", true, empty).map(strip).join("\n");
+    expect(renderHuman([], { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "day", sort: HUMAN_DEFAULT }, { query: "", searching: false }, empty).map(strip).join("\n")).toContain("no input yet");
+    const none = renderHuman([], { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "day", sort: HUMAN_DEFAULT }, { query: "zzz", searching: true }, empty).map(strip).join("\n");
 
     expect(none).toContain('nothing matches "zzz"');
     expect(none).toContain("search: zzz");
   });
 
   test("a frame is exactly the height asked for", () => {
-    expect(renderHuman(listHuman(rows, ""), 0, 0, 20, 100, "day", HUMAN_DEFAULT, "", false, emptyHuman())).toHaveLength(20);
+    expect(renderHuman(listHuman(rows, ""), { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "day", sort: HUMAN_DEFAULT }, { query: "", searching: false }, emptyHuman())).toHaveLength(20);
   });
 
   test("the merged column sorts by when the workspace's work merged, never-merged last", () => {

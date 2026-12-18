@@ -131,6 +131,19 @@ export class Cache<T> {
     return { value: e.value, served: "stale", error: errorText(cause) };
   }
 
+  /** A caller that arrives while a fetch runs: the stale value under `swr`, else the fetch's own result. */
+  private async joined(e: Entry<T>, flight: Promise<T>, stale: T | undefined, o: GetOptions): Promise<Got<T>> {
+    this.counters.shared++;
+
+    if (o.swr && stale !== undefined) return { value: stale, served: "stale" };
+
+    try {
+      return { value: await flight, served: "shared" };
+    } catch (err) {
+      return this.staleOrThrow(e, err);
+    }
+  }
+
   async get(key: string, fetch: () => Promise<T>, o: GetOptions): Promise<Got<T>> {
     const e = this.entry(key);
     const now = this.now();
@@ -140,17 +153,7 @@ export class Cache<T> {
 
     if (o.force) return this.forced(e, key, fetch);
 
-    if (e.flight) {
-      this.counters.shared++;
-
-      if (o.swr && usable) return { value: cached, served: "stale" };
-
-      try {
-        return { value: await e.flight, served: "shared" };
-      } catch (err) {
-        return this.staleOrThrow(e, err);
-      }
-    }
+    if (e.flight) return this.joined(e, e.flight, usable ? cached : undefined, o);
 
     if (cached !== undefined && age < o.ttlMs && !o.expired) {
       this.counters.hits++;

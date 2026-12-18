@@ -26,7 +26,7 @@ export interface AheadRow {
   dirty: boolean;
 }
 
-export const MAX_SUBJECTS = 10;
+const MAX_SUBJECTS = 10;
 
 /** What reading a worktree needs; injectable so tests need no git. */
 export interface AheadDeps {
@@ -39,7 +39,7 @@ export interface AheadDeps {
   git: (wt: string, args: string[]) => string | undefined;
 }
 
-export const realDeps: AheadDeps = {
+const realDeps: AheadDeps = {
   state: readState,
   base: (repo) => `origin/${git.defaultBranch(getRepo(repo))}`,
   exists: existsSync,

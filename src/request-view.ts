@@ -17,7 +17,7 @@ export function ageText(ms: number): string {
 export const shortId = (id: string): string => id.slice(0, 8);
 
 /** The origin line: tainted requests say why, and say what cannot be done with them. */
-export function originLines(r: Pick<RequestRecord, "tainted" | "taint">): string[] {
+function originLines(r: Pick<RequestRecord, "tainted" | "taint">): string[] {
   if (!r.tainted) return ["origin     no outside text seen this turn; still read the command"];
 
   return [`origin     TAINTED: approve once only`, ...r.taint.map((t) => `             - ${escapeArg(t)}`)];

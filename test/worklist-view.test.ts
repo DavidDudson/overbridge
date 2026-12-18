@@ -22,39 +22,39 @@ describe("renderWorklist", () => {
   const list = rank([row("1", { labels: ["p0"] }), row("2", { blockedBy: ["ob#1"] }), row("3", { status: "in-progress" })]);
 
   test("the root config's bindings follow the pane's own keys in the legend", () => {
-    const legend = (bound?: string) => renderWorklist(list, 0, 0, 12, 200, "", [], "", Date.now(), new Set(), bound).map(strip).at(-2) ?? "";
+    const legend = (bound?: string) => renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 200, message: "", notes: [], filter: "", now: Date.now(), silenced: new Set(), bound }).map(strip).at(-2) ?? "";
     expect(legend("T ticket sync")).toContain("q quit   T ticket sync");
     expect(legend()).not.toContain("ticket sync");
   });
 
   test("rows fit the width and the height", () => {
-    const rows = renderWorklist(list, 0, 0, 12, 60);
+    const rows = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 60 });
     expect(rows).toHaveLength(12);
     expect(rows.every((r) => textWidth(strip(r)) <= 60)).toBe(true);
   });
 
   test("lists items in rank order with readiness, and explains the selected one", () => {
-    const rows = renderWorklist(list, 0, 0, 12, 70).map(strip);
+    const rows = renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 70 }).map(strip);
     expect(rows[2]).toMatch(/1\s+yes\s+s1\s+ob#1\s+title 1/);
     expect(rows[3]).toMatch(/2\s+no\s+s1\s+ob#2/);
     expect(rows.find((r) => r.includes("why:"))).toContain("ready, priority p0, unblocks 1");
   });
 
   test("says so when nothing is assigned", () => {
-    expect(renderWorklist([], 0, 0, 12, 60).map(strip).join("\n")).toContain("nothing assigned to you");
+    expect(renderWorklist([], { selected: 0, offset: 0, height: 12, width: 60 }).map(strip).join("\n")).toContain("nothing assigned to you");
   });
 
   test("shows each item's epic: its title, else its key", () => {
-    const rows = renderWorklist(rank([row("1", { epic: "ENG-9", epicTitle: "Dark mode" }), row("2", { epic: "ENG-8" }), row("3")]), 0, 0, 12, 100).map(strip);
+    const rows = renderWorklist(rank([row("1", { epic: "ENG-9", epicTitle: "Dark mode" }), row("2", { epic: "ENG-8" }), row("3")]), { selected: 0, offset: 0, height: 12, width: 100 }).map(strip);
     expect(rows[1]).toMatch(/item\s+epic\s+title/);
     expect(rows[2]).toMatch(/ob#1\s+Dark mode\s+title 1/);
     expect(rows[3]).toMatch(/ob#2\s+ENG-8\s+title 2/);
     expect(rows[4]).toMatch(/ob#3\s+title 3/);
     expect(rows.join("\n")).toContain("o open");
-    expect(renderWorklist(list, 0, 0, 12, 70).map(strip)[1]).not.toContain("epic");
+    expect(renderWorklist(list, { selected: 0, offset: 0, height: 12, width: 70 }).map(strip)[1]).not.toContain("epic");
     const withEpic = rank([row("1", { epic: "ENG-9", epicTitle: "Dark mode" })]);
-    expect(renderWorklist(withEpic, 0, 0, 12, 60).map(strip)[2]).toMatch(/ob#1\s+title 1/);
-    expect(renderWorklist(withEpic, 0, 0, 12, 84).map(strip)[2]).toMatch(/Dark mode\s+title 1/);
+    expect(renderWorklist(withEpic, { selected: 0, offset: 0, height: 12, width: 60 }).map(strip)[2]).toMatch(/ob#1\s+title 1/);
+    expect(renderWorklist(withEpic, { selected: 0, offset: 0, height: 12, width: 84 }).map(strip)[2]).toMatch(/Dark mode\s+title 1/);
   });
 
   test("o opens the item's link, or says why it can't", () => {
@@ -66,7 +66,7 @@ describe("renderWorklist", () => {
   });
 
   test("scrolls with the offset", () => {
-    const rows = renderWorklist(list, 2, 1, 8, 70).map(strip);
+    const rows = renderWorklist(list, { selected: 2, offset: 1, height: 8, width: 70 }).map(strip);
     expect(rows.join("\n")).toContain("ob#2");
     expect(rows.join("\n")).not.toContain("title 1");
   });
@@ -159,7 +159,7 @@ describe("last good cache", () => {
   });
 
   test("the panel shows the error and says the list is the last good one", () => {
-    const text = renderWorklist(rank([row("1")]), 0, 0, 12, 100, "", ["a: API rate limit exceeded"]).map(strip).join("\n");
+    const text = renderWorklist(rank([row("1")]), { selected: 0, offset: 0, height: 12, width: 100, message: "", notes: ["a: API rate limit exceeded"] }).map(strip).join("\n");
     expect(text).toContain("error: a: API rate limit exceeded");
     expect(text).toContain("last good list");
   });

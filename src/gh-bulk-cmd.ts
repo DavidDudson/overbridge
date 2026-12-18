@@ -121,17 +121,138 @@ const OPTIONS = {
   limit: { type: "string" as const },
 };
 
-export async function ghCommand(args: string[], deps: GhDeps): Promise<number> {
-  const [sub, ...rest] = args;
-  let parsed: ReturnType<typeof parseArgs<{ args: string[]; options: typeof OPTIONS; allowPositionals: true; strict: true }>>;
+interface CliValues {
+  repo?: string;
+  fields?: string;
+  body?: boolean;
+  json?: boolean;
+  fresh?: boolean;
+  head?: string[];
+  search?: string;
+  state?: string;
+  type?: string;
+  limit?: string;
+}
 
+interface GhCtx {
+  deps: GhDeps;
+  values: CliValues;
+  positionals: string[];
+  repo: string | undefined;
+  json: boolean;
+  fresh: boolean;
+  limit: number;
+  ask: (req: GhRequest) => Promise<GhReply>;
+}
+
+const ageOf = (reply: GhReply): string => (reply.ageMs ? "cached " + ageText(reply.ageMs) : "live");
+
+async function itemsCmd(c: GhCtx, tokens: string[], need: Need, fields: string[], state: boolean): Promise<number> {
+  const { deps, json, fresh } = c;
+  const groups = groupRefs(tokens, c.repo);
+  const replies = await Promise.all([...groups].map(([r, numbers]) => c.ask({ op: "items", repo: r, numbers, need, fresh, body: c.values.body === true, links: false }).then((reply) => ({ numbers, reply }))));
+  const lines: string[] = [];
+  let failed = 0;
+
+  for (const { numbers, reply } of replies) {
+    lines.push(...renderItems(numbers, reply.items ?? {}, { json, fields, state }));
+
+    if (reply.error) deps.err("overbridge gh: " + reply.error);
+
+    if (numbers.some((n) => !reply.items?.[n])) failed = 1;
+  }
+
+  // one JSON document, not one per repo
+  deps.out((json && replies.length > 1 ? "[" + lines.flatMap((l) => l.slice(1, -1) || []).join(",") + "]" : lines.join("\n")) + "\n");
+
+  return failed;
+}
+
+async function prStateCmd(c: GhCtx): Promise<number> {
+  const { deps, values, positionals } = c;
+  const claim = positionals.length === 0 ? deps.claimed() : undefined;
+
+  if (positionals.length === 0 && !claim) throw new OverbridgeError("no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...");
+  const tokens = positionals.length > 0 ? positionals : [claim!.repo + "#" + claim!.pr];
+  const fields = fieldsOf(values.fields, STATE_FIELDS, false);
+
+  if (!claim?.head) return itemsCmd(c, tokens, Need.State, fields, true);
+  const reply = await c.ask({ op: "items", repo: claim.repo, numbers: [claim.pr], need: Need.State, heads: { [claim.pr]: claim.head }, fresh: c.fresh });
+  deps.out(renderItems([claim.pr], reply.items ?? {}, { json: c.json, fields, state: true }).join("\n") + "\n");
+
+  if (reply.error) deps.err("overbridge gh: " + reply.error);
+
+  return reply.items?.[claim.pr] ? 0 : 1;
+}
+
+async function linkedCmd(c: GhCtx): Promise<number> {
+  if (c.positionals.length === 0) throw new OverbridgeError(GH_USAGE);
+  const lines: string[] = [];
+
+  for (const [r, numbers] of groupRefs(c.positionals, c.repo)) {
+    const reply = await c.ask({ op: "items", repo: r, numbers, need: Need.Meta, links: true, fresh: c.fresh });
+    const reads = numbers.map((n) => reply.items?.[n]);
+
+    if (c.json) lines.push(JSON.stringify(numbers.map((n, i) => ({ number: n, kind: reads[i]?.item?.kind, closes: reads[i]?.item?.closes, closedBy: reads[i]?.item?.closedBy }))));
+    else lines.push(...linkedLines(reads.map((x) => x?.item ?? null), numbers));
+
+    if (reply.error) c.deps.err("overbridge gh: " + reply.error);
+  }
+
+  c.deps.out(lines.join("\n") + "\n");
+
+  return 0;
+}
+
+function printList(c: GhCtx, reply: GhReply, fields: string[], withTotal: boolean): void {
+  c.deps.out(listLines(reply.list ?? [], c.json, fields, ageOf(reply), withTotal ? reply.total : undefined).join("\n") + "\n");
+
+  if (reply.error) c.deps.err("overbridge gh: " + reply.error);
+}
+
+async function prsCmd(c: GhCtx): Promise<number> {
+  const { values, repo } = c;
+  const state = values.state ?? "open";
+  const fields = fieldsOf(values.fields, [...DEFAULT_FIELDS, "head", "checks", "mergeable"], false);
+  const heads = values.head ?? [];
+
+  if (heads.length > 0) {
+    if (!repo) throw new OverbridgeError("no repo: pass --repo owner/name, or run inside a repo");
+    printList(c, await c.ask({ op: "heads", repo, heads, state, limit: c.limit, fresh: c.fresh }), fields, false);
+
+    return 0;
+  }
+
+  if (values.search === undefined) throw new OverbridgeError(GH_USAGE);
+  printList(c, await c.ask({ op: "search", query: searchText({ repo, kind: ItemKind.Pr, state, text: values.search }), limit: c.limit, fresh: c.fresh }), fields, true);
+
+  return 0;
+}
+
+async function searchCmd(c: GhCtx): Promise<number> {
+  const { values, positionals } = c;
+
+  if (positionals.length === 0) throw new OverbridgeError(GH_USAGE);
+  const kind = values.type === "prs" ? ItemKind.Pr : values.type === "issues" ? ItemKind.Issue : undefined;
+
+  if (values.type !== undefined && !kind) throw new OverbridgeError("--type takes issues or prs");
+  // an explicit --repo only: a search is the one read that may span repos
+  const reply = await c.ask({ op: "search", query: searchText({ repo: values.repo, kind, state: values.state, text: positionals.join(" ") }), limit: c.limit, fresh: c.fresh });
+  printList(c, reply, fieldsOf(values.fields, DEFAULT_FIELDS, false), true);
+
+  return 0;
+}
+
+function parseCli(rest: string[]): { values: CliValues; positionals: string[] } {
   try {
-    parsed = parseArgs({ args: rest, options: OPTIONS, allowPositionals: true, strict: true });
+    return parseArgs({ args: rest, options: OPTIONS, allowPositionals: true, strict: true });
   } catch (e) {
     throw new OverbridgeError((e instanceof Error ? e.message : String(e)) + "\n" + GH_USAGE);
   }
+}
 
-  const { values, positionals } = parsed;
+function makeCtx(rest: string[], deps: GhDeps): GhCtx {
+  const { values, positionals } = parseCli(rest);
   const limit = values.limit === undefined ? 30 : Number(values.limit);
 
   if (!Number.isInteger(limit) || limit <= 0) throw new OverbridgeError("--limit takes a positive number");
@@ -145,118 +266,35 @@ export async function ghCommand(args: string[], deps: GhDeps): Promise<number> {
     return runGhRequest(local, req);
   };
 
-  const repo = values.repo === undefined ? deps.repo() : values.repo;
-
   if (values.repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(values.repo)) throw new OverbridgeError("--repo must be owner/name, got '" + values.repo + "'; for example: overbridge gh issues 12 --repo acme/app");
-  const json = values.json === true;
-  const fresh = values.fresh === true;
-  let code = 0;
 
-  const items = async (tokens: string[], need: Need, links: boolean, fields: string[], state: boolean): Promise<number> => {
-    const groups = groupRefs(tokens, repo);
-    const replies = await Promise.all([...groups].map(([r, numbers]) => ask({ op: "items", repo: r, numbers, need, fresh, body: values.body === true, links }).then((reply) => ({ numbers, reply }))));
-    const lines: string[] = [];
-    let failed = 0;
+  return { deps, values, positionals, repo: values.repo === undefined ? deps.repo() : values.repo, json: values.json === true, fresh: values.fresh === true, limit, ask };
+}
 
-    for (const { numbers, reply } of replies) {
-      lines.push(...renderItems(numbers, reply.items ?? {}, { json, fields, state }));
-
-      if (reply.error) deps.err("overbridge gh: " + reply.error);
-
-      if (numbers.some((n) => !reply.items?.[n])) failed = 1;
-    }
-
-    // one JSON document, not one per repo
-    deps.out((json && replies.length > 1 ? "[" + lines.flatMap((l) => l.slice(1, -1) || []).join(",") + "]" : lines.join("\n")) + "\n");
-
-    return failed;
-  };
+export async function ghCommand(args: string[], deps: GhDeps): Promise<number> {
+  const [sub, ...rest] = args;
+  const c = makeCtx(rest, deps);
 
   switch (sub) {
     case "issues":
     case "items":
     case "view": {
-      if (positionals.length === 0) throw new OverbridgeError(GH_USAGE);
+      if (c.positionals.length === 0) throw new OverbridgeError(GH_USAGE);
 
-      return items(positionals, Need.Meta, false, fieldsOf(values.fields, DEFAULT_FIELDS, values.body === true), false);
+      return itemsCmd(c, c.positionals, Need.Meta, fieldsOf(c.values.fields, DEFAULT_FIELDS, c.values.body === true), false);
     }
 
-    case "pr-state": {
-      const claim = positionals.length === 0 ? deps.claimed() : undefined;
+    case "pr-state":
+      return prStateCmd(c);
 
-      if (positionals.length === 0 && !claim) throw new OverbridgeError("no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...");
-      const tokens = positionals.length > 0 ? positionals : [claim!.repo + "#" + claim!.pr];
+    case "linked":
+      return linkedCmd(c);
 
-      if (claim?.head) {
-        const reply = await ask({ op: "items", repo: claim.repo, numbers: [claim.pr], need: Need.State, heads: { [claim.pr]: claim.head }, fresh });
-        deps.out(renderItems([claim.pr], reply.items ?? {}, { json, fields: fieldsOf(values.fields, STATE_FIELDS, false), state: true }).join("\n") + "\n");
+    case "prs":
+      return prsCmd(c);
 
-        if (reply.error) deps.err("overbridge gh: " + reply.error);
-
-        return reply.items?.[claim.pr] ? 0 : 1;
-      }
-
-      return items(tokens, Need.State, false, fieldsOf(values.fields, STATE_FIELDS, false), true);
-    }
-
-    case "linked": {
-      if (positionals.length === 0) throw new OverbridgeError(GH_USAGE);
-      const groups = groupRefs(positionals, repo);
-      const lines: string[] = [];
-
-      for (const [r, numbers] of groups) {
-        const reply = await ask({ op: "items", repo: r, numbers, need: Need.Meta, links: true, fresh });
-        const reads = numbers.map((n) => reply.items?.[n]);
-
-        if (json) lines.push(JSON.stringify(numbers.map((n, i) => ({ number: n, kind: reads[i]?.item?.kind, closes: reads[i]?.item?.closes, closedBy: reads[i]?.item?.closedBy }))));
-        else lines.push(...linkedLines(reads.map((x) => x?.item ?? null), numbers));
-
-        if (reply.error) deps.err("overbridge gh: " + reply.error);
-      }
-
-      deps.out(lines.join("\n") + "\n");
-
-      return code;
-    }
-
-    case "prs": {
-      const state = values.state ?? "open";
-      const fields = fieldsOf(values.fields, [...DEFAULT_FIELDS, "head", "checks", "mergeable"], false);
-
-      const heads = values.head ?? [];
-
-      if (heads.length > 0) {
-        if (!repo) throw new OverbridgeError("no repo: pass --repo owner/name, or run inside a repo");
-        const reply = await ask({ op: "heads", repo, heads, state, limit, fresh });
-        deps.out(listLines(reply.list ?? [], json, fields, reply.ageMs ? "cached " + ageText(reply.ageMs) : "live").join("\n") + "\n");
-
-        if (reply.error) deps.err("overbridge gh: " + reply.error);
-
-        return 0;
-      }
-
-      if (values.search === undefined) throw new OverbridgeError(GH_USAGE);
-      const reply = await ask({ op: "search", query: searchText({ repo, kind: ItemKind.Pr, state, text: values.search }), limit, fresh });
-      deps.out(listLines(reply.list ?? [], json, fields, reply.ageMs ? "cached " + ageText(reply.ageMs) : "live", reply.total).join("\n") + "\n");
-
-      if (reply.error) deps.err("overbridge gh: " + reply.error);
-
-      return 0;
-    }
-
-    case "search": {
-      if (positionals.length === 0) throw new OverbridgeError(GH_USAGE);
-      const kind = values.type === "prs" ? ItemKind.Pr : values.type === "issues" ? ItemKind.Issue : undefined;
-
-      if (values.type !== undefined && !kind) throw new OverbridgeError("--type takes issues or prs");
-      // an explicit --repo only: a search is the one read that may span repos
-      const reply = await ask({ op: "search", query: searchText({ repo: values.repo, kind, state: values.state, text: positionals.join(" ") }), limit, fresh });
-      deps.out(listLines(reply.list ?? [], json, fieldsOf(values.fields, DEFAULT_FIELDS, false), reply.ageMs ? "cached " + ageText(reply.ageMs) : "live", reply.total).join("\n") + "\n");
-
-      if (reply.error) deps.err("overbridge gh: " + reply.error);
-
-      return code;
-    }
+    case "search":
+      return searchCmd(c);
 
     default:
       throw new OverbridgeError(GH_USAGE);

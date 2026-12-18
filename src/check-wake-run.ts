@@ -9,7 +9,7 @@ import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
 import { hasAgentPane } from "./panes";
 import { type CheckWakeConfig, loadRootLayers } from "./project-config";
-import { IceboxReason, iceboxReason, isRemoving, readState, type State } from "./state";
+import { IceboxReason, iceboxReason, isRemoving, readState, type State, type WorkspaceState } from "./state";
 import { requireTab, TabFocus } from "./tab";
 import { errorMessage, log } from "./util";
 import { isResting } from "./watch";
@@ -54,6 +54,55 @@ const refusedDeliveries = new Map<string, RefusedDelivery>();
 
 const pendingCommands = (file: WakeFile): string[] => pendingEntries(file).map((e) => `${e.repo}: ${e.command}`);
 
+/** What a workspace's queued checks call for now: deliver, thaw, icebox or wait. */
+function stepFor(deps: WakeDeps, ws: string, w: WorkspaceState, file: WakeFile, now: number): WakeStep {
+  const forChecks = w.iceboxed !== undefined && iceboxReason(w.iceboxed) === IceboxReason.CheckWait;
+  const agent = deps.agent(ws);
+  const resting = isResting(agent.state);
+  const paneOpen = !w.iceboxed && deps.paneOpen(ws);
+
+  return wakeStep({
+    ready: readyBatches(file).length > 0,
+    pending: pendingCount(file) > 0,
+    iceboxedForChecks: forChecks,
+    iceboxedOtherwise: w.iceboxed !== undefined && !forChecks,
+    ordinary: !w.review && !isAdmin(w) && !isOrchestrationTab(ws),
+    focused: deps.focused() === ws,
+    agentBusy: paneOpen && agent.state !== undefined && !resting,
+    restingMs: resting && agent.atMs !== undefined ? now - agent.atMs : undefined,
+    iceboxAfterMinutes: deps.config().iceboxAfterMinutes,
+  });
+}
+
+/** Types the ready batches into the agent's pane; a refused delivery is retried with growing gaps. */
+function deliverReady(deps: WakeDeps, ws: string, ready: WakeBatch[], now: number, report: WakeReport): void {
+  const held = deps.refused.get(ws);
+
+  if (held && now < held.retryAtMs) {
+    return;
+  }
+
+  try {
+    deps.log(deps.deliver(ws, wakePrompt(ready, deps.report(ws, ready))));
+  } catch (e) {
+    const count = (held?.count ?? 0) + 1;
+    deps.refused.set(ws, { count, retryAtMs: now + Math.min(REFUSED_RETRY_MAX_MS, REFUSED_RETRY_MS * 2 ** (count - 1)) });
+
+    // one error per streak: the same refusal every tick buried the error log
+    if (count === 1) {
+      throw e;
+    }
+
+    return;
+  }
+
+  deps.refused.delete(ws);
+
+  deps.update(ws, (f) => withoutDelivered(f, ready));
+
+  report.delivered.push(ws);
+}
+
 async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<void> {
   const w = deps.state().workspaces[ws];
 
@@ -68,57 +117,17 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
   deps.update(ws, (f) => sweepLost(f, (c) => deps.live(ws, c), now));
   const file = deps.read(ws);
   const ready = readyBatches(file);
-  const forChecks = w.iceboxed !== undefined && iceboxReason(w.iceboxed) === IceboxReason.CheckWait;
-  const agent = deps.agent(ws);
-  const resting = isResting(agent.state);
-  const paneOpen = !w.iceboxed && deps.paneOpen(ws);
-
-  const step = wakeStep({
-    ready: ready.length > 0,
-    pending: pendingCount(file) > 0,
-    iceboxedForChecks: forChecks,
-    iceboxedOtherwise: w.iceboxed !== undefined && !forChecks,
-    ordinary: !w.review && !isAdmin(w) && !isOrchestrationTab(ws),
-    focused: deps.focused() === ws,
-    agentBusy: paneOpen && agent.state !== undefined && !resting,
-    restingMs: resting && agent.atMs !== undefined ? now - agent.atMs : undefined,
-    iceboxAfterMinutes: deps.config().iceboxAfterMinutes,
-  });
+  const step = stepFor(deps, ws, w, file, now);
 
   if (step !== WakeStep.Deliver) {
     deps.refused.delete(ws);
   }
 
   switch (step) {
-    case WakeStep.Deliver: {
-      const held = deps.refused.get(ws);
-
-      if (held && now < held.retryAtMs) {
-        return;
-      }
-
-      try {
-        deps.log(deps.deliver(ws, wakePrompt(ready, deps.report(ws, ready))));
-      } catch (e) {
-        const count = (held?.count ?? 0) + 1;
-        deps.refused.set(ws, { count, retryAtMs: now + Math.min(REFUSED_RETRY_MAX_MS, REFUSED_RETRY_MS * 2 ** (count - 1)) });
-
-        // one error per streak: the same refusal every tick buried the error log
-        if (count === 1) {
-          throw e;
-        }
-
-        return;
-      }
-
-      deps.refused.delete(ws);
-
-      deps.update(ws, (f) => withoutDelivered(f, ready));
-
-      report.delivered.push(ws);
+    case WakeStep.Deliver:
+      deliverReady(deps, ws, ready, now, report);
 
       return;
-    }
 
     case WakeStep.Thaw: {
       // outside the multiplexer a thaw clears `iceboxed` but opens no tab, so the results would reach no one

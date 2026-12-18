@@ -22,7 +22,7 @@ export const MAX_TEXT_CHARS = 8000;
 export const MAX_BYTES = 1_000_000;
 export const KEEP_BYTES = 500_000;
 
-export const humanInputDir = (meta: string): string => join(meta, "human-input");
+const humanInputDir = (meta: string): string => join(meta, "human-input");
 
 const fileStem = (ws: string): string => ws.replace(/[^A-Za-z0-9._@-]/g, "_");
 

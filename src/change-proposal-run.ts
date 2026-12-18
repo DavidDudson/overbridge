@@ -92,6 +92,49 @@ export const realDeps = (ws: string, cwd = process.cwd()): ProposeDeps => ({
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 });
 
+const tryType = (ws: string, text: string): boolean => {
+  try {
+    typeInto(ws, text);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const enterTerminal = (meta: string, ws: string, onData: (data: string) => void): void => {
+  updateBatch(meta, ws, (b) => ({ ...b, ui: process.pid }));
+  process.stdout.write(ENTER_SCREEN);
+  process.stdin.setRawMode(true);
+  process.stdin.setEncoding("utf8");
+  process.stdin.resume();
+  process.stdin.on("data", onData);
+};
+
+const leaveTerminal = (onData: (data: string) => void): void => {
+  process.stdin.off("data", onData);
+  process.stdin.setRawMode(false);
+  process.stdin.pause();
+  process.stdout.write(LEAVE_SCREEN);
+};
+
+const clearUiPid = (meta: string, ws: string): void => {
+  updateBatch(meta, ws, (b) => {
+    const { ui: _ui, ...rest } = b;
+
+    return rest;
+  });
+};
+
+/** Runs a review action; a failure lands on the proposal as its error instead of closing the pane. */
+const actOrRecord = (deps: ActDeps, id: number, rev: number, action: Parameters<typeof act>[3]): void => {
+  try {
+    act(deps, id, rev, action);
+  } catch (e) {
+    updateBatch(deps.meta, deps.ws, (b) => ({ ...b, proposals: b.proposals.map((q) => (q.id === id ? { ...q, error: e instanceof Error ? e.message : String(e) } : q)) }));
+  }
+};
+
 /**
  * `overbridge propose-ui`: the review pane. `pane` is the tab's diff column, which goes back to the diff pane when the review closes;
  * otherwise the pane just exits. Returns when the user closes it.
@@ -133,15 +176,7 @@ export async function reviewPane(ws: string, pane: boolean): Promise<void> {
     apply: (dir, diff, mode) => applyDiff(dir, diff, mode),
     edit: (abs, line) => suspend(() => openEditor(abs, line)),
     alive: pidAlive,
-    type: (text) => {
-      try {
-        typeInto(ws, text);
-
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    type: (text) => tryType(ws, text),
   };
 
   const onData = (data: string) => {
@@ -167,11 +202,7 @@ export async function reviewPane(ws: string, pane: boolean): Promise<void> {
       }
 
       if (next.action.kind !== "none") {
-        try {
-          act(deps, p.id, p.rev, next.action);
-        } catch (e) {
-          updateBatch(meta, ws, (b) => ({ ...b, proposals: b.proposals.map((q) => (q.id === p.id ? { ...q, error: e instanceof Error ? e.message : String(e) } : q)) }));
-        }
+        actOrRecord(deps, p.id, p.rev, next.action);
 
         state = settle(state, readBatch(meta, ws));
       }
@@ -180,12 +211,7 @@ export async function reviewPane(ws: string, pane: boolean): Promise<void> {
     draw();
   };
 
-  updateBatch(meta, ws, (b) => ({ ...b, ui: process.pid }));
-  process.stdout.write(ENTER_SCREEN);
-  process.stdin.setRawMode(true);
-  process.stdin.setEncoding("utf8");
-  process.stdin.resume();
-  process.stdin.on("data", onData);
+  enterTerminal(meta, ws, onData);
   onResize(process.stdout, draw, () => painter.invalidate());
 
   const timer = setInterval(() => {
@@ -197,15 +223,8 @@ export async function reviewPane(ws: string, pane: boolean): Promise<void> {
   await closed;
 
   clearInterval(timer);
-  process.stdin.off("data", onData);
-  process.stdin.setRawMode(false);
-  process.stdin.pause();
-  process.stdout.write(LEAVE_SCREEN);
-  updateBatch(meta, ws, (b) => {
-    const { ui: _ui, ...rest } = b;
-
-    return rest;
-  });
+  leaveTerminal(onData);
+  clearUiPid(meta, ws);
 
   if (pane) {
     const { diffPane } = await import("./diff-pane");
