@@ -502,6 +502,10 @@ mod tests {
         clock: Cell<u64>,
         calls: RefCell<Vec<String>>,
         spawns: bool,
+        /// The daemon is up but answers nothing on its socket.
+        silent: bool,
+        file_pid: Option<u32>,
+        name: Option<&'static str>,
     }
 
     impl Fake {
@@ -512,6 +516,9 @@ mod tests {
                 clock: Cell::new(0),
                 calls: RefCell::new(Vec::new()),
                 spawns: true,
+                silent: false,
+                file_pid: None,
+                name: None,
             }
         }
 
@@ -522,16 +529,16 @@ mod tests {
 
     impl Probe for Fake {
         fn status(&self) -> Option<Value> {
-            self.up.get().then(|| json!({ "pid": 42, "version": "v1" }))
+            (self.up.get() && !self.silent).then(|| json!({ "pid": 42, "version": "v1" }))
         }
         fn pid_file(&self) -> Option<u32> {
-            None
+            self.file_pid
         }
         fn alive(&self, _pid: u32) -> bool {
             self.up.get()
         }
         fn comm(&self, _pid: u32) -> Option<String> {
-            None
+            self.name.map(str::to_owned)
         }
     }
 
@@ -579,6 +586,30 @@ mod tests {
         let code = run(host, args, &mut out);
 
         (code, String::from_utf8(out).unwrap_or_default())
+    }
+
+    #[test]
+    fn a_hung_daemon_is_found_by_its_pid_file_only_when_it_looks_like_ours() {
+        // (up, comm of the pid file's process, calls): a recycled pid must never be signalled
+        let cases: [(Mood, Option<&str>, &[&str]); 4] = [
+            (Mood::Polite, Some("bun"), &["mark", "term", "unmark"]),
+            (Mood::Polite, Some("OBD"), &["mark", "term", "unmark"]),
+            (Mood::Polite, Some("bash"), &["clear"]),
+            (Mood::Down, Some("bun"), &["clear"]),
+        ];
+
+        for (mood, name, calls) in cases {
+            let mut host = Fake::new(mood);
+
+            host.silent = true;
+            host.file_pid = Some(7);
+            host.name = name;
+            let (code, _) = ran(&host, &["stop"]);
+
+            let want: Vec<String> = calls.iter().map(|call| (*call).to_owned()).collect();
+
+            assert_eq!((code, host.calls.borrow().clone()), (Ok(0), want));
+        }
     }
 
     #[test]

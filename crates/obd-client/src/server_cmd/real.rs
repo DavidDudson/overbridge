@@ -49,6 +49,8 @@ struct Process {
     meta: PathBuf,
     obd: Option<String>,
     self_cmd: Vec<String>,
+    /// The version and build time obd names itself by, from this process's own environment.
+    identity: Vec<(&'static str, String)>,
 }
 
 fn pid_of(pid: u32) -> Option<Pid> {
@@ -159,6 +161,7 @@ impl Control for Process {
 
         // a blank workspace name: the CPU priority pass must never count the server as a workspace's
         item.args(args)
+            .envs(self.identity.iter().map(|(name, value)| (*name, value)))
             .env("OVERBRIDGE_NAME", "")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -187,10 +190,17 @@ fn process(var: &dyn Fn(&str) -> Option<String>) -> Process {
         Vec::new(),
         SystemTime::now(),
     );
+    // obd names itself `dev` without these, and every versioned client would then get a 409
+    let mut identity = vec![("OVERBRIDGE_VERSION", client.id.version.clone())];
+
+    if let Some(build) = client.id.build_time {
+        identity.push(("OVERBRIDGE_BUILD_TIME", build.to_string()));
+    }
     client.id.version = String::new();
     client.id.build_time = None;
 
     Process {
+        identity,
         meta: meta_dir(&client.root),
         obd: obd_binary(var),
         self_cmd: self_command(var),
@@ -222,6 +232,7 @@ pub fn serve(args: &[&str]) -> Result<i32, Refusal> {
     let (program, rest) = cmd.split_first().ok_or(Refusal::NoObd)?;
     let status = Command::new(program)
         .args(rest)
+        .envs(host.identity.iter().map(|(name, value)| (*name, value)))
         .status()
         .map_err(|err| Refusal::Spawn(format!("{program}: {err}")))?;
 
