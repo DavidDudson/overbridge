@@ -685,6 +685,7 @@ fn every_route_has_a_golden_case() {
             "review",
             "show",
             "toggle",
+            "hold",
             // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
             "ci",
         ])
