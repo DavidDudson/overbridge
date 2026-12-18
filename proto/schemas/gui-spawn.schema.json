@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What starts a workspace's agent in a terminal the GUI hosts: `GET /ws/<ws>/spawn/agent`. It is the same argv, working\nfolder and environment the tmux pane runs, built by one function on the server, so hooks, the guard, the generated\nsettings and the dev shell stay in one place. `env` holds only what the launch adds or overrides; the host keeps its own\nenvironment for the rest.",
+  "description": "What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).\n\n`env` holds only what the launch adds or overrides; the host keeps the rest.",
   "properties": {
     "argv": {
       "items": {

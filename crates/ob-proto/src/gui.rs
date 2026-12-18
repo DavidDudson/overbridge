@@ -425,6 +425,16 @@ pub struct Review {
     pub rows: Vec<ReviewRow>,
 }
 
+/// What starts a workspace's agent in a GUI-hosted terminal (`GET /ws/<ws>/spawn/agent`).
+///
+/// `env` holds only what the launch adds or overrides; the host keeps the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpawnSpec {
+    pub argv: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub cwd: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,16 +457,4 @@ mod tests {
         .unwrap();
         assert_eq!(text, r#"{"schemaVersion":1}"#);
     }
-}
-
-/// What starts a workspace's agent in a GUI-hosted terminal: `GET /ws/<ws>/spawn/agent`.
-///
-/// It is the same argv, working folder and environment the tmux pane runs, built by one function on the server, so hooks, the guard, the generated
-/// settings and the dev shell stay in one place. `env` holds only what the launch adds or overrides; the host keeps its own
-/// environment for the rest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct SpawnSpec {
-    pub argv: Vec<String>,
-    pub env: BTreeMap<String, String>,
-    pub cwd: String,
 }

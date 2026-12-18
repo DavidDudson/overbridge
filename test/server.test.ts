@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSpecOf } from "../src/spawn-spec";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -847,6 +848,15 @@ describe("GUI views", () => {
     expect(asked).toEqual(["w1"]);
   });
 
+  test("the spawn spec is the launch command, folder and environment, copied", () => {
+    const inv = { cmd: ["claude", "--name", "w1"], cwd: "/r/w1", env: { OVERBRIDGE_NAME: "w1" } };
+    const spec = spawnSpecOf(inv);
+
+    expect(spec).toEqual({ argv: ["claude", "--name", "w1"], env: { OVERBRIDGE_NAME: "w1" }, cwd: "/r/w1" });
+    spec.argv.push("--extra");
+    expect(inv.cmd).toEqual(["claude", "--name", "w1"]);
+  });
+
   test("a spawn spec for an unknown workspace is a 404, a failed launch a 502, and no reader a 404", async () => {
     const spec = { argv: [], env: {}, cwd: "/" };
     const ok = createHandler(handlerDeps({ agentSpawn: async () => spec }).deps);
@@ -854,6 +864,7 @@ describe("GUI views", () => {
 
     expect((await get(ok, "/ws/w9/spawn/agent")).status).toBe(404);
     expect((await get(ok, "/ws/bad%20name/spawn/agent")).status).toBe(404);
+    expect((await get(ok, "/ws/%ZZ/spawn/agent")).status).toBe(400);
     expect((await get(broken, "/ws/w1/spawn/agent")).status).toBe(502);
     expect((await get(createHandler(handlerDeps().deps), "/ws/w1/spawn/agent")).status).toBe(404);
   });

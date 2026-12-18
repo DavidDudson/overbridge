@@ -389,16 +389,20 @@ const viewRoute: Route = (r, req, url) => {
   }
 };
 
+/**
+ * `GET /ws/<ws>/spawn/agent`. Building the spec prepares the launch exactly as the tmux pane does (the generated settings, the
+ * trusted folder, the dev-shell marker). That is idempotent, so a repeated request rewrites the same files.
+ */
 const spawnRoute: Route = (r, req, url) => {
-  const spawn = /^\/ws\/([^/]+)\/spawn\/agent$/.exec(url.pathname);
+  const named = /^\/ws\/([^/]+)\/spawn\/agent$/.exec(url.pathname);
   const { agentSpawn } = r.deps;
 
-  if (req.method !== "GET" || !spawn || !agentSpawn) return undefined;
+  if (req.method !== "GET" || !named || !agentSpawn) return undefined;
 
   let ws: string;
 
   try {
-    ws = decodeURIComponent(spawn[1]!);
+    ws = decodeURIComponent(named[1]!);
   } catch {
     return json(400, { error: "bad workspace name" });
   }
