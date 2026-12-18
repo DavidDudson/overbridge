@@ -180,3 +180,35 @@ newtrust-keeps-keys | - | new fresh --agent agy
 newbadtrust-warns | - | new fresh
 newtab-open-fails | - | new fresh -r docs
 newtab-no-repo | - | new fresh
+# start: the item, its workspace name and branch come from the fake gh of the start variants
+start-usage-none | - | start
+start-usage-one-word | - | start app
+start-usage-three-words | - | start app 5 6
+start-bad-option | - | start app 5 --nope
+start-name-misuse | - | start app 5 --name x
+start-zero-comments-clash | - | start app 5 --zero-comments --no-zero-comments
+start-here-zero-comments | w1 | start app 5 --here --zero-comments
+start-bad-agent | - | start app 5 --agent nope
+start-unknown-repo | - | start nope 5
+start-unknown-item | - | start app 99
+start-new-plain | - | start app 5
+start-new-prompt | - | start app 5 --prompt 'do it'
+start-new-zero-comments | - | start app 6 --zero-comments
+start-new-no-zero-comments | - | start app 6 --no-zero-comments
+start-agent-agy | - | start app 5 --agent agy
+startnoskill-skill-missing | - | start app 5
+startrules-label-picks-agy | - | start app 7
+startrules-no-match-keeps-claude | - | start app 5
+startrules-flag-wins | - | start app 7 --agent claude
+startnamed-existing-by-name | - | start app 5
+startnamed-prompt-not-sent | - | start app 5 --prompt hello
+startnamed-agent-ignored | - | start app 5 --agent agy
+startnamed-zero-comments-ignored | - | start app 5 --zero-comments
+startheld-existing-by-claim | - | start app 5
+startheld-here-keeps-claim | w9 | start app 5 --here
+startconflict-rolls-back | - | start app 5
+startrebind-task-branch | w9 | start app 5
+startrebind-task-prompt | w9 | start app 5 --prompt hi
+startclean-here | w9 | start app 5 --here
+startclean-not-here-opens-new | w9 | start app 5
+startdirty-here-refused | w9 | start app 5 --here
