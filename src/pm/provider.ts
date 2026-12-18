@@ -31,15 +31,6 @@ export const ItemStatus = { Open: "open", Done: "done" } as const;
 
 export type ItemStatus = (typeof ItemStatus)[keyof typeof ItemStatus];
 
-/** What `createItem` needs to file a new item. */
-export interface NewItem {
-  title: string;
-  body: string;
-  labels?: string[];
-  /** Id of a parent item (an epic). */
-  parent?: string;
-}
-
 /**
  * A project-management backend. Everything else in overbridge talks to this
  * interface and never branches on the provider name. Calls are synchronous like
@@ -73,43 +64,6 @@ export interface Provider {
   branchName(item: { id: string; title: string; stamp?: string }): string;
   /** Workspace name for an item in `repo`, from `project-management.workspace` or the provider's default. */
   workspaceName(id: string, repo: string): string;
-  /** File a new item and return it. */
-  createItem(item: NewItem): WorkItem;
-  /** Replace an item's body. */
-  updateItemBody(id: string, body: string): void;
-  /** The id of the item's parent (an epic), or undefined when it has none or the parent can't be read. Hits the network. */
-  parentOf(id: string): string | undefined;
-  /** Close the item as done. Closing a finished item is a no-op for the caller to avoid: check `status` first. */
-  closeItem(id: string): void;
-  /** Comment on an item; false when an identical comment is already there (best effort) and nothing was posted. */
-  commentItem(id: string, text: string): boolean;
-  /** An item whose body holds `phrase` (open or closed), or undefined. Used to find a gap item already filed. Hits the network. */
-  findByBody(phrase: string): WorkItem | undefined;
-}
-
-/**
- * File a tech-debt item where `project-management.tech-debt` says: under that parent item, or
- * tagged with the label when the value is `label:<name>`. Unset files it with no parent.
- */
-export function createTechDebtItem(provider: Provider, techDebt: string | undefined, item: NewItem): WorkItem {
-  if (techDebt?.startsWith("label:")) {
-    const label = techDebt.slice("label:".length).trim();
-
-    return provider.createItem({ ...item, labels: [...(item.labels ?? []), ...(label ? [label] : [])] });
-  }
-
-  const filed: NewItem = { ...item };
-
-  if (techDebt) filed.parent = techDebt;
-
-  return provider.createItem(filed);
-}
-
-/** Whether a one-line comment is already a line of an existing comments listing. A multi-line text never matches, so it always posts. */
-export function hasCommentLine(listing: string, text: string): boolean {
-  const wanted = text.trim();
-
-  return !wanted.includes("\n") && listing.split(/\r?\n/).some((line) => line.trim() === wanted);
 }
 
 /** A runner a provider may send its `gh` reads through (a scan that overlaps or caches them); undefined means `run`. */

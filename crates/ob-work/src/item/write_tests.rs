@@ -247,3 +247,187 @@ fn a_failed_write_says_why_and_exits_1(
     assert_eq!((exit, out), (Exit::Code(1), String::new()));
     assert_eq!(err, format!("overbridge: {message}\n"));
 }
+
+#[rstest]
+#[case::done(
+    GITHUB,
+    &["close", "12", "--done"],
+    vec![("gh issue view 12 -R acme/app --json state", said("OPEN"))],
+    r#"{"ok":true,"id":"12","url":"https://github.com/acme/app/issues/12","closed":true,"commented":false}"#,
+    &["gh issue view 12 -R acme/app --json state -q .state", "gh issue close 12 -R acme/app"],
+)]
+#[case::done_already(
+    GITHUB,
+    &["close", "#12", "--done"],
+    vec![("gh issue view 12 -R acme/app --json state", said("CLOSED"))],
+    r##"{"ok":true,"id":"#12","url":"https://github.com/acme/app/issues/12","closed":false,"commented":false}"##,
+    &["gh issue view 12 -R acme/app --json state -q .state"],
+)]
+#[case::partial(
+    GITHUB,
+    &["close", "12", "--partial"],
+    vec![],
+    r#"{"ok":true,"id":"12","url":"https://github.com/acme/app/issues/12","closed":false,"commented":true}"#,
+    &[
+        "gh issue view 12 -R acme/app --json comments -q .comments[].body",
+        "gh issue comment 12 -R acme/app --body Partly done.",
+    ],
+)]
+#[case::partial_repeat(
+    GITHUB,
+    &["close", "12", "--partial"],
+    vec![("gh issue view 12 -R acme/app --json comments", said("hi\n Partly done. \n"))],
+    r#"{"ok":true,"id":"12","url":"https://github.com/acme/app/issues/12","closed":false,"commented":false}"#,
+    &["gh issue view 12 -R acme/app --json comments -q .comments[].body"],
+)]
+#[case::gap_filed_under_the_parent(
+    GITHUB,
+    &["close", "12", "--done", "--gap", "## Left over\nmore"],
+    vec![
+        ("gh api repos/acme/app/issues/12", said(r#"{"parent_issue_url":"https://api.github.com/repos/Acme/app/issues/3"}"#)),
+        ("gh issue create", said("https://github.com/acme/app/issues/20")),
+        ("gh api repos/acme/app/issues/20", said("9001")),
+        ("gh issue view 12 -R acme/app --json state", said("OPEN")),
+    ],
+    r#"{"ok":true,"id":"12","url":"https://github.com/acme/app/issues/12","closed":true,"commented":false,"gap":{"id":"20","url":"https://github.com/acme/app/issues/20","existed":false}}"#,
+    &[
+        r#"gh issue list -R acme/app --state all --limit 5 --search "[overbridge-gap-of: 12]" in:body --json number,title,url,body"#,
+        "gh api repos/acme/app/issues/12",
+        "gh issue create -R acme/app --title Left over --body ## Left over\nmore\n\nFollow-up to https://github.com/acme/app/issues/12.\n\n[overbridge-gap-of: 12]",
+        "gh api repos/acme/app/issues/20 -q .id",
+        "gh api -X POST repos/acme/app/issues/3/sub_issues -F sub_issue_id=9001",
+        "gh issue view 12 -R acme/app --json state -q .state",
+        "gh issue close 12 -R acme/app",
+    ],
+)]
+#[case::gap_in_another_repo_has_no_parent(
+    GITHUB,
+    &["close", "12", "--partial", "--gap", "rest"],
+    vec![
+        ("gh api repos/acme/app/issues/12", said(r#"{"parent_issue_url":"https://api.github.com/repos/other/app/issues/3"}"#)),
+        ("gh issue create", said("https://github.com/acme/app/issues/21")),
+    ],
+    r#"{"ok":true,"id":"12","url":"https://github.com/acme/app/issues/12","closed":false,"commented":true,"gap":{"id":"21","url":"https://github.com/acme/app/issues/21","existed":false}}"#,
+    &[
+        r#"gh issue list -R acme/app --state all --limit 5 --search "[overbridge-gap-of: 12]" in:body --json number,title,url,body"#,
+        "gh api repos/acme/app/issues/12",
+        "gh issue create -R acme/app --title rest --body rest\n\nFollow-up to https://github.com/acme/app/issues/12.\n\n[overbridge-gap-of: 12]",
+        "gh issue view 12 -R acme/app --json comments -q .comments[].body",
+        "gh issue comment 12 -R acme/app --body Partly done. The rest: https://github.com/acme/app/issues/21",
+    ],
+)]
+#[case::gap_found_by_its_marker(
+    GITHUB,
+    &["close", "12", "--partial", "--gap", "rest"],
+    vec![(
+        "gh issue list",
+        said(r#"[{"number":9,"title":"x","url":"https://github.com/acme/app/issues/9","body":"no"},{"number":22,"title":"T","url":"https://github.com/acme/app/issues/22","body":"a [overbridge-gap-of: 12] b"}]"#),
+    )],
+    r#"{"ok":true,"id":"12","url":"https://github.com/acme/app/issues/12","closed":false,"commented":true,"gap":{"id":"22","url":"https://github.com/acme/app/issues/22","existed":true}}"#,
+    &[
+        r#"gh issue list -R acme/app --state all --limit 5 --search "[overbridge-gap-of: 12]" in:body --json number,title,url,body"#,
+        "gh issue view 12 -R acme/app --json comments -q .comments[].body",
+        "gh issue comment 12 -R acme/app --body Partly done. The rest: https://github.com/acme/app/issues/22",
+    ],
+)]
+#[case::jira(
+    JIRA,
+    &["close", "eng-5", "--done"],
+    vec![("jira issue view ENG-5 --raw", said(r#"{"fields":{"status":{"statusCategory":{"key":"indeterminate"}}}}"#))],
+    r#"{"ok":true,"id":"eng-5","url":"https://x.atlassian.net/browse/ENG-5","closed":true,"commented":false}"#,
+    &["jira issue view ENG-5 --raw", "jira issue move ENG-5 Done"],
+)]
+#[case::jira_partial_gap(
+    JIRA,
+    &["close", "5", "--partial", "--gap", "rest"],
+    vec![
+        ("jira issue list", said(r#"[{"key":"ENG-8","fields":{"summary":"S"}},{"key":"ENG-9","fields":{"summary":"G"}}]"#)),
+        ("jira issue view ENG-8 --raw", said("nothing")),
+        ("jira issue view ENG-9 --raw", said("has [overbridge-gap-of: 5]")),
+    ],
+    r#"{"ok":true,"id":"5","url":"https://x.atlassian.net/browse/ENG-5","closed":false,"commented":true,"gap":{"id":"ENG-9","url":"https://x.atlassian.net/browse/ENG-9","existed":true}}"#,
+    &[
+        r#"jira issue list --jql project = ENG AND text ~ "\"[overbridge-gap-of: 5]\"" --raw"#,
+        "jira issue view ENG-8 --raw",
+        "jira issue view ENG-9 --raw",
+        "jira issue view ENG-5 --comments 50 --plain",
+        "jira issue comment add ENG-5 Partly done. The rest: https://x.atlassian.net/browse/ENG-9 --no-input",
+    ],
+)]
+fn close_runs_each_step_once(
+    #[case] config: &str,
+    #[case] args: &[&str],
+    #[case] replies: Vec<(&'static str, Ran)>,
+    #[case] printed: &str,
+    #[case] calls: &[&str],
+) {
+    let (exit, out, err, ran) = item(config, args, replies, None);
+
+    assert_eq!((exit, err), (Exit::Code(0), String::new()));
+    assert_eq!(out, format!("{printed}\n"));
+    assert_eq!(ran, calls);
+}
+
+#[rstest]
+#[case::close_failed_after_the_gap(
+    &["close", "12", "--done", "--gap", "it's left"],
+    None,
+    vec![
+        ("gh issue list", said(r#"[{"number":22,"title":"T","url":"https://github.com/acme/app/issues/22","body":"[overbridge-gap-of: 12]"}]"#)),
+        ("gh issue close", failed("HTTP 403")),
+    ],
+    r#"{"ok":false,"step":"close","done":["gap"],"error":"github: closing #12 failed: HTTP 403","next":"overbridge item close 12 --done --gap 'it'\\''s left'"}"#,
+)]
+#[case::gap_failed_first(
+    &["close", "12", "--partial", "--gap-file", "-"],
+    Some("rest\n"),
+    vec![("gh issue list", failed("rate limited"))],
+    r#"{"ok":false,"step":"gap","done":[],"error":"github: searching for '[overbridge-gap-of: 12]' failed: rate limited","next":"overbridge item close 12 --partial --gap-file -"}"#,
+)]
+#[case::not_an_issue_number(
+    &["close", "abc", "--done"],
+    None,
+    vec![],
+    r#"{"ok":false,"step":"close","done":[],"error":"github: 'abc' is not an issue number","next":"overbridge item close abc --done"}"#,
+)]
+fn a_stopped_close_prints_where_and_how_to_rerun(
+    #[case] args: &[&str],
+    #[case] file: Option<&str>,
+    #[case] replies: Vec<(&'static str, Ran)>,
+    #[case] printed: &str,
+) {
+    let (exit, out, err, _) = item(GITHUB, args, replies, file);
+
+    assert_eq!((exit, err), (Exit::Code(1), String::new()));
+    assert_eq!(out, format!("{printed}\n"));
+}
+
+#[rstest]
+#[case::no_id(&["close", "--done"], "overbridge item close: an item id is required")]
+#[case::neither(&["close", "1"], "overbridge item close: pass exactly one of --done or --partial")]
+#[case::both(&["close", "1", "--done", "--partial"], "overbridge item close: pass exactly one of --done or --partial")]
+#[case::two_gaps(&["close", "1", "--done", "--gap", "a", "--gap-file", "b"], "overbridge item close: pass --gap or --gap-file, not both")]
+#[case::empty_gap(&["close", "1", "--done", "--gap", "  "], "overbridge item close: the gap is empty; leave --gap out to file none")]
+fn a_bad_close_request_changes_nothing(#[case] args: &[&str], #[case] message: &str) {
+    let (exit, out, err, ran) = item(GITHUB, args, vec![], None);
+
+    assert_eq!((exit, out, ran.len()), (Exit::Code(1), String::new(), 0));
+    assert_eq!(err, format!("overbridge: {message}\n"));
+}
+
+#[rstest]
+#[case::plain("Handle it", "Handle it")]
+#[case::heading("\n\n## Heading\nbody", "Heading")]
+#[case::windows("first\r\nsecond", "first")]
+#[case::long(&"x".repeat(100), &format!("{}...", "x".repeat(77)))]
+fn a_gap_title_is_its_first_line(#[case] gap: &str, #[case] title: &str) {
+    assert_eq!(super::close::gap_title(gap), title);
+}
+
+#[rstest]
+#[case::plain("12", "[overbridge-gap-of: 12]")]
+#[case::hash("#12", "[overbridge-gap-of: 12]")]
+#[case::jira("eng-5", "[overbridge-gap-of: ENG-5]")]
+fn a_gap_marker_names_its_item(#[case] id: &str, #[case] marker: &str) {
+    assert_eq!(super::close::gap_marker(id), marker);
+}

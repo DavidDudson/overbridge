@@ -16,7 +16,7 @@ pub(crate) struct NewItem {
 }
 
 /// What a failed command printed: stderr, else stdout.
-fn said(ran: &Ran) -> &str {
+pub(super) fn said(ran: &Ran) -> &str {
     if ran.stderr.is_empty() {
         &ran.stdout
     } else {

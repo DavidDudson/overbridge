@@ -4,7 +4,6 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { item } from "./item";
 import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
@@ -309,10 +308,6 @@ async function main(argv: string[]): Promise<number> {
   const { timedPass } = await import("./job-record");
 
   return timedPass(job, () => runCommand(argv));
-}
-
-async function runItem({ rest }: Ctx): Promise<number> {
-  return item(rest);
 }
 
 async function runApp({ rest, ws }: Ctx): Promise<number> {
@@ -847,7 +842,6 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["item", runItem],
   ["app", runApp],
   ["sidebar", runSidebar],
   ["widths", runWidths],
