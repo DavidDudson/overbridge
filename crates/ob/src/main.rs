@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route,
+    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route,
     ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
@@ -16,13 +16,14 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 11] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 12] = [
         check,
         work,
         life,
         request,
         guard,
         propose,
+        propose_ui,
         mods,
         daemon_command,
         history,
@@ -296,7 +297,8 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let meta = env.meta();
-    let ws = env.name.as_deref()?;
+    let tab = std::env::var("OVERBRIDGE_TAB").ok().filter(|name| !name.is_empty());
+    let ws = env.name.as_deref().or(tab.as_deref()).unwrap_or("adhoc");
     let ws_dir = env.root.join(ws);
     let read_file = |path: &std::path::Path| std::fs::read_to_string(path).ok();
     let var = |key: &str| std::env::var(key).ok();
@@ -339,6 +341,70 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     write!(std::io::stderr(), "{}", reply.stderr).unwrap_or_default();
 
     Some(reply.code)
+}
+
+/// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
+fn own_command() -> Vec<String> {
+    std::env::var("OVERBRIDGE_SELF").ok().filter(|own| !own.is_empty()).map_or_else(
+        || vec![std::env::current_exe().map_or_else(|_unknown| "ob".to_owned(), |path| path.to_string_lossy().into_owned())],
+        |own| own.split(' ').map(str::to_owned).collect(),
+    )
+}
+
+/// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.
+fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
+    let env = Env::from_process()?;
+
+    if route(PROPOSE_UI, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .skip(1)
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let mut named: Option<String> = None;
+    let mut pane = false;
+    let mut rest = words.iter();
+
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--pane" => pane = true,
+            "--ws" => named = Some(rest.next()?.clone()),
+            other => named = Some(other.strip_prefix("--ws=")?.to_owned()),
+        }
+    }
+
+    let tab = std::env::var("OVERBRIDGE_TAB").ok().filter(|name| !name.is_empty());
+    let ws = named.or_else(|| env.name.clone()).or(tab).unwrap_or_else(|| "adhoc".to_owned());
+    let meta = env.meta();
+    let mux = ob_life::tmux(&|key: &str| std::env::var(key).ok());
+    let alive = |pid: u32| {
+        rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
+            .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
+    };
+    let type_text = |text: &str| ob_propose::type_into(&ws, &mux, text);
+    let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
+
+    ob_propose_ui::review_pane(&ob_propose_ui::Pane {
+        meta: &meta,
+        ws: &ws,
+        apply: &apply,
+        alive: &alive,
+        type_text: &type_text,
+    });
+
+    if pane {
+        let own = own_command();
+        let (program, lead) = own.split_first()?;
+        let failed = Command::new(program).args(lead).args(["diff", "pane", "--ws", &ws]).exec();
+
+        writeln!(std::io::stderr(), "overbridge: cannot run the diff pane: {failed}").unwrap_or_default();
+
+        return Some(1);
+    }
+
+    Some(0)
 }
 
 /// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above this binary or the `overbridge` command that holds a plugin marketplace.

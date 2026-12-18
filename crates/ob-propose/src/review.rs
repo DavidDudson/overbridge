@@ -180,3 +180,30 @@ pub fn show_review(ws: &str, mux: &dyn Mux, own: &[String], cwd: &Path) -> Optio
 
     (!opened).then(|| format!("could not open the review pane: run `overbridge propose-ui --ws {ws}` in a terminal"))
 }
+
+/// `text` as one line: a control character would submit early or drive the TUI, so each run becomes a space.
+fn flat_line(text: &str) -> String {
+    let mut out = String::new();
+    let mut gap = false;
+
+    for letter in text.chars() {
+        if matches!(u32::from(letter), 0..=0x1f | 0x7f) {
+            gap = true;
+        } else {
+            if gap {
+                out.push(' ');
+                gap = false;
+            }
+
+            out.push(letter);
+        }
+    }
+
+    out.trim().to_owned()
+}
+
+/// Types `text`, flattened to one line, into `ws`'s agent pane and submits it; false when there is no such pane or the multiplexer refuses.
+#[must_use]
+pub fn type_into(ws: &str, mux: &dyn Mux, text: &str) -> bool {
+    find_pane(&mux.list_panes(), ws, "claude").is_some_and(|pane| mux.send_text(&pane.id, &flat_line(text)))
+}

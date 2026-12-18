@@ -4611,6 +4611,7 @@ dependencies = [
  "ob-mods",
  "ob-proc",
  "ob-propose",
+ "ob-propose-ui",
  "ob-request-cmd",
  "ob-state",
  "ob-testkit",
@@ -5155,6 +5156,18 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-propose-ui"
+version = "2.0.0"
+dependencies = [
+ "ob-propose",
+ "pretty_assertions",
+ "regex",
+ "rustix",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
