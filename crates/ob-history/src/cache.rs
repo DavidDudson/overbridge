@@ -100,13 +100,13 @@ fn tallies<'a>(records: &[&'a Record]) -> Vec<Tally<'a>> {
 
 /// The tallies as the JSON the TypeScript command prints.
 #[must_use]
-pub fn to_json(records: &[&Record]) -> Value {
+pub(crate) fn to_json(records: &[&Record]) -> Value {
     Value::Array(tallies(records).iter().map(Tally::to_json).collect())
 }
 
 /// `--by cache` as text, at most `limit` commands.
 #[must_use]
-pub fn lines(records: &[&Record], limit: usize) -> Vec<String> {
+pub(crate) fn lines(records: &[&Record], limit: usize) -> Vec<String> {
     let all = tallies(records);
     let mut out = vec![
         "Nx check runs: tasks by cache result (hit restored from cache, replay cache hit with outputs already in place, miss ran), start-up before the first task, daemon on/off/unknown".to_owned(),

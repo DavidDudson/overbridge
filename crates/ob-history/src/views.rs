@@ -81,8 +81,8 @@ pub enum Tool {
 /// What `--by`, `--tool` and the filters mean once checked.
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
-    pub criteria: Criteria,
-    pub tool: Tool,
+    pub(crate) criteria: Criteria,
+    pub(crate) tool: Tool,
 }
 
 /// Checks `o` as the TypeScript command does; the error is what it throws.

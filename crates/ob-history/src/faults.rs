@@ -39,13 +39,13 @@ fn error_line(row: &Value, now: f64) -> String {
 
 /// The error rows as text lines.
 #[must_use]
-pub fn error_lines(rows: &[Value], now: f64) -> Vec<String> {
+pub(crate) fn error_lines(rows: &[Value], now: f64) -> Vec<String> {
     rows.iter().map(|rec| error_line(rec, now)).collect()
 }
 
 /// The skills of a summary by tokens, biggest first, then by name.
 #[must_use]
-pub fn top_skills(string: &Summary) -> Vec<(&str, &SkillCost)> {
+pub(crate) fn top_skills(string: &Summary) -> Vec<(&str, &SkillCost)> {
     let mut list: Vec<(&str, &SkillCost)> = string.skill_tokens.iter().collect();
     list.sort_by(|first, second| {
         second
@@ -59,7 +59,7 @@ pub fn top_skills(string: &Summary) -> Vec<(&str, &SkillCost)> {
 
 /// One line of `--by skills`.
 #[must_use]
-pub fn skill_line(name: &str, key: &SkillCost) -> String {
+pub(crate) fn skill_line(name: &str, key: &SkillCost) -> String {
     let cost = if key.priced > 0.0 {
         format_usd(Some(key.usd))
     } else {

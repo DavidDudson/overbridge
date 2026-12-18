@@ -38,7 +38,7 @@ struct Turns {
 
 /// `ContextView`: the tools and loads that added the most, and the per-turn growth.
 #[derive(Debug)]
-pub struct View {
+pub(crate) struct View {
     tools: Vec<Tool>,
     loads: Vec<Load>,
     turns: Turns,
@@ -111,7 +111,7 @@ fn tally_turn(turns: &mut Turns, loads: &mut Vec<Load>, ch: &Context) {
 
 /// Context added by tool, by load source and per turn, most first.
 #[must_use]
-pub fn view(all: &[(String, Vec<Record>)]) -> View {
+pub(crate) fn view(all: &[(String, Vec<Record>)]) -> View {
     let mut tools: Vec<Tool> = Vec::new();
     let mut loads: Vec<Load> = Vec::new();
     let mut turns = Turns::default();
@@ -140,7 +140,7 @@ pub fn view(all: &[(String, Vec<Record>)]) -> View {
 impl View {
     /// The view as the JSON the TypeScript command prints.
     #[must_use]
-    pub fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         let tools = self.tools.iter().map(|item| {
             let mut meta = Map::new();
             meta.insert("key".to_owned(), Value::String(item.key.clone()));
@@ -172,7 +172,7 @@ impl View {
 
     /// `--by context` as text, at most `limit` lines of each list.
     #[must_use]
-    pub fn lines(&self, limit: usize) -> Vec<String> {
+    pub(crate) fn lines(&self, limit: usize) -> Vec<String> {
         let item = &self.turns;
         if item.count <= 0.0 && self.tools.is_empty() {
             return vec!["no context recorded yet: it fills as turns stop".to_owned()];
