@@ -427,7 +427,9 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::PrContext
         | Route::PrChecks
         | Route::CiLogs) => item_route(core, &item, req).await,
-        refreshing @ (Route::Worklist | Route::Top) => refresh(core, &refreshing, req, now).await,
+        refreshing @ (Route::Worklist | Route::Top | Route::Perf) => {
+            refresh(core, &refreshing, req, now).await
+        }
         Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
@@ -538,6 +540,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::Silence
         | Route::Worklist
         | Route::Top
+        | Route::Perf
         | Route::Session(_)
         | Route::Proxy => reply(&Reply::json(
             404,
@@ -588,41 +591,51 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
     }))
 }
 
-/// `POST /refresh/worklist` and `POST /refresh/top/<ws>`: rebuild a cache, or hand what this port does not read to the TS server. Its own task, so a
-/// client that goes away does not stop the publish that follows the read; `async=1` on a top refresh answers 202 at once and lets it run on.
+/// What a refresh route answers; none leaves it to the TS server.
+async fn refreshed(core: &Core, route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
+    if matches!(route, Route::Top) {
+        return crate::top_run::answer(core.top()?, core.events(), path, query).await;
+    }
+    if matches!(route, Route::Perf) {
+        return crate::perf_run::answer(core.perf()?, core.events(), query).await;
+    }
+    let force = crate::prlist_run::force_of(query);
+
+    crate::worklist_run::answer(core.worklist()?, core.events(), force).await
+}
+
+/// The 202 an `async=1` refresh answers at once: what it queued.
+fn queued(route: &Route, path: &str, query: Option<&str>) -> Option<Reply> {
+    let name = if matches!(route, Route::Top) && crate::top_run::is_async(query) {
+        path.rsplit('/').next()?
+    } else if matches!(route, Route::Perf) && crate::perf_run::is_async(query) {
+        "perf"
+    } else {
+        return None;
+    };
+
+    Some(Reply::json(202, &serde_json::json!({ "queued": name })))
+}
+
+/// `POST /refresh/worklist`, `/refresh/top/<ws>` and `/refresh/perf`: rebuild a cache, or hand what this port does not read to the TS server. Its own
+/// task, so a client that goes away does not stop the publish that follows the read; `async=1` answers 202 at once and lets it run on.
 async fn refresh(
     core: &Arc<Core>,
     route: &Route,
     req: Request<Incoming>,
     now: Instant,
 ) -> Response<Body> {
-    let (path, query) = (
-        req.uri().path().to_owned(),
-        req.uri().query().map(str::to_owned),
-    );
-    let is_top = matches!(route, Route::Top);
-    let task = Arc::clone(core);
-    let work = tokio::spawn(async move {
-        if is_top {
-            let handle = task.top()?;
+    let path = req.uri().path().to_owned();
+    let query = req.uri().query().map(str::to_owned);
+    let (task, kind) = (Arc::clone(core), route.clone());
+    let (task_path, task_query) = (path.clone(), query.clone());
+    let work =
+        tokio::spawn(
+            async move { refreshed(&task, &kind, &task_path, task_query.as_deref()).await },
+        );
 
-            crate::top_run::answer(handle, task.events(), &path, query.as_deref()).await
-        } else {
-            let handle = task.worklist()?;
-
-            crate::worklist_run::answer(
-                handle,
-                task.events(),
-                crate::prlist_run::force_of(query.as_deref()),
-            )
-            .await
-        }
-    });
-
-    if is_top && crate::top_run::is_async(req.uri().query()) {
-        let ws = req.uri().path().rsplit('/').next().unwrap_or("").to_owned();
-
-        return reply(&Reply::json(202, &serde_json::json!({ "queued": ws })));
+    if let Some(accepted) = queued(route, &path, query.as_deref()) {
+        return reply(&accepted);
     }
 
     match work.await.ok().flatten() {
