@@ -451,6 +451,7 @@ mod tests {
             agent: None,
             launch: None,
             zero_comments: None,
+            lsp: None,
             extra: ob_proto::Extra::new(),
         };
         State {
