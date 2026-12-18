@@ -31,7 +31,7 @@ import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
@@ -546,11 +546,8 @@ async function runExplore({ rest }: Ctx): Promise<number> {
   if (sub === undefined) {
     const { exploreList } = await import("./explore-run");
     await exploreList();
-  } else if (sub === "sync" && repo && !extra.length) {
-    const { syncExplore } = await import("./explore");
-    const note = syncExplore(repo);
-
-    if (note) log(note);
+  } else if (sub === "sync") {
+    return await viaOb("explore", rest);
   } else if (sub === "panel" && repo && !extra.length) {
     const { explorePanel } = await import("./explore-run");
     await explorePanel(repo);

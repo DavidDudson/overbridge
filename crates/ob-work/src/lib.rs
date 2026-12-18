@@ -23,6 +23,7 @@ mod diff;
 mod diff_open;
 mod diff_panel;
 mod diff_toggle;
+mod explore_sync;
 mod gh;
 mod git;
 mod item;
@@ -94,6 +95,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["scratch-tree"],
     &["prs", "act"],
     &["prs", "triage"],
+    &["explore", "sync"],
     &["sync-main"],
     &["view"],
 ];
@@ -205,6 +207,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
         ["prs", "triage", rest @ ..] => prs_triage::run(env, server, rest, io),
+        ["explore", "sync", rest @ ..] => explore_sync::run(env, rest, io),
         ["prs", "act", rest @ ..] => {
             let cwd = if env.cwd.exists() {
                 env.cwd.clone()

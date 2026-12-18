@@ -220,7 +220,7 @@ fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, Failed> {
 }
 
 /// Clone `url` as a bare repo with a normal remote-tracking refspec; a no-op when it is there.
-fn ensure_bare(
+pub(crate) fn ensure_bare(
     bare: &Path,
     url: &str,
     named: Option<&str>,

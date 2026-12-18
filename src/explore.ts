@@ -1,18 +1,16 @@
 import { Action, Keyset, legendOf } from "./keys";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getRepo, loadRepos } from "./config";
-import * as git from "./git";
+import { loadRepos } from "./config";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
 import type { Mux, MuxPane, NewPane } from "./mux";
 import { EXPLORE_TAB } from "./orchestration";
 import { metaDir, worktreePath } from "./paths";
 import { dim, fit, inverse } from "./term";
-import { run } from "./util";
 
 /**
  * The @explore tab: a detached checkout of each repo's default branch at `<root>/@explore/<repo>`, to run its apps and
- * open it in the editor without claiming anything. `syncPlan` moves it only when that loses no local work.
+ * open it in the editor without claiming anything. `explore sync` (ob) moves it only when that loses no local work.
  * The tab is split like the diff viewer: the repo list on the left, and beside it the chosen repo's panel with its
  * terminal below.
  */
@@ -59,63 +57,6 @@ export function singleFlight<V>(run: (key: string) => Promise<V>): (key: string)
 
     return started;
   };
-}
-
-export interface SyncFacts {
-  exists: boolean;
-  /** Tracked files changed. Untracked files don't count: checking out the tip keeps them. */
-  dirty: boolean;
-  /** HEAD is already in the default branch's history, so moving to its tip loses nothing. */
-  onDefaultBranch: boolean;
-}
-
-export const SyncStep = { Add: "add", Move: "move", KeepDirty: "keep-dirty", KeepAhead: "keep-ahead" } as const;
-
-export type SyncStep = (typeof SyncStep)[keyof typeof SyncStep];
-
-/** What a sync does: add a missing checkout, move a clean one to the tip, and leave local edits or commits alone. */
-export function syncPlan(f: SyncFacts): SyncStep {
-  if (!f.exists) return SyncStep.Add;
-
-  if (f.dirty) return SyncStep.KeepDirty;
-
-  return f.onDefaultBranch ? SyncStep.Move : SyncStep.KeepAhead;
-}
-
-const trackedDirty = (dir: string) => run(["git", "-C", dir, "status", "--porcelain", "--untracked-files=no"]).stdout.trim() !== "";
-
-/** Bring `repo`'s explore checkout to the tip of its default branch. Returns a message for the panel, or undefined. */
-export function syncExplore(repo: string): string | undefined {
-  const spec = getRepo(repo);
-  const dir = exploreDir(repo);
-  const exists = existsSync(dir);
-
-  if (exists) git.fetch(spec);
-
-  const tip = `origin/${git.defaultBranch(spec)}`;
-
-  const facts: SyncFacts = exists
-    ? { exists, dirty: trackedDirty(dir), onDefaultBranch: run(["git", "-C", dir, "merge-base", "--is-ancestor", "HEAD", tip]).ok }
-    : { exists, dirty: false, onDefaultBranch: true };
-
-  switch (syncPlan(facts)) {
-    case SyncStep.Add:
-      mkdirSync(dirname(dir), { recursive: true });
-      git.addWorktree(spec, dir);
-
-      return undefined;
-    case SyncStep.Move: {
-      // git overwrites ignored files by default; a local ignored file the tip adds is the user's to keep
-      const moved = run(["git", "-C", dir, "checkout", "--quiet", "--no-overwrite-ignore", "--detach", tip]);
-
-      return moved.ok ? undefined : `${repo}: could not move to ${tip}: ${moved.stderr.trim()}`;
-    }
-
-    case SyncStep.KeepDirty:
-      return `${repo} has local changes; left where it is`;
-    case SyncStep.KeepAhead:
-      return `${repo} has commits not on ${tip}; left where it is`;
-  }
 }
 
 /** What follows the tab name in an explore pane's title, before the repo. */

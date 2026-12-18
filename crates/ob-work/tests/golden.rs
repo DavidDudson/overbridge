@@ -689,6 +689,9 @@ fn every_route_has_a_golden_case() {
             "mark",
             "post",
             "approve",
+            // `explore sync` runs over real git clones in tests/explore_sync.rs
+            "explore",
+            "sync",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
             // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
