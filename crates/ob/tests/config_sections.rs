@@ -44,6 +44,11 @@ fn the_generated_reference_matches_the_checked_in_file() -> Result<(), String> {
 }
 
 #[test]
+fn config_show_sources_matches_the_golden_for_an_empty_config() -> Result<(), String> {
+    check("crates/ob/tests/golden/config-show-sources.txt", &sections::registry().effective(&[]).render_sources())
+}
+
+#[test]
 fn the_legacy_parsers_let_exactly_the_linked_sections_through() {
     let linked: Vec<&str> = sections::all().iter().map(ob_cli::SectionInfo::name).collect();
 
