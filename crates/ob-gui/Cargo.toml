@@ -14,17 +14,21 @@ name = "ob-gui"
 path = "src/main.rs"
 
 [dependencies]
+async-channel = "2"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
 ob-gui-api = { path = "../ob-gui-api" }
+ob-gui-views = { path = "../ob-gui-views" }
 ob-proto = { path = "../ob-proto" }
 ob-terminal = { path = "../ob-terminal" }
 ob-terminal-gpui = { path = "../ob-terminal-gpui" }
+ob-section = { path = "../ob-section" }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
+rstest.workspace = true
 
 [lints]
 workspace = true

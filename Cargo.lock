@@ -4861,13 +4861,17 @@ dependencies = [
 name = "ob-gui"
 version = "2.0.0"
 dependencies = [
+ "async-channel",
  "gpui",
  "gpui_platform",
  "ob-gui-api",
+ "ob-gui-views",
  "ob-proto",
+ "ob-section",
  "ob-terminal",
  "ob-terminal-gpui",
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
 ]
