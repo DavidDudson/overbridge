@@ -120,6 +120,14 @@
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to ob stats export. Default: true.", "type": "boolean" }
       }
     },
+    "pty": {
+      "description": "Settings for the PTY host daemon (`ptyd`) that keeps terminal sessions alive when the GUI closes. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scrollback-kib": { "description": "How much output each hosted session keeps for a client that attaches later, in KiB. The oldest bytes go first. Default: 1024.", "type": "integer", "minimum": 1 }
+      }
+    },
     "working-hours": {
       "description": "When this machine is expected to use Claude, in local time. With it set, the weekly limit's projection, burn, time to the limit and reset countdown count only working time (sidebar and Stats); the five-hour session window keeps wall time. Unset counts every hour. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",

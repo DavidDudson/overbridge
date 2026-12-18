@@ -3,22 +3,18 @@
 //! The server's bundle and rate-limit gate answer when it is up (`GET /pr-context`); otherwise this process reads GitHub through a
 //! throwaway item store. The files under `<meta>/pr-context` are shared, so what it builds the server serves next.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use ob_cli::{Env, Git};
 use ob_gh::{
-    CONTEXT_VERSION, ClientConfig, ConflictFacts, ContextDeps, ContextProbe, ContextReply,
-    ContextThread, GhBulk, GhBulkPolicy, GhClient, GitResult, LOG_LINES, LogTarget, Parsed,
-    PrContext, PrContextStore, RateGate, RawContext, context_query, list_stored, parse_context,
-    read_stored, system_clock, write_stored,
+    CONTEXT_VERSION, ClientConfig, ConflictFacts, ContextReads, ContextReply, ContextThread, GhBulk,
+    GhBulkPolicy, GhClient, PrContext, PrContextStore, RateGate, system_clock,
 };
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::ci_logs::{LogStore, fetch_logs, render_sections};
-use crate::git::run_out;
 use crate::pr_target::{Refusal, parse_flags, resolve};
 use crate::{Exit, Io, Server};
 
@@ -416,95 +412,14 @@ fn readable(answer: Option<(u16, String)>) -> Option<(u16, String)> {
     answer.filter(|(status, _)| matches!(status, 200 | 502))
 }
 
-/// Git inside the bare clone of a registered repo.
-struct BareGit {
-    dir: PathBuf,
-}
+/// Where the bare clone of `slug` is: the registered repo whose origin it is.
+fn bare_of(root: &Path, slug: &str) -> Option<PathBuf> {
+    let lowered = slug.to_lowercase();
+    let (name, _) = ob_config::registry(root)
+        .into_iter()
+        .find(|(_, found)| *found == lowered)?;
 
-impl ob_gh::Git for BareGit {
-    fn run(&self, args: &[&str]) -> impl Future<Output = GitResult> + Send {
-        let out = run_out(&self.dir, args);
-
-        std::future::ready(GitResult {
-            ok: out.ok,
-            stdout: out.stdout,
-        })
-    }
-}
-
-/// The reads behind the store when no server answers: GitHub through a throwaway item store, the shared files, the bare clones.
-struct LocalDeps {
-    bulk: GhBulk<GhClient>,
-    meta: PathBuf,
-    root: PathBuf,
-}
-
-impl ContextDeps for LocalDeps {
-    type Clone = BareGit;
-
-    async fn graphql(&self, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
-        let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
-        let slug_text = slug.to_owned();
-
-        self.bulk
-            .query(
-                &context_query(),
-                &json!({ "owner": owner, "name": name, "pr": pr }),
-                false,
-                |reply| parse_context(reply, &slug_text, pr),
-            )
-            .await
-    }
-
-    fn probe(&self, _slug: &str, _pr: u64) -> Option<ContextProbe> {
-        None
-    }
-
-    fn logs(
-        &self,
-        slug: &str,
-        target: &LogTarget,
-    ) -> impl Future<Output = Result<String, String>> + Send {
-        std::future::ready(
-            fetch_logs(&LogStore::new(&self.meta), slug, target)
-                .map(|sections| render_sections(&sections, LOG_LINES))
-                .map_err(|err| err.0),
-        )
-    }
-
-    fn git(&self, slug: &str) -> Option<BareGit> {
-        let lowered = slug.to_lowercase();
-        let (name, _) = ob_config::registry(&self.root)
-            .into_iter()
-            .find(|(_, found)| *found == lowered)?;
-        let dir = self.root.join(".bare").join(format!("{name}.git"));
-
-        dir.exists().then_some(BareGit { dir })
-    }
-
-    fn read(&self, slug: &str, pr: u64) -> Option<PrContext> {
-        read_stored(&self.meta, slug, pr)
-    }
-
-    fn write(&self, bundle: &PrContext) -> Result<(), String> {
-        write_stored(&self.meta, bundle)
-    }
-
-    fn list(&self, slug: &str) -> Vec<u64> {
-        list_stored(&self.meta, slug)
-    }
-
-    fn paused(&self) -> Option<String> {
-        None
-    }
-
-    fn now(&self) -> u64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| {
-                u64::try_from(since.as_millis()).unwrap_or_default()
-            })
-    }
+    Some(root.join(".bare").join(format!("{name}.git")))
 }
 
 /// One read by this process, with no server: the bundle files are shared, so what it builds the server serves next.
@@ -530,11 +445,13 @@ fn read_here(env: &Env, slug: &str, pr: u64, fresh: bool) -> Answer {
             GhBulkPolicy::default(),
             Duration::from_millis(100),
         );
-        let store = PrContextStore::new(LocalDeps {
+        let root = env.root.clone();
+        let store = PrContextStore::new(ContextReads::new(
             bulk,
-            meta: env.meta(),
-            root: env.root.clone(),
-        });
+            &env.meta(),
+            Box::new(move |found| bare_of(&root, found)),
+            None,
+        ));
 
         store.get(slug, pr, fresh).await.into()
     })
@@ -664,7 +581,6 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use std::path::Path;
 
     fn golden(file: &str) -> String {
         std::fs::read_to_string(

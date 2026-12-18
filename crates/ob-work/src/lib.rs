@@ -15,11 +15,13 @@ use ob_cli::GitCli;
 mod ahead;
 mod app;
 mod audited;
-mod ci_logs;
 mod decor_text;
 mod decorators;
 mod decorators_run;
 mod diff;
+mod diff_open;
+mod diff_panel;
+mod diff_toggle;
 mod gh;
 mod git;
 mod phase;
@@ -35,6 +37,7 @@ mod silence;
 pub mod skill;
 mod skills;
 mod stack_verify;
+mod sync_main;
 mod whoami;
 mod widths;
 
@@ -46,6 +49,9 @@ pub const ROUTES: &[&[&str]] = &[
     &["app"],
     &["decorators"],
     &["diff", "focus"],
+    &["diff", "open"],
+    &["diff", "panel"],
+    &["diff", "--toggle"],
     &["widths"],
     &["pr", "checks"],
     &["pr", "context"],
@@ -61,6 +67,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["repo"],
     &["scratch-tree"],
     &["prs", "act"],
+    &["sync-main"],
 ];
 
 /// How a command ended.
@@ -127,6 +134,9 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             decorators::run(env, &decorators_run::Host::system(), rest, io)
         }
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
+        ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest),
+        ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
+        ["diff", "panel", rest @ ..] => diff_panel::run(env, &diff_panel::Tmux, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),
@@ -139,7 +149,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
                 Ok(()) => Exit::Code(0),
                 Err(_) => Exit::Code(1),
             },
-            ob_cli::Outcome::Fallback => Exit::Code(1),
+            ob_cli::Outcome::Fallback | ob_cli::Outcome::Logged { .. } => Exit::Code(1),
             ob_cli::Outcome::Failed(message) => {
                 drop(writeln!(io.err, "overbridge: {message}"));
                 Exit::Code(1)
@@ -161,6 +171,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             };
             pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
         }
+        ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs", ..] => match skill::Host::from_process() {
@@ -193,21 +204,22 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, stack, silence, whoami, init, repo, scratch-tree, pr and skill are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr and skill are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
                 "decorators",
-                "stack",
                 "silence",
                 "widths",
                 "whoami",
                 "init",
                 "repo",
                 "scratch-tree",
+                "stack",
                 "pr",
                 "prs",
                 "skill",
+                "sync-main",
             ]
             .contains(&result[0])
         }) {

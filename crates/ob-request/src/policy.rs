@@ -35,7 +35,9 @@ pub fn argv_problem(argv: &[String]) -> Option<String> {
     }
 
     if argv.iter().any(|arg| units(arg) > ARGV_ITEM_MAX) {
-        return Some(format!("an argument is longer than {ARGV_ITEM_MAX} characters"));
+        return Some(format!(
+            "an argument is longer than {ARGV_ITEM_MAX} characters"
+        ));
     }
 
     if argv.iter().map(|arg| units(arg)).sum::<usize>() > ARGV_TOTAL_MAX {
@@ -71,7 +73,10 @@ mod tests {
 
     #[test]
     fn an_empty_argv_has_no_command() {
-        assert_eq!(argv_problem(&[]), Some("the request has no command".to_owned()));
+        assert_eq!(
+            argv_problem(&[]),
+            Some("the request has no command".to_owned())
+        );
     }
 
     #[test]
@@ -83,6 +88,9 @@ mod tests {
             argv_problem(&[long]),
             Some("an argument is longer than 4096 characters".to_owned())
         );
-        assert_eq!(argv_problem(&vec!["a".to_owned(); 65]), Some("at most 64 arguments".to_owned()));
+        assert_eq!(
+            argv_problem(&vec!["a".to_owned(); 65]),
+            Some("at most 64 arguments".to_owned())
+        );
     }
 }

@@ -7,7 +7,6 @@ import { appCommand } from "./app-command";
 import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
-import { agentRefusal, configSet } from "./config-set";
 import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
@@ -247,11 +246,6 @@ Workspaces
                                         one every 20 s) and tells its agent to use CI instead. The same pass
                                         keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
                                         then kill); resume continues everything it stopped
-  overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
-                                        pane, server, stray session and gone workspace (the @perf procs view)
-  overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
-                                        not reach) and kill processes of gone workspaces; the server runs
-                                        one every minute
   overbridge whoami                             workspace for the current dir/session
   overbridge skill begin <skill> [--phase a,b] [--config k,..]
                                         a skill's preamble in one call: prereqs, workspace, claims, the
@@ -351,33 +345,6 @@ async function main(argv: string[]): Promise<number> {
   return timedPass(job, () => runCommand(argv));
 }
 
-async function runConfig({ rest }: Ctx): Promise<number> {
-  const [action, target] = rest;
-
-  if (action === "check") cmd.configCheck(target);
-  else if (action === "show") cmd.configShow(target);
-  else if (action === "get") {
-    if (!target) throw new OverbridgeError("usage: overbridge config get <key> [path]");
-    cmd.configGet(target, rest[2]);
-  } else if (action === "set") {
-    const { values, positionals } = opts(rest.slice(1), { repo: { type: "string" } });
-
-    if (positionals.length !== 2) {
-      throw new OverbridgeError("usage: overbridge config set [--repo name] <key> [--] <value>");
-    }
-
-    const refusal = agentRefusal(process.env, currentWorkspace());
-
-    if (refusal) {
-      throw new OverbridgeError(refusal);
-    }
-
-    configSet(positionals[0]!, positionals[1]!, values.repo);
-  } else throw new OverbridgeError("usage: overbridge config check|show|get|set [path]");
-
-  return 0;
-}
-
 async function runItem({ rest }: Ctx): Promise<number> {
   return item(rest);
 }
@@ -398,14 +365,6 @@ async function runSidebar({ rest, ws }: Ctx): Promise<number> {
 
 async function runWidths(): Promise<number> {
   defaultMux().fitWidths();
-
-  return 0;
-}
-
-async function runKeys({ rest }: Ctx): Promise<number> {
-  opts(rest, {});
-  const { keysCommand } = await import("./keys-cmd");
-  console.log(keysCommand());
 
   return 0;
 }
@@ -653,18 +612,6 @@ async function runPassTick({ rest }: Ctx): Promise<number> {
   const { passTickCommand } = await import("./pass-tick");
 
   return passTickCommand(rest);
-}
-
-async function runUsage({ rest }: Ctx): Promise<number> {
-  const { usageCommand } = await import("./usage-sample");
-
-  return usageCommand(rest);
-}
-
-async function runReap({ rest }: Ctx): Promise<number> {
-  const { reapCommand } = await import("./reap");
-
-  return reapCommand(rest);
 }
 
 async function runUpgrade({ rest }: Ctx): Promise<number> {
@@ -916,12 +863,6 @@ async function runCommentRecommend({ rest }: Ctx): Promise<number> {
   const { workspaceZeroComments } = await import("./scaffold");
 
   return recommendCommand(rest, { on: () => workspaceZeroComments(currentWorkspace() ?? ""), cwd: process.cwd() });
-}
-
-async function runSyncMain({ rest }: Ctx): Promise<number> {
-  const { syncMainCommand } = await import("./ship-cmd");
-
-  return syncMainCommand(rest);
 }
 
 async function runRequest({ rest }: Ctx): Promise<number> {
@@ -1370,12 +1311,10 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["config", runConfig],
   ["item", runItem],
   ["app", runApp],
   ["sidebar", runSidebar],
   ["widths", runWidths],
-  ["keys", runKeys],
   ["diff", runDiff],
   ["diff focus", runDiffFocus],
   ["diff panel", runDiffPanel],
@@ -1390,8 +1329,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["pass-tick", runPassTick],
-  ["usage", runUsage],
-  ["reap", runReap],
   ["upgrade", runUpgrade],
   ["mods", runMods],
   ["top", runTop],
@@ -1413,7 +1350,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
   ["comment-recommend", runCommentRecommend],
-  ["sync-main", runSyncMain],
   ["request", runRequest],
   ["findings", runFindings],
   ["review", runReview],

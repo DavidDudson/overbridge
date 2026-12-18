@@ -9,6 +9,7 @@
 //! (look-around) or reject with its own wording, and `request.allow`, whose argv policy lives in
 //! `src/request-policy.ts`. Those return [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
 
+mod bindings;
 mod error;
 mod gates;
 mod js;
@@ -20,13 +21,18 @@ mod repo_buttons;
 mod root;
 mod root_classes;
 mod root_logs;
+mod schema;
+mod set;
 
+pub use bindings::{binding_conflicts, new_conflicts};
 pub use error::ConfigError;
 pub use gates::{gate_lookup, registry};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use repo::{Options, validate_config};
 pub use root::{RootLayers, root_layers_from};
+pub use schema::unknown_key_problem;
+pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
 
 use std::path::Path;
 

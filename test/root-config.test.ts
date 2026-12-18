@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { defaultLogConfig, MB } from "../src/log";
 import { join } from "node:path";
 import { classInfo, DEFAULT_CLASSES, defaultClassName } from "../src/check-priority";
-import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
@@ -531,61 +530,6 @@ describe("repoOf", () => {
   });
 });
 
-describe("config commands", () => {
-  const captured = (fn: () => void) => {
-    const out: string[] = [];
-    const log = console.log;
-    const error = console.error;
-    console.log = (...a: unknown[]) => void out.push(a.join(" "));
-    console.error = (...a: unknown[]) => void out.push(a.join(" "));
-
-    try {
-      fn();
-    } finally {
-      console.log = log;
-      console.error = error;
-    }
-
-    return out.join("\n");
-  };
-
-  test("config get reads through the root layers", () => {
-    writeRoot("repos:\n  app:\n    commands: { test: root-test }\n    x-acme: { squad: B }\n");
-    const dir = worktree("ws1", "app");
-    expect(captured(() => configGet("commands.test", dir))).toBe("root-test");
-    expect(captured(() => configGet("x-acme.squad", dir))).toBe("B");
-  });
-
-  test("config check covers the repo file and the root config, or the root config alone", () => {
-    writeRoot("defaults:\n  ide: zed\n");
-    const dir = worktree("ws1", "app", "commands: { test: t }\n");
-    expect(captured(() => configCheck(dir))).toContain(`${join(dir, "overbridge.yml")} + ${rootConfigPath()}: ok`);
-    expect(captured(() => configCheck(rootConfigPath()))).toContain(`${rootConfigPath()}: ok`);
-    expect(captured(() => configCheck(worktree("ws1", "bare")))).toContain(`${rootConfigPath()}: ok`);
-  });
-
-  test("config check: a binding on a key its pane uses fails the root config's own check, and only warns in a repo's", () => {
-    writeRoot("bindings:\n  sidebar:\n    b: { label: mine, run: x }\n    N: { label: note, run: x }\n");
-    const clash = "bindings.sidebar.b: 'b' is taken by group by decorator / lanes in the sidebar";
-    expect(() => configCheck(rootConfigPath())).toThrow(clash);
-
-    const out = captured(() => configCheck(worktree("ws1", "app", "commands: { test: t }\n")));
-    expect(out).toContain(`warning: ${rootConfigPath()}: ${clash}; the pane ignores this binding`);
-    expect(out).toContain(`+ ${rootConfigPath()}: ok`);
-  });
-
-  test("config check: free bindings pass both checks with nothing said about them", () => {
-    writeRoot("bindings:\n  prs:\n    C: { label: copy link, run: x }\n");
-    expect(captured(() => configCheck(rootConfigPath()))).toBe(`${rootConfigPath()}: ok`);
-    expect(captured(() => configCheck(worktree("ws1", "app", "commands: { test: t }\n")))).not.toContain("warning");
-  });
-
-  test("config check fails when neither file exists", () => {
-    expect(() => configCheck(worktree("ws1", "app"))).toThrow("does not exist");
-    expect(() => configCheck(rootConfigPath())).toThrow("does not exist");
-  });
-});
-
 describe("skill-extensions", () => {
   test("is a list of directories", () => {
     writeRoot("skill-extensions: [~/ext, /abs]\n");
@@ -885,6 +829,12 @@ describe("root prices and perf", () => {
   test("live-export defaults to true, and false turns it off", () => {
     expect(rootLayersFrom(undefined, "config.yml").perf.liveExport).toBe(true);
     expect(rootLayersFrom(parseYaml("perf: { live-export: false }\n", "config.yml"), "config.yml").perf.liveExport).toBe(false);
+  });
+
+  test("pty.scrollback-kib is unset by default and read when given", () => {
+    expect(rootLayersFrom(undefined, "config.yml").pty).toBeUndefined();
+    expect(rootLayersFrom(parseYaml("pty: { scrollback-kib: 64 }\n", "config.yml"), "config.yml").pty).toEqual({ scrollbackKib: 64 });
+    expect(() => rootLayersFrom(parseYaml("pty: { scrollback-kib: 0 }\n", "config.yml"), "config.yml")).toThrow(/pty.scrollback-kib/);
   });
 
   test("idle-days defaults to 7", () => {

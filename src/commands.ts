@@ -7,9 +7,7 @@ import { markLive, markText, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
-import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfigFile, loadRepoConfig, loadRootLayers, parseYaml, type ProjectConfig, rootConfigPath, setsRootOnlyTimeout } from "./project-config";
-import type { Bindings } from "./binding-types";
-import { bindingConflicts } from "./bindings";
+import { CheckScopeMode, loadRepoConfig, loadRootLayers, type ProjectConfig } from "./project-config";
 import { aheadRows } from "./ahead";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
@@ -1649,74 +1647,3 @@ export function table(header: string[], rows: string[][]) {
   for (const r of all) console.log(r.map((c, i) => (c ?? "").padEnd(widths[i]!)).join("  ").trimEnd());
 }
 
-/**
- * The file a `config` command targets (the arg, else the git root of the cwd) and the repo it belongs to,
- * which picks the root config's `repos.<name>` layer.
- */
-function configTarget(arg?: string): { file: string; repo?: string } {
-  const given = resolve(arg ?? (run(["git", "rev-parse", "--show-toplevel"]).stdout || process.cwd()));
-  const isFile = existsSync(given) && statSync(given).isFile();
-  const file = isFile ? given : configPath(given);
-  const repo = repoOf(isFile ? dirname(given) : given);
-
-  return repo === undefined ? { file } : { file, repo };
-}
-
-/** Refuse a root config whose `bindings` take a key their pane already uses (`bindingConflicts`). */
-function failOnBindingConflicts(file: string, bindings: Bindings | undefined) {
-  const conflicts = bindingConflicts(bindings);
-
-  if (conflicts.length) fail(`${file}:\n${conflicts.map((line) => `  ${line}`).join("\n")}`);
-}
-
-/**
- * Check a repo's config with the root config's layers, or the root `config.yml` alone when that is the
- * target. Either file may be missing, but not both. A binding on a key its pane already uses fails the root config's own
- * check. A repo's check only warns about it: the pane ignores that binding, and a key a later release adds must not stop
- * every repo's check (which the dev-loop skills run) until the user moves their binding.
- */
-export function configCheck(arg?: string) {
-  const { file, repo } = configTarget(arg);
-  const rootFile = rootConfigPath();
-
-  if (file === rootFile) {
-    if (!existsSync(file)) fail(`${file} does not exist`);
-    failOnBindingConflicts(file, loadRootLayers(file).bindings);
-
-    return log(`${file}: ok`);
-  }
-
-  const present = [file, rootFile].filter((f) => existsSync(f));
-
-  if (!present.length) fail(`${file} does not exist`);
-  const config = loadConfigFile(file, repo);
-
-  if (existsSync(rootFile)) {
-    bindingConflicts(loadRootLayers(rootFile).bindings).forEach((line) => log(`warning: ${rootFile}: ${line}; the pane ignores this binding`));
-  }
-
-  checkClassNames(config.checkQueue, config.checkQueue.classes).forEach((line) => log(`warning: ${line}; it falls back to the default class`));
-
-  if (existsSync(file) && setsRootOnlyTimeout(parseYaml(readFileSync(file, "utf8"), file))) {
-    log(`warning: ${file}: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit`);
-  }
-
-  log(`${present.join(" + ")}: ok`);
-}
-
-/** The resolved config as JSON. Which files went into it goes to stderr. */
-export function configShow(arg?: string) {
-  const { file, repo } = configTarget(arg);
-  const present = [file, rootConfigPath()].filter((f) => existsSync(f));
-  log(present.length ? `from ${present.join(" + ")}` : `${file} not found; showing defaults`);
-  console.log(JSON.stringify(loadConfigFile(file, repo), null, 2));
-}
-
-/** Print one resolved value: strings bare, everything else as JSON. Exits non-zero when the key is unset. */
-export function configGet(key: string, arg?: string) {
-  const { file, repo } = configTarget(arg);
-  const value = getConfigValue(loadConfigFile(file, repo), key);
-
-  if (value === undefined) fail(`${key} is not set`);
-  console.log(Array.isArray(value) || isRecord(value) ? JSON.stringify(value) : String(value));
-}

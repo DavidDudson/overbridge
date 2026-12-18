@@ -280,7 +280,7 @@ fn sidebar_width(table: &toml::Table) -> Result<u32, Failure> {
     }
 }
 
-const BAD_LEADER: &str = "repos.toml: keys.leader must be \"off\", or \"ctrl-\" or \"alt-\" and then \"space\" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as \"ctrl-space\"";
+pub(crate) const BAD_LEADER: &str = "repos.toml: keys.leader must be \"off\", or \"ctrl-\" or \"alt-\" and then \"space\" or a free letter (not ctrl-c, d, z, h, i, j, l, m or alt-w), such as \"ctrl-space\"";
 
 /// Whether `[keys] leader` is set to something that is neither `off` nor a leader that is free to take.
 fn bad_leader(table: &toml::Table) -> bool {

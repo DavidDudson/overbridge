@@ -1562,12 +1562,12 @@ export function parseConfig(text: string, file = CONFIG_FILE): ProjectConfig {
   return validateConfig(parseYaml(text, file), file);
 }
 
-export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
+const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings", "pty"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1652,6 +1652,13 @@ function parseLogs(p: Problems, raw: Json | undefined): LogConfig {
 }
 
 const PERF_KEYS = ["idle-days", "live-export", "usage-interval-seconds"];
+const PTY_KEYS = ["scrollback-kib"];
+
+/** The PTY host daemon's settings from the root `config.yml`; `ptyd` reads them. */
+interface PtyConfig {
+  /** Scrollback each hosted session keeps, in KiB. */
+  scrollbackKib?: number;
+}
 
 /** The `@perf` tab's settings from the root `config.yml`. */
 interface PerfConfig {
@@ -1695,7 +1702,7 @@ export interface WebhookConfig {
   events: string[];
 }
 
-export const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
+const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -2274,6 +2281,8 @@ export interface RootLayers {
   nativeTools: NativeToolsConfig;
   request: RequestConfig;
   workingHours?: WorkingHours;
+  /** The root `pty` block (the PTY host daemon); unset when absent. */
+  pty?: PtyConfig;
   /** The root `decorators`: commands that add badges, a sort and groups to the sidebar's workspace cards. Unset when none are configured. */
   decorators?: DecoratorSpec[];
   /** `bindings`: per pane, a free key mapped to a command or a text for an agent; unset when the block is absent or empty. */
@@ -2944,6 +2953,22 @@ function readRootBlocks(p: Problems, raw: JsonObject, layers: RootLayers): void 
   layers.logs = parseLogs(p, raw.logs);
 }
 
+/** `pty`: the scrollback each hosted terminal keeps. Unset when the block is absent or empty. */
+function parsePty(p: Problems, pty: Json | undefined): PtyConfig | undefined {
+  if (isAbsent(pty)) return undefined;
+
+  if (!isRecord(pty)) {
+    p.add("pty", `expected a mapping with ${PTY_KEYS.join(", ")}`);
+
+    return undefined;
+  }
+
+  p.unknownKeys(pty, PTY_KEYS, "pty");
+  const scrollbackKib = p.positiveInt(pty, "scrollback-kib", "pty");
+
+  return scrollbackKib === undefined ? undefined : { scrollbackKib };
+}
+
 /** `perf`: the idle window, the live export switch and the usage interval. */
 function readPerf(p: Problems, perf: Json | undefined, out: RootLayers["perf"]): void {
   if (isAbsent(perf)) return;
@@ -3036,6 +3061,9 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   const bindings = parseBindings(p, raw.bindings);
 
   if (bindings) layers.bindings = bindings;
+  const pty = parsePty(p, raw.pty);
+
+  if (pty) layers.pty = pty;
   readPerf(p, raw.perf, layers.perf);
   readGuard(p, raw.guard, layers.guard);
 
@@ -3149,14 +3177,6 @@ export function resolveConfig(
   return { ...config, checkQueue: { ...config.checkQueue, classes: layers.checkClasses } };
 }
 
-/**
- * A layer whose `ide` names an editor, written as a name or a mapping with `name` and no `link`, gets
- * `{ name, link: null }`. A plain name then layers under a mapping that sets only `github`, and naming a
- * different editor drops a lower layer's `link` for the other editor.
- */
-/** Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it. */
-export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
-
 /** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
 const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
 
@@ -3175,6 +3195,11 @@ function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
   return { ...raw, "check-queue": checkQueue };
 }
 
+/**
+ * A layer whose `ide` names an editor, written as a name or a mapping with `name` and no `link`, gets
+ * `{ name, link: null }`. A plain name then layers under a mapping that sets only `github`, and naming a
+ * different editor drops a lower layer's `link` for the other editor.
+ */
 function ideAsMapping(layer: Json | undefined): Json | undefined {
   if (!isRecord(layer)) {
     return layer;
@@ -3194,7 +3219,7 @@ function ideAsMapping(layer: Json | undefined): Json | undefined {
 }
 
 /** Load a config file for `repo` with the root layers applied. A missing file means the root layers alone. */
-export function loadConfigFile(file: string, repo: string | undefined): ProjectConfig {
+function loadConfigFile(file: string, repo: string | undefined): ProjectConfig {
   const raw = existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : undefined;
 
   return resolveConfig(raw, repo, file);

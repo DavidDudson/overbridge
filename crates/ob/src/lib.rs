@@ -4,7 +4,6 @@
 
 use std::ffi::OsString;
 
-
 /// The environment variable naming the TypeScript CLI to run.
 pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
 
@@ -101,8 +100,8 @@ mod tests {
     #[test]
     fn the_read_only_commands_are_ported() {
         let status = args(&["status", "--json"]);
-        let config = args(&["config", "get", "agent"]);
-        let other = args(&["config", "set", "a", "b"]);
+        let config = args(&["config", "set", "agent", "x"]);
+        let other = args(&["phase"]);
 
         assert_eq!(
             [&status, &config, &other].map(|arg| route(PORTED, arg)),
@@ -134,6 +133,11 @@ mod tests {
     #[case(&["repo", "unlock"], Route::Rust)]
     #[case(&["repo"], Route::Rust)]
     #[case(&["init"], Route::Rust)]
+    #[case(&["diff", "open", "a.rs", "--web"], Route::Rust)]
+    #[case(&["diff", "panel", "close"], Route::Rust)]
+    #[case(&["diff", "--toggle", "mode"], Route::Rust)]
+    #[case(&["diff", "pane"], Route::TypeScript)]
+    #[case(&["diff", "--stats"], Route::TypeScript)]
     fn the_repo_commands_are_served_by_ob_work(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(WORK, &args(words)), want);
     }
@@ -144,6 +148,8 @@ mod tests {
     #[case(&["tab", "w1", "--prompt", "hi"], Route::Rust)]
     #[case(&["thaw", "w1"], Route::Rust)]
     #[case(&["next"], Route::Rust)]
+    #[case(&["keys"], Route::Rust)]
+    #[case(&["keyss"], Route::TypeScript)]
     #[case(&["nexts"], Route::TypeScript)]
     #[case(&["icebox", "w1"], Route::Rust)]
     #[case(&["block", "w1", "--on", "w2"], Route::Rust)]

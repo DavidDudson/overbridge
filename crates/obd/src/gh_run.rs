@@ -1,0 +1,306 @@
+//! `POST /gh/read` and `POST /gh/invalidate` answered in obd.
+//!
+//! Ports the two routes of `src/server.ts` over `ob_gh::handle_read` and `ob_gh::handle_invalidate`, whose decisions
+//! are checked against the TS `GhBulk` in `ob-gh`. The item store shares the client and rate gate of the PR list refresh, so the
+//! routes exist only once [`crate::prlist_run::install`] has built them; until then the TS server answers. With
+//! `gh-bulk.enabled: false` every read is live (a throwaway store, `fresh` set), as the TS server does. A write's
+//! invalidation also goes to the TS server, which still holds the PR context store that obd has not taken over yet.
+
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ob_config::{ROOT_CONFIG_FILE, load_root_layers};
+use ob_gh::{
+    GhBulk, GhBulkPolicy, GhRequest, GraphQl, handle_invalidate, parse_invalidation,
+    parse_request, request_problem, run_gh_request,
+};
+use serde_json::{Value, json};
+
+use crate::files::meta_dir;
+use crate::handler::Reply;
+use crate::watch_stacks::repo_slugs;
+
+/// The path of the read route.
+pub(crate) const READ: &str = "/gh/read";
+
+/// The path of the invalidation route.
+pub(crate) const INVALIDATE: &str = "/gh/invalidate";
+
+/// The largest read request: 200 numbers or 50 branches or a 1,000 character query, with headroom.
+pub(crate) const BODY_MAX: usize = 1 << 20;
+
+/// Misses of one repo that start within this window share a query (the TS store's default).
+pub const BULK_WINDOW: Duration = Duration::from_millis(100);
+
+/// How long the TS server may take to drop its context entries.
+const FORWARD_LIMIT: Duration = Duration::from_millis(800);
+
+type Answering = Pin<Box<dyn Future<Output = Reply> + Send>>;
+
+/// What `gh-bulk` of the root config says: whether the store is on, and how long it holds things.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    /// `false`: every read goes to GitHub.
+    pub enabled: bool,
+    /// The holding times.
+    pub policy: GhBulkPolicy,
+}
+
+fn seconds(block: &Value, key: &str, fallback: u64) -> u64 {
+    block
+        .get(key)
+        .and_then(Value::as_u64)
+        .map_or(fallback, |count| count.saturating_mul(1000))
+}
+
+impl Settings {
+    /// The `ghBulk` block as the root config prints it; a missing key keeps its default.
+    fn from_json(block: &Value) -> Self {
+        let base = GhBulkPolicy::default();
+        Self {
+            enabled: block.get("enabled") != Some(&Value::Bool(false)),
+            policy: GhBulkPolicy {
+                meta_ttl_ms: seconds(block, "metaTtlSeconds", base.meta_ttl_ms),
+                meta_stale_ms: seconds(block, "metaStaleSeconds", base.meta_stale_ms),
+                state_ttl_ms: seconds(block, "stateTtlSeconds", base.state_ttl_ms),
+                state_settled_ttl_ms: seconds(
+                    block,
+                    "stateSettledTtlSeconds",
+                    base.state_settled_ttl_ms,
+                ),
+                search_ttl_ms: seconds(block, "searchTtlSeconds", base.search_ttl_ms),
+                missing_ttl_ms: seconds(block, "missingTtlSeconds", base.missing_ttl_ms),
+                immutable_ttl_ms: seconds(block, "immutableTtlSeconds", base.immutable_ttl_ms),
+                low_remaining: block
+                    .get("lowRemaining")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(base.low_remaining),
+                max_entries: block
+                    .get("maxEntries")
+                    .and_then(Value::as_u64)
+                    .and_then(|count| usize::try_from(count).ok())
+                    .unwrap_or(base.max_entries),
+            },
+        }
+    }
+
+    /// Read from the root config under `root`; the defaults when it cannot be read, as the TS server falls back.
+    #[must_use]
+    pub fn load(root: &Path) -> Self {
+        load_root_layers(&root.join(ROOT_CONFIG_FILE))
+            .ok()
+            .and_then(|layers| layers.to_json().get("ghBulk").map(Self::from_json))
+            .unwrap_or_else(|| Self::from_json(&Value::Null))
+    }
+}
+
+/// The routes with the transport erased, so `Core` holds one type.
+#[derive(Clone)]
+pub struct GhHandle {
+    read: Arc<dyn Fn(String) -> Answering + Send + Sync>,
+    invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync>,
+}
+
+impl std::fmt::Debug for GhHandle {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("GhHandle").finish_non_exhaustive()
+    }
+}
+
+fn live(request: GhRequest) -> GhRequest {
+    match request {
+        GhRequest::Items {
+            repo,
+            numbers,
+            need,
+            body,
+            links,
+            heads,
+            ..
+        } => GhRequest::Items {
+            repo,
+            numbers,
+            need,
+            fresh: true,
+            body,
+            links,
+            heads,
+        },
+        GhRequest::Heads {
+            repo,
+            heads,
+            state,
+            limit,
+            ..
+        } => GhRequest::Heads {
+            repo,
+            heads,
+            state,
+            limit,
+            fresh: true,
+        },
+        GhRequest::Search { query, limit, .. } => GhRequest::Search {
+            query,
+            limit,
+            fresh: true,
+        },
+    }
+}
+
+/// The repos a workspace holds, as `owner/name`: what a write by its agent may have changed.
+#[must_use]
+pub(crate) fn repos_of_workspace(root: &Path, name: &str) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(meta_dir(root).join("state.json")) else {
+        return Vec::new();
+    };
+    let Ok(state) = serde_json::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(Value::Object(held)) = state.pointer(&format!("/workspaces/{name}/repos")) else {
+        return Vec::new();
+    };
+    let Ok(slugs) = repo_slugs(root) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for repo in held.keys() {
+        if let Some(Some(slug)) = slugs.get(repo)
+            && !out.contains(slug)
+        {
+            out.push(slug.clone());
+        }
+    }
+    out
+}
+
+fn query_value(query: Option<&str>, key: &str) -> Option<String> {
+    let prefix = format!("{key}=");
+    query?
+        .split('&')
+        .find_map(|pair| pair.strip_prefix(prefix.as_str()))
+        .map(decode)
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    char::from(byte)
+        .to_digit(16)
+        .and_then(|digit| u8::try_from(digit).ok())
+}
+
+/// Percent-decoding of a query value; `+` is a space, as `URLSearchParams` reads it.
+fn decode(text: &str) -> String {
+    let mut bytes = text.bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(text.len());
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'+' => out.push(b' '),
+            b'%' => {
+                let mut ahead = bytes.clone();
+                let pair = ahead.next().and_then(hex_digit).zip(ahead.next().and_then(hex_digit));
+                if let Some((high, low)) = pair {
+                    out.push(high.wrapping_shl(4) | low);
+                    bytes = ahead;
+                } else {
+                    out.push(byte);
+                }
+            }
+            _ => out.push(byte),
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+impl GhHandle {
+    /// The routes over `transport` and `gate`-fed store `bulk`; `fresh_bulk` makes the throwaway store a disabled config reads through.
+    /// `upstream` is the TS server's socket, told about each invalidation.
+    #[must_use]
+    pub fn new<Transport: GraphQl>(
+        bulk: GhBulk<Transport>,
+        fresh_bulk: impl Fn() -> GhBulk<Transport> + Send + Sync + 'static,
+        settings: Settings,
+        root: PathBuf,
+        upstream: Option<PathBuf>,
+    ) -> Self {
+        let read_bulk = bulk.clone();
+        let read: Arc<dyn Fn(String) -> Answering + Send + Sync> = Arc::new(move |body| {
+            let store = if settings.enabled {
+                read_bulk.clone()
+            } else {
+                fresh_bulk()
+            };
+            Box::pin(async move { read_body(&store, &body, !settings.enabled).await })
+        });
+        let invalidate: Arc<dyn Fn(Option<String>) -> Answering + Send + Sync> =
+            Arc::new(move |query| {
+                Box::pin(invalidate_call(
+                    bulk.clone(),
+                    root.clone(),
+                    upstream.clone(),
+                    query,
+                ))
+            });
+        Self { read, invalidate }
+    }
+}
+
+/// One invalidation: the store's entries, then the TS server's (best effort).
+async fn invalidate_call<Transport: GraphQl>(
+    bulk: GhBulk<Transport>,
+    root: PathBuf,
+    upstream: Option<PathBuf>,
+    query: Option<String>,
+) -> Reply {
+    let raw = query.as_deref();
+    let scope = match parse_invalidation(
+        query_value(raw, "repo").as_deref(),
+        query_value(raw, "ws").as_deref(),
+        query_value(raw, "numbers").as_deref(),
+    ) {
+        Ok(scope) => scope,
+        Err(problem) => return Reply::json(400, &json!({ "error": problem })),
+    };
+    let answer = handle_invalidate(&bulk, &scope, |name| repos_of_workspace(&root, name));
+    if let Some(sock) = upstream {
+        let target = query.map_or_else(
+            || INVALIDATE.to_owned(),
+            |text| format!("{INVALIDATE}?{text}"),
+        );
+        // best effort: the TS server's own entries only go a little staler when this fails
+        let _sent = crate::upstream::post(&sock, &target, FORWARD_LIMIT)
+            .await
+            .is_ok();
+    }
+    Reply::json(200, &answer)
+}
+
+/// One read: a bad body or request is a 400; `live` reads past the store (the config turned it off).
+async fn read_body<Transport: GraphQl>(
+    bulk: &GhBulk<Transport>,
+    body: &str,
+    live_read: bool,
+) -> Reply {
+    let request = match parse_request(body) {
+        Ok(request) => request,
+        Err(problem) => return Reply::json(400, &json!({ "error": problem })),
+    };
+    if let Some(problem) = request_problem(&request) {
+        return Reply::json(400, &json!({ "error": problem }));
+    }
+    let request = if live_read { live(request) } else { request };
+    match run_gh_request(bulk, &request).await {
+        Ok(reply) => Reply::json(200, &serde_json::to_value(reply).unwrap_or(Value::Null)),
+        Err(err) => Reply::json(500, &json!({ "error": err })),
+    }
+}
+
+/// Answer one `POST /gh/read`.
+pub(crate) async fn answer_read(handle: &GhHandle, body: &[u8]) -> Reply {
+    (handle.read)(String::from_utf8_lossy(body).into_owned()).await
+}
+
+/// Answer one `POST /gh/invalidate`; `query` is the raw query string.
+pub(crate) async fn answer_invalidate(handle: &GhHandle, query: Option<&str>) -> Reply {
+    (handle.invalidate)(query.map(str::to_owned)).await
+}

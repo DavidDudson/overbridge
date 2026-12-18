@@ -4,6 +4,7 @@
 ob-checkq = 1    # pass.rs: serde serialize_with fixes the by-reference signature
 ob-hook = 1
 ob-proto = 4
+ob-pty = 1      # tests/daemon.rs: the shared fake has helpers that file does not drive
 ob-shellview = 1
 obd-client = 2
 xtask = 1
