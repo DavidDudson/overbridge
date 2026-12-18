@@ -610,12 +610,6 @@ async function runUpgrade({ rest }: Ctx): Promise<number> {
   });
 }
 
-async function runMods({ rest }: Ctx): Promise<number> {
-  const { modsCommand } = await import("./mods-cmd");
-
-  return modsCommand(rest);
-}
-
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
@@ -1214,7 +1208,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["pass-tick", runPassTick],
   ["upgrade", runUpgrade],
-  ["mods", runMods],
   ["top", runTop],
   ["server", runServer],
   ["serve", runServe],

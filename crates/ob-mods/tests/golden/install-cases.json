@@ -1,0 +1,975 @@
+{
+  "cases": [
+    {
+      "name": "install-clone",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\",\"version\":\"1.0.0\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 0,
+      "text": "installed cloned (cloned@overbridge-mods) from https://example.test/me/cloned.git; each workspace Claude started from now on loads it",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"cloned\",\n      \"source\": \"./cloned\"\n    }\n  ]\n}\n",
+        "mods/cloned": "<dir>",
+        "mods/cloned/.claude-plugin": "<dir>",
+        "mods/cloned/.claude-plugin/plugin.json": "{\"name\":\"cloned\",\"version\":\"1.0.0\"}",
+        "mods/cloned/.git": "<dir>"
+      }
+    },
+    {
+      "name": "install-clone-named",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git",
+        "--name",
+        "mine"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 0,
+      "text": "installed mine (cloned@overbridge-mods) from https://example.test/me/cloned.git; each workspace Claude started from now on loads it",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"cloned\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n",
+        "mods/mine": "<dir>",
+        "mods/mine/.claude-plugin": "<dir>",
+        "mods/mine/.claude-plugin/plugin.json": "{\"name\":\"cloned\"}",
+        "mods/mine/.git": "<dir>"
+      }
+    },
+    {
+      "name": "install-clone-named-equals",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git",
+        "--name=mine"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 0,
+      "text": "installed mine (cloned@overbridge-mods) from https://example.test/me/cloned.git; each workspace Claude started from now on loads it",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"cloned\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n",
+        "mods/mine": "<dir>",
+        "mods/mine/.claude-plugin": "<dir>",
+        "mods/mine/.claude-plugin/plugin.json": "{\"name\":\"cloned\"}",
+        "mods/mine/.git": "<dir>"
+      }
+    },
+    {
+      "name": "install-scp-url-default-name",
+      "argv": [
+        "install",
+        "git@example.test:me/foo.git"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "foo": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"foo\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 0,
+      "text": "installed foo (foo@overbridge-mods) from git@example.test:me/foo.git; each workspace Claude started from now on loads it",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"foo\",\n      \"source\": \"./foo\"\n    }\n  ]\n}\n",
+        "mods/foo": "<dir>",
+        "mods/foo/.claude-plugin": "<dir>",
+        "mods/foo/.claude-plugin/plugin.json": "{\"name\":\"foo\"}",
+        "mods/foo/.git": "<dir>"
+      }
+    },
+    {
+      "name": "install-link",
+      "argv": [
+        "install",
+        "{dir}/src/linked"
+      ],
+      "dirs": [],
+      "files": {
+        "src/linked/.claude-plugin/plugin.json": "{\"name\":\"linked\",\"version\":\"0.2.0\"}"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "installed linked (linked@overbridge-mods) from {dir}/src/linked; each workspace Claude started from now on loads it",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"linked\",\n      \"source\": \"./linked\"\n    }\n  ]\n}\n",
+        "mods/linked": "-> {dir}/src/linked"
+      }
+    },
+    {
+      "name": "install-link-trailing-slash",
+      "argv": [
+        "install",
+        "{dir}/src/linked/"
+      ],
+      "dirs": [],
+      "files": {
+        "src/linked/.claude-plugin/plugin.json": "{\"name\":\"linked\"}"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "installed linked (linked@overbridge-mods) from {dir}/src/linked/; each workspace Claude started from now on loads it",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"linked\",\n      \"source\": \"./linked\"\n    }\n  ]\n}\n",
+        "mods/linked": "-> {dir}/src/linked"
+      }
+    },
+    {
+      "name": "install-missing-folder",
+      "argv": [
+        "install",
+        "{dir}/src/none"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: {dir}/src/none does not exist: pass a git URL or a folder holding .claude-plugin/plugin.json",
+      "changed": {}
+    },
+    {
+      "name": "install-bad-name",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git",
+        "--name",
+        "bad/name"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: 'bad/name' is not a valid mod name: use letters, digits, '.', '_' and '-', starting with a letter or digit. Pass one with --name.",
+      "changed": {}
+    },
+    {
+      "name": "install-name-starts-with-dot",
+      "argv": [
+        "install",
+        "{dir}/src/linked",
+        "--name",
+        ".hid"
+      ],
+      "dirs": [],
+      "files": {
+        "src/linked/.claude-plugin/plugin.json": "{\"name\":\"linked\"}"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: '.hid' is not a valid mod name: use letters, digits, '.', '_' and '-', starting with a letter or digit. Pass one with --name.",
+      "changed": {}
+    },
+    {
+      "name": "install-already-there",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/cloned/.claude-plugin/plugin.json": "{\"name\":\"cloned\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"cloned\",\n      \"source\": \"./cloned\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: a mod named 'cloned' is already installed at {dir}/mods/cloned. Remove it with 'overbridge mods rm cloned' or pick another --name.",
+      "changed": {}
+    },
+    {
+      "name": "install-already-a-dangling-link",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [
+        "mods"
+      ],
+      "files": {},
+      "links": {
+        "mods/cloned": "{dir}/nowhere"
+      },
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: a mod named 'cloned' is already installed at {dir}/mods/cloned. Remove it with 'overbridge mods rm cloned' or pick another --name.",
+      "changed": {}
+    },
+    {
+      "name": "install-clone-fails",
+      "argv": [
+        "install",
+        "https://example.test/me/absent.git"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: https://example.test/me/absent.git was not installed: git clone https://example.test/me/absent.git failed:\nfatal: repository 'https://example.test/me/absent.git' not found",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-no-manifest",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          "README.md": "hi"
+        }
+      },
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: https://example.test/me/cloned.git was not installed: it has no .claude-plugin/plugin.json with a name, so it is not a Claude Code plugin",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-manifest-without-name",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          ".claude-plugin/plugin.json": "{}"
+        }
+      },
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: https://example.test/me/cloned.git was not installed: it has no .claude-plugin/plugin.json with a name, so it is not a Claude Code plugin",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-validate-rejects",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}",
+          "./BAD": ""
+        }
+      },
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: https://example.test/me/cloned.git was not installed: claude plugin validate rejects it:\nplugin.json: name is invalid",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-link-validate-rejects-keeps-target",
+      "argv": [
+        "install",
+        "{dir}/src/linked"
+      ],
+      "dirs": [],
+      "files": {
+        "src/linked/.claude-plugin/plugin.json": "{\"name\":\"linked\"}",
+        "src/linked/BAD": ""
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: {dir}/src/linked was not installed: claude plugin validate rejects it:\nplugin.json: name is invalid",
+      "changed": {
+        "mods": "<dir>",
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "install-plugin-name-clash",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/other/.claude-plugin/plugin.json": "{\"name\":\"taken\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"taken\",\n      \"source\": \"./other\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"taken\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: https://example.test/me/cloned.git was not installed: the mod in {dir}/mods/other already has the plugin name 'taken'; remove one with 'overbridge mods rm other'",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"taken\",\n      \"source\": \"./other\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "install-keeps-other-mods",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/other/.claude-plugin/plugin.json": "{\"name\":\"op\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"op\",\n      \"source\": \"./other\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}"
+        }
+      },
+      "underAgent": false,
+      "code": 0,
+      "text": "installed cloned (cloned@overbridge-mods) from https://example.test/me/cloned.git; each workspace Claude started from now on loads it",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"cloned\",\n      \"source\": \"./cloned\"\n    },\n    {\n      \"name\": \"op\",\n      \"source\": \"./other\"\n    }\n  ]\n}\n",
+        "mods/cloned": "<dir>",
+        "mods/cloned/.claude-plugin": "<dir>",
+        "mods/cloned/.claude-plugin/plugin.json": "{\"name\":\"cloned\"}",
+        "mods/cloned/.git": "<dir>"
+      }
+    },
+    {
+      "name": "install-agent",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {
+        "cloned": {
+          "./.claude-plugin/plugin.json": "{\"name\":\"cloned\"}"
+        }
+      },
+      "underAgent": true,
+      "code": 1,
+      "text": "overbridge: mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude",
+      "changed": {}
+    },
+    {
+      "name": "install-no-source",
+      "argv": [
+        "install"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "install-extra-arg",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git",
+        "extra"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "install-name-missing-value",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git",
+        "--name"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: Option '--name <value>' argument missing",
+      "changed": {}
+    },
+    {
+      "name": "install-unknown-flag",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git",
+        "--bogus"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"",
+      "changed": {}
+    },
+    {
+      "name": "install-short-flag",
+      "argv": [
+        "install",
+        "https://example.test/me/cloned.git",
+        "-x"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: Unknown option '-x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-x\"",
+      "changed": {}
+    },
+    {
+      "name": "ls-with-name-flag",
+      "argv": [
+        "ls",
+        "--name",
+        "x"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "rm-with-name-flag",
+      "argv": [
+        "rm",
+        "x",
+        "--name",
+        "y"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "unknown-sub",
+      "argv": [
+        "bogus"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "unknown-sub-agent",
+      "argv": [
+        "bogus"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": true,
+      "code": 1,
+      "text": "overbridge: mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude",
+      "changed": {}
+    },
+    {
+      "name": "ls-extra-arg",
+      "argv": [
+        "ls",
+        "x"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "rm-no-name",
+      "argv": [
+        "rm"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "rm-extra",
+      "argv": [
+        "rm",
+        "a",
+        "b"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>",
+      "changed": {}
+    },
+    {
+      "name": "rm-no-name-agent",
+      "argv": [
+        "rm"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": true,
+      "code": 1,
+      "text": "overbridge: mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude",
+      "changed": {}
+    },
+    {
+      "name": "update-none",
+      "argv": [
+        "update"
+      ],
+      "dirs": [
+        "mods"
+      ],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods",
+      "changed": {}
+    },
+    {
+      "name": "update-missing-dir",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods",
+      "changed": {}
+    },
+    {
+      "name": "update-up-to-date",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": []\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "g: updated (Already up to date.)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "update-pulled",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/g/PULL_APPLY": "{\"NEW.md\":\"new\"}",
+        "mods/g/PULL_OUT": "Updating abc123..def456\nFast-forward\n 1 file changed",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "g: updated ( 1 file changed)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n",
+        "mods/g/.git/HEADREF": "def456",
+        "mods/g/NEW.md": "new"
+      }
+    },
+    {
+      "name": "update-mixed",
+      "argv": [
+        "update"
+      ],
+      "dirs": [
+        "elsewhere"
+      ],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "elsewhere/l/.claude-plugin/plugin.json": "{\"name\":\"lp\"}",
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": []\n}\n"
+      },
+      "links": {
+        "mods/l": "{dir}/elsewhere/l"
+      },
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "f: skipped (not a git checkout)\ng: updated (Already up to date.)\nl: skipped (linked to {dir}/elsewhere/l; edit it there)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    },\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    },\n    {\n      \"name\": \"lp\",\n      \"source\": \"./l\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "update-one",
+      "argv": [
+        "update",
+        "f"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/g/PULL_FAIL": "",
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 0,
+      "text": "f: skipped (not a git checkout)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    },\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "update-unknown-name",
+      "argv": [
+        "update",
+        "nope"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: no mod named 'nope' in {dir}/mods; 'overbridge mods ls' lists them",
+      "changed": {}
+    },
+    {
+      "name": "update-pull-fails",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/g/PULL_FAIL": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "g: kept (git pull --ff-only failed, so it stays on the commit that passed: fatal: Not possible to fast-forward, aborting.)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "update-pulled-then-invalid-reset",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/g/PULL_APPLY": "{\"BAD\":\"\"}",
+        "mods/g/PULL_OUT": "ok",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "g: kept (pulled, but claude plugin validate rejects it:\nplugin.json: name is invalid; reset to abc123, the last commit that passed)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      }
+    },
+    {
+      "name": "update-pulled-then-invalid-reset-fails",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/g/PULL_APPLY": "{\"BAD\":\"\"}",
+        "mods/g/PULL_OUT": "ok",
+        "mods/g/RESET_FAIL": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "g: failed (pulled, but claude plugin validate rejects it:\nplugin.json: name is invalid; could not reset it, so it no longer loads)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/g/.git/HEADREF": "def456",
+        "mods/g/BAD": ""
+      }
+    },
+    {
+      "name": "update-invalid-but-not-moved",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/g/BAD": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "g: failed (claude plugin validate rejects it:\nplugin.json: name is invalid; it no longer loads)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-invalid-no-head",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/g/BAD": "",
+        "mods/g/PULL_APPLY": "{}",
+        "mods/g/NO_HEAD": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "g: failed (claude plugin validate rejects it:\nplugin.json: name is invalid; it no longer loads)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/g/.git/HEADREF": "def456"
+      }
+    },
+    {
+      "name": "update-link-invalid",
+      "argv": [
+        "update"
+      ],
+      "dirs": [
+        "elsewhere"
+      ],
+      "files": {
+        "elsewhere/l/.claude-plugin/plugin.json": "{\"name\":\"lp\"}",
+        "elsewhere/l/BAD": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"lp\",\n      \"source\": \"./l\"\n    }\n  ]\n}\n"
+      },
+      "links": {
+        "mods/l": "{dir}/elsewhere/l"
+      },
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "l: failed (linked to {dir}/elsewhere/l; edit it there, and claude plugin validate rejects it:\nplugin.json: name is invalid)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-folder-no-manifest",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/README.md": "x",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": []\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "f: failed (not a git checkout, and it has no .claude-plugin/plugin.json with a name, so it is not a Claude Code plugin)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-plugin-name-clash",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\"name\":\"same\"}",
+        "mods/b/.claude-plugin/plugin.json": "{\"name\":\"same\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": []\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": false,
+      "code": 1,
+      "text": "a: failed (not a git checkout, and the mod in {dir}/mods/b already has the plugin name 'same'; remove one with 'overbridge mods rm b')\nb: failed (not a git checkout, and the mod in {dir}/mods/a already has the plugin name 'same'; remove one with 'overbridge mods rm a')",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "update-agent",
+      "argv": [
+        "update"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.0.0\"}",
+        "mods/g/.git/HEADREF": "abc123",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "sources": {},
+      "underAgent": true,
+      "code": 1,
+      "text": "overbridge: mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude",
+      "changed": {}
+    }
+  ]
+}

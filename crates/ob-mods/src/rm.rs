@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::failure::Failure;
 use crate::folder::{exists_or_is_link, is_link, valid_name};
-use crate::market::drop_from;
+use crate::market::{Change, rewrite};
 
 /// Remove `name` from the mods folder `dir`: the line to print.
 pub(crate) fn remove(dir: &Path, name: &str) -> Result<String, Failure> {
@@ -25,7 +25,13 @@ pub(crate) fn remove(dir: &Path, name: &str) -> Result<String, Failure> {
     };
 
     removed.map_err(|err| Failure::new(err.to_string()))?;
-    drop_from(dir, name)?;
+    rewrite(
+        dir,
+        &Change {
+            add: &[],
+            drop: &[name.to_owned()],
+        },
+    )?;
 
     Ok(if linked {
         format!(

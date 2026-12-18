@@ -283,7 +283,7 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     Some(reply.code)
 }
 
-/// The real `claude` and `git` that `mods ls` asks about the mods.
+/// The real `claude` and `git` that `mods` asks about the mods.
 #[derive(Debug)]
 struct Programs;
 
@@ -318,7 +318,7 @@ impl ob_mods::Runner for Programs {
     }
 }
 
-/// Run `mods`, `mods ls` or `mods rm` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Run `mods` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -331,6 +331,7 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+    let cwd = std::env::current_dir().ok()?;
     let claude_config = std::env::var("CLAUDE_CONFIG_DIR").ok();
     let bundled =
         ob_mods::package_dir(&|key| std::env::var(key).ok()).map(|package| package.join("mods"));
@@ -342,9 +343,10 @@ fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
             claude_config: claude_config.as_deref(),
             bundled: bundled.as_deref(),
             under_agent: ob_guardprop::under_agent(),
+            cwd: &cwd,
             runner: &Programs,
         },
-    )?;
+    );
 
     // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
     write!(std::io::stdout(), "{}", reply.stdout).unwrap_or_default();

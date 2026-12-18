@@ -139,10 +139,10 @@ fn the_served_words_print_what_typescript_printed() -> Res<()> {
                 claude_config: None,
                 bundled: case.bundled.then_some(bundled.as_path()),
                 under_agent: case.under_agent,
+                cwd: &root,
                 runner: &Fake,
             },
-        )
-        .ok_or_else(|| format!("{}: a served word replies", case.name))?;
+        );
         let printed = if reply.code == 0 {
             &reply.stdout
         } else {
@@ -225,10 +225,10 @@ fn an_overridden_bundled_mod_is_not_validated() -> Res<()> {
             claude_config: None,
             bundled: Some(&bundled),
             under_agent: false,
+            cwd: &root,
             runner: &runner,
         },
-    )
-    .ok_or("ls replies")?;
+    );
 
     assert_eq!(reply.code, 0);
     assert_eq!(
