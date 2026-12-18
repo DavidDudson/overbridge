@@ -4601,6 +4601,7 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-fs",
  "ob-guardprop",
  "ob-history-native",
  "ob-job",
@@ -4609,6 +4610,8 @@ dependencies = [
  "ob-mcp",
  "ob-mods",
  "ob-proc",
+ "ob-propose",
+ "ob-propose-ui",
  "ob-request-cmd",
  "ob-state",
  "ob-testkit",
@@ -4717,6 +4720,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "ob-comments"
+version = "2.0.0"
+dependencies = [
+ "ob-shellview",
+ "regress",
 ]
 
 [[package]]
@@ -4944,6 +4955,7 @@ version = "2.0.0"
 dependencies = [
  "assert_cmd",
  "ob-checkq",
+ "ob-comments",
  "ob-config",
  "ob-fs",
  "ob-guard",
@@ -5128,6 +5140,36 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "ob-propose"
+version = "2.0.0"
+dependencies = [
+ "ob-comments",
+ "ob-fs",
+ "ob-mux",
+ "ob-recommend",
+ "ob-spawn",
+ "ob-ws",
+ "pretty_assertions",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-propose-ui"
+version = "2.0.0"
+dependencies = [
+ "ob-propose",
+ "pretty_assertions",
+ "regex",
+ "rustix",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5396,6 +5438,7 @@ dependencies = [
  "ob-browser",
  "ob-cli",
  "ob-config",
+ "ob-diff",
  "ob-fs",
  "ob-gh",
  "ob-mux",

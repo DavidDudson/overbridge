@@ -177,7 +177,7 @@ export function spawnServer(): boolean {
   return true;
 }
 
-/** The passes obd runs in-process, so the server starts no `pass-tick` child for them (`PASS_ORDER` in `src/pass-schedule.ts`). */
+/** The passes obd runs in-process, (`PASS_ORDER` in `crates/obd/src/pass.rs`). */
 const OBD_PASSES = ["usage", "reap", "reclaim", "priority"];
 
 /** The command and environment that run obd in the foreground: obd is the server, and a second one exits at once. */

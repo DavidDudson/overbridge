@@ -1,0 +1,5 @@
+files  2 → 1  (-50%)
+lines  5 → 2  (-60%)
+  imports    1 block, 1 lines
+  docs       1 file, 2 lines
+

@@ -1,0 +1,766 @@
+{
+ "steps": [
+  {
+   "name": "add three",
+   "op": {
+    "add": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": false
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w b.md",
+      "diff": "d b.md",
+      "applied": false
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true
+     }
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": false,
+      "id": 1,
+      "status": "pending",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w b.md",
+      "diff": "d b.md",
+      "applied": false,
+      "id": 2,
+      "status": "pending",
+      "rev": 0
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 3,
+      "status": "pending",
+      "rev": 0
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 3,
+    "approved": [],
+    "denied": [],
+    "changed": [],
+    "edited": [],
+    "pending": [
+     1,
+     2,
+     3
+    ],
+    "commit": [],
+    "summary": "3 proposals: 0 approved, 0 edited, 0 denied, 0 to revise, 3 pending"
+   }
+  },
+  {
+   "name": "approve 1",
+   "op": {
+    "decide": [
+     1,
+     {
+      "status": "approved",
+      "applied": true
+     }
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w b.md",
+      "diff": "d b.md",
+      "applied": false,
+      "id": 2,
+      "status": "pending",
+      "rev": 0
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 3,
+      "status": "pending",
+      "rev": 0
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [],
+    "changed": [],
+    "edited": [],
+    "pending": [
+     2,
+     3
+    ],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 0 edited, 0 denied, 0 to revise, 2 pending"
+   }
+  },
+  {
+   "name": "change 2",
+   "op": {
+    "decide": [
+     2,
+     {
+      "status": "changed",
+      "note": "shorter",
+      "reported": false
+     }
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w b.md",
+      "diff": "d b.md",
+      "applied": false,
+      "id": 2,
+      "status": "changed",
+      "rev": 0,
+      "note": "shorter",
+      "reported": false
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 3,
+      "status": "pending",
+      "rev": 0
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [],
+    "changed": [
+     {
+      "id": 2,
+      "file": "b.md",
+      "note": "shorter"
+     }
+    ],
+    "edited": [],
+    "pending": [
+     3
+    ],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 0 edited, 0 denied, 1 to revise, 1 pending"
+   }
+  },
+  {
+   "name": "error on 3",
+   "op": {
+    "decide": [
+     3,
+     {
+      "status": "approved",
+      "error": "git apply failed"
+     }
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w b.md",
+      "diff": "d b.md",
+      "applied": false,
+      "id": 2,
+      "status": "changed",
+      "rev": 0,
+      "note": "shorter",
+      "reported": false
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 3,
+      "status": "pending",
+      "rev": 0,
+      "error": "git apply failed"
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [],
+    "changed": [
+     {
+      "id": 2,
+      "file": "b.md",
+      "note": "shorter"
+     }
+    ],
+    "edited": [],
+    "pending": [
+     3
+    ],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 0 edited, 0 denied, 1 to revise, 1 pending"
+   }
+  },
+  {
+   "name": "mark reported",
+   "op": {
+    "mark": true
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w b.md",
+      "diff": "d b.md",
+      "applied": false,
+      "id": 2,
+      "status": "changed",
+      "rev": 0,
+      "note": "shorter",
+      "reported": true
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 3,
+      "status": "pending",
+      "rev": 0,
+      "error": "git apply failed"
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [],
+    "changed": [
+     {
+      "id": 2,
+      "file": "b.md",
+      "note": "shorter"
+     }
+    ],
+    "edited": [],
+    "pending": [
+     3
+    ],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 0 edited, 0 denied, 1 to revise, 1 pending"
+   }
+  },
+  {
+   "name": "revise 2",
+   "op": {
+    "revise": [
+     2,
+     "d2",
+     "w2"
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w2",
+      "diff": "d2",
+      "applied": false,
+      "id": 2,
+      "status": "pending",
+      "rev": 1
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 3,
+      "status": "pending",
+      "rev": 0,
+      "error": "git apply failed"
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [],
+    "changed": [],
+    "edited": [],
+    "pending": [
+     2,
+     3
+    ],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 0 edited, 0 denied, 0 to revise, 2 pending"
+   }
+  },
+  {
+   "name": "edit 2",
+   "op": {
+    "decide": [
+     2,
+     {
+      "status": "edited",
+      "applied": true
+     }
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w2",
+      "diff": "d2",
+      "applied": true,
+      "id": 2,
+      "status": "edited",
+      "rev": 1
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 3,
+      "status": "pending",
+      "rev": 0,
+      "error": "git apply failed"
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [],
+    "changed": [],
+    "edited": [
+     2
+    ],
+    "pending": [
+     3
+    ],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md",
+       "b.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 1 edited, 0 denied, 0 to revise, 1 pending"
+   }
+  },
+  {
+   "name": "deny 3",
+   "op": {
+    "decide": [
+     3,
+     {
+      "status": "denied",
+      "applied": false
+     }
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w2",
+      "diff": "d2",
+      "applied": true,
+      "id": 2,
+      "status": "edited",
+      "rev": 1
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": false,
+      "id": 3,
+      "status": "denied",
+      "rev": 0
+     }
+    ]
+   },
+   "result": {
+    "ok": true,
+    "done": true,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [
+     3
+    ],
+    "changed": [],
+    "edited": [
+     2
+    ],
+    "pending": [],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md",
+       "b.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 1 edited, 1 denied, 0 to revise, 0 pending"
+   }
+  },
+  {
+   "name": "pids",
+   "op": {
+    "pids": [
+     11,
+     22
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 4,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": true,
+      "id": 1,
+      "status": "approved",
+      "rev": 0
+     },
+     {
+      "dir": "/r",
+      "file": "b.md",
+      "kind": "markdown",
+      "why": "w2",
+      "diff": "d2",
+      "applied": true,
+      "id": 2,
+      "status": "edited",
+      "rev": 1
+     },
+     {
+      "dir": "/s",
+      "file": "a.md",
+      "kind": "docs",
+      "why": "w a.md",
+      "diff": "d a.md",
+      "applied": false,
+      "id": 3,
+      "status": "denied",
+      "rev": 0
+     }
+    ],
+    "waiter": 11,
+    "ui": 22
+   },
+   "result": {
+    "ok": true,
+    "done": true,
+    "total": 3,
+    "approved": [
+     1
+    ],
+    "denied": [
+     3
+    ],
+    "changed": [],
+    "edited": [
+     2
+    ],
+    "pending": [],
+    "commit": [
+     {
+      "dir": "/r",
+      "files": [
+       "a.md",
+       "b.md"
+      ]
+     }
+    ],
+    "summary": "3 proposals: 1 approved, 1 edited, 1 denied, 0 to revise, 0 pending"
+   }
+  },
+  {
+   "name": "add after done restarts",
+   "op": {
+    "add": [
+     {
+      "dir": "/r",
+      "file": "c.md",
+      "kind": "rules",
+      "why": "w c.md",
+      "diff": "d c.md",
+      "applied": false
+     }
+    ]
+   },
+   "batch": {
+    "v": 1,
+    "nextId": 2,
+    "proposals": [
+     {
+      "dir": "/r",
+      "file": "c.md",
+      "kind": "rules",
+      "why": "w c.md",
+      "diff": "d c.md",
+      "applied": false,
+      "id": 1,
+      "status": "pending",
+      "rev": 0
+     }
+    ],
+    "ui": 22,
+    "waiter": 11
+   },
+   "result": {
+    "ok": true,
+    "done": false,
+    "total": 1,
+    "approved": [],
+    "denied": [],
+    "changed": [],
+    "edited": [],
+    "pending": [
+     1
+    ],
+    "commit": [],
+    "summary": "1 proposals: 0 approved, 0 edited, 0 denied, 0 to revise, 1 pending"
+   }
+  }
+ ],
+ "errs": [
+  "no proposal 9 (have 1)",
+  "no proposal 9 (have 1)",
+  "proposal 1 is denied: only a pending or changed proposal can be revised"
+ ]
+}

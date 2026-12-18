@@ -1,0 +1,22 @@
+diff --git a/src/a.ts b/src/a.ts
+index 1111111..2222222 100644
+--- a/src/a.ts
++++ b/src/a.ts
+@@ -1,7 +1,8 @@
+ import { x } from "./x";
++import { y } from "./y";
+ 
+ export function f() {
+-  return x;
++  return x + y;
+ }
+ 
+ export const z = 1;
+diff --git a/README.md b/README.md
+index 3333333..4444444 100644
+--- a/README.md
++++ b/README.md
+@@ -1,2 +1,2 @@
+-old title
++new title
+ text

@@ -7,7 +7,6 @@
 pub mod agent_gate;
 pub mod agy;
 mod classify;
-mod comments;
 #[cfg(test)]
 mod corpus_tests;
 mod cpu;

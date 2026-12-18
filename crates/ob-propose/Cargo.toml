@@ -1,0 +1,33 @@
+[package]
+name = "ob-propose"
+description = "The propose-changes approval gate: the proposal batch, its store, what counts as a proposal, and the commands that drive them (src/change-proposal*.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_propose"
+
+[dependencies]
+ob-comments = { path = "../ob-comments" }
+ob-fs = { path = "../ob-fs" }
+ob-mux = { path = "../ob-mux" }
+ob-recommend = { path = "../ob-recommend" }
+ob-spawn = { path = "../ob-spawn" }
+ob-ws = { path = "../ob-ws" }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

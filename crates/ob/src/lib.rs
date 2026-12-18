@@ -67,6 +67,12 @@ pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 /// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 
+/// The commands `ob-propose` runs with the process's stdout, stderr and exit code: `propose add`, `update`, `status`, `clear`.
+pub const PROPOSE: &[Ported] = ob_propose::ROUTES;
+
+/// The commands `ob-propose-ui` runs: the review pane, `propose-ui`.
+pub const PROPOSE_UI: &[Ported] = ob_propose_ui::ROUTES;
+
 /// The commands `ob-mods` runs with the process's stdout, stderr and exit code: `mods` and `upgrade`.
 pub const MODS: &[Ported] = ob_mods::ROUTES;
 
@@ -149,8 +155,8 @@ mod tests {
     #[case(&["diff", "open", "a.rs", "--web"], Route::Rust)]
     #[case(&["diff", "panel", "close"], Route::Rust)]
     #[case(&["diff", "--toggle", "mode"], Route::Rust)]
-    #[case(&["diff", "pane"], Route::TypeScript)]
-    #[case(&["diff", "--stats"], Route::TypeScript)]
+    #[case(&["diff", "pane"], Route::Rust)]
+    #[case(&["diff", "--stats"], Route::Rust)]
     fn the_repo_commands_are_served_by_ob_work(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(WORK, &args(words)), want);
     }

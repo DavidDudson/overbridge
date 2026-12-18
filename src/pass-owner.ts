@@ -1,32 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isPassName, type PassName } from "./pass-schedule";
-import { isNumber, isRecord, isString } from "./util";
+import { isNumber, isRecord } from "./util";
 
-/** What obd can own: the tick passes, and the live stats export, which has its own timer in both servers. */
-export type OwnedPass = PassName | "export";
-
-const isOwnedPass = (s: string): s is OwnedPass => s === "export" || isPassName(s);
-
-/** A marker not refreshed within this long is stale (obd wedged, or its pid reused), so its passes go back to the pass-tick child. */
+/** A marker not refreshed within this long is stale (obd wedged, or its pid reused), so the sidebars take the watch tick back. */
 const MARKER_MAX_AGE_MS = 60_000;
-
-/** The passes named by marker text whose owner `alive` says is running and whose heartbeat is fresh; empty for a missing, malformed or stale marker, so a crashed or wedged obd hands its passes back. */
-export function ownedPasses(text: string | undefined, alive: (pid: number) => boolean, now: number): ReadonlySet<OwnedPass> {
-  if (text === undefined) return new Set();
-
-  try {
-    const raw: unknown = JSON.parse(text);
-
-    if (!isRecord(raw) || !isNumber(raw.pid) || !isNumber(raw.at) || !Array.isArray(raw.passes)) return new Set();
-
-    if (now - raw.at > MARKER_MAX_AGE_MS || !alive(raw.pid)) return new Set();
-
-    return new Set(raw.passes.filter(isString).filter(isOwnedPass));
-  } catch {
-    return new Set();
-  }
-}
 
 /** `<meta>/obd-watch.json`: written by the obd that runs the watch tick itself, refreshed on each of its polls. */
 const watchMarkerPath = (meta: string) => join(meta, "obd-watch.json");
@@ -52,6 +29,3 @@ export function obdOwnsWatch(meta: string, alive: (pid: number) => boolean, now 
     return false;
   }
 }
-
-/** `due` without the passes obd runs. */
-export const withoutOwned = (due: readonly PassName[], owned: ReadonlySet<OwnedPass>): PassName[] => due.filter((p) => !owned.has(p));
