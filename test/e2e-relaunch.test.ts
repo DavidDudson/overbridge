@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { transcriptDir } from "../src/layout";
-import { CLI, env, root, tmp, ws, useE2e } from "./helpers/e2e";
+import { CLI, cliShell, env, root, tmp, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
@@ -25,7 +25,7 @@ beforeAll(() => {
     [
       "#!/bin/sh",
       'echo "CM=${CLAUDE_CODE_EXPERIMENTAL_CODE_MODE-unset} NAME=$OVERBRIDGE_NAME ARGS=$*" >> "$RUNS"',
-      'if [ -n "$ACTION" ] && [ ! -e "$RUNS.acted" ]; then touch "$RUNS.acted"; "$BUN" "$CLI" $ACTION > "$RUNS.out" 2>&1; echo "exit=$?" >> "$RUNS.out"; fi',
+      'if [ -n "$ACTION" ] && [ ! -e "$RUNS.acted" ]; then touch "$RUNS.acted"; $CLI_CMD $ACTION > "$RUNS.out" 2>&1; echo "exit=$?" >> "$RUNS.out"; fi',
       'if [ -n "$EXIT_FIRST" ] && [ ! -e "$RUNS.exited" ]; then touch "$RUNS.exited"; exit 1; fi',
       'if [ -n "$WRAP" ]; then sleep 30 & echo $! >> "$RUNS.pids"; wait; else exec sleep 30; fi',
       "",
@@ -42,7 +42,7 @@ const supervise = (name: string, extra: Record<string, string> = {}, args: strin
   const p = Bun.spawn({
     cmd: [process.execPath, CLI, "claude", name, ...args],
     cwd: tmp,
-    env: { ...env(), CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1", PATH: `${bin()}:${process.env.PATH}`, RUNS: runs, BUN: process.execPath, CLI, ...extra },
+    env: { ...env(), CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1", PATH: `${bin()}:${process.env.PATH}`, RUNS: runs, CLI_CMD: cliShell(), ...extra },
     stdout: "pipe",
     stderr: "pipe",
   });

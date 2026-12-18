@@ -3,6 +3,7 @@
 
 use std::io::IsTerminal as _;
 use std::path::Path;
+use std::process::Command;
 
 use serde_json::Value;
 
@@ -11,7 +12,7 @@ use ob_pty::supervise::read_launcher;
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::layout::ORCHESTRATION;
-use crate::order::pid_alive;
+use crate::order::{PS_LIMIT, pid_alive};
 use crate::state::read_state_value;
 
 const MAX_ANCESTORS: usize = 64;
@@ -34,8 +35,17 @@ impl Caller {
     }
 }
 
-/// The parent of `pid` from `/proc`; none when it has none, or the system has no `/proc`.
+/// The parent of `pid`: from `/proc` where there is one, else from one bounded `ps`; none when it has none.
 fn parent_of(pid: u32) -> Option<u32> {
+    if !Path::new("/proc/self").exists() {
+        let asked = ob_spawn::capture(
+            Command::new("ps").args(["-o", "ppid=", "-p", &pid.to_string()]),
+            PS_LIMIT,
+        )
+        .ok()?;
+
+        return asked.success.then(|| asked.stdout.parse().ok())?;
+    }
     let text =
         std::fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("stat")).ok()?;
     let (_, rest) = text.rsplit_once(')')?;
@@ -59,11 +69,8 @@ fn ancestry(pid: u32) -> Vec<u32> {
     chain
 }
 
-/// The caller, as `currentCaller` finds it. A system without `/proc` is TypeScript's.
+/// The caller, as `currentCaller` finds it.
 pub(crate) fn current_caller(ctx: &Ctx<'_>) -> Result<Caller, Failure> {
-    if !Path::new("/proc/self").exists() {
-        return Err(Failure::Fallback);
-    }
     let state = read_state_value(ctx)?;
     let names: Vec<String> = state
         .as_ref()

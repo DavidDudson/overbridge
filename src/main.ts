@@ -8,10 +8,7 @@ import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { block, blockCallerRefusal } from "./block";
 import { icebox } from "./icebox";
-import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
-import { SessionMode } from "./agent-supervisor";
-import { currentCaller, relaunch, switchModel } from "./relaunch";
-import { getWorkspace, readState } from "./state";
+import { currentCaller } from "./relaunch";
 import { item } from "./item";
 import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
@@ -32,9 +29,7 @@ import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
-const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
-const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
   "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
@@ -820,65 +815,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runRelaunch({ rest }: Ctx): Promise<number> {
-  // everything after the `--` terminator goes to the agent; parseArgs finds it, so a `--` given as an option's value never splits the command
-  const parsed = parseArgs({
-    args: rest,
-    options: {
-      "no-code-mode": { type: "boolean" },
-      chrome: { type: "boolean" },
-      env: { type: "string", multiple: true },
-      prompt: { type: "string" },
-      fresh: { type: "boolean" },
-      force: { type: "boolean" },
-    },
-    allowPositionals: true,
-    strict: true,
-    tokens: true,
-  });
-
-  const terminator = parsed.tokens.find((t) => t.kind === "option-terminator");
-  const agentArgs = terminator ? rest.slice(terminator.index + 1) : [];
-  const names = parsed.positionals.slice(0, parsed.positionals.length - agentArgs.length);
-  const { values } = parsed;
-
-  if (names.length !== 1) throw new OverbridgeError(RELAUNCH_USAGE);
-  const launch = launchFromFlags({ noCodeMode: values["no-code-mode"], chrome: values.chrome, env: values.env, args: agentArgs });
-
-  const handoff = relaunch(cmd.requireWs(names[0]!), {
-    launch,
-    prompt: values.prompt,
-    session: values.fresh ? SessionMode.Fresh : SessionMode.Continue,
-    force: values.force,
-  });
-
-  console.log(`relaunching ${names[0]}; handoff at ${handoff}`);
-
-  return 0;
-}
-
-async function runModel({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { fresh: { type: "boolean" }, force: { type: "boolean" } });
-
-  if (positionals.length < 1 || positionals.length > 2) {
-    throw new OverbridgeError(MODEL_USAGE);
-  }
-
-  const ws = cmd.requireWs(positionals[0]!);
-  const model = positionals[1];
-
-  if (model === undefined) {
-    console.log(launchModel(cmd.agentLaunchOf(getWorkspace(readState(), ws))) ?? DEFAULT_MODEL);
-
-    return 0;
-  }
-
-  const handoff = switchModel(ws, model, { session: values.fresh ? SessionMode.Fresh : SessionMode.Continue, force: values.force });
-  console.log(`relaunching ${ws} on ${model}; handoff at ${handoff}`);
-
-  return 0;
-}
-
 async function runBlock({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { on: { type: "string" }, "on-pr": { type: "string" } });
   const ws = positionals[0];
@@ -1222,8 +1158,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["up", runUp],
   ["icebox", runIcebox],
   ["watch", runWatch],
-  ["relaunch", runRelaunch],
-  ["model", runModel],
   ["block", runBlock],
   ["start", runStart],
   ["claude", runClaude],

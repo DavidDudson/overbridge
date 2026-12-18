@@ -1,8 +1,7 @@
 //! `overbridge relaunch <name>` and the restart `overbridge model` asks for (`relaunch` and `switchModel` in `src/relaunch.ts`).
 //!
 //! Writes a handoff, stores the new launch settings and restarts the agent on `/read-handoff`: by asking its supervisor (a request
-//! file and `SIGUSR2`), else by reopening the tab. `--env`, agent arguments after `--` and a restart that needs the multiplexer
-//! of another machine are TypeScript's.
+//! file and `SIGUSR2`), else by reopening the tab.
 
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Map, Value};
@@ -12,6 +11,7 @@ use ob_pty::supervise::{
     Launcher, RelaunchRequest, SessionMode, now_ms, read_launcher, relaunch_request_path,
     write_relaunch_request,
 };
+use ob_ws::launch_fault;
 use ob_ws::{
     Handoff, LaunchFlags, Reason, agent_state, at_rest, is_empty_launch, launch_from_flags,
     only_model_changed, only_shorthands, thaw_first_message, uses_claude_only,
@@ -57,7 +57,15 @@ pub(crate) fn current_launch(record: &Record) -> Result<AgentLaunch, Failure> {
             args: Vec::new(),
             extra: ob_proto::extra::Extra::default(),
         }),
-        Some(stored) => serde_json::from_value(stored.clone()).map_err(|_odd| Failure::Fallback),
+        Some(stored) => {
+            if let Some(fault) = launch_fault(stored) {
+                return Err(Failure::say(format!(
+                    "state record has a bad launch: {fault}"
+                )));
+            }
+
+            serde_json::from_value(stored.clone()).map_err(|odd| Failure::say(odd.to_string()))
+        }
     }
 }
 
@@ -216,7 +224,7 @@ pub(crate) fn relaunch(
     let stored = if is_empty_launch(&opts.launch) {
         None
     } else {
-        Some(serde_json::to_value(&opts.launch).map_err(|_odd| Failure::Fallback)?)
+        Some(serde_json::to_value(&opts.launch).map_err(|odd| Failure::say(odd.to_string()))?)
     };
 
     with_state(ctx, |_ctx, state| {
@@ -294,28 +302,29 @@ fn tab_spec_cwd_of(
 
 /// `overbridge relaunch`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    if words
-        .iter()
-        .any(|word| *word == "--" || word.starts_with("--env"))
-    {
-        return Err(Failure::Fallback);
-    }
     let parsed = parse(
         words,
-        &["prompt"],
+        &["prompt", "env"],
         &["no-code-mode", "chrome", "fresh", "force"],
     )?;
-    let [asked] = parsed.positionals.as_slice() else {
+    // everything after the `--` terminator goes to the agent and is a positional too; a `--` given as an option's value was refused
+    // as ambiguous by the parse, so the first one left is the terminator
+    let agent_args: Vec<&str> = words
+        .iter()
+        .position(|word| *word == "--")
+        .map_or_default(|at| words.iter().skip(at.saturating_add(1)).copied().collect());
+    let names = parsed.positionals.len().saturating_sub(agent_args.len());
+    let [asked] = parsed.positionals.get(..names).unwrap_or_default() else {
         return Err(Failure::say(USAGE));
     };
-    let ws = require_ws(ctx, Some(asked))?;
     let launch = launch_from_flags(&LaunchFlags {
         no_code_mode: parsed.flag("no-code-mode"),
         chrome: parsed.flag("chrome"),
-        env: Vec::new(),
-        args: Vec::new(),
+        env: parsed.all("env").to_vec(),
+        args: agent_args.iter().map(|word| (*word).to_owned()).collect(),
     })
-    .map_err(|_fault| Failure::Fallback)?;
+    .map_err(|fault| Failure::say(fault.to_string()))?;
+    let ws = require_ws(ctx, Some(asked))?;
     let record = read_workspace(ctx, &ws)?;
     let handoff = relaunch(
         ctx,
@@ -335,5 +344,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         },
     )?;
 
-    writeln!(ctx.out, "relaunching {ws}; handoff at {handoff}").map_err(|_closed| Failure::Fallback)
+    drop(writeln!(ctx.out, "relaunching {ws}; handoff at {handoff}"));
+
+    Ok(())
 }
