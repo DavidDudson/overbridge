@@ -305,6 +305,21 @@ fn a_lone_dash_and_an_inline_dash_value_are_taken() {
 }
 
 #[test]
+fn a_failing_env_command_carries_its_stderr() {
+    let dir = tempfile::tempdir().unwrap();
+    let system = shell::System { warn: |_| {} };
+
+    assert_eq!(
+        system.capture("echo boom >&2; exit 3", dir.path()),
+        Err(CaptureError {
+            command: "echo boom >&2; exit 3".to_owned(),
+            dir: dir.path().display().to_string(),
+            reason: "boom".to_owned(),
+        })
+    );
+}
+
+#[test]
 fn grep_takes_what_javascript_takes() {
     let ok = ["ok", "(?<=a)b", r"\d+", "^(a|b)$"];
 
@@ -312,7 +327,7 @@ fn grep_takes_what_javascript_takes() {
         assert_eq!(compile_grep(source).is_ok(), true, "{source}");
     }
     assert_eq!(
-        compile_grep("(").err(),
+        compile_grep("(").err().map(|refusal| refusal.to_string()),
         Some(format!(
             "--grep expects a regular expression (got '(')\n{USAGE}"
         ))
@@ -347,7 +362,7 @@ impl Fake {
 }
 
 impl Deps for Fake {
-    fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
+    fn capture(&self, command: &str, dir: &Path) -> Result<String, CaptureError> {
         self.captured
             .borrow_mut()
             .push(format!("{command}@{}", dir.display()));
