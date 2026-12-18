@@ -409,12 +409,22 @@ fn succeeded(message: &str) -> bool {
     digits_then(message).is_some_and(|rest| rest.starts_with(" PRs ready for review"))
 }
 
+/// Why `prs act` refused a command line.
+#[derive(Debug, thiserror::Error)]
+enum ActError {
+    #[error("{USAGE}")]
+    Usage,
+    #[error("not a PR reference: {0}")]
+    BadRef(String),
+}
+
 /// `prs act`: `args` are the words after `act`.
 pub(crate) fn run(env: &Env, gh: &dyn Gh, args: &[&str], io: &mut Io<'_>) -> Exit {
     let message = act(env, gh, args, io.now_ms);
     let (code, line) = match message {
         Ok(text) if succeeded(&text) => (0, text),
-        Ok(text) | Err(text) => (1, format!("overbridge: {text}")),
+        Ok(text) => (1, format!("overbridge: {text}")),
+        Err(err) => (1, format!("overbridge: {err}")),
     };
 
     match writeln!(io.err, "{line}") {
@@ -422,17 +432,17 @@ pub(crate) fn run(env: &Env, gh: &dyn Gh, args: &[&str], io: &mut Io<'_>) -> Exi
     }
 }
 
-fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, String> {
+fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, ActError> {
     let (Some(action), Some(reference)) = (args.first(), args.get(1)) else {
-        return Err(USAGE.to_owned());
+        return Err(ActError::Usage);
     };
     let flag = args.get(2).copied();
 
     if !ACTIONS.contains(action) || flag.is_some_and(|word| word != "--head") {
-        return Err(USAGE.to_owned());
+        return Err(ActError::Usage);
     }
     let Some((repo, number)) = parse_ref(reference) else {
-        return Err(format!("not a PR reference: {reference}"));
+        return Err(ActError::BadRef((*reference).to_owned()));
     };
     let sha = args.get(3).copied().filter(|word| !word.is_empty());
     let target = Target {
