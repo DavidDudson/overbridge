@@ -26,14 +26,20 @@ export interface CodeRabbitConfig {
   flags: string[];
   /** The longest the review may run; it is killed and reported as timed out. */
   timeoutSeconds: number;
+  /** How long a started CodeRabbit check on a PR reads as pending before it counts as absent: CodeRabbit is advisory, so nothing waits on it longer. */
+  pendingSeconds: number;
 }
 
-/** A review takes 7 to 30+ minutes by the CLI's own docs. */
-const DEFAULT_CODERABBIT_TIMEOUT_SECONDS = 1200;
+/** The local CLI is advisory: a panel does not wait past this for it, however long its own docs say a review can take. */
+const DEFAULT_CODERABBIT_TIMEOUT_SECONDS = 300;
+
+const DEFAULT_CODERABBIT_PENDING_SECONDS = 300;
+
+export const MAX_CODERABBIT_PENDING_SECONDS = 3600;
 
 export const MAX_CODERABBIT_TIMEOUT_SECONDS = 7200;
 
-export const DEFAULT_CODERABBIT: CodeRabbitConfig = { enabled: "auto", flags: [], timeoutSeconds: DEFAULT_CODERABBIT_TIMEOUT_SECONDS };
+export const DEFAULT_CODERABBIT: CodeRabbitConfig = { enabled: "auto", flags: [], timeoutSeconds: DEFAULT_CODERABBIT_TIMEOUT_SECONDS, pendingSeconds: DEFAULT_CODERABBIT_PENDING_SECONDS };
 
 /** Flags the config may not set: overbridge sets the scope and the output mode, and a key never belongs in a repo file. */
 const OWNED_FLAGS = ["--agent", "--api-key", "--remote", "--source-branch", "--show-prompts", "--usage", "--committed", "--uncommitted", "--include-untracked", "--base", "--base-commit", "--dir"];
