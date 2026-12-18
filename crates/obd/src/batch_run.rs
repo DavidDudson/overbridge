@@ -201,7 +201,11 @@ impl<Gql: GraphQl> Batcher<Gql> {
                 .query(&batch_query(page), &variables, false)
                 .await
                 .map_err(|err| err.to_string())?;
-            out.extend(parse_batch(&reply, page)?.prs);
+            out.extend(
+                parse_batch(&reply, page)
+                    .map_err(|err| err.to_string())?
+                    .prs,
+            );
         }
         if let Some(views) = &self.wiring.views {
             views(repo, &out);

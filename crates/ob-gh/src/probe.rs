@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::bulk::GraphQl;
+use crate::reply_error::ReplyError;
 
 /// The most PRs one search returns: GraphQL's page limit.
 pub const MAX_PAGE_SIZE: usize = 100;
@@ -53,22 +54,16 @@ pub fn review_search_string(login: &str, org: Option<&str>) -> String {
     format!("is:pr is:open archived:false review-requested:{login}{org} sort:updated-desc")
 }
 
-fn first_error(reply: &Value) -> Option<&str> {
-    reply.pointer("/errors/0/message").and_then(Value::as_str)
-}
-
 /// The probe from a reply. A reply with no `data.search.nodes` is a failure of the whole call.
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no search results.
-pub fn parse_probe(reply: &Value) -> Result<Probe, String> {
+pub fn parse_probe(reply: &Value) -> Result<Probe, ReplyError> {
     let Some(nodes) = reply
         .pointer("/data/search/nodes")
         .and_then(Value::as_array)
     else {
-        return Err(first_error(reply)
-            .unwrap_or("GitHub reply had no search results")
-            .to_owned());
+        return Err(ReplyError::first_or(reply, ReplyError::NoSearch));
     };
     let mut lines: Vec<String> = nodes
         .iter()
@@ -113,5 +108,5 @@ pub async fn read_probe<Gql: GraphQl>(
         .query(PROBE_QUERY, &json!({ "q": query }), forced)
         .await
         .map_err(|err| err.to_string())?;
-    parse_probe(&reply)
+    parse_probe(&reply).map_err(|err| err.to_string())
 }

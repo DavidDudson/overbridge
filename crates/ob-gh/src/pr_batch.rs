@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::gates::{is_rabbit, is_running};
 use crate::prlist_read::PR_FRAGMENT;
+use crate::reply_error::ReplyError;
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reviewers::reviewer_statuses;
 use crate::rows::{checks_cut, map_pr};
@@ -313,7 +314,7 @@ fn held_of(node: Option<&Value>) -> BatchPr {
 ///
 /// # Errors
 /// The reply has no repository, or an alias failed for a reason other than a missing PR: a transient fault is not cached as a deleted PR.
-pub fn parse_batch(reply: &Value, numbers: &[u64]) -> Result<BatchReply, String> {
+pub fn parse_batch(reply: &Value, numbers: &[u64]) -> Result<BatchReply, ReplyError> {
     let errors: Vec<&Value> = reply
         .get("errors")
         .and_then(Value::as_array)
@@ -326,21 +327,17 @@ pub fn parse_batch(reply: &Value, numbers: &[u64]) -> Result<BatchReply, String>
             .first()
             .and_then(|first| str_of(first, "message"))
             .filter(|message| !message.is_empty())
-            .unwrap_or("GitHub reply had no repository")
-            .to_owned());
+            .map_or(ReplyError::NoRepository, |message| {
+                ReplyError::GitHub(message.to_owned())
+            }));
     };
     if let Some(failed) = errors
         .iter()
         .find(|error| str_of(error, "type") != Some("NOT_FOUND") && error_alias(error).is_some())
     {
         return Err(str_of(failed, "message").map_or_else(
-            || {
-                format!(
-                    "GitHub error on {}",
-                    error_alias(failed).unwrap_or_default()
-                )
-            },
-            str::to_owned,
+            || ReplyError::Alias(error_alias(failed).unwrap_or_default().to_owned()),
+            |message| ReplyError::GitHub(message.to_owned()),
         ));
     }
     let prs = numbers
@@ -478,13 +475,13 @@ mod tests {
 
         let timeout = serde_json::json!({ "data": { "repository": { "p1": null } },
             "errors": [{ "type": "RESOURCE_LIMITS", "path": ["repository", "p1"], "message": "too big" }] });
-        assert_eq!(parse_batch(&timeout, &[1]), Err("too big".to_owned()));
+        assert_eq!(parse_batch(&timeout, &[1]), Err(ReplyError::GitHub("too big".to_owned())));
 
         let none = serde_json::json!({ "errors": [{ "message": "Bad credentials" }] });
-        assert_eq!(parse_batch(&none, &[1]), Err("Bad credentials".to_owned()));
+        assert_eq!(parse_batch(&none, &[1]), Err(ReplyError::GitHub("Bad credentials".to_owned())));
         assert_eq!(
             parse_batch(&serde_json::json!({}), &[1]),
-            Err("GitHub reply had no repository".to_owned())
+            Err(ReplyError::NoRepository)
         );
     }
 }
