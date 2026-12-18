@@ -11,6 +11,7 @@ cognitive-complexity-threshold = 10
 enum-variant-size-threshold = 128
 max-fn-params-bools = 1
 excessive-nesting-threshold = 4
+large-error-threshold = 64
 
 # No single-character names: min_ident_chars flags length <= 1, and the default allow-list (i, j, x, ...) is emptied.
 min-ident-chars-threshold = 1

@@ -31,7 +31,7 @@ fn serves_requests_over_stdio_and_clears_its_marker_on_exit() -> Res {
     );
 
     let out = Command::cargo_bin("ob-mcp")?
-        .env("OVERBRIDGE_TS", &cli)
+        .env("OVERBRIDGE_OB", &cli)
         .env("OVERBRIDGE_ROOT", dir.path())
         .env("OVERBRIDGE_NAME", "ws1")
         .env_remove("OVERBRIDGE_TAB")
@@ -58,7 +58,7 @@ fn serves_requests_over_stdio_and_clears_its_marker_on_exit() -> Res {
 fn an_orchestrator_tab_lists_the_orchestrator_tools() -> Res {
     let dir = temp_dir()?;
     let out = Command::cargo_bin("ob-mcp")?
-        .env("OVERBRIDGE_TS", fake_cli(dir.path())?)
+        .env("OVERBRIDGE_OB", fake_cli(dir.path())?)
         .env("OVERBRIDGE_ROOT", dir.path())
         .env("OVERBRIDGE_TAB", "@root")
         .env_remove("OVERBRIDGE_NAME")

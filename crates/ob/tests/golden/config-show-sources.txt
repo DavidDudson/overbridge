@@ -8,3 +8,10 @@ checkq.output.keep-size: 4000000B  # default
 checkq.history.kept-runs: 20  # default
 checkq.queue.load-settle: 1m  # default
 checkq.queue.skip-min-runs: 3  # default
+life.cleanup.gh-timeout: 30s  # default
+life.cleanup.git-timeout: 15m  # default
+life.cleanup.fact-ttl: 2m  # default
+life.cleanup.immutable-max-age: 30d  # default
+life.cleanup.concurrency: 24  # default
+life.cleanup.max-rounds: 6  # default
+life.cleanup.pr-search-limit: 30  # default

@@ -1,13 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { cachedExec, PR_FACT_TTL_MS } from "../src/cleanup-gather";
+import { describe, expect, test } from "bun:test";
 import { Verdict } from "../src/merge-sweep";
 import { createHandler } from "../src/server";
 import { createSweeper, type SweeperDeps } from "../src/server-sweep";
 import { createSweepTrigger, SERVER_CHECK_MS } from "../src/sweep-trigger";
-import type { RunResult } from "../src/util";
 
 const deps = (o: Partial<SweeperDeps> = {}): SweeperDeps => ({
   claim: () => true,
@@ -220,99 +215,5 @@ describe("createSweepTrigger", () => {
     t.now = SERVER_CHECK_MS * 5;
     trigger();
     expect(t.asks).toBe(1);
-  });
-});
-
-describe("cachedExec", () => {
-  let tmp: string;
-  const saved = process.env.OVERBRIDGE_ROOT;
-  beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-ce-")));
-    process.env.OVERBRIDGE_ROOT = tmp;
-  });
-  afterEach(() => {
-    saved === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved);
-    rmSync(tmp, { recursive: true, force: true });
-  });
-
-  const ok = (stdout: string): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
-  const fail: RunResult = { ok: false, code: 1, stdout: "", stderr: "boom" };
-  const view = ["gh", "pr", "view", "12", "--json", "state"];
-
-  test.each([
-    ["repos/{owner}/{repo}/pulls?head={owner}:feat%2Fx&state=all", 1],
-    ["repos/{owner}/{repo}/pulls/12/files", 2],
-  ])("gh api %s is read %d time(s) for two calls", (path, expected) => {
-    let calls = 0;
-    const exec = cachedExec(() => (calls++, ok("{}")), () => 0, new Map());
-    exec(["gh", "api", path], "/a");
-    exec(["gh", "api", path], "/a");
-    expect(calls).toBe(expected);
-  });
-
-  test("a REST PR read is cached like a gh pr read", () => {
-    let calls = 0;
-    const exec = cachedExec(() => (calls++, ok("{}")), () => 0, new Map());
-    const rest = ["gh", "api", "repos/{owner}/{repo}/pulls/12"];
-    exec(rest, "/a");
-    exec(rest, "/a");
-    exec(["gh", "api", "search/issues?q=repo:{owner}/{repo}+is:pr+12&per_page=30"], "/a");
-    exec(["gh", "api", "search/issues?q=repo:{owner}/{repo}+is:pr+12&per_page=30"], "/a");
-    expect(calls).toBe(2);
-  });
-
-  test("a PR read is made once per TTL, per command and directory", () => {
-    let calls = 0;
-    let t = 0;
-    const exec = cachedExec(() => (calls++, ok("{}")), () => t, new Map());
-    exec(view, "/a");
-    exec(view, "/a");
-    expect(calls).toBe(1);
-    exec(view, "/b");
-    expect(calls).toBe(2);
-    t = PR_FACT_TTL_MS;
-    exec(view, "/a");
-    expect(calls).toBe(3);
-  });
-
-  test("git and other gh calls always run", () => {
-    let calls = 0;
-    const exec = cachedExec(() => (calls++, ok("x")));
-    exec(["git", "status"], "/a");
-    exec(["git", "status"], "/a");
-    exec(["gh", "pr", "merge", "1"], "/a");
-    exec(["gh", "pr", "merge", "1"], "/a");
-    expect(calls).toBe(4);
-  });
-
-  test("a failed read is returned as the failure, never cached, and never answered from an old success", () => {
-    let t = 0;
-    let next: RunResult = ok("old");
-    const exec = cachedExec(() => next, () => t, new Map());
-    expect(exec(view, "/a").stdout).toBe("old");
-    t = PR_FACT_TTL_MS + 1;
-    next = fail;
-    expect(exec(view, "/a")).toEqual(fail);
-    expect(exec(view, "/a")).toEqual(fail);
-  });
-
-  test("the PR commits lookup is cached too", () => {
-    let calls = 0;
-    const exec = cachedExec(() => (calls++, ok("[]")), Date.now, new Map());
-    exec(["gh", "api", "repos/{owner}/{repo}/commits/abc/pulls"], "/a");
-    exec(["gh", "api", "repos/{owner}/{repo}/commits/abc/pulls"], "/a");
-    expect(calls).toBe(1);
-  });
-
-  test("expired reads are dropped as new ones are stored", () => {
-    let t = 0;
-    const store = new Map<string, { at: number; stdout: string }>();
-    const exec = cachedExec(() => ok("{}"), () => t, store);
-    exec(view, "/a");
-    exec(view, "/b");
-    expect(store.size).toBe(2);
-    t = PR_FACT_TTL_MS;
-    exec(view, "/c");
-    expect([...store.keys()].map((k) => k.split("\0")[0])).toEqual(["/c"]);
   });
 });

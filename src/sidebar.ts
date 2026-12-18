@@ -64,6 +64,7 @@ import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
+import { CardFeed, CardLane, cardLane, colorOf, type StateCard, readCards } from "./state-card";
 import { helpGroups } from "./help-keys";
 import { type Prompt, promptChunk, promptLine, PromptStepKind } from "./prompt";
 import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
@@ -153,6 +154,8 @@ export interface Entry {
   badge?: TabBadge;
   /** A stopped agent's verdict (`src/finish.ts`): finished, or stalled with work left, which wants you. */
   finish?: Finish;
+  /** What the server's state machine says of this workspace: its headline and chips (`src/state-card.ts`). */
+  card?: StateCard;
   /** A workspace's check queue class icon; it leads the status line, under the agent glyph. */
   priorityIcon?: string;
   /** Its class rose, but processes started under the old class keep their nice until they restart. */
@@ -545,7 +548,9 @@ const watchedOf = (state: State): Set<string> => {
 };
 
 /** Whether `e`'s agent wants you: waiting, background work done, or stopped with work left. A finished or watched one does not. */
-export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolean => {
+export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section" | "card">): boolean => {
+  if (e.card) return !restsInLocalReview(e) && cardLane(e.card) === CardLane.NeedsYou;
+
   if (!e.state || !ATTENTION.includes(e.state)) return false;
 
   // a stop with no verdict yet still wants you: only a finished verdict clears it
@@ -556,6 +561,17 @@ export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolea
   return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
 };
 
+const LANE_OF_CARD: Record<CardLane, Lane> = {
+  [CardLane.NeedsYou]: Lane.NeedsYou,
+  [CardLane.Checking]: Lane.Checking,
+  [CardLane.Waiting]: Lane.Waiting,
+  [CardLane.Watching]: Lane.Watching,
+  [CardLane.Working]: Lane.Working,
+  [CardLane.Stopped]: Lane.Stopped,
+};
+
+const hasTrouble = (e: LaneFacts): boolean => Boolean(e.fault || e.error || e.blocked || e.unsaved);
+
 /** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
 export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
@@ -563,11 +579,13 @@ export function laneOf(e: LaneFacts): Lane | undefined {
   // a review environment is no workspace of the user's: it keeps its own group
   if (e.section === Section.Reviews) return Lane.Reviews;
 
-  if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
+  if (hasTrouble(e)) return Lane.NeedsYou;
 
   if (restsInLocalReview(e)) {
     return Lane.LocalReview;
   }
+
+  if (e.card) return LANE_OF_CARD[cardLane(e.card)];
 
   if (wantsYou(e)) return Lane.NeedsYou;
 
@@ -779,6 +797,8 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.asleep) return withTask(ASLEEP_TEXT, e);
 
+  if (e.card) return withTask(cardText(e.card, e), e);
+
   const lane = laneOf(e);
 
   if (lane === Lane.Checking) return withTask({ text: `checking${e.checks!.running > 1 ? ` ${e.checks!.running}` : ""}`, color: "blue" }, e);
@@ -799,6 +819,15 @@ function statusFor(e: Entry): StatusLine | undefined {
   if (!claude) return undefined;
 
   return withTask(claude, e);
+}
+
+/** The words of a card's status line: its headline, then its chips; a working card keeps what it is doing, which the card does not carry. */
+function cardText({ headline, chips }: StateCard, e: Entry): StatusLine {
+  const working = headline.key === "run.working" && e.state ? stateText(e) : undefined;
+  const lead = working?.text ?? headline.text;
+  const text = [lead, ...chips.map((chip) => chip.text)].join(" · ");
+
+  return { ...(working ?? {}), text, color: working?.color ?? colorOf(headline) };
 }
 
 /** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */
@@ -962,7 +991,7 @@ export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, vie
 };
 
 /** The entry fields that decide a lane. */
-type LaneFacts = Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks">;
+type LaneFacts = Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks" | "card">;
 
 /** What heads entry `e`: its decorator group while the sidebar groups by one, else its lane; an orchestration tab has none. */
 const headingOf = (e: LaneFacts & Pick<Entry, "group">): string | undefined =>
@@ -1366,6 +1395,8 @@ export interface SidebarReaders {
    * Absent, or returning undefined, leaves the cards as they are: with no decorators nothing is read or run.
    */
   decorate?: (list: Entry[], state: State) => Decorated | undefined;
+  /** The state cards by workspace, from the server's `sidebar` view; absent leaves the cards as they are. */
+  cards?: () => ReadonlyMap<string, StateCard>;
 }
 
 /** The cards with their decor, and a failed decorator's one-line error for the footer. */
@@ -1426,9 +1457,6 @@ export function gather(readers: SidebarReaders, last: Model): Model {
 
   if (!stateUnreadable) {
     attempt("agent pane", () => readers.keepAgent?.(state), undefined);
-  }
-
-  if (!stateUnreadable) {
     attempt("merge sweep", readers.sweep, undefined);
     attempt("watch", () => readers.watch?.(state), undefined);
   }
@@ -1439,9 +1467,11 @@ export function gather(readers: SidebarReaders, last: Model): Model {
 
   const stopped = listed.filter((e) => e.section !== Section.Orchestration && e.state === "done" && !e.fault).map((e) => e.tab);
   const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
+  const cards = attempt("state cards", () => readers.cards?.() ?? new Map<string, StateCard>(), new Map<string, StateCard>());
 
   const list = listed.map((raw) => {
-    const e = withFinish(raw, finished.get(raw.tab));
+    const withCard = cards.get(raw.tab);
+    const e = withFinish(withCard ? { ...raw, card: withCard } : raw, finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
     const flagged = fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
 
@@ -1867,7 +1897,7 @@ function startSweepPass(): void {
 }
 
 /** What the pane polls for `self`. The two flags live here: only these readers use them. */
-function createReaders(self: string): SidebarReaders {
+function createReaders(self: string, feed: Pick<CardFeed, "current">): SidebarReaders {
   // an orchestration tab has no diff column
   let diffSeeded = orchestrationTab(self) !== undefined;
   let watchStarted = false;
@@ -1905,6 +1935,7 @@ function createReaders(self: string): SidebarReaders {
     errors: createErrorHintReader(),
     // only the decorators that name the workspaces (the default) run for the cards
     decorate: decorateReader(() => specsFor("workspaces", configuredDecorators())),
+    cards: () => feed.current(),
   };
 }
 
@@ -1936,6 +1967,8 @@ class SidebarPane {
   /** Read once at start, so a pane left running across an upgrade shows the version it runs. */
   private readonly version = overbridgeVersion();
   private readonly readers: SidebarReaders;
+  /** The state cards, read from the server in the background so a poll never waits on them. */
+  private readonly cardFeed: CardFeed;
   /** The root config's `bindings`: read at start, then again only when the file changed (`bindingSource`), never on a poll. */
   private readonly bindings = bindingSource();
   private readonly keys: ReturnType<typeof createBindingController>;
@@ -1979,7 +2012,8 @@ class SidebarPane {
 
   constructor(self: string) {
     this.self = self;
-    this.readers = createReaders(self);
+    this.cardFeed = new CardFeed(readCards, () => this.draw(), (message) => reportError("sidebar", new Error(message), { what: "state cards" }));
+    this.readers = createReaders(self, this.cardFeed);
     const layout = readLayoutSetting();
     this.layoutSetting = layout.setting;
     this.startFault = layout.fault;
@@ -2026,6 +2060,7 @@ class SidebarPane {
     });
     this.timer = setInterval(() => this.tick(), POLL_MS);
     this.stopWatch = watchState(() => paced.request());
+    this.cardFeed.start();
     this.draw();
   }
 
@@ -2037,6 +2072,7 @@ class SidebarPane {
 
   private quit(): void {
     clearInterval(this.timer);
+    this.cardFeed.stop();
     this.events?.stop();
     this.hold("");
     this.stopWatch?.();

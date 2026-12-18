@@ -1515,7 +1515,7 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
   writePhase(ws, known, layer);
 }
 
-export function table(header: string[], rows: string[][]) {
+function table(header: string[], rows: string[][]) {
   const all = [header, ...rows];
   const widths = header.map((_, i) => Math.max(...all.map((r) => (r[i] ?? "").length)));
 

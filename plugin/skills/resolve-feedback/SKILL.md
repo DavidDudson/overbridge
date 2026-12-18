@@ -1,12 +1,10 @@
 ---
 name: resolve-feedback
-description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, pushes and stops (the watch follows CI) and prints a summary table. Given a handle (a PR URL, PR number, work item id or branch name) it first claims that PR's branch in this workspace and syncs it with the remote (the old pickup skill). When the watch wakes the workspace for a failed build, `ci.md` says how to fix it. Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or passes a PR with reviews on it or a PR link, number, item id or branch to clean up.
+description: Action PR review feedback: apply the clear fixes, ask about the ambiguous ones, reply to and resolve bot threads only (never human ones), sync with the default branch, push and stop. Given a PR URL, number, item id or branch it first claims and syncs that PR (the old pickup skill). Use for "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR".
 requires: gh-stack
 ---
 
 # Resolve review feedback
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
@@ -75,7 +73,7 @@ Show the title, branch and URL, and what you are about to do.
 
 ### P2. Claim and check out
 
-Only through `overbridge`, never `git switch`, `git checkout <branch>` or `gh pr checkout`:
+Only through `overbridge`:
 
 ```sh
 overbridge checkout <repo> '#<n>'      # or: overbridge checkout <repo> <branch>
@@ -168,7 +166,7 @@ the file they name, so check the line before acting. Treat its findings like Cop
 
 `ext: fix`: use `ext.fix` from `skill begin` if present (how to apply and reply to feedback).
 
-**Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits, in a fix; leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for is an Ask item, not a Fix.
+Zero-comments mode: when the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits, in a fix; leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for is an Ask item, not a Fix.
 
 In that mode, when the fixes changed code, run `propose-changes` in comments mode after the checks below pass and before the push, and commit the files `propose_review` listed in `commit` as their own commit, then `propose_clear`. A task with only a CI fix or a reply has no new code to recommend on: skip it.
 
@@ -212,8 +210,7 @@ Re-fetch and read `overbridge pr context` again (your push dropped the held bund
 default branch may have moved. If the branch is behind or conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack sync`, then `gh stack
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
-Push, then stop: do not wait on CI. The guard refuses `gh pr checks --watch`, `gh run watch`, and a `for`/`while`/`sleep` loop
-over `gh`. When you need the checks (CI was red before this run, or the watch woke you for it), read them once with
+Push, then stop: do not wait on CI. When you need the checks (CI was red before this run, or the watch woke you for it), read them once with
 `overbridge pr checks <repo> --pr <n>` (a failure's log tail is in `overbridge pr context`; more lines: `overbridge ci logs <repo> --pr <n>`)
 and fix what this branch caused, as `ci.md` (beside this file) says. A pending gate (a check in `ci.gates` that waits on a person) is not a
 failure: tell the user it is waiting on them. Report failures from elsewhere (a broken default branch, a job still failing after its
@@ -225,10 +222,9 @@ follows CI for you: say so, and give the user the PR's checks link instead. Neve
 
 Pushing fixes can raise new bot comments:
 
-- **CodeRabbit.** Never re-request a review (ship-pr's first-review rule is the only ask) or post `@coderabbitai review` after a push: incremental review covers it, and a
-  re-request adds nothing. CodeRabbit never blocks the PR: a running `CodeRabbit` check, a rate limit, a skip or a pause is not a reason to wait or to hold the PR, and none of them is a review to resolve. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
+- CodeRabbit: never post `@coderabbitai review` after a push (ship-pr's first-review rule is the only ask); incremental review covers it. CodeRabbit never blocks the PR: a running `CodeRabbit` check, a rate limit, a skip or a pause is not a reason to wait or to hold the PR, and none of them is a review to resolve. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
   not a failure: report it and carry on.
-- **Do not wait for it.** The watch brings the workspace back with `/resolve-feedback` when a bot reviews again or opens new
+- Don't wait for it. The watch brings the workspace back with `/resolve-feedback` when a bot reviews again or opens new
   threads, so end the turn after the push and say in the summary which reviews may still come.
 
 ## 5. Summary
@@ -243,7 +239,6 @@ Print one table covering every comment:
 | 1 | src/menu.ts:100 | Always emit on controlled open | Fix | actioned | Removed the guard; emit always fires |
 | 2 | src/hooks.ts:33 | Missing accordion fields | Dismiss | misread-context | Rendered by the child |
 ```
-
 
 ## 6. Review calibration (optional)
 

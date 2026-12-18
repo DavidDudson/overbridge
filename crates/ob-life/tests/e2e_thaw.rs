@@ -42,6 +42,7 @@ fn session(server: &Server) -> Res<()> {
 
 fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
     let own = fake_self(world)?;
+    let home = world.root.join("home").to_string_lossy().into_owned();
 
     drive(
         world,
@@ -51,8 +52,19 @@ fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
         &[
             ("OVERBRIDGE_SELF", own.as_str()),
             ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+            ("HOME", home.as_str()),
+            ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
         ],
     )
+}
+
+fn branch_of(world: &World, repo_dir: &str) -> String {
+    let out = std::process::Command::new("git")
+        .args(["-C", repo_dir, "branch", "--show-current"])
+        .output()
+        .map(|done| String::from_utf8_lossy(&done.stdout).trim().to_owned());
+
+    out.unwrap_or_else(|fault| format!("{}: {fault}", world.root.display()))
 }
 
 fn state(world: &World) -> Res<Value> {
@@ -125,26 +137,20 @@ fn asking_for_the_tab_of_an_iceboxed_workspace_thaws_it() -> Res<()> {
 }
 
 #[test]
-fn a_workspace_that_is_not_iceboxed_is_refused_and_dropped_worktrees_are_left_to_typescript()
--> Res<()> {
+fn a_workspace_that_is_not_iceboxed_is_refused_and_a_bad_call_prints_the_usage() -> Res<()> {
     let server = Server::start("refused");
     session(&server)?;
     let world = world("go")?;
     let file = world.root.join(".overbridge/state.json");
-    let mut doc = state(&world)?;
-    doc["workspaces"]["w4"]["iceboxed"]["dropped"] = serde_json::json!([{"repo": "app"}]);
-    std::fs::write(&file, serde_json::to_string(&doc)?)?;
     let before = std::fs::read_to_string(&file)?;
 
     let warm = run(&server, &world, &["thaw", "w1"])?;
-    let dropped = run(&server, &world, &["thaw", "w4"])?;
     let usage = run(&server, &world, &["thaw"])?;
 
     assert_eq!(
         (warm.code, warm.err.as_str()),
         (1, "overbridge: w1 is not iceboxed")
     );
-    assert_eq!(dropped.code, -1);
     assert_eq!(
         (usage.code, usage.err.as_str()),
         (
@@ -153,6 +159,60 @@ fn a_workspace_that_is_not_iceboxed_is_refused_and_dropped_worktrees_are_left_to
         )
     );
     assert_eq!(std::fs::read_to_string(&file)?, before);
+    assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+#[test]
+fn a_thaw_restores_the_dropped_worktree_on_its_branch_scaffolds_and_opens_the_tab() -> Res<()> {
+    let server = Server::start("restore");
+    session(&server)?;
+    let world = world("thawdrop")?;
+    let tree = world.root.join("w3/app");
+
+    let ran = run(&server, &world, &["thaw", "w3"])?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(branch_of(&world, &tree.to_string_lossy()), "feat/y");
+    assert!(world.root.join("w3/CLAUDE.md").is_file());
+    assert_eq!(state(&world)?["workspaces"]["w3"].get("iceboxed"), None);
+    assert_eq!(windows(&server), ["@root", "w3"]);
+    assert!(
+        starts(&server, "w3").contains("claude w3 -- --continue -- /read-handoff"),
+        "{}",
+        starts(&server, "w3")
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_thaw_whose_branch_cannot_be_checked_out_undoes_the_worktree_and_stays_iceboxed() -> Res<()> {
+    let server = Server::start("undone");
+    session(&server)?;
+    let world = world("thawdropbad")?;
+    let before = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
+
+    let ran = run(&server, &world, &["thaw", "w3"])?;
+    let listed = std::process::Command::new("git")
+        .args(["-C"])
+        .arg(world.root.join(".bare/app.git"))
+        .args(["worktree", "list"])
+        .output()?;
+
+    assert_eq!(ran.code, 1);
+    assert!(
+        ran.err.contains("overbridge: cannot thaw w3: `git -C"),
+        "{}",
+        ran.err
+    );
+    assert!(!world.root.join("w3/app").exists());
+    assert!(!String::from_utf8_lossy(&listed.stdout).contains("w3/app"));
+    assert_eq!(
+        std::fs::read_to_string(world.root.join(".overbridge/state.json"))?,
+        before
+    );
     assert_eq!(windows(&server), ["@root"]);
 
     Ok(())

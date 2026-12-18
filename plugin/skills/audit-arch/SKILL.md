@@ -5,8 +5,6 @@ description: Audit a crate or a whole project for architectural issues: layering
 
 # Audit arch
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 Find where the structure is wrong, rank it, and turn the worst of it into tracked items:
 
 ```
