@@ -193,6 +193,7 @@ fn launched(name: &str, case: &Value) -> Res<Value> {
             err: &mut err,
             mux: &mux,
             var: &|key| lookup.get(key).cloned(),
+            host: None,
         },
         ws,
         &extra,

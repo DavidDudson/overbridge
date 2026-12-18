@@ -179,6 +179,7 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
 
     let mux = ob_life::tmux(&|key| std::env::var(key).ok());
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let host = session_host();
     let code = ob_life::run(
         &env,
         &words,
@@ -188,11 +189,33 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
             mux: &mux,
             var: &|key| std::env::var(key).ok(),
+            host: host.as_ref(),
         },
     );
     std::io::stdout().flush().unwrap_or_default();
 
     code
+}
+
+/// obd's agent session host, when it is asked for (`OVERBRIDGE_SESSION_HOST`, and the server not disabled): where `claude` runs the agent.
+fn session_host() -> Option<ob_life::SocketApi> {
+    if !ob_life::enabled(&|key| std::env::var(key).ok()) {
+        return None;
+    }
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+    let headers = client
+        .headers()
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+
+    Some(ob_life::SocketApi::new(client.sock(), headers))
 }
 
 /// Run `request` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).

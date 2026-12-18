@@ -18,20 +18,7 @@ import {
   usesClaudeOnly,
   withModel,
 } from "../src/agent-launch";
-import {
-  ancestry,
-  clearLauncher,
-  descendants,
-  parseRelaunchRequest,
-  readLauncher,
-  REQUEST_MAX_AGE_MS,
-  relaunchExtra,
-  SessionMode,
-  takeRelaunchRequest,
-  workspaceAbove,
-  writeLauncher,
-  writeRelaunchRequest,
-} from "../src/agent-supervisor";
+import { ancestry, parseRelaunchRequest, REQUEST_MAX_AGE_MS, SessionMode, takeRelaunchRequest, workspaceAbove, writeRelaunchRequest } from "../src/agent-supervisor";
 import { AgentKind } from "../src/agent-kind";
 import { agentLaunchOf } from "../src/commands";
 import type { WorkspaceState } from "../src/state";
@@ -160,10 +147,6 @@ describe("relaunch request", () => {
     expect(parseRelaunchRequest(null, now)).toBeUndefined();
   });
 
-  test("relaunchExtra resumes only for a continue session", () => {
-    expect(relaunchExtra({ session: SessionMode.Continue, prompt: "/read-handoff", requestedAtMs: now })).toEqual(["--continue", "--", "/read-handoff"]);
-    expect(relaunchExtra({ session: SessionMode.Fresh, prompt: "/read-handoff", requestedAtMs: now })).toEqual(["--", "/read-handoff"]);
-  });
 });
 
 describe("process ancestry", () => {
@@ -181,18 +164,6 @@ describe("process ancestry", () => {
     expect(ancestry(50, parentOf)).toEqual([50, 40, 30]);
     expect(ancestry(7, parentOf)).toEqual([7, 8]);
     expect(ancestry(99, parentOf)).toEqual([99]);
-  });
-
-  test("descendants walks the whole tree under a pid", () => {
-    const procs = [
-      { pid: 2, ppid: 1, comm: "sh", state: "S" },
-      { pid: 3, ppid: 2, comm: "claude", state: "S" },
-      { pid: 4, ppid: 3, comm: "node", state: "S" },
-      { pid: 5, ppid: 1, comm: "other", state: "S" },
-    ];
-
-    expect(descendants(2, procs)).toEqual([3, 4]);
-    expect(descendants(5, procs)).toEqual([]);
   });
 
   test("workspaceAbove names the workspace whose supervisor is an ancestor", () => {
@@ -214,14 +185,6 @@ describe("launcher and request files", () => {
   afterEach(() => {
     saved === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved);
     rmSync(tmp, { recursive: true, force: true });
-  });
-
-  test("clearLauncher leaves another supervisor's file alone", () => {
-    writeLauncher("ws", { pid: 10, child: 11 });
-    clearLauncher("ws", 99);
-    expect(readLauncher("ws")).toEqual({ pid: 10, child: 11 });
-    clearLauncher("ws", 10);
-    expect(readLauncher("ws")).toBeUndefined();
   });
 
   test("a request is taken once", () => {

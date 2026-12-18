@@ -19,7 +19,6 @@ import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
 import { targetFromFlags } from "./diff-panel";
-import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
@@ -1014,21 +1013,6 @@ async function runStart({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runClaude({ rest }: Ctx): Promise<number> {
-  const [name, ...extra] = rest;
-
-  if (!name) throw new OverbridgeError("usage: overbridge claude <name> [-- claude args]");
-  const args = extra[0] === "--" ? extra.slice(1) : extra;
-  const tab = orchestrationTab(name);
-
-  if (tab?.pane) throw new OverbridgeError(`${tab.tab} runs \`overbridge ${tab.pane}\`, not Claude`);
-
-  if (tab) cmd.claudeOrchestration(tab, args);
-  else await cmd.claude(name, args);
-
-  return 0;
-}
-
 async function runShell({ rest, ws }: Ctx): Promise<number> {
   // everything after `--` belongs to the child: never parse its flags
   const cut = rest.indexOf("--");
@@ -1246,7 +1230,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["block", runBlock],
   ["thaw", runThaw],
   ["start", runStart],
-  ["claude", runClaude],
   ["shell", runShell],
   ["check", runCheck],
   ["admin", runAdmin],

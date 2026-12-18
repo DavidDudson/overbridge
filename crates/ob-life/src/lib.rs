@@ -17,6 +17,8 @@ mod block;
 mod caller;
 mod checkout;
 mod checkout_pr;
+mod claude;
+mod claude_host;
 mod cleanup;
 mod cleanup_gather;
 mod cleanup_mark;
@@ -44,12 +46,14 @@ mod relaunch;
 mod release;
 mod send;
 mod state;
+mod supervisor;
 mod tab;
 mod thaw;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
 };
+pub use claude::{OrchestrationLaunch, orchestration_launch};
 pub use host::tmux;
 pub use hosted::{
     Hosted, POLL, Reply, SESSION_HOST_ENV, SessionApi, TermSize, Terminal, enabled, forward_input,
@@ -75,6 +79,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["icebox"],
     &["block"],
     &["relaunch"],
+    &["claude"],
     &["model"],
     &["keys"],
     &["pr"],
@@ -94,6 +99,8 @@ pub struct Io<'io> {
     pub mux: &'io dyn Session,
     /// Reads an environment variable.
     pub var: &'io dyn Fn(&str) -> Option<String>,
+    /// obd's agent session host, which `claude` asks to run the agent; none runs the agent in this process.
+    pub host: Option<&'io SocketApi>,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -113,6 +120,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) mux: &'ctx dyn Mux,
     pub(crate) tabs: &'ctx dyn TabLayout,
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
+    pub(crate) host: Option<&'ctx SocketApi>,
 }
 
 /// The context a command runs in over `env` and `io`.
@@ -125,6 +133,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         mux: io.mux,
         tabs: io.mux,
         var: io.var,
+        host: io.host,
     }
 }
 
@@ -132,6 +141,12 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut ctx = ctx_of(env, io);
+
+    if let ["claude", rest @ ..] = words.as_slice() {
+        let done = claude::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
     let done = match words.as_slice() {
         ["add", rest @ ..] => add::run(&mut ctx, rest),
         ["new", rest @ ..] => new::run(&mut ctx, rest),
@@ -156,8 +171,13 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         _ => Err(Failure::Fallback),
     };
 
+    finish(&mut ctx, done.map(|()| 0))
+}
+
+/// The exit code a command ended with, or none to run the TypeScript CLI; a failure is said on stderr and ends with 1.
+fn finish(ctx: &mut Ctx<'_>, done: Result<i32, Failure>) -> Option<i32> {
     match done {
-        Ok(()) => Some(0),
+        Ok(code) => Some(code),
         Err(Failure::Fallback) => None,
         Err(Failure::Message(text)) => {
             drop(writeln!(ctx.err, "overbridge: {text}"));

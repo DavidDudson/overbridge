@@ -55,6 +55,8 @@ pub struct TermSize {
 pub trait Terminal {
     fn size(&self) -> TermSize;
     fn write(&mut self, bytes: &[u8]);
+    /// The session is up and its output follows: take over the keyboard and watch for the terminal changing or closing.
+    fn attached(&mut self) {}
 }
 
 /// What to host. `invoke` builds the agent's invocation for the arguments it is given.
@@ -289,6 +291,7 @@ pub fn run_hosted(
     if !enabled(var) || !spawn_hosted(api, hosted, term)? {
         return Ok(None);
     }
+    term.attached();
 
     Ok(Some(attach_loop(api, hosted.ws, term, wait)))
 }
@@ -326,6 +329,7 @@ pub fn terminate(api: &dyn SessionApi, ws: &str) -> bool {
 mod tests {
     use std::cell::RefCell;
     use std::collections::VecDeque;
+    use std::fmt::Write as _;
     use std::io::Cursor;
     use std::path::PathBuf;
 
@@ -337,14 +341,17 @@ mod tests {
     const GOLDEN: &str = include_str!("../tests/golden/session-host.json");
 
     fn unhex(text: &str) -> Vec<u8> {
-        (0..text.len())
-            .step_by(2)
-            .map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap())
+        text.as_bytes()
+            .chunks(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect()
     }
 
     fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+        bytes.iter().fold(String::new(), |mut out, byte| {
+            write!(out, "{byte:02x}").unwrap();
+            out
+        })
     }
 
     fn frame(tag: u8, payload: &str) -> Vec<u8> {
@@ -480,8 +487,7 @@ mod tests {
                     format!("claude {}", args.join(" ")),
                 ]
             } else {
-                ["claude".to_owned()]
-                    .into_iter()
+                std::iter::once("claude".to_owned())
                     .chain(args.iter().cloned())
                     .chain(["--name".to_owned(), "w".to_owned()])
                     .collect()

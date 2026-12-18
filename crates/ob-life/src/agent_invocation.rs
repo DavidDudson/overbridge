@@ -55,7 +55,7 @@ impl AgentInvocation {
 pub struct InvocationError(String);
 
 impl InvocationError {
-    fn of(failure: Failure) -> Self {
+    pub(crate) fn of(failure: Failure) -> Self {
         match failure {
             Failure::Message(text) => Self(text),
             Failure::Fallback => Self(
@@ -102,7 +102,7 @@ fn launch_of_workspace(
 }
 
 /// The `--mcp-config` JSON: the tool server is `ob mcp`, from `OVERBRIDGE_OB` or `PATH`; an agent with none is told so.
-fn mcp_json(ctx: &mut Ctx<'_>) -> String {
+pub(crate) fn mcp_json(ctx: &mut Ctx<'_>) -> String {
     let bin = (ctx.var)("OVERBRIDGE_OB")
         .filter(|text| !text.is_empty())
         .or_else(|| on_path("ob", ctx.var).map(|path| path.display().to_string()));
@@ -275,7 +275,7 @@ fn settings_file(
 }
 
 /// Builds the invocation for both entry points. It writes the scaffold, trust and dev-shell record files before it assembles the env.
-fn invoke(
+pub(crate) fn invoke(
     ctx: &mut Ctx<'_>,
     ws: &str,
     extra: &[String],

@@ -16,21 +16,19 @@ import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout, tmuxInclude } from "./layout";
-import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
+import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
-import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
-import { clearSubagents, sessionEndedForGood } from "./agent-state";
-import { afterAgentExit, launchArgs } from "./agent-restart";
+import { clearSubagents } from "./agent-state";
+import { launchArgs } from "./agent-restart";
 import { type SpawnSpec, spawnSpecOf } from "./spawn-spec";
-import { runHosted } from "./session-host";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { clearBatch, openProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
-import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
-import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
+import { mcpConfig, scaffold, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
@@ -51,18 +49,16 @@ import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type
 import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
-import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
-import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from "./agent-launch";
-import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
-import { listEnvProcs, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
-import { constants } from "node:os";
+import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote } from "./util";
+import { type AgentLaunch, codeModeDefault, layerLaunch } from "./agent-launch";
+import { ancestry, stopLauncherProcs } from "./agent-supervisor";
+import { listEnvProcs, pidAlive, readProc } from "./proc";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
 import { agentGitEnv, preCommitReplacement } from "./git-hook";
 import { type PreCommitConfig, withBase } from "./pre-commit";
 import { branchBase } from "./branch-base";
 import { splitCommand } from "./split-command";
-import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
 export const holdings = (repo: string, stacks: Stack[]) => (ws: string, c: Claim) =>
@@ -579,163 +575,8 @@ export const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, 
 /** `GET /ws/<ws>/spawn/agent`: what a GUI-hosted terminal runs for `ws`'s agent, from the same launch as the tmux pane. */
 export const agentSpawnSpec = (ws: string): SpawnSpec => spawnSpecOf(firstLaunch(ws, []));
 
-/**
- * Launch the agent in `agentDir` (the repo folder, so its `overbridge.yml` is found; see `layout.ts`). With
- * exactly one repo that declares a dev shell it starts inside it; with several it starts plain and the workspace
- * CLAUDE.md points it at `overbridge shell`. Started in a repo folder it loads the workspace settings through
- * `--settings`, because Claude reads `.claude/settings.json` only from its own folder (CLAUDE.md it finds upward).
- */
-export async function claude(ws: string, extra: string[]): Promise<never> {
-  if (process.env[NO_SUPERVISOR_ENV]) {
-    const inv = firstLaunch(ws, extra);
-    process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
-  }
-
-  // obd hosts the session when it can: the agent then outlives this pane and obd supervises it (crates/obd/src/session_run.rs)
-  const hosted = await runHosted({ ws, meta: metaDir(), invoke: (args) => agentInvocation(ws, args), extra: launchArgs(extra, canResume(ws), extra) });
-
-  if (hosted !== undefined) process.exit(hosted);
-
-  const agent: RunningAgent = { tree: [] };
-  // Ctrl-C belongs to the agent; without a handler it would also kill this supervisor
-  process.on("SIGINT", () => {});
-  // one handler for the supervisor's whole life: an unhandled SIGUSR2 would end it
-  process.on(RELAUNCH_SIGNAL, () => stopAgent(agent));
-
-  for (const signal of ["SIGTERM", "SIGHUP"] as const) {
-    process.on(signal, () => {
-      signalTree(agent, signal);
-      clearLauncher(ws, process.pid);
-      process.exit(128 + constants.signals[signal]);
-    });
-  }
-
-  const session = async (wanted: string[], streak: number): Promise<never> => {
-    const startedMs = Date.now();
-    const args = launchArgs(wanted, canResume(ws), extra);
-    let ran: { code: number; signal: string | null };
-
-    try {
-      ran = await runAgent(ws, args, agent);
-    } catch (e) {
-      // a launch that cannot start (a folder not there yet, a dev shell failing) must not end the supervisor and
-      // close the pane: that leaves a tab with no agent
-      const failed = restartAfter(Date.now() - startedMs, streak);
-      log(`${ws}: the agent did not start (${errorMessage(e)}); trying again in ${Math.max(failed.delayMs, SPAWN_RETRY_MS) / 1_000}s`);
-      await Bun.sleep(Math.max(failed.delayMs, SPAWN_RETRY_MS));
-
-      return session(extra, failed.streak);
-    }
-
-    const { code, signal } = ran;
-    const request = takeRelaunchRequest(ws);
-
-    if (request) {
-      log(`${ws}: relaunching the agent`);
-
-      return session(relaunchExtra(request), 0);
-    }
-
-    const next = afterAgentExit({ elapsedMs: Date.now() - startedMs, streak, endedForGood: sessionEndedForGood(ws), signal });
-
-    if (!next.restart) {
-      process.exit(code);
-    }
-
-    log(`${ws}: the agent exited (${signal ?? code}); starting it again${next.delayMs ? ` in ${next.delayMs / 1_000}s` : ""}`);
-
-    if (next.delayMs) await Bun.sleep(next.delayMs);
-
-    return session(next.args, next.streak);
-  };
-
-  return session(extra, 0);
-}
-
-/** How long a launch that threw (no process started) waits before the next try. */
-const SPAWN_RETRY_MS = 2_000;
-
-/** Set to run the agent the old way, as a plain child with no supervisor; `relaunch` then reopens the tab instead. */
-const NO_SUPERVISOR_ENV = "OVERBRIDGE_NO_SUPERVISOR";
-
 /** Root config's `agent-launch` for the workspace's agent kind, then the workspace's own (set by `relaunch`). */
 export const agentLaunchOf = (w: WorkspaceState, layers = loadRootLayers()): AgentLaunch => layerLaunch(layers.agentLaunch[agentOf(w)], w.launch);
-
-/** How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL. */
-const RELAUNCH_KILL_MS = 10_000;
-
-/** The supervisor's current agent, and the processes a relaunch signalled, which must be gone before the next start. */
-interface RunningAgent {
-  child?: Subprocess;
-  tree: number[];
-}
-
-/**
- * Signal the agent and everything under it. With a dev-shell `enter` prefix the child is a shell wrapper, so
- * signalling only the child would leave the real agent running beside the next one.
- */
-function signalTree(agent: RunningAgent, signal: NodeJS.Signals) {
-  if (!agent.child) {
-    return;
-  }
-
-  const tree = [agent.child.pid, ...descendants(agent.child.pid, listProcs())];
-  agent.tree = [...new Set([...agent.tree, ...tree])];
-  tree.forEach((pid) => {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      // already gone
-    }
-  });
-}
-
-function stopAgent(agent: RunningAgent) {
-  const target = agent.child;
-  signalTree(agent, "SIGTERM");
-  // the restarted agent is a new child: the timer must never reach it
-  setTimeout(() => {
-    if (agent.child === target) {
-      signalTree(agent, "SIGKILL");
-    }
-  }, RELAUNCH_KILL_MS).unref();
-}
-
-/** Wait until every signalled process has exited, killing what is left after `RELAUNCH_KILL_MS`. */
-async function waitTreeGone(agent: RunningAgent) {
-  const deadline = Date.now() + RELAUNCH_KILL_MS;
-
-  while (agent.tree.length && pidsAlive(agent.tree).size && Date.now() < deadline) {
-    await Bun.sleep(100);
-  }
-
-  pidsAlive(agent.tree).forEach((pid) => {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {
-      // already gone
-    }
-  });
-  agent.tree = [];
-}
-
-/** Run the agent once, recording this supervisor and its child so `overbridge relaunch` can restart it. */
-async function runAgent(ws: string, extra: string[], agent: RunningAgent): Promise<{ code: number; signal: string | null }> {
-  const inv = agentInvocation(ws, extra);
-  const child = Bun.spawn({ cmd: inv.cmd, cwd: spawnCwd(inv.cwd), env: { ...process.env, ...inv.env }, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-  agent.child = child;
-  writeLauncher(ws, { pid: process.pid, child: child.pid });
-
-  try {
-    await child.exited;
-    await waitTreeGone(agent);
-  } finally {
-    agent.child = undefined;
-    clearLauncher(ws, process.pid);
-  }
-
-  return { code: child.exitCode ?? 1, signal: child.signalCode?.toString() ?? null };
-}
 
 /** A repo's `pre-commit` settings for `agentGitEnv`; none when its config cannot load, so its hooks run as written. */
 function preCommitOf(dir: string, repo: string): { dir: string; config: PreCommitConfig }[] {
@@ -774,68 +615,6 @@ function agentInvocation(ws: string, extra: string[]) {
   const gitEnv = agentGitEnv(ws, { ...process.env, ...env }, repos.flatMap((r) => preCommitOf(worktreePath(ws, r), r)));
 
   return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), ...scratchEnv(ws) } };
-}
-
-/**
- * The orchestrator's `claude` argv: its settings (hooks and guard) and its brief appended to the system prompt.
- */
-export const orchestrationArgs = (settings: string, extra: readonly string[]) => [
-  "claude",
-  "--settings",
-  settings,
-  "--mcp-config",
-  mcpConfig(),
-  "--append-system-prompt",
-  orchestratorPrompt(),
-  ...extra,
-];
-
-/** The root config's Code Mode setting for Claude, the only `agent-launch` env the orchestrator honors. */
-const rootCodeMode = (): Record<string, string> => {
-  const v = loadRootLayers().agentLaunch[AgentKind.Claude]?.env[CODE_MODE_ENV];
-
-  return v === undefined ? {} : { [CODE_MODE_ENV]: v };
-};
-
-/**
- * Run an orchestration tab's Claude in its folder, with the agent-state hooks, the orchestrator guard and its
- * brief, and start a fresh session each time one ends, so the tab always has one. `extra` and the launch
- * triage apply to the first session only. Closing the tab or the session (a hang-up or terminate signal) stops the loop.
- * `OVERBRIDGE_NAME` is blanked so a value inherited from the launching shell cannot bind it to a workspace.
- */
-export function claudeOrchestration(t: OrchestrationTab, extra: string[]): never {
-  const env = { ...process.env, ...codeModeDefault(), ...rootCodeMode(), OVERBRIDGE_NAME: "", [ORCHESTRATION_ENV]: t.tab, OVERBRIDGE_ROOT: root() };
-  // Ctrl-C belongs to Claude; without a handler it would also kill this loop
-  process.on("SIGINT", () => {});
-
-  const session = (args: string[], streak: number): never => {
-    const startedMs = Date.now();
-    const p = Bun.spawnSync({ cmd: orchestrationArgs(scaffoldOrchestration(t.tab), args), cwd: t.dir(), env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-
-    if (p.signalCode && STOP_SIGNALS.has(String(p.signalCode))) {
-      process.exit(1);
-    }
-
-    const next = restartAfter(Date.now() - startedMs, streak);
-
-    if (next.delayMs) {
-      log(`${t.tab}: claude exited quickly ${next.streak} times in a row; starting a fresh session in ${next.delayMs / 1_000}s`);
-      Bun.sleepSync(next.delayMs);
-    } else {
-      log(`${t.tab}: claude exited; starting a fresh session`);
-    }
-
-    return session([], next.streak);
-  };
-
-  return session(firstSessionArgs(t, extra), 0);
-}
-
-/** The first session's args: unless they carry a prompt (a word that is not a flag, or anything after `--`), the orchestrator triages every open PR as it opens. */
-export function firstSessionArgs(t: Pick<OrchestrationTab, "tab">, extra: readonly string[]): string[] {
-  const hasPrompt = extra.some((a) => a === "--" || !a.startsWith("-"));
-
-  return t.tab === ROOT_TAB && !hasPrompt ? [...extra, "--", orchestratorLaunchPrompt()] : [...extra];
 }
 
 /** `overbridge shell <repo> -- <cmd>`: run `cmd` in the repo's dev shell, or as it is when the repo has none. */

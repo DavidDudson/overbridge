@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { tmuxMux } from "../src/mux";
-import { ensureOrchestrationTabs, QUICK_EXIT_MS, REOPEN_LOCK_STALE_MS, reopenLockPath, restartAfter } from "../src/orchestration-keep";
+import { ensureOrchestrationTabs, REOPEN_LOCK_STALE_MS, reopenLockPath } from "../src/orchestration-keep";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -123,19 +123,5 @@ describe("ensureOrchestrationTabs", () => {
     const old = (Date.now() - REOPEN_LOCK_STALE_MS - 1_000) / 1_000;
     utimesSync(reopenLockPath("@root"), old, old);
     expect(ensureOrchestrationTabs(z.tabs, deps(z.exec))).toEqual(["@root"]);
-  });
-});
-
-describe("restartAfter", () => {
-  test("a session that ran a while restarts at once and resets the streak", () => {
-    expect(restartAfter(QUICK_EXIT_MS * 10, 7)).toEqual({ streak: 0, delayMs: 0 });
-  });
-
-  test("quick exits restart at once, then back off doubling up to 30s", () => {
-    expect(restartAfter(10, 0)).toEqual({ streak: 1, delayMs: 0 });
-    expect(restartAfter(10, 1)).toEqual({ streak: 2, delayMs: 0 });
-    expect(restartAfter(10, 2)).toEqual({ streak: 3, delayMs: 1_000 });
-    expect(restartAfter(10, 3)).toEqual({ streak: 4, delayMs: 2_000 });
-    expect(restartAfter(10, 20).delayMs).toBe(30_000);
   });
 });

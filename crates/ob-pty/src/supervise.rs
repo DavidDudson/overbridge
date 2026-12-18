@@ -140,6 +140,18 @@ pub fn relaunch_extra(request: &RelaunchRequest) -> Vec<String> {
         .collect()
 }
 
+/// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit`.
+#[must_use]
+pub fn ended_for_good(meta: &Path, ws: &str) -> bool {
+    let file = meta.join("agent").join(format!("{ws}.json"));
+    let Some(record) = read_value(&file) else {
+        return false;
+    };
+
+    record.get("state").and_then(Value::as_str) == Some("end")
+        && record.get("reason").and_then(Value::as_str) == Some("prompt_input_exit")
+}
+
 /// A process and its parent: all the tree lookups need.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcRow {

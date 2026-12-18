@@ -74,6 +74,7 @@ fn the_tab_is_the_multiplexers_focused_one_without_ws() -> Res<()> {
     let ran = drive(&world, None, &words(&["top", "press", "D"]), &mux, &[])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(ran.out, "", "a press prints nothing");
     assert_eq!(
         queue(&world, "focused")?
             .into_iter()

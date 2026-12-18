@@ -4970,6 +4970,7 @@ dependencies = [
  "ob-gh",
  "ob-git",
  "ob-mux",
+ "ob-proc",
  "ob-proto",
  "ob-pty",
  "ob-section",
@@ -4988,6 +4989,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "toml 0.9.12+spec-1.1.0",
 ]
 

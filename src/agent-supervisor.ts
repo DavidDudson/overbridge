@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { isJsonNumber, isJsonObject, numberField, parseJson, stringField, type JsonValue } from "./json";
 import { metaDir } from "./paths";
-import type { Proc } from "./proc";
 
 /**
  * The protocol between `overbridge relaunch` and the `overbridge claude` supervisor: the launcher and request files
@@ -64,13 +63,6 @@ export function readLauncher(ws: string): Launcher | undefined {
   return pid !== undefined && child !== undefined ? { pid, child } : undefined;
 }
 
-/** Remove the launcher file when it still names `pid`, so a newer supervisor's file is never removed. */
-export function clearLauncher(ws: string, pid: number) {
-  if (readLauncher(ws)?.pid === pid) {
-    rmSync(launcherPath(ws), { force: true });
-  }
-}
-
 export const writeRelaunchRequest = (ws: string, r: RelaunchRequest) => writeAtomic(relaunchRequestPath(ws), r);
 
 /** Parse a stored request; undefined when it is malformed or older than `REQUEST_MAX_AGE_MS`. */
@@ -94,9 +86,6 @@ export function takeRelaunchRequest(ws: string, now = Date.now()): RelaunchReque
   return parseRelaunchRequest(raw, now);
 }
 
-/** The agent's extra argv for a relaunch, in the shape `overbridge claude <ws> -- ...` passes on. */
-export const relaunchExtra = (r: RelaunchRequest): string[] => [...(r.session === SessionMode.Continue ? ["--continue"] : []), "--", r.prompt];
-
 /** `pid` and its ancestors, nearest first, stopping at pid 1, a loop, or after 64 steps. */
 export function ancestry(pid: number, parentOf: (pid: number) => number | undefined): number[] {
   const walk = (p: number | undefined, seen: readonly number[]): number[] =>
@@ -108,13 +97,6 @@ export function ancestry(pid: number, parentOf: (pid: number) => number | undefi
 /** The workspace whose supervisor is in `chain`: the one a process with that ancestry runs under. */
 export const workspaceAbove = (chain: readonly number[], launchers: Readonly<Record<string, Launcher>>): string | undefined =>
   Object.entries(launchers).find(([, l]) => chain.includes(l.pid))?.[0];
-
-/** Every descendant of `pid` in `procs`, nearest first. */
-export function descendants(pid: number, procs: readonly Proc[]): number[] {
-  const children = procs.flatMap((p) => (p.ppid === pid ? [p.pid] : []));
-
-  return [...children, ...children.flatMap((c) => descendants(c, procs))];
-}
 
 /**
  * Stop `ws`'s agent when its tab is not enough: the supervisor first (so it does not restart the agent), then the
