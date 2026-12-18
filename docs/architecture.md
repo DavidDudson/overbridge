@@ -448,6 +448,10 @@ Verdict: gix for `current_branch`, `head`, `head_sha`, `head_time_ms`, `merge_ba
 | TypeScript (bun) | 5.97 | 10.39 |
 | Rust | 4.77 | 4.82 |
 
+### `crates/ob-gui-views`
+
+- The toolkit-free core of the GUI data views (#620, #607, #608, #609, #611); the panes that draw them implement `ob_gui_api::Pane` in a later layer. No new data path: a view reads `GET /view/<path>` and re-reads it when an `event: changed` frame names it, never on a timer. `ViewKey` maps a changed key to the view (`prlist:<kind>` and `prs:<kind>`, `perf` and `stats` are one view each; a workspace name with a `/` is refused so a key cannot reach another view) and gives its path. `Fetch` is the injected transport (the shell implements it over the daemon socket) and `load` parses the body as the `ob_proto::gui` model. `Slot` keeps the last model that read well and the newest error, and says whether a read changed anything so the pane redraws only then. Depends on `ob-proto` only, no third-party crate beyond the workspace's `serde`, `serde_json` and `thiserror`.
+
 ### `crates/ob-diffview`
 
 - The model of the GUI diff pane (#1077), pure data over `ob-diff`'s `parse_diff` output: no rendering, no I/O, no async. The pane (`ob-gui`, a later layer) draws it; the tests and bench need no window.
