@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ob_spawn::wait_within;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
 
+use crate::error::StopError;
 use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
 use crate::watch::{StopReason, Watchdog, advance, exit_for};
 
@@ -550,8 +551,8 @@ fn stopped(item: &Ticket, dir: &Path) -> bool {
 ///
 /// # Errors
 ///
-/// Returns the reason a command's process group would not die.
-pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize, String> {
+/// Returns [`StopError`] naming the commands whose process group would not die.
+pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize, StopError> {
     let mine: Vec<Ticket> = read_tickets(dir, &QueueOverrides::new())
         .into_iter()
         .filter(|item| item.ws == ws)
@@ -595,10 +596,10 @@ pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize
     if alive.is_empty() {
         Ok(mine.len())
     } else {
-        Err(format!(
-            "could not stop {} for {ws}; kill it, then retry",
-            alive.join("; ")
-        ))
+        Err(StopError::Alive {
+            ws: ws.to_owned(),
+            alive: alive.join("; "),
+        })
     }
 }
 
@@ -900,7 +901,10 @@ mod tests {
         };
         write_ticket(dir.path(), &mine);
         let kept = write_ticket(dir.path(), &other);
-        assert_eq!(stop_checks_for("ghost", dir.path(), 100), Ok(1));
+        assert_eq!(
+            stop_checks_for("ghost", dir.path(), 100).map_err(|err| err.to_string()),
+            Ok(1)
+        );
         assert_eq!(run.wait().expect("wait").signal(), Some(9));
         assert!(kept.exists());
     }

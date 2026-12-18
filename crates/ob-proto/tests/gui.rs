@@ -34,7 +34,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
     assert!(names.len() >= MIN_FIXTURES, "gui fixtures: {}", names.len());
 
     for file in names {
-        let json = read_json(&fixture("gui").join(&file))?;
+        let json = read_json(&fixture("gui").join(&file)).map_err(|err| err.to_string())?;
         let schema = file.split('.').next().unwrap_or_default();
         let done = match schema {
             "gui-hello" => round_trip::<Hello>(&json, &file),

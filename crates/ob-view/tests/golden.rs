@@ -42,8 +42,8 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
     assert!(names.len() >= MIN_INPUTS, "gui inputs: {}", names.len());
 
     for file in names {
-        let input = read_json(&fixture("gui-input").join(&file))?;
-        let want = read_json(&fixture("gui").join(&file))?;
+        let input = read_json(&fixture("gui-input").join(&file)).map_err(|err| err.to_string())?;
+        let want = read_json(&fixture("gui").join(&file)).map_err(|err| err.to_string())?;
         let got = match file.split('.').next().unwrap_or_default() {
             "gui-sidebar" => build(&input, &file, |index: sidebar::Input| -> Sidebar {
                 sidebar(&index)
@@ -148,7 +148,7 @@ fn a_turn_with_no_files_lists_none_and_the_trees_stay_out() -> Result<(), String
 fn the_tool_tables_hold_no_command_that_lists_or_decides_requests() -> Result<(), String> {
     const USER_ONLY: [&str; 6] = ["ls", "show", "approve", "deny", "grants", "revoke"];
     for table in ["native-tools.json", "mcp-tools.json"] {
-        let json = read_json(&ob_testkit::repo_root().join("proto").join(table))?;
+        let json = read_json(&ob_testkit::repo_root().join("proto").join(table)).map_err(|err| err.to_string())?;
         let tools = json["tools"]
             .as_array()
             .ok_or_else(|| format!("{table}: no tools"))?;

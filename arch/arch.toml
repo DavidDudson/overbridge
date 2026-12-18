@@ -117,7 +117,7 @@ ob-ws = 103
 ob-meter = 9
 ob-cache = 27
 ob-check = 83
-ob-checkq = 153
+ob-checkq = 154
 ob-cli = 114
 ob-config = 27
 ob-diff = 43
@@ -140,7 +140,7 @@ ob-shellview = 36
 ob-spawn = 1
 ob-stacks = 18
 ob-sweep = 53
-ob-testkit = 8
+ob-testkit = 9
 ob-turn = 63
 ob-units = 7
 ob-view = 27
@@ -207,14 +207,11 @@ default = 0
 
 [stringly-error.crates]
 ob-check = 3
-ob-checkq = 1
 ob-work = 5
 ob-cli = 6
 ob-gh = 46
 ob-guard = 4
-ob-hook = 1
 ob-mcp = 7
-ob-testkit = 2
 obd = 7
 ob = 1
 

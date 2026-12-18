@@ -173,7 +173,7 @@ pub(crate) fn freeze(
         }
     }
     stop_checks_for(ws, &ctx.env.meta().join("check-queue"), kill_grace_ms(ctx))
-        .map_err(Failure::say)?;
+        .map_err(|failed| Failure::say(failed.to_string()))?;
     let handoff = write_handoff(
         &ctx.env.root,
         &Handoff {

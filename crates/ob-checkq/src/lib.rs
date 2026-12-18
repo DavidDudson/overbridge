@@ -4,6 +4,7 @@
 //! `overbridge check` and a Rust one share one queue. Process supervision and the `ob check` client are not here yet.
 
 pub mod command;
+mod error;
 pub mod estimate;
 pub mod gate;
 mod num;
@@ -15,3 +16,5 @@ pub mod scope;
 pub mod ticket;
 pub mod timeout;
 pub mod watch;
+
+pub use error::StopError;
