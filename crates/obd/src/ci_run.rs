@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use ob_gh::LogTarget;
 use ob_gh::{LogError, LogStore, RateBudget, RateGate, fetch_gated};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::context_run::is_slug;
 use crate::handler::Reply;
@@ -34,7 +34,7 @@ impl std::fmt::Debug for CiHandle {
 impl CiHandle {
     /// The route over the log cache under `meta`.
     #[must_use]
-    pub fn new(meta: PathBuf, gate: Arc<RateGate>) -> Self {
+    pub const fn new(meta: PathBuf, gate: Arc<RateGate>) -> Self {
         Self { meta, gate }
     }
 }
@@ -45,7 +45,7 @@ fn text_of<'a>(body: &'a Value, key: &str) -> Option<&'a str> {
 
 /// The slug and target of a body, or why it is not a request.
 fn parse(body: &[u8]) -> Result<(String, LogTarget), &'static str> {
-    let value: Value = serde_json::from_slice(body).map_err(|_| "body must be a JSON request")?;
+    let value: Value = serde_json::from_slice(body).or(Err("body must be a JSON request"))?;
     if !value.is_object() {
         return Err("body must be a JSON object");
     }
@@ -71,12 +71,14 @@ fn parse(body: &[u8]) -> Result<(String, LogTarget), &'static str> {
 }
 
 fn failure(err: &LogError) -> Value {
-    let mut out = json!({ "ok": false, "reason": err.reason });
+    let mut out = Map::new();
+    out.insert("ok".to_owned(), Value::Bool(false));
+    out.insert("reason".to_owned(), Value::from(err.reason.clone()));
     if err.paused {
-        out["paused"] = Value::Bool(true);
+        out.insert("paused".to_owned(), Value::Bool(true));
     }
 
-    out
+    Value::Object(out)
 }
 
 /// Answer one `POST /ci/logs`.
@@ -103,17 +105,16 @@ pub(crate) async fn answer(handle: &CiHandle, body: &[u8]) -> Reply {
 
     match read {
         Ok(Ok(found)) => {
-            let mut out = json!({
-                "ok": true,
-                "sections": found.sections,
-                "cached": found.cached,
-                "live": found.live,
-            });
+            let mut out = Map::new();
+            out.insert("ok".to_owned(), Value::Bool(true));
+            out.insert("sections".to_owned(), json!(found.sections));
+            out.insert("cached".to_owned(), Value::Bool(found.cached));
+            out.insert("live".to_owned(), Value::Bool(found.live));
             if let Some(conclusion) = found.conclusion {
-                out["conclusion"] = Value::from(conclusion);
+                out.insert("conclusion".to_owned(), Value::from(conclusion));
             }
 
-            Reply::json(200, &out)
+            Reply::json(200, &Value::Object(out))
         }
         Ok(Err(err)) => Reply::json(200, &failure(&err)),
         Err(_) => Reply::json(502, &json!({ "error": "log read aborted" })),

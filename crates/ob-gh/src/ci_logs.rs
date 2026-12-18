@@ -498,8 +498,8 @@ pub fn fetch_detail(store: &LogStore, slug: &str, target: &LogTarget) -> Result<
     fetch_gated(store, slug, target, &|| None)
 }
 
-fn pause_error(paused: &dyn Fn() -> Option<String>) -> Result<(), LogError> {
-    paused().map_or(Ok(()), |reason| {
+fn pause_error(pause: &dyn Fn() -> Option<String>) -> Result<(), LogError> {
+    pause().map_or(Ok(()), |reason| {
         Err(LogError {
             reason,
             paused: true,
@@ -516,7 +516,7 @@ pub fn fetch_gated(
     store: &LogStore,
     slug: &str,
     target: &LogTarget,
-    paused: &dyn Fn() -> Option<String>,
+    pause: &dyn Fn() -> Option<String>,
 ) -> Result<Fetched, LogError> {
     let (key, complete, conclusion) = match target {
         LogTarget::Job(job) => {
@@ -535,7 +535,7 @@ pub fn fetch_gated(
         }
         LogTarget::Run(run) => {
             // the attempt number is part of the key, and only GitHub knows it
-            pause_error(paused)?;
+            pause_error(pause)?;
             let meta = gh_run(
                 None,
                 &[
@@ -578,7 +578,7 @@ pub fn fetch_gated(
             (key, complete, conclusion)
         }
     };
-    pause_error(paused)?;
+    pause_error(pause)?;
     let read = match target {
         LogTarget::Job(job) => gh_run(
             None,
