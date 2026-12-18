@@ -49,25 +49,36 @@ pub fn parse_known_marketplaces(stdout: &str) -> Vec<KnownMarketplace> {
         .collect()
 }
 
+/// Why a package's marketplace file cannot be read.
+struct Unreadable(String);
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
 /// The marketplace name and the `(name, source)` of each plugin the package at `root` ships, or why it cannot be read.
-fn read_marketplace(root: &Path) -> Result<(String, Vec<(String, String)>), String> {
+fn read_marketplace(root: &Path) -> Result<(String, Vec<(String, String)>), Unreadable> {
     let file = root.join(MARKETPLACE_FILE);
     let shown = file.display();
 
     if !file.exists() {
-        return Err(format!(
+        return Err(Unreadable(format!(
             "{shown} is missing, so this overbridge install has no Claude plugins"
-        ));
+        )));
     }
-    let text =
-        fs::read_to_string(&file).map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
+    let text = fs::read_to_string(&file)
+        .map_err(|fault| Unreadable(format!("{shown} is not valid JSON: {fault}")))?;
     let parsed: Json = serde_json::from_str(&text)
-        .map_err(|fault| format!("{shown} is not valid JSON: {fault}"))?;
+        .map_err(|fault| Unreadable(format!("{shown} is not valid JSON: {fault}")))?;
     let (Some(name), Some(plugins)) = (
         parsed.get("name").and_then(Json::as_str),
         parsed.get("plugins").and_then(Json::as_array),
     ) else {
-        return Err(format!("{shown} has no marketplace name and plugin list"));
+        return Err(Unreadable(format!(
+            "{shown} has no marketplace name and plugin list"
+        )));
     };
     let entries = plugins
         .iter()

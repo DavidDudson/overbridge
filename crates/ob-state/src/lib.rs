@@ -16,10 +16,12 @@ pub use adapt::{
 };
 pub use card::{Card, Line, card};
 pub use event::{
-    CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent, WatchEvent,
+    CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent,
+    WatchEvent,
 };
 pub use model::{
-    Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State, Watch,
+    Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,
+    Watch,
 };
 pub use registry::{Class, Override, Registry, Row};
 pub use step::{Illegal, Region, step};

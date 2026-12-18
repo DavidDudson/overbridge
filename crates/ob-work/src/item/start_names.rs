@@ -10,6 +10,28 @@ use super::pm::{ProcPath, Provider, Settings};
 /// What `agent-rules` match an item on.
 pub use super::pm::ItemFacts;
 
+/// Why an item's names cannot be had: the words printed after `overbridge: `.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameFault(String);
+
+impl std::fmt::Display for NameFault {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+impl From<String> for NameFault {
+    fn from(message: String) -> Self {
+        Self(message)
+    }
+}
+
+impl From<NameFault> for String {
+    fn from(fault: NameFault) -> Self {
+        fault.0
+    }
+}
+
 /// A `project-management` block, bound to the repo folder and the `PATH` its `gh` and `jira` run with.
 #[derive(Debug, Clone)]
 pub struct ItemNames<'run> {
@@ -30,12 +52,13 @@ impl<'run> ItemNames<'run> {
     ///
     /// # Errors
     /// The block names no known tracker or project, or its settings do not fit the tracker.
-    pub fn new(block: &Value, dir: &'run Path, path: Option<&'run str>) -> Result<Self, String> {
-        let settings = Settings::from_json(block)
-            .ok_or_else(|| "project-management names no known tracker or project".to_owned())?;
+    pub fn new(block: &Value, dir: &'run Path, path: Option<&'run str>) -> Result<Self, NameFault> {
+        let settings = Settings::from_json(block).ok_or_else(|| {
+            NameFault("project-management names no known tracker or project".to_owned())
+        })?;
         let proc = ProcPath { dir, path };
 
-        Provider::new(settings.clone(), &proc).map_err(|refusal| refusal.0)?;
+        Provider::new(settings.clone(), &proc).map_err(|refusal| NameFault(refusal.0))?;
 
         Ok(Self {
             settings,
@@ -57,13 +80,14 @@ impl<'run> ItemNames<'run> {
 
     fn with<Out>(
         &self,
-        read: impl FnOnce(&Provider<'_>) -> Result<Out, String>,
-    ) -> Result<Out, String> {
+        read: impl FnOnce(&Provider<'_>) -> Result<Out, NameFault>,
+    ) -> Result<Out, NameFault> {
         let proc = ProcPath {
             dir: self.dir,
             path: self.path,
         };
-        let provider = Provider::new(self.settings.clone(), &proc).map_err(|refusal| refusal.0)?;
+        let provider =
+            Provider::new(self.settings.clone(), &proc).map_err(|refusal| NameFault(refusal.0))?;
 
         read(&provider)
     }
@@ -72,8 +96,8 @@ impl<'run> ItemNames<'run> {
     ///
     /// # Errors
     /// The tracker cannot be reached at all.
-    pub fn title(&self, id: &str) -> Result<Option<String>, String> {
-        self.with(|provider| provider.title(id).map_err(|refusal| refusal.0))
+    pub fn title(&self, id: &str) -> Result<Option<String>, NameFault> {
+        self.with(|provider| provider.title(id).map_err(|refusal| NameFault(refusal.0)))
     }
 
     /// The branch name for an item, ending in `-<stamp>` when one is given.
@@ -85,11 +109,11 @@ impl<'run> ItemNames<'run> {
         id: &str,
         title: &str,
         stamp: Option<&str>,
-    ) -> Result<String, String> {
+    ) -> Result<String, NameFault> {
         self.with(|provider| {
             provider
                 .branch_name_stamped(id, title, stamp)
-                .map_err(|refusal| refusal.0)
+                .map_err(|refusal| NameFault(refusal.0))
         })
     }
 
@@ -97,7 +121,7 @@ impl<'run> ItemNames<'run> {
     ///
     /// # Errors
     /// The provider cannot be set up.
-    pub fn workspace_name(&self, id: &str, repo: &str) -> Result<String, String> {
+    pub fn workspace_name(&self, id: &str, repo: &str) -> Result<String, NameFault> {
         self.with(|provider| Ok(provider.workspace_name(id, repo)))
     }
 
@@ -105,7 +129,7 @@ impl<'run> ItemNames<'run> {
     ///
     /// # Errors
     /// The provider cannot be set up.
-    pub fn id_from_branch(&self, branch: &str) -> Result<String, String> {
+    pub fn id_from_branch(&self, branch: &str) -> Result<String, NameFault> {
         self.with(|provider| Ok(provider.id_from_branch(branch)))
     }
 
@@ -113,7 +137,7 @@ impl<'run> ItemNames<'run> {
     ///
     /// # Errors
     /// The tracker cannot be reached at all.
-    pub fn facts(&self, id: &str) -> Result<Option<ItemFacts>, String> {
-        self.with(|provider| super::pm::facts(provider, id).map_err(|refusal| refusal.0))
+    pub fn facts(&self, id: &str) -> Result<Option<ItemFacts>, NameFault> {
+        self.with(|provider| super::pm::facts(provider, id).map_err(|refusal| NameFault(refusal.0)))
     }
 }

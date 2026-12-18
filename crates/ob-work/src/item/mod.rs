@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use pm::NewItem;
 pub(crate) use pm::{Cli, Proc, Provider, Settings};
-pub use start_names::{ItemFacts, ItemNames, branch_stamp};
+pub use start_names::{ItemFacts, ItemNames, NameFault, branch_stamp};
 
 use crate::{Exit, Io, Server};
 
