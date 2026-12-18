@@ -36,9 +36,48 @@ proc-macro-allow = [
 # The GUI crates, budgeted apart: a toolkit adds hundreds of crates and dozens of proc-macros (#1084), and
 # counting them against the caps above would either block the GUI or spend the headroom the server and the CLI
 # rely on. Crates listed here leave the core count, the core proc-macro list and the timed check; their own graph
-# is capped below. A GUI crate (the shell, a pane crate) is added to `crates` in the PR that creates it. Until a
-# toolkit is chosen the list is empty and the section is inert.
+# is capped below. A GUI crate (the shell, a pane crate) is added to `crates` in the PR that creates it.
 [gui]
-crates = []
-max-unique-crates = 0
-proc-macro-allow = []
+crates = ["ob-gui"]
+# Measured with the window scaffold alone: 441 crates and 37 proc-macros (GPUI with its wgpu, font, Wayland/X11 and portal stack).
+# The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.
+max-unique-crates = 460
+proc-macro-allow = [
+  "async-recursion",
+  "async-trait",
+  "bytemuck_derive",
+  "const-random-macro",
+  "derive_more-impl",
+  "displaydoc",
+  "document-features",
+  "enumflags2_derive",
+  "enumn",
+  "futures-macro",
+  "gpui-macros",
+  "gpui_derive_refineable",
+  "macro_rules_attribute-proc_macro",
+  "multiversion-macros",
+  "multiversion_no_op",
+  "pastey",
+  "phf_macros",
+  "pin-project-internal",
+  "profiling-procmacros",
+  "ref-cast-impl",
+  "rustversion",
+  "schemars_derive",
+  "serde_derive",
+  "serde_repr",
+  "strum_macros",
+  "thiserror-impl",
+  "tracing-attributes",
+  "wayland-scanner",
+  "yoke-derive",
+  "zbus-lockstep-macros",
+  "zbus_macros",
+  "zerocopy-derive",
+  "zerofrom-derive",
+  "zeroize_derive",
+  "zerovec-derive",
+  "zgvariant_derive",
+  "zvariant_derive",
+]

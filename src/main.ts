@@ -239,6 +239,7 @@ Workspaces
                                         keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
                                         then kill); resume continues everything it stopped
   overbridge whoami                             workspace for the current dir/session
+  overbridge gui [args]                         open the native window (off until [gui] enabled = true in repos.toml)
   overbridge skill begin <skill> [--phase a,b] [--config k,..]
                                         a skill's preamble in one call: prereqs, workspace, claims, the
                                         non-empty ext phases and config, as one JSON line
@@ -747,6 +748,12 @@ async function runLogs({ rest }: Ctx): Promise<number> {
   return await child.exited;
 }
 
+async function runGui({ rest }: Ctx): Promise<number> {
+  const { guiCommand } = await import("./gui-cmd");
+
+  return guiCommand(rest);
+}
+
 async function runPropose({ rest }: Ctx): Promise<number> {
   const { proposeCommand } = await import("./change-proposal-cmd");
   const { proposeKey, realDeps } = await import("./change-proposal-run");
@@ -1235,6 +1242,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["phase", runPhase],
   ["whoami", runWhoami],
   ["logs", runLogs],
+  ["gui", runGui],
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
   ["request", runRequest],
