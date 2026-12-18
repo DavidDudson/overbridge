@@ -62,8 +62,3 @@ export async function timedPass(job: string, run: () => Promise<number>, deps: J
     throw e;
   }
 }
-
-/** Record a tick that was skipped because the last run of `job` was still running. */
-export function skippedPass(job: string, deps: JobDeps = realJobDeps()): void {
-  put(deps, { kind: "job", at: deps.now(), job, ms: 0, outcome: "skipped" });
-}

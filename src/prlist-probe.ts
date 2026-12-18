@@ -9,7 +9,7 @@ export const MAX_PAGE_SIZE = 100;
 /** Extra PRs a full read asks for over the probe's count, for a PR opened between the two calls. */
 export const PAGE_HEADROOM = 5;
 
-export const PROBE_QUERY = `query($q:String!){search(query:$q,type:ISSUE,first:${MAX_PAGE_SIZE}){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}`;
+const PROBE_QUERY = `query($q:String!){search(query:$q,type:ISSUE,first:${MAX_PAGE_SIZE}){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}`;
 
 export interface Probe {
   /** Changes when a PR joins or leaves the list, is updated, or its CI rollup state moves. */

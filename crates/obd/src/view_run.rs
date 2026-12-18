@@ -4,7 +4,8 @@
 //! directory; `stats` and `review` are built by `view_extra`.
 //! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::files::meta_dir;
 use crate::handler::Reply;
+use crate::spawn_run;
 use crate::view_extra;
 
 /// The path prefix of the route.
@@ -31,6 +33,8 @@ fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewErro
 #[derive(Clone, Debug)]
 pub struct ViewHandle {
     meta: Arc<Path>,
+    root: PathBuf,
+    program: OsString,
 }
 
 impl ViewHandle {
@@ -39,13 +43,18 @@ impl ViewHandle {
     pub fn new(root: &Path) -> Self {
         Self {
             meta: Arc::from(meta_dir(root)),
+            root: root.to_path_buf(),
+            program: crate::export_run::ob_program(),
         }
     }
 }
 
-/// The view a path names, when this port builds it: `/view/<name>[/<arg>]`.
+/// The view a path names, when this port builds it: `/view/<name>[/<arg>]`, or the spawn spec of `/ws/<ws>/spawn/agent`.
 #[must_use]
 pub(crate) fn view_of(path: &str) -> Option<&str> {
+    if spawn_run::named(path).is_some() {
+        return path.strip_prefix('/');
+    }
     let rest = path.strip_prefix(ROUTE_PREFIX)?;
     let name = rest.split('/').next()?;
 
@@ -62,6 +71,11 @@ fn now_ms() -> u64 {
 
 /// Answer one `GET /view/<path>` for `rest` (what `view_of` gave).
 pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
+    let spawn_path = format!("/{rest}");
+
+    if let Some(encoded) = spawn_run::named(&spawn_path) {
+        return Some(spawn_run::answer(&handle.root, &handle.program, encoded).await);
+    }
     let meta = Arc::clone(&handle.meta);
     let built = tokio::task::spawn_blocking(move || {
         let probe = Probe {

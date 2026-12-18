@@ -136,10 +136,25 @@ fn agent_events(agent: &AgentFacts) -> Vec<Event> {
 
     match agent.state.as_str() {
         "idle" | "done" => vec![session],
-        "busy" => vec![session, Event::Hook(Hook::Working { action: agent.action.clone() })],
+        "busy" => vec![
+            session,
+            Event::Hook(Hook::Working {
+                action: agent.action.clone(),
+            }),
+        ],
         "bg" => vec![session, Event::Hook(Hook::Background)],
-        "waiting" => vec![session, Event::Hook(Hook::Blocked { on: blocker_of(agent.tool.as_deref()) })],
-        "end" => vec![session, Event::Hook(Hook::SessionEnd { unsaved: agent.unsaved })],
+        "waiting" => vec![
+            session,
+            Event::Hook(Hook::Blocked {
+                on: blocker_of(agent.tool.as_deref()),
+            }),
+        ],
+        "end" => vec![
+            session,
+            Event::Hook(Hook::SessionEnd {
+                unsaved: agent.unsaved,
+            }),
+        ],
         _ => Vec::new(),
     }
 }
@@ -165,13 +180,18 @@ fn phase_events(phase: &PhaseFacts) -> Vec<Event> {
 /// The check that matters: a running one, else the nearest queued, else a failed one.
 fn check_events(checks: &[CheckFacts]) -> Vec<Event> {
     let running = checks.iter().find(|check| check.status == "running");
-    let queued = checks.iter().filter(|check| check.status == "queued").min_by_key(|check| check.ahead);
+    let queued = checks
+        .iter()
+        .filter(|check| check.status == "queued")
+        .min_by_key(|check| check.ahead);
     let failed = checks.iter().find(|check| check.status == "failed");
 
     if let Some(check) = running {
         return vec![
             Event::Check(CheckEvent::Queued { ahead: 0 }),
-            Event::Check(CheckEvent::Started { group: check.group.clone() }),
+            Event::Check(CheckEvent::Started {
+                group: check.group.clone(),
+            }),
         ];
     }
     if let Some(check) = queued {
@@ -181,8 +201,12 @@ fn check_events(checks: &[CheckFacts]) -> Vec<Event> {
     failed.map_or_else(Vec::new, |check| {
         vec![
             Event::Check(CheckEvent::Queued { ahead: 0 }),
-            Event::Check(CheckEvent::Started { group: check.group.clone() }),
-            Event::Check(CheckEvent::Failed { group: check.group.clone() }),
+            Event::Check(CheckEvent::Started {
+                group: check.group.clone(),
+            }),
+            Event::Check(CheckEvent::Failed {
+                group: check.group.clone(),
+            }),
         ]
     })
 }
@@ -190,8 +214,13 @@ fn check_events(checks: &[CheckFacts]) -> Vec<Event> {
 fn ci_event(pr: &PrFacts) -> Option<Event> {
     let ci = match pr.ci.as_deref()? {
         "success" => CiEvent::Green,
-        "failure" => CiEvent::Failed { failing: pr.failing.clone() },
-        "pending" => CiEvent::Running { done: pr.done, total: pr.total },
+        "failure" => CiEvent::Failed {
+            failing: pr.failing.clone(),
+        },
+        "pending" => CiEvent::Running {
+            done: pr.done,
+            total: pr.total,
+        },
         _ => return None,
     };
 
@@ -202,13 +231,16 @@ fn review_event(pr: &PrFacts) -> Option<Event> {
     match pr.decision.as_deref()? {
         "APPROVED" => Some(Event::Gh(GhEvent::Approved)),
         "CHANGES_REQUESTED" => Some(Event::Gh(GhEvent::ChangesRequested)),
-        "REVIEW_REQUIRED" => Some(Event::Gh(GhEvent::ReviewRequested { who: pr.reviewer.clone() })),
+        "REVIEW_REQUIRED" => Some(Event::Gh(GhEvent::ReviewRequested {
+            who: pr.reviewer.clone(),
+        })),
         _ => None,
     }
 }
 
 fn verdict_event(pr: &PrFacts) -> Option<Event> {
-    if pr.mergeable.as_deref() == Some("CONFLICTING") || pr.merge_state.as_deref() == Some("DIRTY") {
+    if pr.mergeable.as_deref() == Some("CONFLICTING") || pr.merge_state.as_deref() == Some("DIRTY")
+    {
         return Some(Event::Gh(GhEvent::Conflicted));
     }
 
@@ -261,7 +293,13 @@ fn mark_events(marks: Marks) -> Vec<Event> {
     ]
     .into_iter()
     .filter(|(_, count)| *count > 0)
-    .map(|(kind, count)| Event::Mark(MarkEvent::Set { kind, count, detail: None }))
+    .map(|(kind, count)| {
+        Event::Mark(MarkEvent::Set {
+            kind,
+            count,
+            detail: None,
+        })
+    })
     .collect()
 }
 
@@ -277,7 +315,9 @@ fn events_of(facts: &Facts) -> Vec<Event> {
     events.extend(mark_events(facts.marks));
 
     if facts.layers_open > 0 {
-        events.push(Event::Gh(GhEvent::Layers { open: facts.layers_open }));
+        events.push(Event::Gh(GhEvent::Layers {
+            open: facts.layers_open,
+        }));
     }
 
     events
