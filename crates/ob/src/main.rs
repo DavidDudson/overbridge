@@ -222,10 +222,17 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         }
     };
     // a periodic child records its own job row, as the TypeScript CLI did; a fallback records its own
-    let code = if words == ["silence", "refresh"] {
+    let job = if words == ["silence", "refresh"] {
+        Some("mention-scan")
+    } else if words.starts_with(&["decorators".to_owned(), "run".to_owned()]) {
+        Some("decorators")
+    } else {
+        None
+    };
+    let code = if let Some(job) = job {
         ob_job::timed(
             &env.meta(),
-            "mention-scan",
+            job,
             epoch_ms,
             |entry| {
                 // a closed stderr cannot be reported anywhere

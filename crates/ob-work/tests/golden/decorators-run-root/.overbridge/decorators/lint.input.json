@@ -1,0 +1,1 @@
+{"key":"k1","input":{"workspaces":[{"name":"w1","title":"ENG-1: one","repos":[{"repo":"app","branch":"main","pr":12}],"item":"ENG-1","agent":"busy","lane":"working","extra":1},{"name":"w2","title":"two","repos":[{"repo":"lib"},{"nope":1}]},{"title":"nameless"}]}}

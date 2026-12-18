@@ -667,12 +667,6 @@ async function runReap({ rest }: Ctx): Promise<number> {
   return reapCommand(rest);
 }
 
-async function runDecorators({ rest }: Ctx): Promise<number> {
-  const { decoratorsCommand } = await import("./decorators-run");
-
-  return decoratorsCommand(rest);
-}
-
 async function runUpgrade({ rest }: Ctx): Promise<number> {
   const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
     import("./upgrade"),
@@ -1398,7 +1392,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["pass-tick", runPassTick],
   ["usage", runUsage],
   ["reap", runReap],
-  ["decorators", runDecorators],
   ["upgrade", runUpgrade],
   ["mods", runMods],
   ["top", runTop],

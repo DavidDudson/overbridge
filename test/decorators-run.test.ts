@@ -1,38 +1,29 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TIMED_OUT_CODE } from "../src/bounded";
-import { type DecorInput, type DecorRecord, type InputFile, inputKey, MIN_RUN_GAP_MS, type Started } from "../src/decorators";
+import { type DecorInput, type DecorRecord, inputKey, MIN_RUN_GAP_MS, type Started } from "../src/decorators";
 import {
   claimRun,
   configuredDecorators,
   type DecorateDeps,
   decorateList,
   decorateTick,
-  decoratorsCommand,
-  execDecorator,
+  decoratorsDir,
   inputFile,
   isStaleLock,
-  listDecorators,
   lockDir,
-  type Ran,
   readRecord,
   readRefresh,
   readStarted,
-  refreshDecorators,
+  refreshFile,
   releaseRun,
   resetDecoratorsCache,
   runArgs,
-  type RunDeps,
-  runDecorator,
   runName,
-  runOptions,
-  realRunDeps,
   startRun,
   writeRecord,
 } from "../src/decorators-run";
-import { metaDir } from "../src/paths";
 import type { DecoratorSpec } from "../src/project-config";
 
 const spec = (id: string, extra: Partial<DecoratorSpec> = {}): DecoratorSpec => ({ id, run: "x", timeoutSeconds: 10, refreshSeconds: 60, ...extra });
@@ -191,151 +182,14 @@ describe("the run lock", () => {
   });
 });
 
-describe("runDecorator", () => {
-  const given: InputFile = { key: "k1", input };
-
-  const deps = (ran: Ran | Error, last?: DecorRecord, holder?: string) => {
-    const written: Record<string, DecorRecord> = {};
-    const released: string[] = [];
-    const stdins: string[] = [];
-
-    const d: RunDeps = {
-      specs: () => [spec("oli")],
-      readInput: (id) => (id === "oli" ? given : undefined),
-      read: () => last,
-      write: (id, r) => {
-        written[id] = r;
-      },
-      exec: (_s, stdin) => {
-        stdins.push(stdin);
-
-        return ran instanceof Error ? Promise.reject(ran) : Promise.resolve(ran);
-      },
-      claim: () => holder,
-      release: (id, token) => released.push(`${id}:${token}`),
-      now: () => 42,
-    };
-
-    return { d, written, released, stdins };
-  };
-
-  test("a run that works records its rows under the input's key, and releases the lock with its token", async () => {
-    const t = deps({ code: 0, stdout: JSON.stringify({ "ENG-1": { badges: [{ text: "✎ note", color: "yellow" }] } }), stderr: "" });
-    expect(await runDecorator("oli", "t1", t.d)).toBe(0);
-    expect(t.written.oli).toEqual({ key: "k1", at: 42, rows: { "ENG-1": { badges: [{ text: "✎ note", color: "yellow" }] } } });
-    expect(JSON.parse(t.stdins[0]!)).toEqual(input);
-    expect(t.released).toEqual(["oli:t1"]);
-  });
-
-  test("a failed, timed-out or unreadable run keeps the last good rows and says why", async () => {
-    const last: DecorRecord = { key: "k0", at: 1, rows: { "ENG-1": { sort: 3 } } };
-
-    for (const [ran, why] of [
-      [{ code: 2, stdout: "", stderr: "boom\nmore" }, "exited 2: boom"],
-      [{ code: TIMED_OUT_CODE, stdout: "", stderr: "" }, "timed out after 10s"],
-      [{ code: 0, stdout: "{nope", stderr: "" }, "printed something that is not JSON"],
-      [new Error("ENOENT"), "could not run: ENOENT"],
-    ] as const) {
-      const t = deps(ran, last);
-      expect(await runDecorator("oli", "t1", t.d)).toBe(1);
-      expect(t.written.oli).toEqual({ key: "k1", at: 42, rows: last.rows, error: why });
-      expect(t.released).toEqual(["oli:t1"]);
-    }
-  });
-
-  test("an unknown decorator or a missing input runs nothing, and still releases the sidebar's lock", async () => {
-    const t = deps({ code: 0, stdout: "{}", stderr: "" });
-    expect(await runDecorator("gone", "t1", t.d)).toBe(1);
-    t.d.readInput = () => undefined;
-    expect(await runDecorator("oli", "t2", t.d)).toBe(1);
-    expect(t.stdins).toEqual([]);
-    expect(t.released).toEqual(["gone:t1", "oli:t2"]);
-  });
-
-  test("a run started by hand claims the lock itself, and refuses while another run holds it", async () => {
-    const free = deps({ code: 0, stdout: "{}", stderr: "" }, undefined, "mine");
-    expect(await runDecorator("oli", undefined, free.d)).toBe(0);
-    expect(free.released).toEqual(["oli:mine"]);
-    const held = deps({ code: 0, stdout: "{}", stderr: "" }, undefined, undefined);
-    expect(await runDecorator("oli", undefined, held.d)).toBe(1);
-    expect(held.stdins).toEqual([]);
-    expect(held.released).toEqual([]);
-  });
-});
-
-describe("execDecorator, for real", () => {
-  test("the command gets the input on stdin, the decorator's id and the root, and runs in the folder it is given", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "overbridge-decorator-cwd-"));
-
-    try {
-      const ran = await execDecorator(spec("oli", { run: 'cat; printf " %s %s " "$OVERBRIDGE_DECORATOR" "$OVERBRIDGE_ROOT"; pwd; echo oops >&2' }), "{}", dir);
-      expect(ran.code).toBe(0);
-      expect(ran.stdout).toBe(`{} oli ${realpathSync(tmp)} ${realpathSync(dir)}\n`);
-      expect(ran.stderr).toBe("oops\n");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("a list's run is told which list it decorates; a card's run is told workspaces", async () => {
-    const say = spec("oli", { run: 'printf "%s" "$OVERBRIDGE_DECORATOR_LIST"' });
-    expect((await execDecorator(say, "{}", tmp, "tickets")).stdout).toBe("tickets");
-    expect((await execDecorator(say, "{}", tmp)).stdout).toBe("workspaces");
-  });
-
-  test("the time limit stops everything the command started, not only the shell", async () => {
-    const started = Date.now();
-    const ran = await execDecorator(spec("oli", { run: "sleep 4 | cat; true", timeoutSeconds: 1 }), "");
-    expect(ran.code).toBe(TIMED_OUT_CODE);
-    expect(Date.now() - started).toBeLessThan(2_500);
-  });
-
-  test("a process left running in the background is not waited for", async () => {
-    const started = Date.now();
-    const ran = await execDecorator(spec("oli", { run: "sleep 3 & echo '{}'" }), "");
-    expect(ran.code).toBe(0);
-    expect(ran.stdout).toBe("{}\n");
-    expect(Date.now() - started).toBeLessThan(2_000);
-  });
-});
-
-describe("the decorators command", () => {
-  test("an id that is not a decorator id never reaches a path: run '../..' deletes nothing", async () => {
-    const victim = join(tmp, "victim");
-    mkdirSync(join(victim, "yarn.lock"), { recursive: true });
-    writeFileSync(join(victim, "yarn.lock", "keep"), "x");
-
-    expect(await decoratorsCommand(["run", "../../victim/yarn"])).toBe(2);
-    expect(await decoratorsCommand(["refresh", "a/b"])).toBe(2);
-    expect(existsSync(join(victim, "yarn.lock", "keep"))).toBe(true);
-    expect(existsSync(join(metaDir(), "decorators"))).toBe(false);
-  });
-});
-
-describe("records, refresh and ls", () => {
-  test("a record written is read back; refresh marks a run as asked for and leaves the rows shown", () => {
+describe("records and refresh stamps", () => {
+  test("a record written is read back, and a refresh stamp the Rust command wrote is read as the time it was asked for", () => {
     writeRecord("oli", { key: "k", at: 5, rows: { w: { sort: 1 } } });
+    mkdirSync(decoratorsDir(), { recursive: true });
+    writeFileSync(refreshFile("oli"), '{"at":7000}\n');
     expect(readRecord("oli")).toEqual({ key: "k", at: 5, rows: { w: { sort: 1 } } });
-    expect(refreshDecorators(undefined, [spec("oli"), spec("other")], 7_000)).toEqual(["oli: runs on the next sidebar poll", "other: runs on the next sidebar poll"]);
     expect(readRefresh("oli")).toBe(7_000);
-    expect(readRefresh("other")).toBe(7_000);
-    expect(readRecord("oli")).toEqual({ key: "k", at: 5, rows: { w: { sort: 1 } } });
-    expect(() => refreshDecorators("gone", [spec("oli")])).toThrow("no decorator 'gone'");
-  });
-
-  test("ls says when each ran, how many rows it gave, why it failed, and when a refresh is waiting", () => {
-    const records = new Map<string, DecorRecord>([
-      ["a", { key: "k", at: 10_000, rows: { w: {} }, error: "timed out after 10s" }],
-      ["b", { key: "k", at: 10_000, rows: {} }],
-    ]);
-
-    const refresh = new Map([["b", 20_000]]);
-
-    expect(listDecorators([spec("a"), spec("b"), spec("c")], (id) => records.get(id), 40_000, (id) => refresh.get(id))).toEqual([
-      "a  ran 30s ago  1 row  error: timed out after 10s",
-      "b  refresh asked  0 rows",
-      "c  never ran",
-    ]);
+    expect(readRefresh("other")).toBeUndefined();
   });
 });
 
@@ -381,28 +235,6 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
     expect(runArgs("re", "tickets", "t")).toEqual(["decorators", "run", "re", "--list", "tickets", "--token", "t"]);
     expect(runArgs("re", "workspaces", "t")).toEqual(["decorators", "run", "re", "--token", "t"]);
   });
-
-  test("a list's run reads and writes its own record, and refuses a list its decorator does not name", async () => {
-    const written: Record<string, DecorRecord> = {};
-
-    const d: RunDeps = {
-      specs: () => [bothLists],
-      readInput: (name, list) => (name === "re@tickets" && list === "tickets" ? { key: "k2", input: { tickets: [] } } : undefined),
-      read: () => undefined,
-      write: (name, r) => {
-        written[name] = r;
-      },
-      exec: (_s, stdin, list) => Promise.resolve({ code: 0, stdout: JSON.stringify({ "ENG-1": { fields: { pr: "#1" } }, list }), stderr: "" }),
-      claim: () => "own",
-      release: () => undefined,
-      now: () => 7,
-    };
-
-    expect(await runDecorator("re", undefined, d, "tickets")).toBe(0);
-    expect(written["re@tickets"]).toEqual({ key: "k2", at: 7, rows: { "ENG-1": { fields: { pr: "#1" } } } });
-    expect(await runDecorator("re", undefined, d, "workspaces")).toBe(1);
-    expect(written.re).toBeUndefined();
-  });
 });
 
 describe("decorators over the lists, records and options", () => {
@@ -440,22 +272,9 @@ describe("decorators over the lists, records and options", () => {
       startRun(bothLists, "k3", rows, token, { list: "tickets" });
       expect(existsSync(inputFile("re@tickets"))).toBe(true);
       expect(existsSync(inputFile("re"))).toBe(false);
-      expect(realRunDeps().readInput("re@tickets", "tickets")).toEqual({ key: "k3", input: rows });
+      expect(JSON.parse(readFileSync(inputFile("re@tickets"), "utf8"))).toEqual({ key: "k3", input: rows });
     } finally {
       savedSelf(saved);
     }
-  });
-
-  test("run's options: --list and --token in either order, each once; anything else is no run", () => {
-    expect(runOptions([])).toEqual({ list: "workspaces" });
-    expect(runOptions(["--token", "t", "--list", "prs"])).toEqual({ list: "prs", token: "t" });
-    expect(runOptions(["--list", "board"])).toBeUndefined();
-    expect(runOptions(["--list", "prs", "--list", "tickets"])).toBeUndefined();
-    expect(runOptions(["--token"])).toBeUndefined();
-  });
-
-  test("ls lists each list a decorator runs for", () => {
-    const records = new Map([["re@prs", { key: "k", at: LIST_NOW - 3_000, rows: { u: {} } }]]);
-    expect(listDecorators([bothLists], (name) => records.get(name), LIST_NOW, () => undefined)).toEqual(["re@tickets  never ran", "re@prs  ran 3s ago  1 row"]);
   });
 });

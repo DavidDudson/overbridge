@@ -2296,14 +2296,14 @@ export interface DecoratorSpec {
 }
 
 /** What a decorator can decorate: the sidebar's workspace cards, the Tickets list, the Pull Requests lists. */
-export const DECORATOR_LISTS = ["workspaces", "tickets", "prs"] as const;
+const DECORATOR_LISTS = ["workspaces", "tickets", "prs"] as const;
 
 export type DecoratorList = (typeof DECORATOR_LISTS)[number];
 
-export const isDecoratorList = (v: string): v is DecoratorList => DECORATOR_LISTS.some((l) => l === v);
+const isDecoratorList = (v: string): v is DecoratorList => DECORATOR_LISTS.some((l) => l === v);
 
 const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups", "lists"];
-export const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
 const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
 const DEFAULT_DECORATOR_REFRESH_SECONDS = 60;

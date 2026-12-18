@@ -16,7 +16,9 @@ mod ahead;
 mod app;
 mod audited;
 mod ci_logs;
+mod decor_text;
 mod decorators;
+mod decorators_run;
 mod diff;
 mod gh;
 mod git;
@@ -121,7 +123,9 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
         ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
-        ["decorators", rest @ ..] => decorators::run(env, rest, io),
+        ["decorators", rest @ ..] => {
+            decorators::run(env, &decorators_run::Host::system(), rest, io)
+        }
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
@@ -189,10 +193,12 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree, pr and skill are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, stack, silence, whoami, init, repo, scratch-tree, pr and skill are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
+                "decorators",
+                "stack",
                 "silence",
                 "widths",
                 "whoami",
