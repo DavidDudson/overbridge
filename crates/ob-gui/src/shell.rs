@@ -147,6 +147,16 @@ fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
 }
 
+/// Alt-] and Alt-[ move to the next and the previous tab.
+fn tab_step(event: &KeyDownEvent) -> Option<bool> {
+    let keystroke = &event.keystroke;
+    match (keystroke.modifiers.alt, keystroke.key.as_str()) {
+        (true, "]") => Some(true),
+        (true, "[") => Some(false),
+        _ => None,
+    }
+}
+
 fn on_first_frame(options: Options, started: Instant, cx: &App) {
     if options.report_first_frame {
         writeln!(
@@ -182,9 +192,14 @@ impl Render for Shell {
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if is_leave(event) {
                     window.focus(&this.focus, cx);
-                    cx.stop_propagation();
-                    cx.notify();
+                } else if let Some(forward) = tab_step(event) {
+                    this.controller.cycle_tab(forward);
+                    this.focus_tab(window, cx);
+                } else {
+                    return;
                 }
+                cx.stop_propagation();
+                cx.notify();
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.on_key(event, window, cx);
