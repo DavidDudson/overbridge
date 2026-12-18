@@ -36,7 +36,7 @@ pub enum HistoryError {
         path: PathBuf,
         /// Why the write failed.
         #[source]
-        source: FsError,
+        source: Box<FsError>,
     },
     /// A file is not the JSON shape it should be.
     #[error("parse {}: {source}", path.display())]

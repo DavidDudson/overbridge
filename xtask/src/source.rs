@@ -36,19 +36,19 @@ impl File {
     ///
     /// # Errors
     /// A `parse-error` [`Violation`] at the line of the syntax error when `text` is not valid Rust.
-    pub fn parse(path: &str, text: &str) -> Result<Self, Violation> {
+    pub fn parse(path: &str, text: &str) -> Result<Self, Box<Violation>> {
         match syn::parse_file(text) {
             Ok(ast) => Ok(Self {
                 path: path.to_owned(),
                 text: text.to_owned(),
                 ast,
             }),
-            Err(err) => Err(Violation::new(
+            Err(err) => Err(Box::new(Violation::new(
                 path,
                 line(err.span()),
                 "parse-error",
                 err.to_string(),
-            )),
+            ))),
         }
     }
 
