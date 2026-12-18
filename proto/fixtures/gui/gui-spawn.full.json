@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "claude",
+    "--settings",
+    "/root/.overbridge/ws/gui/settings.json",
+    "--name",
+    "gui",
+    "--continue"
+  ],
+  "cwd": "/root/workspaces/gui/overbridge",
+  "env": {
+    "OVERBRIDGE_NAME": "gui",
+    "OVERBRIDGE_ROOT": "/root"
+  }
+}
