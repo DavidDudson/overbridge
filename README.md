@@ -392,8 +392,8 @@ by hand. Remove that one with `claude plugin marketplace remove overbridge`.
 
 `plugin-review/` is a second plugin, `overbridge-review`, with the review panel: `mob-review`, `review-pr`,
 `update-personas` and the `persona-*` reviewers (readability, structure, failure-paths, tests, ui, ui-input,
-performance, security, production-protector, ac-check, skills, shell, github-actions, api-design, database,
-integration-test). It reads `review.*` from `overbridge.yml` (see below). It is enabled in the same way as the first.
+performance, security, production-protector, ac-check, skills, github-actions, database).
+It reads `review.*` from `overbridge.yml` (see below). It is enabled in the same way as the first.
 
 `mob-review` uses only the built-in `code-review` skill. `review-pr` claims the PR with `overbridge checkout`.
 `ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in it needs `pickup`; `merge-main` and

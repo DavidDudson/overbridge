@@ -95,7 +95,7 @@ Only flag added or changed lines. Read the surrounding fn, the crate's `lib.rs` 
 - Anything `cargo clippy`, `rustfmt`, `cargo deny`, `cargo machete`, `cargo doc` or the architecture check already fails: `unwrap`/`expect`/`panic!` outside tests, `as` casts, wildcard matches, indexing, missing `# Errors`/`# Panics` docs, `#[allow]` without a reason, single-character names, cognitive complexity, banned crates, layer-map and fan-out limits.
 - Secrets, injection, path traversal and missing authorization checks → `persona-security`.
 - Whether a change is safe to roll out: flags, defaults, deletions, one-way changes → `persona-production-protector`.
-- Whether a test is the right level, flaky or vacuous → `persona-tests` and `persona-integration-test`.
+- Whether a test is the right level, flaky or vacuous → `persona-tests`.
 - Schema and migration review → `persona-database`.
 - Edits to `SKILL.md`, hooks and agent instructions → `persona-skills`.
 - A race or deadlock you can demonstrate is a correctness bug for the general `code-review`; report the structural smell here (rules 15 and 19), not the proof.

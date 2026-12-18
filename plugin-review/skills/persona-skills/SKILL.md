@@ -50,7 +50,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 
 ## Out of lane: do NOT report
 
-- Correctness of shell, jq, Python or other code inside fenced blocks → `persona-shell` (standalone scripts) / `code-review`.
+- Correctness of shell, jq, Python or other code inside fenced blocks → `code-review`.
 - Prose quality, tone, AI-writing tells → the `humanizer` skill, not a review finding.
 - Whether a skill's *policy* is right (such as "always open drafts"). Only whether it is followable and consistent.
 - Secrets in committed files → `persona-security`.
@@ -66,7 +66,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 
 Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `skills`. Verify every finding by reading the referenced files (and tool schemas where relevant).
 
-- `summary` example: `[Change Requested] ship-pr tells the agent to invoke persona-shell through the Skill tool, but it is disable-model-invocation`.
+- `summary` example: `[Change Requested] ship-pr tells the agent to invoke persona-tests through the Skill tool, but it is disable-model-invocation`.
 - `failure_scenario`: what the agent does when it hits the line, plus the fix.
 
 `{"persona":"persona-skills","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"skills","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`
