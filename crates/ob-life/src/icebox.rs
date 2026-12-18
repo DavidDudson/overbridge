@@ -286,7 +286,6 @@ fn prune(ctx: &mut Ctx<'_>, ws: &str, paths: &PrunePaths) -> Result<Vec<String>,
     Ok(removed)
 }
 
-
 /// Ignored top-level entries of `wt` outside `pruned`: removing the worktree would lose them, and git does not count them as unsaved.
 fn ignored_left(wt: &Path, pruned: &[String]) -> Vec<String> {
     let Some(listed) = CliGit::default().ignored_untracked(wt) else {
