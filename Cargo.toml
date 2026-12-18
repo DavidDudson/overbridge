@@ -249,6 +249,7 @@ unwrap_in_result = "deny"
 partial_pub_fields = "deny"
 map_err_ignore = "deny"
 min_ident_chars = "deny"              # threshold 1 and an empty allow-list in every clippy.toml: no single-character names
+iter_over_hash_type = "deny"  # hash iteration order is unspecified; iterate a BTreeMap or sort first
 
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"
