@@ -20,7 +20,7 @@ pub(crate) const ROUTE: &str = "/ci/logs";
 
 /// What the route needs: the meta dir of the log cache and the shared gate.
 #[derive(Clone)]
-pub struct CiHandle {
+pub(crate) struct CiHandle {
     meta: PathBuf,
     gate: Arc<RateGate>,
 }
@@ -34,7 +34,7 @@ impl std::fmt::Debug for CiHandle {
 impl CiHandle {
     /// The route over the log cache under `meta`.
     #[must_use]
-    pub const fn new(meta: PathBuf, gate: Arc<RateGate>) -> Self {
+    pub(crate) const fn new(meta: PathBuf, gate: Arc<RateGate>) -> Self {
         Self { meta, gate }
     }
 }

@@ -4990,6 +4990,7 @@ dependencies = [
  "ob-gh",
  "ob-git",
  "ob-mux",
+ "ob-proc",
  "ob-proto",
  "ob-pty",
  "ob-section",

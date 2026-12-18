@@ -1,5 +1,7 @@
 //! `state.json` under its lock: the twins of `requireWs` and `withState` in `src/commands.ts` and `src/state.ts`.
 
+use std::path::Path;
+
 use serde_json::{Map, Value, json};
 
 use ob_fs::{FsError, LockError, LockPolicy, SystemPace, UpdateError, read_json, update_json};
@@ -172,12 +174,21 @@ pub(crate) fn with_state<Out>(
     change: impl FnOnce(&mut Ctx<'_>, &mut Value) -> Result<Out, Failure>,
 ) -> Result<Out, Failure> {
     let meta = ctx.env.meta();
+
+    update_state(&meta, |state| change(ctx, state))
+}
+
+/// `with_state` for a caller with no `Ctx`: the state under the metadata folder `meta`.
+pub(crate) fn update_state<Out>(
+    meta: &Path,
+    change: impl FnOnce(&mut Value) -> Result<Out, Failure>,
+) -> Result<Out, Failure> {
     let done = update_json(
         &meta.join("state.json"),
         (&meta.join("state.lock"), LockPolicy::default()),
         &SystemPace,
         || json!({"version": 1, "workspaces": {}}),
-        |state: &mut Value| change(ctx, state),
+        change,
     );
 
     match done {

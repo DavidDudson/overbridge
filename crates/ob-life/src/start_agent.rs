@@ -193,8 +193,8 @@ pub(crate) fn new_agent(
 
 /// Claude's config folder: `CLAUDE_CONFIG_DIR`, else `.claude` in the home folder.
 fn claude_dir(ctx: &Ctx<'_>) -> PathBuf {
-    non_empty(ctx, "CLAUDE_CONFIG_DIR").map_or_else(
-        || PathBuf::from(non_empty(ctx, "HOME").unwrap_or_default()).join(".claude"),
+    non_empty(ctx.var, "CLAUDE_CONFIG_DIR").map_or_else(
+        || PathBuf::from(non_empty(ctx.var, "HOME").unwrap_or_default()).join(".claude"),
         PathBuf::from,
     )
 }
@@ -230,8 +230,8 @@ fn bundled_warnings(ctx: &Ctx<'_>, package: &Path) -> Vec<String> {
     if !enabled {
         return Vec::new();
     }
-    let home = PathBuf::from(non_empty(ctx, "HOME").unwrap_or_default());
-    let claude = non_empty(ctx, "CLAUDE_CONFIG_DIR");
+    let home = PathBuf::from(non_empty(ctx.var, "HOME").unwrap_or_default());
+    let claude = non_empty(ctx.var, "CLAUDE_CONFIG_DIR");
     let mods = json.map(|loaded| {
         let dir = ob_ws::mods_dir(
             loaded.get("modsDir").and_then(Value::as_str),

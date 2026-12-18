@@ -34,25 +34,25 @@ const OUTCOMES: [&str; 6] = [
 
 /// `<meta>/agent/<ws>.turn.json` (`turnPath`).
 #[must_use]
-pub fn turn_path(meta: &Path, ws: &str) -> PathBuf {
+pub(crate) fn turn_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.turn.json"))
 }
 
 /// `<meta>/top/<ws>.json` (`cacheFile` of `src/top.ts`).
 #[must_use]
-pub fn top_cache_path(meta: &Path, ws: &str) -> PathBuf {
+pub(crate) fn top_cache_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("top").join(format!("{ws}.json"))
 }
 
 /// `<meta>/propose/<ws>.json` (`batchPath`).
 #[must_use]
-pub fn proposals_path(meta: &Path, ws: &str) -> PathBuf {
+pub(crate) fn proposals_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("propose").join(format!("{ws}.json"))
 }
 
 /// `<meta>/check-wake/<ws>.json` (`wakePath`).
 #[must_use]
-pub fn wake_path(meta: &Path, ws: &str) -> PathBuf {
+pub(crate) fn wake_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("check-wake").join(format!("{ws}.json"))
 }
 
@@ -84,13 +84,18 @@ fn js_opt<Field: Copy + Into<Option<f64>>, Source: Serializer>(
 
 /// `readAgentDetail(ws)?.state`: the recorded agent state (`ob_ws::agent_state`).
 #[must_use]
-pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> Option<String> {
+pub(crate) fn agent_state(
+    meta: &Path,
+    ws: &str,
+    now: f64,
+    alive: &dyn Fn(u32) -> bool,
+) -> Option<String> {
     ob_ws::agent_state(meta, ws, now, alive)
 }
 
 /// `readAgentAt(ws)`: the `at` of the agent file however old; none when the file is missing, corrupt or has no finite `at`.
 #[must_use]
-pub fn agent_at(meta: &Path, ws: &str) -> Option<f64> {
+pub(crate) fn agent_at(meta: &Path, ws: &str) -> Option<f64> {
     read_json(&agent_state_path(meta, ws))?
         .as_object()
         .and_then(|opts| num_field(opts, "at"))
@@ -98,7 +103,7 @@ pub fn agent_at(meta: &Path, ws: &str) -> Option<f64> {
 
 /// `readTurn(ws)?.startedAt`: the last prompt's time; none when the turn file is missing, corrupt or has no finite `startedAt`.
 #[must_use]
-pub fn turn_started_at(meta: &Path, ws: &str) -> Option<f64> {
+pub(crate) fn turn_started_at(meta: &Path, ws: &str) -> Option<f64> {
     read_json(&turn_path(meta, ws))?
         .as_object()
         .and_then(|opts| num_field(opts, "startedAt"))
@@ -107,7 +112,7 @@ pub fn turn_started_at(meta: &Path, ws: &str) -> Option<f64> {
 /// The `agent` fact of one workspace.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AgentFacts {
+pub(crate) struct AgentFacts {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "js_opt")]
@@ -118,7 +123,12 @@ pub struct AgentFacts {
 
 /// `{ state: readAgentDetail(ws)?.state, atMs: readAgentAt(ws), turnStartMs: readTurn(ws)?.startedAt }`.
 #[must_use]
-pub fn agent_facts(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> AgentFacts {
+pub(crate) fn agent_facts(
+    meta: &Path,
+    ws: &str,
+    now: f64,
+    alive: &dyn Fn(u32) -> bool,
+) -> AgentFacts {
     AgentFacts {
         state: agent_state(meta, ws, now, alive),
         at_ms: agent_at(meta, ws),
@@ -129,7 +139,7 @@ pub fn agent_facts(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool)
 /// The `cache` fact of one workspace: `{ prsOpen, merged, title }` of `claimedCache(ws)`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CacheFacts {
+pub(crate) struct CacheFacts {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prs_open: Option<bool>,
     /// Each repo's PR head commit once every claimed PR merged.
@@ -167,7 +177,7 @@ fn is_top_cache(opts: &Map<String, Value>) -> bool {
 ///
 /// # Errors
 /// `no workspace '<ws>'`.
-pub fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts, String> {
+pub(crate) fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts, String> {
     let raw = read_json(&top_cache_path(meta, ws));
     let Some(obj) = raw
         .as_ref()
@@ -236,7 +246,7 @@ fn is_proposal(value: &Value) -> bool {
 /// A missing file, invalid JSON or a batch
 /// whose `v` is not 1 or whose `proposals` is not an array holds none; a proposal that does not parse is skipped.
 #[must_use]
-pub fn open_proposals(meta: &Path, ws: &str) -> usize {
+pub(crate) fn open_proposals(meta: &Path, ws: &str) -> usize {
     let Some(raw) = read_json(&proposals_path(meta, ws)) else {
         return 0;
     };
@@ -286,7 +296,7 @@ fn is_wake_entry(value: &Value) -> bool {
 /// An entry whose `result` does
 /// not parse (an unknown outcome, say) is still pending. A missing or corrupt file, or one without a `batches` array, has none.
 #[must_use]
-pub fn pending_wakes(meta: &Path, ws: &str) -> usize {
+pub(crate) fn pending_wakes(meta: &Path, ws: &str) -> usize {
     let Some(raw) = read_json(&wake_path(meta, ws)) else {
         return 0;
     };
