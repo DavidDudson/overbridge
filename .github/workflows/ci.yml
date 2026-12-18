@@ -222,12 +222,16 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.macos == 'true' }}
     runs-on: macos-latest
-    timeout-minutes: 6
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
           just: "true"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just test-macos
 
   gui:

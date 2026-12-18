@@ -66,8 +66,10 @@ test-e2e-workspace:
 test-e2e-misc:
     bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts
 
+# The e2e files in the list drive the Rust `ob` binary, which runs `new` itself.
 test-macos:
-    bun test/run.ts {{macos_tests}}
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts {{macos_tests}}
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
