@@ -10,6 +10,7 @@
 
 mod ordered;
 pub mod prs;
+pub mod read;
 pub mod requests;
 pub mod review;
 pub mod sidebar;
