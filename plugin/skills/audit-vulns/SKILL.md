@@ -15,7 +15,7 @@ collect alerts → group by package → resolve fix route per package → classi
     → file items → update-library <id> (first one here, the rest in other workspaces)
 ```
 
-This skill decides **what** to upgrade and **how to split it**. The upgrade itself, the item body and the PR belong to `update-library` (which runs `loop-tech-debt` / `loop-item`). Do not reimplement any of that.
+This skill decides **what** to upgrade and **how to split it**. The upgrade itself, the item body and the PR belong to `update-library` (which runs `loop-item --tech-debt` / `loop-item`). Do not reimplement any of that.
 
 ## Extensions
 

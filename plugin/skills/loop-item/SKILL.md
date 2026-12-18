@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end: read it, run the scope check, claim the branch, plan and stop for approval (unless `loop.approve: auto`), implement, self-review, then open the PR for overbridge's watch (unless `--no-pr`). Use for "start 123", "work on ENG-123", "loop 123", or an item id the user wants to begin.
+description: Run a work item (GitHub issue or Jira ticket) end to end: read it, run the scope check, claim the branch, plan and stop for approval (unless `loop.approve: auto`), implement, self-review, then open the PR for overbridge's watch (unless `--no-pr`). With `--tech-debt "<problem>"` it first investigates the problem and files it as a tech-debt item (the old loop-tech-debt skill), then runs it. Use for "start 123", "work on ENG-123", "loop 123", an item id the user wants to begin, or "loop tech debt", "there's tech debt in X, fix it and track it", "file a tech-debt item for this and do it", "clean this up under an item".
 requires: gh-stack
 ---
 
@@ -29,12 +29,13 @@ This skill is the only item entry point and chains other skills without redoing 
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, read it from the `overbridge skill begin` call in step 1 (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where the two conflict, the extension wins. Its phases: `read-item`, `plan`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, read it from the `overbridge skill begin` call in step 1 (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where the two conflict, the extension wins. Its phases: `read-item`, `plan`, `create-item` (`--tech-debt` only; extension files kept for the retired loop-tech-debt skill must move to `ext/loop-item/create-item.md`).
 
 ## Arguments
 
-An item id (`123`, `#123`, `ENG-123`), then optional flags. Ask for the id if missing.
+An item id (`123`, `#123`, `ENG-123`), then optional flags. Ask for the id if missing. With `--tech-debt` the argument is instead a **problem description** in free text (ask what the tech-debt problem is if none is given), and step 1a files the item and supplies the id.
 
+- `--tech-debt`: the argument is a described problem, not an id. Investigate it, file it as a tech-debt item (step 1a), then run the item as below.
 - `--no-pr`: stop before the PR (mode 2).
 - `--pr`: open the PR, overriding `loop.pr: false`.
 
@@ -43,7 +44,7 @@ Anything else after the id is the user's extra instruction: follow it as well as
 ## 1. Orient
 
 ```sh
-overbridge skill begin loop-item --phase read-item,plan --config loop.pr,loop.approve   # prereqs, workspace, claims, ext text, loop.pr, loop.approve; ok:false means stop and say why
+overbridge skill begin loop-item --phase read-item,plan,create-item --config loop.pr,loop.approve   # prereqs, workspace, claims, ext text, loop.pr, loop.approve; ok:false means stop and say why
 overbridge config check            # the repo's overbridge.yml must validate
 ```
 
@@ -51,6 +52,38 @@ Mode: `--no-pr` means stop before the PR, `--pr` means full; with neither, `conf
 
 If the item belongs to a repo this workspace does not hold yet, `overbridge checkout <repo> <branch>`
 adds it in step 4. If `project-management` is unset, stop: tell the user to add it to `overbridge.yml`.
+
+## 1a. File the item (`--tech-debt` only)
+
+Skip this step unless `--tech-debt` was given. It frames and files the item; start, plan and PR logic stay in the steps below.
+
+If `OVERBRIDGE_NAME` is empty, **stop**: this must run from a Claude session inside an overbridge workspace. Do not file an item or `cd` anywhere; name the current directory and say so. `overbridge config get project-management.name` must be set (step 1), since `overbridge item create` needs a provider.
+
+**Investigate briefly** (skip this when the caller already hands you the full item body, as `update-library` does) so the item is concrete and the fix well framed:
+
+- Locate the affected code. Use the Explore agent with `model: "sonnet"` for broad searches. No branch is claimed yet, so read the default branch rather than whatever the workspace has checked out: `git fetch origin`, then `git grep <pattern> origin/<default>` and `git show origin/<default>:<path>`. Hand those commands to the Explore agent too.
+- Summarise **what** the debt is, **why** it is a problem, and a rough **fix approach**.
+- Draft the item body with lettered acceptance criteria (`**A.**`, `**B.**`) and numbered sub-criteria where one criterion has several rules. Every criterion must be something a test, a command or a look at the running app can confirm.
+- Size it from what you found. If the investigation could not bound the work, run `scope-item` before filing, and on `SPLIT` or `CLARIFY` stop and wait.
+
+Keep it tight: this is framing, not the implementation. The detailed plan happens in step 5. File without asking.
+
+**Where it runs.** Check what this workspace holds first (`overbridge status`), per the `workspace` skill's affinity table (`../workspace/items.md` from this skill's folder):
+
+- A `task/` claim with no PR, or no claim: file the item and run it here. Step 4 re-binds a `task/` workspace to the item, so nothing is left filed with nowhere to work.
+- A claim with an open PR, or local work: the item runs in its own workspace. File it, then give `overbridge start <repo> <id>` instead of continuing here. If the item stacks on this PR (it builds on it), run it here as a new layer with `gh stack add` instead (step 4). Ask once only when it could go either way.
+
+**File it.** `ext: create-item`: use `ext.create-item` from `skill begin` if present (how to file the item). Run the humanizer pass over the body first, if the `humanizer` skill is installed.
+
+```sh
+overbridge item create --tech-debt --title "<title>" --body-file - <<'EOF'
+<the filled body>
+EOF
+```
+
+`--tech-debt` files it under the container named by `project-management.tech-debt` in `overbridge.yml`: a parent item id, or `label:<name>` to tag it instead. With that key unset the item is filed with no parent: tell the user, and offer to set the key. Never file a stray tech-debt item by hand with `gh issue create`. Add `--label` only where the repo's convention asks for it.
+
+The command prints `{id,title,url}`. Report the id, title and URL as a link. Read the item back (`gh issue view <id>` or `jira issue view <id>`, per `project-management.name`) and confirm the body landed as sent: a write can silently drop a section. Then carry on with step 2 using the new id.
 
 ## 2. Read the item
 
@@ -68,7 +101,7 @@ Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or block
 clarification in the comments. Unlettered criteria on an older item: letter them in order for the
 plan, and offer to write the letters back with `overbridge item edit <id> --body-file -` (body on stdin, no shell quoting).
 
-If `prs` holds an open PR that covers it, stop and offer `pickup` instead of starting again.
+If `prs` holds an open PR that covers it, stop and offer `resolve-feedback` (it picks the PR up) instead of starting again.
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 
@@ -187,7 +220,7 @@ When `review.ship-pr` is `false`, run `overbridge phase mob-review` before the p
 Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets) but do not push yet.
 Review sees only committed work.
 
-In zero-comments mode (`overbridge ship prepare` prints `"zeroComments": true`), `ship-pr` also runs `comment-recommend` before the panel (its step 4a). In stop-before-PR mode run `comment-recommend` yourself here, after the commit and before the panel below, and commit the files `propose_review` listed in `commit` as their own commit once the panel is done, then `propose_clear`.
+In zero-comments mode (`overbridge ship prepare` prints `"zeroComments": true`), `ship-pr` also runs `propose-changes` in comments mode before the panel (its step 4a). In stop-before-PR mode run `propose-changes` in comments mode yourself here, after the commit and before the panel below, and commit the files `propose_review` listed in `commit` as their own commit once the panel is done, then `propose_clear`.
 
 In full mode, `ship-pr` runs `mob-review` on the branch before it pushes (its step 5, unless `review.ship-pr` is `false`), so
 that is the self-review: do not run the panel here as well. In stop-before-PR mode, or when `review.ship-pr` is `false`, and the `mob-review`
@@ -222,6 +255,7 @@ spun off follow-up items, name them and say where each should run, per the table
 
 ## Rules
 
+- With `--tech-debt`, always file through `overbridge item create --tech-debt`, never a stray item; the step 1a investigation is a measurement, not a guess; do not ask before filing or before coding (the only stops are the scope gate and plan approval); commit messages and code comments are exempt from the humanizer pass.
 - Never skip the scope gate, in any mode and however the run started. Never skip plan approval either, unless `loop.approve` is `auto`. Apart from those, do not stop to ask: not for the PR, or for
   the build.
 - Never implement before the plan is approved (or self-approved under `loop.approve: auto`), and never end the turn once it is: approval continues into step 6.

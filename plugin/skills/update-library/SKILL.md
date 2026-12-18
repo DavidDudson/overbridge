@@ -14,11 +14,11 @@ Upgrade one dependency, or a batch of them (see *Batch mode*), to a target versi
 
 ```
 resolve versions → research changelog/breaking/deprecations → build template
-  → loop-tech-debt (item body = template)
+  → loop-item --tech-debt (item body = template)
     → loop-item → implement upgrade + migrations → ship-pr (PR body = template)
 ```
 
-This skill **delegates the lifecycle** to `loop-tech-debt`, which files the item and chains `loop-item` (scope gate, plan approval, implement, ship-pr). It does not reimplement item creation, branching or PR mechanics. Its own job is the library-specific work: version research, the template, the code migration and the deprecation judgment call.
+This skill **delegates the lifecycle** to `loop-item --tech-debt`, which files the item and then runs it (scope gate, plan approval, implement, ship-pr). It does not reimplement item creation, branching or PR mechanics. Its own job is the library-specific work: version research, the template, the code migration and the deprecation judgment call.
 
 ## Extensions
 
@@ -43,7 +43,7 @@ If the library is missing, ask which one. If the target version is missing, defa
 Two optional forms:
 
 - **Several libraries** (`bump axios to 1.20.0, undici@6 to 6.28.0, dompurify to latest`): batch mode, below.
-- **An existing item id** (`123`, `#123`, `ENG-123`), as `audit-vulns` passes for items it filed up front: read the libraries and versions from the item body, run Phases 1 to 3 to fill in whatever the body left out, update the item body with the result (`overbridge item edit <id> --body-file -`), and in Phase 4 invoke `loop-item` on that id instead of `loop-tech-debt`. Never file a second item for the same work.
+- **An existing item id** (`123`, `#123`, `ENG-123`), as `audit-vulns` passes for items it filed up front: read the libraries and versions from the item body, run Phases 1 to 3 to fill in whatever the body left out, update the item body with the result (`overbridge item edit <id> --body-file -`), and in Phase 4 invoke `loop-item` on that id instead of `loop-item --tech-debt`. Never file a second item for the same work.
 
 ## Find the ecosystem
 
@@ -55,7 +55,7 @@ Read `batch.md` when the arguments name several libraries or `audit-vulns` passe
 
 ## Phase 1: Resolve from/to versions
 
-- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-tech-debt` → `loop-item`.
+- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-item --tech-debt`.
 - **To**: the user's target, or latest stable (the latest-version query in `ecosystem.md`; `npm view <lib> versions --json` for the full list).
 - Note if the from→to gap crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
 
@@ -80,7 +80,7 @@ Extract:
 
 Fill in `TEMPLATE.md` (in this skill's directory) with the Phase 1 and 2 findings. This single filled-in template is used **verbatim** as both:
 
-- the **item body** passed to `loop-tech-debt`, and
+- the **item body** passed to `loop-item --tech-debt`, and
 - the **PR body's** dependency block passed to `ship-pr`.
 
 Required sections (all present, even if a section is "None"):
@@ -99,7 +99,7 @@ Required sections (all present, even if a section is "None"):
 
 Given an existing item id: update its body with the filled template, then invoke **`loop-item`** with that id and skip the rest of this phase.
 
-Otherwise invoke **`loop-tech-debt`** with the filled template as the problem description and item body. It files the item under the repo's tech-debt container (`project-management.tech-debt`), then drives `loop-item`. Because the template is already the full body, pass it as the item description rather than the usual minimal problem plus acceptance criteria, and tell `loop-tech-debt` to skip its Phase 1 investigation.
+Otherwise invoke **`loop-item --tech-debt`** with the filled template as the problem description and item body. It files the item under the repo's tech-debt container (`project-management.tech-debt`), then runs it. Because the template is already the full body, pass it as the item description rather than the usual minimal problem plus acceptance criteria, and tell it to skip its step 1a investigation.
 
 `loop-item` stops for the user to approve its plan (plan mode; with `loop.approve: auto` it writes the plan and carries on): put the migration plan (Phase 5) in it. After approval it carries on. Its other stop is the scope gate (`SPLIT` or `CLARIFY`).
 
@@ -123,7 +123,7 @@ The outcome is always: **the mandatory breaking-change-only code change ships**,
 
 ## Phase 6: PR
 
-`ship-pr` (via the lifecycle) opens the PR. In zero-comments mode it first runs `comment-recommend` (its step 4a), so the migration's diff stays comment-free for the panel and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
+`ship-pr` (via the lifecycle) opens the PR. In zero-comments mode it first runs `propose-changes` in comments mode (its step 4a), so the migration's diff stays comment-free for the panel and the user approves any comment worth keeping in the propose review. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
 
 The item body stays the full library-update template.
 
@@ -133,7 +133,7 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 
 ## Rules
 
-- Delegate the lifecycle to `loop-tech-debt` / `loop-item` / `ship-pr`. Never reimplement start or PR logic. The item body is the library-update template; the PR body carries it in its collapsed Dependencies block.
+- Delegate the lifecycle to `loop-item` (`--tech-debt`) / `ship-pr`. Never reimplement start or PR logic. The item body is the library-update template; the PR body carries it in its collapsed Dependencies block.
 - The **from and to versions are non-negotiable content**: always resolve the real installed version, never the manifest range.
 - Cover **every major** between from and to, not just the endpoints.
 - "Affects us" must be evidence-based: search the repo, don't guess.

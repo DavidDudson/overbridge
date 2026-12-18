@@ -1,25 +1,10 @@
----
-name: revisit
-description: From the orchestrator, ask each workspace whose branch is ahead of main whether its commits are still relevant now that main has moved, and to continue if they are; skips merged, iceboxed and detached ones, then prints who was asked. Use for "revisit", "which branches are ahead of main", "check stale branches". `--dry-run` prints the table only. Orchestrator only.
----
-
-# Revisit
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+# Revisit mode (`whip --revisit`)
 
 A branch that sits ahead of main for days may have been overtaken: main gained the same change, or the design
-moved. This skill asks each such workspace's own Claude to judge, because it holds the context. The
+moved. This mode (the old `revisit` skill) asks each such workspace's own Claude to judge, because it holds the context. The
 orchestrator reads, picks and messages. It changes nothing itself.
 
-## Where it runs
-
-The orchestrator: `$OVERBRIDGE_TAB` is set and `$OVERBRIDGE_NAME` is empty. Inside a workspace the guard
-blocks the other workspaces, so say so and stop. The orchestrator guard blocks shell loops, command
-substitution and file redirects: one command per step, never try to work around it.
-
-## Arguments
-
-- `--dry-run`: build and print the table, send nothing.
+Where it runs and `--dry-run` are as in `SKILL.md`; the orchestrator guard blocks shell loops, command substitution and file redirects: one command per step, never try to work around it.
 
 ## 1. Inventory
 

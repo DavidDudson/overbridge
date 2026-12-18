@@ -1,13 +1,6 @@
----
-name: optimize-usage
-description: Read the last 7 days of `overbridge history` and report where the time and context went and propose where to cut waste: check-queue wait and failed reruns, context loaded by skills, CLAUDE.md, rules and tool results, hooks, slow Bash commands, skills to trim, and queue or machine capacity. Use when the user says "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "why is the queue slow", "where does my context go", or asks for improvements from the Stats (@perf) tab.
----
+# Usage mode: optimize usage
 
-# Optimize usage
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
-Read-only. It reads recorded history and proposes changes. It edits and files nothing unless asked, and never applies machine config (nix-home, `config.yml`, `settings.json`): propose it and ask. For one slow repo check in depth hand off to `perf-recommend`.
+Read-only. It reads recorded history and proposes changes. It edits and files nothing unless asked, and never applies machine config (nix-home, `config.yml`, `settings.json`): propose it and ask. For one slow repo check in depth hand off to `perf.md`.
 
 ## 1. Gather (7 days)
 
@@ -42,7 +35,7 @@ From `--by queue`: `waitsMs` by cause, the hours with the most `queuedMs` and `m
 | `--by gates`: commit/push p95 high, `afterCheck` high | A hook reruns work a check already did: use `pre-commit.run` so the agent push runs it once. |
 | Big `maxMs` against a small mean | Outlier (cold cache, network, hung call): find what differed before tuning. |
 
-Hand slow single checks to `perf-recommend`.
+Hand slow single checks to `perf.md`.
 
 ## 4. Context and tokens
 
@@ -79,4 +72,4 @@ Only when section 3 shows queue wait. Read, do not change: `nproc`, `free -g`, `
 
 ## 7. Report
 
-A table of at most seven proposals ranked by hours or words saved per week: **what**, **evidence** (numbers from the JSON), **change** (one concrete step), **estimate** (say when a guess). Then one line on what you could not judge. Never propose skipping verification CI runs. Offer to file the biggest (`loop-tech-debt`) or run `distill`; do neither unasked.
+A table of at most seven proposals ranked by hours or words saved per week: **what**, **evidence** (numbers from the JSON), **change** (one concrete step), **estimate** (say when a guess). Then one line on what you could not judge. Never propose skipping verification CI runs. Offer to file the biggest (`loop-item --tech-debt`) or run `distill`; do neither unasked.

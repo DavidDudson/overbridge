@@ -1,6 +1,6 @@
 ---
 name: whip
-description: From the orchestrator, send every workspace with outstanding work (draft or conflicting PR, red CI, review feedback, uncommitted or unpushed commits) a tailored "continue" message, start workspaces for open PRs nobody holds, and print who was sent what and who was skipped. Use for "whip", "nudge everyone", "send continue to all". `--dry-run` prints the table only. Orchestrator only.
+description: From the orchestrator, send every workspace with outstanding work (draft or conflicting PR, red CI, review feedback, uncommitted or unpushed commits) a tailored "continue" message, start workspaces for open PRs nobody holds, and print who was sent what and who was skipped. With `--revisit` it instead asks each workspace whose branch is ahead of main whether its commits are still relevant now that main has moved (the old revisit skill). Use for "whip", "nudge everyone", "send continue to all", "revisit", "which branches are ahead of main", "check stale branches". `--dry-run` prints the table only. Orchestrator only.
 requires: gh-stack
 ---
 
@@ -27,6 +27,7 @@ try to work around the guard.
 ## Arguments
 
 - `--dry-run`: build and print the table, send nothing.
+- `--revisit`: the revisit mode. Read `revisit.md` (beside this file) and follow it instead of the steps below; "Where it runs" and `--dry-run` apply to it as they do here, and its rules are its own.
 
 ## 1. Inventory
 
@@ -153,7 +154,7 @@ When the record has an `error`, the @prs list could not be read fresh (`listAt` 
 table. Otherwise, for each `pickup` entry, unless `--dry-run`, start a workspace as the orchestrator brief says for a PR with
 no workspace: find its head branch with `gh pr view <url> --json headRefName -q .headRefName`, its item with
 `overbridge item from-branch <branch>` (`null` when it names none), then
-`overbridge start <repo> <id> --prompt '/pickup <url>'` (with no item, `--task pr-<number>` instead of the id).
+`overbridge start <repo> <id> --prompt '/resolve-feedback <url>'` (with no item, `--task pr-<number>` instead of the id).
 `<repo>` is the entry's `registeredRepo`. If `start` refuses because another workspace holds the branch, message that
 workspace's session as in step 4 instead.
 

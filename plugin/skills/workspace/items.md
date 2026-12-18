@@ -11,7 +11,7 @@ locally or on origin and is not live (no open PR, no claim, nothing ahead of the
 time stamp, `<id>-<type>-<slug>-<stamp>`, so the new workspace starts from the default branch instead of a stale one. A live branch keeps
 its name. `branch.unique` in `overbridge.yml` sets this (`collision` default, `always`, `never`); `overbridge start --unique` stamps once.
 
-Skills follow one rule when related work comes up (`loop-item`, `loop-tech-debt`, `update-library`, `ship-pr`):
+Skills follow one rule when related work comes up (`loop-item`, `update-library`, `ship-pr`):
 
 | Situation | Where it runs |
 | --- | --- |

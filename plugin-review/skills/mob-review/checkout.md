@@ -1,24 +1,14 @@
----
-name: review-pr
-description: Check out an existing PR from any handle (a PR URL, PR number, work-item id such as an issue number or Jira key, or branch name) into this overbridge workspace, then run the full mob-review panel over its branch. Use when the user says "review-pr <thing>", "checkout and review this PR", "review ENG-123's PR", "/review-pr", or hands you a PR link/number/item/branch and wants it checked out and mob-reviewed.
-requires: gh-stack
----
+# Checkout: a PR from any handle, then the panel
 
-# Review PR: checkout + mob-review
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed by `overbridge native-tools ls`) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
-> Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
-
-Resolve any handle that points at an open PR (**PR URL, PR number, work-item id, or branch name**), claim and check out its branch through `overbridge`, then delegate to the `mob-review` skill for the full review panel.
+Resolve any handle that points at an open PR (**PR URL, PR number, work-item id, or branch name**), claim and check out its branch through `overbridge`, then carry on with Step 1 of `SKILL.md` for the full review panel (this was the `review-pr` skill).
 
 A review environment (opened by overbridge for a review request) runs `mob-review` in its Hold mode: findings are kept for the user, never posted.
 
-This workflow checks out and reviews. It does **not** resolve feedback, merge main, or touch CI.
+This stage checks out and reviews. It does **not** resolve feedback, merge main, or touch CI.
 
-On **someone else's** PR nothing is edited at all. On **your own** PR, `mob-review`'s Step 6 applies the small, clear-cut findings and commits them: that's its rule, not an exception this skill makes.
+On **someone else's** PR nothing is edited at all. On **your own** PR, Step 6 applies the small, clear-cut findings and commits them: that's its rule, not an exception this stage makes.
 
-`mob-review` alone reviews the branch that is already checked out. This skill adds handle resolution and the claim in front of it.
+`mob-review` with no handle reviews the branch that is already checked out. This stage adds handle resolution and the claim in front of it.
 
 ## Guard: only inside a workspace
 
@@ -29,7 +19,7 @@ echo $OVERBRIDGE_NAME
 overbridge status
 ```
 
-If `OVERBRIDGE_NAME` is empty, **stop**. Do not clone, check out, or `cd` anywhere. Reply that `review-pr` must be run from a Claude session inside an overbridge workspace (`<root>/<ws>`), and name the current directory.
+If `OVERBRIDGE_NAME` is empty, **stop**. Do not clone, check out, or `cd` anywhere. Reply that a review by handle must be run from a Claude session inside an overbridge workspace (`<root>/<ws>`), and name the current directory.
 
 ## Arguments
 
@@ -92,7 +82,7 @@ No hard reset, no merge: mob-review diffs against `origin/main` (or the stack ba
 
 ## Phase 3: Run the panel
 
-Invoke the **`mob-review`** skill against the checked-out branch, telling it the trigger is `review-pr` (its plan step passes `--trigger review-pr`). It computes the diff vs `origin/main` (or the base branch of a stacked PR), selects the panel from `review.personas`/`review.exclude` in the repo's `overbridge.yml` (or by diff-signal guards when unset), spawns the in-scope reviewers in parallel, aggregates, and reports once via `ReportFindings` plus the coverage table.
+Go to Step 1 of `SKILL.md` on the checked-out branch, with the trigger `review-pr` (the plan step passes `--trigger review-pr`). It computes the diff vs `origin/main` (or the base branch of a stacked PR), selects the panel from `review.personas`/`review.exclude` in the repo's `overbridge.yml` (or by diff-signal guards when unset), spawns the in-scope reviewers in parallel, aggregates, and reports once via `ReportFindings` plus the coverage table.
 
 ## Phase 4: Report
 
@@ -102,6 +92,6 @@ The mob-review report is the output. Add a one-line header naming the handle giv
 
 - **Don't** hard-reset or merge main: leave the branch exactly as checked out. (Applying `mob-review`'s small findings on your own branch is fine; rewriting or moving history is not.)
 - **Don't** resolve or reply to PR feedback: that is the `resolve-feedback` skill's job, not this one.
-- **Don't** re-implement the panel: delegate to `mob-review`; this skill only adds handle resolution and the claim.
+- **Don't** re-implement the panel: Steps 1 to 7 of `SKILL.md` run it; this stage only adds handle resolution and the claim.
 - **Don't** switch branches over a dirty tree without asking.
 - **Don't** bypass the claim with `gh pr checkout` or `git switch`.

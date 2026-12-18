@@ -111,7 +111,7 @@ and offer the move:
 
 ```sh
 overbridge release <repo> --ws <ws>
-overbridge start <repo> <the PR's item> --prompt "/pickup #<pr>"
+overbridge start <repo> <the PR's item> --prompt "/resolve-feedback #<pr>"
 ```
 
 Run it only when the user agrees and the row has no blockers. The old workspace then shows up as `item-done` on

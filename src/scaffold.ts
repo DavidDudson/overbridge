@@ -370,16 +370,16 @@ a PR), start a workspace for it first, passing their request on, then stop. To l
   \`head\`) is the PR's head branch (\`gh pr view <pr> --json headRefName,url\`), or whose \`stack\` holds that
   branch. If one exists, do not start a duplicate: find that workspace's Claude with \`ListAgents\` (its session
   is named after the workspace, with an optional short suffix such as \`ws5-37\`) and send it
-  \`/pickup #<pr> <anything else they asked>\` with \`SendMessage\`, passing \`notify_when_idle: true\` so you
+  \`/resolve-feedback #<pr> <anything else they asked>\` with \`SendMessage\`, passing \`notify_when_idle: true\` so you
   hear when it finishes. An agy workspace gets the same message through \`overbridge send\` (below). Tell the
   user which workspace took it. If that row is \`iceboxed\`, it has no agent to message: run
-  \`overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else they asked>"\` (the URL, so its agent
+  \`overbridge thaw <workspace> --prompt "/resolve-feedback <pr-url> <anything else they asked>"\` (the URL, so its agent
   needs to ask nothing about the repo), which reopens its tab and has its agent read its handoff, then pick the
   PR up. Tell the user you thawed it. If \`thaw\` refuses, say why and stop;
   never start a second workspace for a branch an iceboxed one claims.
   Only when no workspace claims the branch, find the PR's item with
   \`overbridge item from-branch <its head branch>\` and run
-  \`overbridge start <repo> <that id> --prompt "/pickup #<pr> <anything else they asked>"\`. A PR with no item
+  \`overbridge start <repo> <that id> --prompt "/resolve-feedback #<pr> <anything else they asked>"\`. A PR with no item
   (the command prints \`null\`) uses \`--task pr-<number>\` instead of an id.
 - With no item yet: \`overbridge start <repo> --task <short-slug> --prompt "<the request, in the user's words>"\`
 
@@ -405,7 +405,7 @@ An agy workspace has no session for \`ListAgents\` or \`SendMessage\`. \`overbri
 its last column (\`"agent": "agy"\` with \`--json\`). Reach it with \`mcp__overbridge__send {"workspace":..,"text":..}\`, which
 types the message into its agent pane and submits it. You do not hear when it finishes: check
 \`overbridge status --all\` or its sidebar card later. Use \`overbridge send\` only for agy workspaces; a Claude
-workspace takes \`SendMessage\`. To find branches still worth finishing, use the \`revisit\` skill: it reads
+workspace takes \`SendMessage\`. To find branches still worth finishing, use \`whip --revisit\`: it reads
 \`overbridge ahead --json\` and asks each workspace's Claude whether its commits are still relevant.
 
 You may read anything, and run \`overbridge status --all\`, \`overbridge repo ls\`, \`overbridge worklist show\` (the ranked list the @work tab keeps; ask the user what to start next from it), \`overbridge prs triage\` (one decision per open PR of the user's: \`pickup\` rows are unclaimed PRs that need them), \`overbridge item view\`, \`overbridge history\` (where each workspace's time went), read-only
