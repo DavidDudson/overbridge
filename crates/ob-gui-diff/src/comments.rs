@@ -35,8 +35,11 @@ const fn side_of(kind: LineKind) -> Side {
 }
 
 impl Comments {
-    /// Comments the line `line` of hunk `id`. False when the line is not there.
+    /// Comments the line `line` of hunk `id`. False when the line is not there or the body is blank.
     pub fn add(&mut self, files: &[FileDiff], id: HunkId, line: usize, body: &str) -> bool {
+        if body.trim().is_empty() {
+            return false;
+        }
         let Some(diff) = files.get(id.file) else {
             return false;
         };
@@ -173,8 +176,50 @@ mod tests {
 
     #[test]
     fn comment_is_outdated_when_its_text_is_gone() {
+        assert_eq!(files(REWRITTEN).len(), 1);
         let found = comment_on_added_line().locate_all(&files(REWRITTEN));
         assert_eq!(found, vec![None]);
+    }
+
+    const REPEATED: &str = "diff --git a/a.rs b/a.rs
+--- a/a.rs
++++ b/a.rs
+@@ -1,4 +1,6 @@
+ }
++}
+ mid
+-}
++}
+ end
+";
+
+    #[test]
+    fn repeated_text_picks_the_line_nearest_its_old_number_on_its_own_side() {
+        let repeated = files(REPEATED);
+        assert_eq!(repeated.len(), 1);
+        let at = HunkId { file: 0, hunk: 0 };
+        // lines: 0 ctx "}" no 1, 1 added "}" no 2, 2 ctx mid, 3 removed "}" no 3, 4 added "}" no 4, 5 end
+        let mut comments = Comments::default();
+        assert!(comments.add(&repeated, at, 4, "the last one"));
+        assert!(comments.add(&repeated, at, 3, "the removed one"));
+        assert_eq!(
+            comments.locate_all(&repeated),
+            vec![Some((at, 4)), Some((at, 3))]
+        );
+    }
+
+    #[test]
+    fn remove_drops_only_that_comment() {
+        let mut comments = comment_on_added_line();
+        let at = HunkId { file: 0, hunk: 0 };
+        assert!(comments.add(&files(BEFORE), at, 1, "second"));
+        assert!(comments.remove(0));
+        let bodies: Vec<&str> = comments
+            .items()
+            .iter()
+            .map(|item| item.body.as_str())
+            .collect();
+        assert_eq!(bodies, vec!["second"]);
     }
 
     #[test]

@@ -1,4 +1,5 @@
-//! The text a selection copies: the diff as unified-diff lines.
+//! The text a selection copies: the diff lines with their `+`, `-` and space prefixes, a hunk header as it is and a
+//! file as `--- path`.
 
 use ob_diff::{DiffLine, FileDiff, LineKind};
 use ob_diffview::{Row, line_of};

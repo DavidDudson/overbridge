@@ -4,7 +4,7 @@ use ob_diff::FileDiff;
 use ob_diffview::{Folds, HunkId, Layout, Mode, Row};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
-use crate::comments::Comments;
+use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
 use crate::marks::{Mark, gutter, minimap};
 
@@ -214,9 +214,24 @@ impl DiffState {
         &self.comments
     }
 
-    /// Comments the line under the cursor. False on a header row.
-    pub fn add_comment(&mut self, body: &str) -> bool {
-        let Some(Anchor::Line(id, line)) = self.layout.row(self.cursor).map(anchor_of) else {
+    /// Comments the line under the cursor; on a split pair, `Side::Old` picks its removed line. False on a header
+    /// row and on an empty body.
+    pub fn add_comment(&mut self, side: Side, body: &str) -> bool {
+        let Some(row) = self.layout.row(self.cursor) else {
+            return false;
+        };
+        let line = match (row, anchor_of(row)) {
+            (
+                Row::Pair {
+                    removed: Some(removed),
+                    ..
+                },
+                _,
+            ) if side == Side::Old => *removed,
+            (_, Anchor::Line(_, line)) => line,
+            _ => return false,
+        };
+        let Some(id) = hunk_of(row) else {
             return false;
         };
         self.comments.add(&self.files, id, line, body)
@@ -465,16 +480,42 @@ diff --git a/b.rs b/b.rs
     }
 
     #[test]
+    fn copy_includes_headers_and_inline_rows() {
+        let mut diff = state();
+        diff.toggle_selection();
+        diff.move_cursor(Move::Down(2), 20);
+        assert_eq!(diff.selected_text(), "--- a.rs\n@@ -1,5 +1,6 @@\n one\n");
+        diff.set_mode(Mode::Inline, 20);
+        diff.move_cursor(Move::Down(1), 20);
+        diff.toggle_selection();
+        diff.move_cursor(Move::Down(3), 20);
+        assert_eq!(diff.selected_text(), "-two\n-three\n+TWO\n+THREE\n");
+    }
+
+    #[test]
     fn comments_sit_on_their_rows_and_fall_back_when_folded() {
         let mut diff = state();
-        assert!(!diff.add_comment("on the file header"));
+        assert!(!diff.add_comment(Side::New, "on the file header"));
         diff.move_cursor(Move::Down(4), 20); // the pair three -> THREE
-        assert!(diff.add_comment("why"));
+        assert!(diff.add_comment(Side::New, "why"));
         assert_eq!(diff.comment_rows(), vec![(4, 0)]);
         diff.set_mode(Mode::Inline, 20);
         assert_eq!(diff.comment_rows(), vec![(6, 0)]);
         diff.fold_all(20);
         assert_eq!(diff.comment_rows(), vec![(1, 0)]);
+    }
+
+    #[test]
+    fn comment_on_the_removed_side_of_a_pair() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(4), 20); // the pair three -> THREE
+        assert!(diff.add_comment(Side::Old, "why drop it"));
+        let [only] = diff.comments().items() else {
+            panic!("one comment");
+        };
+        assert_eq!((only.side, only.text.as_str()), (Side::Old, "three"));
+        assert_eq!(diff.comment_rows(), vec![(4, 0)]);
+        assert!(!diff.add_comment(Side::New, "  "));
     }
 
     #[test]
