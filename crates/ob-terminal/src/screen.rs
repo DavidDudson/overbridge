@@ -207,8 +207,14 @@ impl Screen {
     fn collect_notices(&mut self) {
         self.notices
             .extend(self.events.try_iter().filter_map(notice_of));
-        let excess = self.notices.len().saturating_sub(MAX_PENDING_NOTICES);
-        self.notices.drain(..excess);
+        while self.notices.len() > MAX_PENDING_NOTICES {
+            let oldest = self
+                .notices
+                .iter()
+                .position(|notice| !matches!(notice, Notice::Reply(_)))
+                .unwrap_or(0);
+            self.notices.remove(oldest);
+        }
     }
 
     /// When the held synchronized update (mode 2026) must be applied even if its end never came; none when nothing is
