@@ -424,6 +424,18 @@ fn git_reason(args: &[String]) -> Option<String> {
         Some(value) if GIT_READ.contains(&value) => {
             git_verb_reason(value, args.get(at.saturating_add(1)..).unwrap_or_default())
         }
+        Some(value)
+            if crate::shared_git::rebasing(
+                value,
+                args.get(at.saturating_add(1)..).unwrap_or_default(),
+                None,
+            ) =>
+        {
+            Some(format!(
+                "{} ({START_HINT})",
+                crate::shared_git::SHARED_REBASE
+            ))
+        }
         _ => Some(blocked(&format!("`git {}`", verb.unwrap_or("")))),
     }
 }

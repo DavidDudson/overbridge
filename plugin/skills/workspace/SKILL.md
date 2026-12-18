@@ -44,6 +44,8 @@ overbridge checkout <branch>            # repo omitted when the workspace has ex
 Never use `git switch`, `git checkout <branch>`, `gh pr checkout` or `git worktree`.
 Use `git restore <path>` (or `git checkout -- <path>`) to discard file changes.
 
+Never `git rebase` or `git pull --rebase` in a shared checkout (a bare clone under `.bare/`, an `@explore` checkout or another workspace's folder), also through `git -C`, `--git-dir` or a `cd`: every worktree shares those locks, so it collides with fetches (`index.lock`, `packed-refs.lock`) and the guard refuses it. Fetch then `git merge --ff-only origin/<branch>`; rebase only inside this workspace's own worktree.
+
 ## Audited helpers
 
 Three commands cover what the guard would otherwise block. Each acts for this workspace only and is logged.
