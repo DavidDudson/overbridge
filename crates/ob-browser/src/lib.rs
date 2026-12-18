@@ -18,6 +18,7 @@ mod input;
 mod launch;
 mod pane;
 mod runner;
+mod session;
 mod screencast;
 mod slot;
 mod sway;
@@ -41,6 +42,7 @@ pub use input::{
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
 pub use pane::{BrowserPane, BrowserView, Frame};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
+pub use session::{CdpSession, SessionError};
 pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 pub use slot::{Backing, DiffSlot, Occupant, SlotAction, TOGGLE_COMMAND};
 pub use sway::Swaymsg;
