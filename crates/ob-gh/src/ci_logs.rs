@@ -490,7 +490,7 @@ pub(crate) fn fetch_logs(
     fetch_detail(store, slug, target).map(|found| found.sections)
 }
 
-/// [`fetch_logs`] with how the log was served.
+/// `fetch_logs` with how the log was served.
 ///
 /// # Errors
 /// Why the log could not be read: what `gh` said, a rate limit among it.
@@ -614,7 +614,7 @@ pub struct Hint<'name> {
     pub run: Option<&'name str>,
 }
 
-/// [`render_sections`] and the rerun hint: a `ci rerun` per failed job when the PR is known (`check_of` names the check of a job), else `gh run rerun`.
+/// `render_sections` and the rerun hint: a `ci rerun` per failed job when the PR is known (`check_of` names the check of a job), else `gh run rerun`.
 #[must_use]
 pub fn render_hinted(
     sections: &[Section],

@@ -31,7 +31,7 @@ pub trait ContextDeps: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Parsed<RawContext>, String>> + Send;
     /// What the item store knows of the PR.
     fn probe(&self, slug: &str, pr: u64) -> Option<ContextProbe>;
-    /// The log tail of a failing check, already rendered to [`LOG_LINES`] lines, or why it could not be read.
+    /// The log tail of a failing check, already rendered to `LOG_LINES` lines, or why it could not be read.
     fn logs(
         &self,
         slug: &str,
