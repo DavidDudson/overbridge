@@ -1,6 +1,6 @@
 //! X11, driven with `xdotool`. Its arguments are passed as an argument list, never through a shell.
 
-use crate::compositor::{Compositor, CompositorError, Runner, placeable, plain};
+use crate::compositor::{Compositor, CompositorError, Runner, has_area, plain};
 use crate::geometry::Rect;
 
 /// An X11 session. The workspace is not used: `xdotool` places the window on the desktop it is on.
@@ -39,8 +39,8 @@ impl<R: Runner> Xdotool<R> {
 }
 
 impl<R: Runner> Compositor for Xdotool<R> {
-    fn show(&mut self, class: &str, workspace: &str, rect: Rect) -> Result<(), CompositorError> {
-        placeable(workspace, rect)?;
+    fn show(&mut self, class: &str, _workspace: &str, rect: Rect) -> Result<(), CompositorError> {
+        has_area(rect)?;
 
         self.command(
             class,

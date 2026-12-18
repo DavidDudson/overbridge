@@ -75,7 +75,7 @@ enum Rate {
 }
 
 /// The screencast of one browser.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Screencast {
     config: ScreencastConfig,
     visible: bool,
@@ -83,7 +83,7 @@ pub struct Screencast {
     running: Option<Rate>,
     last_input_ms: u64,
     last_ack_ms: Option<u64>,
-    held: Option<i64>,
+    held: Vec<i64>,
 }
 
 fn fps_of(config: &ScreencastConfig, rate: Rate) -> u32 {
@@ -104,7 +104,7 @@ impl Screencast {
             running: None,
             last_input_ms: 0,
             last_ack_ms: None,
-            held: None,
+            held: Vec::new(),
         }
     }
 
@@ -157,7 +157,7 @@ impl Screencast {
 
         if self.running.is_some() {
             commands.push(CastCommand::Stop);
-            self.held = None;
+            self.held.clear();
         } else {
             self.last_input_ms = now_ms;
         }
@@ -193,30 +193,23 @@ impl Screencast {
             return Vec::new();
         }
 
+        self.held.push(session_id);
+
         let mut commands = vec![CastCommand::Paint];
 
-        if let Some(old) = self.held.take() {
-            commands.push(CastCommand::Ack { session_id: old });
-        }
-
-        if self.due(now_ms) {
-            self.last_ack_ms = Some(now_ms);
-            commands.push(CastCommand::Ack { session_id });
-        } else {
-            self.held = Some(session_id);
-        }
+        commands.extend(self.release(now_ms));
 
         commands
     }
 
+    /// One ack per interval, oldest first, so a busy page cannot run past the cap.
     fn release(&mut self, now_ms: u64) -> Option<CastCommand> {
-        let session_id = self.held?;
-
-        if !self.due(now_ms) {
+        if self.held.is_empty() || !self.due(now_ms) {
             return None;
         }
 
-        self.held = None;
+        let session_id = self.held.remove(0);
+
         self.last_ack_ms = Some(now_ms);
 
         Some(CastCommand::Ack { session_id })
@@ -317,6 +310,33 @@ mod tests {
             [CastCommand::Stop, ACTIVE_START]
         );
         assert_eq!(cast.step(CastEvent::Tick, 7_999), []);
+    }
+
+    #[test]
+    fn a_burst_of_frames_is_acked_one_per_interval_oldest_first() {
+        let mut cast = shown();
+
+        assert_eq!(
+            cast.step(CastEvent::Frame { session_id: 1 }, 1_010),
+            [CastCommand::Paint, CastCommand::Ack { session_id: 1 }]
+        );
+        assert_eq!(
+            cast.step(CastEvent::Frame { session_id: 2 }, 1_020),
+            [CastCommand::Paint]
+        );
+        assert_eq!(
+            cast.step(CastEvent::Frame { session_id: 3 }, 1_030),
+            [CastCommand::Paint]
+        );
+        assert_eq!(
+            cast.step(CastEvent::Tick, 1_110),
+            [CastCommand::Ack { session_id: 2 }]
+        );
+        assert_eq!(cast.step(CastEvent::Tick, 1_150), []);
+        assert_eq!(
+            cast.step(CastEvent::Tick, 1_210),
+            [CastCommand::Ack { session_id: 3 }]
+        );
     }
 
     #[test]
