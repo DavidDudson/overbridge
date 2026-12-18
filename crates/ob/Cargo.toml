@@ -23,6 +23,7 @@ ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
 ob-life = { path = "../ob-life" }
 ob-mcp = { path = "../ob-mcp" }
+ob-mods = { path = "../ob-mods" }
 ob-request = { path = "../ob-request" }
 ob-request-cmd = { path = "../ob-request-cmd" }
 ob-work = { path = "../ob-work" }

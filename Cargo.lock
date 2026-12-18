@@ -1984,6 +1984,7 @@ dependencies = [
  "ob-job",
  "ob-life",
  "ob-mcp",
+ "ob-mods",
  "ob-request",
  "ob-request-cmd",
  "ob-testkit",
@@ -2387,6 +2388,19 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "rustix",
+]
+
+[[package]]
+name = "ob-mods"
+version = "2.0.0"
+dependencies = [
+ "ob-config",
+ "ob-ws",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -93,7 +93,7 @@ impl PluginSettings {
 /// A marketplace.json that cannot be read as one.
 #[derive(Debug, thiserror::Error)]
 #[error("{file} is not valid JSON ({reason}); {fix}")]
-struct MarketplaceFault {
+pub struct MarketplaceFault {
     file: String,
     reason: String,
     fix: &'static str,
@@ -133,6 +133,22 @@ fn marketplace_entries(
             ))
         })
         .collect())
+}
+
+/// The `(name, source)` of each plugin the user's mods folder `dir` lists.
+///
+/// # Errors
+/// The marketplace.json is not JSON.
+pub fn mods_entries(dir: &Path) -> Result<Vec<(String, String)>, MarketplaceFault> {
+    marketplace_entries(dir, REBUILD_HINT)
+}
+
+/// The `(name, source)` of each plugin the bundled mods folder `dir` lists.
+///
+/// # Errors
+/// The marketplace.json is not JSON.
+pub fn bundled_entries(dir: &Path) -> Result<Vec<(String, String)>, MarketplaceFault> {
+    marketplace_entries(dir, REINSTALL_HINT)
 }
 
 /// The overbridge plugins the package at `package` ships: its marketplace registered as a directory, every plugin enabled. Empty when
@@ -234,6 +250,39 @@ pub fn bundled_mods_settings(
             PluginSettings::default()
         }
     }
+}
+
+/// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above the `overbridge` command that holds a plugin marketplace.
+#[must_use]
+pub fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    if let Some(dir) = var("OVERBRIDGE_PACKAGE").filter(|text| !text.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    let command = var("OVERBRIDGE_TS")
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| "overbridge".to_owned());
+    let program = on_path(&command, var)?;
+    let real = fs::canonicalize(program).ok()?;
+
+    real.ancestors()
+        .find(|dir| {
+            dir.join(".claude-plugin")
+                .join("marketplace.json")
+                .is_file()
+        })
+        .map(Path::to_path_buf)
+}
+
+/// `name` as a path, or the first executable of that name on `PATH`.
+#[must_use]
+pub fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    if name.contains('/') {
+        return Some(PathBuf::from(name));
+    }
+
+    std::env::split_paths(&var("PATH")?)
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
 }
 
 /// Where the plugins come from.

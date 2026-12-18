@@ -67,6 +67,9 @@ pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 /// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 
+/// `mods ls` and `mods rm`, run by `ob-mods`.
+pub const MODS: &[Ported] = ob_mods::ROUTES;
+
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
@@ -200,6 +203,16 @@ mod tests {
         #[case] want: Route,
     ) {
         assert_eq!(route(GUARD, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["mods"], Route::Rust)]
+    #[case(&["mods", "ls"], Route::Rust)]
+    #[case(&["mods", "rm", "x"], Route::Rust)]
+    #[case(&["mods", "install", "x"], Route::Rust)]
+    #[case(&["modsx"], Route::TypeScript)]
+    fn the_mods_words_are_routed_to_ob_mods(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(MODS, &args(words)), want);
     }
 
     #[rstest]

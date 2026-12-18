@@ -44,6 +44,7 @@ ob-job = 1
 ob-lsp = 2
 ob-life = 3
 ob-meter = 0
+ob-mods = 3
 ob-mcp = 3
 ob-mux = 1
 ob-proc = 1
@@ -73,7 +74,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 13
+ob = 14
 ob-mcp = 7
 ob-check = 7
 ob-cli = 6
@@ -126,6 +127,7 @@ obd = 25
 default = 0
 
 [pub-budget.crates]
+ob-mods = 6
 ob-gui-api = 36
 ob-apps = 25
 ob-browser = 39
@@ -134,7 +136,7 @@ ob-localreview = 3
 ob-findings = 3
 ob-lsp = 24
 ob-life = 5
-ob-ws = 111
+ob-ws = 116
 ob-meter = 9
 ob-cache = 27
 ob-check = 86
@@ -174,7 +176,7 @@ ob-section = 13
 ob-view = 31
 ob-watch = 98
 ob-work = 12
-ob = 16
+ob = 17
 obd-client = 14
 obd-cmd = 2
 obd = 535

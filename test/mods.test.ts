@@ -11,7 +11,6 @@ import {
   defaultModName,
   installMod,
   isGitUrl,
-  listModLines,
   listMods,
   ModSource,
   MODS_MARKETPLACE,
@@ -19,7 +18,6 @@ import {
   modsMarketplace,
   modsSettings,
   type ModsDeps,
-  removeMod,
   updateMods,
   userModNames,
 } from "../src/mods";
@@ -277,48 +275,6 @@ describe("updateMods", () => {
   });
 });
 
-describe("listModLines", () => {
-  test("shows name, version, source and validity", () => {
-    installMod("https://example.test/me/cloned.git", "git-mod", deps);
-    const src = makePlugin(join(tmp, `l-${n}`), "linked");
-    installMod(src, "link-mod", deps);
-    writeFileSync(join(src, "BAD"), "");
-
-    expect(listModLines(deps)).toEqual([
-      "git-mod\t1.0.0\tgit https://example.test/me/cloned.git\tvalid",
-      `link-mod\t-\tlink ${src}\tinvalid: plugin.json: name is invalid`,
-    ]);
-  });
-});
-
-describe("removeMod", () => {
-  test("unlinks a linked mod and keeps its target", () => {
-    const src = makePlugin(join(tmp, `keep-${n}`), "keep");
-    installMod(src, "keep", deps);
-    removeMod("keep", deps);
-
-    expect(existsSync(join(deps.dir, "keep"))).toBe(false);
-    expect(existsSync(join(src, ".claude-plugin", "plugin.json"))).toBe(true);
-    expect(marketplace(deps.dir).plugins).toEqual([]);
-  });
-
-  test("deletes a cloned mod", () => {
-    installMod("https://example.test/me/cloned.git", "gone", deps);
-    removeMod("gone", deps);
-
-    expect(listMods(deps.dir)).toEqual([]);
-  });
-
-  test("refuses an unknown name, and a name that leaves the mods folder", () => {
-    installMod(makePlugin(join(tmp, `stay-${n}`), "stay"), "stay", deps);
-
-    expect(() => removeMod("nope", deps)).toThrow("no mod named 'nope'");
-    expect(() => removeMod("..", deps)).toThrow("no mod named '..'");
-    expect(() => removeMod("../x", deps)).toThrow("no mod named '../x'");
-    expect(listMods(deps.dir).map((m) => m.folder)).toEqual(["stay"]);
-  });
-});
-
 describe("settings", () => {
   test("none without mods", () => {
     expect(modsSettings(join(tmp, "empty"))).toEqual({});
@@ -356,12 +312,6 @@ describe("settings", () => {
     makePlugin(join(deps.dir, "by-hand"), "by-hand");
 
     expect(Object.keys(modsSettings(deps.dir).enabledPlugins ?? {})).toEqual([`kept@${MODS_MARKETPLACE}`]);
-    expect(listModLines(deps)[0]).toContain("valid, not loaded");
-
-    installMod(makePlugin(join(tmp, `o-${n}`), "other"), "other", deps);
-    removeMod("kept", deps);
-
-    expect(Object.keys(modsSettings(deps.dir).enabledPlugins ?? {})).toEqual([`other@${MODS_MARKETPLACE}`]);
   });
 });
 
@@ -408,25 +358,6 @@ describe("bundled mods", () => {
     expect(merged.enabledPlugins?.[`compact-work@${BUNDLED_MODS_MARKETPLACE}`]).toBe(true);
     expect(merged.enabledPlugins?.["overbridge@overbridge"]).toBe(true);
   });
-
-  test("ls lists them after the user's mods: valid, invalid, unlisted or overridden", () => {
-    const pkg = join(tmp, `pkg-${n}`, "mods");
-    makePlugin(join(pkg, "good"), "good", { version: "0.1.0" });
-    makePlugin(join(pkg, "broken"), "broken", { bad: true });
-    makePlugin(join(pkg, "unlisted"), "unlisted");
-    makePlugin(join(pkg, "mine"), "mine");
-    mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
-    const plugins = ["good", "broken", "mine"].map((p) => ({ name: p, source: `./${p}` }));
-    writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: BUNDLED_MODS_MARKETPLACE, plugins }));
-    installMod(makePlugin(join(tmp, `mine-${n}`), "mine"), "my-own", deps);
-
-    expect(listModLines({ ...deps, bundled: pkg }).slice(1)).toEqual([
-      `broken\t-\tbundled ${join(pkg, "broken")}\tinvalid: plugin.json: name is invalid`,
-      `good\t0.1.0\tbundled ${join(pkg, "good")}\tvalid`,
-      `mine\t-\tbundled ${join(pkg, "mine")}\toverridden by your mod my-own`,
-      `unlisted\t-\tbundled ${join(pkg, "unlisted")}\tvalid, not loaded: this overbridge build's mods/.claude-plugin/marketplace.json does not list it`,
-    ]);
-  });
 });
 
 describe("bundled mods packaging and config", () => {
@@ -451,41 +382,21 @@ describe("bundled mods packaging and config", () => {
     expect(enabled).not.toContain(`compact-work@${BUNDLED_MODS_MARKETPLACE}`);
   });
 
-  test("ls reports an unreadable bundled marketplace in one line and still lists the user's mods", () => {
-    installMod(makePlugin(join(tmp, `u-${n}`), "mine"), "mine", deps);
+  test("an unreadable bundled marketplace is a problem that says how to fix it", () => {
     const pkg = join(tmp, `badpkg-${n}`, "mods");
     mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
     writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), "{");
-    const lines = listModLines({ ...deps, bundled: pkg });
 
-    expect(lines[0]).toStartWith("mine\t");
-    expect(lines[1]).toContain("not loaded:");
-    expect(lines[1]).toContain("reinstall overbridge");
     expect(bundledModProblems(pkg)[0]).toContain("reinstall overbridge");
   });
 
-  test("ls shows bundled mods as not loaded when bundled-mods is off", () => {
-    const pkg = join(tmp, `offpkg-${n}`, "mods");
-    makePlugin(join(pkg, "cw"), "cw");
-    mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
-    writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: BUNDLED_MODS_MARKETPLACE, plugins: [{ name: "cw", source: "./cw" }] }));
-
-    expect(listModLines({ ...deps, bundled: pkg, bundledEnabled: false })).toEqual([
-      `cw\t-\tbundled ${join(pkg, "cw")}\tvalid, not loaded: bundled-mods is false in the root config.yml`,
-    ]);
-  });
-
-  test("ls skips validating an overridden bundled mod; a listed folder that is missing is a problem unless overridden", () => {
+  test("a listed bundled folder that is missing is a problem unless the user overrides it", () => {
     const pkg = join(tmp, `ovpkg-${n}`, "mods");
     makePlugin(join(pkg, "cw"), "cw");
     mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
     const plugins = [{ name: "cw", source: "./cw" }, { name: "gone", source: "./gone" }];
     writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: BUNDLED_MODS_MARKETPLACE, plugins }));
-    installMod(makePlugin(join(tmp, `ov-${n}`), "cw"), "cw-dev", deps);
-    deps.calls.length = 0;
 
-    expect(listModLines({ ...deps, bundled: pkg })[1]).toBe(`cw\t-\tbundled ${join(pkg, "cw")}\toverridden by your mod cw-dev`);
-    expect(deps.calls.filter((c) => c.includes(join(pkg, "cw")))).toEqual([]);
     expect(bundledModProblems(pkg)).toEqual([`bundled mod folder ${join(pkg, "gone")} is missing. Reinstall overbridge.`]);
     expect(bundledModProblems(pkg, new Set(["gone"]))).toEqual([]);
   });

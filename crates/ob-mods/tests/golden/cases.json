@@ -1,0 +1,697 @@
+{
+  "cases": [
+    {
+      "name": "ls-missing-dir",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {},
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods",
+      "changed": {}
+    },
+    {
+      "name": "ls-empty-dir",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [
+        "mods"
+      ],
+      "files": {},
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods",
+      "changed": {}
+    },
+    {
+      "name": "ls-git-mod",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [
+        "mods/g/.git"
+      ],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.2.0\"}",
+        "mods/g/ORIGIN": "https://example.test/me/g.git",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "g\t1.2.0\tgit https://example.test/me/g.git\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-git-no-origin",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [
+        "mods/g/.git"
+      ],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\",\"version\":\"1.2.0\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "g\t1.2.0\tgit (no origin)\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-link-mod",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [
+        "mods",
+        "elsewhere"
+      ],
+      "files": {
+        "elsewhere/l/.claude-plugin/plugin.json": "{\"name\":\"lp\",\"version\":\"0.1.0\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"lp\",\n      \"source\": \"./l\"\n    }\n  ]\n}\n"
+      },
+      "links": {
+        "mods/l": "{dir}/elsewhere/l"
+      },
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "l\t0.1.0\tlink {dir}/elsewhere/l\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-folder-no-version",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t-\tfolder\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-invalid",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\",\"version\":\"2.0.0\"}",
+        "mods/f/BAD": "",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t2.0.0\tfolder\tinvalid: plugin.json: name is invalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-not-loaded",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\",\"version\":\"2.0.0\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": []\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t2.0.0\tfolder\tvalid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name",
+      "changed": {}
+    },
+    {
+      "name": "ls-no-marketplace-file",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\",\"version\":\"2.0.0\"}"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t2.0.0\tfolder\tvalid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name",
+      "changed": {}
+    },
+    {
+      "name": "ls-ignores-dot-and-files",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [
+        "mods/.shadowed/x"
+      ],
+      "files": {
+        "mods/notes.txt": "hi",
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t-\tfolder\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-dangling-link",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [
+        "mods"
+      ],
+      "files": {},
+      "links": {
+        "mods/dead": "{dir}/nowhere"
+      },
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "dead\t-\tlink {dir}/nowhere\tvalid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name",
+      "changed": {}
+    },
+    {
+      "name": "ls-bad-manifest-json",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": []\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t-\tfolder\tvalid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name",
+      "changed": {}
+    },
+    {
+      "name": "ls-non-string-fields",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":3,\"version\":4}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": []\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t-\tfolder\tvalid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name",
+      "changed": {}
+    },
+    {
+      "name": "ls-sort-by-code-unit",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/b/.claude-plugin/plugin.json": "{\"name\":\"pb\"}",
+        "mods/a/.claude-plugin/plugin.json": "{\"name\":\"pa\"}",
+        "mods/B/.claude-plugin/plugin.json": "{\"name\":\"pB\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"pb\",\n      \"source\": \"./b\"\n    },\n    {\n      \"name\": \"pa\",\n      \"source\": \"./a\"\n    },\n    {\n      \"name\": \"pB\",\n      \"source\": \"./B\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "B\t-\tfolder\tvalid\na\t-\tfolder\tvalid\nb\t-\tfolder\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-listed",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/panel/.claude-plugin/plugin.json": "{\"name\":\"panel\",\"version\":\"3.0.0\"}",
+        "bundled/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"plugins\": [\n    {\n      \"name\": \"panel\",\n      \"source\": \"./panel\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods\npanel\t3.0.0\tbundled {dir}/bundled/panel\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-with-user-mod",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/panel/.claude-plugin/plugin.json": "{\"name\":\"panel\",\"version\":\"3.0.0\"}",
+        "bundled/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"plugins\": [\n    {\n      \"name\": \"panel\",\n      \"source\": \"./panel\"\n    }\n  ]\n}\n",
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\",\"version\":\"1.0.0\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "f\t1.0.0\tfolder\tvalid\npanel\t3.0.0\tbundled {dir}/bundled/panel\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-overridden",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/panel/.claude-plugin/plugin.json": "{\"name\":\"panel\",\"version\":\"3.0.0\"}",
+        "bundled/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"plugins\": [\n    {\n      \"name\": \"panel\",\n      \"source\": \"./panel\"\n    }\n  ]\n}\n",
+        "mods/mine/.claude-plugin/plugin.json": "{\"name\":\"panel\",\"version\":\"9.0.0\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"panel\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "mine\t9.0.0\tfolder\tvalid\npanel\t3.0.0\tbundled {dir}/bundled/panel\toverridden by your mod mine",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-off",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/panel/.claude-plugin/plugin.json": "{\"name\":\"panel\",\"version\":\"3.0.0\"}",
+        "bundled/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"plugins\": [\n    {\n      \"name\": \"panel\",\n      \"source\": \"./panel\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": false,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods\npanel\t3.0.0\tbundled {dir}/bundled/panel\tvalid, not loaded: bundled-mods is false in the root config.yml",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-unlisted-folder",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/panel/.claude-plugin/plugin.json": "{\"name\":\"panel\",\"version\":\"3.0.0\"}",
+        "bundled/extra/.claude-plugin/plugin.json": "{\"name\":\"extra\"}",
+        "bundled/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"plugins\": [\n    {\n      \"name\": \"panel\",\n      \"source\": \"./panel\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods\nextra\t-\tbundled {dir}/bundled/extra\tvalid, not loaded: this overbridge build's mods/.claude-plugin/marketplace.json does not list it\npanel\t3.0.0\tbundled {dir}/bundled/panel\tvalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-no-marketplace",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/panel/.claude-plugin/plugin.json": "{\"name\":\"panel\",\"version\":\"3.0.0\"}"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods\npanel\t3.0.0\tbundled {dir}/bundled/panel\tvalid, not loaded: this overbridge build's mods/.claude-plugin/marketplace.json does not list it",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-name-from-manifest",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/extra/.claude-plugin/plugin.json": "{\"name\":\"extra\"}",
+        "bundled/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"plugins\": []\n}\n",
+        "mods/mine/.claude-plugin/plugin.json": "{\"name\":\"extra\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"extra\",\n      \"source\": \"./mine\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "mine\t-\tfolder\tvalid\nextra\t-\tbundled {dir}/bundled/extra\toverridden by your mod mine",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-invalid",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [],
+      "files": {
+        "bundled/panel/.claude-plugin/plugin.json": "{\"name\":\"panel\"}",
+        "bundled/panel/BAD": "",
+        "bundled/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-bundled-mods\",\n  \"plugins\": [\n    {\n      \"name\": \"panel\",\n      \"source\": \"./panel\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods\npanel\t-\tbundled {dir}/bundled/panel\tinvalid: plugin.json: name is invalid",
+      "changed": {}
+    },
+    {
+      "name": "ls-bundled-dir-missing",
+      "argv": [
+        "ls"
+      ],
+      "dirs": [
+        "mods"
+      ],
+      "files": {},
+      "links": {},
+      "bundled": true,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "no mods installed in {dir}/mods",
+      "changed": {}
+    },
+    {
+      "name": "rm-folder",
+      "argv": [
+        "rm",
+        "f"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\",\"version\":\"1.0.0\"}",
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    },\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed {dir}/mods/f",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n",
+        "mods/f": null,
+        "mods/f/.claude-plugin": null,
+        "mods/f/.claude-plugin/plugin.json": null
+      }
+    },
+    {
+      "name": "rm-link",
+      "argv": [
+        "rm",
+        "l"
+      ],
+      "dirs": [
+        "mods"
+      ],
+      "files": {
+        "elsewhere/l/.claude-plugin/plugin.json": "{\"name\":\"lp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"lp\",\n      \"source\": \"./l\"\n    }\n  ]\n}\n"
+      },
+      "links": {
+        "mods/l": "{dir}/elsewhere/l"
+      },
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed the link {dir}/mods/l (its target is untouched)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/l": null
+      }
+    },
+    {
+      "name": "rm-missing",
+      "argv": [
+        "rm",
+        "nope"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: no mod named 'nope' in {dir}/mods; 'overbridge mods ls' lists them",
+      "changed": {}
+    },
+    {
+      "name": "rm-bad-name",
+      "argv": [
+        "rm",
+        "../elsewhere"
+      ],
+      "dirs": [
+        "elsewhere"
+      ],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 1,
+      "text": "overbridge: no mod named '../elsewhere' in {dir}/mods; 'overbridge mods ls' lists them",
+      "changed": {}
+    },
+    {
+      "name": "rm-only-mod",
+      "argv": [
+        "rm",
+        "f"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed {dir}/mods/f",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/f": null,
+        "mods/f/.claude-plugin": null,
+        "mods/f/.claude-plugin/plugin.json": null
+      }
+    },
+    {
+      "name": "rm-agent",
+      "argv": [
+        "rm",
+        "f"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": true,
+      "code": 1,
+      "text": "overbridge: mods change what every workspace Claude loads, so only the user may change them: ask them to run this in a terminal outside Claude",
+      "changed": {}
+    },
+    {
+      "name": "rm-plugin-name-clash",
+      "argv": [
+        "rm",
+        "z"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/a/.claude-plugin/plugin.json": "{\"name\":\"same\"}",
+        "mods/b/.claude-plugin/plugin.json": "{\"name\":\"same\"}",
+        "mods/z/.claude-plugin/plugin.json": "{\"name\":\"zp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"same\",\n      \"source\": \"./a\"\n    },\n    {\n      \"name\": \"zp\",\n      \"source\": \"./z\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed {dir}/mods/z",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"same\",\n      \"source\": \"./a\"\n    }\n  ]\n}\n",
+        "mods/z": null,
+        "mods/z/.claude-plugin": null,
+        "mods/z/.claude-plugin/plugin.json": null
+      }
+    },
+    {
+      "name": "rm-unlisted-stays-out",
+      "argv": [
+        "rm",
+        "f"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed {dir}/mods/f",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n",
+        "mods/f": null,
+        "mods/f/.claude-plugin": null,
+        "mods/f/.claude-plugin/plugin.json": null
+      }
+    },
+    {
+      "name": "rm-no-marketplace-file",
+      "argv": [
+        "rm",
+        "f"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\"}"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed {dir}/mods/f",
+      "changed": {
+        "mods/f": null,
+        "mods/f/.claude-plugin": null,
+        "mods/f/.claude-plugin/plugin.json": null,
+        "mods/.claude-plugin": "<dir>",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": []\n}\n"
+      }
+    },
+    {
+      "name": "rm-dangling-link",
+      "argv": [
+        "rm",
+        "dead"
+      ],
+      "dirs": [
+        "mods"
+      ],
+      "files": {
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n"
+      },
+      "links": {
+        "mods/dead": "{dir}/nowhere"
+      },
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed the link {dir}/mods/dead (its target is untouched)",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n",
+        "mods/dead": null
+      }
+    },
+    {
+      "name": "rm-drops-nonmod-entry",
+      "argv": [
+        "rm",
+        "f"
+      ],
+      "dirs": [],
+      "files": {
+        "mods/f/.claude-plugin/plugin.json": "{\"name\":\"fp\"}",
+        "mods/g/.claude-plugin/plugin.json": "{\"name\":\"gp\"}",
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"x\",\n  \"plugins\": [\n    {\n      \"name\": \"fp\",\n      \"source\": \"./f\"\n    },\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    },\n    {\n      \"name\": \"ghost\",\n      \"source\": \"./ghost\"\n    }\n  ]\n}\n"
+      },
+      "links": {},
+      "bundled": false,
+      "bundledEnabled": true,
+      "underAgent": false,
+      "code": 0,
+      "text": "removed {dir}/mods/f",
+      "changed": {
+        "mods/.claude-plugin/marketplace.json": "{\n  \"name\": \"overbridge-mods\",\n  \"owner\": {\n    \"name\": \"overbridge\"\n  },\n  \"description\": \"Claude Code mods installed with overbridge mods\",\n  \"plugins\": [\n    {\n      \"name\": \"gp\",\n      \"source\": \"./g\"\n    }\n  ]\n}\n",
+        "mods/f": null,
+        "mods/f/.claude-plugin": null,
+        "mods/f/.claude-plugin/plugin.json": null
+      }
+    }
+  ]
+}

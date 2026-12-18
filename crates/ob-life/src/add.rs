@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ob_git::RepoSpec;
-use ob_ws::{Hook, HookContext, ScaffoldSite, ScaffoldWorkspace, Sinks, Site};
+use ob_ws::{
+    Hook, HookContext, ScaffoldSite, ScaffoldWorkspace, Sinks, Site, on_path, package_dir,
+};
 use serde_json::{Map, Value, json};
 
 use crate::Ctx;
@@ -57,37 +59,6 @@ fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
             "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
         ))
     })
-}
-
-/// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above the `overbridge` command that holds a plugin marketplace.
-fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    if let Some(dir) = var("OVERBRIDGE_PACKAGE").filter(|text| !text.is_empty()) {
-        return Some(PathBuf::from(dir));
-    }
-    let command = var("OVERBRIDGE_TS")
-        .filter(|text| !text.is_empty())
-        .unwrap_or_else(|| "overbridge".to_owned());
-    let program = on_path(&command, var)?;
-    let real = std::fs::canonicalize(program).ok()?;
-
-    real.ancestors()
-        .find(|dir| {
-            dir.join(".claude-plugin")
-                .join("marketplace.json")
-                .is_file()
-        })
-        .map(Path::to_path_buf)
-}
-
-/// `name` as a path, or the first executable of that name on `PATH`.
-fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
-    if name.contains('/') {
-        return Some(PathBuf::from(name));
-    }
-
-    std::env::split_paths(&var("PATH")?)
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
 }
 
 /// The repo whose dev shell the workspace's agent was launched in, if any.
