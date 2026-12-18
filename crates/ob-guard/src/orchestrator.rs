@@ -158,6 +158,7 @@ fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
         "config" => &["get", "check", "show"],
         "worklist" => &["show"],
         "prs" => &["triage"],
+        "whip" => &["plan"],
         "guard" => &["propose", "draft", "ls", "show"],
         _ => return None,
     };

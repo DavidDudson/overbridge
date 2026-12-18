@@ -10,6 +10,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | --- | --- | --- | --- |
 | `mcp__overbridge__status` | `overbridge status` | `?all` | any |
 | `mcp__overbridge__ahead` | `overbridge ahead` | none | orchestrator |
+| `mcp__overbridge__whip_plan` | `overbridge whip plan` | `?draft-hold-hours` | orchestrator |
 | `mcp__overbridge__whoami` | `overbridge whoami` | none | any |
 | `mcp__overbridge__prereqs` | `overbridge prereqs` | none | workspace |
 | `mcp__overbridge__ext` | `overbridge ext` | `skill`, `?phase` | any |

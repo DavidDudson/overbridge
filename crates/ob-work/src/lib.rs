@@ -48,6 +48,7 @@ mod skills;
 mod stack_verify;
 mod sync_main;
 mod view;
+mod whip_plan;
 mod whoami;
 mod widths;
 
@@ -100,6 +101,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["explore", "sync"],
     &["sync-main"],
     &["view"],
+    &["whip", "plan"],
 ];
 
 /// How a command ended.
@@ -221,6 +223,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, rest, io),
+        ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs", ..] => match skill::Host::from_process() {
@@ -270,6 +273,7 @@ mod tests {
                 "skill",
                 "sync-main",
                 "view",
+                "whip",
                 "item",
                 "ship",
                 "ci",

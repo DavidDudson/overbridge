@@ -1720,7 +1720,7 @@ command group's last pass and failure, `review aggregate` the panel's findings a
 A cleaned-up workspace has no card. Errors, failed removals, kept-by-the-sweep and unsaved-work notes replace the line.
 Each workspace's Claude session is named after it (`claude --name <ws>`), so the orchestrator's `ListAgents` and
 `SendMessage` address it by workspace name. `overbridge ahead [--json]` lists workspaces whose branch holds commits main lacks,
-and the orchestrator's `whip --revisit` mode (the retired `revisit` skill) uses it to ask each one's Claude whether those commits are still relevant.
+and the orchestrator's `whip --revisit` mode (the retired `revisit` skill) uses it to ask each one's Claude whether those commits are still relevant. `overbridge whip plan [--json] [--draft-hold-hours N]` (Rust, `crates/ob-work/src/whip_plan.rs`) is the whip skill's table: per workspace a send or skip verdict with the findings (proposals waiting, draft, conflicts, review feedback, behind, red build, uncommitted, commits with no PR, item not shipped) or the skip reason, from the state file, git and one cached `pr-state` per repo; it sends nothing.
 The guard also allows `git worktree list` and `git checkout --ours|--theirs <file>`, which change no branch.
 
 Three audited commands give an agent the few privileged actions it needs, each narrower than the `gh` or `git` call it replaces, each acting for the workspace it is bound to only (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused) and each logged to the workspace's history as an `audit` record, refused runs included:

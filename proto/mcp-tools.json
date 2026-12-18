@@ -32,6 +32,25 @@
     },
     {
       "positionals": [],
+      "flags": [
+        {
+          "name": "draft-hold-hours",
+          "description": "Hours a draft may sit before its conflicts, red CI and lag wait (default 24, the root watch.draft-hold-hours)",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "orchestrator",
+      "tool": "whip_plan",
+      "cli": [
+        "whip",
+        "plan"
+      ],
+      "description": "The whip table: for every workspace a send or skip verdict with the findings to send (draft, conflicts, feedback, behind, red build, uncommitted, no PR, proposals waiting) or the reason it is skipped, from the state file, git and the cached pr-state reads.",
+      "json": true
+    },
+    {
+      "positionals": [],
       "flags": [],
       "readOnly": true,
       "scope": "any",
