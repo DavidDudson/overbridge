@@ -79,7 +79,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 13
+ob = 15
 ob-mcp = 7
 ob-check = 7
 ob-cli = 6
@@ -170,7 +170,7 @@ ob-ids = 5
 ob-mcp = 83
 ob-recommend = 2
 ob-mux = 44
-ob-proc = 86
+ob-proc = 87
 ob-proto = 121
 ob-pty = 83
 ob-shellview = 36
@@ -187,7 +187,7 @@ ob-section = 13
 ob-view = 33
 ob-watch = 98
 ob-work = 12
-ob = 16
+ob = 17
 obd-client = 14
 obd-cmd = 2
 obd = 535

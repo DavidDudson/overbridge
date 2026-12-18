@@ -11,7 +11,7 @@ pub mod read;
 pub mod subagents;
 pub mod tree;
 pub mod usage;
-pub mod who;
+mod who;
 
 pub use model::{EnvProc, GroupProc, Proc, ProcInfo};
 pub use read::{ProcCache, ProcFs, Procs};

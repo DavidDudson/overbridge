@@ -6,7 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, GUARD, LIFE, PORTED, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
+    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route,
+    ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -15,12 +16,13 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 9] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 10] = [
         check,
         work,
         life,
         request,
         guard,
+        mods,
         daemon_command,
         history,
         // stats export is always native too: the TypeScript command is gone
@@ -278,6 +280,62 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     std::io::stdout().flush().unwrap_or_default();
 
     Some(reply.code)
+}
+
+/// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above this binary or the `overbridge` command that holds a plugin marketplace.
+fn package_dir() -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("OVERBRIDGE_PACKAGE").filter(|dir| !dir.is_empty()) {
+        return Some(dir.into());
+    }
+    let on_path = || {
+        std::env::split_paths(&std::env::var_os("PATH")?)
+            .map(|dir| dir.join("overbridge"))
+            .find(|file| file.is_file())
+    };
+    let program = std::env::current_exe().ok().into_iter().chain(on_path());
+
+    program
+        .filter_map(|file| std::fs::canonicalize(file).ok())
+        .find_map(|real| {
+            real.ancestors()
+                .find(|dir| dir.join(".claude-plugin/marketplace.json").is_file())
+                .map(std::path::Path::to_path_buf)
+        })
+}
+
+/// Run `mods` or `upgrade` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
+    let env = Env::from_process()?;
+
+    if route(MODS, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let ctx = ob_mods::Ctx {
+        root: env.root,
+        home: std::env::var_os("HOME")?.into(),
+        claude_config: std::env::var("CLAUDE_CONFIG_DIR").ok(),
+        package: package_dir(),
+        under_claude: ob_proc::under_agent(),
+        cli: vec![std::env::current_exe().ok()?.to_string_lossy().into_owned()],
+        now_ms: epoch_ms(),
+    };
+    // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+    let out = |line: &str| writeln!(std::io::stdout(), "{line}").unwrap_or_default();
+    let err = |line: &str| writeln!(std::io::stderr(), "{line}").unwrap_or_default();
+
+    Some(ob_mods::run(
+        &ctx,
+        &ob_mods::System,
+        &ob_mods::Io {
+            out: &out,
+            err: &err,
+        },
+        &words,
+    ))
 }
 
 /// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
