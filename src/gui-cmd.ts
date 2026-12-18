@@ -1,4 +1,4 @@
-import { guiEnabled } from "./config";
+import { guiEnabled, guiTheme } from "./config";
 
 type GuiLaunch = { kind: "disabled" } | { kind: "missing" } | { kind: "run"; bin: string };
 
@@ -30,7 +30,9 @@ export async function guiCommand(args: string[]): Promise<number> {
   }
 
   // a window stays open as long as the user keeps it, so it has no time limit
-  const child = Bun.spawn({ cmd: [launch.bin, ...args], stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+  const theme = guiTheme();
+  const env = theme === undefined ? process.env : { ...process.env, OB_GUI_THEME: theme };
+  const child = Bun.spawn({ cmd: [launch.bin, ...args], env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
 
   return await child.exited;
 }

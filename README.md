@@ -1957,6 +1957,7 @@ stays the default interface:
 # repos.toml
 [gui]
 enabled = false           # true lets `overbridge gui` open the window
+theme = "~/gui-theme.json" # optional: token colours laid over Darcula, such as {"background": "#101010", "ansi_1": "#ff5555"}
 ```
 
 A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards in the Workspaces frame: one

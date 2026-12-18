@@ -95,12 +95,28 @@ export function sidebarLayout(): SidebarLayout {
   return known ?? fail(`repos.toml: sidebar.layout must be one of ${SIDEBAR_LAYOUTS.join(", ")}`);
 }
 
+type GuiSection = { enabled?: Json; theme?: Json };
+
+/** The `[gui]` table of repos.toml; empty when the file or table is missing. */
+function readGuiSection(): GuiSection {
+  if (!existsSync(reposFile())) return {};
+  const data = Bun.TOML.parse(readFileSync(reposFile(), "utf8"));
+
+  return isRecord(data) && isRecord(data.gui) ? data.gui : {};
+}
+
+/** `[gui] theme` in repos.toml: a JSON file of token colours laid over the built-in Darcula theme; undefined for Darcula alone. */
+export function guiTheme(): string | undefined {
+  const theme = readGuiSection().theme;
+
+  if (theme === undefined) return undefined;
+
+  return isString(theme) && theme !== "" ? theme : fail("repos.toml: gui.theme must be the path of a JSON file");
+}
+
 /** `[gui] enabled` in repos.toml: whether `overbridge gui` may open the native window. Off by default; tmux stays the interface until it is turned on. */
 export function guiEnabled(): boolean {
-  if (!existsSync(reposFile())) return false;
-  const data = Bun.TOML.parse(readFileSync(reposFile(), "utf8"));
-  const gui = isRecord(data) && isRecord(data.gui) ? data.gui : {};
-  const enabled = gui.enabled;
+  const enabled = readGuiSection().enabled;
 
   if (enabled === undefined) return false;
 

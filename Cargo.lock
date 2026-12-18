@@ -4791,6 +4791,8 @@ version = "2.0.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "ob-gui-api",
+ "serde_json",
 ]
 
 [[package]]
