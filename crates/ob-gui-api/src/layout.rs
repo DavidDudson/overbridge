@@ -386,6 +386,12 @@ mod tests {
     }
 
     #[test]
+    fn an_oversized_share_still_tiles_the_rect() {
+        let (first, second) = AREA.divide(Axis::Horizontal, 2000);
+        assert_eq!((first, second), (rect(0, 0, 100, 50), rect(100, 0, 0, 50)));
+    }
+
+    #[test]
     fn a_collapsed_area_does_not_report_a_move() {
         let mut layout = three();
         assert!(!layout.focus_toward(Direction::Right, rect(0, 0, 0, 0)));

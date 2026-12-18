@@ -1,0 +1,20 @@
+[package]
+name = "ob-browser"
+description = "The browser panel: config, host state machine and, in later layers, the Chromium launch, CDP and screencast logic, free of any GUI toolkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_browser"
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -7,9 +7,14 @@ use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 
-/// `@ROOT@`, `<sha>` and `<at>` for what varies between runs, as `record.sh` writes them.
-fn redact(text: &str, root: &str) -> Res<String> {
-    let rooted = text.replace(root, "@ROOT@");
+/// The package folder the recordings ran from: the repository root.
+fn package_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// `@ROOT@`, `@PKG@`, `<sha>` and `<at>` for what varies between runs, as `record.sh` writes them.
+fn redact(text: &str, root: &str, package: &str) -> Res<String> {
+    let rooted = text.replace(root, "@ROOT@").replace(package, "@PKG@");
     let shas = regex::Regex::new("[0-9a-f]{40}")?.replace_all(&rooted, "<sha>");
 
     Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
@@ -24,6 +29,60 @@ impl Exec for NoTmux {
     fn run(&self, _cmd: &[String]) -> Outcome {
         Outcome::failure("")
     }
+}
+
+/// The names in `folder` of `root` that end in `suffix`, as `folder/name`.
+fn named(root: &std::path::Path, folder: &str, suffix: &str) -> Res<Vec<String>> {
+    let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+        return Ok(Vec::new());
+    };
+    let mut names = Vec::new();
+
+    for entry in entries {
+        names.push(entry?.file_name().to_string_lossy().into_owned());
+    }
+
+    Ok(names
+        .into_iter()
+        .filter(|name| name.ends_with(suffix))
+        .map(|name| format!("{folder}/{name}"))
+        .collect())
+}
+
+/// What the `add` cases keep besides the state: the files a scaffold writes, in the order `record.sh` lists them.
+fn scaffold_files(root: &std::path::Path) -> Res<String> {
+    let mut found: Vec<String> = Vec::new();
+
+    for name in named(root, "", "")? {
+        let name = name.trim_start_matches('/').to_owned();
+
+        if name.starts_with('.') {
+            continue;
+        }
+
+        for file in [
+            "CLAUDE.md",
+            "AGENTS.md",
+            ".claude/settings.json",
+            ".agents/hooks.json",
+        ] {
+            if root.join(&name).join(file).is_file() {
+                found.push(format!("{name}/{file}"));
+            }
+        }
+    }
+    found.extend(named(root, ".overbridge/workspaces", ".settings.json")?);
+    found.extend(named(root, ".overbridge/agent", ".zero-comments")?);
+    found.sort();
+    found
+        .iter()
+        .map(|file| {
+            Ok(format!(
+                "--- file {file}\n{}",
+                std::fs::read_to_string(root.join(file))?
+            ))
+        })
+        .collect()
 }
 
 /// Words as a shell reads them for these cases: plain words and single-quoted ones.
@@ -73,18 +132,38 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let variant = name.split('-').next().ok_or("case prefix")?;
         let world = world(variant)?;
         let mux = Client::new(NoTmux, Options::default());
+        let root = world.root.to_str().ok_or("root is not UTF-8")?;
+        let package = package_dir().canonicalize()?;
+        let package = package.to_str().ok_or("package is not UTF-8")?;
+        let is_add = name.starts_with("add");
+        let home = format!("{root}/home");
+        let cache = format!("{root}/cache");
+        let extra: Vec<(&str, &str)> = if is_add {
+            vec![
+                ("HOME", &home),
+                ("XDG_CACHE_HOME", &cache),
+                ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+                ("OVERBRIDGE_PACKAGE", package),
+            ]
+        } else {
+            Vec::new()
+        };
         let got = drive(
             &world,
             (bound != "-").then_some(bound),
             &words(args),
             &mux,
-            &[],
+            &extra,
         )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-        let root = world.root.to_str().ok_or("root is not UTF-8")?;
+        let files = if is_add {
+            scaffold_files(&world.root)?
+        } else {
+            String::new()
+        };
         let text = redact(
             &format!(
-                "exit {}\n{}\n{}--- state\n{state}",
+                "exit {}\n{}\n{}--- state\n{state}{files}",
                 got.code,
                 got.err,
                 if got.out.is_empty() {
@@ -94,6 +173,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
                 }
             ),
             root,
+            package,
         )?;
         let want = std::fs::read_to_string(golden_dir().join(format!("{name}.txt")))?;
 

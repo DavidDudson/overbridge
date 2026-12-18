@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "overbridge config sections",
+  "description": "Generated from the section structs by `overbridge config schema`; do not edit. Each top-level key is one crate's section.",
+  "type": "object",
+  "properties": {
+    "checkq": {
+      "additionalProperties": false,
+      "title": "CheckqSection",
+      "description": "Check queue tunables beyond the `check-queue:` block.",
+      "type": "object",
+      "properties": {
+        "cache": {
+          "description": "What a check remembers between runs: passes and replayed failures.",
+          "type": "object",
+          "properties": {
+            "kept-passes": {
+              "description": "Passes kept per store; the oldest are dropped past this.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 500
+            },
+            "failure-max-age": {
+              "description": "How long a failure is replayed instead of rerun.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10m"
+            },
+            "test-failure-max-age": {
+              "description": "How long a failed test run is replayed (shorter: tests are more often flaky).",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2m"
+            },
+            "network-failure-patterns": {
+              "description": "Output fragments (matched without regard to case) that mark a failure as environmental, so it is never replayed.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [
+                "ECONNREFUSED",
+                "ECONNRESET",
+                "ETIMEDOUT",
+                "ENOTFOUND",
+                "EAI_AGAIN",
+                "ENETUNREACH",
+                "EHOSTUNREACH",
+                "ERR_SOCKET_TIMEOUT",
+                "socket hang up",
+                "FetchError",
+                "getaddrinfo",
+                "could not resolve host",
+                "network is unreachable",
+                "connection (?:refused|reset|timed out)",
+                "TLS handshake timeout"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "kept-passes": 500,
+            "failure-max-age": "10m",
+            "test-failure-max-age": "2m",
+            "network-failure-patterns": [
+              "ECONNREFUSED",
+              "ECONNRESET",
+              "ETIMEDOUT",
+              "ENOTFOUND",
+              "EAI_AGAIN",
+              "ENETUNREACH",
+              "EHOSTUNREACH",
+              "ERR_SOCKET_TIMEOUT",
+              "socket hang up",
+              "FetchError",
+              "getaddrinfo",
+              "could not resolve host",
+              "network is unreachable",
+              "connection (?:refused|reset|timed out)",
+              "TLS handshake timeout"
+            ]
+          }
+        },
+        "output": {
+          "description": "How much of a run's output is kept.",
+          "type": "object",
+          "properties": {
+            "tail-lines": {
+              "description": "Lines of a failed run's tail shown and stored.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 40
+            },
+            "tail-chars": {
+              "description": "Characters of that tail, at most.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 4000
+            },
+            "keep-size": {
+              "description": "Bytes of a captured run kept for `--capture`.",
+              "type": "string",
+              "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+              "examples": [
+                "64MiB"
+              ],
+              "default": "4000000B"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "tail-lines": 40,
+            "tail-chars": 4000,
+            "keep-size": "4000000B"
+          }
+        },
+        "history": {
+          "description": "Run-time history used to estimate how long a check takes.",
+          "type": "object",
+          "properties": {
+            "kept-runs": {
+              "description": "Run times kept per repo and exact command.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 20
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "kept-runs": 20
+          }
+        },
+        "queue": {
+          "description": "When a quick check skips the queue and how the load gate settles.",
+          "type": "object",
+          "properties": {
+            "load-settle": {
+              "description": "How long the 1-minute load average takes to show a new run.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "1m"
+            },
+            "skip-min-runs": {
+              "description": "Passing runs of the exact command a queue skip needs.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 3
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "load-settle": "1m",
+            "skip-min-runs": 3
+          }
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "repo"
+    }
+  }
+}

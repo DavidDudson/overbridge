@@ -2,6 +2,8 @@
 //!
 //! The decision is a pure function over a registry of ported commands, so porting a command only adds a registry row.
 
+pub mod sections;
+
 use std::ffi::OsString;
 
 /// The environment variable naming the TypeScript CLI to run.
@@ -160,6 +162,7 @@ mod tests {
     #[case(&["block", "w1", "--on", "w2"], Route::Rust)]
     #[case(&["relaunch", "w1"], Route::Rust)]
     #[case(&["model", "w1", "opus"], Route::Rust)]
+    #[case(&["add", "lib", "--ws", "w1"], Route::Rust)]
     #[case(&["pr"], Route::Rust)]
     #[case(&["pr", "app", "--ws", "w1"], Route::Rust)]
     #[case(&["tabs"], Route::TypeScript)]

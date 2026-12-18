@@ -1,0 +1,23 @@
+[package]
+name = "ob-section"
+description = "The config section contract: one typed, defaulted, schema-deriving struct per crate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+ob-units = { path = "../ob-units" }
+rstest.workspace = true
+
+[lints]
+workspace = true

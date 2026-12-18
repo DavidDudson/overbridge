@@ -1976,7 +1976,9 @@ dependencies = [
  "anyhow",
  "assert_cmd",
  "ob-check",
+ "ob-checkq",
  "ob-cli",
+ "ob-config",
  "ob-history-native",
  "ob-job",
  "ob-life",
@@ -2001,6 +2003,14 @@ version = "2.0.0"
 dependencies = [
  "ob-fs",
  "rustix",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-browser"
+version = "2.0.0"
+dependencies = [
  "serde_json",
  "thiserror 2.0.21",
 ]
@@ -2038,12 +2048,15 @@ name = "ob-checkq"
 version = "2.0.0"
 dependencies = [
  "ob-fs",
+ "ob-section",
  "ob-shellview",
  "ob-spawn",
+ "ob-units",
  "pretty_assertions",
  "regress",
  "rstest",
  "rustix",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",
@@ -2074,9 +2087,13 @@ name = "ob-config"
 version = "2.0.0"
 dependencies = [
  "ob-request-policy",
+ "ob-section",
+ "ob-units",
  "pretty_assertions",
  "regex",
  "rstest",
+ "schemars",
+ "serde",
  "serde-saphyr",
  "serde_json",
  "tempfile",
@@ -2155,6 +2172,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2458,6 +2476,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-section"
+version = "2.0.0"
+dependencies = [
+ "ob-units",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-shellview"
 version = "2.0.0"
 dependencies = [
@@ -2554,6 +2584,9 @@ version = "2.0.0"
 dependencies = [
  "ob-testkit",
  "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -2620,6 +2653,7 @@ version = "2.0.0"
 dependencies = [
  "ob-config",
  "ob-gh",
+ "ob-git",
  "ob-mux",
  "ob-proto",
  "ob-shellview",

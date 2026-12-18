@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use ob_config::{
-    ConfigError, Json, RootLayers, binding_conflicts, get_config_value, load_config_file,
+    ConfigError, Json, Layer, Registry, RootLayers, binding_conflicts, get_config_value, load_config_file,
     load_root_layers, new_conflicts, parse_config_value, parse_yaml, render_value,
-    root_layers_from, set_yaml_value, unknown_key_problem,
+    root_layers_from, set_yaml_value, unknown_key_problem, layers_for,
 };
 
 use crate::Outcome;
@@ -45,10 +45,11 @@ const GET_USAGE: &str = "usage: overbridge config get <key> [path]";
 const SET_USAGE: &str = "usage: overbridge config set [--repo name] <key> [--] <value>";
 
 /// Run `config <args>`: `args` are the words after `config`.
-pub(crate) fn run(env: &Env, git: &dyn Git, args: &[&str]) -> Outcome {
+pub(crate) fn run(env: &Env, git: &dyn Git, args: &[&str], sections: &Registry) -> Outcome {
     let result = match args {
-        ["check", rest @ ..] => check(env, git, rest.first().copied()),
-        ["show", rest @ ..] => show(env, git, rest.first().copied()),
+        ["check", rest @ ..] => check(env, git, rest.first().copied(), sections),
+        ["show", rest @ ..] => show(env, git, rest, sections),
+        ["schema"] => schema(sections),
         ["get"] => Err(GET_USAGE.into()),
         ["get", key, rest @ ..] => get(env, git, key, rest.first().copied()),
         ["set", rest @ ..] => set(env, rest),
@@ -134,10 +135,41 @@ fn get(env: &Env, git: &dyn Git, key: &str, arg: Option<&str>) -> Result<Outcome
         .ok_or_else(|| Refusal::of(format!("{key} is not set")))
 }
 
-fn show(env: &Env, git: &dyn Git, arg: Option<&str>) -> Result<Outcome, Refusal> {
+/// The section layers of a target: the root config's top level, its owner and repo layers, the repo's own
+/// file, then the environment. Empty when no section is registered.
+fn section_layers(env: &Env, sections: &Registry, found: &Target) -> Vec<Layer> {
+    if sections.is_empty() {
+        return Vec::new();
+    }
+
+    let read = |file: &Path| {
+        std::fs::read_to_string(file)
+            .ok()
+            .and_then(|text| parse_yaml(&text, &file.display().to_string()).ok())
+    };
+    let root = root_file(env);
+    let top = read(&root);
+    let own = if found.file == root { None } else { read(&found.file) };
+    let mut layers = layers_for(top.as_ref(), found.owner.as_deref(), found.repo.as_deref(), own.as_ref());
+
+    layers.extend(sections.env_layers(&|name| std::env::var(name).ok().filter(|text| !text.is_empty())));
+
+    layers
+}
+
+fn schema(sections: &Registry) -> Result<Outcome, Refusal> {
+    let text = serde_json::to_string_pretty(&sections.schema_fragment()).map_err(Refusal::of)?;
+
+    Ok(Outcome::Done(format!("{text}\n")))
+}
+
+fn show(env: &Env, git: &dyn Git, rest: &[&str], sections: &Registry) -> Result<Outcome, Refusal> {
+    let with_sources = rest.contains(&"--sources");
+    let arg = rest.iter().copied().find(|word| *word != "--sources");
     let layers = root_layers(env)?;
     let found = target(env, git, &layers, arg)?;
-    let config = resolved(&layers, &found)?;
+    let mut config = resolved(&layers, &found)?;
+    let effective = sections.effective(&section_layers(env, sections, &found));
     let present: Vec<String> = [found.file.clone(), root_file(env)]
         .iter()
         .filter(|file| file.exists())
@@ -148,6 +180,17 @@ fn show(env: &Env, git: &dyn Git, arg: Option<&str>) -> Result<Outcome, Refusal>
     } else {
         format!("from {}", present.join(" + "))
     };
+    if with_sources {
+        return Ok(Outcome::Logged {
+            stdout: effective.render_sources(),
+            stderr: format!("{note}\n"),
+        });
+    }
+
+    if let (false, Json::Object(map)) = (sections.is_empty(), &mut config) {
+        map.insert("sections".into(), effective.value().clone());
+    }
+
     let text = serde_json::to_string_pretty(&config).map_err(Refusal::of)?;
 
     Ok(Outcome::Logged {
@@ -162,7 +205,12 @@ fn conflict_lines(file: &Path, lines: &[String]) -> String {
     format!("{}:\n{}", file.display(), body.join("\n"))
 }
 
-fn check(env: &Env, git: &dyn Git, arg: Option<&str>) -> Result<Outcome, Refusal> {
+fn check(
+    env: &Env,
+    git: &dyn Git,
+    arg: Option<&str>,
+    sections: &Registry,
+) -> Result<Outcome, Refusal> {
     let root = root_file(env);
     let layers = root_layers(env)?;
     let found = target(env, git, &layers, arg)?;
@@ -176,6 +224,12 @@ fn check(env: &Env, git: &dyn Git, arg: Option<&str>) -> Result<Outcome, Refusal
 
         if !conflicts.is_empty() {
             return Err(conflict_lines(&root, &conflicts).into());
+        }
+
+        let problems = sections.problems(&section_layers(env, sections, &found));
+
+        if !problems.is_empty() {
+            return Err(conflict_lines(&root, &problems).into());
         }
 
         return Ok(logged(&format!("{}: ok", root.display())));
@@ -214,6 +268,12 @@ fn check(env: &Env, git: &dyn Git, arg: Option<&str>) -> Result<Outcome, Refusal
             "warning: {}: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit",
             found.file.display()
         ));
+    }
+
+    let problems = sections.problems(&section_layers(env, sections, &found));
+
+    if !problems.is_empty() {
+        return Err(conflict_lines(&found.file, &problems).into());
     }
 
     notes.push(format!("{}: ok", present.join(" + ")));
@@ -487,7 +547,7 @@ mod tests {
     }
 
     fn run_words(root: &Root, words: &[&str]) -> Outcome {
-        run(&root.env, &Cli, words)
+        run(&root.env, &Cli, words, &Registry::default())
     }
 
     fn stderr_of(outcome: Outcome) -> String {
