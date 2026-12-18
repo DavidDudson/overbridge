@@ -1,9 +1,4 @@
 //! What starts a workspace's agent: its argv, folder and env (`agentInvocation`, `firstLaunch` and `agentSpawnSpec` of `src/commands.ts`).
-//!
-//! The files the agent reads are written first (`add::scaffold`, the plugin settings), then the folders are trusted and the argv is built
-//! from the launch layers (the root config's `agent-launch`, then the workspace's own), the arguments of the caller and, for an admin
-//! workspace, its prompt. A workspace that holds exactly one repo with a dev shell starts inside it. The env is Code Mode's default, the
-//! dev shell's, the launch layers', the git hooks' (`ob_ws::agent_git_env`), the workspace's name and root and its scratch folder.
 //! Its tests replay `tests/golden/agent-invocation.json`, recorded from the TypeScript by `record-agent-invocation.ts`.
 
 use std::cell::RefCell;
@@ -204,8 +199,8 @@ fn git_in(env: &Vars, dir: &Path, args: &[&str]) -> Option<String> {
         .map(|found| found.stdout)
 }
 
-/// What `pre-commit` says in each repo's config, for the repos whose config loads: a hook that cannot be judged runs as written.
-fn pre_commit_configs(root: &Path, ws: &str, repos: &[String]) -> Vec<(PathBuf, Value)> {
+/// Each repo's folder and loaded config; a repo whose config fails to load is left out, so its hooks run as written.
+fn loaded_repo_configs(root: &Path, ws: &str, repos: &[String]) -> Vec<(PathBuf, Value)> {
     repos
         .iter()
         .filter_map(|repo| {
@@ -279,6 +274,7 @@ fn settings_file(
         .map_err(|fault| Failure::say(fault.to_string()))
 }
 
+/// Builds the invocation for both entry points. It writes the scaffold, trust and dev-shell record files before it assembles the env.
 fn invoke(
     ctx: &mut Ctx<'_>,
     ws: &str,
@@ -357,7 +353,7 @@ fn invoke(
         .chain(env.iter())
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
-    let configs = pre_commit_configs(&root, ws, &repos);
+    let configs = loaded_repo_configs(&root, ws, &repos);
     let hooks: Vec<PreCommit<'_>> = configs
         .iter()
         .map(|(dir, config)| PreCommit {
