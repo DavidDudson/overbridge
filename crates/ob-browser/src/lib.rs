@@ -19,6 +19,7 @@ mod launch;
 mod pane;
 mod runner;
 mod screencast;
+mod session;
 mod slot;
 mod sway;
 mod xdotool;
@@ -42,6 +43,7 @@ pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, wind
 pub use pane::{BrowserPane, BrowserView, Frame};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
 pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
+pub use session::{CdpSession, SessionError};
 pub use slot::{Backing, DiffSlot, Occupant, SlotAction, TOGGLE_COMMAND};
 pub use sway::Swaymsg;
 pub use xdotool::Xdotool;
