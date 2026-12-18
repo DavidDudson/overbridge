@@ -48,7 +48,10 @@ fn ansi_len(rest: &[u8]) -> Option<usize> {
     {
         at += 1;
     }
-    while rest.get(at).is_some_and(|byte| (0x20..=0x2f).contains(byte)) {
+    while rest
+        .get(at)
+        .is_some_and(|byte| (0x20..=0x2f).contains(byte))
+    {
         at += 1;
     }
 
@@ -118,9 +121,14 @@ pub(crate) fn clean_line(raw: &str) -> Option<String> {
     let plain = strip_ansi(bare).replace('\r', "");
     let line = plain.get(stamp_len(&plain)..).unwrap_or_default();
 
-    if ["##[group]", "##[endgroup]", "##[add-matcher]", "##[remove-matcher]"]
-        .iter()
-        .any(|marker| line.starts_with(marker))
+    if [
+        "##[group]",
+        "##[endgroup]",
+        "##[add-matcher]",
+        "##[remove-matcher]",
+    ]
+    .iter()
+    .any(|marker| line.starts_with(marker))
     {
         return None;
     }
@@ -490,8 +498,12 @@ mod tests {
     use rstest::rstest;
 
     fn golden(file: &str) -> String {
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(file))
-            .unwrap_or_default()
+        fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/golden")
+                .join(file),
+        )
+        .unwrap_or_default()
     }
 
     fn sections_of(file: &str) -> Value {
@@ -504,7 +516,10 @@ mod tests {
     fn a_failed_log_parses_as_typescript_parses_it(#[case] keep: usize, #[case] want: &str) {
         let parsed = parse_failed_log(&golden("ci-logs-raw.txt"), keep);
 
-        assert_eq!(serde_json::to_value(&parsed).unwrap_or_default(), sections_of(want));
+        assert_eq!(
+            serde_json::to_value(&parsed).unwrap_or_default(),
+            sections_of(want)
+        );
     }
 
     #[rstest]
@@ -547,8 +562,11 @@ mod tests {
         assert_eq!(store.read("o/r/job-1"), Some(sections));
         assert!(dir.path().join("ci-logs/o_r_job-1.json").exists());
 
-        fs::write(dir.path().join("ci-logs/o_r_job-2.json"), r#"{"v":9,"sections":[]}"#)
-            .unwrap_or_default();
+        fs::write(
+            dir.path().join("ci-logs/o_r_job-2.json"),
+            r#"{"v":9,"sections":[]}"#,
+        )
+        .unwrap_or_default();
         assert_eq!(store.read("o/r/job-2"), None);
     }
 }

@@ -9,10 +9,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_cli::{Env, Git};
 use ob_gh::{
-    ClientConfig, ContextDeps, ContextProbe, ContextReply, ContextThread, GhBulk, GhBulkPolicy, GhClient,
-    GitResult, LOG_LINES, LogTarget, Parsed, PrContext, PrContextStore, RateGate, RawContext,
-    context_query, list_stored, parse_context, read_stored, system_clock, write_stored,
-    CONTEXT_VERSION, ConflictFacts,
+    CONTEXT_VERSION, ClientConfig, ConflictFacts, ContextDeps, ContextProbe, ContextReply,
+    ContextThread, GhBulk, GhBulkPolicy, GhClient, GitResult, LOG_LINES, LogTarget, Parsed,
+    PrContext, PrContextStore, RateGate, RawContext, context_query, list_stored, parse_context,
+    read_stored, system_clock, write_stored,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -218,7 +218,9 @@ fn thread_lines(thread: &ContextThread, options: &RenderOptions) -> Vec<String> 
         "- {} {}{}{}{}",
         thread.id,
         thread.path,
-        thread.line.map_or_else(String::new, |line| format!(":{line}")),
+        thread
+            .line
+            .map_or_else(String::new, |line| format!(":{line}")),
         if thread.outdated { " (outdated)" } else { "" },
         if thread.bot { " [bot]" } else { "" }
     )];
@@ -301,7 +303,10 @@ fn render_context(bundle: &PrContext, options: &RenderOptions) -> String {
         let body = if review.body.is_empty() {
             String::new()
         } else {
-            format!(": {}", body_of(&review.body, options).replace('\n', "\n    "))
+            format!(
+                ": {}",
+                body_of(&review.body, options).replace('\n', "\n    ")
+            )
         };
 
         lines.push(format!("- {} {}{body}", review.author, review.state));
@@ -377,9 +382,15 @@ pub(crate) fn parse_answer(body: &str) -> Option<Answer> {
 
         (bundle.version == CONTEXT_VERSION).then(|| Answer::Bundle {
             bundle: Box::new(bundle),
-            age_ms: object.get("ageMs").and_then(Value::as_u64).unwrap_or_default(),
+            age_ms: object
+                .get("ageMs")
+                .and_then(Value::as_u64)
+                .unwrap_or_default(),
             stale: object.get("stale").and_then(Value::as_bool),
-            note: object.get("note").and_then(Value::as_str).map(str::to_owned),
+            note: object
+                .get("note")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
         })
     } else {
         Some(Answer::Missing {
@@ -478,7 +489,9 @@ impl ContextDeps for LocalDeps {
     fn now(&self) -> u64 {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or_default())
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or_default()
+            })
     }
 }
 
@@ -516,7 +529,13 @@ fn read_here(env: &Env, slug: &str, pr: u64, fresh: bool) -> Answer {
 }
 
 /// The bundle of `slug#pr`: the server's answer when it gives one, else a read by this process.
-pub(crate) fn answer_for(env: &Env, server: &dyn Server, slug: &str, pr: u64, fresh: bool) -> Answer {
+pub(crate) fn answer_for(
+    env: &Env,
+    server: &dyn Server,
+    slug: &str,
+    pr: u64,
+    fresh: bool,
+) -> Answer {
     let path = format!(
         "/pr-context?repo={}&pr={pr}{}",
         slug.replace('/', "%2F"),
@@ -612,11 +631,14 @@ pub(crate) fn run(
             };
         }
     };
-    let switches = flags.as_ref().map_or_else(|_| Switches::default(), |found| Switches {
-        fresh: found.has("--fresh"),
-        full: found.has("--full"),
-        json: found.has("--json"),
-    });
+    let switches = flags.as_ref().map_or_else(
+        |_| Switches::default(),
+        |found| Switches {
+            fresh: found.has("--fresh"),
+            full: found.has("--full"),
+            json: found.has("--json"),
+        },
+    );
     let answer = answer_for(env, server, &target.slug, target.pr, switches.fresh);
     let printed = print_answer(&target.slug, target.pr, &answer, switches);
     let wrote = io.out.write_all(printed.out.as_bytes()).is_ok()
@@ -645,15 +667,25 @@ mod tests {
     fn case(name: &str) -> (PrContext, RenderOptions) {
         let bundle = serde_json::from_str(&golden(&format!("pr-context-{name}.bundle.json")))
             .unwrap_or_else(|error| panic!("{name}: {error}"));
-        let options: Value = serde_json::from_str(&golden(&format!("pr-context-{name}.options.json")))
-            .unwrap_or_default();
+        let options: Value =
+            serde_json::from_str(&golden(&format!("pr-context-{name}.options.json")))
+                .unwrap_or_default();
 
         (
             bundle,
             RenderOptions {
-                full: options.get("full").and_then(Value::as_bool).unwrap_or_default(),
-                age_ms: options.get("ageMs").and_then(Value::as_u64).unwrap_or_default(),
-                note: options.get("note").and_then(Value::as_str).map(str::to_owned),
+                full: options
+                    .get("full")
+                    .and_then(Value::as_bool)
+                    .unwrap_or_default(),
+                age_ms: options
+                    .get("ageMs")
+                    .and_then(Value::as_u64)
+                    .unwrap_or_default(),
+                note: options
+                    .get("note")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             },
         )
     }
@@ -673,7 +705,8 @@ mod tests {
             "{name}"
         );
         assert_eq!(
-            serde_json::to_string(&view_of(&bundle, &options)).map_or_else(|_| String::new(), |text| format!("{text}\n")),
+            serde_json::to_string(&view_of(&bundle, &options))
+                .map_or_else(|_| String::new(), |text| format!("{text}\n")),
             golden(&format!("pr-context-{name}.json")),
             "{name} --json"
         );
@@ -725,7 +758,9 @@ mod tests {
         let printed = print_answer("o/r", 7, &answer, Switches::default());
 
         assert!(
-            printed.out.contains("read 2m ago  (stale: rate limit reached)"),
+            printed
+                .out
+                .contains("read 2m ago  (stale: rate limit reached)"),
             "{}",
             printed.out
         );
@@ -737,7 +772,10 @@ mod tests {
     #[case(r#"{"ok":true,"bundle":{"v":1}}"#, None)]
     #[case("not json", None)]
     #[case("[]", None)]
-    fn a_server_body_is_read_only_when_it_is_a_reply(#[case] body: &str, #[case] reason: Option<&str>) {
+    fn a_server_body_is_read_only_when_it_is_a_reply(
+        #[case] body: &str,
+        #[case] reason: Option<&str>,
+    ) {
         let got = parse_answer(body).map(|answer| match answer {
             Answer::Missing { reason: why } => why,
             Answer::Bundle { .. } => "bundle".to_owned(),
@@ -750,10 +788,19 @@ mod tests {
     fn a_served_bundle_keeps_its_age_and_note() {
         let (bundle, _) = case("plain");
         let body = serde_json::json!({ "ok": true, "bundle": bundle, "ageMs": 4400, "stale": true, "note": "slow" });
-        let Some(Answer::Bundle { age_ms, stale, note, .. }) = parse_answer(&body.to_string()) else {
+        let Some(Answer::Bundle {
+            age_ms,
+            stale,
+            note,
+            ..
+        }) = parse_answer(&body.to_string())
+        else {
             panic!("not a bundle");
         };
 
-        assert_eq!((age_ms, stale, note.as_deref()), (4400, Some(true), Some("slow")));
+        assert_eq!(
+            (age_ms, stale, note.as_deref()),
+            (4400, Some(true), Some("slow"))
+        );
     }
 }

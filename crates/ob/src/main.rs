@@ -285,7 +285,11 @@ impl ob_work::Server for Daemon {
                 path,
                 &obd_client::CallOptions {
                     timeout: Some(std::time::Duration::from_secs(
-                        if path.starts_with("/pr-context") { 120 } else { 60 },
+                        if path.starts_with("/pr-context") {
+                            120
+                        } else {
+                            60
+                        },
                     )),
                     body: None,
                 },
