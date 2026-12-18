@@ -28,6 +28,8 @@ mod failure;
 mod go;
 mod heads;
 mod host;
+mod hosted;
+mod hosted_net;
 mod icebox;
 mod keys;
 mod layout;
@@ -49,6 +51,11 @@ pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
 };
 pub use host::tmux;
+pub use hosted::{
+    Hosted, POLL, Reply, SESSION_HOST_ENV, SessionApi, TermSize, Terminal, enabled, forward_input,
+    resize, run_hosted, terminate,
+};
+pub use hosted_net::SocketApi;
 
 use failure::Failure;
 
