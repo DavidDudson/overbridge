@@ -211,7 +211,7 @@ export function usageOf(snapshot: UsageSnapshot | undefined, ws: string): Worksp
 }
 
 /** The server's totals, or undefined when the snapshot found no server. */
-export function serverUsage(snapshot: UsageSnapshot | undefined): { cpuPercent: number; rssKb: number } | undefined {
+function serverUsage(snapshot: UsageSnapshot | undefined): { cpuPercent: number; rssKb: number } | undefined {
   const g = snapshot?.groups.find((x) => x.kind === GroupKind.Server);
 
   return g && { cpuPercent: g.cpuPercent, rssKb: g.rssKb };

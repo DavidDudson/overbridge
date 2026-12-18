@@ -107,7 +107,7 @@ export function panelStatus(reviewers: readonly ReviewerTally[]): ReviewRunStatu
 /** A panel that actually reviewed the tree: a reused mark or a skipped run says nothing about the reviewers. */
 export const ranPanel = (r: Pick<ReviewRecord, "status">): boolean => r.status !== "mark-reused" && r.status !== "skipped";
 
-export interface ReviewerRow {
+interface ReviewerRow {
   name: string;
   /** Panels it ran in. */
   runs: number;

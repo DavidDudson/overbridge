@@ -12,13 +12,13 @@ import { isRunning } from "./ci-gate";
  */
 
 /** PRs per query. Each PR asks for four connections of up to 100 nodes, so a larger repo is paged into several queries. */
-export const PRS_PER_QUERY = 20;
-export const BATCH_WINDOW_MS = 250;
+const PRS_PER_QUERY = 20;
+const BATCH_WINDOW_MS = 250;
 export const PR_TTL_MS = 60_000;
 
 /** How long a repo's reply is served when every PR in it is settled (`isSettled`) and each caller's local HEAD matches its PR. */
 export const PR_SETTLED_TTL_MS = 3 * 60_000;
-export const PR_STALE_MS = 10 * 60_000;
+const PR_STALE_MS = 10 * 60_000;
 
 export const PR_FRAGMENT = `fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}
 labels(first:20){nodes{name} pageInfo{hasNextPage}}

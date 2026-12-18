@@ -6,12 +6,12 @@ import { effectiveStatus, PERMISSION_KIND, type RequestRecord, Status } from "./
 import { bold, boxBottom, boxDivider, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
 
 /** What a decision applies to: this run only, or this exact argv in this folder for the workspace while no outside text is in play. */
-export type Scope = "once" | "workspace";
+type Scope = "once" | "workspace";
 
 /** What a key asks the pane to do, once the user has confirmed it after reading the request. */
 export type RequestAction = { kind: "approve"; scope: Scope; id: string; digest: string } | { kind: "deny"; id: string; digest: string };
 
-export interface Pending {
+interface Pending {
   /** The decision waiting for a y. */
   action: RequestAction;
   /** The prompt that names it. */
@@ -29,7 +29,7 @@ export interface RequestsModel {
 }
 
 /** Rows of frame and chrome around the list and the detail: top border, header, divider, divider, footer, bottom border. */
-export const REQUESTS_CHROME = 6;
+const REQUESTS_CHROME = 6;
 
 /** The requests that wait on the user, oldest first: pending ones, and sudo commands shown to be run by hand. */
 export function waitingRows(records: readonly RequestRecord[], now: number): RequestRecord[] {

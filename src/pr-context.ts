@@ -14,10 +14,10 @@ import { type Parsed } from "./gh-bulk";
 export const CONTEXT_VERSION = 2;
 
 /** Threads read per PR, and comments kept per thread: a PR with more is cut and says so in `truncated`. */
-export const MAX_THREADS = 100;
-export const MAX_COMMENTS = 50;
+const MAX_THREADS = 100;
+const MAX_COMMENTS = 50;
 
-export interface ContextComment {
+interface ContextComment {
   id: string;
   author: string;
   /** GitHub's account type: a Copilot or CodeRabbit comment is `Bot`. */
@@ -61,14 +61,14 @@ export interface FailingCheck {
 }
 
 /** A check as `pr status` groups them: every row of the last commit's rollup, whatever its state. */
-export interface ContextCheck {
+interface ContextCheck {
   name: string;
   bucket: CheckBucket;
   link: string;
 }
 
 /** A reviewer a review is still asked of (a Copilot or CodeRabbit run in flight shows here). */
-export interface ContextReviewer {
+interface ContextReviewer {
   /** A user or bot login, or a team's name. */
   login: string;
   bot: boolean;
@@ -181,7 +181,7 @@ function checkRows(pull: JsonObject, truncated: string[]) {
 }
 
 /** `SUCCESS`, `FAILURE`, `PENDING` or `NONE` for a set of rows. */
-export function rollupOf(rows: readonly { bucket: CheckBucket }[]): string {
+function rollupOf(rows: readonly { bucket: CheckBucket }[]): string {
   if (rows.length === 0) return "NONE";
 
   if (rows.some((r) => r.bucket === CheckBucket.Fail || r.bucket === CheckBucket.Cancel)) return "FAILURE";

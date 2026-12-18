@@ -65,25 +65,25 @@ const PASS_TICK_MS = USAGE_PASS_MS;
  */
 
 /** How old the claimed-PR list the batcher adds to each query may be: state and stack catalogs are read once per this. */
-export const CLAIMED_TTL_MS = 5_000;
+const CLAIMED_TTL_MS = 5_000;
 
-export const TOP_TTL_MS = 60_000;
-export const TOP_STALE_MS = 10 * 60_000;
+const TOP_TTL_MS = 60_000;
+const TOP_STALE_MS = 10 * 60_000;
 
 /** The perf views are cheap to build, so they are rebuilt often; a stale set is served while one builds. */
-export const PERF_TTL_MS = 5_000;
-export const PERF_STALE_MS = 60_000;
+const PERF_TTL_MS = 5_000;
+const PERF_STALE_MS = 60_000;
 
 /** Long enough to share one read between callers that ask together, short of the panes' 60 s refresh. */
 export const PRLIST_TTL_MS = 30_000;
-export const PRLIST_STALE_MS = 30 * 60_000;
+const PRLIST_STALE_MS = 30 * 60_000;
 
 /** How often the server checks whether the sweep is due. */
-export const SWEEP_TICK_MS = 5_000;
-export const IDLE_EXIT_MS = 10 * 60_000;
+const SWEEP_TICK_MS = 5_000;
+const IDLE_EXIT_MS = 10 * 60_000;
 
 /** Refreshes running at once: each runs `gh` calls of its own. */
-export const MAX_REFRESHES = 4;
+const MAX_REFRESHES = 4;
 
 /** One PR from the shared batch: null when GitHub has no such PR, undefined when the batch cut it short; `error` when it is stale. */
 export interface BatchedPrView {
@@ -92,7 +92,7 @@ export interface BatchedPrView {
 }
 
 /** What a write touched: a repo, or every repo of a workspace, and the items it named. */
-export interface GhInvalidation {
+interface GhInvalidation {
   repo?: string;
   ws?: string;
   numbers?: number[];
@@ -637,7 +637,7 @@ interface RefreshJob {
 }
 
 /** How a top refresh runs in its worker. */
-export interface RefreshOptions {
+interface RefreshOptions {
   timeoutMs?: number;
   /** Why `gh` is paused: no PR is read and the last values are kept. */
   paused?: string;
@@ -712,7 +712,7 @@ export function sweepTick(deps: SweepTickDeps): void {
 }
 
 /** Run `refreshTop` in a worker thread, so the server stays responsive while `gh` runs. */
-export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: RefreshOptions = {}): Promise<TopCache> =>
+const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: RefreshOptions = {}): Promise<TopCache> =>
   workerJob(REFRESH_WORKER, refreshJob(ws, prefetched, o), {
     timeoutMs: o.timeoutMs ?? 120_000,
     label: `refresh of ${ws}`,
@@ -726,11 +726,11 @@ export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: R
   });
 
 /** Build the perf views in a worker thread: it reads and folds every workspace's history, which must not stall the server. Resolves with when they were built. */
-export const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
+const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
   workerJob("./server-perf-worker.ts", {}, { timeoutMs, label: "perf refresh", fallback: "perf refresh failed", pick: (r) => r.at });
 
 /** Write the stats export with `ob stats export`, a child process: it reads every workspace's history, which must not stall the server. Resolves with the lines written. */
-export async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Promise<ExportResult> {
+async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Promise<ExportResult> {
   const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
   if (!ob) throw new Error("stats export runs `ob`: set OVERBRIDGE_OB or put ob on PATH");
@@ -748,7 +748,7 @@ export async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Prom
 }
 
 /** One job in a worker thread of `file`: its `{ok, value}` reply, or a rejection with the error text or on timeout. */
-export const workerCall = <T, Message extends object>(file: string, message: Message, timeoutMs = 120_000): Promise<T> =>
+const workerCall = <T, Message extends object>(file: string, message: Message, timeoutMs = 120_000): Promise<T> =>
   workerJob(file, message, {
     timeoutMs,
     label: file,

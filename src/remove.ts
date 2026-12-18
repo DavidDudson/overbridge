@@ -21,7 +21,7 @@ export const FINISH_FLAG = "background-finish";
 /** How long the worker waits for the removed tab to close, so nothing in it still writes to the worktree. */
 const TAB_GONE_TIMEOUT_MS = 5_000;
 
-export const removeLogPath = (ws: string) => join(metaDir(), "remove", `${ws}.log`);
+const removeLogPath = (ws: string) => join(metaDir(), "remove", `${ws}.log`);
 
 export interface RemovalDeps {
   mux: Mux;

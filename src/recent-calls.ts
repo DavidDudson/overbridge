@@ -41,7 +41,7 @@ export interface RecentCall {
 export const CALLS_WINDOW_MS = 60 * 60_000;
 
 /** At most this many calls, newest first. */
-export const CALLS_LIMIT = 500;
+const CALLS_LIMIT = 500;
 
 /** A call with no end this long after it started was interrupted, not running. */
 export const CALL_OPEN_MAX_MS = 10 * 60_000;

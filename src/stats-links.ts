@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, type JsonObject, objectField, parseJson, stringField } from "./json";
 import { greenOf, readGreens } from "./pr-green";
@@ -15,7 +15,7 @@ import { run, type RunResult } from "./util";
  * with what an earlier snapshot saw (a re-bound workspace keeps the PRs it left).
  */
 
-export type PrState = "open" | "draft" | "merged" | "closed" | "unknown";
+type PrState = "open" | "draft" | "merged" | "closed" | "unknown";
 
 export interface PrLink {
   number: number;
@@ -59,7 +59,7 @@ export interface RepoLink {
   reboundFrom?: { branch: string; pr?: number };
 }
 
-export interface ItemLink {
+interface ItemLink {
   id: string;
   provider: "github" | "jira" | "unknown";
   title?: string;
@@ -80,14 +80,14 @@ export interface WorkspaceLinks {
 }
 
 /** A Jira key looks like `ABC-123`; anything else an item id can be (`owner/repo#12`) is a GitHub issue. */
-export const providerOf = (id: string): ItemLink["provider"] => (/^[A-Z][A-Z0-9_]+-\d+$/.test(id) ? "jira" : /^[^\s#]+\/[^\s#]+#\d+$|^#?\d+$/.test(id) ? "github" : "unknown");
+const providerOf = (id: string): ItemLink["provider"] => (/^[A-Z][A-Z0-9_]+-\d+$/.test(id) ? "jira" : /^[^\s#]+\/[^\s#]+#\d+$|^#?\d+$/.test(id) ? "github" : "unknown");
 
 /** Where each workspace's links snapshot is kept. */
 export const linksDir = () => join(metaDir(), "links");
 
 const safe = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
-export const linksFile = (ws: string, dir = linksDir()) => join(dir, `${safe(ws)}.json`);
+const linksFile = (ws: string, dir = linksDir()) => join(dir, `${safe(ws)}.json`);
 
 /** Where links come from; each reader is injectable so tests need no state, git or `gh`. */
 export interface LinkSources {
@@ -116,7 +116,7 @@ const latest = (times: readonly (string | undefined)[]): string | undefined =>
   times.filter((t): t is string => !!t && !Number.isNaN(Date.parse(t))).sort((x, y) => Date.parse(y) - Date.parse(x))[0];
 
 /** When the newest check finished, if every check on the head commit passed; undefined while any is pending, failed or there are none. */
-export function rollupGreenAt(checks: readonly JsonObject[]): string | undefined {
+function rollupGreenAt(checks: readonly JsonObject[]): string | undefined {
   if (!checks.length) return undefined;
   const ok = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
   const outcomes = checks.map((c) => (stringField(c, "conclusion") || stringField(c, "state") || "").toUpperCase());
@@ -311,16 +311,7 @@ export function readSnapshot(ws: string, dir = linksDir()): WorkspaceLinks | und
   }
 }
 
-/** Every workspace with a snapshot. */
-export function snapshotWorkspaces(dir = linksDir()): string[] {
-  try {
-    return readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -".json".length));
-  } catch {
-    return [];
-  }
-}
-
-export function writeSnapshot(links: WorkspaceLinks, dir = linksDir()) {
+function writeSnapshot(links: WorkspaceLinks, dir = linksDir()) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = linksFile(links.ws, dir);
   const tmp = `${file}.${process.pid}.tmp`;

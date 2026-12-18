@@ -22,9 +22,9 @@ const SEVERITIES: readonly Severity[] = [Severity.ChangeRequested, Severity.Nit,
 export const LINE_WINDOW = 3;
 
 /** Personas whose nits are style, naming, comments, type tidy-ups or missing tests: dropped on someone else's code, where only what a user or production would notice stays. */
-export const STYLE_PERSONAS: ReadonlySet<string> = new Set(["readability", "structure", "tests"]);
+const STYLE_PERSONAS: ReadonlySet<string> = new Set(["readability", "structure", "tests"]);
 
-export const CODE_REVIEW = "code-review";
+const CODE_REVIEW = "code-review";
 
 export interface Finding {
   severity: Severity;
@@ -42,7 +42,7 @@ const EXTERNAL: readonly string[] = [CODE_REVIEW, CODERABBIT];
 /** What a reviewer that is not a persona may say about its own run: why it left no findings. */
 const RUN_STATUSES = ["ok", "failed", "timed-out", "skipped"] as const;
 
-export interface PersonaResult {
+interface PersonaResult {
   /** The persona's name without `persona-`; `code-review` for the built-in review, `coderabbit-cli` for the CodeRabbit CLI. */
   name: string;
   inScope: boolean;
@@ -59,7 +59,7 @@ export interface RankedFinding extends Finding {
 }
 
 /** A ranked finding as the aggregate reports it, with the `findingId` that history and a later `review outcome` name it by. */
-export interface IdentifiedFinding extends RankedFinding {
+interface IdentifiedFinding extends RankedFinding {
   id: string;
   reviewers?: string[];
 }
@@ -86,7 +86,7 @@ export interface AggregateInput {
   own: boolean;
 }
 
-export interface Unparsed {
+interface Unparsed {
   file: string;
   problem: string;
 }
@@ -161,7 +161,7 @@ export function parseResult(file: string, text: string): ParsedResult {
   return { result, problems };
 }
 
-export interface CopilotComment {
+interface CopilotComment {
   path: string;
   line: number;
 }
@@ -194,15 +194,15 @@ export function parseCopilot(text: string): ParsedCopilot {
 
 const near = (a: number, b: number) => Math.abs(a - b) <= LINE_WINDOW;
 
-export const SIMILAR_LINE_WINDOW = 8;
+const SIMILAR_LINE_WINDOW = 8;
 
-export const SIMILAR_SHARE = 0.6;
+const SIMILAR_SHARE = 0.6;
 
-export const SIMILAR_MIN_SHARED = 3;
+const SIMILAR_MIN_SHARED = 3;
 
 const STOP_WORDS: ReadonlySet<string> = new Set(["the", "and", "for", "this", "that", "with", "from", "into", "when", "not", "are", "but", "can", "has", "have", "its", "than", "then", "there", "which", "will", "would", "should", "could", "may", "might", "only", "also", "here", "one", "any", "all", "use", "uses", "used", "using", "via", "per", "out"]);
 
-export const summaryWords = (text: string): ReadonlySet<string> =>
+const summaryWords = (text: string): ReadonlySet<string> =>
   new Set(
     text
       .toLowerCase()
@@ -230,7 +230,7 @@ export function similarText(a: string, b: string): boolean {
   return shared >= SIMILAR_MIN_SHARED && shared / shorter >= SIMILAR_SHARE;
 }
 
-export const sameProblem = (a: Finding, b: Finding): boolean => a.file === b.file && Math.abs(a.line - b.line) <= SIMILAR_LINE_WINDOW && similarText(a.summary, b.summary);
+const sameProblem = (a: Finding, b: Finding): boolean => a.file === b.file && Math.abs(a.line - b.line) <= SIMILAR_LINE_WINDOW && similarText(a.summary, b.summary);
 
 const bump = (counts: Record<string, number>, key: string) => {
   counts[key] = (counts[key] ?? 0) + 1;

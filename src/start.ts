@@ -23,8 +23,6 @@ import { fail, log, must, run } from "./util";
 import { committedConfig } from "./committed-config";
 import { clearLocalFacts } from "./progress-facts";
 
-export { committedConfig };
-
 
 function providerForRepo(spec: RepoSpec): Provider {
   const pm = committedConfig(spec).projectManagement;
@@ -260,7 +258,7 @@ function pluginAndSkillProblems(): PluginProblems {
 }
 
 /** Suffix of the workspace name `startStack` derives from its bottom item. */
-export const STACK_SUFFIX = "-stack";
+const STACK_SUFFIX = "-stack";
 
 /** `ref` exists in `repo`'s bare clone. */
 const hasRef = (repo: string, ref: string) => run(["git", "-C", barePath(repo), "show-ref", "--verify", "--quiet", ref]).ok;

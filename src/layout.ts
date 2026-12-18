@@ -85,7 +85,7 @@ export function workspaceTabSpec(ws: string, self: string[], opts: TabOptions = 
 }
 
 /** A workspace tab's turns panel, above Claude; the title is `turnsTitle`'s. It opens small and asks for the rows its list needs (`planHeights`); Claude keeps the rest. */
-export const turnsSpec = (ws: string, self: string[]): PaneSpec => ({
+const turnsSpec = (ws: string, self: string[]): PaneSpec => ({
   name: turnsTitle(ws),
   cwd: wsDir(ws),
   command: [...self, "turns", "--ws", ws],
@@ -164,7 +164,7 @@ function leaderOrDefault() {
  */
 export const transcriptDir = (dir: string, home?: string) => join(home === undefined ? process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude") : join(home, ".claude"), "projects", dir.replace(/[^A-Za-z0-9]/g, "-"));
 
-export const hasTranscript = (dir: string, home?: string) => {
+const hasTranscript = (dir: string, home?: string) => {
   const transcripts = transcriptDir(dir, home);
 
   return existsSync(transcripts) && readdirSync(transcripts).some((f) => f.endsWith(".jsonl"));

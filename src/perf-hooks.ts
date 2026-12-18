@@ -46,8 +46,6 @@ export interface HookView {
   missing: MissingPre;
 }
 
-export const EMPTY_HOOKS: HookView = { rows: [], offenders: [], missing: { calls: 0, missing: 0 } };
-
 const OFFENDERS = 5;
 
 /** The view for the window that starts at `sinceMs` (0 for all). */

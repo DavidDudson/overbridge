@@ -14,9 +14,9 @@ import { requireTab, TabFocus } from "./tab";
 import { errorMessage, fail, log } from "./util";
 
 /** What a relaunch changes, which decides what an agent may pass: any launch built from the shorthands, or only a new model. */
-export const LaunchChange = { Settings: "settings", Model: "model" } as const;
+const LaunchChange = { Settings: "settings", Model: "model" } as const;
 
-export type LaunchChange = (typeof LaunchChange)[keyof typeof LaunchChange];
+type LaunchChange = (typeof LaunchChange)[keyof typeof LaunchChange];
 
 export interface RelaunchOptions {
   /** Replaces the workspace's launch settings; empty goes back to the root config's `agent-launch`. */
@@ -71,7 +71,7 @@ export function currentCaller(env: Record<string, string | undefined> = process.
   return { ws: above ?? (env.OVERBRIDGE_NAME || undefined), agent: above !== undefined || env.CLAUDECODE === "1", interactive: process.stdin.isTTY === true };
 }
 
-export const relaunchDeps = (mux: Mux = defaultMux()): RelaunchDeps => ({
+const relaunchDeps = (mux: Mux = defaultMux()): RelaunchDeps => ({
   mux,
   launcher: liveLauncher,
   caller: () => currentCaller(),

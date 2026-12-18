@@ -97,7 +97,7 @@ const RUNNER_SLACK_MS = 60_000;
 const LOCK_WAIT_MS = 5_000;
 const LOCK_STALE_MS = 10_000;
 
-export const requestsDir = (meta: string): string => join(meta, "requests");
+const requestsDir = (meta: string): string => join(meta, "requests");
 
 export const argvKeyOf = (argv: readonly string[]): string => createHash("sha256").update(JSON.stringify(argv)).digest("hex");
 
@@ -307,7 +307,7 @@ export interface NewRequest {
 export type Created = { ok: true; record: RequestRecord } | { ok: false; reason: string };
 
 /** Clean text for the user to read: no control characters, bounded. */
-export const cleanText = (text: string, max = WHY_MAX): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max);
+const cleanText = (text: string, max = WHY_MAX): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max);
 
 /**
  * Store a request, or say why not: more than `maxPending` pending for the workspace, more than `maxPerHour` in the last hour,

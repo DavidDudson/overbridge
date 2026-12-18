@@ -31,9 +31,9 @@ export const WEEK_SECS = 7 * 86400;
 export const hoursFor = (which: "fiveHour" | "weekly", hours: WorkingHours | undefined): WorkingHours | undefined => (which === "weekly" ? hours : undefined);
 
 /** Limits last written longer ago than this are shown as unknown. */
-export const LIMITS_STALE_MS = 6 * 3600_000;
+const LIMITS_STALE_MS = 6 * 3600_000;
 
-export const limitsFile = () => join(metaDir(), "limits.json");
+const limitsFile = () => join(metaDir(), "limits.json");
 
 const limit = (raw: JsonValue | undefined): Limit | undefined => {
   if (!isJsonObject(raw)) return undefined;

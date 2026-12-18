@@ -50,7 +50,7 @@ export interface NodeTestObject {
  * A policy entry may name a caller-defined statement type (registered through
  * `createPaddingLineRule`) anywhere the upstream statement types are accepted.
  */
-export type PolicyStatementOption<Extra extends string = never> =
+type PolicyStatementOption<Extra extends string = never> =
   | StatementMatcher
   | Extra
   | [StatementMatcher | Extra, ...(StatementMatcher | Extra)[]]

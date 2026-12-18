@@ -7,7 +7,7 @@ import { ICON } from "./icons";
  * different from a review that has not landed yet.
  */
 
-export const REVIEWER_STATES = ["reviewing", "reviewed", "changes", "comments", "limited", "skipped", "failed", "none"] as const;
+const REVIEWER_STATES = ["reviewing", "reviewed", "changes", "comments", "limited", "skipped", "failed", "none"] as const;
 
 export type ReviewerState = (typeof REVIEWER_STATES)[number];
 
@@ -170,7 +170,7 @@ const isBotAuthor = (author: { login?: string; __typename?: string } | undefined
 };
 
 /** Unresolved review threads opened by a person: not Copilot, CodeRabbit or another bot, by GitHub's account type or by login. */
-export const countHumanUnresolved = (threads: ThreadNodes): number =>
+const countHumanUnresolved = (threads: ThreadNodes): number =>
   threads.filter((t) => {
     const author = t.comments?.nodes?.[0]?.author;
 

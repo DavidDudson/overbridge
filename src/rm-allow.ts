@@ -8,7 +8,7 @@ import { type JsonObject, stringField } from "./json";
 import { NAME_RE } from "./paths";
 import type { WorkspaceState } from "./state";
 
-export const RM_TOOL = "mcp__overbridge__rm";
+const RM_TOOL = "mcp__overbridge__rm";
 
 /** The workspace named by exactly `overbridge rm <name>` (or `ws rm <name>`): one simple command, no flags, no variable prefix. Anything else is undefined. */
 export function rmTargetOfCommand(command: string): string | undefined {

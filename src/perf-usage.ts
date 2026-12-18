@@ -44,7 +44,7 @@ const mem = (kb: number) => formatKb(kb).padStart(6);
 const cpuCell = (p: number) => formatCpu(p).padStart(5);
 
 /** One table row: the workspace, then memory now / avg / p95 / max, CPU now / avg / max, and processes now. */
-export function usageLine(r: UsageRow): string {
+function usageLine(r: UsageRow): string {
   return `${r.ws.slice(0, 26).padEnd(26)} ${mem(r.lastMemKb)} ${mem(r.memKb.avg)} ${mem(r.memKb.p95)} ${mem(r.memKb.max)}  ${cpuCell(r.lastCpu)} ${cpuCell(r.cpu.avg)} ${cpuCell(r.cpu.max)}  ${String(r.lastProcs).padStart(5)}`;
 }
 
@@ -100,10 +100,10 @@ const load = (n: number) => n.toFixed(1);
 const scaleOf = (values: readonly (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0));
 
 /** What the machine views say with no sample. */
-export const NO_MACHINE_SAMPLES = "no machine samples yet: the server records every perf.usage-interval-seconds";
+const NO_MACHINE_SAMPLES = "no machine samples yet: the server records every perf.usage-interval-seconds";
 
 /** The machine summary as plain lines: one per measure with its numbers and a sparkline `cells` wide, then the time under pressure and coverage. */
-export function machineLines(view: MachineView, cells: number, now = Date.now(), limits?: LimitsView): string[] {
+function machineLines(view: MachineView, cells: number, now = Date.now(), limits?: LimitsView): string[] {
   const s = view.stats;
   const line = (name: string, text: string, series: readonly (number | null)[], max: number) => `${name.padEnd(7)} ${text}  ${sparkline(series, max, cells)}`;
 

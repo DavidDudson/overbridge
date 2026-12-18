@@ -104,7 +104,7 @@ export function itemLabel(item: TopItem): string {
   return `${id}${status ? ` (${status})` : ""}${title ? `: ${title}` : ""}`;
 }
 
-export const PR_STATUSES = ["merged", "mergeable", "failing", "conflict", "pending", "blocked", "closed", "unknown"] as const;
+const PR_STATUSES = ["merged", "mergeable", "failing", "conflict", "pending", "blocked", "closed", "unknown"] as const;
 
 export type PrStatus = (typeof PR_STATUSES)[number];
 
@@ -195,10 +195,10 @@ export interface TopCache {
 }
 
 /** The `TopCache.buttons` key of one repo's button. */
-export const buttonKey = (repo: string, id: string) => `${repo}/${id}`;
+const buttonKey = (repo: string, id: string) => `${repo}/${id}`;
 
 /** When a repo's button `status` commands last ran, and the fingerprint of what they saw. */
-export interface ButtonRun {
+interface ButtonRun {
   key: string;
   at: number;
 }
@@ -216,7 +216,7 @@ export const buttonRunKey = (claim: { branch?: string; pr?: number }, view: PrVi
     .digest("hex");
 
 /** Whether a repo's buttons can keep their last output: same fingerprint, run less than `BUTTON_MAX_AGE_MS` ago. */
-export const reuseButtons = (last: ButtonRun | undefined, key: string, now: number): boolean => last !== undefined && last.key === key && now - last.at < BUTTON_MAX_AGE_MS;
+const reuseButtons = (last: ButtonRun | undefined, key: string, now: number): boolean => last !== undefined && last.key === key && now - last.at < BUTTON_MAX_AGE_MS;
 
 /**
  * Where `refreshTop` writes PR `pr`'s view for `repo`'s buttons (`OVERBRIDGE_PR_JSON`); the number keeps a re-bound claim
@@ -469,7 +469,7 @@ export function topCacheFault(raw: JsonValue | undefined): string | undefined {
  * Whether `raw` passes `topCacheFault`. That checks every scalar field `TopCache` declares, `links` and `at`, and that `merged`, `branches`
  * and `buttons` are mappings; the entries inside those are written only by `refreshTop`.
  */
-export const isTopCache = (raw: JsonValue | undefined): raw is JsonObject & TopCache => topCacheFault(raw) === undefined;
+const isTopCache = (raw: JsonValue | undefined): raw is JsonObject & TopCache => topCacheFault(raw) === undefined;
 
 /** The cache file, checked: a missing file is the empty cache; an unreadable or misshapen one is the empty cache plus why, for that workspace's card. */
 export function readTopCacheChecked(ws: string) {
@@ -958,7 +958,7 @@ export function noUnsavedWork(ws: string, cache: Pick<TopCache, "merged"> = clai
  * No repo in `ws` holds uncommitted changes or a stash, and each merged repo's HEAD is contained in its PR's head commit (`git.containedInPrHead`). A squash merge keeps the branch's commits off every remote branch, so
  * comparing with the PR head is what tells pushed-and-merged from local work. A repo with no merged PR (released) falls back to the unpushed check.
  */
-export function mergedClean(ws: string, heads: Record<string, string>): boolean {
+function mergedClean(ws: string, heads: Record<string, string>): boolean {
   return Object.entries(getWorkspace(readState(), ws).repos).every(([repo, claim]) => {
     const wt = worktreePath(ws, repo);
 
@@ -1005,7 +1005,7 @@ export interface TopScope {
   panes?: PaneKind[];
 }
 
-export function workspaceScope(ws: string): TopScope {
+function workspaceScope(ws: string): TopScope {
   const claimed = getWorkspace(readState(), ws).repos;
 
   return { dir: wsDir(ws), repos: Object.entries(claimed).map(([repo, claim]) => ({ repo, dir: worktreePath(ws, repo), claim })) };
@@ -1075,7 +1075,7 @@ export async function snapshotTop(ws: string, env: NodeJS.ProcessEnv = process.e
 
 export type PaneKind = "claude" | "terminal" | "diff";
 
-export type Action =
+type Action =
   | { kind: "link"; url: string }
   | { kind: "editor"; cmd: string[]; dir: string }
   | { kind: "app"; app: TopApp }
@@ -1114,7 +1114,7 @@ const APP_COLORS: Record<AppStatus, Color | undefined> = {
   [AppStatus.Exited]: "red",
 };
 
-export const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
+const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
   { pane: "terminal", label: `${ICON.Terminal} terminal` },
   { pane: "diff", label: `${ICON.Diff} diff` },
 ];
@@ -1122,7 +1122,7 @@ export const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
 /** Where the editor commands live when the usual name is not on PATH (nixpkgs ships Zed as `zeditor`). */
 export const ALT_COMMANDS = Object.fromEntries([["zed", "zeditor"]]);
 
-export const appUrlOf = (app: TopApp): string | undefined => appUrl(app.spec, app.port);
+const appUrlOf = (app: TopApp): string | undefined => appUrl(app.spec, app.port);
 
 const isIde = (name: string): name is EditorIde => Object.hasOwn(IDE_COMMANDS, name);
 
@@ -1275,7 +1275,7 @@ export function buttons(snap: TopSnapshot): Button[] {
   return withKeys(out);
 }
 
-export interface Placed {
+interface Placed {
   button: Button;
   /** 0-based row within the panel and 0-based start column. */
   row: number;
@@ -1284,7 +1284,7 @@ export interface Placed {
 }
 
 /** A section divider: plain text on one row, no button. */
-export interface Rule {
+interface Rule {
   row: number;
   text: string;
 }

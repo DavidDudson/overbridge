@@ -154,7 +154,7 @@ export function foldStacks(rows: readonly PrRow[], expanded: ReadonlySet<string>
 }
 
 /** Whether a drawn row is a layer above a stack's bottom PR, which follows its bottom PR wherever that goes. */
-export const isLayer = (r: PrRow): boolean => (r.stack?.depth ?? 0) > 0;
+const isLayer = (r: PrRow): boolean => (r.stack?.depth ?? 0) > 0;
 
 /** The PR a key acts on: the bottom PR's own row for a folded summary, else the row itself. */
 export const ownRow = (r: PrRow): PrRow => r.stack?.layers?.[0] ?? r;

@@ -4,7 +4,7 @@ import { isPassName, type PassName } from "./pass-schedule";
 import { isNumber, isRecord, isString } from "./util";
 
 /** `<meta>/obd-passes.json`: the passes the Rust daemon `obd` runs in-process, rewritten by it after each clean tick. */
-export const passMarkerPath = (meta: string) => join(meta, "obd-passes.json");
+const passMarkerPath = (meta: string) => join(meta, "obd-passes.json");
 
 /** What obd can own: the tick passes, and the live stats export, which has its own timer in both servers. */
 export type OwnedPass = PassName | "export";
@@ -12,7 +12,7 @@ export type OwnedPass = PassName | "export";
 const isOwnedPass = (s: string): s is OwnedPass => s === "export" || isPassName(s);
 
 /** A marker not refreshed within this long is stale (obd wedged, or its pid reused), so its passes go back to the pass-tick child. */
-export const MARKER_MAX_AGE_MS = 60_000;
+const MARKER_MAX_AGE_MS = 60_000;
 
 /** The passes named by marker text whose owner `alive` says is running and whose heartbeat is fresh; empty for a missing, malformed or stale marker, so a crashed or wedged obd hands its passes back. */
 export function ownedPasses(text: string | undefined, alive: (pid: number) => boolean, now: number): ReadonlySet<OwnedPass> {
@@ -32,7 +32,7 @@ export function ownedPasses(text: string | undefined, alive: (pid: number) => bo
 }
 
 /** `<meta>/obd-watch.json`: written by the obd that runs the watch tick itself, refreshed on each of its polls. */
-export const watchMarkerPath = (meta: string) => join(meta, "obd-watch.json");
+const watchMarkerPath = (meta: string) => join(meta, "obd-watch.json");
 
 /** Whether marker text names an obd that is running and polling: a missing, malformed or stale marker hands the tick back to the sidebars. */
 export function ownsWatch(text: string | undefined, alive: (pid: number) => boolean, now: number): boolean {

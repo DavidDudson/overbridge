@@ -26,7 +26,7 @@ export interface PressureView {
 }
 
 /** The rungs of the pressure loop's ladder, as `PressureView.level` carries them. */
-export const PressureLevel = { None: 0, Deprioritised: 1, Stopped: 2, Killed: 3 } as const;
+const PressureLevel = { None: 0, Deprioritised: 1, Stopped: 2, Killed: 3 } as const;
 
 export const calmPressure = (): PressureView => ({ level: 0, hot: 0, asleep: 0 });
 

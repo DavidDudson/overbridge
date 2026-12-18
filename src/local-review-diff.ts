@@ -4,9 +4,9 @@ import { worktreePath } from "./paths";
 import { getWorkspace, readState } from "./state";
 import { run } from "./util";
 
-export const DIFF_TIMEOUT_MS = 20_000;
+const DIFF_TIMEOUT_MS = 20_000;
 
-export interface DiffResult {
+interface DiffResult {
   ok: boolean;
   text: string;
 }

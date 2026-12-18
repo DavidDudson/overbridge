@@ -34,7 +34,7 @@ export interface StageSpan {
 }
 
 /** What one span, or every span of one stage, cost. */
-export interface StageStats {
+interface StageStats {
   wallMs: number;
   turns: number;
   /** Prompt to stop, added up. */
@@ -77,7 +77,7 @@ export interface StageTally extends StageStats {
   reentries: number;
 }
 
-export const emptyStats = (): StageStats => ({
+const emptyStats = (): StageStats => ({
   wallMs: 0,
   turns: 0,
   turnMs: 0,
@@ -110,7 +110,7 @@ export const emptyStats = (): StageStats => ({
 const STAT_KEYS = Object.keys(emptyStats()) as (keyof StageStats)[];
 
 /** `a` plus `b`, field by field. */
-export const addStats = (a: StageStats, b: StageStats): StageStats =>
+const addStats = (a: StageStats, b: StageStats): StageStats =>
   STAT_KEYS.reduce((sum, k) => {
     sum[k] = a[k] + b[k];
 

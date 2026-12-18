@@ -16,7 +16,7 @@ const ROW_START = /(?=\x1b\[\d+;1H)/;
 const ROW_HEAD = /^\x1b\[(\d+);1H/;
 
 /** A frame goes out in full at least this often, so a row another writer scribbled over (a child process, a stray escape) heals within it. */
-export const HEAL_MS = 30_000;
+const HEAL_MS = 30_000;
 
 /** What a painter has done, for the render stats and the benchmark. */
 export interface PaintStats {

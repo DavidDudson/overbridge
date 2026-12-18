@@ -202,7 +202,7 @@ export function terminate(pids: readonly number[], graceMs = TERM_GRACE_MS) {
   pids.filter(pidAlive).forEach((pid) => signal(pid, "SIGKILL"));
 }
 
-export function defaultReapDeps(o: { dryRun?: boolean; procs?: () => ProcInfo[] | undefined } = {}): ReapDeps {
+function defaultReapDeps(o: { dryRun?: boolean; procs?: () => ProcInfo[] | undefined } = {}): ReapDeps {
   const rootDir = root();
 
   return {

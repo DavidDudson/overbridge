@@ -26,7 +26,7 @@ export interface PersonaFile {
   front: Front;
 }
 
-export interface PanelEntry {
+interface PanelEntry {
   name: string;
   source: PanelSource;
   path: string;
@@ -37,7 +37,7 @@ export interface PanelEntry {
   addenda?: string[];
 }
 
-export interface Skipped {
+interface Skipped {
   name: string;
   reason: string;
 }
@@ -57,7 +57,7 @@ export interface Panel {
  * Built-in personas that were merged into another, by old name: a `review.personas` or `review.exclude` list written for
  * the old panel keeps working. `undefined` means the persona was retired with no successor (`review plan`'s `size` took over).
  */
-export const RENAMED_PERSONAS = {
+const RENAMED_PERSONAS = {
   comments: "readability",
   naming: "readability",
   typing: "readability",
@@ -200,7 +200,7 @@ export interface PlanDeps {
   now?: () => number;
 }
 
-export interface BehindInfo {
+interface BehindInfo {
   count: number;
   /** Changed lines of the branch as it is, and of the diff a merge of the base would leave. */
   lines: number;
@@ -244,7 +244,7 @@ export function waves(names: readonly string[], size: number): string[][] {
 }
 
 /** A diff that changes at least this many lines is worth a look at splitting into a stack. */
-export const SPLIT_LINES = 400;
+const SPLIT_LINES = 400;
 
 /** A merge that leaves at most this share of the branch's changed lines means the base already holds the rest. */
 const CLEARLY_SMALLER = 0.8;

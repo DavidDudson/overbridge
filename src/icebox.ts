@@ -55,7 +55,7 @@ export interface IceboxOptions {
 }
 
 /** `prunable`'s reason for a configured path that is simply absent; the caller does not log it. */
-export const NOT_THERE = "not there";
+const NOT_THERE = "not there";
 
 /** `path` (repo-relative) when it exists, is ignored and untracked by git, and does not leave `wt` through a symlink; else why not. */
 export function prunable(wt: string, path: string): { ok: true; abs: string } | { ok: false; why: string } {
@@ -127,7 +127,7 @@ function prune(ws: string, paths: Map<string, string[]>): string[] {
 }
 
 /** Ignored top-level entries of `wt` outside `pruned`: removing the worktree would lose them, and git does not count them as unsaved. */
-export function ignoredLeft(wt: string, pruned: string[]): string[] {
+function ignoredLeft(wt: string, pruned: string[]): string[] {
   const r = run(["git", "-C", wt, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"]);
 
   if (!r.ok) {
@@ -254,7 +254,7 @@ function dropWorktrees(ws: string): void {
 }
 
 /** All-or-nothing: a failure undoes what it created, so the workspace stays iceboxed as it was. */
-export function restoreWorktrees(ws: string, dropped: DroppedRepo[]): void {
+function restoreWorktrees(ws: string, dropped: DroppedRepo[]): void {
   const claims = getWorkspace(readState(), ws).repos;
 
   for (const { repo } of dropped) {

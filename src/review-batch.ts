@@ -35,7 +35,7 @@ const PR_FIELDS = `
 export const REVIEW_PAGE_SIZE = 50;
 
 /** The search for up to `pageSize` PRs: GitHub charges about a point per PR asked for (its review threads), so callers size it to the list. */
-export const reviewQuery = (pageSize: number = REVIEW_PAGE_SIZE) => `query($q: String!) { search(query: $q, type: ISSUE, first: ${pageSize}) { nodes { ... on PullRequest {${PR_FIELDS} } } } }`;
+const reviewQuery = (pageSize: number = REVIEW_PAGE_SIZE) => `query($q: String!) { search(query: $q, type: ISSUE, first: ${pageSize}) { nodes { ... on PullRequest {${PR_FIELDS} } } } }`;
 
 /** The search string: open PRs I am asked to review, in `org` when given. */
 export const searchString = (login: string, org?: string): string => `is:pr is:open archived:false review-requested:${login}${org ? ` org:${org}` : ""} sort:updated-desc`;

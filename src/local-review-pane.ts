@@ -16,9 +16,9 @@ import { tryReadState, type WorkspaceState } from "./state";
 import { ENTER_SCREEN, frame, LEAVE_SCREEN, plural } from "./term";
 import { errorMessage } from "./util";
 
-export const LOCAL_REVIEW_REFRESH_MS = 2_000;
+const LOCAL_REVIEW_REFRESH_MS = 2_000;
 
-export async function runChild(args: readonly string[], spawn: Spawner = spawnAsync): Promise<string> {
+async function runChild(args: readonly string[], spawn: Spawner = spawnAsync): Promise<string> {
   const what = `overbridge ${args.join(" ")}`;
   const result = await spawn([...selfCommand(), ...args]).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run ${what}: ${errorMessage(cause)}` }));
 
@@ -31,7 +31,7 @@ export interface ReviewDeps {
   type: (ws: string, text: string) => string;
 }
 
-export const realReviewDeps = (): ReviewDeps => ({
+const realReviewDeps = (): ReviewDeps => ({
   live: awaitsLocalReview,
   load: (ws) => loadChunks(ws, realDiffDeps()),
   type: (ws, text) => {

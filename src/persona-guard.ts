@@ -19,11 +19,11 @@ import { isNumber, isString, type Json } from "./util";
  * The panel table in `mob-review/panel.md` stays the human description of the same guards.
  */
 
-export const TestFiles = { Include: "include", Exclude: "exclude", Only: "only" } as const;
+const TestFiles = { Include: "include", Exclude: "exclude", Only: "only" } as const;
 
-export type TestFiles = (typeof TestFiles)[keyof typeof TestFiles];
+type TestFiles = (typeof TestFiles)[keyof typeof TestFiles];
 
-export const GUARD_KEYS = ["guard-paths", "guard-files", "guard-lines", "guard-tests", "guard-exclude", "guard-min-lines", "guard-item", "judge-hunks", "panel-model", "extends"] as const;
+const GUARD_KEYS = ["guard-paths", "guard-files", "guard-lines", "guard-tests", "guard-exclude", "guard-min-lines", "guard-item", "judge-hunks", "panel-model", "extends"] as const;
 
 export type PanelModel = "default" | "sonnet";
 
@@ -45,7 +45,7 @@ export interface PersonaGuard {
 }
 
 /** Globs of test, mock, fixture and story files. */
-export const TEST_GLOBS: readonly string[] = [
+const TEST_GLOBS: readonly string[] = [
   "**/*.test.*",
   "**/*.spec.*",
   "**/*_test.*",
@@ -198,7 +198,7 @@ export function changedFiles(patch: string, names: readonly string[]): ChangedFi
 const globs = new Map<string, Bun.Glob>();
 
 /** Whether `path` matches any of `patterns`. A leading `**` folder also matches the repo root. */
-export function matchesAny(path: string, patterns: readonly string[]): boolean {
+function matchesAny(path: string, patterns: readonly string[]): boolean {
   return patterns.some((p) => {
     let glob = globs.get(p);
 

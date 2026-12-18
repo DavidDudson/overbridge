@@ -12,7 +12,7 @@ import { isJsonString, type JsonObject, type JsonValue, parseJson } from "./json
 
 export const zeroCommentsMarker = (meta: string, ws: string) => join(meta, "agent", `${ws}.zero-comments`);
 
-export const seenPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.zero-comments.seen.json`);
+const seenPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.zero-comments.seen.json`);
 
 const readSeen = (meta: string, ws: string): string[] => {
   try {

@@ -52,7 +52,7 @@ export interface PressureState {
 
 export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], pauseFailed: [], reasons: [] });
 
-export const pressureStatePath = () => join(metaDir(), "pressure.json");
+const pressureStatePath = () => join(metaDir(), "pressure.json");
 
 const strings = (v: Json | undefined): string[] => (Array.isArray(v) ? v.filter(isString) : []);
 

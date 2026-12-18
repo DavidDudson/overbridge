@@ -54,7 +54,7 @@ interface Reply {
 }
 
 /** Split `gh api --include` output into status line, lower-cased headers and body. */
-export function parseReply(out: string): Reply | undefined {
+function parseReply(out: string): Reply | undefined {
   const text = out.replace(/\r/g, "");
   const cut = text.indexOf("\n\n");
   const head = (cut < 0 ? text : text.slice(0, cut)).split("\n");

@@ -10,13 +10,13 @@ import type { WsReview } from "./review-metrics";
  */
 
 /** A reviewer's result file and its subagent's stop are within this long of each other. */
-export const MATCH_WINDOW_MS = 20_000;
+const MATCH_WINDOW_MS = 20_000;
 
 /** A panel's subagents all stopped this long before its aggregate at the most: how far back a record with no start time looks. */
 export const PANEL_LOOKBACK_MS = 45 * 60_000;
 
 /** The Skill call that started a panel is within this long before its aggregate. */
-export const TRIGGER_LOOKBACK_MS = 3 * 3_600_000;
+const TRIGGER_LOOKBACK_MS = 3 * 3_600_000;
 
 const TRIGGER_SKILLS = new Map<string, ReviewTrigger>([["ship-pr", "ship-pr"], ["review-pr", "review-pr"], ["mob-review", "manual"]]);
 

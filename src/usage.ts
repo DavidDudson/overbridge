@@ -63,7 +63,7 @@ export interface TurnUsage extends TokenTotals {
 }
 
 /** A compaction the transcript records: what triggered it and the context size either side of it. */
-export interface CompactionNote {
+interface CompactionNote {
   /** `auto` or `manual`, as Claude records it. */
   trigger?: string;
   /** Context tokens before the compaction (Claude's `preTokens`). */
@@ -182,15 +182,6 @@ export function parseUsage(text: string): TurnUsage | undefined {
   return total;
 }
 
-/** The newest `MAX_READ_BYTES` of a transcript file as whole lines. */
-export function readTranscriptTail(path: string): string {
-  const size = statSync(path).size;
-  const from = Math.max(0, size - MAX_READ_BYTES);
-  const chunk = readRange(path, from, size);
-
-  return from > 0 ? chunk.slice(chunk.indexOf("\n") + 1) : chunk;
-}
-
 /** Where the hook remembers how far into a transcript it has read. */
 const offsetFile = (metaDir: string, ws: string) => join(metaDir, "usage", `${ws.replace(/[^\w@.-]/g, "_")}.json`);
 
@@ -214,7 +205,7 @@ function readRange(path: string, from: number, to: number): string {
 }
 
 /** Transcript lines read since the last call, and the context size the previous turn ended on (`rememberContext`), when known. */
-export interface TakenTranscript {
+interface TakenTranscript {
   text: string;
   carry?: number;
 }
@@ -225,7 +216,7 @@ export interface TakenTranscript {
  * a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
  * `MAX_READ_BYTES`, the newest part. Only whole lines are read.
  */
-export function takeTranscript(metaDir: string, ws: string, transcript: string): TakenTranscript | undefined {
+function takeTranscript(metaDir: string, ws: string, transcript: string): TakenTranscript | undefined {
   const file = offsetFile(metaDir, ws);
   let offset = 0;
   let carry: number | undefined;
@@ -284,19 +275,3 @@ export function takeUsage(metaDir: string, ws: string, transcript: string): Turn
   return taken ? parseUsage(taken.text) : undefined;
 }
 
-/** Remember the context size a turn ended on, which the next `takeTranscript` returns as `carry`. A no-op before the first read of a transcript. */
-export function rememberContext(metaDir: string, ws: string, transcript: string, end: number): void {
-  const file = offsetFile(metaDir, ws);
-  let saved;
-
-  try {
-    saved = parseJson(readFileSync(file, "utf8"));
-  } catch {
-    return;
-  }
-
-  if (!isJsonObject(saved) || saved.path !== transcript) return;
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ ...saved, ctx: end }));
-  renameSync(tmp, file);
-}
