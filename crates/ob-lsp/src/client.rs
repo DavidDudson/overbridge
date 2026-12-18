@@ -53,6 +53,15 @@ struct Published {
     at: Instant,
 }
 
+/// The diagnostics a server last published for one file, and how long ago.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Report {
+    /// The LSP diagnostic objects.
+    pub items: Vec<Value>,
+    /// Time since the server published them.
+    pub age: Duration,
+}
+
 /// A running server and the conversation with it.
 #[derive(Debug)]
 pub struct Client {
@@ -227,6 +236,37 @@ impl Client {
         self.diagnostics
             .get(uri)
             .map(|published| (published.items.as_slice(), published.at.elapsed()))
+    }
+
+    /// The diagnostics for `uri`, waiting up to `wait` for a list published at or after `since`. Past the wait it answers with
+    /// the last list the server published, whose `age` says how stale it is, or none when it never published one.
+    ///
+    /// # Errors
+    /// [`ClientError::Exited`] when the server closes its output while waiting.
+    pub fn fresh_diagnostics(
+        &mut self,
+        uri: &str,
+        since: Instant,
+        wait: Duration,
+    ) -> Result<Option<Report>, ClientError> {
+        let until = deadline_from(Instant::now(), wait);
+
+        while !self
+            .diagnostics
+            .get(uri)
+            .is_some_and(|published| published.at >= since)
+        {
+            let remaining = until.saturating_duration_since(Instant::now());
+
+            if remaining.is_zero() || !self.pump(remaining)? {
+                break;
+            }
+        }
+
+        Ok(self.diagnostics.get(uri).map(|published| Report {
+            items: published.items.clone(),
+            age: published.at.elapsed(),
+        }))
     }
 
     /// Ask the server to exit and reap it. A server that ignores the request is killed.

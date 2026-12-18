@@ -12,6 +12,6 @@ pub mod host;
 pub mod policy;
 mod ready;
 
-pub use client::{Client, ClientError, file_uri};
+pub use client::{Client, ClientError, Report, file_uri};
 pub use frame::{Decoder, FrameError, encode};
 pub use ready::{Readiness, Tracker};
