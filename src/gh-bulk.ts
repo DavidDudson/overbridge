@@ -14,14 +14,14 @@ export const ItemKind = { Issue: "issue", Pr: "pr" } as const;
 
 export type ItemKind = (typeof ItemKind)[keyof typeof ItemKind];
 
-export interface ItemComment {
+interface ItemComment {
   author?: string;
   at?: string;
   body: string;
 }
 
 /** Newest comments an issue read keeps; the cache holds them, so a hit must stay cheap. */
-export const COMMENTS_KEPT = 10;
+const COMMENTS_KEPT = 10;
 
 /** Cap on each kept comment's text, in characters. */
 const COMMENT_MAX_CHARS = 2000;

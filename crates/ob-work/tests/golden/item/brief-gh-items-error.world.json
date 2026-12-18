@@ -1,0 +1,25 @@
+{
+  "cfg": "github",
+  "id": "12",
+  "fresh": false,
+  "own": null,
+  "unique": "collision",
+  "now": 1700000000000,
+  "branches": [],
+  "claims": [],
+  "ahead": {},
+  "replies": {
+    "items-meta": {
+      "error": "rate limited"
+    },
+    "items-state": {
+      "items": {}
+    },
+    "heads": {
+      "list": []
+    },
+    "search": {
+      "list": []
+    }
+  }
+}

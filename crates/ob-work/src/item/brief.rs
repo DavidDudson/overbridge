@@ -1,0 +1,605 @@
+//! `overbridge item brief <id>`: one read of an item, its PRs, claim and branch.
+//!
+//! Pure over [`Facts`], what the process reads (GitHub through the server or a store of its own, local branches, claims,
+//! commits ahead). A failed step ends with `{ok:false, step, error, done, next}` and exit 1.
+
+use ob_gh::{GhItem, GhReply, GhRequest, ItemKind, Need, search_text};
+use serde_json::{Value, json};
+
+use super::Refusal;
+use super::pm::Provider;
+
+/// How many chars of an item body the brief holds.
+const BODY_MAX_CHARS: usize = 4000;
+
+const PRS_PER_HEAD: usize = 5;
+const PRS_PER_SEARCH: usize = 10;
+
+/// A claim of a branch by a workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Claim {
+    pub ws: String,
+    pub repo: String,
+    pub branch: String,
+}
+
+impl Claim {
+    fn json(&self) -> Value {
+        json!({"ws": self.ws, "repo": self.repo, "branch": self.branch})
+    }
+}
+
+/// What the brief reads from outside.
+pub(crate) trait Facts {
+    fn ask(&self, request: &GhRequest) -> Result<GhReply, Refusal>;
+    /// Local and origin branch names.
+    fn branches(&self) -> Vec<String>;
+    /// Every claim in this overbridge root.
+    fn claims(&self) -> Vec<Claim>;
+    /// Commits a branch holds that the default branch lacks, none when git cannot tell.
+    fn ahead(&self, branch: &str) -> Option<u64>;
+}
+
+/// `branch.unique`: stamp a proposed branch name only on a collision, on every proposal, or never.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unique {
+    Collision,
+    Always,
+    Never,
+}
+
+impl Unique {
+    pub(crate) fn of(word: Option<&str>) -> Self {
+        match word {
+            Some("always") => Self::Always,
+            Some("never") => Self::Never,
+            _ => Self::Collision,
+        }
+    }
+}
+
+/// What the caller knows.
+pub(crate) struct Inputs {
+    /// `owner/name` of the folder's repo.
+    pub slug: Option<String>,
+    /// This workspace, when there is one.
+    pub own: Option<String>,
+    pub fresh: bool,
+    pub unique: Unique,
+    pub now_ms: u64,
+}
+
+/// Why a brief stopped.
+pub(crate) enum Stopped {
+    /// A step failed: its JSON is printed and the exit is 1.
+    Step {
+        step: &'static str,
+        message: String,
+        next: String,
+        done: Vec<&'static str>,
+    },
+    /// Something outside the steps failed: `overbridge: <message>`.
+    Other(String),
+}
+
+impl Stopped {
+    /// The JSON of a failed step.
+    pub(crate) fn json(&self) -> Option<Value> {
+        match self {
+            Self::Step {
+                step,
+                message,
+                next,
+                done,
+            } => Some(
+                json!({"ok": false, "step": step, "error": message, "done": done, "next": next}),
+            ),
+            Self::Other(_) => None,
+        }
+    }
+}
+
+/// A step's failure, with the steps that finished before it and the command that finishes it by hand.
+fn guarded<Found>(
+    step: &'static str,
+    next: &str,
+    done: &[&'static str],
+    result: Result<Found, Refusal>,
+) -> Result<Found, Stopped> {
+    result.map_err(|why| Stopped::Step {
+        step,
+        message: why.0,
+        next: next.to_owned(),
+        done: done.to_vec(),
+    })
+}
+
+/// Single-quote `text` for a shell, so an untrusted title in a `next` command is never expanded.
+fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// Minutes since the epoch in base 36, left-padded to six characters.
+fn branch_stamp(now_ms: u64) -> String {
+    let mut minutes = now_ms / 60_000;
+    let mut digits = Vec::new();
+
+    while minutes > 0 {
+        let digit = u32::try_from(minutes % 36).unwrap_or_default();
+
+        digits.push(char::from_digit(digit, 36).unwrap_or('0'));
+        minutes /= 36;
+    }
+    digits.resize(6, '0');
+    digits.reverse();
+
+    digits.into_iter().collect()
+}
+
+/// What is known about the deterministic branch name of an item.
+struct BranchFacts<'read> {
+    exists: bool,
+    prs: &'read PrRead,
+    claimed: bool,
+    ahead: Option<u64>,
+}
+
+impl BranchFacts<'_> {
+    /// An open PR, a claim, or commits ahead of the default branch that no merged PR already took.
+    fn is_live(&self) -> bool {
+        if self.prs.open_on_base || self.claimed {
+            return true;
+        }
+
+        if !self.exists || self.prs.merged {
+            return false;
+        }
+
+        self.ahead.is_none_or(|count| count > 0)
+    }
+
+    fn needs_stamp(&self, mode: Unique) -> bool {
+        match mode {
+            Unique::Always => true,
+            Unique::Collision => self.exists && !self.is_live(),
+            Unique::Never => false,
+        }
+    }
+}
+
+/// What every step reads from.
+struct Ctx<'run> {
+    id: &'run str,
+    provider: &'run Provider<'run>,
+    facts: &'run dyn Facts,
+    inputs: &'run Inputs,
+}
+
+struct PrRead {
+    found: Vec<GhItem>,
+    merged: bool,
+    open_on_base: bool,
+}
+
+fn pr_json(item: &GhItem) -> Value {
+    let mut pr = serde_json::Map::new();
+
+    pr.insert("number".to_owned(), json!(item.number));
+    pr.insert("state".to_owned(), json!(item.state));
+    pr.insert("title".to_owned(), json!(item.title));
+    pr.insert("url".to_owned(), json!(item.url));
+
+    if let Some(draft) = item.is_draft {
+        pr.insert("draft".to_owned(), json!(draft));
+    }
+
+    if let Some(head) = &item.head {
+        pr.insert("head".to_owned(), json!(head));
+    }
+
+    if let Some(checks) = &item.checks {
+        pr.insert("checks".to_owned(), json!(checks));
+    }
+
+    Value::Object(pr)
+}
+
+fn read_item(ctx: &Ctx<'_>, number: Option<u64>) -> Result<(String, Option<GhItem>), Refusal> {
+    let (title, issue) = match (number, ctx.inputs.slug.as_deref()) {
+        (Some(number), Some(slug)) => {
+            let reply = ctx.facts.ask(&GhRequest::Items {
+                repo: slug.to_owned(),
+                numbers: vec![number],
+                need: Need::Meta,
+                fresh: ctx.inputs.fresh,
+                body: true,
+                links: true,
+                heads: std::collections::BTreeMap::new(),
+            })?;
+            let issue = reply
+                .items
+                .as_ref()
+                .and_then(|items| items.get(&number))
+                .and_then(|read| read.item.clone());
+
+            if issue.is_none()
+                && let Some(why) = reply.error
+            {
+                return Err(Refusal(why));
+            }
+
+            (issue.as_ref().map(|found| found.title.clone()), issue)
+        }
+        _ => (ctx.provider.title(ctx.id)?, None),
+    };
+
+    title
+        .map(|text| (text, issue))
+        .ok_or_else(|| Refusal(format!("{}: not found", ctx.id)))
+}
+
+/// Open PRs that close the issue; a full read, so each entry carries its head branch.
+fn read_closing(ctx: &Ctx<'_>, slug: &str, numbers: Vec<u64>) -> Result<Vec<GhItem>, Refusal> {
+    if numbers.is_empty() {
+        return Ok(Vec::new());
+    }
+    let reply = ctx.facts.ask(&GhRequest::Items {
+        repo: slug.to_owned(),
+        numbers,
+        need: Need::State,
+        fresh: ctx.inputs.fresh,
+        body: false,
+        links: true,
+        heads: std::collections::BTreeMap::new(),
+    })?;
+    let reads = reply.items.unwrap_or_default();
+
+    if reads.is_empty()
+        && let Some(why) = reply.error
+    {
+        return Err(Refusal(why));
+    }
+
+    Ok(reads
+        .into_values()
+        .filter_map(|read| read.item)
+        .filter(|item| item.kind == ItemKind::Pr && item.state == "OPEN")
+        .collect())
+}
+
+/// Put `item` in `found`: replacing the entry with its number, else last (a JavaScript `Map.set`).
+fn put(found: &mut Vec<GhItem>, item: GhItem) {
+    match found.iter().position(|held| held.number == item.number) {
+        Some(at) => {
+            if let Some(slot) = found.get_mut(at) {
+                *slot = item;
+            }
+        }
+        None => found.push(item),
+    }
+}
+
+/// Open PRs whose head is the plain branch name, that close the issue, or that name the id.
+fn read_prs(
+    ctx: &Ctx<'_>,
+    slug: &str,
+    base: &str,
+    issue: Option<&GhItem>,
+) -> Result<PrRead, Refusal> {
+    let mut found = Vec::new();
+    let on_branch = ctx.facts.ask(&GhRequest::Heads {
+        repo: slug.to_owned(),
+        heads: vec![base.to_owned()],
+        state: "all".to_owned(),
+        limit: PRS_PER_HEAD,
+        fresh: ctx.inputs.fresh,
+    })?;
+
+    if on_branch.list.is_none()
+        && let Some(why) = on_branch.error
+    {
+        return Err(Refusal(why));
+    }
+    let on_base = on_branch.list.unwrap_or_default();
+
+    for item in on_base.iter().filter(|item| item.state == "OPEN") {
+        put(&mut found, item.clone());
+    }
+    let closing: Vec<u64> = issue
+        .and_then(|item| item.closed_by.as_ref())
+        .map_or_default(|list| {
+            list.iter()
+                .filter(|pr| {
+                    pr.state == "OPEN" && !found.iter().any(|held| held.number == pr.number)
+                })
+                .map(|pr| pr.number)
+                .collect()
+        });
+
+    for pr in read_closing(ctx, slug, closing)? {
+        put(&mut found, pr);
+    }
+    let mentions = ctx.facts.ask(&GhRequest::Search {
+        query: search_text(Some(slug), Some(ItemKind::Pr), Some("open"), Some(ctx.id)),
+        limit: PRS_PER_SEARCH,
+        fresh: ctx.inputs.fresh,
+    })?;
+
+    if mentions.list.is_none()
+        && let Some(why) = mentions.error
+    {
+        return Err(Refusal(why));
+    }
+
+    for item in mentions.list.unwrap_or_default() {
+        put(&mut found, item);
+    }
+
+    Ok(PrRead {
+        found,
+        merged: on_base.iter().any(|item| item.state == "MERGED"),
+        open_on_base: on_base.iter().any(|item| item.state == "OPEN"),
+    })
+}
+
+fn strip_origin(branch: &str) -> &str {
+    branch.strip_prefix("origin/").unwrap_or(branch)
+}
+
+fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str, prs: &PrRead) -> Result<String, Refusal> {
+    let exists = ctx
+        .facts
+        .branches()
+        .iter()
+        .any(|branch| strip_origin(branch) == base);
+    let known = BranchFacts {
+        exists,
+        prs,
+        claimed: ctx.facts.claims().iter().any(|claim| claim.branch == base),
+        ahead: if exists { ctx.facts.ahead(base) } else { None },
+    };
+    let for_item = ctx
+        .facts
+        .claims()
+        .into_iter()
+        .find(|claim| ctx.provider.id_from_branch(&claim.branch) == ctx.id);
+
+    if let Some(claim) = for_item
+        && !known.claimed
+    {
+        return Ok(claim.branch);
+    }
+
+    if known.needs_stamp(ctx.inputs.unique) {
+        let stamp = branch_stamp(ctx.inputs.now_ms);
+
+        return ctx
+            .provider
+            .branch_name_stamped(ctx.id, title, Some(&stamp));
+    }
+
+    Ok(base.to_owned())
+}
+
+/// Local branches that name the item, and the claims on a branch the brief knows of.
+fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<String>, Vec<Claim>) {
+    let mut named: Vec<String> = Vec::new();
+
+    for branch in ctx.facts.branches() {
+        let short = strip_origin(&branch).to_owned();
+
+        if short != "HEAD"
+            && ctx.provider.id_from_branch(&short) == ctx.id
+            && !named.contains(&short)
+        {
+            named.push(short);
+        }
+    }
+    let heads: Vec<&str> = prs
+        .found
+        .iter()
+        .filter_map(|item| item.head.as_deref())
+        .collect();
+    let held = ctx
+        .facts
+        .claims()
+        .into_iter()
+        .filter(|claim| {
+            claim.branch == proposed
+                || named.contains(&claim.branch)
+                || heads.contains(&claim.branch.as_str())
+        })
+        .collect();
+
+    (named, held)
+}
+
+/// The JSON of a brief; the key order is the contract the `brief-*` goldens pin.
+fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
+    let mut out = serde_json::Map::new();
+    let heads: Vec<&str> = parts
+        .prs
+        .found
+        .iter()
+        .filter_map(|item| item.head.as_deref())
+        .collect();
+    let mine = ctx
+        .inputs
+        .own
+        .as_deref()
+        .is_some_and(|own| parts.held.iter().any(|claim| claim.ws == own));
+
+    out.insert("ok".to_owned(), json!(true));
+    out.insert("id".to_owned(), json!(ctx.id));
+    out.insert("title".to_owned(), json!(parts.title));
+    out.insert("url".to_owned(), json!(parts.url));
+    out.insert(
+        "labels".to_owned(),
+        json!(issue.map_or_default(|item| item.labels.clone())),
+    );
+    out.insert(
+        "comments".to_owned(),
+        json!({
+            "total": issue.and_then(|item| item.comment_count).unwrap_or(0),
+            "shown": issue.and_then(|item| item.comments.clone()).unwrap_or_default(),
+        }),
+    );
+    out.insert("lineage".to_owned(), json!(parts.lineage));
+    out.insert(
+        "prs".to_owned(),
+        Value::Array(parts.prs.found.iter().map(pr_json).collect()),
+    );
+    out.insert(
+        "branches".to_owned(),
+        json!(
+            parts
+                .named
+                .iter()
+                .filter(|name| !heads.contains(&name.as_str()))
+                .collect::<Vec<_>>()
+        ),
+    );
+    out.insert("proposedBranch".to_owned(), json!(parts.proposed));
+    out.insert(
+        "claimedBy".to_owned(),
+        Value::Array(parts.held.iter().map(Claim::json).collect()),
+    );
+    out.insert("mine".to_owned(), json!(mine));
+
+    if let Some(item) = issue {
+        if !item.state.is_empty() {
+            out.insert("state".to_owned(), json!(item.state));
+        }
+
+        if let Some(text) = &item.body {
+            let (kept, cut) = cut_utf16(text, BODY_MAX_CHARS);
+
+            out.insert("body".to_owned(), json!(kept));
+
+            if cut {
+                out.insert("bodyTruncated".to_owned(), json!(true));
+            }
+        }
+    }
+
+    Value::Object(out)
+}
+
+/// The longest start of `text` within `max` UTF-16 units (what the item's `body.slice` keeps), and whether it cut any.
+fn cut_utf16(text: &str, max: usize) -> (&str, bool) {
+    let mut units = 0_usize;
+
+    for (at, point) in text.char_indices() {
+        units = units.saturating_add(point.len_utf16());
+
+        if units > max {
+            return (text.get(..at).unwrap_or_default(), true);
+        }
+    }
+
+    (text, false)
+}
+
+/// What the steps found, for [`document`].
+struct Parts<'read> {
+    title: &'read str,
+    url: &'read str,
+    lineage: &'read [Value],
+    prs: &'read PrRead,
+    named: &'read [String],
+    proposed: &'read str,
+    held: &'read [Claim],
+}
+
+/// Read the brief for `raw_id`.
+pub(crate) fn build(
+    raw_id: &str,
+    provider: &Provider<'_>,
+    facts: &dyn Facts,
+    inputs: &Inputs,
+) -> Result<Value, Stopped> {
+    let id = raw_id.strip_prefix('#').unwrap_or(raw_id);
+    let ctx = Ctx {
+        id,
+        provider,
+        facts,
+        inputs,
+    };
+    let number =
+        (provider.is_github() && !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| id.parse::<u64>().ok())
+            .flatten();
+    let mut done: Vec<&'static str> = Vec::new();
+    let (title, issue) = guarded(
+        "item",
+        &format!("overbridge item view {id}"),
+        &done,
+        read_item(&ctx, number),
+    )?;
+
+    done.push("item");
+    let branch_next = format!(
+        "overbridge item branch {id} --title {}",
+        shell_quote(&title)
+    );
+    let base = guarded(
+        "branch",
+        &branch_next,
+        &done,
+        provider.branch_name(id, &title),
+    )?;
+
+    done.push("branch");
+    let prs = match inputs.slug.as_deref() {
+        Some(slug) => guarded(
+            "prs",
+            &format!("overbridge gh prs --head {base} --json"),
+            &done,
+            read_prs(&ctx, slug, &base, issue.as_ref()),
+        )?,
+        None => PrRead {
+            found: Vec::new(),
+            merged: false,
+            open_on_base: false,
+        },
+    };
+
+    done.push("prs");
+    let proposed = guarded(
+        "branch",
+        &branch_next,
+        &done,
+        propose_branch(&ctx, &title, &base, &prs),
+    )?;
+    let (named, held) = branches_and_claims(&ctx, &proposed, &prs);
+
+    done.push("claim");
+    let lineage = guarded(
+        "lineage",
+        &format!("overbridge item brief {id} --fresh"),
+        &done,
+        provider.lineage(id),
+    )?;
+    let url = match issue
+        .as_ref()
+        .map(|item| item.url.as_str())
+        .filter(|text| !text.is_empty())
+    {
+        Some(found) => found.to_owned(),
+        None => provider.link(id).map_err(|why| Stopped::Other(why.0))?,
+    };
+
+    Ok(document(
+        &ctx,
+        issue.as_ref(),
+        &Parts {
+            title: &title,
+            url: &url,
+            lineage: &lineage,
+            prs: &prs,
+            named: &named,
+            proposed: &proposed,
+            held: &held,
+        },
+    ))
+}

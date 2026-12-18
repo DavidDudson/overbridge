@@ -1,0 +1,112 @@
+{
+  "cfg": "github",
+  "id": "12",
+  "fresh": false,
+  "own": null,
+  "unique": "collision",
+  "now": 1700000000000,
+  "branches": [],
+  "claims": [],
+  "ahead": {},
+  "replies": {
+    "items-meta": {
+      "items": {
+        "12": {
+          "item": {
+            "number": 12,
+            "kind": "issue",
+            "repo": "acme/app",
+            "title": "Fix the thing",
+            "state": "OPEN",
+            "url": "https://github.com/acme/app/issues/12",
+            "labels": [
+              "bug",
+              "needs-triage"
+            ],
+            "body": "Steps to reproduce.",
+            "commentCount": 2,
+            "comments": [
+              {
+                "author": "ann",
+                "at": "2026-01-02T03:04:05Z",
+                "body": "me too"
+              },
+              {
+                "author": "bo",
+                "at": "2026-01-03T03:04:05Z",
+                "body": "fixing"
+              }
+            ],
+            "complete": true,
+            "closedBy": [
+              {
+                "number": 20,
+                "state": "OPEN"
+              },
+              {
+                "number": 22,
+                "state": "MERGED"
+              }
+            ]
+          },
+          "ageMs": 0,
+          "source": "live"
+        }
+      }
+    },
+    "items-state": {
+      "items": {
+        "20": {
+          "item": {
+            "number": 20,
+            "kind": "pr",
+            "repo": "acme/app",
+            "title": "PR 20",
+            "state": "OPEN",
+            "url": "https://github.com/acme/app/pull/20",
+            "labels": [],
+            "head": "feat/x",
+            "isDraft": false,
+            "checks": "pass",
+            "complete": true
+          },
+          "ageMs": 0,
+          "source": "live"
+        }
+      }
+    },
+    "heads": {
+      "list": []
+    },
+    "search": {
+      "list": [
+        {
+          "number": 21,
+          "kind": "pr",
+          "repo": "acme/app",
+          "title": "PR 21",
+          "state": "OPEN",
+          "url": "https://github.com/acme/app/pull/21",
+          "labels": [],
+          "head": "feat/y",
+          "isDraft": false,
+          "checks": "pass",
+          "complete": true
+        },
+        {
+          "number": 20,
+          "kind": "pr",
+          "repo": "acme/app",
+          "title": "PR 20",
+          "state": "OPEN",
+          "url": "https://github.com/acme/app/pull/20",
+          "labels": [],
+          "head": "feat/x",
+          "isDraft": false,
+          "checks": "pending",
+          "complete": true
+        }
+      ]
+    }
+  }
+}

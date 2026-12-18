@@ -112,12 +112,6 @@ export function runItem(provider: Provider, pm: ProjectManagement, argv: string[
 
 /** `overbridge item ...` for the repo in the current directory. */
 export async function item(argv: string[]): Promise<number> {
-  if (argv[0] === "brief") {
-    const { itemBrief } = await import("./item-brief-run");
-
-    return itemBrief(argv.slice(1));
-  }
-
   const dir = run(["git", "rev-parse", "--show-toplevel"]).stdout || process.cwd();
   const pm = loadRepoConfig(dir).projectManagement;
 

@@ -4,9 +4,13 @@
 //! here as `overbridge: <message>` with exit 1. Flags follow Node's strict `parseArgs` over the options `item` declares, so
 //! a flag that another `item` action takes (such as `--done`) is accepted and ignored.
 
+mod brief;
+mod brief_run;
 mod pm;
 #[cfg(test)]
 mod tests;
+
+use std::path::PathBuf;
 
 use ob_cli::{Env, Git};
 use serde_json::Value;
@@ -14,7 +18,7 @@ use serde_json::Value;
 pub(crate) use pm::{Cli, Proc};
 use pm::{Provider, Settings};
 
-use crate::{Exit, Io};
+use crate::{Exit, Io, Server};
 
 /// Why an `item` command stopped, as the message after `overbridge: `.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +48,7 @@ const FLAG_OPTIONS: &[&str] = &["tech-debt", "done", "partial"];
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Parsed {
     title: Option<String>,
+    fresh: bool,
     positionals: Vec<String>,
 }
 
@@ -53,7 +58,7 @@ fn option_like(value: &str) -> bool {
 }
 
 /// `args` as Node's strict `parseArgs` reads them, or its error text.
-fn parse(args: &[&str]) -> Result<Parsed, Refusal> {
+fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refusal> {
     let mut parsed = Parsed::default();
     let mut rest = args.iter().copied();
 
@@ -78,13 +83,17 @@ fn parse(args: &[&str]) -> Result<Parsed, Refusal> {
             None => (long, None),
         };
 
-        if FLAG_OPTIONS.contains(&name) {
+        if flags.contains(&name) {
+            if name == "fresh" {
+                parsed.fresh = true;
+            }
+
             if inline.is_some() {
                 return Err(Refusal(format!(
                     "Option '--{name}' does not take an argument"
                 )));
             }
-        } else if VALUE_OPTIONS.contains(&name) {
+        } else if values.contains(&name) {
             let value = match inline {
                 Some(value) => value.to_owned(),
                 None => match rest.next() {
@@ -183,23 +192,88 @@ fn act(
     }
 }
 
-/// `item <action> ...` for `view`, `from-branch`, `branch` and `assigned`; `args` start at the action. `cli` is the
-/// real programs when none is given.
+/// What a run reads through, in place of the real programs: `gh` and `jira`, and the brief's facts.
+#[derive(Clone, Copy)]
+pub(crate) struct Seams<'run> {
+    pub cli: Option<&'run dyn Cli>,
+    pub facts: Option<&'run dyn brief::Facts>,
+    pub server: &'run dyn Server,
+}
+
+impl<'run> Seams<'run> {
+    /// The real programs, asking `server` what a read needs from it.
+    pub(crate) const fn real(server: &'run dyn Server) -> Self {
+        Self {
+            cli: None,
+            facts: None,
+            server,
+        }
+    }
+}
+
+/// The repo folder and its resolved config, or the refusal.
+fn config_of(env: &Env, git: &dyn Git, io: &mut Io<'_>) -> Result<(PathBuf, Value), Exit> {
+    let dir = git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone());
+    let dir_text = dir.to_string_lossy().into_owned();
+
+    ob_cli::config_get::resolve(env, git, Some(&dir_text))
+        .map(|config| (dir, config))
+        .ok_or_else(|| refuse(io, &format!("cannot read the config of {dir_text}")))
+}
+
+/// `item brief <id> [--fresh]`.
+fn brief(env: &Env, git: &dyn Git, seams: Seams<'_>, rest: &[&str], io: &mut Io<'_>) -> Exit {
+    let parsed = match parse(rest, &[], &["fresh"]) {
+        Ok(parsed) => parsed,
+        Err(message) => return refuse(io, &message.0),
+    };
+    let [id] = parsed.positionals.as_slice() else {
+        return refuse(io, brief_run::USAGE);
+    };
+    let (dir, config) = match config_of(env, git, io) {
+        Ok(found) => found,
+        Err(exit) => return exit,
+    };
+    let proc = Proc(&dir);
+    let world = brief_run::World {
+        dir: &dir,
+        env,
+        server: seams.server,
+    };
+
+    brief_run::run(
+        brief_run::Setup {
+            dir: &dir,
+            config: &config,
+            cli: seams.cli.unwrap_or(&proc),
+            facts: seams.facts.unwrap_or(&world),
+            own: env.name.clone(),
+        },
+        (id, parsed.fresh),
+        io,
+    )
+}
+
+/// `item <action> ...` for `view`, `from-branch`, `branch`, `assigned` and `brief`; `args` start at the action.
 pub(crate) fn run(
     env: &Env,
     git: &dyn Git,
-    cli: Option<&dyn Cli>,
+    seams: Seams<'_>,
     args: &[&str],
     io: &mut Io<'_>,
 ) -> Exit {
     let Some((action, rest)) = args.split_first() else {
         return refuse(io, "usage: overbridge item <action>");
     };
-    let dir = git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone());
-    let dir_text = dir.to_string_lossy().into_owned();
-    let Some(config) = ob_cli::config_get::resolve(env, git, Some(&dir_text)) else {
-        return refuse(io, &format!("cannot read the config of {dir_text}"));
+
+    if *action == "brief" {
+        return brief(env, git, seams, rest, io);
+    }
+    let (dir, config) = match config_of(env, git, io) {
+        Ok(found) => found,
+        Err(exit) => return exit,
     };
+    let dir_text = dir.to_string_lossy().into_owned();
     let block = config.get("projectManagement");
     let Some((block, settings)) =
         block.and_then(|found| Some((found, Settings::from_json(found)?)))
@@ -212,11 +286,11 @@ pub(crate) fn run(
         );
     };
     let proc = Proc(&dir);
-    let provider = match Provider::new(settings, cli.unwrap_or(&proc)) {
+    let provider = match Provider::new(settings, seams.cli.unwrap_or(&proc)) {
         Ok(provider) => provider,
         Err(message) => return refuse(io, &message.0),
     };
-    let parsed = match parse(rest) {
+    let parsed = match parse(rest, VALUE_OPTIONS, FLAG_OPTIONS) {
         Ok(parsed) => parsed,
         Err(message) => return refuse(io, &message.0),
     };

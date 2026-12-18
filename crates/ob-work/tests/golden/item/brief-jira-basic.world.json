@@ -1,0 +1,57 @@
+{
+  "cfg": "jira",
+  "id": "5",
+  "fresh": false,
+  "own": null,
+  "unique": "collision",
+  "now": 1700000000000,
+  "branches": [],
+  "claims": [],
+  "ahead": {},
+  "replies": {
+    "items-meta": {
+      "items": {
+        "12": {
+          "item": {
+            "number": 12,
+            "kind": "issue",
+            "repo": "acme/app",
+            "title": "Fix the thing",
+            "state": "OPEN",
+            "url": "https://github.com/acme/app/issues/12",
+            "labels": [
+              "bug",
+              "needs-triage"
+            ],
+            "body": "Steps to reproduce.",
+            "commentCount": 2,
+            "comments": [
+              {
+                "author": "ann",
+                "at": "2026-01-02T03:04:05Z",
+                "body": "me too"
+              },
+              {
+                "author": "bo",
+                "at": "2026-01-03T03:04:05Z",
+                "body": "fixing"
+              }
+            ],
+            "complete": true
+          },
+          "ageMs": 0,
+          "source": "live"
+        }
+      }
+    },
+    "items-state": {
+      "items": {}
+    },
+    "heads": {
+      "list": []
+    },
+    "search": {
+      "list": []
+    }
+  }
+}

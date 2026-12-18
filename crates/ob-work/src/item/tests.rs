@@ -7,13 +7,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ob_cli::{Env, GitCli};
+use ob_gh::{GhReply, GhRequest, Need, parse_reply};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
 
+use super::Refusal;
+use super::brief::{Claim, Facts};
+use super::brief_run::World as RealWorld;
 use super::pm::{Ran, branch_type, render, slug, template_fits, trailing_number};
-use super::{Cli, Proc, parse, run};
-use crate::{Exit, Io};
+use super::{Cli, FLAG_OPTIONS, Proc, Seams, VALUE_OPTIONS, parse, run};
+use crate::{Exit, Io, NoServer};
 
 const GITHUB: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n";
 const GITHUB_TYPES: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n  branch: '{type}/{number}-{slug}'\n  branch-types:\n    bug: fix\n    default: feat\n";
@@ -155,6 +159,26 @@ const CASES: &[(&str, &str, &[&str], &str)] = &[
         "feat/7-x",
     ),
     ("flag-negative-number", GITHUB, &["view", "-5"], "feat/7-x"),
+    ("brief-no-id", GITHUB, &["brief"], "feat/7-x"),
+    (
+        "brief-extra-positional",
+        GITHUB,
+        &["brief", "12", "13"],
+        "feat/7-x",
+    ),
+    (
+        "brief-unknown-flag",
+        GITHUB,
+        &["brief", "12", "--bogus"],
+        "feat/7-x",
+    ),
+    (
+        "brief-flag-value",
+        GITHUB,
+        &["brief", "12", "--fresh=1"],
+        "feat/7-x",
+    ),
+    ("brief-no-config", NONE, &["brief", "5"], "feat/7-x"),
 ];
 
 fn golden() -> PathBuf {
@@ -228,7 +252,11 @@ fn every_case_prints_what_typescript_printed() {
         let exit = run(
             &env,
             &GitCli,
-            Some(&fake),
+            Seams {
+                cli: Some(&fake),
+                facts: None,
+                server: &NoServer,
+            },
             args,
             &mut Io {
                 now_ms: 0,
@@ -313,7 +341,12 @@ fn the_branch_type_is_the_first_mapped_item_type(#[case] types: &[&str], #[case]
 
 #[test]
 fn flags_that_other_actions_take_are_accepted() {
-    let parsed = parse(&["12", "--label", "a", "--tech-debt", "--title=T", "--", "-9"]).unwrap();
+    let parsed = parse(
+        &["12", "--label", "a", "--tech-debt", "--title=T", "--", "-9"],
+        VALUE_OPTIONS,
+        FLAG_OPTIONS,
+    )
+    .unwrap();
 
     assert_eq!(parsed.title.as_deref(), Some("T"));
     assert_eq!(parsed.positionals, ["12", "-9"]);
@@ -358,7 +391,11 @@ fn an_unusable_project_is_refused_before_any_call(
     let exit = run(
         &env,
         &GitCli,
-        Some(&Table(BTreeMap::new())),
+        Seams {
+            cli: Some(&Table(BTreeMap::new())),
+            facts: None,
+            server: &NoServer,
+        },
         &["view", "1"],
         &mut Io {
             now_ms: 0,
@@ -408,4 +445,217 @@ fn a_real_program_gives_trimmed_streams_and_its_exit() {
     assert!(!missing.ok);
     assert_eq!(missing.stdout, "");
     assert_ne!(missing.stderr, "");
+}
+
+/// A brief's world as its golden records it: the replies GitHub gives, the branches, claims and commits ahead.
+struct World(Value);
+
+impl World {
+    fn text(&self, key: &str) -> Vec<String> {
+        self.0[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry.as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+impl Facts for World {
+    fn ask(&self, request: &GhRequest) -> Result<GhReply, Refusal> {
+        let key = match request {
+            GhRequest::Items {
+                need: Need::Meta, ..
+            } => "items-meta",
+            GhRequest::Items { .. } => "items-state",
+            GhRequest::Heads { .. } => "heads",
+            GhRequest::Search { .. } => "search",
+        };
+
+        parse_reply(&self.0["replies"][key].to_string()).map_err(Refusal)
+    }
+
+    fn branches(&self) -> Vec<String> {
+        self.text("branches")
+    }
+
+    fn claims(&self) -> Vec<Claim> {
+        self.0["claims"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|claim| Claim {
+                ws: claim["ws"].as_str().unwrap().to_owned(),
+                repo: claim["repo"].as_str().unwrap().to_owned(),
+                branch: claim["branch"].as_str().unwrap().to_owned(),
+            })
+            .collect()
+    }
+
+    fn ahead(&self, branch: &str) -> Option<u64> {
+        self.0["ahead"][branch].as_u64()
+    }
+}
+
+#[test]
+fn every_brief_prints_what_typescript_printed() {
+    let fake = table();
+    let mut names: Vec<String> = std::fs::read_dir(golden())
+        .unwrap()
+        .filter_map(|entry| {
+            let file = entry.unwrap().file_name().into_string().unwrap();
+
+            file.strip_suffix(".world.json").map(str::to_owned)
+        })
+        .collect();
+
+    names.sort();
+    assert_ne!(names.len(), 0);
+
+    for name in names {
+        let world = World(
+            serde_json::from_str(
+                &std::fs::read_to_string(golden().join(format!("{name}.world.json"))).unwrap(),
+            )
+            .unwrap(),
+        );
+        let config = if world.0["cfg"] == "jira" {
+            JIRA
+        } else {
+            GITHUB
+        };
+        let unique = world.0["unique"].as_str().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path().canonicalize().unwrap();
+
+        git(&dir, &["init", "-q", "-b", "main"]);
+
+        if world.0["noSlug"] != true {
+            git(
+                &dir,
+                &["remote", "add", "origin", "https://github.com/acme/app.git"],
+            );
+        }
+        std::fs::write(
+            dir.join("overbridge.yml"),
+            format!("{config}branch:\n  unique: {unique}\n"),
+        )
+        .unwrap();
+        let env = Env {
+            cwd: dir.clone(),
+            root: dir.join("root"),
+            name: world.0["own"].as_str().map(str::to_owned),
+        };
+        let id = world.0["id"].as_str().unwrap();
+        let args: Vec<&str> = if world.0["fresh"] == true {
+            vec!["brief", id, "--fresh"]
+        } else {
+            vec!["brief", id]
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            &env,
+            &GitCli,
+            Seams {
+                cli: Some(&fake),
+                facts: Some(&world),
+                server: &NoServer,
+            },
+            &args,
+            &mut Io {
+                now_ms: world.0["now"].as_u64().unwrap(),
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        let want =
+            |ext: &str| std::fs::read_to_string(golden().join(format!("{name}.{ext}"))).unwrap();
+        let dir_text = dir.to_string_lossy().into_owned();
+
+        assert_eq!(
+            String::from_utf8(out).unwrap().replace(&dir_text, "<DIR>"),
+            want("out"),
+            "{name}: stdout"
+        );
+        assert_eq!(String::from_utf8(err).unwrap(), "", "{name}: stderr");
+        assert_eq!(
+            format!("{}\n", i32::from(exit != Exit::Code(0))),
+            want("code"),
+            "{name}: exit"
+        );
+    }
+}
+
+#[test]
+fn claims_are_read_from_the_state_of_every_workspace() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = Env {
+        cwd: scratch.path().to_path_buf(),
+        root: scratch.path().join("root"),
+        name: None,
+    };
+
+    std::fs::create_dir_all(env.meta()).unwrap();
+    std::fs::write(
+        env.meta().join("state.json"),
+        r#"{"workspaces":{"ws-a":{"repos":{"app":{"branch":"feat/1-x"},"lib":{"branch":""},"doc":{}}},"ws-b":{"repos":{}}}}"#,
+    )
+    .unwrap();
+    let real = RealWorld {
+        dir: scratch.path(),
+        env: &env,
+        server: &NoServer,
+    };
+
+    assert_eq!(
+        real.claims(),
+        [Claim {
+            ws: "ws-a".to_owned(),
+            repo: "app".to_owned(),
+            branch: "feat/1-x".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn commits_ahead_count_from_the_default_branch_and_none_when_git_cannot_tell() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path().canonicalize().unwrap();
+    let env = Env {
+        cwd: dir.clone(),
+        root: dir.join("root"),
+        name: None,
+    };
+    let commit = |message: &str| {
+        git(
+            &dir,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+        );
+    };
+
+    git(&dir, &["init", "-q", "-b", "main"]);
+    commit("base");
+    git(&dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(&dir, &["checkout", "-q", "-b", "feat"]);
+    commit("one");
+    commit("two");
+    let real = RealWorld {
+        dir: &dir,
+        env: &env,
+        server: &NoServer,
+    };
+
+    assert_eq!(real.ahead("feat"), Some(2));
+    assert_eq!(real.ahead("main"), Some(0));
+    assert_eq!(real.ahead("missing"), None);
 }
