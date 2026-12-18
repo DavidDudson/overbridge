@@ -15,6 +15,7 @@ mod cleanup_mark;
 mod failure;
 mod heads;
 mod host;
+mod layout;
 mod release;
 mod send;
 mod state;
@@ -29,6 +30,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["cleanup", "mark"],
     &["cleanup", "unmark"],
     &["send"],
+    &["layout"],
 ];
 
 /// What a command runs against: the clock, the two streams and the multiplexer.
@@ -37,6 +39,8 @@ pub struct Io<'io> {
     pub out: &'io mut dyn Write,
     pub err: &'io mut dyn Write,
     pub mux: &'io dyn Mux,
+    /// Reads an environment variable.
+    pub var: &'io dyn Fn(&str) -> Option<String>,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -54,6 +58,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) out: &'ctx mut dyn Write,
     pub(crate) err: &'ctx mut dyn Write,
     pub(crate) mux: &'ctx dyn Mux,
+    pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
 }
 
 /// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
@@ -65,12 +70,14 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         out: &mut *io.out,
         err: &mut *io.err,
         mux: io.mux,
+        var: io.var,
     };
     let done = match words.as_slice() {
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
+        ["layout", ..] => layout::run(&mut ctx),
         _ => Err(Failure::Fallback),
     };
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the fixture root the lifecycle goldens run over: a bare clone of `app` and workspaces w1 (on feat/x) and w2
 # (detached, already marked for cleanup), each with a real linked worktree. Usage: world.sh <root> [variant]
-# The variant `send` adds the agy workspaces w3 and w4 (iceboxed), which hold no worktree.
+# The variants `send` and `layout*` add the agy workspaces w3 and w4 (iceboxed), which hold no worktree.
 set -euo pipefail
 root="$1"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -43,9 +43,25 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-if [ "${2:-}" = "send" ]; then
+case "${2:-}" in send | layout*) extra=yes ;; *) extra= ;; esac
+if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
     "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
   mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
 fi
+
+# layout variants: the sidebar width, the leader, and a transcript for resume
+case "${2:-}" in
+  layoutwide) printf '[sidebar]\nwidth = 80\n[keys]\nleader = "alt-x"\n' >> "$root/repos.toml" ;;
+  layoutnarrow) printf '[sidebar]\nwidth = 5\n' >> "$root/repos.toml" ;;
+  layoutoff) printf '[keys]\nleader = "off"\n' >> "$root/repos.toml" ;;
+  layoutbadleader) printf '[keys]\nleader = "ctrl-c"\n' >> "$root/repos.toml" ;;
+  layoutresume)
+    real="$(cd "$root" && pwd -P)"
+    for dir in "$real/w1/app" "$real/w3" "$real"; do
+      folder="$real/claude-config/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')"
+      mkdir -p "$folder" && : > "$folder/a.jsonl"
+    done ;;
+  layoutempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
+esac

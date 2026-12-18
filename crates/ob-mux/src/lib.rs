@@ -6,6 +6,7 @@
 
 pub mod exec;
 pub mod layout;
+pub mod script;
 pub mod tmux;
 pub mod view;
 pub mod widths;

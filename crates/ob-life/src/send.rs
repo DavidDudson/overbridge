@@ -2,11 +2,9 @@
 //!
 //! Only for agy, which has no `SendMessage`. The message waits behind a turn that is running, like anything typed there.
 
-use serde_json::Value;
-
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::state::read_workspace;
+use crate::state::{agent_of, read_workspace};
 
 const USAGE: &str = "usage: overbridge send <workspace> <text>";
 
@@ -43,17 +41,6 @@ fn flat_line(text: &str) -> String {
     }
 
     flat.trim_matches(is_js_space).to_owned()
-}
-
-/// The agent a record runs; Claude for one with none.
-fn agent_of(record: &serde_json::Map<String, Value>) -> Result<String, Failure> {
-    match record.get("agent") {
-        None | Some(Value::Null) => Ok("claude".to_owned()),
-        Some(Value::String(agent)) => Ok(agent.clone()),
-        Some(Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
-            Err(Failure::Fallback)
-        }
-    }
 }
 
 /// Type `text` into `workspace`'s agent pane and submit it.

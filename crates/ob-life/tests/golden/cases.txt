@@ -22,3 +22,10 @@ send-no-workspace | - | send nope hi
 send-claude-workspace | - | send w1 hi
 send-bang | - | send w3 '  !rm -rf ~'
 send-iceboxed | - | send w4 hi
+layout-plain | - | layout
+layoutwide-width-and-leader | - | layout
+layoutnarrow-bad-width | - | layout
+layoutoff-no-leader | - | layout
+layoutbadleader-warns | - | layout
+layoutresume-continues | - | layout
+layoutempty-no-workspaces | - | layout
