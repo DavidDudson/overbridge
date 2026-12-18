@@ -438,7 +438,9 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::PrContext
         | Route::PrChecks
         | Route::CiLogs
-        | Route::Sweep) => item_route(core, &item, req).await,
+        | Route::Sweep
+        | Route::WatchExpire
+        | Route::WatchWake) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
         }
@@ -543,6 +545,8 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::PrContext => pr_context(core, &req).await,
         Route::PrChecks => pr_checks(core, &req).await,
         Route::CiLogs => ci_logs(core, req).await,
+        Route::WatchExpire => watch_expire(core),
+        Route::WatchWake => watch_wake(core).await,
         Route::Sweep => core.sweep().map_or_else(
             || {
                 reply(&Reply::json(
@@ -565,6 +569,36 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::View
         | Route::Session(_)
         | Route::Proxy => reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        )),
+    }
+}
+
+/// `POST /watch/expire`: the open-PR list counts as old.
+fn watch_expire(core: &Core) -> Response<Body> {
+    core.prlist().map_or_else(
+        || {
+            reply(&Reply::json(
+                404,
+                &serde_json::json!({ "error": "not found" }),
+            ))
+        },
+        |list| reply(&crate::watch_route::expire(list)),
+    )
+}
+
+/// `POST /watch/wake`: the next watch tick is due now.
+async fn watch_wake(core: &Core) -> Response<Body> {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default();
+
+    match core.wake() {
+        Some(waker) => reply(&crate::watch_route::wake(waker, now).await),
+        None => reply(&Reply::json(
             404,
             &serde_json::json!({ "error": "not found" }),
         )),

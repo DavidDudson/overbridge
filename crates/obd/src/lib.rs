@@ -46,6 +46,7 @@ pub mod view_run;
 pub mod watch_facts;
 pub mod watch_host;
 pub mod watch_nudge;
+pub mod watch_route;
 pub mod watch_run;
 pub mod watch_stacks;
 pub mod watch_tick;

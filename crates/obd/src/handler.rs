@@ -25,6 +25,7 @@ use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
 use crate::view_run::{ViewHandle, view_of};
+use crate::watch_route::{EXPIRE as WATCH_EXPIRE, WAKE as WATCH_WAKE, WakeHandle};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 
 pub const VERSION_HEADER: &str = "x-overbridge-version";
@@ -64,6 +65,8 @@ pub struct Core {
     view: OnceLock<ViewHandle>,
     /// The merged-PR sweep timer and `GET /sweep`, once obd runs the sweep.
     sweep: OnceLock<SweepHandle>,
+    /// `POST /watch/wake`, once obd can move the watch tick.
+    wake: OnceLock<WakeHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -111,6 +114,7 @@ impl Core {
             perf: OnceLock::new(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
+            wake: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -173,6 +177,17 @@ impl Core {
     /// Let obd run the merged-PR sweep from now on. The first handle set stays.
     pub fn set_sweep(&self, handle: SweepHandle) {
         let _first = self.sweep.set(handle).is_ok();
+    }
+
+    /// Let obd wake the watch from now on. The first handle set stays.
+    pub fn set_wake(&self, handle: WakeHandle) {
+        let _first = self.wake.set(handle).is_ok();
+    }
+
+    /// The watch waker, when obd answers the route.
+    #[must_use]
+    pub fn wake(&self) -> Option<&WakeHandle> {
+        self.wake.get()
     }
 
     /// The sweep timer, when obd runs the sweep.
@@ -366,6 +381,10 @@ pub enum Route {
     View,
     /// `GET /sweep`, whether obd runs the sweep; only once the timer is installed.
     Sweep,
+    /// `POST /watch/expire`, once obd holds the PR list refresh.
+    WatchExpire,
+    /// `POST /watch/wake`, once obd can move the watch tick.
+    WatchWake,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -439,6 +458,15 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
     }
 }
 
+/// The webhook hints obd answers once it holds what each needs.
+fn watch_hint_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    match (method, path) {
+        (&Method::POST, WATCH_EXPIRE) if core.prlist().is_some() => Some(Route::WatchExpire),
+        (&Method::POST, WATCH_WAKE) if core.wake().is_some() => Some(Route::WatchWake),
+        _ => None,
+    }
+}
+
 /// Pick the route.
 ///
 /// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
@@ -451,7 +479,10 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         return refused;
     }
 
-    if let Some(found) = gh_route(core, method, path).or_else(|| read_route(core, method, path)) {
+    if let Some(found) = gh_route(core, method, path)
+        .or_else(|| read_route(core, method, path))
+        .or_else(|| watch_hint_route(core, method, path))
+    {
         return found;
     }
 
