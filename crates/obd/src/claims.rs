@@ -20,7 +20,7 @@ pub type ClaimedMap = BTreeMap<String, BTreeSet<u64>>;
 fn claim_prs(pr: u64, branch: Option<&str>, stacks: &[Stack]) -> BTreeSet<u64> {
     let layers = branch
         .and_then(|name| containing(stacks, name))
-        .map_or(&[][..], |stack| &stack.layers[..]);
+        .map_or(&[][..], |stack| stack.layers.as_slice());
     let numbers: Vec<u64> = layers.iter().filter_map(|layer| layer.pr).collect();
     let mut out = BTreeSet::from([pr]);
     if numbers.len() > 1 && numbers.contains(&pr) {

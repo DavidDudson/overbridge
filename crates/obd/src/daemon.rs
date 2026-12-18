@@ -427,6 +427,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::PrContext
         | Route::PrChecks
         | Route::CiLogs) => item_route(core, &item, req).await,
+        Route::Worklist => worklist(core, req, now).await,
         Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
@@ -530,6 +531,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::CiLogs => ci_logs(core, req).await,
         Route::GhRead => gh_read(core, req).await,
         Route::Reply(_)
+        | Route::Worklist
         | Route::Status
         | Route::Events
         | Route::Publish
@@ -583,6 +585,24 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
     reply(&answered.unwrap_or_else(|| {
         Reply::json(500, &serde_json::json!({ "error": "context read aborted" }))
     }))
+}
+
+/// `POST /refresh/worklist`: rebuild `worklist.json`, or hand a config this port does not read to the TS server. Its own task, so a client that goes away does not stop the publish that follows the read.
+async fn worklist(core: &Arc<Core>, req: Request<Incoming>, now: Instant) -> Response<Body> {
+    let force = crate::prlist_run::force_of(req.uri().query());
+    let task = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = task.worklist()?;
+        crate::worklist_run::answer(handle, task.events(), force).await
+    })
+    .await
+    .ok()
+    .flatten();
+
+    match answered {
+        Some(done) => reply(&done),
+        None => proxy(core, req, now).await,
+    }
 }
 
 /// `POST /ci/logs`: a failed job's or run's trimmed log. Its own task, like the other reads.
