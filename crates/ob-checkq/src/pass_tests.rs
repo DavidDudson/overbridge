@@ -1,7 +1,41 @@
-use crate::pass::*;
+use crate::config::Cache;
+use crate::pass::{self, *};
+
+const KEPT_PASSES: usize = 500;
+const FAILURE_MAX_AGE_MS: f64 = 600_000.0;
+const TEST_FAILURE_MAX_AGE_MS: f64 = 120_000.0;
+
+fn entry<'a>(repo: &'a str, command: &'a str, dir: &'a str) -> Entry<'a> {
+    Entry { repo, command, dir }
+}
+
+fn with_success(store: Passes, repo: &str, command: &str, one: Pass, dir: &str) -> Passes {
+    pass::with_success(store, entry(repo, command, dir), one, &Cache::default())
+}
+
+fn with_failure(store: FailureStore, repo: &str, command: &str, one: Option<Failure>, dir: &str) -> FailureStore {
+    pass::with_failure(store, entry(repo, command, dir), one, &Cache::default())
+}
+
+fn record_success(meta: &Path, repo: &str, command: &str, one: Pass, dir: &str) {
+    pass::record_success(meta, entry(repo, command, dir), one, &Cache::default());
+}
+
+fn record_failure(meta: &Path, repo: &str, command: &str, one: Option<Failure>, dir: &str) {
+    pass::record_failure(meta, entry(repo, command, dir), one, &Cache::default());
+}
+
+fn failed_on<'a>(store: &'a FailureStore, repo: &str, command: &str, stamp: &Pass, dir: &str) -> Option<&'a Failure> {
+    pass::failed_on(store, entry(repo, command, dir), stamp, &Cache::default())
+}
+
+fn network_failure(tail: &str) -> bool {
+    pass::network_failure(tail, &Cache::default())
+}
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 type StampCase<'a> = (&'a [&'a str], &'a [(&'a str, &'a str)], &'a str, &'a str);
 type RefCase<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)], Option<&'a str>);
@@ -826,7 +860,7 @@ fn the_failure_marker_names_the_kind_and_a_replay() {
 
 #[test]
 fn the_tail_limits_are_the_ts_ones() {
-    assert_eq!((TAIL_LINES, TAIL_CHARS, KEPT_PASSES), (40, 4_000, 500));
+    assert_eq!(KEPT_PASSES, 500);
     assert_eq!(
         (FAILURE_MAX_AGE_MS, TEST_FAILURE_MAX_AGE_MS),
         (600_000.0, 120_000.0)

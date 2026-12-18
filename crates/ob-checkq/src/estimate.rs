@@ -1,6 +1,6 @@
 //! How long a check usually runs, and when each queued check should start and finish (`src/check-estimate.ts`).
 //!
-//! Run times live in `<meta>/check-estimates.json`: the last [`KEPT_RUNS`] run times per repo and exact command. The
+//! Run times live in `<meta>/check-estimates.json`: the last `history.kept-runs` run times per repo and exact command. The
 //! command in a key is the *redacted* command (`redactCommand` in `src/history.ts`); callers pass it already
 //! redacted, so this crate never sees a secret and the redaction stays in one place.
 
@@ -12,9 +12,6 @@ use crate::ticket::{Ticket, file_name};
 
 /// Recent run times (ms, oldest first) per key from [`store_key`].
 pub type Store = BTreeMap<String, Vec<f64>>;
-
-/// Run times kept per key: enough for a stable median, few enough to follow a repo that got faster.
-pub const KEPT_RUNS: usize = 20;
 
 /// `redactCommand` keeps at most this many characters; a command that reaches it cannot be told from another.
 pub const REDACTED_MAX_CHARS: usize = 500;
@@ -52,12 +49,12 @@ fn median(values: &[f64]) -> f64 {
 
 /// `store` with `run_ms` appended under the run's key.
 #[must_use]
-pub fn with_run(mut store: Store, repo: &str, redacted_command: &str, run_ms: f64) -> Store {
+pub fn with_run(mut store: Store, repo: &str, redacted_command: &str, run_ms: f64, kept: usize) -> Store {
     let runs = store.entry(store_key(repo, redacted_command)).or_default();
     runs.push(run_ms);
 
-    if runs.len() > KEPT_RUNS {
-        runs.drain(..runs.len().saturating_sub(KEPT_RUNS));
+    if runs.len() > kept {
+        runs.drain(..runs.len().saturating_sub(kept));
     }
 
     store
@@ -111,23 +108,23 @@ fn write_store(dir: &Path, store: &Store) -> std::io::Result<()> {
 }
 
 /// Add a finished run. Two runs ending together can drop one sample, which an estimate can live with. Best effort.
-pub fn record_run_time(dir: &Path, repo: &str, redacted_command: &str, run_ms: f64) {
+pub fn record_run_time(dir: &Path, repo: &str, redacted_command: &str, run_ms: f64, kept: usize) {
     // estimates are best effort: a failed write only loses a sample
     write_store(
         dir,
-        &with_run(read_estimates(dir), repo, redacted_command, run_ms),
+        &with_run(read_estimates(dir), repo, redacted_command, run_ms, kept),
     )
     .unwrap_or(());
 }
 
 /// Seed a missing store from past check runs, oldest first, so estimates work before the next run ends.
-pub fn seed_estimates(dir: &Path, runs: &[(String, String, f64)]) {
+pub fn seed_estimates(dir: &Path, runs: &[(String, String, f64)], kept: usize) {
     if estimates_file(dir).exists() {
         return;
     }
 
     let store = runs.iter().fold(Store::new(), |acc, (repo, command, ms)| {
-        with_run(acc, repo, command, *ms)
+        with_run(acc, repo, command, *ms, kept)
     });
     // estimates are best effort: a failed write only loses the seed
     write_store(dir, &store).unwrap_or(());
@@ -360,7 +357,7 @@ mod tests {
     #[test]
     fn keeps_the_last_twenty_runs() {
         let string = (1..=25).fold(Store::new(), |acc, idx| {
-            with_run(acc, "r", "build", f64::from(idx))
+            with_run(acc, "r", "build", f64::from(idx), 20)
         });
         let runs = string.get("cmd r build").cloned().unwrap_or_default();
         assert_eq!(
@@ -379,7 +376,7 @@ mod tests {
         .unwrap();
         assert_eq!(read_estimates(dir.path()), store(&[1000.0, 2000.0]));
 
-        record_run_time(dir.path(), "r", "build", 3000.0);
+        record_run_time(dir.path(), "r", "build", 3000.0, 20);
         assert_eq!(read_estimates(dir.path()), store(&[1000.0, 2000.0, 3000.0]));
     }
 
@@ -394,10 +391,15 @@ mod tests {
                 ("r".to_owned(), "build".to_owned(), 5.0),
                 ("r".to_owned(), "build".to_owned(), 7.0),
             ],
+            20,
         );
         assert_eq!(read_estimates(dir.path()), store(&[5.0, 7.0]));
 
-        seed_estimates(dir.path(), &[("r".to_owned(), "build".to_owned(), 99.0)]);
+        seed_estimates(
+            dir.path(),
+            &[("r".to_owned(), "build".to_owned(), 99.0)],
+            20,
+        );
         assert_eq!(read_estimates(dir.path()), store(&[5.0, 7.0]));
     }
 
