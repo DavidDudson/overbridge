@@ -14,6 +14,8 @@ use crate::snapshot::{Cursor, CursorShape, Intensity, Paint, Run, Snapshot, Styl
 
 /// Scrollback lines kept unless the caller says otherwise.
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
+/// Notices kept for a pane nobody polls; the oldest go first.
+const MAX_PENDING_NOTICES: usize = 1024;
 
 /// Tunables of a [`Screen`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +87,7 @@ pub struct Screen {
     term: Term<Sink>,
     parser: Processor,
     events: Receiver<Event>,
+    notices: Vec<Notice>,
     columns: usize,
     rows: usize,
 }
@@ -113,6 +116,7 @@ impl Screen {
             term: Term::new(emulator, &size, Sink(sender)),
             parser: Processor::new(),
             events,
+            notices: Vec::new(),
             columns: size.columns,
             rows: size.rows,
         }
@@ -121,9 +125,14 @@ impl Screen {
     /// Runs output bytes through the emulator.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut self.term, bytes);
+        self.notices
+            .extend(self.events.try_iter().filter_map(notice_of));
+        let excess = self.notices.len().saturating_sub(MAX_PENDING_NOTICES);
+        self.notices.drain(..excess);
     }
 
-    /// When a synchronized update (mode 2026) began by the program must be applied even if its end never came.
+    /// When the held synchronized update (mode 2026) must be applied even if its end never came; none when nothing is
+    /// held. Call [`Screen::flush_sync_due`] once it has passed.
     #[must_use]
     pub fn sync_deadline(&self) -> Option<Instant> {
         self.parser.sync_timeout().sync_timeout()
@@ -148,7 +157,7 @@ impl Screen {
 
     /// Everything the terminal asked of the host since the last call, oldest first.
     pub fn take_notices(&mut self) -> Vec<Notice> {
-        self.events.try_iter().filter_map(notice_of).collect()
+        std::mem::take(&mut self.notices)
     }
 
     /// The visible grid.
@@ -157,7 +166,10 @@ impl Screen {
         let content = self.term.renderable_content();
         let mut rows: Vec<Vec<Run>> = vec![Vec::new(); self.rows];
         for cell in content.display_iter {
-            if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+            if cell
+                .flags
+                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+            {
                 continue;
             }
             let Some(row) = viewport_row(cell.point.line.0, content.display_offset)
