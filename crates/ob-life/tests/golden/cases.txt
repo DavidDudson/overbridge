@@ -180,3 +180,16 @@ newtrust-keeps-keys | - | new fresh --agent agy
 newbadtrust-warns | - | new fresh
 newtab-open-fails | - | new fresh -r docs
 newtab-no-repo | - | new fresh
+# parseArgs strict-mode errors of commands that still have TypeScript
+thaw-unknown-option | w1 | thaw --bogus
+thaw-short-option | w1 | thaw -x
+thaw-missing-value | w1 | thaw w2 --prompt
+thaw-dashed-value | w1 | thaw w2 --prompt --x
+tab-unknown-option | w1 | tab --bogus
+tab-short-equals | w1 | tab -p=1
+model-unknown-option | w1 | model --bogus
+model-flag-with-value | w1 | model w1 --fresh=yes
+block-missing-value | w1 | block w1 --on
+block-unknown-option | w1 | block w1 --nope
+icebox-short-option | w1 | icebox -z
+relaunch-unknown-option | w1 | relaunch --bogus

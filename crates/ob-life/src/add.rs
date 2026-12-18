@@ -10,7 +10,7 @@ use ob_ws::{Hook, HookContext, ScaffoldSite, ScaffoldWorkspace, Sinks, Site};
 use serde_json::{Map, Value, json};
 
 use crate::Ctx;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::failure::Failure;
 use crate::layout::agent_dir;
 use crate::pr_record::own_command;
@@ -255,7 +255,7 @@ pub(crate) fn run_hooks(ctx: &mut Ctx<'_>, hook: Hook, context: &HookContext<'_>
 
 /// `overbridge add`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(words, &["ws"], &[])?;
+    let parsed = parse(words, &["ws"], &[])?;
 
     if parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));

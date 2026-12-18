@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::add::read_repos;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::cleanup_gather::{Claim, LocalDeps, RemoteDeps, Target, TargetRepo, gather_facts};
 use crate::cleanup_rounds::{
     Exec, Facts, Limits, Processes, ReadError, load_facts, save_facts, scan_in_rounds,
@@ -409,7 +409,7 @@ fn root_limits(root: &Path) -> Limits {
 
 /// `overbridge cleanup`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(words, &[], &["json", "no-fetch", "dry-run"])?;
+    let parsed = parse(words, &[], &["json", "no-fetch", "dry-run"])?;
 
     if !parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));
