@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "id": "068e96b5f0fba1fa8b5543dbc9f53f80",
+  "argv": [
+    "echo",
+    "héllo\nline\u001b[31m",
+    "😀",
+    "a‮b"
+  ],
+  "argvKey": "8900c1c3636168355285820f27c9b79b376a9f93c24fb09926c9c8bb9e0f7105",
+  "cwd": "/r/w1/we ird\n",
+  "ws": "w1",
+  "why": "line one tab 😀 done",
+  "tainted": true,
+  "taint": [
+    "this turn read GitHub or web text through a shell command",
+    "the turn began with a message \u001b[0m from another session"
+  ],
+  "createdAt": 1799999900000,
+  "expiresAt": 1800000500000,
+  "timeoutMs": 120000,
+  "status": "pending",
+  "digest": "65baea8a8dcf6e1aa6a2c70c74cd1e21eb59a3af47711f2c1ea29095d81adf25"
+}

@@ -59,6 +59,9 @@ pub const WORK: &[Ported] = ob_work::ROUTES;
 /// The commands `ob-life` runs with the process's stderr and exit code: the workspace lifecycle, `release`, `cleanup mark`.
 pub const LIFE: &[Ported] = ob_life::ROUTES;
 
+/// The commands `ob-request-cmd` runs with the process's stdout, stderr and exit code: `request`.
+pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
+
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
@@ -168,6 +171,15 @@ mod tests {
     #[case(&["sender"], Route::TypeScript)]
     fn the_lifecycle_commands_are_served_by_ob_life(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(LIFE, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["request"], Route::Rust)]
+    #[case(&["request", "ls", "--all"], Route::Rust)]
+    #[case(&["request", "status", "abcdef"], Route::Rust)]
+    #[case(&["requests"], Route::TypeScript)]
+    fn request_is_served_by_ob_request_cmd(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(REQUEST, &args(words)), want);
     }
 
     #[rstest]

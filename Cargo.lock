@@ -1981,6 +1981,8 @@ dependencies = [
  "ob-job",
  "ob-life",
  "ob-mcp",
+ "ob-request",
+ "ob-request-cmd",
  "ob-testkit",
  "ob-work",
  "obd-client",
@@ -2381,6 +2383,22 @@ dependencies = [
  "ob-fs",
  "pretty_assertions",
  "rstest",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-request-cmd"
+version = "2.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-config",
+ "ob-fs",
+ "ob-proc",
+ "ob-request-policy",
+ "pretty_assertions",
  "serde_json",
  "sha2",
  "tempfile",

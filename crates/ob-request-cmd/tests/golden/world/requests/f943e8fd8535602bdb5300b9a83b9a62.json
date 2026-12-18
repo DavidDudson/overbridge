@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "id": "f943e8fd8535602bdb5300b9a83b9a62",
+  "argv": [
+    "git",
+    "fetch"
+  ],
+  "tainted": false,
+  "taint": [],
+  "status": "failed",
+  "cwd": "/r/w1",
+  "ws": "w1",
+  "why": "sync",
+  "argvKey": "36db5d0afa265e34ff2559b380ab59df67ce98edea237240b01fd84d71b607a3",
+  "digest": "1b5139dac2dee603d7c5f0e7049f4f5a55b0c4d99c1c02a28dfdb8ef2352e8e1",
+  "createdAt": 1799999500000,
+  "expiresAt": 1800000100000,
+  "timeoutMs": 120000,
+  "decidedAt": 1799999520000,
+  "startedAt": 1799999520000,
+  "decision": "workspace",
+  "result": {
+    "exit": null,
+    "signal": "SIGKILL",
+    "timedOut": true,
+    "truncated": true,
+    "output": "partial",
+    "ms": 120000
+  }
+}

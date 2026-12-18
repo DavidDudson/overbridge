@@ -1,0 +1,138 @@
+//! `overbridge request` in Rust: an agent asks for one command it may not run itself, the user decides, and the result comes back.
+//!
+//! This port reads and settles what the TypeScript store holds: `status`, `wait`, `ls`, `show`, `grants`, `revoke` and the help text. Every other
+//! word (a submit, `approve`, `deny`, a shape of flags only the TypeScript parser reads) is left to the TypeScript CLI with nothing printed.
+
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
+use std::io::Write;
+use std::path::Path;
+
+use ob_cli::Env;
+use ob_fs::{Pace as _, SystemPace};
+use ob_proc::ProcFs;
+use ob_proc::tree::{ancestry, by_pid_of};
+
+mod cmd;
+#[cfg(test)]
+mod replay;
+mod store;
+mod view;
+
+/// The commands this crate serves: leading words of `overbridge request`.
+pub const ROUTES: &[&[&str]] = &[&["request"]];
+
+/// The two output streams of a command.
+pub struct Io<'a> {
+    pub out: &'a mut dyn Write,
+    pub err: &'a mut dyn Write,
+}
+
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Io").finish_non_exhaustive()
+    }
+}
+
+fn epoch_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+/// Whether an agent runs this process: `CLAUDECODE` is set, or an ancestor is `claude` or `agy`.
+fn under_agent() -> bool {
+    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
+        return true;
+    }
+    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
+        return false;
+    };
+    let by_pid = by_pid_of(&procs);
+
+    ancestry(&by_pid, std::process::id())
+        .iter()
+        .any(|proc| proc.comm == "claude" || proc.comm == "agy")
+}
+
+/// Whether `ws` is an admin workspace; a state file that cannot be read counts as one, so a doubt refuses.
+fn is_admin(meta: &Path, ws: Option<&str>) -> bool {
+    let Some(ws) = ws else {
+        return false;
+    };
+    let text = match std::fs::read_to_string(meta.join("state.json")) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return false,
+        Err(_) => return true,
+    };
+
+    serde_json::from_str::<serde_json::Value>(&text).map_or(true, |state| {
+        state
+            .get("workspaces")
+            .and_then(|all| all.get(ws))
+            .is_some_and(|found| found.get("admin").is_some())
+    })
+}
+
+/// The first folder of `dir` under `root`, unless it is hidden.
+fn folder_workspace(root: &Path, dir: &Path) -> Option<String> {
+    let rel = dir.strip_prefix(root).ok()?;
+    let first = rel.components().next()?.as_os_str().to_str()?.to_owned();
+
+    (!first.starts_with('.')).then_some(first)
+}
+
+/// The workspace this process is in: `OVERBRIDGE_NAME` must agree with the folder, so a name set by hand cannot speak for another workspace.
+fn bound_workspace(env: &Env) -> Option<String> {
+    let by_folder = folder_workspace(&env.root, &env.cwd);
+
+    match (&env.name, by_folder) {
+        (Some(named), Some(folder)) if *named != folder => None,
+        (named, _) => named.clone(),
+    }
+}
+
+/// Whether `request.enabled` is on in the root config; None when the config cannot be judged here.
+fn enabled(env: &Env) -> Option<bool> {
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+
+    layers.to_json().get("request")?.get("enabled")?.as_bool()
+}
+
+/// Run `overbridge request <words>`: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
+    let meta = env.meta();
+    let ws = bound_workspace(env);
+    let sleep = |ms: i64| {
+        SystemPace.pause(std::time::Duration::from_millis(
+            u64::try_from(ms).unwrap_or_default(),
+        ));
+    };
+    let facts = cmd::Facts {
+        meta: &meta,
+        ws: ws.as_deref(),
+        now: &epoch_ms,
+        sleep: &sleep,
+        enabled: enabled(env)?,
+        under_agent: under_agent(),
+        admin: is_admin(&meta, ws.as_deref()),
+    };
+    let args = words.get(1..)?;
+    let reply = cmd::route(args, &facts)?.ok()?;
+
+    if !reply.text.is_empty() {
+        // a closed stream cannot be reported anywhere
+        let stream = if reply.code == 0 {
+            &mut io.out
+        } else {
+            &mut io.err
+        };
+
+        writeln!(stream, "{}", reply.text).unwrap_or_default();
+    }
+
+    Some(reply.code)
+}
