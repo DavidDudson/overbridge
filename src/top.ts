@@ -21,7 +21,7 @@ import { boxBottom, boxRow, boxTop, type Color, colorize, fit, inverse, isColor,
 import type { Decision } from "./pr-look";
 import { parseThreads, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView, reviewerLabel, reviewerStatuses, threadsCommand } from "./reviewers";
 import { displayStacks, stackOf } from "./stack";
-import { restMergedHeads } from "./merge-rest";
+import { restMergedHeads, type StackPeers } from "./merge-rest";
 import { describeValue, errorMessage, run } from "./util";
 import { usageTitle } from "./proc-usage";
 import { freshUsage, readUsageCached } from "./usage-file";
@@ -818,7 +818,7 @@ function readPrRows(run: RefreshRun, g: Gathered, at: ClaimAt, view: PrView | un
 }
 
 /** The claim's other gh-stack layers: their PRs, and whether any has no PR yet (planned, or pushed without one). */
-function stackPeers(repo: string, claim: Claim): { prs: number[]; unpushed: boolean } {
+function stackPeers(repo: string, claim: Claim): StackPeers {
   const layers = (stackOf(safeStacks(repo), claim.branch)?.layers ?? []).filter((l) => l.branch !== claim.branch && (l.pr === undefined || l.pr !== claim.pr));
 
   return { prs: layers.flatMap((l) => (l.pr === undefined ? [] : [l.pr])), unpushed: layers.some((l) => l.pr === undefined) };
