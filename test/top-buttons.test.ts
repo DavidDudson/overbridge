@@ -107,7 +107,7 @@ describe("buttons", () => {
   });
 });
 
-describe("refresh and snapshot", () => {
+function useButtonsRoot() {
   let tmp: string;
   const savedRoot = process.env.OVERBRIDGE_ROOT;
 
@@ -137,6 +137,42 @@ describe("refresh and snapshot", () => {
     savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
     rmSync(tmp, { recursive: true, force: true });
   });
+}
+
+const T0 = 1_700_000_000_000;
+
+/** A fake `exec` that answers `gh pr view` with `view()` and counts the status commands it ran. */
+const fakeExec = (view: () => object | undefined = () => undefined) => {
+  const ran: string[][] = [];
+
+  const exec = (cmd: string[]) => {
+    if (cmd[0] === "gh" && cmd[1] === "pr") {
+      const v = view();
+
+      return v ? JSON.stringify(v) : undefined;
+    }
+
+    if (cmd[0] !== "env") {
+      return undefined;
+    }
+
+    ran.push(cmd);
+
+    return cmd.at(-1) === "my-status" ? `run ${ran.length}` : undefined;
+  };
+
+  return { ran, exec };
+};
+
+const refreshAt = (at: number, exec: (cmd: string[]) => string | undefined) => refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => at });
+
+const refreshPausedAt = (at: number, exec: (cmd: string[]) => string | undefined) =>
+  refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => at, paused: "GitHub rate limit reached" });
+
+const open = () => ({ url: "https://github.com/o/r/pull/3", state: "OPEN" });
+
+describe("refresh and snapshot", () => {
+  useButtonsRoot();
 
   test("refresh runs each status command with the claim's env and caches what it printed", async () => {
     const ran: string[][] = [];
@@ -159,121 +195,6 @@ describe("refresh and snapshot", () => {
       ["checks", "green"],
       ["docs", undefined],
     ]);
-  });
-
-  describe("reuse", () => {
-    const T0 = 1_700_000_000_000;
-
-    /** A fake `exec` that answers `gh pr view` with `view()` and counts the status commands it ran. */
-    const fakeExec = (view: () => object | undefined = () => undefined) => {
-      const ran: string[][] = [];
-
-      const exec = (cmd: string[]) => {
-        if (cmd[0] === "gh" && cmd[1] === "pr") {
-          const v = view();
-
-          return v ? JSON.stringify(v) : undefined;
-        }
-
-        if (cmd[0] !== "env") {
-          return undefined;
-        }
-
-        ran.push(cmd);
-
-        return cmd.at(-1) === "my-status" ? `run ${ran.length}` : undefined;
-      };
-
-      return { ran, exec };
-    };
-
-    const refreshAt = (at: number, exec: (cmd: string[]) => string | undefined) => refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => at });
-
-    const refreshPausedAt = (at: number, exec: (cmd: string[]) => string | undefined) =>
-      refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => at, paused: "GitHub rate limit reached" });
-
-    test("an unchanged PR view keeps the last output and runs nothing", () => {
-      const { ran, exec } = fakeExec(() => ({ url: "https://github.com/o/r/pull/3", state: "OPEN" }));
-      refreshAt(T0, exec);
-      const cache = refreshAt(T0 + BUTTON_MAX_AGE_MS - 1, exec);
-      expect(ran.length).toBe(2);
-      expect(cache.buttons).toEqual({ "app/checks": { text: "run 1" } });
-      expect(cache.buttonRuns?.app?.at).toBe(T0);
-    });
-
-    test("a changed PR view runs the status commands again", () => {
-      let state = "OPEN";
-      const { ran, exec } = fakeExec(() => ({ url: "https://github.com/o/r/pull/3", state }));
-      refreshAt(T0, exec);
-      state = "MERGED";
-      const cache = refreshAt(T0 + 1, exec);
-      expect(ran.length).toBe(4);
-      expect(cache.buttons).toEqual({ "app/checks": { text: "run 3" } });
-    });
-
-    const open = () => ({ url: "https://github.com/o/r/pull/3", state: "OPEN" });
-
-    test("output older than the maximum age runs again", () => {
-      const { ran, exec } = fakeExec(open);
-      refreshAt(T0, exec);
-      const cache = refreshAt(T0 + BUTTON_MAX_AGE_MS, exec);
-      expect(ran.length).toBe(4);
-      expect(cache.buttonRuns?.app?.at).toBe(T0 + BUTTON_MAX_AGE_MS);
-    });
-
-    test("a moved claim runs again", () => {
-      const { ran, exec } = fakeExec(open);
-      refreshAt(T0, exec);
-      withState((s) => {
-        s.workspaces.w1!.repos.app = { branch: "feat/12-x", pr: 4 };
-      });
-      refreshAt(T0 + 1, exec);
-      expect(ran.length).toBe(4);
-    });
-
-    test("with no PR view the status commands run on every refresh", () => {
-      const { ran, exec } = fakeExec();
-      refreshAt(T0, exec);
-      refreshAt(T0 + 1, exec);
-      expect(ran.length).toBe(4);
-    });
-
-    test("a forced refresh runs the status commands even when the PR is unchanged", () => {
-      const { ran, exec } = fakeExec(open);
-      refreshAt(T0, exec);
-      refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => T0 + 1, force: true });
-      expect(ran.length).toBe(4);
-    });
-
-    test("a paused gh runs no status command and keeps the last output and the PR view file", async () => {
-      const { ran, exec } = fakeExec(open);
-      refreshAt(T0, exec);
-      const cache = refreshPausedAt(T0 + BUTTON_MAX_AGE_MS * 2, exec);
-      expect(ran.length).toBe(2);
-      expect(cache.buttons).toEqual({ "app/checks": { text: "run 1" } });
-      expect(cache.buttonRuns?.app?.at).toBe(T0);
-      const file = prViewFile("w1", "app", 3);
-      expect(existsSync(file)).toBe(true);
-      expect((await snapshotTop("w1", {})).custom?.find((c) => c.spec.id === "docs")?.env.OVERBRIDGE_PR_JSON).toBe(file);
-    });
-
-    test("a forced refresh while the gate is paused runs no status command", () => {
-      const { ran, exec } = fakeExec(open);
-      refreshAt(T0, exec);
-      const cache = refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => T0 + BUTTON_MAX_AGE_MS * 2, force: true, buttonsPaused: "GitHub rate limit reached" });
-      expect(ran.length).toBe(2);
-      expect(cache.buttons).toEqual({ "app/checks": { text: "run 1" } });
-    });
-
-    test("a paused gh never hands a re-bound claim the old PR's view", async () => {
-      const { exec } = fakeExec(open);
-      refreshAt(T0, exec);
-      withState((s) => {
-        s.workspaces.w1!.repos.app = { branch: "feat/12-x", pr: 4 };
-      });
-      refreshPausedAt(T0 + 1, exec);
-      expect((await snapshotTop("w1", {})).custom?.find((c) => c.spec.id === "docs")?.env.OVERBRIDGE_PR_JSON).toBe("");
-    });
   });
 
   test("a failed PR view read removes the old view file", () => {
@@ -335,5 +256,94 @@ describe("refresh and snapshot", () => {
     envs.length = 0;
     refreshTop("w1", { provider: () => fakeProvider(), exec });
     expect(envs[0]).toContain("OVERBRIDGE_PR_JSON=");
+  });
+});
+
+describe("reuse", () => {
+  useButtonsRoot();
+
+  test("an unchanged PR view keeps the last output and runs nothing", () => {
+    const { ran, exec } = fakeExec(() => ({ url: "https://github.com/o/r/pull/3", state: "OPEN" }));
+    refreshAt(T0, exec);
+    const cache = refreshAt(T0 + BUTTON_MAX_AGE_MS - 1, exec);
+    expect(ran.length).toBe(2);
+    expect(cache.buttons).toEqual({ "app/checks": { text: "run 1" } });
+    expect(cache.buttonRuns?.app?.at).toBe(T0);
+  });
+
+  test("a changed PR view runs the status commands again", () => {
+    let state = "OPEN";
+    const { ran, exec } = fakeExec(() => ({ url: "https://github.com/o/r/pull/3", state }));
+    refreshAt(T0, exec);
+    state = "MERGED";
+    const cache = refreshAt(T0 + 1, exec);
+    expect(ran.length).toBe(4);
+    expect(cache.buttons).toEqual({ "app/checks": { text: "run 3" } });
+  });
+
+  test("output older than the maximum age runs again", () => {
+    const { ran, exec } = fakeExec(open);
+    refreshAt(T0, exec);
+    const cache = refreshAt(T0 + BUTTON_MAX_AGE_MS, exec);
+    expect(ran.length).toBe(4);
+    expect(cache.buttonRuns?.app?.at).toBe(T0 + BUTTON_MAX_AGE_MS);
+  });
+
+  test("a moved claim runs again", () => {
+    const { ran, exec } = fakeExec(open);
+    refreshAt(T0, exec);
+    withState((s) => {
+      s.workspaces.w1!.repos.app = { branch: "feat/12-x", pr: 4 };
+    });
+    refreshAt(T0 + 1, exec);
+    expect(ran.length).toBe(4);
+  });
+
+  test("with no PR view the status commands run on every refresh", () => {
+    const { ran, exec } = fakeExec();
+    refreshAt(T0, exec);
+    refreshAt(T0 + 1, exec);
+    expect(ran.length).toBe(4);
+  });
+});
+
+describe("reuse: forced and paused refreshes", () => {
+  useButtonsRoot();
+
+  test("a forced refresh runs the status commands even when the PR is unchanged", () => {
+    const { ran, exec } = fakeExec(open);
+    refreshAt(T0, exec);
+    refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => T0 + 1, force: true });
+    expect(ran.length).toBe(4);
+  });
+
+  test("a paused gh runs no status command and keeps the last output and the PR view file", async () => {
+    const { ran, exec } = fakeExec(open);
+    refreshAt(T0, exec);
+    const cache = refreshPausedAt(T0 + BUTTON_MAX_AGE_MS * 2, exec);
+    expect(ran.length).toBe(2);
+    expect(cache.buttons).toEqual({ "app/checks": { text: "run 1" } });
+    expect(cache.buttonRuns?.app?.at).toBe(T0);
+    const file = prViewFile("w1", "app", 3);
+    expect(existsSync(file)).toBe(true);
+    expect((await snapshotTop("w1", {})).custom?.find((c) => c.spec.id === "docs")?.env.OVERBRIDGE_PR_JSON).toBe(file);
+  });
+
+  test("a forced refresh while the gate is paused runs no status command", () => {
+    const { ran, exec } = fakeExec(open);
+    refreshAt(T0, exec);
+    const cache = refreshTop("w1", { provider: () => fakeProvider(), exec, now: () => T0 + BUTTON_MAX_AGE_MS * 2, force: true, buttonsPaused: "GitHub rate limit reached" });
+    expect(ran.length).toBe(2);
+    expect(cache.buttons).toEqual({ "app/checks": { text: "run 1" } });
+  });
+
+  test("a paused gh never hands a re-bound claim the old PR's view", async () => {
+    const { exec } = fakeExec(open);
+    refreshAt(T0, exec);
+    withState((s) => {
+      s.workspaces.w1!.repos.app = { branch: "feat/12-x", pr: 4 };
+    });
+    refreshPausedAt(T0 + 1, exec);
+    expect((await snapshotTop("w1", {})).custom?.find((c) => c.spec.id === "docs")?.env.OVERBRIDGE_PR_JSON).toBe("");
   });
 });

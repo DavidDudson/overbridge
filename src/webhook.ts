@@ -69,6 +69,31 @@ const asNumbers = (v: JsonValue | undefined): number[] =>
 
 const own = (o: JsonObject | undefined, key: string): JsonObject | undefined => (o ? objectField(o, key) : undefined);
 
+/** The PR numbers one event's payload names (`pr` is `pull_request.number`), or undefined for a payload that is about no PR. */
+type HintNumbers = (payload: JsonObject, pr: number | undefined) => number[] | undefined;
+
+const prOnly: HintNumbers = (_payload, pr) => (pr === undefined ? undefined : [pr]);
+
+const HINT_NUMBERS = new Map<string, HintNumbers>([
+  ["pull_request", (payload, pr) => {
+    const n = numberField(payload, "number") ?? pr;
+
+    return n === undefined ? [] : [n];
+  }],
+  ["pull_request_review", prOnly],
+  ["pull_request_review_comment", prOnly],
+  ["issue_comment", (payload) => {
+    const issue = own(payload, "issue");
+    const n = issue ? numberField(issue, "number") : undefined;
+
+    // a comment on a plain issue says nothing about a PR
+    return issue && issue.pull_request !== undefined && n !== undefined ? [n] : undefined;
+  }],
+  ["check_suite", (payload) => asNumbers(own(payload, "check_suite")?.pull_requests)],
+  ["check_run", (payload) => asNumbers(own(payload, "check_run")?.pull_requests)],
+  ["push", () => []],
+]);
+
 /** The repo and PR numbers an event names, or undefined for an event that is not about a PR's state. */
 export function hintFrom(event: string, payload: JsonValue, delivery: string, at: number): WebhookHint | undefined {
   if (!isJsonObject(payload)) return undefined;
@@ -77,37 +102,10 @@ export function hintFrom(event: string, payload: JsonValue, delivery: string, at
 
   if (!repo) return undefined;
 
-  const make = (numbers: number[]): WebhookHint => ({ repo, numbers: [...new Set(numbers)], event, delivery, at });
-
   const pr = numberField(own(payload, "pull_request") ?? {}, "number");
+  const numbers = HINT_NUMBERS.get(event)?.(payload, pr);
 
-  switch (event) {
-    case "pull_request": {
-      const n = numberField(payload, "number") ?? pr;
-
-      return make(n === undefined ? [] : [n]);
-    }
-
-    case "pull_request_review":
-    case "pull_request_review_comment":
-      return pr === undefined ? undefined : make([pr]);
-    case "issue_comment": {
-      const issue = own(payload, "issue");
-      const n = issue ? numberField(issue, "number") : undefined;
-
-      // a comment on a plain issue says nothing about a PR
-      return issue && issue.pull_request !== undefined && n !== undefined ? make([n]) : undefined;
-    }
-
-    case "check_suite":
-      return make(asNumbers(own(payload, "check_suite")?.pull_requests));
-    case "check_run":
-      return make(asNumbers(own(payload, "check_run")?.pull_requests));
-    case "push":
-      return make([]);
-    default:
-      return undefined;
-  }
+  return numbers === undefined ? undefined : { repo, numbers: [...new Set(numbers)], event, delivery, at };
 }
 
 export interface DeliveryDeps {
@@ -137,21 +135,29 @@ export interface DeliveryReply {
 
 const reply = (status: number, body: string): DeliveryReply => ({ status, body });
 
-/** One delivery, start to end. Nothing is parsed before the signature checks out. */
-export async function handleDelivery(req: DeliveryRequest, deps: DeliveryDeps): Promise<DeliveryReply> {
+const routeError = (req: DeliveryRequest, maxBytes: number): DeliveryReply | undefined => {
   if (req.path !== "/webhook") return reply(404, "not found");
 
   if (req.method !== "POST") return reply(405, "POST only");
 
-  if (req.body.byteLength > deps.maxBytes) return reply(413, "body too large");
+  return req.body.byteLength > maxBytes ? reply(413, "body too large") : undefined;
+};
 
-  let secret: string | undefined;
-
+async function readSecret(deps: DeliveryDeps): Promise<string | undefined> {
   try {
-    secret = await deps.secret();
+    return await deps.secret();
   } catch {
-    secret = undefined;
+    return undefined;
   }
+}
+
+/** One delivery, start to end. Nothing is parsed before the signature checks out. */
+export async function handleDelivery(req: DeliveryRequest, deps: DeliveryDeps): Promise<DeliveryReply> {
+  const refused = routeError(req, deps.maxBytes);
+
+  if (refused) return refused;
+
+  const secret = await readSecret(deps);
 
   if (!secret) return reply(503, "no secret configured");
 

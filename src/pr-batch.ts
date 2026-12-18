@@ -12,13 +12,13 @@ import { isRunning } from "./ci-gate";
  */
 
 /** PRs per query. Each PR asks for four connections of up to 100 nodes, so a larger repo is paged into several queries. */
-export const PRS_PER_QUERY = 20;
-export const BATCH_WINDOW_MS = 250;
+const PRS_PER_QUERY = 20;
+const BATCH_WINDOW_MS = 250;
 export const PR_TTL_MS = 60_000;
 
 /** How long a repo's reply is served when every PR in it is settled (`isSettled`) and each caller's local HEAD matches its PR. */
 export const PR_SETTLED_TTL_MS = 3 * 60_000;
-export const PR_STALE_MS = 10 * 60_000;
+const PR_STALE_MS = 10 * 60_000;
 
 export const PR_FRAGMENT = `fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}
 labels(first:20){nodes{name} pageInfo{hasNextPage}}
@@ -251,17 +251,7 @@ export function parseBatch(out: string, numbers: number[]): BatchReply {
     throw new Error("GitHub reply was not JSON");
   }
 
-  const root = isJsonObject(body) ? body : {};
-  const data = objectField(root, "data");
-  const repo = data ? objectField(data, "repository") : undefined;
-  const errors = Array.isArray(root.errors) ? root.errors.filter(isJsonObject) : [];
-
-  if (!repo) throw new Error((errors[0] && stringField(errors[0], "message")) || "GitHub reply had no repository");
-  // an alias that is null because the PR is gone (NOT_FOUND) is a missing PR; any other error on it (a timeout, a
-  // resource limit) fails the call, so a transient fault is not cached for the TTL as a deleted PR
-  const failed = errors.find((e) => e.type !== "NOT_FOUND" && /^p\d+$/.test(String(errorAlias(e) ?? "")));
-
-  if (failed) throw new Error(stringField(failed, "message") ?? `GitHub error on ${errorAlias(failed)}`);
+  const { data, repo } = repoOf(body);
   const prs: Record<number, PrView | null | undefined> = {};
 
   for (const n of numbers) {
@@ -275,6 +265,28 @@ export function parseBatch(out: string, numbers: number[]): BatchReply {
   if (cost !== undefined) reply.cost = cost;
 
   return reply;
+}
+
+interface RepoReply {
+  data: JsonObject | undefined;
+  repo: JsonObject;
+}
+
+/** The reply's data and repository; throws when the reply has no repository or an alias failed for a reason other than a missing PR. */
+function repoOf(body: JsonValue): RepoReply {
+  const root = isJsonObject(body) ? body : {};
+  const data = objectField(root, "data");
+  const repo = data ? objectField(data, "repository") : undefined;
+  const errors = Array.isArray(root.errors) ? root.errors.filter(isJsonObject) : [];
+
+  if (!repo) throw new Error((errors[0] && stringField(errors[0], "message")) || "GitHub reply had no repository");
+  // an alias that is null because the PR is gone (NOT_FOUND) is a missing PR; any other error on it (a timeout, a
+  // resource limit) fails the call, so a transient fault is not cached for the TTL as a deleted PR
+  const failed = errors.find((e) => e.type !== "NOT_FOUND" && /^p\d+$/.test(String(errorAlias(e) ?? "")));
+
+  if (failed) throw new Error(stringField(failed, "message") ?? `GitHub error on ${errorAlias(failed)}`);
+
+  return { data, repo };
 }
 
 /** The alias a GraphQL error names: `path[1]`, under `repository`. */

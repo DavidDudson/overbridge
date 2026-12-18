@@ -130,6 +130,72 @@ async function invalidateNamed(rows: readonly PrRow[], keys: readonly string[]):
   await Promise.all([...byRepo].map(([repo, numbers]) => call("POST", `/gh/invalidate?repo=${encodeURIComponent(repo)}&numbers=${numbers.join(",")}`, { timeoutMs: 800 }).catch(() => undefined)));
 }
 
+interface RefreshCtx {
+  kind: PrListKind;
+  now: number;
+  runner: Runner;
+  force: boolean;
+  old: PrListCache;
+  state: NotifState;
+}
+
+/** What one read produced; `quiet` is a refresh the notification feed let stand without probing. */
+interface ListRead {
+  cache: PrListCache;
+  notif?: NotifAnswer;
+  quiet?: boolean;
+}
+
+/** The full read, or the old rows when the probe's signature says nothing changed. */
+async function readProbed(ctx: RefreshCtx, notif: NotifAnswer | undefined, hinted: boolean, login: string | undefined): Promise<PrListCache> {
+  const { kind, now, runner, force, old } = ctx;
+  const orgs = loadRootLayers().githubOrgs;
+  const probes = probeList(kind, orgs, runner, login);
+  const signature = combinedSignature(probes);
+
+  if (!force && !hinted && notif?.kind !== "changed" && keepRows(old, signature, now)) return { ...old, at: now };
+
+  const pageSizes = probes.map((p) => Math.min(kind === "reviews" ? REVIEW_PAGE_SIZE : MAX_PAGE_SIZE, pageSizeFor(p.count)));
+  const rows = carrySeenAt(await readPrs(kind, orgs, runner, pageSizes, login), old.rows, new Date(now).toISOString());
+
+  return { at: now, rows, signature, fullAt: now };
+}
+
+/** The feed's verdict, asked only when nothing else already calls for a full read. */
+function verdictFor(ctx: RefreshCtx, hinted: boolean): NotifAnswer | undefined {
+  const { kind, now, runner, force, old, state } = ctx;
+
+  return kind === "prs" && !force && !hinted && old.error === undefined && old.fullAt !== undefined ? notifVerdict(old.rows, state, now, runner) : undefined;
+}
+
+const isStanding = (notif: NotifAnswer, ctx: RefreshCtx): boolean => {
+  const { old, now, state } = ctx;
+
+  return isQuiet(notif, state, now, loadRootLayers().watch.reconcileMinutes * 60_000) && old.fullAt !== undefined && now - old.fullAt < FULL_MAX_AGE_MS;
+};
+
+async function readList(ctx: RefreshCtx): Promise<ListRead> {
+  const { kind, now, runner, old } = ctx;
+  const login = kind === "reviews" ? githubLogin(runner) : undefined;
+  // webhook deliveries the server received since the last read: each is a change, whatever the feed says
+  const hinted = kind === "prs" && loadRootLayers().watch.webhooks.enabled ? takeHints(now).length > 0 : false;
+  const notif = verdictFor(ctx, hinted);
+
+  if (notif && isStanding(notif, ctx)) {
+    writeNotifState(notif.state);
+
+    return { cache: withGates({ ...old, at: now }), notif, quiet: true };
+  }
+
+  if (notif?.kind === "changed") {
+    await invalidateNamed(old.rows, notif.prs);
+  }
+
+  const cache = await readProbed(ctx, notif, hinted, login);
+
+  return { cache: login ? { ...cache, login } : cache, notif };
+}
+
 /**
  * `overbridge prs refresh` / `reviews refresh`: probe the list and read it in full only when the probe changed, the rows
  * are old, the last read failed, or `force` (the user's `r`). A failed read keeps the old rows.
@@ -139,57 +205,30 @@ async function invalidateNamed(rows: readonly PrRow[], keys: readonly string[]):
  * invalidates the server's caches for it and forces the full read; an unclear answer runs the old path.
  */
 export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: Runner = run, o: { force?: boolean } = {}): Promise<PrListCache> {
-  const orgs = loadRootLayers().githubOrgs;
   const old = readPrList(kind);
-  const state = readNotifState();
-  let cache: PrListCache;
-  let notif: NotifAnswer | undefined;
+  const ctx: RefreshCtx = { kind, now, runner, force: o.force ?? false, old, state: readNotifState() };
+  let read: ListRead;
 
   try {
-    const login = kind === "reviews" ? githubLogin(runner) : undefined;
-    const fullAt = old.fullAt;
-    // webhook deliveries the server received since the last read: each is a change, whatever the feed says
-    const hinted = kind === "prs" && loadRootLayers().watch.webhooks.enabled ? takeHints(now).length > 0 : false;
-
-    if (kind === "prs" && !o.force && !hinted && old.error === undefined && fullAt !== undefined) {
-      notif = notifVerdict(old.rows, state, now, runner);
-    }
-
-    if (notif && isQuiet(notif, state, now, loadRootLayers().watch.reconcileMinutes * 60_000) && fullAt !== undefined && now - fullAt < FULL_MAX_AGE_MS) {
-      writeNotifState(notif.state);
-      cache = withGates({ ...old, at: now });
-      writePrList(kind, cache);
-
-      return cache;
-    }
-
-    if (notif?.kind === "changed") {
-      await invalidateNamed(old.rows, notif.prs);
-    }
-
-    const probes = probeList(kind, orgs, runner, login);
-    const signature = combinedSignature(probes);
-
-    if (!o.force && !hinted && notif?.kind !== "changed" && keepRows(old, signature, now)) {
-      cache = { ...old, at: now };
-    } else {
-      const pageSizes = probes.map((p) => Math.min(kind === "reviews" ? REVIEW_PAGE_SIZE : MAX_PAGE_SIZE, pageSizeFor(p.count)));
-      const rows = carrySeenAt(await readPrs(kind, orgs, runner, pageSizes, login), old.rows, new Date(now).toISOString());
-      cache = { at: now, rows, signature, fullAt: now };
-    }
-
-    if (login) cache = { ...cache, login };
+    read = await readList(ctx);
   } catch (e) {
     // `keepRows` refuses a cache with an error, so the next refresh reads in full
-    cache = { ...old, at: now, error: errorMessage(e) };
+    read = { cache: { ...old, at: now, error: errorMessage(e) } };
   }
 
-  cache = withGates(cache);
+  if (read.quiet) {
+    writePrList(kind, read.cache);
+
+    return read.cache;
+  }
+
+  const cache = withGates(read.cache);
+
   writePrList(kind, cache);
 
   // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again
   if (kind === "prs" && cache.error === undefined) {
-    writeNotifState({ ...(notif?.state ?? readNotifState()), realAt: now });
+    writeNotifState({ ...(read.notif?.state ?? readNotifState()), realAt: now });
     dropHints();
   }
 

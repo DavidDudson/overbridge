@@ -7,7 +7,7 @@ import { WORKSPACE_ENV } from "./cpu-priority";
  */
 
 /** The variable every overbridge pane and agent starts with. */
-export const ROOT_ENV = "OVERBRIDGE_ROOT";
+const ROOT_ENV = "OVERBRIDGE_ROOT";
 
 
 /** A multiplexer server: the process every pane of its session descends from. */

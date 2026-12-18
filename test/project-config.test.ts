@@ -96,7 +96,9 @@ review:
     expect(c.commands).toEqual({ test: "pnpm test", format: "pnpm format" });
     expect(c.review).toEqual({ personas: ["security", "naming"], exclude: ["pr-size"], localDir: ".review", shipPr: true, maxParallel: 0, record: true, coderabbit: { enabled: "auto", flags: [], timeoutSeconds: 1200 } });
   });
+});
 
+describe("parseConfig, review and icebox", () => {
   test("review.ship-pr defaults on, can be turned off, and must be a boolean", () => {
     expect(parseConfig("commands: {}").review.shipPr).toBe(true);
     expect(parseConfig("review:\n  ship-pr: false\n").review.shipPr).toBe(false);

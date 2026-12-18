@@ -11,7 +11,7 @@ import { type PluginProblems, pluginProblems, requiredSkillProblems } from "./pl
 import { providerFor } from "./pm";
 import { ownerRepo } from "./repo-slug";
 import type { Provider } from "./pm/provider";
-import { CONFIG_FILE, loadRootLayers, type ProjectConfig, parseYaml, ROOT_CONFIG_FILE, resolveConfig } from "./project-config";
+import { CONFIG_FILE, loadRootLayers, ROOT_CONFIG_FILE } from "./project-config";
 import { scaffold } from "./scaffold";
 import { switchTab } from "./sidebar";
 import { defaultMux, type Mux } from "./mux";
@@ -22,8 +22,6 @@ import { agentOf, type Claim, claimOwner, holderNote, isIceboxed, isRemoving, is
 import { fail, log, must, run } from "./util";
 import { committedConfig } from "./committed-config";
 import { clearLocalFacts } from "./progress-facts";
-
-export { committedConfig };
 
 
 function providerForRepo(spec: RepoSpec): Provider {
@@ -115,12 +113,16 @@ export function start(repo: string, id: string, prompt?: string, deps: StartDeps
   const prompts: NewTab = { prompt, defaultPrompt: `/loop-item ${id}` };
 
   const state = readState();
-  const branch = startBranch(spec, repo, provider, id, title, state, deps);
+  const branch = startBranch(spec, repo, { provider, id, title }, state, deps);
   const ws = currentWorkspace();
   const claim = ws ? state.workspaces[ws]?.repos[repo] : undefined;
 
   if (ws && claim && claim.branch !== branch && (deps.here || isTaskClaim(claim))) {
-    return rebind(ws, repo, id, branch, claim, prompt);
+    rebind(ws, repo, id, branch, claim);
+
+    if (prompt) log(`${ws} already has its agent; prompt not sent`);
+
+    return console.log(ws);
   }
 
   const holder = workspaceOf(state, repo, branch, provider);
@@ -134,11 +136,19 @@ export function start(repo: string, id: string, prompt?: string, deps: StartDeps
     return console.log(holder);
   }
 
-  openWorkspace(name, repo, branch, { ...prompts, agent: newAgent(name, deps.plugins, deps.agent, { provider, id }), zeroComments: deps.zeroComments }, deps.mux);
+  openWorkspace({ name, repo, branch }, { ...prompts, agent: newAgent(name, deps.plugins, deps.agent, { provider, id }), zeroComments: deps.zeroComments }, deps.mux);
+}
+
+/** The item a branch is named for. */
+interface BranchItem {
+  provider: Provider;
+  id: string;
+  title: string;
 }
 
 /** A taken branch name that is not live gets a time stamp (`branch.unique`, `--unique`); a workspace already holding the item keeps its name. */
-function startBranch(spec: RepoSpec, repo: string, provider: Provider, id: string, title: string, state: State, deps: StartDeps): string {
+function startBranch(spec: RepoSpec, repo: string, item: BranchItem, state: State, deps: StartDeps): string {
+  const { provider, id, title } = item;
   const base = provider.branchName({ id, title });
   const mode = deps.mode ?? committedConfig(spec).branch.unique;
 
@@ -188,7 +198,7 @@ interface CheckoutOptions {
   reboundFrom?: ReboundFrom;
 }
 
-function rebind(ws: string, repo: string, id: string, branch: string, claim: Claim, prompt?: string) {
+function rebind(ws: string, repo: string, id: string, branch: string, claim: Claim) {
   const wt = worktreePath(ws, repo);
   const old = claim.branch;
   const task = isTaskClaim(claim);
@@ -221,9 +231,6 @@ function rebind(ws: string, repo: string, id: string, branch: string, claim: Cla
   }
 
   log(`${ws}/${repo} now on ${id}`);
-
-  if (prompt) log(`${ws} already has its agent; prompt not sent`);
-  console.log(ws);
 }
 
 /** The workspace, if any, whose claim on `repo` is the item `branch` names; a workspace being removed does not count. */
@@ -249,7 +256,7 @@ export function startTask(repo: string, slug: string, prompt: string, deps: { mu
   requirePlugins(deps.plugins, agentFor(slug, deps.agent));
   const spec = getRepo(repo);
   git.fetchOnce(spec);
-  openWorkspace(slug, repo, `${TASK_BRANCH_PREFIX}${slug}`, { prompt, agent: deps.agent, zeroComments: deps.zeroComments }, deps.mux);
+  openWorkspace({ name: slug, repo, branch: `${TASK_BRANCH_PREFIX}${slug}` }, { prompt, agent: deps.agent, zeroComments: deps.zeroComments }, deps.mux);
 }
 
 /** Plugin problems plus any required skill (gh-stack) the new tab's Claude would lack. */
@@ -260,7 +267,7 @@ function pluginAndSkillProblems(): PluginProblems {
 }
 
 /** Suffix of the workspace name `startStack` derives from its bottom item. */
-export const STACK_SUFFIX = "-stack";
+const STACK_SUFFIX = "-stack";
 
 /** `ref` exists in `repo`'s bare clone. */
 const hasRef = (repo: string, ref: string) => run(["git", "-C", barePath(repo), "show-ref", "--verify", "--quiet", ref]).ok;
@@ -306,7 +313,7 @@ export function startStack(
   const item: ItemRef = { provider, id: ids[0]! };
 
   if (readState().workspaces[name]) {
-    return openWorkspace(name, repo, branches[0]!, { prompt: opts.prompt, agent: newAgent(name, deps.plugins, opts.agent, item), zeroComments: opts.zeroComments }, deps.mux);
+    return openWorkspace({ name, repo, branch: branches[0]! }, { prompt: opts.prompt, agent: newAgent(name, deps.plugins, opts.agent, item), zeroComments: opts.zeroComments }, deps.mux);
   }
 
   // layers must be new: a branch already on origin belongs to checking out its existing PR or stack
@@ -325,9 +332,7 @@ export function startStack(
   const layers = items.map((i, n) => `${n + 1}. ${i.id} (${i.branch})`).join("; ");
   const brief = `This workspace holds a gh stack of ${items.length} layers, bottom first: ${layers}. You start on layer 1; move up with 'gh stack up' and run 'overbridge pr ${repo}' after each move.`;
   openWorkspace(
-    name,
-    repo,
-    branches[0]!,
+    { name, repo, branch: branches[0]! },
     { prompt: opts.prompt, defaultPrompt: `/loop-item ${ids[0]}. ${brief}`, agent, zeroComments: opts.zeroComments },
     deps.mux,
     (wt) => {
@@ -422,11 +427,19 @@ function requirePlugins(check: (() => PluginProblems) | undefined, agent: AgentK
   warnings.forEach((w) => log(w));
 }
 
+/** The workspace to open: its name, the repo it holds and the branch it claims. */
+interface WorkspaceSpot {
+  name: string;
+  repo: string;
+  branch: string;
+}
+
 /**
  * Create workspace `name` holding `repo` on `branch` and open its tab in the background, or show its tab when it
  * already exists, since you asked for it.
  */
-function openWorkspace(name: string, repo: string, branch: string, prompts: NewTab, mux: Mux = defaultMux(), setup?: (wt: string) => void) {
+function openWorkspace(at: WorkspaceSpot, prompts: NewTab, mux: Mux = defaultMux(), setup?: (wt: string) => void) {
+  const { name, repo, branch } = at;
   const existing = readState().workspaces[name];
 
   if (existing) {

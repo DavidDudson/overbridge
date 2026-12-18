@@ -12,7 +12,7 @@ export function registerBuiltins() {
 
 registerBuiltins();
 
-export { providerFor, registerProvider } from "./registry";
+export { providerFor } from "./registry";
 
 /** The work item id in `branch`, or "" when the repo has no provider or the branch names no item. Reads no network. */
 export function itemIdOf(
@@ -30,6 +30,6 @@ export function itemIdOf(
   }
 }
 
-export { cachedTitle, refreshLineage, refreshTitle, TITLE_TTL_MS } from "./cache";
+export { refreshLineage, refreshTitle, TITLE_TTL_MS } from "./cache";
 
-export type { Provider, WorkItem } from "./provider";
+export type { Provider } from "./provider";

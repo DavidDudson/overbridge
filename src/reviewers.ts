@@ -7,7 +7,7 @@ import { ICON } from "./icons";
  * different from a review that has not landed yet.
  */
 
-export const REVIEWER_STATES = ["reviewing", "reviewed", "changes", "comments", "limited", "skipped", "failed", "none"] as const;
+const REVIEWER_STATES = ["reviewing", "reviewed", "changes", "comments", "limited", "skipped", "failed", "none"] as const;
 
 export type ReviewerState = (typeof REVIEWER_STATES)[number];
 
@@ -71,35 +71,47 @@ function copilot(view: ReviewerView, pr: string): ReviewerStatus {
  * check says whether it is running, skipped (draft, ignored branch) or done.
  */
 function codeRabbit(view: ReviewerView, pr: string): ReviewerStatus {
-  const comments = (view.comments ?? []).filter((c) => CODERABBIT.test(c.author?.login ?? ""));
   const review = view.latestReviews?.find((r) => CODERABBIT.test(r.author?.login ?? ""));
-  const limit = comments.filter((c) => c.body?.includes(RATE_LIMITED)).at(-1);
+  const limit = (view.comments ?? []).filter((c) => CODERABBIT.test(c.author?.login ?? "") && c.body?.includes(RATE_LIMITED)).at(-1);
 
-  if (limit && (!review?.submittedAt || (limit.createdAt ?? "") > review.submittedAt)) {
-    const wait = /available in\s+([^*\n.]+?)\.?\s*\*\*/i.exec(limit.body ?? "")?.[1];
-
-    const limited: ReviewerStatus = { name: "CodeRabbit", state: "limited", url: limit.url ?? pr };
-
-    if (wait) limited.detail = shortDuration(wait);
-
-    return limited;
-  }
+  if (limit && newerThan(limit.createdAt, review?.submittedAt)) return rateLimited(limit, pr);
 
   const check = view.statusCheckRollup?.find((c) => CODERABBIT.test(c.name ?? c.context ?? ""));
-  const url = check?.detailsUrl ?? check?.targetUrl ?? pr;
 
-  if (review) return { name: "CodeRabbit", state: review.state === "CHANGES_REQUESTED" ? "changes" : "reviewed", url: review.url ?? url };
+  if (review) return { name: "CodeRabbit", state: review.state === "CHANGES_REQUESTED" ? "changes" : "reviewed", url: review.url ?? checkUrl(check, pr) };
 
-  if (!check) return { name: "CodeRabbit", state: "none", url: pr };
-  const outcome = check.conclusion || check.state || check.status || "";
+  return check ? { name: "CodeRabbit", state: checkState(check.conclusion || check.state || check.status || ""), url: checkUrl(check, pr) } : { name: "CodeRabbit", state: "none", url: pr };
+}
 
-  if (["SUCCESS", "PASSED"].includes(outcome)) return { name: "CodeRabbit", state: "reviewed", url };
+/** Whether a comment is newer than the last review; any comment is newer than no review. */
+const newerThan = (createdAt: string | undefined, submittedAt: string | undefined): boolean => !submittedAt || (createdAt ?? "") > submittedAt;
 
-  if (["NEUTRAL", "SKIPPED"].includes(outcome)) return { name: "CodeRabbit", state: "skipped", url };
+type ReviewerCheck = NonNullable<ReviewerView["statusCheckRollup"]>[number];
 
-  if (["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED"].includes(outcome)) return { name: "CodeRabbit", state: "failed", url };
+const checkUrl = (check: ReviewerCheck | undefined, pr: string): string => check?.detailsUrl ?? check?.targetUrl ?? pr;
 
-  return { name: "CodeRabbit", state: "reviewing", url };
+type ReviewerComment = NonNullable<ReviewerView["comments"]>[number];
+
+/** CodeRabbit is out of quota; the comment says when it is back. */
+function rateLimited(limit: ReviewerComment, pr: string): ReviewerStatus {
+  const wait = /available in\s+([^*\n.]+?)\.?\s*\*\*/i.exec(limit.body ?? "")?.[1];
+
+  const limited: ReviewerStatus = { name: "CodeRabbit", state: "limited", url: limit.url ?? pr };
+
+  if (wait) limited.detail = shortDuration(wait);
+
+  return limited;
+}
+
+/** What a CodeRabbit check outcome means for the reviewer's state. */
+function checkState(outcome: string): ReviewerState {
+  if (["SUCCESS", "PASSED"].includes(outcome)) return "reviewed";
+
+  if (["NEUTRAL", "SKIPPED"].includes(outcome)) return "skipped";
+
+  if (["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED"].includes(outcome)) return "failed";
+
+  return "reviewing";
 }
 
 /** Both reviewers' statuses for a PR at `pr` (its URL). CodeRabbit is left out when the repo never uses it. */
@@ -170,7 +182,7 @@ const isBotAuthor = (author: { login?: string; __typename?: string } | undefined
 };
 
 /** Unresolved review threads opened by a person: not Copilot, CodeRabbit or another bot, by GitHub's account type or by login. */
-export const countHumanUnresolved = (threads: ThreadNodes): number =>
+const countHumanUnresolved = (threads: ThreadNodes): number =>
   threads.filter((t) => {
     const author = t.comments?.nodes?.[0]?.author;
 

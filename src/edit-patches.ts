@@ -9,7 +9,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson, stringField, type JsonObject, type JsonValue } from "./json";
 import { wsDir } from "./paths";
 
-export const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit"];
+const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit"];
 
 /** Past this size the file is cut to its newest half, so it never grows without end. */
 export const EDITS_MAX_BYTES = 1_000_000;
@@ -73,8 +73,16 @@ const newestHalf = (text: string) => {
   return `${lines.slice(Math.floor(lines.length / 2)).join("\n")}\n`;
 };
 
-export function recordEdit(meta: string, ws: string, tool: string | undefined, id: string | undefined, input: JsonObject | undefined, response: JsonValue | undefined) {
-  const record = editRecord(ws, tool, id, input, response);
+/** The fields of a finished tool call that decide whether it was an edit. */
+export interface EditCall {
+  tool?: string | undefined;
+  id?: string | undefined;
+  input?: JsonObject | undefined;
+  response?: JsonValue | undefined;
+}
+
+export function recordEdit(meta: string, ws: string, call: EditCall) {
+  const record = editRecord(ws, call.tool, call.id, call.input, call.response);
 
   if (!record) return;
 

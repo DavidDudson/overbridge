@@ -293,6 +293,9 @@ describe("upgrade on pnpm 11+, one install folder per global package", () => {
     expect(w.lines).toContain(`warning: another ${PACKAGE_NAME}@2.0.0 is installed at ${w.link}; using ${fresh}`);
   });
 
+});
+
+describe("upgrade on pnpm 11+, picking the copy pnpm wrote", () => {
   test("picks the copy pnpm just wrote over a leftover at the same version that sorts first", () => {
     const w = world("1.0.0", "2.0.0", PnpmLayout.Isolated);
     const run = w.deps.run;

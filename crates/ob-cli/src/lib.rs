@@ -68,7 +68,10 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
         }
         ["config", "get", rest @ ..] => config_get::get(env, git, rest),
         ["repo", "ls" | "list"] => repos::list(env),
-        ["ext", rest @ ..] => ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest),
+        ["ext", rest @ ..] => {
+            return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)
+                .map_or_else(Outcome::Failed, Outcome::Done);
+        }
         ["worklist", "show", ..] => worklist::show(env, git),
         ["logs", rest @ ..] => logs::run(env, rest),
         ["help" | "-h" | "--help"] | [] => {

@@ -42,13 +42,13 @@ describe("listTimeouts and renderTimeouts", () => {
   });
 
   test("draws a row per command and a rule for the selected one", () => {
-    const lines = renderTimeouts(listTimeouts(rows, { column: "command", desc: true }), 0, 0, 20, 140, "24h", undefined, 7).map(strip);
+    const lines = renderTimeouts(listTimeouts(rows, { column: "command", desc: true }), { selected: 0, offset: 0 }, { height: 20, width: 140, windowLabel: "24h" }).map(strip);
 
     expect(lines.some((l) => l.includes("nx run portal:build") && l.includes("120s"))).toBe(true);
     expect(lines.some((l) => l.includes("timeout-rules") && l.includes("seconds: 180"))).toBe(true);
   });
 
   test("says so when there are no runs", () => {
-    expect(renderTimeouts([], 0, 0, 20, 100, "24h", undefined, 7).map(strip).some((l) => l.includes("no check runs"))).toBe(true);
+    expect(renderTimeouts([], { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "24h" }).map(strip).some((l) => l.includes("no check runs"))).toBe(true);
   });
 });

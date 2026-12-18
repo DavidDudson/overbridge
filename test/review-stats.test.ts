@@ -18,8 +18,8 @@ const panel = (at: number, tree: string, reviewers: ReviewerTally[], skipped: st
 describe("reviewRecord", () => {
   test("keeps the plan's branch, head, tree, PR and size, and leaves out what it lacks", () => {
     const plan = { scope: { branch: "feat/x", head: "abc", tree: "t1" }, size: { lines: 12 }, pr: { number: 7 }, skipped: [{ name: "shell" }] };
-    expect(reviewRecord(plan, [tally("ui")], true, 5, "app")).toEqual({ kind: "review", at: 5, own: true, reviewers: [tally("ui")], skipped: ["shell"], repo: "app", branch: "feat/x", head: "abc", tree: "t1", pr: 7, lines: 12, skippedWhy: [{ name: "shell", reason: "" }], status: "ok" });
-    expect(reviewRecord(undefined, [], false, 5, undefined)).toEqual({ kind: "review", at: 5, own: false, reviewers: [], skipped: [], status: "skipped" });
+    expect(reviewRecord(plan, [tally("ui")], { own: true, at: 5, repo: "app" })).toEqual({ kind: "review", at: 5, own: true, reviewers: [tally("ui")], skipped: ["shell"], repo: "app", branch: "feat/x", head: "abc", tree: "t1", pr: 7, lines: 12, skippedWhy: [{ name: "shell", reason: "" }], status: "ok" });
+    expect(reviewRecord(undefined, [], { own: false, at: 5 })).toEqual({ kind: "review", at: 5, own: false, reviewers: [], skipped: [], status: "skipped" });
   });
 });
 
@@ -71,7 +71,7 @@ describe("the second-generation record", () => {
   const plan = { scope: { branch: "feat/x", head: "abcdef123", tree: "t1", base: "origin/main" }, trigger: "ship-pr" as const, startedAt: 1000, codeReview: true, panel: "guards", skipped: [{ name: "shell", reason: "no shell files" }] };
 
   test("keeps the run id, trigger, base, wall time, skip reasons and the built-in review", () => {
-    const r = reviewRecord(plan, [tally("ui")], true, 4000, "app");
+    const r = reviewRecord(plan, [tally("ui")], { own: true, at: 4000, repo: "app" });
     expect(r).toMatchObject({ base: "origin/main", trigger: "ship-pr", startedAt: 1000, wallMs: 3000, codeReview: true, panel: "guards", skippedWhy: [{ name: "shell", reason: "no shell files" }], status: "ok" });
     expect(r.run).toBe(`${(1000).toString(36)}-abcdef1`);
   });

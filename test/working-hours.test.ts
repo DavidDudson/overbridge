@@ -79,7 +79,7 @@ describe("weekly limit with working hours", () => {
   });
 
   test("the burn is per working hour and the limit lands at the reset", () => {
-    const s = foldLimit([{ kind: "limit-sample", at: thursdayEvening, weekly: { pct: 80, resetsAt } }], "weekly", 0, thursdayEvening, HOUR_MS, NINE_TO_FIVE)!;
+    const s = foldLimit([{ kind: "limit-sample", at: thursdayEvening, weekly: { pct: 80, resetsAt } }], "weekly", 0, thursdayEvening, { maxGapMs: HOUR_MS, workingHours: NINE_TO_FIVE })!;
 
     expect(s.burnPerHour).toBeCloseTo(80 / 28, 2);
     expect(s.projectedPct).toBe(100);
@@ -90,8 +90,8 @@ describe("weekly limit with working hours", () => {
   test("the five-hour window keeps wall time", () => {
     const sessionReset = thursdayEvening / 1000 + 2 * 3600;
     const sample = { kind: "limit-sample" as const, at: thursdayEvening, fiveHour: { pct: 60, resetsAt: sessionReset } };
-    const wall = foldLimit([sample], "fiveHour", 0, thursdayEvening, HOUR_MS)!;
-    const working = foldLimit([sample], "fiveHour", 0, thursdayEvening, HOUR_MS, NINE_TO_FIVE)!;
+    const wall = foldLimit([sample], "fiveHour", 0, thursdayEvening, { maxGapMs: HOUR_MS })!;
+    const working = foldLimit([sample], "fiveHour", 0, thursdayEvening, { maxGapMs: HOUR_MS, workingHours: NINE_TO_FIVE })!;
 
     expect(working).toEqual(wall);
     expect(wall.burnPerHour).toBe(20);
@@ -103,8 +103,8 @@ describe("weekly limit with working hours", () => {
     const sample = (at: number) => ({ kind: "limit-sample" as const, at, weekly: { pct: 20, resetsAt: mondayReset } });
     const tenth = local(7, 13, 30);
 
-    expect(foldLimit([sample(tenth)], "weekly", 0, tenth, HOUR_MS, NINE_TO_FIVE)!.burnPerHour).toBeCloseTo(20 / 3.5, 2);
-    expect(foldLimit([sample(tenth - 60_000)], "weekly", 0, tenth - 60_000, HOUR_MS, NINE_TO_FIVE)!.burnPerHour).toBeUndefined();
+    expect(foldLimit([sample(tenth)], "weekly", 0, tenth, { maxGapMs: HOUR_MS, workingHours: NINE_TO_FIVE })!.burnPerHour).toBeCloseTo(20 / 3.5, 2);
+    expect(foldLimit([sample(tenth - 60_000)], "weekly", 0, tenth - 60_000, { maxGapMs: HOUR_MS, workingHours: NINE_TO_FIVE })!.burnPerHour).toBeUndefined();
     expect(limitColor({ pct: 20, resetsAt: mondayReset }, WEEK_SECS, tenth / 1000, NINE_TO_FIVE)).toBe("red");
     expect(limitColor({ pct: 20, resetsAt: mondayReset }, WEEK_SECS, (tenth - 60_000) / 1000, NINE_TO_FIVE)).toBe("green");
   });

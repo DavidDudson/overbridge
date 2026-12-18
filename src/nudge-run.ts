@@ -119,34 +119,35 @@ interface Planned {
   shared: string[];
 }
 
-/**
- * Nudge each idle workspace whose PRs have needs: one message per workspace and repo, listing every layer of a stack bottom
- * to top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
- * `sent` are the workspaces a trigger already messaged this tick.
- */
-export function nudgeTick(deps: NudgeDeps, read: { rows: readonly PrRow[] }, config: WatchConfig, report: NudgeReport, sent: ReadonlySet<string>, tickRed?: Map<string, MainBreak>): void {
-  if (!config.nudge || !deps.nudge) return;
+/** What the tick that calls `nudgeTick` already did: the workspaces it messaged, and the default-branch breaks it found. */
+interface NudgeTickInputs {
+  sent: ReadonlySet<string>;
+  red?: Map<string, MainBreak> | undefined;
+}
 
-  const state = deps.state();
-  const now = deps.now();
-  const nowIso = new Date(now).toISOString();
-  const units = dedupe(deps, state, unitsOf(deps, state), report);
+const layersOf = (state: State, rows: readonly PrRow[], u: Unit) =>
+  u.prs.flatMap((pr) => (nudgeable(state, u.slug, pr) ? [{ pr, row: rowOf(rows, u.slug, pr) }] : [])).flatMap((l) => (l.row ? [{ pr: l.pr, row: l.row }] : []));
 
-  const layersOf = (u: Unit) => u.prs.flatMap((pr) => (nudgeable(state, u.slug, pr) ? [{ pr, row: rowOf(read.rows, u.slug, pr) }] : [])).flatMap((l) => (l.row ? [{ pr: l.pr, row: l.row }] : []));
-  const failingSlugs = [...new Set(units.filter((u) => layersOf(u).some((l) => l.row.ci === "failure" && l.row.failing?.length)).map((u) => u.slug))];
-  const red = tickRed ?? (failingSlugs.length ? (deps.mainRed?.(failingSlugs) ?? new Map<string, MainBreak>()) : new Map<string, MainBreak>());
-  const mainOf = (slug: string) => mainBreakOf(red, slug);
+type UnitLayers = ReturnType<typeof layersOf>;
 
-  const planned: Planned[] = units.map((unit) => {
-    const main = mainOf(unit.slug);
+function planUnits(units: readonly Unit[], layersFor: (u: Unit) => UnitLayers, red: Map<string, MainBreak>, now: number, config: WatchConfig): Planned[] {
+  return units.map((unit) => {
+    const main = mainBreakOf(red, unit.slug);
     const reds = new Set(main?.failing ?? []);
-    const layers = layersOf(unit).map((l) => ({ pr: l.pr, url: l.row.url, row: l.row }));
+    const layers = layersFor(unit).map((l) => ({ pr: l.pr, url: l.row.url, row: l.row }));
     const shared = [...new Set(layers.flatMap((l) => (l.row.failing ?? []).filter((f) => reds.has(f))))].toSorted();
 
     return { unit, shared, layers: layers.map((l) => ({ pr: l.pr, url: l.url, needs: needsOf(l.row, main, draftHoldOf(l.row, now, config.draftHoldHours)), failing: l.row.failing ?? [] })) };
   });
+}
 
-  // one workspace per repo fixes a break on the default branch; the others leave it
+/** One workspace per repo fixes a break on the default branch; the others leave it. */
+interface FixerRoute {
+  fixers: Map<string, string>;
+  mainFix: Record<string, string>;
+}
+
+function routeFixers(planned: readonly Planned[], red: Map<string, MainBreak>, state: State): FixerRoute {
   const fixers = new Map<string, string>();
   const mainFix: Record<string, string> = {};
 
@@ -161,18 +162,43 @@ export function nudgeTick(deps: NudgeDeps, read: { rows: readonly PrRow[] }, con
     }
   }
 
-  if (JSON.stringify(mainFix) !== JSON.stringify(state.mainFix ?? {}) && (failingSlugs.length || Object.keys(state.mainFix ?? {}).length)) {
-    deps.update((s) => {
-      if (Object.keys(mainFix).length) s.mainFix = mainFix;
-      else delete s.mainFix;
-    });
-  }
+  return { fixers, mainFix };
+}
+
+function saveMainFix(deps: NudgeDeps, state: State, mainFix: Record<string, string>, hadReds: boolean): void {
+  if (JSON.stringify(mainFix) === JSON.stringify(state.mainFix ?? {}) || !(hadReds || Object.keys(state.mainFix ?? {}).length)) return;
+
+  deps.update((s) => {
+    if (Object.keys(mainFix).length) s.mainFix = mainFix;
+    else delete s.mainFix;
+  });
+}
+
+/**
+ * Nudge each idle workspace whose PRs have needs: one message per workspace and repo, listing every layer of a stack bottom
+ * to top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
+ * `tick.sent` are the workspaces a trigger already messaged this tick.
+ */
+export function nudgeTick(deps: NudgeDeps, read: { rows: readonly PrRow[] }, config: WatchConfig, report: NudgeReport, tick: NudgeTickInputs): void {
+  if (!config.nudge || !deps.nudge) return;
+
+  const state = deps.state();
+  const now = deps.now();
+  const nowIso = new Date(now).toISOString();
+  const units = dedupe(deps, state, unitsOf(deps, state), report);
+  const layersFor = (u: Unit) => layersOf(state, read.rows, u);
+  const failingSlugs = [...new Set(units.filter((u) => layersFor(u).some((l) => l.row.ci === "failure" && l.row.failing?.length)).map((u) => u.slug))];
+  const red = tick.red ?? (failingSlugs.length ? (deps.mainRed?.(failingSlugs) ?? new Map<string, MainBreak>()) : new Map<string, MainBreak>());
+  const planned = planUnits(units, layersFor, red, now, config);
+  const { fixers, mainFix } = routeFixers(planned, red, state);
+
+  saveMainFix(deps, state, mainFix, failingSlugs.length > 0);
 
   const live = new Set<string>();
 
   for (const p of planned) {
     live.add(p.unit.key);
-    nudgeUnit(deps, state, p, { red, fixers, config, report, sent, now, nowIso });
+    nudgeUnit(deps, state, p, { red, fixers, config, report, sent: tick.sent, now, nowIso });
   }
 
   // a unit that no longer exists leaves no record behind
@@ -195,6 +221,70 @@ interface Ctx {
   nowIso: string;
 }
 
+/** Thaw an iceboxed workspace that has needs, so the next tick can nudge it. */
+function thawForNudge(deps: NudgeDeps, unit: Unit, ctx: Ctx): void {
+  if (!ctx.config.nudgeThaw || !deps.thaw || ctx.report.thawed.includes(unit.ws)) return;
+
+  try {
+    deps.thaw(unit.ws);
+    ctx.report.thawed.push(unit.ws);
+    deps.log(`${unit.key}: thawed ${unit.ws} to nudge it next tick`);
+  } catch (e) {
+    deps.log(`${unit.key}: could not thaw ${unit.ws}: ${errorMessage(e)}`);
+  }
+}
+
+/** Never a busy agent, one a trigger just messaged, or one woken lately. */
+const notNudgeable = (deps: NudgeDeps, state: State, unit: Unit, ctx: Ctx): boolean =>
+  ctx.sent.has(unit.ws) || !isResting(deps.agent(unit.ws).state) || ctx.now - lastFiredMs(state, unit) < ctx.config.nudgeCooldownMinutes * 60_000;
+
+/** A unit's nudge, and how it went. */
+interface Send {
+  unit: Unit;
+  rec: NudgeRecord | undefined;
+  hash: ReturnType<typeof needHash>;
+  prs: string[];
+  prompt: string;
+  needyCount: number;
+}
+
+function sendNudge(deps: NudgeDeps, job: Send, ctx: Ctx): string {
+  const { unit, rec, hash, prs } = job;
+
+  try {
+    deps.nudge!(unit.ws, job.prompt);
+    deps.update((s) => {
+      s.nudges = { ...s.nudges, [unit.key]: { ...recordSent(rec, hash, ctx.nowIso), prs } };
+    });
+
+    return `nudged ${unit.ws} (${job.needyCount} PR${job.needyCount === 1 ? "" : "s"} with needs)`;
+  } catch (e) {
+    deps.update((s) => {
+      const failed: NudgeRecord = { hash: rec?.hash ?? hash, at: rec?.at ?? ctx.nowIso, count: rec?.count ?? 0, prs, failedAt: ctx.nowIso };
+
+      if (rec?.flagged) failed.flagged = rec.flagged;
+      s.nudges = { ...s.nudges, [unit.key]: failed };
+    });
+
+    return `failed: ${errorMessage(e)}; retrying after ${ctx.config.nudgeCooldownMinutes}m`;
+  }
+}
+
+/** A unit stuck on the same needs after the most nudges: say so once, in @prs, and stop nudging. */
+function flagStuck(deps: NudgeDeps, unit: Unit, needy: readonly PlannedLayer[], rec: NudgeRecord | undefined, ctx: Ctx): void {
+  const prs = unit.prs.map((pr) => watchKey(unit.slug, pr));
+  ctx.report.stuck.push({ key: unit.key, ws: unit.ws, needs: needy.flatMap((l) => l.needs.map((n) => n.text)).join("; ") });
+
+  if (rec?.flagged) return;
+
+  deps.update((s) => {
+    const current = s.nudges?.[unit.key];
+
+    if (current) s.nudges = { ...s.nudges, [unit.key]: { ...current, flagged: ctx.nowIso, prs } };
+  });
+  deps.log(`${unit.key}: still needs the same after ${rec?.count} nudges; flagged in @prs, not nudged again`);
+}
+
 function nudgeUnit(deps: NudgeDeps, state: State, p: Planned, ctx: Ctx): void {
   const { unit } = p;
   const fixer = ctx.fixers.get(unit.slug.toLowerCase());
@@ -213,62 +303,19 @@ function nudgeUnit(deps: NudgeDeps, state: State, p: Planned, ctx: Ctx): void {
     return;
   }
 
-  if (isIceboxed(unit.w)) {
-    if (ctx.config.nudgeThaw && deps.thaw && !ctx.report.thawed.includes(unit.ws)) {
-      try {
-        deps.thaw(unit.ws);
-        ctx.report.thawed.push(unit.ws);
-        deps.log(`${unit.key}: thawed ${unit.ws} to nudge it next tick`);
-      } catch (e) {
-        deps.log(`${unit.key}: could not thaw ${unit.ws}: ${errorMessage(e)}`);
-      }
-    }
+  if (isIceboxed(unit.w)) return thawForNudge(deps, unit, ctx);
 
-    return;
-  }
-
-  // never a busy agent, one a trigger just messaged, or one woken lately
-  if (ctx.sent.has(unit.ws) || !isResting(deps.agent(unit.ws).state) || ctx.now - lastFiredMs(state, unit) < ctx.config.nudgeCooldownMinutes * 60_000) return;
+  if (notNudgeable(deps, state, unit, ctx)) return;
 
   const decision = decideNudge(rec, hash, ctx.now, { cooldownMinutes: ctx.config.nudgeCooldownMinutes, maxNudges: ctx.config.nudgeMax });
-  const prs = unit.prs.map((pr) => watchKey(unit.slug, pr));
 
   if (decision.act === "hold") return;
 
-  if (decision.act === "flag") {
-    ctx.report.stuck.push({ key: unit.key, ws: unit.ws, needs: needy.flatMap((l) => l.needs.map((n) => n.text)).join("; ") });
+  if (decision.act === "flag") return flagStuck(deps, unit, needy, rec, ctx);
 
-    if (!rec?.flagged) {
-      deps.update((s) => {
-        const current = s.nudges?.[unit.key];
-
-        if (current) s.nudges = { ...s.nudges, [unit.key]: { ...current, flagged: ctx.nowIso, prs } };
-      });
-      deps.log(`${unit.key}: still needs the same after ${rec?.count} nudges; flagged in @prs, not nudged again`);
-    }
-
-    return;
-  }
-
-  const role = mainRole(unit.ws, fixer, p.shared, main);
-  const prompt = nudgeMessage(layers, role);
-  let outcome: string;
-
-  try {
-    deps.nudge!(unit.ws, prompt);
-    outcome = `nudged ${unit.ws} (${needy.length} PR${needy.length === 1 ? "" : "s"} with needs)`;
-    deps.update((s) => {
-      s.nudges = { ...s.nudges, [unit.key]: { ...recordSent(rec, hash, ctx.nowIso), prs } };
-    });
-  } catch (e) {
-    outcome = `failed: ${errorMessage(e)}; retrying after ${ctx.config.nudgeCooldownMinutes}m`;
-    deps.update((s) => {
-      const failed: NudgeRecord = { hash: rec?.hash ?? hash, at: rec?.at ?? ctx.nowIso, count: rec?.count ?? 0, prs, failedAt: ctx.nowIso };
-
-      if (rec?.flagged) failed.flagged = rec.flagged;
-      s.nudges = { ...s.nudges, [unit.key]: failed };
-    });
-  }
+  const prompt = nudgeMessage(layers, mainRole(unit.ws, fixer, p.shared, main));
+  const prs = unit.prs.map((pr) => watchKey(unit.slug, pr));
+  const outcome = sendNudge(deps, { unit, rec, hash, prs, prompt, needyCount: needy.length }, ctx);
 
   deps.log(`${unit.key}: ${outcome}`);
   ctx.report.nudged.push({ key: unit.key, ws: unit.ws, prompt, outcome });

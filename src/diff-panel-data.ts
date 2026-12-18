@@ -43,7 +43,7 @@ export function turnTargets(ws: string, turn: RingTurn, treeNow: (dir: string) =
 const lost = (title: string, why: string): PanelDoc => ({ title, files: [], failed: [why] });
 
 /** The files of the turn that began at `at`. */
-export function loadTurn(ws: string, at: number): PanelDoc {
+function loadTurn(ws: string, at: number): PanelDoc {
   const title = `turn ${clock(at)}`;
   const turn = turnAt(readTurnRing(metaDir(), ws), at);
 
@@ -72,7 +72,7 @@ export function editFile(path: string, patch: string): LoadedFile | undefined {
 }
 
 /** One edit's hunk; when the hook never recorded it (a shell command wrote the file) that file's change in the turn the click came from. */
-export function loadEdit(ws: string, target: Extract<PanelTarget, { kind: "edit" }>): PanelDoc {
+function loadEdit(ws: string, target: Extract<PanelTarget, { kind: "edit" }>): PanelDoc {
   const rel = relative(wsDir(ws), target.path);
   const title = `edit · ${rel.startsWith("..") ? target.path : rel}`;
   const record = readEdit(metaDir(), ws, target.id);

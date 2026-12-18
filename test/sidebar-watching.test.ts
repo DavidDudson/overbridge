@@ -47,7 +47,7 @@ describe("the Watching group", () => {
     expect(sorted.map((_, i) => startsLane(sorted, i))).toEqual([false, true, false, true, false]);
     const heights = entryHeights(sorted, 30);
     expect(heights[1]).toBe(heights[2]! + 1);
-    const rows = plain(renderSidebar(sorted, 0, 0, 30, 30, undefined, 0));
+    const rows = plain(renderSidebar(sorted, 0, { offset: 0, height: 30, width: 30, limits: undefined, now: 0 }));
     const header = rows.findIndex((r) => r.includes(`${WATCHING_GLYPH} Watching`));
     const b = rows.findIndex((r) => /\s󰄬 b\s/.test(r));
 

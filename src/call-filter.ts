@@ -19,11 +19,11 @@ export const CHECK_KINDS: readonly FilterKind[] = [FilterKind.All, FilterKind.Sl
 export const COMMAND_KINDS: readonly FilterKind[] = [FilterKind.All, FilterKind.Slow, FilterKind.Failed];
 
 /** The slow thresholds `t` cycles (ms), and the large-output ones (characters). */
-export const SLOW_STEPS: readonly number[] = [10_000, 30_000, 60_000, 300_000];
-export const LARGE_STEPS: readonly number[] = [10_000, 50_000, 200_000];
+const SLOW_STEPS: readonly number[] = [10_000, 30_000, 60_000, 300_000];
+const LARGE_STEPS: readonly number[] = [10_000, 50_000, 200_000];
 
-export const DEFAULT_SLOW_MS = 60_000;
-export const DEFAULT_LARGE_CHARS = 50_000;
+const DEFAULT_SLOW_MS = 60_000;
+const DEFAULT_LARGE_CHARS = 50_000;
 
 /** What the pane has chosen: one kind, and the threshold each threshold-kind keeps. */
 export interface CallFilter {
@@ -86,7 +86,7 @@ export const criteriaOf = (filter: CallFilter): Criteria => {
   }
 };
 
-export const isEmptyCriteria = (c: Criteria) => c.slowerThanMs === undefined && !c.failed && !c.retried && c.largerThanChars === undefined;
+const isEmptyCriteria = (c: Criteria) => c.slowerThanMs === undefined && !c.failed && !c.retried && c.largerThanChars === undefined;
 
 /** `30s`, `1m`, `1.5h`, `500ms` or bare seconds as milliseconds; undefined when it is none of those. */
 export function parseDuration(text: string): number | undefined {
@@ -111,8 +111,17 @@ export function parseSize(text: string): number | undefined {
   return n > 0 ? n : undefined;
 }
 
+interface RetryAccessors<T> {
+  group: (t: T) => string;
+  kindOf: (t: T) => string | undefined;
+  start: (t: T) => number;
+  end: (t: T) => number;
+  id: (t: T) => string;
+}
+
 /** Ids of the entries whose next entry in the same group (and turn, when it has one) has the same kind of call. `kindOf` returning undefined means unknown, never a retry. */
-function retriedOf<T>(items: readonly T[], group: (t: T) => string, kindOf: (t: T) => string | undefined, start: (t: T) => number, end: (t: T) => number, id: (t: T) => string): Set<string> {
+function retriedOf<T>(items: readonly T[], by: RetryAccessors<T>): Set<string> {
+  const { group, kindOf, start, end, id } = by;
   const byGroup = new Map<string, T[]>();
 
   for (const item of items) byGroup.set(group(item), [...(byGroup.get(group(item)) ?? []), item]);
@@ -144,7 +153,7 @@ export function filterCalls(calls: readonly RecentCall[], criteria: Criteria): R
   if (isEmptyCriteria(criteria)) return [...calls];
 
   const retried = criteria.retried
-    ? retriedOf(calls, (c) => `${c.ws}#${c.turn}`, callKind, (c) => c.start, (c) => c.end ?? c.start, (c) => `${c.ws}@${c.id}`)
+    ? retriedOf(calls, { group: (c) => `${c.ws}#${c.turn}`, kindOf: callKind, start: (c) => c.start, end: (c) => c.end ?? c.start, id: (c) => `${c.ws}@${c.id}` })
     : undefined;
 
   return calls.filter(
@@ -164,7 +173,7 @@ export function filterChecks(rows: readonly RecentCheck[], criteria: Criteria): 
   if (criteria.largerThanChars !== undefined) return [];
 
   const key = (r: RecentCheck) => `${r.ws}@${r.record.at}@${r.record.full ?? r.record.command}`;
-  const retried = criteria.retried ? retriedOf(rows, (r) => r.ws, (r) => `${r.record.repo}:${r.record.full ?? r.record.command}`, (r) => r.record.at - r.record.runMs, (r) => r.record.at, key) : undefined;
+  const retried = criteria.retried ? retriedOf(rows, { group: (r) => r.ws, kindOf: (r) => `${r.record.repo}:${r.record.full ?? r.record.command}`, start: (r) => r.record.at - r.record.runMs, end: (r) => r.record.at, id: key }) : undefined;
 
   return rows.filter(
     (r) =>

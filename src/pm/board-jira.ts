@@ -67,7 +67,7 @@ const isEpic = (issue: RawIssue) => /^epic$/i.test(typeOf(issue) ?? "");
 const EPIC_LOOKUPS = 2;
 
 /** The epic above `issue`: its parent when that is an epic, else its parent's epic, found in `known`. */
-export function epicOf(issue: RawIssue, known: ReadonlyMap<string, RawIssue>, depth = 0): RawIssue | undefined {
+function epicOf(issue: RawIssue, known: ReadonlyMap<string, RawIssue>, depth = 0): RawIssue | undefined {
   const parentKey = issue.fields?.parent?.key;
   const parent = parentKey ? known.get(parentKey) : undefined;
 
@@ -88,43 +88,44 @@ export function rowsFromJiraRaw(reply: string, project: string, repos: string[],
   const base = site?.replace(/\/+$/, "");
   const known = new Map([...issues, ...ancestors].map((i) => [i.key, i] as const));
 
-  return issues.map((i): WorkRow => {
-    const f = i.fields ?? {};
-    const priority = priorityFromJira(f.priority?.name ?? undefined);
-    const type = (f.issueType ?? f.issuetype)?.name;
+  return issues.map((i) => workRow(i, project, repos, base, known));
+}
 
-    const row: WorkRow = {
-      repo: project,
-      repos,
-      id: i.key,
-      title: f.summary ?? "",
-      url: base ? `${base}/browse/${i.key}` : "",
-      status: statusFromColumn(f.status?.name),
-      labels: f.labels ?? [],
-      blockedBy: openBlockers(i),
-      updatedAt: f.updated ?? "",
-    };
+/** The row fields an epic gives: its key, and its title when it has one. */
+function epicFields(epic: RawIssue | undefined): Pick<WorkRow, "epic" | "epicTitle"> {
+  if (!epic) return {};
 
-    if (f.parent?.key) row.parent = f.parent.key;
+  return epic.fields?.summary ? { epic: epic.key, epicTitle: epic.fields.summary } : { epic: epic.key };
+}
 
-    const epic = epicOf(i, known);
+/** One listed ticket as a row, with its epic and the optional fields only when the ticket has them. */
+function workRow(i: RawIssue, project: string, repos: string[], base: string | undefined, known: ReadonlyMap<string, RawIssue>): WorkRow {
+  const f = i.fields ?? {};
+  const priority = priorityFromJira(f.priority?.name ?? undefined);
+  const type = (f.issueType ?? f.issuetype)?.name;
 
-    if (epic) {
-      row.epic = epic.key;
+  const row: WorkRow = {
+    repo: project,
+    repos,
+    id: i.key,
+    title: f.summary ?? "",
+    url: base ? `${base}/browse/${i.key}` : "",
+    status: statusFromColumn(f.status?.name),
+    labels: f.labels ?? [],
+    blockedBy: openBlockers(i),
+    updatedAt: f.updated ?? "",
+  };
 
-      if (epic.fields?.summary) {
-        row.epicTitle = epic.fields.summary;
-      }
-    }
+  if (f.parent?.key) row.parent = f.parent.key;
+  Object.assign(row, epicFields(epicOf(i, known)));
 
-    if (priority !== undefined) row.priority = priority;
+  if (priority !== undefined) row.priority = priority;
 
-    if (type) {
-      row.type = type;
-    }
+  if (type) {
+    row.type = type;
+  }
 
-    return row;
-  });
+  return row;
 }
 
 /** The JQL the work list runs: this project's open tickets assigned to the signed-in user, narrowed by `filter`. */
@@ -149,7 +150,7 @@ export type TicketReader = (key: string) => RawIssue | undefined;
 export const PARENT_TTL_MS = 10 * 60_000;
 
 /** One ticket from `jira issue view --raw` (or the cache), cut to what `epicOf` reads; undefined when it is not a ticket. */
-export function parseTicket(text: string): RawIssue | undefined {
+function parseTicket(text: string): RawIssue | undefined {
   try {
     const parsed: JsonValue = JSON.parse(text);
 

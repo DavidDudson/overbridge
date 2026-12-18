@@ -140,7 +140,7 @@ export const comparatorFor = (tickets: readonly Ticket[], overrides: QueueOverri
   tickets.some((t) => t.rank === undefined) ? byQueueOrder : queueComparator(overrides);
 
 /** The live tickets that sort ahead of `me`. */
-export const aheadOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] => live.filter((t) => cmp(t, me) < 0);
+const aheadOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] => live.filter((t) => cmp(t, me) < 0);
 
 /** The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy slot, never one that could start, so lights cannot starve it. */
 export const blockersOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator, slotFull: boolean): Ticket[] =>
@@ -272,7 +272,7 @@ function tryReview(ws: string): boolean {
   }
 }
 
-export const timedOutMessage = (limitSeconds: number): string =>
+const timedOutMessage = (limitSeconds: number): string =>
   `stopped after ${limitSeconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml`;
 
 const isRunning = (t: Ticket) => t.runPid !== undefined;
@@ -307,15 +307,20 @@ export interface Machine {
   cpuPercent?: number;
 }
 
-/** Whether `me` may start now, given the live queue, or what holds it back. */
-export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machine: Machine, nowMs: number, overrides: QueueOverrides = {}): Gate {
-  if (!blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings)).every(isRunning)) {
-    return Gate.Queue;
-  }
+/** `gateFor` under `overrides`: the queue positions the queue view moved tickets to. */
+export const gateWith =
+  (overrides: QueueOverrides) =>
+  (me: Ticket, live: Ticket[], settings: CheckQueue, machine: Machine, nowMs: number): Gate => {
+    if (!blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings)).every(isRunning)) {
+      return Gate.Queue;
+    }
 
-  // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
-  return capGate(me, live.filter(isRunning), settings, machine, nowMs);
-}
+    // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
+    return capGate(me, live.filter(isRunning), settings, machine, nowMs);
+  };
+
+/** Whether `me` may start now, given the live queue, or what holds it back. */
+export const gateFor = gateWith({});
 
 function capGate(me: Ticket, running: readonly Ticket[], settings: CheckQueue, machine: Machine, nowMs: number): Gate {
   // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
@@ -491,7 +496,7 @@ export function recordCheck(me: Ticket, startedMs: number, endedMs: number | und
   if (nx) end.nx = nx;
 
   if (limitSeconds !== undefined) end.limitS = limitSeconds;
-  appendCheck(me, startedMs, endedMs, end, store, waitsMs);
+  appendCheck(me, startedMs, endedMs, end, { store, waitsMs });
 
   // a check that never ran, or that the queue stopped for its time limit or a CPU stall, says nothing about the code
   if (endedMs !== undefined && !NO_VERDICT.has(exit)) {
@@ -501,10 +506,18 @@ export function recordCheck(me: Ticket, startedMs: number, endedMs: number | und
 
 /** Append a run someone stopped (`STOP_SIGNALS`), so history does not count it as the command failing. Never throws. */
 export function recordKilled(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, { store = historyStore(), waitsMs = {} }: Omit<RecordOptions, "nx"> = {}) {
-  appendCheck(me, startedMs, endedMs, { exit, killed: true }, store, waitsMs);
+  appendCheck(me, startedMs, endedMs, { exit, killed: true }, { store, waitsMs });
 }
 
-function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed" | "nx" | "limitS">, store: HistoryStore, waitsMs: WaitsMs) {
+/** Where a run is appended, and what held it back while it queued. */
+interface RecordSink {
+  store: HistoryStore;
+  waitsMs: WaitsMs;
+}
+
+function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed" | "nx" | "limitS">, sink: RecordSink) {
+  const { store, waitsMs } = sink;
+
   try {
     const record: CheckRecord = {
       kind: "check",
@@ -535,7 +548,7 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
   }
 }
 
-export const withRemainder = (waitsMs: WaitsMs, queuedMs: number, cause: WaitCause): WaitsMs => addWaits(waitsMs, { [cause]: Math.max(0, queuedMs - totalWaitMs(waitsMs)) });
+const withRemainder = (waitsMs: WaitsMs, queuedMs: number, cause: WaitCause): WaitsMs => addWaits(waitsMs, { [cause]: Math.max(0, queuedMs - totalWaitMs(waitsMs)) });
 
 const label = (t: Ticket) => `${t.ws}/${t.repo}: ${t.command}`;
 
@@ -587,10 +600,69 @@ export interface WaitOutcome {
   waitsMs: WaitsMs;
 }
 
-/** Wait until `me` may start (see `gateFor`). `onWait` gets the split so far after each poll, so a run stopped while queued can record it. */
-export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock, onWait: (waitsMs: WaitsMs, open?: { cause: WaitCause; atMs: number }) => void = () => {}): Promise<WaitOutcome> {
+/** What `waitForStart` can be given: the clock it waits by, and a call after each poll with the split so far. */
+interface WaitHooks {
+  clock?: Clock;
+  /** Gets the split so far after each poll, so a run stopped while queued can record it. */
+  onWait?: (waitsMs: WaitsMs, open?: { cause: WaitCause; atMs: number }) => void;
+}
+
+/** One poll's view of the machine and the queue, for what the wait says. */
+interface WaitView {
+  gate: Exclude<Gate, typeof Gate.Start>;
+  settings: CheckQueue;
+  live: Ticket[];
+  ahead: Ticket[];
+  now: number;
+  machine: Machine;
+}
+
+/** What the queue is running, and how far the machine is over its load or CPU limit. */
+interface WaitDescription {
+  runningNow: string;
+  overMachine: string;
+}
+
+function describeWait(v: WaitView): WaitDescription {
+  const { settings } = v;
+  const { cores, load1, cpuPercent } = v.machine;
+  const running = v.live.filter(isRunning);
+  const runningNow = running.length ? `running: ${running.map(label).join("; ")}` : "nothing running yet";
+  const unsettled = unsettledLoad(running, v.now);
+
+  if (v.gate !== Gate.Cpu) {
+    return { runningNow, overMachine: `load ${(load1 + unsettled).toFixed(2)} is over ${((cores * settings.maxLoadPercent) / 100).toFixed(1)} (${settings.maxLoadPercent}% of ${cores} cores)` };
+  }
+
+  const busy = cpuPercent === undefined ? "CPU not sampled yet" : `CPU ${Math.round(effectiveCpuPercent(cpuPercent, unsettled, cores))}% busy`;
+
+  return { runningNow, overMachine: `${busy}, max-cpu-percent ${settings.maxCpuPercent}` };
+}
+
+const heldByMachine = (gate: Gate): boolean => gate === Gate.Load || gate === Gate.Cpu;
+
+function giveUpLine(v: WaitView): string {
+  const d = describeWait(v);
+
+  return heldByMachine(v.gate)
+    ? `overbridge check: ${d.overMachine} for ${v.settings.waitSeconds}s (wait-seconds); giving up`
+    : `overbridge check: the queue was still busy after ${v.settings.waitSeconds}s (wait-seconds); ${d.runningNow}`;
+}
+
+function waitingLine(v: WaitView, eta: string): string {
+  const { gate, settings } = v;
+  const d = describeWait(v);
+
+  if (heldByMachine(gate)) return `overbridge check: ${d.overMachine}, waiting; ${d.runningNow}${eta}`;
+  const cap = gate === Gate.Parallel ? ` (max-parallel ${settings.maxParallel})` : gate === Gate.Heavy ? ` (heavy-max-parallel ${settings.heavyMaxParallel}: another compile is running)` : "";
+
+  return `overbridge check: waiting behind ${v.ahead.length} in the queue${cap}; ${d.runningNow}${eta}`;
+}
+
+/** Wait until `me` may start (see `gateFor`). */
+export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, hooks: WaitHooks = {}): Promise<WaitOutcome> {
+  const { clock = realClock, onWait = () => {} } = hooks;
   const cores = availableParallelism();
-  const limit = (cores * settings.maxLoadPercent) / 100;
   let announced: string | undefined;
   const readCpu = cpuMeter(cores);
   let waitsMs: WaitsMs = {};
@@ -602,9 +674,8 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     dead.forEach((t) => reap(t, dir));
     const now = clock.now();
     const ahead = blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings));
-    const load1 = loadavg()[0] ?? 0;
-    const cpuPercent = readCpu();
-    const gate = gateFor(me, live, settings, { load1, cores, cpuPercent }, now, overrides);
+    const machine: Machine = { load1: loadavg()[0] ?? 0, cores, cpuPercent: readCpu() };
+    const gate = gateWith(overrides)(me, live, settings, machine, now);
 
     if (last) {
       waitsMs = addWaits(waitsMs, { [last.cause]: now - last.atMs });
@@ -619,20 +690,10 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     // the interval now running, so a run stopped mid-poll can still charge it to its cause
     onWait(waitsMs, last);
 
-    const running = live.filter(isRunning);
-    const runningNow = running.length ? `running: ${running.map(label).join("; ")}` : "nothing running yet";
-    const unsettled = unsettledLoad(running, now);
-    const overLoad = `load ${(load1 + unsettled).toFixed(2)} is over ${limit.toFixed(1)} (${settings.maxLoadPercent}% of ${cores} cores)`;
-    const busy = cpuPercent === undefined ? "CPU not sampled yet" : `CPU ${Math.round(effectiveCpuPercent(cpuPercent, unsettled, cores))}% busy`;
-    const overCpu = `${busy}, max-cpu-percent ${settings.maxCpuPercent}`;
-    const overMachine = gate === Gate.Cpu ? overCpu : overLoad;
+    const view: WaitView = { gate, settings, live, ahead, now, machine };
 
     if (now >= deadlineMs) {
-      log(
-        gate === Gate.Load || gate === Gate.Cpu
-          ? `overbridge check: ${overMachine} for ${settings.waitSeconds}s (wait-seconds); giving up`
-          : `overbridge check: the queue was still busy after ${settings.waitSeconds}s (wait-seconds); ${runningNow}`,
-      );
+      log(giveUpLine(view));
 
       return { started: false, waitsMs };
     }
@@ -641,9 +702,7 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
 
     if (announced !== key) {
       announced = key;
-      const cap = gate === Gate.Parallel ? ` (max-parallel ${settings.maxParallel})` : gate === Gate.Heavy ? ` (heavy-max-parallel ${settings.heavyMaxParallel}: another compile is running)` : "";
-      const eta = etaLine(me, live, settings, now, dir);
-      log(gate === Gate.Load || gate === Gate.Cpu ? `overbridge check: ${overMachine}, waiting; ${runningNow}${eta}` : `overbridge check: waiting behind ${ahead.length} in the queue${cap}; ${runningNow}${eta}`);
+      log(waitingLine(view, etaLine(me, live, settings, now, dir)));
     }
 
     await clock.sleep(Math.min(TURN_POLL_MS, Math.max(0, deadlineMs - now)));
@@ -775,8 +834,19 @@ const settleTee = async (tee: Promise<void> | undefined): Promise<void> => {
   if (tee) await Promise.race([tee, Bun.sleep(2_000)]);
 };
 
+/** What one `runCheck` is running: the command, its ticket and file in the queue `dir`, and where its output tail goes. */
+interface Launch {
+  inv: ShellInvocation;
+  me: Ticket;
+  file: string;
+  dir: string;
+  settings: CheckQueue;
+  tail?: TailBuffer | undefined;
+}
+
 /** Run the command in its own process group and watch it until it exits, times out or stalls. */
-async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, caps: CheckEnv, onStart: (pid: number) => void, scan?: NxScan, tail?: TailBuffer): Promise<number> {
+async function runHeld(launch: Launch, caps: CheckEnv, scan: NxScan | undefined, onStart: (pid: number) => void): Promise<number> {
+  const { inv, me, file, settings, tail } = launch;
   const env = { ...process.env, ...caps, ...inv.env, [HELD_ENV]: "1" };
 
   const child = Bun.spawn({
@@ -831,6 +901,74 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
   return child.signalCode ? signalExitOf(child.signalCode) : code;
 }
 
+/** Wait for the queue and the load, unless a quick check skips them. The exit code to stop with, or undefined to run. */
+async function admit(l: Launch, held: HeldRun, o: RunOptions): Promise<number | undefined> {
+  const { me, dir, settings } = l;
+  const deadlineMs = me.queuedAtMs + settings.waitSeconds * 1_000;
+
+  // a heavy run never skips the queue while heavy-max-parallel is set: a fast history says nothing about this tree
+  const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings) && !(me.heavy && settings.heavyMaxParallel > 0);
+
+  if (!quick) {
+    const waited = await waitForStart(me, dir, settings, deadlineMs, {
+      onWait: (w, open) => {
+        held.waitsMs = w;
+        held.open = open;
+      },
+    });
+
+    if (!waited.started) {
+      recordCheck(me, Date.now(), undefined, CheckExit.GaveUp, { waitsMs: held.waitsMs });
+
+      return CheckExit.GaveUp;
+    }
+  }
+
+  if (o.stillCurrent && !o.stillCurrent()) {
+    log(`overbridge check: files changed since this check was queued, so it is dropped without running: ${me.command}`);
+
+    return CheckExit.GaveUp;
+  }
+
+  return undefined;
+}
+
+/** An Nx run's output is read for its cache results, but only when it is not a terminal: a tee would take its colours and live display. */
+function nxScanFor(l: Launch, caps: CheckEnv, startedMs: number): NxScan | undefined {
+  const { inv, me } = l;
+  const reads = isNxCommand(me.command) && !inv.stdout && !process.stdout.isTTY && !process.env.OVERBRIDGE_NO_NX_SCAN;
+
+  return reads ? createNxScan(startedMs, daemonOf(inv.env?.NX_DAEMON ?? caps.NX_DAEMON ?? process.env.NX_DAEMON)) : undefined;
+}
+
+/** Run the command and record its outcome. Never returns when a stop signal killed the run: that handler records it and exits. */
+async function runAndRecord(l: Launch, held: HeldRun): Promise<number> {
+  const { me, dir, settings } = l;
+  const startedMs = Date.now();
+  const caps = checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy });
+  const scan = nxScanFor(l, caps, startedMs);
+
+  const code = await runHeld(l, caps, scan, (pid) => {
+    held.runPid = pid;
+    held.startedMs = startedMs;
+  });
+
+  // the run ended because a stop signal killed it; that handler records it and exits
+  if (held.stopping) {
+    return await new Promise<never>(() => {});
+  }
+
+  const endedMs = Date.now();
+  recordCheck(me, startedMs, endedMs, code, { nx: scan?.result(), waitsMs: held.waitsMs, limitSeconds: settings.timeoutSeconds });
+
+  // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
+  if (code === 0) {
+    recordRunTime(dirname(dir), me.repo, me.command, endedMs - startedMs);
+  }
+
+  return code;
+}
+
 /**
  * Run `inv` when the queue and the load allow, and return its exit code: the command's own, or
  * `CheckExit.GaveUp`, `TimedOut` or `Stalled`. Inside a held run (`HELD_ENV` set) it runs at once.
@@ -882,56 +1020,10 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
   process.on("exit", leave);
 
   try {
-    const deadlineMs = me.queuedAtMs + settings.waitSeconds * 1_000;
+    const launch: Launch = { inv, me, file, dir, settings, tail };
+    const refused = await admit(launch, held, o);
 
-    // a heavy run never skips the queue while heavy-max-parallel is set: a fast history says nothing about this tree
-    const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings) && !(me.heavy && settings.heavyMaxParallel > 0);
-
-    if (!quick) {
-      const waited = await waitForStart(me, dir, settings, deadlineMs, realClock, (w, open) => {
-        held.waitsMs = w;
-        held.open = open;
-      });
-
-      if (!waited.started) {
-        recordCheck(me, Date.now(), undefined, CheckExit.GaveUp, { waitsMs: held.waitsMs });
-
-        return CheckExit.GaveUp;
-      }
-    }
-
-    if (o.stillCurrent && !o.stillCurrent()) {
-      log(`overbridge check: files changed since this check was queued, so it is dropped without running: ${me.command}`);
-
-      return CheckExit.GaveUp;
-    }
-
-    const startedMs = Date.now();
-
-    // an Nx run's output is read for its cache results, but only when it is not a terminal: a tee would take its colours and live display
-    const caps = checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy });
-    const reads = isNxCommand(me.command) && !inv.stdout && !process.stdout.isTTY && !process.env.OVERBRIDGE_NO_NX_SCAN;
-    const scan = reads ? createNxScan(startedMs, daemonOf(inv.env?.NX_DAEMON ?? caps.NX_DAEMON ?? process.env.NX_DAEMON)) : undefined;
-
-    const code = await runHeld(inv, me, file, settings, caps, (pid) => {
-      held.runPid = pid;
-      held.startedMs = startedMs;
-    }, scan, tail);
-
-    // the run ended because a stop signal killed it; that handler records it and exits
-    if (held.stopping) {
-      return await new Promise<never>(() => {});
-    }
-
-    const endedMs = Date.now();
-    recordCheck(me, startedMs, endedMs, code, { nx: scan?.result(), waitsMs: held.waitsMs, limitSeconds: settings.timeoutSeconds });
-
-    // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
-    if (code === 0) {
-      recordRunTime(dirname(dir), me.repo, me.command, endedMs - startedMs);
-    }
-
-    return code;
+    return refused ?? (await runAndRecord(launch, held));
   } finally {
     STOP_SIGNALS.forEach((s) => process.off(s, onSignal));
     process.off("exit", leave);
