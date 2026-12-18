@@ -2,6 +2,7 @@
 //! GitHub call (port of `src/pr-context.ts`). Pure: the query, its parser, the conflict reader over an injected git, the freshness rule.
 //! `context_store.rs` keeps the bundles and `status.rs` reads them.
 
+use ob_prlist::is_rabbit_check;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -293,7 +294,11 @@ fn check_rows(pull: &Value, truncated: &mut Vec<String>) -> Vec<CheckRow> {
 
 /// `SUCCESS`, `FAILURE`, `PENDING` or `NONE` for a set of rows.
 #[must_use]
-pub fn rollup_of(rows: &[CheckRow]) -> &'static str {
+pub fn rollup_of(all_rows: &[CheckRow]) -> &'static str {
+    let rows: Vec<&CheckRow> = all_rows
+        .iter()
+        .filter(|check| !is_rabbit_check(&check.name))
+        .collect();
     if rows.is_empty() {
         "NONE"
     } else if rows

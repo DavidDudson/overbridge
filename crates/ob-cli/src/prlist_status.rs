@@ -8,8 +8,8 @@ use std::cmp::Ordering;
 
 use jiff::Timestamp;
 use ob_prlist::{
-    CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
-    classify,
+    CheckFact, CheckOutcome, CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment,
+    RabbitReview, RabbitSignals, ci_ignoring_rabbit, classify, is_rabbit_check,
 };
 use regress::Regex;
 use serde_json::{Map, Value, json};
@@ -161,6 +161,30 @@ pub fn count_threads(threads: &[Thread]) -> Threads {
     out
 }
 
+fn is_rabbit(ch: &Check) -> bool {
+    is_rabbit_check(ch.name.as_deref().or(ch.context.as_deref()).unwrap_or(""))
+}
+
+/// The row's `ci` for GitHub's rollup `state`, with `CodeRabbit`'s checks left out.
+#[must_use]
+pub fn ci_of_checks(state: Option<&str>, checks: &[Check]) -> &'static str {
+    let facts: Vec<CheckFact<'_>> = checks
+        .iter()
+        .map(|ch| CheckFact {
+            name: ch.name.as_deref().or(ch.context.as_deref()).unwrap_or(""),
+            outcome: if !failing_checks(std::slice::from_ref(ch)).is_empty() {
+                CheckOutcome::Failed
+            } else if running(ch) {
+                CheckOutcome::Running
+            } else {
+                CheckOutcome::Passed
+            },
+        })
+        .collect();
+
+    ci_ignoring_rabbit(state, &facts)
+}
+
 /// `isRunning`.
 fn running(ch: &Check) -> bool {
     ch.status.as_deref().map_or_else(
@@ -174,7 +198,7 @@ fn running(ch: &Check) -> bool {
 pub fn pending_checks(checks: &[Check]) -> Vec<String> {
     let names = checks
         .iter()
-        .filter(|ch| running(ch))
+        .filter(|ch| running(ch) && !is_rabbit(ch))
         .map(|ch| {
             ch.name
                 .as_deref()
@@ -205,7 +229,7 @@ pub fn failing_checks(checks: &[Check]) -> Vec<String> {
             );
             let name = ch.name.as_deref().or(ch.context.as_deref())?;
 
-            (failed && !name.is_empty()).then(|| name.to_owned())
+            (failed && !name.is_empty() && !is_rabbit_check(name)).then(|| name.to_owned())
         })
         .collect();
 

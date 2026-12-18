@@ -3,12 +3,14 @@
 //! notification probe's judge and state (`src/notif-probe.ts`). A gate pattern is handed back as text: the caller compiles it with
 //! the regex engine whose matching it must equal (`regress` for JavaScript, `regex` where an engine's difference is accepted).
 
+mod ci;
 mod coderabbit;
 mod gates;
 mod hints;
 mod notif;
 mod reply;
 
+pub use ci::{CheckFact, CheckOutcome, ci_ignoring_rabbit, is_rabbit_check};
 pub use coderabbit::{
     CodeRabbitState, DEFAULT_PENDING, RabbitCheck, RabbitComment, RabbitReview, RabbitSignals,
     classify,

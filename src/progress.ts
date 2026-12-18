@@ -309,7 +309,8 @@ function peopleCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
   }
 
   const active = pr.reviewers.filter((r) => !AI_SILENT.has(r.state));
-  const aiReview = !active.length ? Cell.NotApplicable : active.some((r) => r.state === "reviewing") ? Cell.Running : Cell.Done;
+  // CodeRabbit is advisory: its running review is never a stage the PR waits in
+  const aiReview = !active.length ? Cell.NotApplicable : active.some((r) => r.state === "reviewing" && r.name !== "CodeRabbit") ? Cell.Running : Cell.Done;
   const feedback = active.some((r) => r.state === "comments" || r.state === "changes");
 
   return {
