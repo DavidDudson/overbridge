@@ -13,7 +13,9 @@ use crate::gh::{gh_writes, invalidate_path};
 use crate::history::{
     MAX_FILE_BYTES, append_trim, claude_record, enrich, is_not_found_error, store_file,
 };
-use crate::lsp_nudge::lsp_advice_for;
+use crate::lsp_diagnostics::{NoHost, diagnostics_advice, judge_check};
+use crate::lsp_nudge::lsp_advice;
+use crate::lsp_rules::Tuning;
 use crate::missing_path::{RealFs, missing_read, scope_for};
 use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
@@ -224,17 +226,59 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
     let read = (!env.is_off(Nudge::Read))
         .then(|| read_advice_for(&view, stdout, &store))
         .flatten();
-    let lsp = env
-        .lsp_nudge
-        .then(|| {
-            lsp_advice_for(
-                command,
-                &meta.join("lsp-nudge").join(format!("{ws}.json")),
-                now,
-            )
-        })
-        .flatten();
-    let parts: Vec<String> = [cd(), read, lsp].into_iter().flatten().collect();
+    let parts: Vec<String> = [cd(), read].into_iter().flatten().collect();
+
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
+/// A check that was queued (75), timed out (124) or stalled (137) gave no verdict on the code.
+fn unfinished_check(input: &Value) -> bool {
+    str_field(input, "error").is_some_and(|text| {
+        ["Exit code 75", "Exit code 124", "Exit code 137"]
+            .iter()
+            .any(|code| text.starts_with(code))
+    })
+}
+
+/// The language-server rules' advice for a finished call: the nudges and the post-edit diagnostics. A finished `overbridge check`
+/// also judges the diagnostics shown before it.
+fn lsp_replies(call: &Hook<'_>) -> Option<String> {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
+    if !env.lsp_nudge || event != "PostToolUse" && event != "PostToolUseFailure" {
+        return None;
+    }
+
+    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
+
+    if command.is_some_and(is_check_command) && !unfinished_check(input) {
+        judge_check(meta, ws, event == "PostToolUse", now);
+    }
+    if event != "PostToolUse" {
+        return None;
+    }
+
+    let parts: Vec<String> = [
+        lsp_advice(
+            input,
+            &meta.join("lsp-nudge").join(format!("{ws}.json")),
+            &store_file(meta, "lsp-rules", ws),
+            now,
+            Tuning::default(),
+        ),
+        diagnostics_advice(input, meta, ws, now, &NoHost),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
 
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
@@ -287,6 +331,10 @@ fn advice(call: &Hook<'_>) -> Option<Reply> {
             block: false,
             proceed: false,
         });
+    }
+
+    if let Some(text) = lsp_replies(call) {
+        reply = Some(Reply::append(reply, &text));
     }
 
     if named

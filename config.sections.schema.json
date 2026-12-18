@@ -250,6 +250,35 @@
             "pr-search-limit": 30
           }
         },
+        "remove": {
+          "description": "`overbridge rm`: how long it lets git run and how long a process it stops gets to exit.",
+          "type": "object",
+          "properties": {
+            "git-timeout": {
+              "description": "How long one git call (a worktree list, remove or prune) may run before it is killed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "15m"
+            },
+            "term-grace": {
+              "description": "How long a process of the workspace gets to exit on SIGTERM before it is killed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "3s"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "git-timeout": "15m",
+            "term-grace": "3s"
+          }
+        },
         "start-many": {
           "description": "`overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.",
           "type": "object",

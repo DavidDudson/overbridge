@@ -1,4 +1,4 @@
-//! The `life:` config section: the tunables of the workspace lifecycle commands (the cleanup report's limits and `start --many`'s pacing).
+//! The `life:` config section: the tunables of the workspace lifecycle commands (the cleanup report's limits, what `rm` waits for and `start --many`'s pacing).
 //!
 //! Every default is written as a literal and `defaults_are_pinned` pins them. Only the root `config.yml` sets it: the limits bound what a scan
 //! spawns, so a repo file must not loosen them.
@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 pub struct LifeSection {
     /// `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.
     pub cleanup: Cleanup,
+    /// `overbridge rm`: how long it lets git run and how long a process it stops gets to exit.
+    pub remove: Remove,
     /// `overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.
     pub start_many: StartMany,
 }
@@ -74,6 +76,25 @@ pub struct Cleanup {
     /// PRs searched per work item.
     #[schemars(range(min = 1))]
     pub pr_search_limit: u32,
+}
+
+/// The limits of a workspace removal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct Remove {
+    /// How long one git call (a worktree list, remove or prune) may run before it is killed.
+    pub git_timeout: Duration,
+    /// How long a process of the workspace gets to exit on SIGTERM before it is killed.
+    pub term_grace: Duration,
+}
+
+impl Default for Remove {
+    fn default() -> Self {
+        Self {
+            git_timeout: Duration::from(Millis::from(900_000)),
+            term_grace: Duration::from(Millis::from(3_000)),
+        }
+    }
 }
 
 impl Default for Cleanup {
@@ -152,11 +173,21 @@ mod tests {
             json!({ "cleanup": {
                 "gh-timeout": "30s", "git-timeout": "15m", "fact-ttl": "2m", "immutable-max-age": "30d",
                 "concurrency": 24, "max-rounds": 6, "pr-search-limit": 30,
-            }, "start-many": {
+            }, "remove": { "git-timeout": "15m", "term-grace": "3s" }, "start-many": {
                 "max-jobs": 4, "wait": "2m", "stagger": "10s", "max-queue-waiting": 6,
                 "child-timeout": "10m", "poll": "1s", "remove-timeout": "15m",
             } })
         );
+    }
+
+    #[test]
+    fn a_remove_key_overrides_one_default_only() {
+        let got =
+            LifeSection::from_config(&json!({ "life": { "remove": { "term-grace": "10s" } } }))
+                .expect("loads");
+
+        assert_eq!(got.remove.term_grace, Duration::from(Millis::from(10_000)));
+        assert_eq!(got.remove.git_timeout, Remove::default().git_timeout);
     }
 
     #[test]
@@ -175,6 +206,8 @@ mod tests {
     #[case::zero_count(json!({ "cleanup": { "concurrency": 0 } }))]
     #[case::zero_rounds(json!({ "cleanup": { "max-rounds": 0 } }))]
     #[case::zero_search(json!({ "cleanup": { "pr-search-limit": 0 } }))]
+    #[case::unknown_remove_key(json!({ "remove": { "git-timeouts": "1s" } }))]
+    #[case::bare_remove_number(json!({ "remove": { "term-grace": 3 } }))]
     #[case::zero_jobs(json!({ "start-many": { "max-jobs": 0 } }))]
     #[case::unknown_start_key(json!({ "start-many": { "jobs": 2 } }))]
     fn a_bad_value_is_refused(#[case] section: serde_json::Value) {

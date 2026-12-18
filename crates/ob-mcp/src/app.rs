@@ -12,11 +12,11 @@ use crate::serve::serve;
 use crate::server::{Server, Who};
 use crate::table::Table;
 
-/// The environment variable naming the TypeScript CLI to run for each call.
-pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
+/// The environment variable naming the `ob` binary that runs each call.
+const OB_VAR: &str = "OVERBRIDGE_OB";
 
-/// The TypeScript CLI when `OVERBRIDGE_TS` is unset: `overbridge` on `PATH`.
-pub const DEFAULT_TS_CLI: &str = "overbridge";
+/// The `ob` binary when `OVERBRIDGE_OB` is unset: `ob` on `PATH`.
+const DEFAULT_OB: &str = "ob";
 
 /// Which kind of caller this process serves, from the environment Claude gave it: a tab with no workspace is the orchestrator.
 #[must_use]
@@ -83,25 +83,39 @@ pub fn meta_dir() -> Option<PathBuf> {
     Some(root.join(".overbridge"))
 }
 
-/// The TypeScript CLI to run: `OVERBRIDGE_TS` (an empty value counts as unset), else `overbridge`.
-#[must_use]
-pub fn ts_program() -> OsString {
-    std::env::var_os(TS_CLI_VAR)
+/// The program that runs a call: `OVERBRIDGE_OB` (an empty value counts as unset), else `ob`, which answers a ported command itself and runs the
+/// TypeScript CLI for the rest.
+fn ob_program() -> OsString {
+    std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
+        .unwrap_or_else(|| OsString::from(DEFAULT_OB))
 }
 
 fn env_text(key: &str) -> Option<String> {
     std::env::var(key).ok()
 }
 
+/// Why the tool server stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum ServeError {
+    /// The embedded tool table does not load.
+    #[error(transparent)]
+    Table(#[from] crate::table::TableError),
+    /// The marker file could not be written.
+    #[error("cannot write the tool-server marker: {0}")]
+    Marker(#[source] io::Error),
+    /// Reading stdin or writing stdout failed.
+    #[error("stdio: {0}")]
+    Stdio(#[source] io::Error),
+}
+
 /// Serve stdin to stdout as this process's caller, running each call through `exec` until stdin closes.
 ///
 /// # Errors
 ///
-/// Returns a message when the embedded tool table does not load, the marker cannot be written, or reading stdin or
+/// Returns a `ServeError` when the embedded tool table does not load, the marker cannot be written, or reading stdin or
 /// writing stdout fails.
-pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
+pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), ServeError> {
     let table = Table::embedded()?;
     let server = Server::new(table, exec, Box::new(FileSpill::from_env()));
     let (tab, name) = (env_text("OVERBRIDGE_TAB"), env_text("OVERBRIDGE_NAME"));
@@ -115,8 +129,7 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
     let pid = std::process::id();
 
     if let Some((meta, key)) = &marker {
-        write_marker(meta, key, pid)
-            .map_err(|err| format!("cannot write the tool-server marker: {err}"))?;
+        write_marker(meta, key, pid).map_err(ServeError::Marker)?;
     }
 
     let outcome = serve(&server, who, io::stdin().lock(), io::stdout());
@@ -125,7 +138,7 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
         clear_marker(meta, key, pid);
     }
 
-    outcome.map_err(|err| format!("stdio: {err}"))
+    outcome.map_err(ServeError::Stdio)
 }
 
 /// `run_stdio` with the CLI run as a child process.
@@ -133,8 +146,8 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
 /// # Errors
 ///
 /// Returns the same errors as `run_stdio`.
-pub fn run_child() -> Result<(), String> {
-    let child = Box::new(Subprocess::new(ts_program()));
+pub fn run_child() -> Result<(), ServeError> {
+    let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
     run_stdio(Box::new(InProcess::new(meta_dir(), commands, child)))

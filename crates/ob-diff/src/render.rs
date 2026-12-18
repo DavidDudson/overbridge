@@ -1,7 +1,7 @@
 //! The mini diff, its side-by-side rows and the marker that stands for a hidden block.
 
 use crate::error::DiffError;
-use crate::js::{OrdMap, indent_of, strip_cr, trim};
+use crate::js::{OrdMap, bump, indent_of, strip_cr, trim};
 use crate::lexer::{self, Lang, is_star_line};
 use crate::patterns::{Patterns, patterns};
 use crate::types::{
@@ -225,7 +225,7 @@ fn count_kinds<'a>(cs: impl IntoIterator<Item = &'a Change>) -> OrdMap<Noise, us
         .filter(|ch| !ch.silent)
         .filter_map(|ch| ch.noise)
     {
-        kinds.bump(kind);
+        bump(&mut kinds, kind);
     }
 
     kinds
@@ -366,7 +366,7 @@ fn render_file(
         }
     }
 
-    if quiet.len() > 0 {
+    if !quiet.is_empty() {
         body.push(format!(
             "{DIM} \u{22ef} also hidden: {}{RESET}",
             tally(&quiet)
@@ -402,13 +402,13 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
         let cs: Vec<&Change> = changes(file).collect();
 
         if let Some(kind) = file.noise {
-            hidden.bump(kind);
+            bump(&mut hidden, kind);
             collapsed.push(noise_line(file, &cs, kind));
             continue;
         }
 
         for kind in cs.iter().filter(|ch| !ch.silent).filter_map(|ch| ch.noise) {
-            hidden.bump(kind);
+            bump(&mut hidden, kind);
         }
 
         if !show_file(file) {
@@ -426,10 +426,10 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
         shown_changes = shown_changes.saturating_add(cs.iter().filter(|ch| is_signal(ch)).count());
         body.extend(render_file(pred, file, &cs, max_whole, context));
     }
-    let hidden_note = if hidden.len() > 0 {
-        format!("{DIM} \u{b7} hidden: {}{RESET}", tally(&hidden))
-    } else {
+    let hidden_note = if hidden.is_empty() {
         String::new()
+    } else {
+        format!("{DIM} \u{b7} hidden: {}{RESET}", tally(&hidden))
     };
     let summary = format!(
         "{BOLD}focused diff{RESET} {CYAN}{shown_files} of {} file{}, {shown_changes} change{}{RESET}{hidden_note}",
@@ -644,7 +644,7 @@ fn note_quiet(quiet: &mut OrdMap<Noise, usize>, handle: &AnalyzedHunk) {
         .filter(|ch| !ch.silent)
         .filter_map(|ch| ch.noise)
     {
-        quiet.bump(kind);
+        bump(quiet, kind);
     }
 }
 
@@ -674,7 +674,7 @@ fn side_rows_in(
         }
     }
 
-    if quiet.len() > 0 {
+    if !quiet.is_empty() {
         rows.push(SideRow::Note(format!(
             "\u{22ef} also hidden: {}",
             tally(&quiet)

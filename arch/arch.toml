@@ -23,6 +23,7 @@ ob-config = 1
 ob-diff = 0
 ob-diffview = 1
 ob-gui-diff = 2
+ob-gui-diff-gpui = 3
 ob-fs = 0
 ob-gui-api = 0
 ob-gui = 1
@@ -47,6 +48,7 @@ ob-lsp = 2
 ob-life = 5   # the CLI front's command set: only `ob` depends on it, and it reads the item providers of ob-work
 ob-meter = 0
 ob-mcp = 3
+ob-mods = 3
 ob-mux = 1
 ob-proc = 1
 ob-pty = 2
@@ -78,12 +80,13 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 13
+ob = 14
 ob-mcp = 7
 ob-check = 7
 ob-cli = 6
 ob-guard = 4
-ob-life = 18   # +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names
+ob-mods = 4
+ob-life = 19   # +ob-section and ob-units: the `life` config section (docs/config-sections.md); +ob-work and ob-config: the `start` item names; +ob-proc: `rm` stops what ran as the workspace
 ob-request-cmd = 6
 ob-work = 14
 ob-ws = 6
@@ -91,8 +94,9 @@ obd-cmd = 5
 ob-checkq = 5
 ob-sweep = 4
 ob-view = 4
+ob-gui-diff-gpui = 4
 ob-hook = 10
-obd = 20
+obd = 22   # +ob-findings and ob-git: the `stats` and `review` views
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -133,41 +137,43 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 86
-ob-gui-views = 68
-ob-apps = 25
+ob-gui-views = 98
+ob-apps = 28    # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 116
 ob-job = 5
 ob-localreview = 3
-ob-findings = 3
+ob-findings = 6   # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
 ob-lsp = 24
-ob-life = 8     # LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`)
-ob-ws = 132    # main 123; +1 `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +8 the plugin and skill problem checks `start` runs
+ob-life = 14    # LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
+ob-ws = 133    # main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
 ob-cache = 27
-ob-check = 86
-ob-checkq = 160
-ob-cli = 127
+ob-check = 88
+ob-checkq = 161
+ob-cli = 129
 ob-config = 46
 ob-diff = 43
 ob-diffview = 20
 ob-gui-diff = 69
+ob-gui-diff-gpui = 16
 ob-fs = 36
 ob-request-policy = 9
 ob-request-cmd = 3
-ob-gh = 303
+ob-gh = 231   # +1: `build_items_query`, which `block --on-pr` in ob-life sends
 ob-prlist = 35
-ob-git = 36
-ob-guard = 46
+ob-git = 43      # main 40, +3 for `rm`: drop_scratch_trees, registered_worktrees, trusted_scratch_root
+ob-guard = 48
 ob-guardprop = 7
+ob-mods = 7
 ob-history-native = 7
-ob-history = 200
+ob-history = 127
 ob-hook = 56
 ob-request = 25
 ob-ids = 5
-ob-mcp = 83
+ob-mcp = 80
 ob-recommend = 2
 ob-mux = 44
-ob-proc = 86
+ob-proc = 87
 ob-proto = 121
 ob-pty = 83
 ob-shellview = 36
@@ -176,7 +182,7 @@ ob-stacks = 18
 ob-sweep = 52
 ob-state = 48
 ob-terminal = 111
-ob-terminal-gpui = 28
+ob-terminal-gpui = 29
 ob-testkit = 8
 ob-turn = 63
 ob-units = 12
@@ -184,10 +190,10 @@ ob-section = 13
 ob-view = 33
 ob-watch = 98
 ob-work = 23    # +11: the item names, branch stamp and facts `start` reads
-ob = 16
+ob = 17
 obd-client = 14
 obd-cmd = 2
-obd = 535
+obd = 408
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -199,7 +205,7 @@ ob-check = 5
 ob-checkq = 11
 ob-cli = 23
 ob-guard = 11
-ob-history = 31
+ob-history = 14
 ob-hook = 6
 ob-life = 1     # `config`: the section type `ob` registers
 ob-mcp = 9
@@ -213,7 +219,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 49
+obd = 31
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
@@ -225,7 +231,6 @@ max = 1000
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1284
-"crates/ob-config/src/root/mod.rs" = 1874
 "crates/ob-mux/src/tmux.rs" = 1049
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
@@ -245,17 +250,10 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-check = 3
-ob-checkq = 1
-ob-work = 5
-ob-cli = 6
+ob-cli = 1
 ob-gh = 47
-ob-guard = 4
-ob-hook = 1
-ob-mcp = 7
 ob-testkit = 2
 obd = 18
-ob = 1
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]

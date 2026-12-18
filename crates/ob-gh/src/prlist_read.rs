@@ -18,13 +18,13 @@ use crate::rows::{merged_row_of, open_row_of};
 use crate::time::{date_text, iso_text};
 
 /// PRs per detail call: GitHub takes about a second per PR to resolve the fragment, and its gateway gives up (502/504) near 10 s.
-pub const PRS_PER_CALL: usize = 4;
+pub(crate) const PRS_PER_CALL: usize = 4;
 
 /// Detail calls in flight at once.
-pub const PARALLEL_CALLS: usize = 4;
+pub(crate) const PARALLEL_CALLS: usize = 4;
 
 /// How many recently merged PRs the list's last section reads.
-pub const MERGED_PAGE_SIZE: usize = 10;
+pub(crate) const MERGED_PAGE_SIZE: usize = 10;
 
 /// How far back the merged section looks.
 pub const MERGED_WINDOW_MS: u64 = 24 * 3_600_000;
@@ -88,7 +88,7 @@ fn first_error(reply: &Value) -> Option<&str> {
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no search results.
-pub fn search_from_reply(reply: &Value) -> Result<Search, String> {
+pub(crate) fn search_from_reply(reply: &Value) -> Result<Search, String> {
     let Some(nodes) = reply
         .pointer("/data/search/nodes")
         .and_then(Value::as_array)
@@ -119,7 +119,7 @@ pub fn search_from_reply(reply: &Value) -> Result<Search, String> {
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no pull requests.
-pub fn rows_from_details(reply: &Value) -> Result<Vec<Value>, String> {
+pub(crate) fn rows_from_details(reply: &Value) -> Result<Vec<Value>, String> {
     let Some(nodes) = reply.pointer("/data/nodes").and_then(Value::as_array) else {
         return Err(first_error(reply)
             .unwrap_or("GitHub reply had no pull requests")

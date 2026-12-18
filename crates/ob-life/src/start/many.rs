@@ -27,7 +27,9 @@ use crate::layout::own_command;
 use crate::new::valid_name;
 use crate::opening::log;
 use crate::order::pid_alive;
-use crate::start_many::{Deps, Options, Pressure, StartResult, Status, render, run_batch};
+use crate::start_many::{
+    Launcher, Machine, Options, Pressure, Roster, StartResult, Status, WorkspaceFault, render, run_batch,
+};
 use crate::state::read_state_value;
 
 /// What a caller gave besides the repo and the ids.
@@ -221,7 +223,7 @@ impl Children<'_, '_> {
     }
 }
 
-impl Deps for Children<'_, '_> {
+impl Launcher for Children<'_, '_> {
     fn launch(&mut self, at: usize, id: &str) {
         let mut words = vec!["start", self.repo, id];
 
@@ -247,10 +249,25 @@ impl Deps for Children<'_, '_> {
         done
     }
 
+}
+
+impl Machine for Children<'_, '_> {
     fn pressure(&self) -> Pressure {
         read_pressure(&self.ctx.env.meta())
     }
 
+    fn now_ms(&self) -> u64 {
+        let spent = u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+        self.base_ms.saturating_add(spent)
+    }
+
+    fn queue_waiting(&self) -> usize {
+        queue_waiting(&self.ctx.env.meta())
+    }
+}
+
+impl Roster for Children<'_, '_> {
     fn name_of(&mut self, id: &str) -> Option<String> {
         let spec = get_repo(self.ctx, self.repo).ok()?;
         let default = default_branch(&self.ctx.env.root, &spec, GIT_LIMIT).ok()?;
@@ -264,12 +281,13 @@ impl Deps for Children<'_, '_> {
         valid_name(&name).then_some(name)
     }
 
-    fn workspaces(&self) -> Result<BTreeSet<String>, String> {
-        workspace_names(self.ctx).map_err(|_unreadable| "state.json is unreadable".to_owned())
+    fn workspaces(&self) -> Result<BTreeSet<String>, WorkspaceFault> {
+        workspace_names(self.ctx)
+            .map_err(|_unreadable| WorkspaceFault("state.json is unreadable".to_owned()))
     }
 
     /// Not forced: a half-made workspace has nothing to lose, and one with work in it is left and reported.
-    fn remove(&mut self, name: &str) -> Result<(), String> {
+    fn remove(&mut self, name: &str) -> Result<(), WorkspaceFault> {
         let program = self.program(&["rm", name], self.limits.remove_timeout);
         let done = program.run();
 
@@ -280,19 +298,10 @@ impl Deps for Children<'_, '_> {
         if done.success {
             Ok(())
         } else {
-            Err(crate::start_many::failure_detail(&done))
+            Err(WorkspaceFault(crate::start_many::failure_detail(&done)))
         }
     }
 
-    fn now_ms(&self) -> u64 {
-        let spent = u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX);
-
-        self.base_ms.saturating_add(spent)
-    }
-
-    fn queue_waiting(&self) -> usize {
-        queue_waiting(&self.ctx.env.meta())
-    }
 }
 
 /// The names of the workspaces in `state.json`.

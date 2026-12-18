@@ -16,7 +16,7 @@ const CHECK_LABEL: &str = "overbridge check";
 
 /// A Bash call with the time it spent blocked, by kind.
 #[derive(Debug, Clone, Copy)]
-pub struct Blocked {
+pub(crate) struct Blocked {
     ms: f64,
     queue_ms: f64,
     ci_ms: f64,
@@ -144,7 +144,7 @@ fn overlap(first: (f64, f64), second: (f64, f64)) -> f64 {
 /// A call that never waited is left out. A check record and a
 /// prompt each belong to one call: a record goes to the first call it ended inside, a wait to the call it overlaps most (the earlier on a tie).
 #[must_use]
-pub fn calls(ws: &str, records: &[Record]) -> Vec<Blocked> {
+pub(crate) fn calls(ws: &str, records: &[Record]) -> Vec<Blocked> {
     let rows: Vec<_> = call_rows(ws, records)
         .into_iter()
         .filter(|row| row.tool == "Bash")
@@ -243,7 +243,7 @@ fn tallies(calls: &[Blocked]) -> Vec<Tally> {
 
 /// The tallies as the JSON the TypeScript command prints.
 #[must_use]
-pub fn to_json(calls: &[Blocked]) -> Value {
+pub(crate) fn to_json(calls: &[Blocked]) -> Value {
     Value::Array(
         tallies(calls)
             .iter()
@@ -263,7 +263,7 @@ pub fn to_json(calls: &[Blocked]) -> Value {
 
 /// `--by blocked` as text.
 #[must_use]
-pub fn lines(calls: &[Blocked]) -> Vec<String> {
+pub(crate) fn lines(calls: &[Blocked]) -> Vec<String> {
     let all = tallies(calls);
     let mut out = vec![
         "Bash calls by what they waited on: the check queue, CI (ci wait, --watch) or the user (a prompt raised during the call)".to_owned(),

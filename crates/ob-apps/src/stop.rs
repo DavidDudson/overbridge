@@ -17,9 +17,9 @@ pub enum StopError {
     /// The app's own `stop` command failed; `said` is what it printed.
     #[error("{id}: stop command failed (exit {code}): {said}")]
     Command {
-        id: String,
-        code: String,
-        said: String,
+        id: Box<str>,
+        code: Box<str>,
+        said: Box<str>,
     },
 }
 
@@ -40,6 +40,34 @@ pub fn kill_group(host: &dyn Host, pid: u32) {
         while host.group_alive(pid) && waited < KILL_GRACE_MS {
             host.sleep_ms(STOP_POLL_MS);
             waited = waited.saturating_add(STOP_POLL_MS);
+        }
+    }
+}
+
+/// The record id of a repo's browser panel (`overbridge browser open`); no app id starts with `@`.
+const BROWSER_RECORD_ID: &str = "@browser";
+
+/// End the process group a record names and remove the record; false when `repo` has no record for `id`.
+pub fn kill_recorded(host: &dyn Host, root: &Path, ws: &str, repo: &str, id: &str) -> bool {
+    let Some(record) = read_record(root, ws, repo, id) else {
+        return false;
+    };
+
+    kill_group(host, record.pid);
+    std::fs::remove_file(record_path(root, ws, repo, id)).unwrap_or_default();
+
+    true
+}
+
+/// End the browser panel of every repo of `ws`, from its record alone. The workspace's own folder may be gone already.
+pub fn close_browsers(host: &dyn Host, root: &Path, ws: &str) {
+    let Ok(repos) = std::fs::read_dir(root.join(ws).join(".overbridge").join("apps")) else {
+        return;
+    };
+
+    for repo in repos.filter_map(Result::ok) {
+        if let Some(name) = repo.file_name().to_str() {
+            kill_recorded(host, root, ws, name, BROWSER_RECORD_ID);
         }
     }
 }
@@ -68,9 +96,9 @@ pub fn stop_app(host: &dyn Host, root: &Path, ws: &str, found: &Found) -> Result
                 );
 
                 return Err(StopError::Command {
-                    id: spec.id.clone(),
-                    code,
-                    said,
+                    id: spec.id.as_str().into(),
+                    code: code.into(),
+                    said: said.into(),
                 });
             }
         }

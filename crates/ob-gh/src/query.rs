@@ -9,7 +9,7 @@ const COST: &str = "rateLimit{cost remaining resetAt}";
 const ANY: &str = "__typename ...I ...P";
 
 /// Items per query: every one asks for a few small connections, so a larger set is paged.
-pub const ITEMS_PER_QUERY: usize = 40;
+pub(crate) const ITEMS_PER_QUERY: usize = 40;
 /// Cap on a cached body: the compact outputs never show it and a hit must stay cheap.
 const BODY_MAX: usize = 20_000;
 /// Cap on each kept comment's text.
@@ -55,7 +55,7 @@ pub fn build_items_query(numbers: &[u64]) -> String {
 
 /// A branch name safe to put inside a GraphQL string: `^[\w./+-]+$`.
 #[must_use]
-pub fn is_safe_branch(name: &str) -> bool {
+pub(crate) fn is_safe_branch(name: &str) -> bool {
     !name.is_empty()
         && name.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'/' | b'+' | b'-')
@@ -66,7 +66,7 @@ pub fn is_safe_branch(name: &str) -> bool {
 ///
 /// # Errors
 /// A branch name with characters a query cannot carry.
-pub fn build_heads_query(
+pub(crate) fn build_heads_query(
     heads: &[String],
     states: &[&str],
     per_head: usize,
@@ -96,7 +96,7 @@ pub fn build_heads_query(
 
 /// One search (`q` is a variable): issues and PRs of any repo it names.
 #[must_use]
-pub fn build_search_query(limit: usize) -> String {
+pub(crate) fn build_search_query(limit: usize) -> String {
     format!(
         "query($q:String!){{{COST} search(query:$q,type:ISSUE,first:{limit}){{issueCount nodes{{{ANY}}}}}}} {}",
         fragments()

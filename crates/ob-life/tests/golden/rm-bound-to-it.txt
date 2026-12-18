@@ -1,0 +1,77 @@
+exit 0
+removed w1
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w6": {
+      "created": "<at>",
+      "repos": {},
+      "agent": "agy"
+    }
+  }
+}
+--- files
+.
+./.overbridge
+./.overbridge/agent
+./.overbridge/agent/w2.json
+./.overbridge/agent/w9.json
+./.overbridge/artifacts
+./.overbridge/context
+./.overbridge/phase
+./.overbridge/pr-view
+./.overbridge/progress
+./.overbridge/propose
+./.overbridge/sidebars
+./.overbridge/state.json
+./.overbridge/tmp
+./.overbridge/top
+./.overbridge/workspaces
+./agy-settings.json
+./claude-config
+./claude-config/.claude.json
+./home
+./repos.toml
+./w2
+./w2/app
+./w2/app/.git
+./w6
+--- file claude-config/.claude.json
+{
+  "numStartups": 3,
+  "projects": {
+    "/x": {
+      "allowedTools": [
+        "a"
+      ]
+    },
+    "@ROOT@/w9": {
+      "hasTrustDialogAccepted": true
+    },
+    "@ROOT@/w1/app": {
+      "allowedTools": [
+        "b"
+      ]
+    }
+  }
+}
+--- file agy-settings.json
+{"theme":"dark","trustedWorkspaces":["/x","@ROOT@/w6"]}
+--- worktrees app
+worktree @ROOT@/.bare/app.git
+worktree @ROOT@/w2/app

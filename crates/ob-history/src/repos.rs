@@ -87,7 +87,7 @@ fn group_json(grp: &Group<'_>) -> Value {
 ///
 /// Group keys that are canonical array indices (`"12"`) would be listed first by a JavaScript object; this keeps insertion order.
 #[must_use]
-pub fn summarize(records: &[&Record]) -> Value {
+pub(crate) fn summarize(records: &[&Record]) -> Value {
     let mut checks: Vec<&Check> = records
         .iter()
         .filter_map(|rec| {
@@ -245,7 +245,7 @@ fn row(source: &str, label: &str, src: &Value, check: bool) -> Map<String, Value
 
 /// `commandRows(dashboard)` from the merged summary's JSON (`Summary::to_json`), as a JSON array.
 #[must_use]
-pub fn command_rows(dashboard: &Value) -> Value {
+pub(crate) fn command_rows(dashboard: &Value) -> Value {
     let mut rows: Vec<Map<String, Value>> = Vec::new();
     for (source, key, check) in [("bash", "commands", false), ("check", "groups", true)] {
         if let Some(Value::Object(entries)) = dashboard.get(key) {

@@ -49,7 +49,7 @@ struct Inner {
 
 /// The sweep timer.
 #[derive(Clone)]
-pub struct SweepHandle {
+pub(crate) struct SweepHandle {
     inner: Arc<Inner>,
 }
 
@@ -70,7 +70,7 @@ fn epoch_ms() -> u64 {
 impl SweepHandle {
     /// A sweeper of the workspaces under `root`, running `program` (the `ob` binary).
     #[must_use]
-    pub fn new(root: &Path, program: OsString) -> Self {
+    pub(crate) fn new(root: &Path, program: OsString) -> Self {
         Self {
             inner: Arc::new(Inner {
                 meta: meta_dir(root),
@@ -84,12 +84,12 @@ impl SweepHandle {
 
     /// The sweeper with the `ob` binary the daemon finds.
     #[must_use]
-    pub fn live(root: &Path) -> Self {
+    pub(crate) fn live(root: &Path) -> Self {
         Self::new(root, ob_program())
     }
 
     /// One beat of the timer: a sweep in the background when one is due. Cheap when nothing is.
-    pub fn tick(&self) {
+    pub(crate) fn tick(&self) {
         let inner = Arc::clone(&self.inner);
 
         tokio::spawn(async move {

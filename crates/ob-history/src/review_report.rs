@@ -449,7 +449,7 @@ fn render_metrics(rows: &[Metrics]) -> Vec<String> {
 
 /// `statsReport` over `panels` (every review record of the window, enriched): the report as JSON or text.
 #[must_use]
-pub fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
+pub(crate) fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
     let latest = latest(panels);
     let reused = panels
         .iter()

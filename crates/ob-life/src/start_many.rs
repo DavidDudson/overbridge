@@ -93,23 +93,41 @@ pub(crate) struct StartResult {
     pub(crate) stderr: String,
 }
 
-/// What the scheduler needs from the world.
-pub(crate) trait Deps {
+/// Why the workspace list could not be read or a half-made workspace not removed, in the words the table shows.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct WorkspaceFault(pub(crate) String);
+
+/// The children the scheduler starts.
+pub(crate) trait Launcher {
     /// Start the child for `id`, item number `at` of the batch. It never fails: a crash is a result with `success` false.
     fn launch(&mut self, at: usize, id: &str);
     /// Wait up to `limit_ms` for a child to end and give every one that has (none when none did). A limit of 0 only collects.
     fn wait(&mut self, limit_ms: u64) -> Vec<(usize, StartResult)>;
+}
+
+/// What the scheduler reads of the machine.
+pub(crate) trait Machine {
     fn pressure(&self) -> Pressure;
-    /// The workspace `start` would name for `id`; none when it cannot be known.
-    fn name_of(&mut self, id: &str) -> Option<String>;
-    /// Workspace names that exist now.
-    fn workspaces(&self) -> Result<BTreeSet<String>, String>;
-    /// Remove a half-made workspace.
-    fn remove(&mut self, name: &str) -> Result<(), String>;
     fn now_ms(&self) -> u64;
     /// Checks waiting for a turn in the check queue now.
     fn queue_waiting(&self) -> usize;
 }
+
+/// The workspaces a failed start may leave half made.
+pub(crate) trait Roster {
+    /// The workspace `start` would name for `id`; none when it cannot be known.
+    fn name_of(&mut self, id: &str) -> Option<String>;
+    /// Workspace names that exist now.
+    fn workspaces(&self) -> Result<BTreeSet<String>, WorkspaceFault>;
+    /// Remove a half-made workspace.
+    fn remove(&mut self, name: &str) -> Result<(), WorkspaceFault>;
+}
+
+/// What the scheduler needs from the world.
+pub(crate) trait Deps: Launcher + Machine + Roster {}
+
+impl<World: Launcher + Machine + Roster> Deps for World {}
 
 /// The limits of one batch.
 #[derive(Debug, Clone, Copy)]
@@ -468,7 +486,7 @@ mod tests {
         }
     }
 
-    impl Deps for Fake {
+    impl Launcher for Fake {
         fn launch(&mut self, at: usize, id: &str) {
             let success = !self.failing.contains(&id);
             let result = StartResult {
@@ -510,28 +528,11 @@ mod tests {
             self.ready(self.now)
         }
 
+    }
+
+    impl Machine for Fake {
         fn pressure(&self) -> Pressure {
             (self.pressure_of)(self.now)
-        }
-
-        fn name_of(&mut self, id: &str) -> Option<String> {
-            Some(format!("ws-{id}"))
-        }
-
-        fn workspaces(&self) -> Result<BTreeSet<String>, String> {
-            if self.unreadable {
-                return Err("state.json is unreadable".to_owned());
-            }
-            Ok(self.existing.clone())
-        }
-
-        fn remove(&mut self, name: &str) -> Result<(), String> {
-            if self.removable {
-                self.removed.push(name.to_owned());
-                Ok(())
-            } else {
-                Err("it has work".to_owned())
-            }
         }
 
         fn now_ms(&self) -> u64 {
@@ -540,6 +541,28 @@ mod tests {
 
         fn queue_waiting(&self) -> usize {
             (self.queue_of)(self.now)
+        }
+    }
+
+    impl Roster for Fake {
+        fn name_of(&mut self, id: &str) -> Option<String> {
+            Some(format!("ws-{id}"))
+        }
+
+        fn workspaces(&self) -> Result<BTreeSet<String>, WorkspaceFault> {
+            if self.unreadable {
+                return Err(WorkspaceFault("state.json is unreadable".to_owned()));
+            }
+            Ok(self.existing.clone())
+        }
+
+        fn remove(&mut self, name: &str) -> Result<(), WorkspaceFault> {
+            if self.removable {
+                self.removed.push(name.to_owned());
+                Ok(())
+            } else {
+                Err(WorkspaceFault("it has work".to_owned()))
+            }
         }
     }
 

@@ -11,5 +11,5 @@ mod view;
 pub use grid::{Metrics, advance_cells};
 pub use keys::key_event;
 pub use palette::Palette;
-pub use pane::{PaneConfig, PaneKind, TerminalPane, session_id, shell_request};
+pub use pane::{PaneConfig, PaneKind, TerminalPane, editor_session_id, session_id, shell_request};
 pub use view::{PointerPhase, TerminalConfig, TerminalEvent, TerminalView};

@@ -44,7 +44,7 @@ export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[
 export const iceboxReason = (i: Iceboxed): IceboxReason => i.reason ?? (i.blocked ? IceboxReason.Blocked : IceboxReason.Frozen);
 
 /** The workspace (and its claim, as it was when the block was set) that another one waits on. */
-export type WorkspaceBlocker = { ws: string; repo?: string; branch?: string; pr?: number };
+type WorkspaceBlocker = { ws: string; repo?: string; branch?: string; pr?: number };
 
 /** A PR that a workspace waits on, whoever opened it: `slug` is its `owner/name`. */
 export type PrBlocker = { slug: string; pr: number };
