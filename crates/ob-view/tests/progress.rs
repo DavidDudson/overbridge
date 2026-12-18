@@ -93,8 +93,8 @@ struct Case {
     cell: (usize, &'static str),
 }
 
-#[test]
-fn the_card_carries_the_bar_the_files_compute() -> Res {
+/// The workspaces the card is read for, each with the cell it must show.
+fn cases() -> Vec<Case> {
     let failing_ci = top_cache(
         &[link(
             1,
@@ -121,7 +121,7 @@ fn the_card_carries_the_bar_the_files_compute() -> Res {
         ],
         &json!({}),
     );
-    let cases = [
+    vec![
         Case {
             name: "no files is the work before a PR",
             cache: None,
@@ -187,9 +187,12 @@ fn the_card_carries_the_bar_the_files_compute() -> Res {
             text: "check fixes · check",
             cell: (3, "running"),
         },
-    ];
+    ]
+}
 
-    for case in cases {
+#[test]
+fn the_card_carries_the_bar_the_files_compute() -> Res {
+    for case in cases() {
         let dir = temp_dir()?;
         let meta = dir.path();
 
