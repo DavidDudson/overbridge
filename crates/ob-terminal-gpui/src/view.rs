@@ -159,7 +159,8 @@ pub struct TerminalView {
 }
 
 impl TerminalView {
-    /// A view that reports its events to `sink`.
+    /// A view that reports its events to `sink`. The sink runs inside the view's own update (a `Resize` arrives
+    /// while it paints), so it must not update this view: queue the event and act on it later.
     pub fn new(
         cx: &mut Context<'_, Self>,
         config: TerminalConfig,
@@ -256,10 +257,12 @@ impl TerminalView {
         )
     }
 
-    fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind) {
-        if let Some(event) = key_event(keystroke, kind) {
+    /// Reports a key; false when the terminal has no use for it.
+    fn key(&mut self, keystroke: &gpui::Keystroke, kind: KeyKind) -> bool {
+        key_event(keystroke, kind).is_some_and(|event| {
             self.emit(TerminalEvent::Key(event));
-        }
+            true
+        })
     }
 
     fn pointer(
@@ -379,13 +382,6 @@ fn text_run(view: &TerminalView, text: &str, style: &Style) -> TextRun {
 
 fn paint_backgrounds(view: &TerminalView, frame: Frame, window: &mut Window) {
     let palette = &view.config.palette;
-    for highlight in &view.snapshot.selection {
-        let width = highlight.end_column.saturating_sub(highlight.start_column);
-        window.paint_quad(fill(
-            frame.bounds(highlight.row, highlight.start_column, width),
-            rgb(palette.selection),
-        ));
-    }
     for (row, runs) in view.snapshot.lines.iter().enumerate() {
         for run in runs
             .iter()
@@ -397,13 +393,23 @@ fn paint_backgrounds(view: &TerminalView, frame: Frame, window: &mut Window) {
             ));
         }
     }
+    for highlight in &view.snapshot.selection {
+        let width = highlight.end_column.saturating_sub(highlight.start_column);
+        window.paint_quad(fill(
+            frame.bounds(highlight.row, highlight.start_column, width),
+            rgb(palette.selection),
+        ));
+    }
 }
 
 fn paint_cursor(view: &TerminalView, frame: Frame, cursor: Cursor, window: &mut Window) {
     let cell = frame.bounds(cursor.row, cursor.column, 1);
     let (left, top) = (f32::from(cell.origin.x), f32::from(cell.origin.y));
     let (width, height) = (frame.cell_width, frame.cell_height);
-    let paint = rgb(view.config.palette.cursor);
+    let mut paint = Hsla::from(rgb(view.config.palette.cursor));
+    if cursor.shape == CursorShape::Block {
+        paint.a = 0.55;
+    }
     let thin = 2.0;
     let quads = match cursor.shape {
         CursorShape::Block => vec![cell],
@@ -421,18 +427,29 @@ fn paint_cursor(view: &TerminalView, frame: Frame, cursor: Cursor, window: &mut 
     }
 }
 
+/// Where a run goes, and how.
+#[derive(Clone, Copy)]
+struct Place {
+    frame: Frame,
+    row: usize,
+    /// Colour painted under each glyph's cells first.
+    backdrop: Option<u32>,
+    /// Place each character on its own, taking the cells its glyph measures, even when the run has no wide ones.
+    per_char: bool,
+}
+
 /// Paints one run. Glyphs sit on the cell grid: a run of single cell characters is shaped with each glyph forced to
 /// the cell width, so a fallback font's glyphs do not drift; a run with wide characters is placed character by
 /// character, each taking the cells its glyph measures.
-fn paint_run(
-    view: &TerminalView,
-    (frame, row): (Frame, usize),
-    run: &Run,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn paint_run(view: &TerminalView, place: Place, run: &Run, window: &mut Window, cx: &mut App) {
+    let Place {
+        frame,
+        row,
+        backdrop,
+        per_char,
+    } = place;
     let font_size = px(view.config.font_size);
-    let uniform = run.width == run.text.chars().count();
+    let uniform = !per_char && run.width == run.text.chars().count();
     let mut column = run.column;
     let pieces: Vec<String> = if uniform {
         vec![run.text.clone()]
@@ -452,6 +469,9 @@ fn paint_run(
         } else {
             advance_cells(f32::from(shaped.width), frame.cell_width)
         };
+        if let Some(color) = backdrop {
+            window.paint_quad(fill(frame.bounds(row, column, advance), rgb(color)));
+        }
         shaped
             .paint(
                 origin,
@@ -481,15 +501,19 @@ fn paint_preedit(
         ..Style::PLAIN
     };
     let width = view.preedit.chars().count();
-    let cell = frame.bounds(cursor.row, cursor.column, width);
-    window.paint_quad(fill(cell, rgb(view.config.palette.background)));
     let run = Run {
         column: cursor.column,
         width,
         text: view.preedit.clone(),
         style,
     };
-    paint_run(view, (frame, cursor.row), &run, window, cx);
+    let place = Place {
+        frame,
+        row: cursor.row,
+        backdrop: Some(view.config.palette.background),
+        per_char: true,
+    };
+    paint_run(view, place, &run, window, cx);
 }
 
 fn paint(
@@ -501,15 +525,19 @@ fn paint(
 ) {
     window.paint_quad(fill(bounds, rgb(view.config.palette.background)));
     paint_backgrounds(view, frame, window);
-    if let Some(cursor) = view.snapshot.cursor {
-        paint_cursor(view, frame, cursor, window);
-    }
     for (row, runs) in view.snapshot.lines.iter().enumerate() {
+        let place = Place {
+            frame,
+            row,
+            backdrop: None,
+            per_char: false,
+        };
         for run in runs {
-            paint_run(view, (frame, row), run, window, cx);
+            paint_run(view, place, run, window, cx);
         }
     }
     if let Some(cursor) = view.snapshot.cursor {
+        paint_cursor(view, frame, cursor, window);
         paint_preedit(view, frame, cursor, window, cx);
     }
 }
@@ -522,16 +550,20 @@ impl Render for TerminalView {
             .size_full()
             .track_focus(&self.focus)
             .key_context("Terminal")
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, _cx| {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
                 let kind = if event.is_held {
                     KeyKind::Repeat
                 } else {
                     KeyKind::Press
                 };
-                this.key(&event.keystroke, kind);
+                if this.key(&event.keystroke, kind) {
+                    cx.stop_propagation();
+                }
             }))
-            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _window, _cx| {
-                this.key(&event.keystroke, KeyKind::Release);
+            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _window, cx| {
+                if this.key(&event.keystroke, KeyKind::Release) {
+                    cx.stop_propagation();
+                }
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::mouse_down))
