@@ -149,7 +149,7 @@ ob-work = 12
 ob = 12
 obd-client = 14
 obd-cmd = 2
-obd = 472
+obd = 471
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
