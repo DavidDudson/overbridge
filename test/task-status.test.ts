@@ -6,7 +6,8 @@ import { type AheadDeps, aheadRows } from "../src/ahead";
 import { phase, workspaceClaudeArgs } from "../src/commands";
 import { metaDir } from "../src/paths";
 import { mcpConfig } from "../src/scaffold";
-import { progressOf } from "../src/progress";
+import { Cell, Stage } from "../src/progress";
+import { progressStub } from "./helpers/progress";
 import { CheckResult, readLocalFacts, recordCheckOutcome } from "../src/progress-facts";
 import { colorize } from "../src/term";
 import { entries, entryLines, type Entry, Section } from "../src/sidebar";
@@ -99,13 +100,6 @@ describe("overbridge phase", () => {
 describe("sidebar card", () => {
   const state = (): State => ({ version: 1, workspaces: { w: { created: "t", repos: {} } } });
   const card = () => entries([], state()).find((c) => c.tab === "w")!;
-  test("carries the task and the progress from the recorded phase", () => {
-    expect(card().task).toBe("plan");
-    expect(card().progress?.cells.plan).toBe("pending");
-    writePhase("w", "implement");
-    expect(card().task).toBe("implement");
-    expect(card().progress?.cells.plan).toBe("done");
-  });
   test("a stacked card gets a glyph per layer for the group its PR reached", () => {
     const pr = (number: number, claimed: boolean) => ({ repo: "app", number, title: "t", draft: false, dir: "/x", stack: [1, 2], layer: { n: number, of: 2 }, claimed });
 
@@ -136,13 +130,13 @@ describe("status line", () => {
     expect(sub(e({ state: "empty", task: "plan" }))).toContain("empty - plan");
   });
   test("a card with progress shows the bar, then the stage, each cell in its own colour", () => {
-    const progress = progressOf({ local: { checks: { lint: { failAt: 1 } } }, merged: false, busy: false, phase: { phase: "mob-review", at: 0 } });
+    const progress = progressStub(Stage.CheckFix, [Cell.Done, Cell.Done, Cell.Done, Cell.Failed, Cell.Done], "check fixes");
     const line = sub(e({ state: "busy", task: progress.text, progress }));
     expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check:fix check fixes");
     expect(line).toContain(colorize("■", "red"));
   });
   test("the bar replaces the PR chips for one PR; several PRs keep them", () => {
-    const progress = progressOf({ local: {}, merged: false, busy: false });
+    const progress = progressStub(Stage.Plan, [], "plan");
     const one = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }] })));
     const two = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }, { number: 2, status: "conflict" }] })));
     expect(one).not.toContain("󰅙");

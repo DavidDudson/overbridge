@@ -14,7 +14,7 @@ use ob_request::{Kind, Status, Store};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
-use crate::{caches, facts, prs, requests, state as card, top, turns, worklist};
+use crate::{caches, facts, progress, prs, requests, state as card, top, turns, worklist};
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
@@ -285,6 +285,15 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
     serde_json::from_value(state(meta)?).map_err(|err| ViewError::State(err.to_string()))
 }
 
+/// The workspace's card with its progress bar; the agent being busy turns a failed current stage into a running one.
+fn card_of(meta: &Path, ws: &str, agent: Option<&AgentIn>, seen: &ob_state::Facts, now: u64) -> ob_proto::gui::StateCard {
+    let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
+    let mut drawn = card::card(seen, now);
+
+    drawn.progress = Some(progress::of(meta, ws, busy));
+    drawn
+}
+
 /// How many requests await an answer, by workspace.
 fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
     let mut counts = BTreeMap::new();
@@ -390,7 +399,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
                     let asked = waiting.get(ws).copied().unwrap_or(0);
                     let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
 
-                    (ws.clone(), card::card(&seen, probe.now_ms))
+                    (ws.clone(), card_of(meta, ws, agents.get(ws), &seen, probe.now_ms))
                 })
                 .collect();
 
@@ -412,10 +421,12 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
                 .unwrap_or(0);
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
 
+            let drawn = card_of(meta, &ws, agent.as_ref(), &seen, probe.now_ms);
+
             model(&sidebar::agent(AgentInput {
                 agent,
                 turn: turn_summary(meta, &ws),
-                state: Some(card::card(&seen, probe.now_ms)),
+                state: Some(drawn),
                 ws,
             }))
         }
@@ -439,7 +450,7 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
             let mut input = caches::top(meta, &ws);
 
-            input.state = Some(card::card(&seen, probe.now_ms));
+            input.state = Some(card_of(meta, &ws, agent.as_ref(), &seen, probe.now_ms));
             model(&top::top(input))
         }
         ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),

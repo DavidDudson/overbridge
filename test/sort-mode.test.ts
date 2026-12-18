@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { describe, expect, test } from "bun:test";
 import { sortPrRows } from "../src/pr-sort";
 import type { PrRow } from "../src/pr-rows";
@@ -5,7 +6,7 @@ import { arrangeEntries, focusEntries, reviewLine, Section, sortEntries, workspa
 import { Finish } from "../src/finish";
 import { nextSort, sortBy, SORT_MODES } from "../src/sort-mode";
 
-const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
+const card = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
 const names = (list: readonly { tab: string }[]) => list.map((e) => e.tab);
 
 describe("sort mode", () => {
