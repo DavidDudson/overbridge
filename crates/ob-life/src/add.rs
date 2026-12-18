@@ -141,13 +141,13 @@ fn scaffold(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
         admin: record.get("admin").is_some_and(|mark| !mark.is_null()),
         zero_comments: record.get("zeroComments").and_then(Value::as_bool),
     };
-    let done = ob_ws::scaffold(&site, &facts, &warn);
+    let scaffolded = ob_ws::scaffold(&site, &facts, &warn);
 
     for line in warned.take() {
         drop(writeln!(ctx.err, "{line}"));
     }
 
-    done.map_err(|fault| Failure::say(fault.to_string()))
+    scaffolded.map_err(|fault| Failure::say(fault.to_string()))
 }
 
 /// Add `repo` to `ws`: the worktree, its claim, the files and the `post-add` hooks.
@@ -155,12 +155,12 @@ fn add_repo(ctx: &mut Ctx<'_>, repo: &str, explicit: Option<&str>) -> Result<(),
     let ws = require_ws(ctx, explicit)?;
     let spec = get_repo(ctx, repo)?;
     let record = read_workspace(ctx, &ws)?;
-    let held = record
+    let claimed_repos = record
         .get("repos")
         .and_then(Value::as_object)
-        .ok_or(Failure::Fallback)?;
+        .ok_or_else(|| Failure::say(format!("{ws} has no repos map in state.json")))?;
 
-    if held.contains_key(repo) {
+    if claimed_repos.contains_key(repo) {
         return Err(Failure::say(format!("{repo} is already in {ws}")));
     }
     let path = ctx.env.root.join(&ws).join(repo);
@@ -169,20 +169,20 @@ fn add_repo(ctx: &mut Ctx<'_>, repo: &str, explicit: Option<&str>) -> Result<(),
         return Err(Failure::say(format!("{} already exists", path.display())));
     }
     drop(writeln!(ctx.err, "adding {repo} to {ws}"));
-    let mut said = Vec::new();
-    let cut = ob_git::add_worktree(&ctx.env.root, &spec, &path, GIT_LIMIT, &mut |line| {
-        said.push(line.to_owned());
+    let mut progress = Vec::new();
+    let added = ob_git::add_worktree(&ctx.env.root, &spec, &path, GIT_LIMIT, &mut |line| {
+        progress.push(line.to_owned());
     });
 
-    for line in said {
+    for line in progress {
         drop(writeln!(ctx.err, "{line}"));
     }
-    cut.map_err(|fault| Failure::say(fault.to_string()))?;
+    added.map_err(|fault| Failure::say(fault.to_string()))?;
     with_state(ctx, |_ctx, state| {
         let claims: &mut Map<String, Value> = workspace(state, &ws)?
             .get_mut("repos")
             .and_then(Value::as_object_mut)
-            .ok_or(Failure::Fallback)?;
+            .ok_or_else(|| Failure::say(format!("{ws} has no repos map in state.json")))?;
         claims.insert(repo.to_owned(), json!({}));
 
         Ok(())

@@ -66,6 +66,10 @@ fn must(cwd: Option<&Path>, args: &[&str], limit: Duration) -> Result<String, Gi
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
     let status = wait_within(&mut child, limit);
+
+    if status.is_none() {
+        return Err(failed(format!("git timed out after {}s", limit.as_secs())));
+    }
     let out = stdout.join().unwrap_or_default();
     let err = stderr.join().unwrap_or_default();
 

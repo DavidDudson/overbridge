@@ -263,7 +263,7 @@ impl ScaffoldError {
 /// (Re)write the files that bind the agent to workspace `ws`. Idempotent.
 ///
 /// # Errors
-/// The root config did not load (it names the mods) or a file could not be written; the text is TypeScript's.
+/// A file could not be written. A root config that does not load is a warning, and the files are written with the defaults.
 pub fn scaffold(
     site: &ScaffoldSite<'_>,
     ws: &ScaffoldWorkspace<'_>,
