@@ -21,7 +21,7 @@ pub(crate) fn percentile(values: &[f64], path: f64) -> Option<f64> {
 
 /// One job under one implementation.
 #[derive(Debug)]
-pub struct Row {
+pub(crate) struct Row {
     job: String,
     imp: String,
     runs: f64,
@@ -49,7 +49,7 @@ fn sum(runs: &[&JobRun], pick: impl Fn(&JobRun) -> Option<f64>) -> f64 {
 
 /// One row per job and implementation, most time first. `window_ms` turns the total into a busy share.
 #[must_use]
-pub fn rows(records: &[&JobRun], window_ms: Option<f64>) -> Vec<Row> {
+pub(crate) fn rows(records: &[&JobRun], window_ms: Option<f64>) -> Vec<Row> {
     let mut groups: Vec<(&str, &str, Vec<&JobRun>)> = Vec::new();
     for row in records {
         let imp = row.imp.as_deref().unwrap_or("ts");
@@ -105,7 +105,7 @@ pub fn rows(records: &[&JobRun], window_ms: Option<f64>) -> Vec<Row> {
 
 /// The rows as the JSON the TypeScript command prints.
 #[must_use]
-pub fn to_json(rows: &[Row]) -> Value {
+pub(crate) fn to_json(rows: &[Row]) -> Value {
     Value::Array(
         rows.iter()
             .map(|row| {
@@ -142,7 +142,7 @@ fn ms_text(size: f64) -> String {
 
 /// `--by jobs` as text.
 #[must_use]
-pub fn lines(rows: &[Row]) -> Vec<String> {
+pub(crate) fn lines(rows: &[Row]) -> Vec<String> {
     if rows.is_empty() {
         return vec!["no job runs recorded yet: the server records each periodic pass".to_owned()];
     }

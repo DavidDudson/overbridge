@@ -230,7 +230,7 @@ pub(crate) fn parse_failed_log(raw: &str, keep: usize) -> Vec<Section> {
 
 /// The text `ci logs` prints for sections: step header, then the last `tail` lines of each.
 #[must_use]
-pub fn render_sections(sections: &[Section], tail: usize) -> String {
+pub(crate) fn render_sections(sections: &[Section], tail: usize) -> String {
     let mut blocks: Vec<String> = sections
         .iter()
         .take(MAX_SECTIONS)
@@ -482,7 +482,7 @@ pub struct Fetched {
 ///
 /// # Errors
 /// Why the log could not be read: what `gh` said, a rate limit among it.
-pub fn fetch_logs(
+pub(crate) fn fetch_logs(
     store: &LogStore,
     slug: &str,
     target: &LogTarget,

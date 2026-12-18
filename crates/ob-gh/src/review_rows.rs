@@ -145,7 +145,7 @@ fn checks_cut(contexts: Option<&Value>) -> bool {
 
 /// One search result as a row.
 #[must_use]
-pub fn row_from_node(node: &Value, me: &str) -> Value {
+pub(crate) fn row_from_node(node: &Value, me: &str) -> Value {
     let (asked_me, teams) = requested_of(node, me);
     let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
     let contexts = rollup.and_then(|node| node.get("contexts"));
@@ -254,7 +254,7 @@ fn reviews_of(node: &Value) -> Vec<Value> {
 
 /// Rows from one reply; a result that is not a PR with a number and a repository is skipped. A PR found by two searches is kept once by [`merge_rows`].
 #[must_use]
-pub fn rows_from_reviews(reply: &Value, me: &str) -> Vec<Value> {
+pub(crate) fn rows_from_reviews(reply: &Value, me: &str) -> Vec<Value> {
     reply
         .pointer("/data/search/nodes")
         .and_then(Value::as_array)
@@ -270,7 +270,7 @@ pub fn rows_from_reviews(reply: &Value, me: &str) -> Vec<Value> {
 
 /// Rows deduplicated by URL (a PR in two owners' searches), newest update first. A row with no readable time sorts last.
 #[must_use]
-pub fn merge_rows(lists: Vec<Vec<Value>>) -> Vec<Value> {
+pub(crate) fn merge_rows(lists: Vec<Vec<Value>>) -> Vec<Value> {
     let mut at: HashMap<String, usize> = HashMap::new();
     let mut rows: Vec<Value> = Vec::new();
     for row in lists.into_iter().flatten() {
@@ -293,7 +293,7 @@ pub fn merge_rows(lists: Vec<Vec<Value>>) -> Vec<Value> {
 
 /// Keep only rows in `orgs` (`owner/name`); no orgs means every owner.
 #[must_use]
-pub fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Vec<Value> {
+pub(crate) fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Vec<Value> {
     if orgs.is_empty() {
         return rows;
     }

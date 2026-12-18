@@ -9,11 +9,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::time::clock_text;
 
 /// Pause used until the reset time is known (or when it cannot be read).
-pub const DEFAULT_PAUSE_MS: u64 = 5 * 60_000;
+pub(crate) const DEFAULT_PAUSE_MS: u64 = 5 * 60_000;
 /// A reset closer than this is stretched.
-pub const MIN_PAUSE_MS: u64 = 30_000;
+pub(crate) const MIN_PAUSE_MS: u64 = 30_000;
 /// A reset further than the longest window (an hour) is cut back.
-pub const MAX_PAUSE_MS: u64 = 65 * 60_000;
+pub(crate) const MAX_PAUSE_MS: u64 = 65 * 60_000;
 
 /// Milliseconds since the epoch. Injected so tests move time by hand.
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
@@ -40,7 +40,7 @@ const LIMITED: [&str; 4] = [
 
 /// Whether a failure's text reads as a rate limit (case-insensitive, `RATE_LIMITED` as a whole word).
 #[must_use]
-pub fn is_rate_limited(text: &str) -> bool {
+pub(crate) fn is_rate_limited(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     if LIMITED.iter().any(|part| lower.contains(part)) {
         return true;

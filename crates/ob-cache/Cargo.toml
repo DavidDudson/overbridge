@@ -9,6 +9,9 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+indexmap.workspace = true
+
 [dev-dependencies]
 tokio.workspace = true
 pretty_assertions.workspace = true

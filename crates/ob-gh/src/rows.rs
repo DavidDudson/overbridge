@@ -32,7 +32,7 @@ pub struct PrView {
 
 /// `s` without control characters, so API text cannot move the cursor or spoof a row on the tty.
 #[must_use]
-pub fn strip_control(text: &str) -> String {
+pub(crate) fn strip_control(text: &str) -> String {
     text.chars()
         .filter(|check| !matches!(u32::from(*check), 0..=0x1f | 0x7f..=0x9f))
         .collect()
@@ -90,7 +90,7 @@ fn head_pushed_at(node: &Value, checks: &[Check]) -> Option<String> {
 
 /// One reply node as the rows read the PR.
 #[must_use]
-pub fn map_pr(node: &Value) -> PrView {
+pub(crate) fn map_pr(node: &Value) -> PrView {
     let checks: Vec<Check> = nodes_of(contexts(node))
         .into_iter()
         .map(Check::of)
@@ -140,7 +140,7 @@ pub fn map_pr(node: &Value) -> PrView {
 
 /// Each bot login's newest review or comment time on the PR. Only GitHub's own app accounts count: a person can pick any login.
 #[must_use]
-pub fn activity_of(view: &PrView) -> Map<String, Value> {
+pub(crate) fn activity_of(view: &PrView) -> Map<String, Value> {
     let reviews = view
         .reviewer
         .latest_reviews
@@ -196,7 +196,7 @@ fn is_true(node: &Value, key: &str) -> bool {
 
 /// One search node as a row; a node with no URL or number (GitHub returned it null or as another type) has none.
 #[must_use]
-pub fn open_row_of(node: &Value) -> Option<Value> {
+pub(crate) fn open_row_of(node: &Value) -> Option<Value> {
     let url = str_of(node, "url")?;
     let number = number_of(node)?;
     let view = map_pr(node);
@@ -268,7 +268,7 @@ pub fn open_row_of(node: &Value) -> Option<Value> {
 
 /// A recently merged PR as a row; only its identity and merge time are read.
 #[must_use]
-pub fn merged_row_of(node: &Value) -> Option<Value> {
+pub(crate) fn merged_row_of(node: &Value) -> Option<Value> {
     let url = str_of(node, "url")?;
     let number = number_of(node)?;
     if str_of(node, "state") != Some("MERGED") {

@@ -9,7 +9,7 @@ use crate::bulk::GraphQl;
 use crate::time::parse_utc;
 
 /// Items asked about per call.
-pub const URLS_PER_QUERY: usize = 20;
+pub(crate) const URLS_PER_QUERY: usize = 20;
 
 /// An issue or PR page on github.com, the only kind the scan can read.
 #[must_use]
@@ -57,7 +57,7 @@ pub fn mention_query(count: usize) -> String {
 
 /// The variables for one page of URLs.
 #[must_use]
-pub fn mention_variables(urls: &[String]) -> Value {
+pub(crate) fn mention_variables(urls: &[String]) -> Value {
     Value::Object(
         urls.iter()
             .enumerate()

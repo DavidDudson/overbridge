@@ -1,12 +1,13 @@
 //! The cache itself: the decisions of `Cache.get` in `src/server-cache.ts`, made synchronously at call time, then a
 //! future that waits for the flight they chose.
 
-use std::collections::{HashMap, VecDeque};
 use std::fmt::{self, Display};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
+
+use indexmap::IndexMap;
 
 use crate::clock::{Clock, SystemClock};
 use crate::flight::Flight;
@@ -190,9 +191,8 @@ impl<T> Entry<T> {
 type SharedEntry<T> = Arc<Mutex<Entry<T>>>;
 
 struct Entries<T> {
-    by_key: HashMap<String, SharedEntry<T>>,
-    /// Insertion order: eviction takes the oldest.
-    order: VecDeque<String>,
+    /// In insertion order: eviction takes the oldest.
+    by_key: IndexMap<String, SharedEntry<T>>,
 }
 
 struct Inner<T> {
@@ -289,8 +289,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
                 opts,
                 limiter,
                 map: Mutex::new(Entries {
-                    by_key: HashMap::new(),
-                    order: VecDeque::new(),
+                    by_key: IndexMap::new(),
                 }),
                 hits: AtomicUsize::new(0),
                 misses: AtomicUsize::new(0),
@@ -337,19 +336,15 @@ impl<T: Clone + Send + 'static> Cache<T> {
         }
         let cell: SharedEntry<T> = Arc::new(Mutex::new(Entry::new()));
         map.by_key.insert(key.to_owned(), Arc::clone(&cell));
-        map.order.push_back(key.to_owned());
 
         if map.by_key.len() > self.inner.opts.max_entries {
-            let oldest = map.order.iter().position(|queued| {
-                queued != key
-                    && map
-                        .by_key
-                        .get(queued)
-                        .is_some_and(|slot| lock(slot).flight.is_none())
-            });
+            let oldest = map
+                .by_key
+                .iter()
+                .position(|(queued, slot)| queued != key && lock(slot).flight.is_none());
 
-            if let Some(gone) = oldest.and_then(|index| map.order.remove(index)) {
-                map.by_key.remove(&gone);
+            if let Some(index) = oldest {
+                map.by_key.shift_remove_index(index);
             }
         }
 
@@ -501,9 +496,8 @@ impl<T: Clone + Send + 'static> Cache<T> {
         let now = self.now();
         let keys = {
             let map = lock(&self.inner.map);
-            map.order
+            map.by_key
                 .iter()
-                .filter_map(|key| map.by_key.get(key).map(|cell| (key, cell)))
                 .map(|(key, cell)| (key.clone(), Self::key_stats(cell, now)))
                 .collect()
         };
