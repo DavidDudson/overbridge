@@ -93,3 +93,32 @@ addhookfail-reports | w1 | add docs
 addcfg-ide-and-zero | w1 | add docs
 addbadcfg-root-config | w1 | add docs
 addshell-dev-shell-section | w1 | add docs
+checkout-new-branch | w2 | checkout app feat/new
+checkout-one-word | w2 | checkout feat/one
+checkout-local-branch | w2 | checkout app main
+checkout-remote-branch | w2 | checkout app feat/remote
+checkout-own-branch | w1 | checkout app feat/x
+checkout-claimed | w2 | checkout app feat/x
+checkout-branch-with-pr | w2 | checkout app feat/five
+checkout-usage-none | w1 | checkout
+checkout-usage-no-repo | w5 | checkout feat/y
+checkout-invalid-branch | w2 | checkout app 'bad..name'
+checkout-unknown-repo | w2 | checkout nope feat/x
+checkout-adds-missing-repo | w5 | checkout app feat/y
+checkout-ws-flag | - | checkout app feat/via-flag --ws w2
+checkout-unbound | - | checkout app feat/x
+checkout-ghost | - | checkout app feat/x --ws ghost
+checkout-empty-ws | w1 | checkout app feat/x --ws ''
+checkout-bad-option | w2 | checkout app --nope
+checkout-extra-words | w2 | checkout app feat/new extra
+checkout-pr | w2 | checkout app '#5'
+checkout-pr-prefix | w2 | checkout app PR:5
+checkout-pr-url | w2 | checkout app https://github.com/o/r/pull/5
+checkout-pr-unknown | w2 | checkout app '#99'
+checkout-pr-fork | w2 | checkout app '#6'
+checkout-pr-stack | w2 | checkout app '#7'
+checkoutnostack-pr-single-layer | w2 | checkout app '#7'
+checkoutheld-stack-claimed | w2 | checkout app '#7'
+checkoutremoving-note | w2 | checkout app feat/x
+checkoutcatalog-shows-stack | w2 | checkout app feat/layer-a
+checkouthook-post-checkout | w2 | checkout app '#5'

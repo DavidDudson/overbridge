@@ -14,6 +14,7 @@ pub(crate) fn require_ws(ctx: &Ctx<'_>, explicit: Option<&str>) -> Result<String
     let name = explicit
         .map(str::to_owned)
         .or_else(|| ctx.env.name.clone())
+        .filter(|found| !found.is_empty())
         .ok_or_else(|| Failure::say("not inside a workspace; cd into one or pass --ws <name>"))?;
     let state: Option<Value> =
         read_json(&ctx.env.meta().join("state.json")).map_err(|_unreadable| Failure::Fallback)?;

@@ -21,7 +21,7 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
   eval "set -- $args"
   [ "$bound" = "-" ] && bound=""
   set +e
-  err="$(cd "$root" && OVERBRIDGE_ROOT="$root" OVERBRIDGE_NAME="$bound" OVERBRIDGE_SESSION=ob-golden-none OVERBRIDGE_SELF=ob CLAUDE_CONFIG_DIR="$root/claude-config" HOME="$root/home" XDG_CACHE_HOME="$root/cache" OVERBRIDGE_HOOK_BIN=/opt/ob-hook "${cli[@]}" "$@" 2>&1 >"$work/out")"
+  err="$(cd "$root" && OVERBRIDGE_ROOT="$root" OVERBRIDGE_NAME="$bound" OVERBRIDGE_SESSION=ob-golden-none OVERBRIDGE_SELF=ob PATH="$root/bin:$PATH" CLAUDE_CONFIG_DIR="$root/claude-config" HOME="$root/home" XDG_CACHE_HOME="$root/cache" OVERBRIDGE_HOOK_BIN=/opt/ob-hook "${cli[@]}" "$@" 2>&1 >"$work/out")"
   code=$?
   set -e
   {

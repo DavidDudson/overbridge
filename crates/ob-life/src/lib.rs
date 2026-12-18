@@ -14,6 +14,8 @@ mod add;
 mod args;
 mod block;
 mod caller;
+mod checkout;
+mod checkout_pr;
 mod cleanup_mark;
 mod failure;
 mod go;
@@ -42,6 +44,7 @@ use failure::Failure;
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
     &["add"],
+    &["checkout"],
     &["release"],
     &["cleanup", "mark"],
     &["cleanup", "unmark"],
@@ -108,6 +111,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     };
     let done = match words.as_slice() {
         ["add", rest @ ..] => add::run(&mut ctx, rest),
+        ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
