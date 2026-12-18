@@ -14,6 +14,7 @@ mod slot;
 mod stats;
 mod stats_pane;
 mod top;
+mod top_pane;
 mod turns;
 mod turns_pane;
 mod worklist;
@@ -31,6 +32,7 @@ pub use stats_pane::StatsPane;
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
 };
+pub use top_pane::{ButtonView, Intent, LineView, TicketView, TopPane, TopView};
 pub use turns::{Open, OpenDiff, Row as TurnRow, open_diff, tree};
 pub use turns_pane::{DiffTarget, TurnsPane};
 pub use worklist::{
