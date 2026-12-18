@@ -14,5 +14,5 @@ pub mod serve;
 pub mod server;
 pub mod table;
 
-pub use app::{run_child, run_stdio};
+pub use app::{ServeError, run_child, run_stdio};
 pub use server::{Exec, Ran, Server, Spill, Who};
