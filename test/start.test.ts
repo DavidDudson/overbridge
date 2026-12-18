@@ -7,7 +7,7 @@ import { checkout, createWorkspace, removeWorkspace } from "../src/commands";
 import { registerRepo } from "./helpers/register-repo";
 import { scaffold } from "../src/scaffold";
 import { localStacks } from "../src/stack";
-import { agentFor, showTab, startStack, startTask } from "../src/start";
+import { agentFor, showTab, startStack } from "../src/start";
 import { readState, withState } from "../src/state";
 import { tmuxMux } from "../src/mux";
 import { openTab, requireTab, TabFocus, tabRetry } from "../src/tab";
@@ -247,7 +247,8 @@ describe("a tab that fails to open", () => {
 
   test("a start fails after the last retry, keeps the workspace and names the command that opens its tab", () => {
     const z = flaky(99);
-    expect(() => startTask("app", "bg-task", "do it", { mux: z.mux, plugins: noProblems })).toThrow(/bg-task exists but its tab did not open.*overbridge tab bg-task --prompt 'do it'/s);
+    createWorkspace("bg-task", ["app"]);
+    expect(() => requireTab("bg-task", "do it", TabFocus.Background, z.mux)).toThrow(/bg-task exists but its tab did not open.*overbridge tab bg-task --prompt 'do it'/s);
     expect(z.newTabs()).toBe(3);
     expect(readState().workspaces["bg-task"]).toBeDefined();
   });
@@ -258,43 +259,11 @@ describe("a tab that fails to open", () => {
   });
 });
 
-describe("start --task", () => {
-  test("creates a workspace named for the task, on a claimed task/<slug> branch", () => {
-    startTask("app", "file-ticket", "file a ticket for X", { plugins: noProblems });
-    const w = readState().workspaces["file-ticket"]!;
-    expect(w.repos.app?.branch).toBe("task/file-ticket");
-    expect(existsSync(join(tmp, "workspaces", "file-ticket", ".claude", "settings.json"))).toBe(true);
-  });
-
-  test("a task that already has a workspace is not started twice", () => {
-    const before = Object.keys(readState().workspaces).length;
-    startTask("app", "file-ticket", "file a ticket for X", { plugins: noProblems });
-    expect(Object.keys(readState().workspaces).length).toBe(before);
-  });
-
-  test("an invalid slug is an error and creates nothing", () => {
-    expect(() => startTask("app", "../escape", "x", { plugins: noProblems })).toThrow("invalid task name");
-    expect(() => startTask("app", "@root", "x", { plugins: noProblems })).toThrow("invalid task name");
-  });
-
-  test("an empty prompt is an error", () => {
-    expect(() => startTask("app", "no-prompt", "  ", { plugins: noProblems })).toThrow("needs --prompt");
-    expect(readState().workspaces["no-prompt"]).toBeUndefined();
-  });
-
-  test("a task stops before any workspace exists when the plugins are missing", () => {
-    const plugins = () => ({ errors: ["marketplace.json is missing"], warnings: [] });
-    expect(() => startTask("app", "no-plugins", "x", { plugins })).toThrow("would not have the overbridge skills");
-    expect(readState().workspaces["no-plugins"]).toBeUndefined();
-  });
-
-  test("a refused claim leaves no workspace behind", () => {
-    createWorkspace("holder", ["app"]);
-    checkout(["app", "task/taken"], "holder");
-    expect(() => startTask("app", "taken", "x", { plugins: noProblems })).toThrow("claimed by workspace holder");
-    expect(readState().workspaces["taken"]).toBeUndefined();
-  });
-});
+/** A workspace as a start leaves it: created with the flags, then scaffolded. */
+function workspaceWith(name: string, agent?: AgentKind, zeroComments?: boolean) {
+  createWorkspace(name, ["app"], agent, zeroComments);
+  scaffold(name);
+}
 
 describe("tabs", () => {
   test("showTab refuses a workspace being removed and opens nothing", () => {
@@ -324,7 +293,7 @@ describe("start --agent", () => {
     process.env.OVERBRIDGE_HOOK_BIN = "/bin/ob-hook";
 
     try {
-      startTask("app", "agy-a", "x", { plugins: noProblems, agent: AgentKind.Agy });
+      workspaceWith("agy-a", AgentKind.Agy);
     } finally {
       delete process.env.OVERBRIDGE_HOOK_BIN;
     }
@@ -344,10 +313,10 @@ describe("start --agent", () => {
 
   test("the root config's agent is the default, and a Claude workspace records none", () => {
     writeFileSync(rootConfig(), "agent: agy\n");
-    startTask("app", "agy-d", "x", { plugins: noProblems });
+    workspaceWith("agy-d");
     expect(readState().workspaces["agy-d"]?.agent).toBe(AgentKind.Agy);
 
-    startTask("app", "agy-c", "x", { plugins: noProblems, agent: AgentKind.Claude });
+    workspaceWith("agy-c", AgentKind.Claude);
     expect(readState().workspaces["agy-c"]?.agent).toBeUndefined();
     expect(existsSync(join(tmp, "workspaces", "agy-c", "AGENTS.md"))).toBe(false);
   });
@@ -448,19 +417,19 @@ describe("start --zero-comments", () => {
   afterEach(() => rmSync(rootConfig(), { force: true }));
 
   test("--zero-comments stores the mode and the brief states it", () => {
-    startTask("app", "zc-on", "x", { plugins: noProblems, zeroComments: true });
+    workspaceWith("zc-on", undefined, true);
     expect(readState().workspaces["zc-on"]?.zeroComments).toBe(true);
     expect(claudeMd("zc-on")).toContain(SECTION);
   });
 
   test("with no flag nothing is stored and the brief is unchanged", () => {
-    startTask("app", "zc-unset", "x", { plugins: noProblems });
+    workspaceWith("zc-unset");
     expect("zeroComments" in readState().workspaces["zc-unset"]!).toBe(false);
     expect(claudeMd("zc-unset")).not.toContain(SECTION);
   });
 
   test("the brief names the folder the session starts in and asks for paths, not cd", () => {
-    startTask("app", "cwd-brief", "x", { plugins: noProblems });
+    workspaceWith("cwd-brief");
     const md = claudeMd("cwd-brief");
     expect(md).toContain(`Your session starts in \`${join(tmp, "workspaces", "cwd-brief", "app")}\``);
     expect(md).toContain("overbridge check <repo> --dir <path>");
@@ -468,14 +437,14 @@ describe("start --zero-comments", () => {
   });
 
   test("the brief asks for the narrowest check first and reruns of only what failed", () => {
-    startTask("app", "narrow-brief", "x", { plugins: noProblems });
+    workspaceWith("narrow-brief");
     const md = claudeMd("narrow-brief");
     expect(md).toContain("Narrowest check first: run the one spec file or project you changed");
     expect(md).toContain("rerun only what failed");
   });
 
   test("the brief tells the agent to end its turn, not Poll in a loop, and to keep results small", () => {
-    startTask("app", "wait-brief", "x", { plugins: noProblems });
+    workspaceWith("wait-brief");
     const md = claudeMd("wait-brief");
     expect(md).toContain("let that result wake you instead of calling `Poll` in a loop");
     expect(md).not.toContain("ScheduleWakeup");
@@ -484,23 +453,18 @@ describe("start --zero-comments", () => {
 
   test("the root defaults turn it on, and --no-zero-comments turns it off for one workspace", () => {
     writeFileSync(rootConfig(), "version: 1\ndefaults:\n  agent:\n    zero-comments: true\n");
-    startTask("app", "zc-default", "x", { plugins: noProblems });
-    startTask("app", "zc-off", "x", { plugins: noProblems, zeroComments: false });
+    workspaceWith("zc-default");
+    workspaceWith("zc-off", undefined, false);
     expect(claudeMd("zc-default")).toContain(SECTION);
     expect(readState().workspaces["zc-off"]?.zeroComments).toBe(false);
     expect(claudeMd("zc-off")).not.toContain(SECTION);
   });
 
   test("the generated brief is idempotent", () => {
-    startTask("app", "zc-idem", "x", { plugins: noProblems, zeroComments: true });
+    workspaceWith("zc-idem", undefined, true);
     const before = claudeMd("zc-idem");
     scaffold("zc-idem");
     expect(claudeMd("zc-idem")).toBe(before);
   });
 
-  test("a flag on an existing workspace changes nothing", () => {
-    startTask("app", "zc-keep", "x", { plugins: noProblems, zeroComments: true });
-    startTask("app", "zc-keep", "x", { plugins: noProblems, zeroComments: false });
-    expect(readState().workspaces["zc-keep"]?.zeroComments).toBe(true);
-  });
 });

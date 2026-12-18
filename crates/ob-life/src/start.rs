@@ -1,7 +1,9 @@
 //! `overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments]`: the work item gets its own
 //! workspace, or its existing one is shown.
 //!
-//! `--task`, `--stack` and `--many` are served by the TypeScript CLI.
+//! `overbridge start <repo> --task <slug> --prompt <text>` does the same for work with no item yet.
+//!
+//! `--stack` and `--many` are served by the TypeScript CLI.
 
 use std::path::Path;
 use std::process::Command;
@@ -431,11 +433,52 @@ fn refuse_or_defer(parsed: &Parsed) -> Result<(), Failure> {
         return Err(Failure::say("--name only goes with --stack"));
     }
 
-    if parsed.value("task").is_some() {
-        return Err(Failure::Fallback);
+    Ok(())
+}
+
+const TASK_USAGE: &str = "usage: overbridge start <repo> --task <slug> --prompt <text>";
+
+/// `overbridge start <repo> --task <slug> --prompt <text>`: work with no item yet, such as filing a ticket or a spike. The workspace is
+/// named `slug` and holds `repo` on a new claimed `task/<slug>` branch; its agent starts with `prompt`, since there is no item to read.
+fn start_task(
+    ctx: &mut Ctx<'_>,
+    (repo, slug): (&str, &str),
+    prompt: &str,
+    flags: &Flags<'_>,
+) -> Result<(), Failure> {
+    if !valid_name(slug) {
+        return Err(Failure::say(format!(
+            "invalid task name '{slug}': use letters, digits, '.', '_' and '-'"
+        )));
     }
 
-    Ok(())
+    if prompt.trim().is_empty() {
+        return Err(Failure::say(
+            "a task needs --prompt: say what the workspace's Claude should do",
+        ));
+    }
+    let runs = agent_for(ctx, slug, flags.agent)?;
+
+    require_plugins(ctx, &runs)?;
+    let spec = get_repo(ctx, repo)?;
+
+    fetch_once(ctx, &spec)?;
+    let branch = format!("{TASK_PREFIX}{slug}");
+
+    open_workspace(
+        ctx,
+        &Opened {
+            name: slug,
+            repo,
+            branch: &branch,
+            prompts: Prompts {
+                prompt: Some(prompt),
+                default: prompt,
+            },
+            agent: flags.agent,
+            zero_comments: flags.zero_comments,
+        },
+    )
 }
 
 /// `overbridge start`.
@@ -462,9 +505,6 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     )?;
 
     refuse_or_defer(&parsed)?;
-    let [repo, id] = parsed.positionals.as_slice() else {
-        return Err(Failure::say(USAGE));
-    };
     let zero_comments = if parsed.flag("zero-comments") {
         Some(true)
     } else if parsed.flag("no-zero-comments") {
@@ -473,6 +513,31 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         None
     };
 
+    if let Some(slug) = parsed.value("task") {
+        let (Some(prompt), [repo]) = (parsed.value("prompt"), parsed.positionals.as_slice()) else {
+            return Err(Failure::say(TASK_USAGE));
+        };
+
+        if parsed.flag("here") {
+            return Err(Failure::say(TASK_USAGE));
+        }
+
+        return start_task(
+            ctx,
+            (repo, slug),
+            prompt,
+            &Flags {
+                prompt: Some(prompt),
+                here: false,
+                unique: false,
+                agent: parsed.value("agent"),
+                zero_comments,
+            },
+        );
+    }
+    let [repo, id] = parsed.positionals.as_slice() else {
+        return Err(Failure::say(USAGE));
+    };
     if parsed.flag("here") && zero_comments.is_some() {
         return Err(Failure::say(
             "--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here",

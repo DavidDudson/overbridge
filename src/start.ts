@@ -16,7 +16,7 @@ import { defaultMux, type Mux } from "./mux";
 import { requireAgent } from "./agent-verify";
 import { requireTab, TabFocus } from "./tab";
 import { cover, hasGhStack, localStacks } from "./stack";
-import { agentOf, claimOwner, holderNote, isIceboxed, isRemoving, readState, TASK_BRANCH_PREFIX } from "./state";
+import { agentOf, claimOwner, holderNote, isIceboxed, isRemoving, readState } from "./state";
 import { fail, log, must, run } from "./util";
 import { committedConfig } from "./committed-config";
 
@@ -68,21 +68,6 @@ export function showTab(ws: string, prompts: TabPrompt = {}, mux: Mux = defaultM
 
   requireTab(ws, prompts.prompt ?? prompts.defaultPrompt, TabFocus.Foreground, mux);
   requireAgent(ws, mux, undefined, prompts.prompt ?? prompts.defaultPrompt);
-}
-
-/**
- * `overbridge start <repo> --task <slug> --prompt <text>`: work with no item yet, such as filing a ticket or a
- * spike. The workspace is named `slug` and holds `repo` on a new claimed `task/<slug>` branch; its agent starts
- * with `prompt`, since there is no item to read.
- */
-export function startTask(repo: string, slug: string, prompt: string, deps: { mux?: Mux; plugins?: () => PluginProblems; agent?: AgentKind; zeroComments?: boolean } = {}) {
-  if (!NAME_RE.test(slug)) fail(`invalid task name '${slug}': use letters, digits, '.', '_' and '-'`);
-
-  if (!prompt.trim()) fail("a task needs --prompt: say what the workspace's Claude should do");
-  requirePlugins(deps.plugins, agentFor(slug, deps.agent));
-  const spec = getRepo(repo);
-  git.fetchOnce(spec);
-  openWorkspace({ name: slug, repo, branch: `${TASK_BRANCH_PREFIX}${slug}` }, { prompt, agent: deps.agent, zeroComments: deps.zeroComments }, deps.mux);
 }
 
 /** Plugin problems plus any required skill (gh-stack) the new tab's Claude would lack. */
