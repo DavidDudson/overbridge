@@ -1,18 +1,14 @@
 ---
 name: ship-pr
-description: Commit, run the mob-review panel and apply its fixes, then push and open or update a GitHub PR from an overbridge workspace, record it, request reviews and hand it to overbridge's watch. Handles single, stacked and split PRs. Use for "ship it", "open a PR", "push this up", "update the PR", "stack this on X", "split this into a stack".
+description: Commit, run the mob-review panel, push and open or update a GitHub PR from an overbridge workspace, then hand it to the watch. Handles single, stacked and split PRs. Use for "ship it", "open a PR", "push this up", "update the PR", "stack this on X", "split this into a stack".
 requires: gh-stack
 ---
 
 # Ship a PR from a workspace
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 > Prerequisites: the `gh-stack` skill (run `overbridge prereqs` first; if it fails, stop and tell the user to install it) and, unless `overbridge config get review.ship-pr` (run from the repo directory) prints `false`, the `overbridge-review` plugin for `mob-review`. If the plugin is missing, stop and tell the user to install it or set `review.ship-pr: false` in `overbridge.yml`.
 
-Commit, review, push, open a PR with the shared body template and hand it to the watch. Everything runs from the repo directory inside the workspace, on the claimed branch.
-
-`overbridge` owns branch changes. Never `git switch`, `git checkout <branch>` or `gh pr checkout`: the guard blocks them and they bypass the claim. To discard file changes use `git restore <path>`.
+Commit, review, push, open a PR with the shared body template and hand it to the watch, all from the repo directory on the claimed branch. Discard file changes with `git restore <path>`.
 
 ## Extensions
 
@@ -20,9 +16,9 @@ At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase 
 
 ## Run to completion
 
-Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the one stop is an open behavioural gap at the gap report (step 3). Never ask "want me to push / submit / write the descriptions?" and never end on a list of what is not done: do it, or say in the final summary why a step was skipped.
+Invoking this skill approves committing, pushing, opening the PR as a draft and handing it to the watch (steps 10-11). Do steps 1 to 12 in one run; the one stop is an open behavioural gap at the gap report (step 3). Don't ask whether to push, submit or write the descriptions, and don't end on a list of what is not done: do it, or say in the final summary why a step was skipped.
 
-`own` in `overbridge ship prepare` (step 1, read once) is true when the viewer is `ADMIN` (an owner or org admin): run without asking, public or private. Otherwise it is someone else's repo, where a push and a PR are visible to its owners: ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary, before pushing. Every question goes through `AskUserQuestion`, never as text at the end of a turn or as a statement that waits ("ready to ship once you approve", "let me know if you want the PR"): the stop hook sends those back. Every "ask" below applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
+`own` in `overbridge ship prepare` (step 1, read once) is true when the viewer is `ADMIN` (an owner or org admin): run without asking, public or private. Otherwise it is someone else's repo, where a push and a PR are visible to its owners: ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary, before pushing. Every "ask" below goes through `AskUserQuestion` and applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
 
 ## Arguments
 
@@ -64,8 +60,8 @@ Read `check.md` now. Every run.
 
 If there are uncommitted changes:
 
-- Stage explicit file names, not `git add -A`. Never stage secrets (`.env`, credentials, tokens), build output or screenshots.
-- Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars (the guard refuses over 72), body explains why, `Refs <id>` when there is an item. End it with the attribution lines the session's instructions specify, and add none if none are specified.
+- Stage explicit file names, not `git add -A`; leave out secrets, build output and screenshots.
+- Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars (the guard refuses over 72), body explains why, `Refs <id>` when there is an item. End it with the session's attribution lines, if any.
 - Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
 All changes already committed: skip.
@@ -130,16 +126,14 @@ Read `stacked.md` for a stacked PR (or when step 1 finds a stack), and `split.md
 
 ## Rules
 
-The steps above own the rest (panel before push, drafts, template, gaps in chat only, no waiting on CI, no `/ship`, no ask on a repo you own, no to-do-list endings, stack and split checks). Also:
+The steps above own the rest (panel before push, drafts, template, gaps in chat only, no waiting on CI, no `/ship`, no ask on a repo you own, stack and split checks). Also:
 
-- **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits; leave existing comments alone unless the code they describe is deleted. Do not add them to satisfy a reviewer either.
-- **Verify once per push** (step 3) and **never wait on CI**: push and stop (steps 10-11).
-- **Attribution**: end commits and PR bodies with exactly the attribution lines the session's instructions specify; add none if none are specified, never invent one, and always commit with the user's git identity.
-- **Never name a personal skill, agent or review tool in a PR body or title.** Describe outcomes, not tooling.
-- **Never mention manual testing** in a PR title, body or comment.
-- **Write the body for the reviewer, about the change, not the process.** Say what changed, why, where to look and what proves it, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Never revise a claim in place: publish the correct one and delete the wrong one, and after review feedback or a red build rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
-- **Never commit a screenshot**, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
-- **The final summary names every check known to be failing**, or says CI is left to the watch.
+- Zero-comments mode (`zeroComments` true in step 1, or a "Zero-comments mode" section in the workspace's `CLAUDE.md`): add no comments, commented-out code or README/docs edits, not even to satisfy a reviewer. Leave existing comments unless the code they describe is deleted.
+- End commits and PR bodies with the session's attribution lines only; never invent one. Commit with the user's git identity.
+- Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
+- Write the body for the reviewer, about the change, not the process: what changed, why, where to look and what proves it, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one, and after review feedback or a red build rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
+- Don't commit a screenshot, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
+- The final summary names every check known to be failing, or says CI is left to the watch.
 
 ## Humanizer pass
 

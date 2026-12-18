@@ -2,7 +2,7 @@
 
 Accept an optional argument: a PR number/URL, a branch name, or nothing.
 
-**Run from inside the repo directory of the workspace that holds the work.** The panel reviews one repo's diff; a workspace spanning several repos gets one run per repo. For a PR that isn't checked out here, read `checkout.md`, which claims it with `overbridge checkout` first. Never `gh pr checkout` or `git switch`: the workspace guard blocks them and they bypass the claim.
+**Run from inside the repo directory of the workspace that holds the work.** The panel reviews one repo's diff; a workspace spanning several repos gets one run per repo. For a PR that isn't checked out here, read `checkout.md`, which claims it with `overbridge checkout` first.
 
 ```sh
 git fetch origin main --quiet

@@ -5,8 +5,6 @@ description: Audit open Dependabot alerts (cross-checked with the ecosystem audi
 
 # Audit vulns
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 Turn the open advisories into a short, ordered set of upgrade items:
 
 ```

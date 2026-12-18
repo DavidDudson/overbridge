@@ -1,20 +1,201 @@
 //! `overbridge thaw <name> [--prompt text]`: bring an iceboxed workspace back (`thaw` in `src/icebox.ts`).
 //!
-//! A workspace whose worktrees were dropped needs them restored and its files scaffolded again, which this port does not
-//! do yet: that is TypeScript's.
+//! A workspace whose worktrees were dropped gets them back from the bare clones first, all or nothing, and its files
+//! scaffolded again, then the `post-add` and `post-checkout` hooks run.
 
 use serde_json::{Map, Value};
 
 use ob_mux::TabFocus;
-use ob_ws::thaw_first_message;
+use ob_ws::{Hook, HookContext, thaw_first_message};
 
 use crate::Ctx;
+use crate::add::{GIT_LIMIT, get_repo, run_hooks, scaffold};
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::opening::{Opening, log, require_tab};
 use crate::state::{read_workspace, require_ws, with_state, workspace};
 
 const USAGE: &str = "usage: overbridge thaw <name> [--prompt text]";
+
+/// A worktree an icebox dropped: the repo, and the branch it had checked out.
+struct Dropped {
+    repo: String,
+    branch: Option<String>,
+}
+
+/// The `dropped` list of an `iceboxed` mark; none when it has none.
+fn dropped_of(ws: &str, iceboxed: &Value) -> Result<Vec<Dropped>, Failure> {
+    let malformed = || {
+        Failure::say(format!(
+            "{ws} has a malformed iceboxed.dropped in state.json"
+        ))
+    };
+    let entries = match iceboxed.get("dropped") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(entries)) => entries,
+        Some(Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_)) => {
+            return Err(malformed());
+        }
+    };
+
+    entries
+        .iter()
+        .map(|entry| {
+            let repo = entry
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or_else(malformed)?;
+            let branch = entry
+                .get("branch")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty());
+
+            Ok(Dropped {
+                repo: repo.to_owned(),
+                branch: branch.map(str::to_owned),
+            })
+        })
+        .collect()
+}
+
+/// Cut the worktree of one dropped repo from its bare clone and put it back on its branch.
+fn restore_one(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    dropped: &Dropped,
+    claimed: Option<&str>,
+) -> Result<(), Failure> {
+    let spec = get_repo(ctx, &dropped.repo)?;
+    let path = ctx.env.root.join(ws).join(&dropped.repo);
+    let mut progress = Vec::new();
+    let added = ob_git::add_worktree(&ctx.env.root, &spec, &path, GIT_LIMIT, &mut |line| {
+        progress.push(line.to_owned());
+    });
+
+    for line in progress {
+        log(ctx, &line);
+    }
+    added.map_err(|fault| Failure::say(fault.to_string()))?;
+
+    if let Some(target) = dropped.branch.as_deref().or(claimed) {
+        let default = ob_git::default_branch(&ctx.env.root, &spec, GIT_LIMIT)
+            .map_err(|fault| Failure::say(fault.to_string()))?;
+
+        ob_git::switch_to(&path, target, &format!("origin/{default}"), GIT_LIMIT)
+            .map_err(|fault| Failure::say(fault.to_string()))?;
+    }
+
+    Ok(())
+}
+
+/// Give `ws` its dropped worktrees back. All or nothing: a failure undoes what it made, so the workspace stays iceboxed as it was.
+fn restore_worktrees(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    record: &Map<String, Value>,
+    dropped: &[Dropped],
+) -> Result<(), Failure> {
+    for entry in dropped {
+        let path = ctx.env.root.join(ws).join(&entry.repo);
+
+        if path.exists() {
+            return Err(Failure::say(format!(
+                "cannot thaw {ws}: {} already exists; move it away first",
+                path.display()
+            )));
+        }
+    }
+    let mut made: Vec<&str> = Vec::new();
+    let mut failed = None;
+
+    for entry in dropped {
+        let claimed = record
+            .get("repos")
+            .and_then(|repos| repos.get(&entry.repo))
+            .and_then(|claim| claim.get("branch"))
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty());
+
+        match restore_one(ctx, ws, entry, claimed) {
+            Ok(()) => made.push(&entry.repo),
+            Err(why) => {
+                // the worktree git added before its branch switch failed is undone too
+                if ctx.env.root.join(ws).join(&entry.repo).exists() {
+                    made.push(&entry.repo);
+                }
+                failed = Some(why);
+
+                break;
+            }
+        }
+    }
+    let Some(why) = failed else {
+        return Ok(());
+    };
+
+    for repo in made {
+        undo_one(ctx, ws, repo);
+    }
+
+    Err(Failure::say(format!("cannot thaw {ws}: {why}")))
+}
+
+/// Remove the worktree `restore_one` made; what cannot be removed is reported.
+fn undo_one(ctx: &mut Ctx<'_>, ws: &str, repo: &str) {
+    let path = ctx.env.root.join(ws).join(repo);
+    let removed = get_repo(ctx, repo).and_then(|spec| {
+        ob_git::remove_worktree(&ctx.env.root, &spec, &path, true, GIT_LIMIT)
+            .map_err(|fault| Failure::say(fault.to_string()))
+    });
+
+    if let Err(why) = removed {
+        log(ctx, &format!("could not undo {ws}/{repo}: {why}"));
+    }
+}
+
+/// The `post-add` and `post-checkout` hooks of the worktrees that were restored.
+fn run_restore_hooks(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    record: &Map<String, Value>,
+    dropped: &[Dropped],
+) {
+    for entry in dropped {
+        let claim = record.get("repos").and_then(|repos| repos.get(&entry.repo));
+        let branch = claim
+            .and_then(|found| found.get("branch"))
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty());
+        let pr = claim
+            .and_then(|found| found.get("pr"))
+            .and_then(Value::as_u64)
+            .filter(|number| *number != 0);
+
+        run_hooks(
+            ctx,
+            Hook::PostAdd,
+            &HookContext {
+                ws,
+                repo: &entry.repo,
+                branch: None,
+                pr: None,
+            },
+        );
+
+        if branch.is_some() {
+            run_hooks(
+                ctx,
+                Hook::PostCheckout,
+                &HookContext {
+                    ws,
+                    repo: &entry.repo,
+                    branch,
+                    pr,
+                },
+            );
+        }
+    }
+}
 
 /// Thaw `ws` (whose `record` was just read): leave the icebox, then open its tab in front, continuing the agent's conversation.
 pub(crate) fn thaw(
@@ -26,20 +207,21 @@ pub(crate) fn thaw(
     let Some(iceboxed) = record.get("iceboxed").filter(|mark| !mark.is_null()) else {
         return Err(Failure::say(format!("{ws} is not iceboxed")));
     };
-    let dropped = match iceboxed.get("dropped") {
-        None | Some(Value::Null) => false,
-        Some(Value::Array(repos)) => !repos.is_empty(),
-        Some(Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_)) => true,
-    };
+    let dropped = dropped_of(ws, iceboxed)?;
 
-    if dropped {
-        return Err(Failure::Fallback);
-    }
+    restore_worktrees(ctx, ws, record, &dropped)?;
     with_state(ctx, |_ctx, state| {
         workspace(state, ws)?.shift_remove("iceboxed");
 
         Ok(())
     })?;
+
+    if !dropped.is_empty() {
+        scaffold(ctx, ws)?;
+        let claimed = read_workspace(ctx, ws)?;
+
+        run_restore_hooks(ctx, ws, &claimed, &dropped);
+    }
     let first = thaw_first_message(prompt);
     let record = read_workspace(ctx, ws)?;
 

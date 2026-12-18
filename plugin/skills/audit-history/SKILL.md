@@ -5,8 +5,6 @@ description: Read what overbridge recorded (the stored review findings, `overbri
 
 # Audit history
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 Read-only in every mode: it reads recorded findings and history and proposes changes. It edits and files nothing unless asked.
 
 Pick the mode from the request, then read its file (beside this one) and follow it; read no other.

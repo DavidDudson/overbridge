@@ -170,6 +170,89 @@
       },
       "x-reload": "restart",
       "x-scope": "repo"
+    },
+    "life": {
+      "additionalProperties": false,
+      "title": "LifeSection",
+      "description": "Workspace lifecycle tunables.",
+      "type": "object",
+      "properties": {
+        "cleanup": {
+          "description": "`overbridge cleanup`: the report of what each workspace and orphan folder is fit for.",
+          "type": "object",
+          "properties": {
+            "gh-timeout": {
+              "description": "How long a `gh` read may run before it is killed and read as failed.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "30s"
+            },
+            "git-timeout": {
+              "description": "How long any other read, a fetch included, may run.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "15m"
+            },
+            "fact-ttl": {
+              "description": "How long a saved PR read is reused. Merged PRs never change and are kept for `immutable-max-age`.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2m"
+            },
+            "immutable-max-age": {
+              "description": "How long a merged PR read is kept in the saved file.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "30d"
+            },
+            "concurrency": {
+              "description": "How many `gh` reads run at once.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 24
+            },
+            "max-rounds": {
+              "description": "A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 6
+            },
+            "pr-search-limit": {
+              "description": "PRs searched per work item.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 30
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "gh-timeout": "30s",
+            "git-timeout": "15m",
+            "fact-ttl": "2m",
+            "immutable-max-age": "30d",
+            "concurrency": 24,
+            "max-rounds": 6,
+            "pr-search-limit": 30
+          }
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
     }
   }
 }

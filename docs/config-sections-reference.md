@@ -20,3 +20,19 @@ Reload: restart. Set from: the root config.yml and a repo's overbridge.yml.
 | `checkq.history.kept-runs` | integer | `20` | Run times kept per repo and exact command. |
 | `checkq.queue.load-settle` | string (such as 30s) | `"1m"` | How long the 1-minute load average takes to show a new run. |
 | `checkq.queue.skip-min-runs` | integer | `3` | Passing runs of the exact command a queue skip needs. |
+
+## life
+
+Workspace lifecycle tunables.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `life.cleanup.gh-timeout` | string (such as 30s) | `"30s"` | How long a `gh` read may run before it is killed and read as failed. |
+| `life.cleanup.git-timeout` | string (such as 30s) | `"15m"` | How long any other read, a fetch included, may run. |
+| `life.cleanup.fact-ttl` | string (such as 30s) | `"2m"` | How long a saved PR read is reused. Merged PRs never change and are kept for `immutable-max-age`. |
+| `life.cleanup.immutable-max-age` | string (such as 30s) | `"30d"` | How long a merged PR read is kept in the saved file. |
+| `life.cleanup.concurrency` | integer | `24` | How many `gh` reads run at once. |
+| `life.cleanup.max-rounds` | integer | `6` | A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan. |
+| `life.cleanup.pr-search-limit` | integer | `30` | PRs searched per work item. |

@@ -3,11 +3,15 @@
 
 use ob_checkq::config::CheckqSection;
 use ob_cli::{Registry, SectionInfo};
+use ob_life::config::LifeSection;
 
 /// Every section, in the order `config show` prints them.
 #[must_use]
 pub fn all() -> Vec<SectionInfo> {
-    vec![SectionInfo::of::<CheckqSection>()]
+    vec![
+        SectionInfo::of::<CheckqSection>(),
+        SectionInfo::of::<LifeSection>(),
+    ]
 }
 
 /// The registry over [`all`].

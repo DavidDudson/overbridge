@@ -1,0 +1,22 @@
+[package]
+name = "ob-terminal-gpui"
+description = "The GPUI element of the GUI terminal pane: paints an ob-terminal snapshot, turns GPUI keys and mouse into terminal input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-channel = "2"
+gpui = "0.3.0"
+ob-gui-api = { path = "../ob-gui-api" }
+ob-terminal = { path = "../ob-terminal" }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

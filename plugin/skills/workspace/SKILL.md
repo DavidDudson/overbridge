@@ -6,12 +6,9 @@ requires: gh-stack
 
 # Working in an overbridge workspace
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Sessions launched by `overbridge` are bound to one workspace (`$OVERBRIDGE_NAME`). An `overbridge guard`
-PreToolUse hook enforces this; treat a guard block as a hard rule, never work around it.
+Sessions launched by `overbridge` are bound to one workspace (`$OVERBRIDGE_NAME`), enforced by the guard hook.
 
 ## Orient first
 
@@ -41,8 +38,7 @@ overbridge checkout <repo> <pr-url>
 overbridge checkout <branch>            # repo omitted when the workspace has exactly one repo
 ```
 
-Never use `git switch`, `git checkout <branch>`, `gh pr checkout` or `git worktree`.
-Use `git restore <path>` (or `git checkout -- <path>`) to discard file changes.
+Discard file changes with `git restore <path>`.
 
 Never `git rebase` or `git pull --rebase` in a shared checkout (a bare clone under `.bare/`, an `@explore` checkout or another workspace's folder), also through `git -C`, `--git-dir` or a `cd`: every worktree shares those locks, so it collides with fetches (`index.lock`, `packed-refs.lock`) and the guard refuses it. Fetch then `git merge --ff-only origin/<branch>`; rebase only inside this workspace's own worktree.
 
@@ -56,10 +52,9 @@ overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or 
 overbridge pr reply <thread-id> --body t    # a bot's review thread on your PR (see resolve-feedback); `pr resolve <thread-id>`
 ```
 
-A refusal says why (a git is running, the lock is too young, a person wrote in the thread): do not work around it; wait, or tell the user.
-Never `rm` a lock by hand and never `git worktree add` for a measurement.
+A refusal says why (a git is running, the lock is too young, a person wrote in the thread): don't work around it; wait, or tell the user.
 
-If `overbridge checkout` says the branch, PR or issue is **claimed by workspace X**: stop and tell
+If `overbridge checkout` says the branch, PR or issue is claimed by workspace X: stop and tell
 the user. Do not create a near-duplicate branch name to dodge the claim. Name branches
 `<type>/<issue>-<slug>` (`feat/383-iwr`): the issue number is part of the claim, so a
 second branch for the same issue is refused.

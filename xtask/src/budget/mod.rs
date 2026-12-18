@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use std::str::FromStr as _;
 
 pub(crate) use model::BudgetError;
-use model::{Budget, Mode};
+use model::Budget;
 
 const BUDGET_FILE: &str = "arch/budget.toml";
 
@@ -82,11 +82,10 @@ pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode, Bud
             path: "stdout".to_owned(),
             source,
         })?;
-    let blocking = options.enforce || budget.mode == Mode::Block;
-    Ok(if verdict.violations.is_empty() || !blocking {
-        ExitCode::SUCCESS
-    } else {
+    Ok(if verdict.fails(&budget, options.enforce) {
         ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     })
 }
 
