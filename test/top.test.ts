@@ -591,12 +591,6 @@ describe("cleanable claims and agents", () => {
     expect(cachePr("OPEN").branches).toEqual({ r: "feat/13-follow-up" });
   });
 
-  test("a cache from before branches were recorded is trusted", () => {
-    const old = cachePr("MERGED", { headRefOid: headSha() });
-    const { branches: _b, ...legacy } = old;
-    expect(claimedCache("w1", legacy).merged).toBeDefined();
-  });
-
   test("a just-cleared agent makes it a candidate even without an open PR, but dirty trees still block", () => {
     cachePr("MERGED");
     expect(cleanable("w1")).toBe(false);

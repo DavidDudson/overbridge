@@ -497,11 +497,10 @@ export const readTopCache = (ws: string): TopCache => readTopCacheChecked(ws).ca
 /**
  * `readTopCache` without what a moved claim invalidates. `merged` and `prsOpen` describe the branches the cache was
  * built for; once a claim moves (a re-bind onto a follow-up item, a layer change) they say nothing about the new
- * branch, so the workspace must not be removed or offered Cleanup on the strength of the old PR. A cache from before
- * `branches` was recorded is trusted until the next refresh.
+ * branch, so the workspace must not be removed or offered Cleanup on the strength of the old PR.
  */
 export function claimedCache(ws: string, cache: TopCache = readTopCache(ws)): TopCache {
-  if (!cache.branches || (!cache.merged && !cache.prsOpen)) return cache;
+  if (!cache.merged && !cache.prsOpen) return cache;
   const moved = Object.entries(getWorkspace(readState(), ws).repos).some(([repo, c]) => c.branch !== undefined && cache.branches?.[repo] !== c.branch);
 
   if (!moved) return cache;
