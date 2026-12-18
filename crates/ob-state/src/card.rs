@@ -155,7 +155,9 @@ fn progress_items(state: &State) -> Vec<Item> {
 
     match &state.ci {
         Ci::Queued => items.push(item("wait.ci")),
-        Ci::Running { done, total } => items.push(with_detail("run.ci", Some(format!("{done}/{total}")))),
+        Ci::Running { done, total } => {
+            items.push(with_detail("run.ci", (*total > 0).then(|| format!("{done}/{total}"))));
+        }
         Ci::Green => items.push(item("rest.ci-green")),
         Ci::None | Ci::Failed { .. } => {}
     }

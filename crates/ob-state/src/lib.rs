@@ -4,12 +4,16 @@
 //! merge and watch, plus a set of pending items for the user. [`step`] is the pure transition function over an [`Event`];
 //! [`card`] derives the one headline and the chips a card shows, with labels, glyphs and colours read from a [`Registry`].
 
+mod adapt;
 mod card;
 mod event;
 mod model;
 mod registry;
 mod step;
 
+pub use adapt::{
+    AgentFacts, CheckFacts, Derived, Facts, Marks, PhaseFacts, PrFacts, WatchFacts, derive, replay,
+};
 pub use card::{Card, Line, card};
 pub use event::{
     CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent, WatchEvent,

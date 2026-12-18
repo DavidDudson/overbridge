@@ -3,24 +3,22 @@
 #![cfg(test)]
 
 use ob_state::{
-    Agent, Blocker, Card, CheckEvent, Ci, CiEvent, Event, GhEvent, Hook, MarkEvent, Merge, Override, PendingKind,
+    Agent, Blocker, Card, CheckEvent, Ci, CiEvent, Event, GhEvent, Hook, Illegal, MarkEvent, Merge, Override, PendingKind,
     Phase, PhaseEvent, PhaseSet, Registry, ReviewRun, State, UserEvent, Watch, WatchEvent, card, step,
 };
 use pretty_assertions::assert_eq;
 
-fn run(events: &[Event]) -> State {
-    events.iter().fold(State::default(), |state, event| {
-        let at = 1_000;
+type Shown = (String, Vec<String>);
 
-        step(&state, event, at).unwrap_or_else(|why| panic!("{why} on {event:?}"))
-    })
+fn run(events: &[Event]) -> Result<State, Illegal> {
+    events.iter().try_fold(State::default(), |state, event| step(&state, event, 1_000))
 }
 
-fn card_of(events: &[Event]) -> Card {
-    card(&run(events), &Registry::default())
+fn card_of(events: &[Event]) -> Result<Card, Illegal> {
+    Ok(card(&run(events)?, &Registry::default()))
 }
 
-fn texts(shown: &Card) -> (String, Vec<String>) {
+fn texts(shown: &Card) -> Shown {
     (shown.headline.text.clone(), shown.chips.iter().map(|chip| chip.text.clone()).collect())
 }
 
@@ -32,11 +30,11 @@ fn working(action: Option<&str>) -> Event {
     Event::Hook(Hook::Working { action: action.map(str::to_owned) })
 }
 
-fn opened() -> Event {
+const fn opened() -> Event {
     Event::Gh(GhEvent::PrOpened { draft: false })
 }
 
-fn ci(event: CiEvent) -> Event {
+const fn ci(event: CiEvent) -> Event {
     Event::Gh(GhEvent::Ci(event))
 }
 
@@ -48,20 +46,18 @@ const fn watched() -> Event {
     Event::Watch(WatchEvent::Enrolled)
 }
 
-type Scenario<'name> = (&'name str, Vec<Event>, (String, Vec<String>));
-
-fn want(headline: &str, chips: &[&str]) -> (String, Vec<String>) {
+fn want(headline: &str, chips: &[&str]) -> Shown {
     (headline.to_owned(), chips.iter().map(|chip| (*chip).to_owned()).collect())
 }
 
 #[test]
-fn scenarios_read_as_designed() {
+fn scenarios_read_as_designed() -> Result<(), Illegal> {
     let comment = Event::Mark(MarkEvent::Set { kind: PendingKind::CommentApproval, count: 1, detail: None });
     let queued = Event::Check(CheckEvent::Queued { ahead: 1 });
     let started = Event::Check(CheckEvent::Started { group: Some("lint".to_owned()) });
     let failed = Event::Check(CheckEvent::Failed { group: Some("lint".to_owned()) });
     let exhausted = Event::Watch(WatchEvent::Exhausted { what: "conflict".to_owned() });
-    let table: Vec<Scenario<'_>> = vec![
+    let table: Vec<(&str, Vec<Event>, Shown)> = vec![
         (
             "plan approval pending",
             vec![start(), working(None), Event::Hook(Hook::Blocked { on: Blocker::Plan })],
@@ -141,35 +137,41 @@ fn scenarios_read_as_designed() {
     ];
 
     for (name, events, expected) in table {
-        assert_eq!(texts(&card_of(&events)), expected, "{name}");
+        assert_eq!(texts(&card_of(&events)?), expected, "{name}");
     }
+
+    Ok(())
 }
 
 #[test]
-fn a_blocked_agent_leads_with_the_specific_reason() {
-    let shown = card_of(&[start(), working(None), Event::Hook(Hook::Blocked { on: Blocker::Permission })]);
+fn a_blocked_agent_leads_with_the_specific_reason() -> Result<(), Illegal> {
+    let shown = card_of(&[start(), working(None), Event::Hook(Hook::Blocked { on: Blocker::Permission })])?;
 
     assert_eq!(shown.headline.key, "pending.permission");
     assert_eq!(shown.headline.glyph, "Hand");
+
+    Ok(())
 }
 
 #[test]
-fn several_pending_items_lead_by_kind_and_stay_visible() {
+fn several_pending_items_lead_by_kind_and_stay_visible() -> Result<(), Illegal> {
     let shown = card_of(&[
         start(),
         Event::Mark(MarkEvent::Set { kind: PendingKind::Request, count: 2, detail: None }),
         Event::Mark(MarkEvent::Set { kind: PendingKind::CommentApproval, count: 1, detail: None }),
         Event::Mark(MarkEvent::Set { kind: PendingKind::ReviewToRead, count: 1, detail: None }),
-    ]);
+    ])?;
 
     assert_eq!(
         texts(&shown),
         want("2 requests to answer", &["1 comment to approve", "review ready to read", "agent idle"])
     );
+
+    Ok(())
 }
 
 #[test]
-fn a_hook_stop_after_a_failed_check_makes_it_stuck_and_a_new_run_clears_it() {
+fn a_hook_stop_after_a_failed_check_makes_it_stuck_and_a_new_run_clears_it() -> Result<(), Illegal> {
     let failed = [
         start(),
         working(None),
@@ -177,17 +179,19 @@ fn a_hook_stop_after_a_failed_check_makes_it_stuck_and_a_new_run_clears_it() {
         Event::Check(CheckEvent::Started { group: Some("lint".to_owned()) }),
         Event::Check(CheckEvent::Failed { group: Some("lint".to_owned()) }),
     ];
-    let working_state = run(&failed);
+    let working_state = run(&failed)?;
 
     assert_eq!(working_state.pending.len(), 0, "the agent is fixing it");
 
-    let stopped = step(&working_state, &Event::Hook(Hook::Stopped), 2_000).expect("a stop is legal");
+    let stopped = step(&working_state, &Event::Hook(Hook::Stopped), 2_000)?;
 
     assert_eq!(stopped.pending.len(), 1, "the agent stopped with the check red");
 
-    let rerun = step(&stopped, &Event::Check(CheckEvent::Queued { ahead: 0 }), 3_000).expect("a rerun is legal");
+    let rerun = step(&stopped, &Event::Check(CheckEvent::Queued { ahead: 0 }), 3_000)?;
 
     assert_eq!(rerun.pending.len(), 0, "a new run is on its way");
+
+    Ok(())
 }
 
 #[test]
@@ -268,10 +272,10 @@ fn the_hook_matrix_allows_exactly_these_events() {
 }
 
 #[test]
-fn illegal_events_are_refused_and_leave_the_state_alone() {
-    let idle = run(&[start()]);
-    let pr = run(&[start(), opened()]);
-    let drafted = run(&[start(), Event::Gh(GhEvent::PrOpened { draft: true })]);
+fn illegal_events_are_refused_and_leave_the_state_alone() -> Result<(), Illegal> {
+    let idle = run(&[start()])?;
+    let pr = run(&[start(), opened()])?;
+    let drafted = run(&[start(), Event::Gh(GhEvent::PrOpened { draft: true })])?;
     let table: Vec<(&str, &State, Event, &str)> = vec![
         ("a start with no queue", &idle, Event::Check(CheckEvent::Started { group: None }), "no check is queued"),
         ("a pass with nothing running", &idle, Event::Check(CheckEvent::Passed), "no check is running"),
@@ -290,37 +294,45 @@ fn illegal_events_are_refused_and_leave_the_state_alone() {
 
         assert_eq!(refused.reason, reason, "{name}");
     }
+
+    Ok(())
 }
 
 #[test]
-fn resolving_a_mark_removes_it() {
-    let marked = run(&[Event::Mark(MarkEvent::Set { kind: PendingKind::Request, count: 1, detail: None })]);
-    let after = step(&marked, &Event::User(UserEvent::Resolved { kind: PendingKind::Request }), 5).expect("legal");
+fn resolving_a_mark_removes_it() -> Result<(), Illegal> {
+    let marked = run(&[Event::Mark(MarkEvent::Set { kind: PendingKind::Request, count: 1, detail: None })])?;
+    let after = step(&marked, &Event::User(UserEvent::Resolved { kind: PendingKind::Request }), 5)?;
 
     assert_eq!(after.pending.len(), 0);
+
+    Ok(())
 }
 
 #[test]
-fn a_row_override_changes_the_look_and_unknown_keys_are_reported() {
+fn a_row_override_changes_the_look_and_unknown_keys_are_reported() -> Result<(), Illegal> {
     let mut registry = Registry::default();
     let unknown = registry.apply(&[
         Override { key: "rest.idle".to_owned(), label: Some("quiet".to_owned()), color: Some("dim".to_owned()), ..Override::default() },
         Override { key: "no.such".to_owned(), ..Override::default() },
     ]);
-    let shown = card(&run(&[start()]), &registry);
+    let shown = card(&run(&[start()])?, &registry);
 
     assert_eq!(unknown, vec!["no.such".to_owned()]);
     assert_eq!((shown.headline.text.as_str(), shown.headline.color.as_str()), ("quiet", "dim"));
+
+    Ok(())
 }
 
 #[test]
-fn state_round_trips_as_json() {
-    let state = run(&[start(), working(Some("Edit")), opened(), gh(GhEvent::ChangesRequested)]);
-    let text = serde_json::to_string(&state).expect("serializes");
+fn state_round_trips_as_json() -> Result<(), Box<dyn std::error::Error>> {
+    let state = run(&[start(), working(Some("Edit")), opened(), gh(GhEvent::ChangesRequested)])?;
+    let text = serde_json::to_string(&state)?;
 
     assert_eq!(
         text,
         r#"{"agent":{"working":{"action":"Edit"}},"phase":"none","ci":"none","review":"changes-requested","merge":"open","watch":"off","pending":{},"layersOpen":0}"#
     );
-    assert_eq!(serde_json::from_str::<State>(&text).expect("reads back"), state);
+    assert_eq!(serde_json::from_str::<State>(&text)?, state);
+
+    Ok(())
 }
