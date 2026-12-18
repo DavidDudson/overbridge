@@ -30,7 +30,7 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
     [ -s "$work/out" ] && { echo "--- out"; cat "$work/out"; }
     echo "--- state"
     cat "$root/.overbridge/state.json"
-    # the add and checkout cases also keep the files the scaffold writes, in this order
+    # the add cases also keep the files the scaffold writes, in this order
     case "$name" in add*)
       for file in $(cd "$root" && LC_ALL=C ls -d */CLAUDE.md */AGENTS.md */.claude/settings.json */.agents/hooks.json .overbridge/workspaces/*.settings.json .overbridge/agent/*.zero-comments 2>/dev/null); do
         echo "--- file $file"

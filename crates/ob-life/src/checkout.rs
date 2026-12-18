@@ -1,8 +1,7 @@
 //! `overbridge checkout [repo] <branch|#pr|url> [--ws name]`: claim a branch or PR for the workspace and switch its worktree
 //! to it (`checkout`, `resolveTarget` and `claimTarget` of `src/commands.ts`).
 //!
-//! A repo the workspace does not hold yet is added first. `start` still calls the TypeScript `checkout` with a base and a
-//! re-bind record, which this command has no flags for.
+//! A repo the workspace does not hold yet is added first. This command has no flags for a base or a re-bind record.
 
 use std::path::Path;
 use std::time::Duration;
