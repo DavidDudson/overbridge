@@ -6,7 +6,6 @@ import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
 import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
-import { cleanup, Fetch, Format } from "./cleanup-gather";
 import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
@@ -675,15 +674,6 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
-async function runCleanup({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { json: { type: "boolean" }, "no-fetch": { type: "boolean" }, "dry-run": { type: "boolean" } });
-
-  if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup [--json] [--no-fetch]");
-  await cleanup(values.json ? Format.Json : Format.Table, values["no-fetch"] ? Fetch.No : Fetch.Yes);
-
-  return 0;
-}
-
 async function runStatus({ rest }: Ctx): Promise<number> {
   const { values } = opts(rest, { all: { type: "boolean", short: "a" }, json: { type: "boolean" } });
   cmd.status(!!values.all, !!values.json);
@@ -1236,7 +1226,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["new", runNew],
   ["rm", runRm],
   ["local-review-pane", runLocalReviewPane],
-  ["cleanup", runCleanup],
   ["status", runStatus],
   ["ahead", runAhead],
   ["phase", runPhase],
