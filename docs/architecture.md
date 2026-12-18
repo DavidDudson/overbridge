@@ -467,7 +467,7 @@ Verdict: gix for `current_branch`, `head`, `head_sha`, `head_time_ms`, `merge_ba
 
 ### `crates/ob-state`
 
-The workspace state machine (layer 1, serde only). `model.rs` holds the regions (agent, phase, ci, review, merge, watch, and the pending set); `event.rs` the `Event` enum; `step.rs` the pure `step(state, event, at)`, which rejects an illegal event with `Illegal` and never mutates its input; `card.rs` derives the headline and chips; `registry.rs` holds the label, glyph name, colour and rank of every card item as data, with `Override` for config. A new state is a row in `registry.rs` plus an item in `card.rs`. Contract and migration: [decisions/workspace-state.md](decisions/workspace-state.md).
+The workspace state machine (layer 1: serde, schemars and `ob-section`). `model.rs` holds the regions (agent, phase, ci, review, merge, watch, and the pending set); `event.rs` the `Event` enum; `step.rs` the pure `step(state, event, at)`, which rejects an illegal event with `Illegal` and never mutates its input; `card.rs` derives the headline and chips; `registry.rs` holds the label, glyph name, colour and rank of every card item as data, with `Override` for config. `config.rs` is the root-only `state:` section (`rows: [{key, label?, glyph?, color?}]`, `StateSection::registry`; a key that names no row is refused); `ob_view::read::look` turns the parsed `config.yml` into the registry, which the daemon (`obd/src/view_run.rs`) and `overbridge view` pass to `view_with`, so the sidebar, agent and top cards draw with the user's rows. A new state is a row in `registry.rs` plus an item in `card.rs`. Contract and migration: [decisions/workspace-state.md](decisions/workspace-state.md).
 
 ### `crates/ob-diffview`
 

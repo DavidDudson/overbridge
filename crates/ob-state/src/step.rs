@@ -514,7 +514,7 @@ fn watch(next: &mut State, event: &WatchEvent, at: u64) -> Done {
             next.watch = Watch::Watching;
         }
         WatchEvent::Nudged => {
-            require(next.watch == Watch::Watching, Region::Watch, "not watching")?
+            require(next.watch == Watch::Watching, Region::Watch, "not watching")?;
         }
         WatchEvent::Exhausted { what } => {
             require(next.watch == Watch::Watching, Region::Watch, "not watching")?;

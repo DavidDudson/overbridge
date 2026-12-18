@@ -45,3 +45,13 @@ Reload: hot. Set from: the root config.yml only.
 | `life.start-many.child-timeout` | string (such as 30s) | `"10m"` | How long one `overbridge start` child may run before it is killed and counted as failed. |
 | `life.start-many.poll` | string (such as 30s) | `"1s"` | How long the scheduler sleeps between looks at the machine, the stagger gap and the queue. |
 | `life.start-many.remove-timeout` | string (such as 30s) | `"15m"` | How long `overbridge rm` may run when it removes a workspace a failed start left half made. |
+
+## state
+
+Overrides of the card rows, by key.
+
+Reload: hot. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `state.rows` | array | `[]` | One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused. |

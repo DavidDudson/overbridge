@@ -287,11 +287,17 @@ fn state_in(meta: &Path) -> Result<StateIn, ViewError> {
 }
 
 /// The workspace's card with its progress bar; the agent being busy turns a failed current stage into a running one.
-fn card_of(look: &Registry, meta: &Path, ws: &str, agent: Option<&AgentIn>, seen: &ob_state::Facts, now: u64) -> ob_proto::gui::StateCard {
-    let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
-    let mut drawn = card::card(seen, now, look);
+struct Draw<'a> {
+    look: &'a Registry,
+    meta: &'a Path,
+    now: u64,
+}
 
-    drawn.progress = Some(progress::of(meta, ws, busy));
+fn card_of(draw: &Draw<'_>, ws: &str, agent: Option<&AgentIn>, seen: &ob_state::Facts) -> ob_proto::gui::StateCard {
+    let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
+    let mut drawn = card::card(seen, draw.now, draw.look);
+
+    drawn.progress = Some(progress::of(draw.meta, ws, busy));
     drawn
 }
 
@@ -357,8 +363,9 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
     view_with(meta, path, probe, &Registry::default())
 }
 
-/// The card rows the root config (the parsed `config.yml`, or null without one) describes. A `state:` section that does not fit
-/// draws the compiled-in rows: `config show` and the section check report it, and a card must still draw.
+/// The card rows the root config (the parsed `config.yml`, or null without one) describes.
+///
+/// A `state:` section that does not fit draws the compiled-in rows: `config show` and the section check report it, and a card must still draw.
 #[must_use]
 pub fn look(root: &Value) -> Registry {
     StateSection::registry(root).unwrap_or_default()
@@ -372,6 +379,7 @@ pub fn view_with(meta: &Path, path: &str, probe: Probe<'_>, look: &Registry) -> 
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
+    let draw = Draw { look, meta, now: probe.now_ms };
 
     if extra.is_some() {
         return Err(no_view());
@@ -415,7 +423,7 @@ pub fn view_with(meta: &Path, path: &str, probe: Probe<'_>, look: &Registry) -> 
                     let asked = waiting.get(ws).copied().unwrap_or(0);
                     let seen = facts::gather(meta, ws, agents.get(ws), &read, asked);
 
-                    (ws.clone(), card_of(look, meta, ws, agents.get(ws), &seen, probe.now_ms))
+                    (ws.clone(), card_of(&draw, ws, agents.get(ws), &seen))
                 })
                 .collect();
 
@@ -437,7 +445,7 @@ pub fn view_with(meta: &Path, path: &str, probe: Probe<'_>, look: &Registry) -> 
                 .unwrap_or(0);
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
 
-            let drawn = card_of(look, meta, &ws, agent.as_ref(), &seen, probe.now_ms);
+            let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
             model(&sidebar::agent(AgentInput {
                 agent,
@@ -466,7 +474,7 @@ pub fn view_with(meta: &Path, path: &str, probe: Probe<'_>, look: &Registry) -> 
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
             let mut input = caches::top(meta, &ws);
 
-            input.state = Some(card_of(look, meta, &ws, agent.as_ref(), &seen, probe.now_ms));
+            input.state = Some(card_of(&draw, &ws, agent.as_ref(), &seen));
             model(&top::top(input))
         }
         ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),

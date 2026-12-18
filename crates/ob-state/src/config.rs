@@ -83,7 +83,7 @@ mod tests {
 
         assert_eq!(
             [
-                StateSection::registry(&no_row).err().map(|e| e.to_string().contains("pending.nope")),
+                StateSection::registry(&no_row).err().map(|err| err.to_string().contains("pending.nope")),
                 StateSection::registry(&bad_field).err().map(|_| true),
             ],
             [Some(true), Some(true)]

@@ -24,3 +24,4 @@ life.start-many.max-queue-waiting: 6  # default
 life.start-many.child-timeout: 10m  # default
 life.start-many.poll: 1s  # default
 life.start-many.remove-timeout: 15m  # default
+state.rows: []  # default

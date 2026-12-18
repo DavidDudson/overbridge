@@ -80,7 +80,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 14
+ob = 15   # +ob-state: the `state` config section
 ob-gui-diff = 4
 ob-mcp = 7
 ob-check = 7
@@ -181,14 +181,14 @@ ob-shellview = 36
 ob-spawn = 3
 ob-stacks = 18
 ob-sweep = 52
-ob-state = 76
+ob-state = 78
 ob-terminal = 111
 ob-terminal-gpui = 29
 ob-testkit = 8
 ob-turn = 63
 ob-units = 12
 ob-section = 13
-ob-view = 33
+ob-view = 35
 ob-watch = 98
 ob-work = 23    # +11: the item names, branch stamp and facts `start` reads
 ob = 17

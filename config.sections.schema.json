@@ -357,6 +357,57 @@
       },
       "x-reload": "hot",
       "x-scope": "root"
+    },
+    "state": {
+      "additionalProperties": false,
+      "title": "StateSection",
+      "description": "Overrides of the card rows, by key.",
+      "type": "object",
+      "properties": {
+        "rows": {
+          "description": "One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.",
+          "type": "array",
+          "items": {
+            "description": "A user's change to one row; unset fields keep the default.",
+            "type": "object",
+            "properties": {
+              "key": {
+                "description": "The row to change.",
+                "type": "string",
+                "default": ""
+              },
+              "label": {
+                "description": "A new label.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "glyph": {
+                "description": "A new glyph name.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              },
+              "color": {
+                "description": "A new colour name.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              }
+            },
+            "additionalProperties": false
+          },
+          "default": []
+        }
+      },
+      "x-reload": "hot",
+      "x-scope": "root"
     }
   }
 }
