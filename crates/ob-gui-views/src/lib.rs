@@ -7,12 +7,14 @@
 
 mod fetch;
 mod key;
+mod prs;
 mod slot;
 mod top;
 mod worklist;
 
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
+pub use prs::{Section, Stage, sections, stage_of};
 pub use slot::{Slot, compat_notice};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
