@@ -4,7 +4,6 @@
 
 use std::ffi::OsString;
 
-
 /// The environment variable naming the TypeScript CLI to run.
 pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
 

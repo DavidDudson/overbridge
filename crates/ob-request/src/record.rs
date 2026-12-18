@@ -175,7 +175,10 @@ fn number(raw: &Map<String, Value>, key: &str) -> Option<u64> {
 }
 
 fn is_id(text: &str) -> bool {
-    text.len() == 32 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    text.len() == 32
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 impl Record {
@@ -183,7 +186,8 @@ impl Record {
     #[must_use]
     pub fn parse(raw: &Value) -> Option<Self> {
         let record = Self::fields(raw.as_object()?)?;
-        let sound = record.argv_key == argv_key(&record.argv) && record.digest == digest_of(&record.identity());
+        let sound = record.argv_key == argv_key(&record.argv)
+            && record.digest == digest_of(&record.identity());
 
         sound.then_some(record)
     }
@@ -204,7 +208,8 @@ impl Record {
     fn fields(raw: &Map<String, Value>) -> Option<Self> {
         let id = text(raw, "id").filter(|id| is_id(id))?;
         let argv = texts(raw, "argv").filter(|argv| argv_problem(argv).is_none())?;
-        let status = text(raw, "status").and_then(|word| Status::ALL.into_iter().find(|status| status.word() == word))?;
+        let status = text(raw, "status")
+            .and_then(|word| Status::ALL.into_iter().find(|status| status.word() == word))?;
 
         (number(raw, "v")? == 1).then_some(())?;
 
@@ -272,7 +277,12 @@ impl Record {
     /// The status as of `now`: a pending request past its expiry is expired, and one running long past its timeout is failed (its runner died), whatever the file says.
     #[must_use]
     pub fn effective_status(&self, now: u64) -> Status {
-        let runner_gone = now >= self.started_at.unwrap_or(self.created_at).saturating_add(self.timeout_ms).saturating_add(RUNNER_SLACK_MS);
+        let runner_gone = now
+            >= self
+                .started_at
+                .unwrap_or(self.created_at)
+                .saturating_add(self.timeout_ms)
+                .saturating_add(RUNNER_SLACK_MS);
 
         if self.status == Status::Pending && now >= self.expires_at {
             Status::Expired

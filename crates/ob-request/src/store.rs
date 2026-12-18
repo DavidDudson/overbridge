@@ -112,14 +112,18 @@ fn clean_text(text: &str) -> String {
 }
 
 fn age(path: &Path) -> Option<Duration> {
-    SystemTime::now().duration_since(fs::metadata(path).ok()?.modified().ok()?).ok()
+    SystemTime::now()
+        .duration_since(fs::metadata(path).ok()?.modified().ok()?)
+        .ok()
 }
 
 impl Store {
     /// The store under `meta`.
     #[must_use]
     pub fn new(meta: &Path) -> Self {
-        Self { dir: meta.join("requests") }
+        Self {
+            dir: meta.join("requests"),
+        }
     }
 
     fn file(&self, id: &str) -> PathBuf {
@@ -146,7 +150,13 @@ impl Store {
         };
         let mut all: Vec<Record> = names
             .flatten()
-            .filter_map(|entry| entry.file_name().to_str()?.strip_suffix(".json").map(str::to_owned))
+            .filter_map(|entry| {
+                entry
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".json")
+                    .map(str::to_owned)
+            })
             .filter_map(|id| self.read(&id))
             .collect();
 
@@ -176,7 +186,11 @@ impl Store {
             .mode_700()
             .create(&self.dir)
             .and_then(|()| {
-                let mut file = OpenOptions::new().create(true).append(true).mode(0o600).open(self.dir.join("audit.jsonl"))?;
+                let mut file = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .mode(0o600)
+                    .open(self.dir.join("audit.jsonl"))?;
 
                 writeln!(file, "{}", Value::Object(line))
             });
@@ -185,8 +199,14 @@ impl Store {
     }
 
     /// Run `work` holding the store's lock; a lock older than 10 seconds belongs to a dead process and is broken.
-    fn locked<Output>(&self, work: impl FnOnce() -> Result<Output, Refusal>) -> Result<Output, Refusal> {
-        DirBuilder::new().recursive(true).mode_700().create(&self.dir)?;
+    fn locked<Output>(
+        &self,
+        work: impl FnOnce() -> Result<Output, Refusal>,
+    ) -> Result<Output, Refusal> {
+        DirBuilder::new()
+            .recursive(true)
+            .mode_700()
+            .create(&self.dir)?;
 
         let lock = self.lock_dir();
         let mut waited = Duration::ZERO;
@@ -218,11 +238,20 @@ impl Store {
     ///
     /// # Errors
     /// [`Refusal`]: a limit, a lock another process holds, or a file that cannot be written.
-    pub fn create(&self, new: &NewRequest, id: &str, limits: &Limits, now: u64) -> Result<Record, Refusal> {
+    pub fn create(
+        &self,
+        new: &NewRequest,
+        id: &str,
+        limits: &Limits,
+        now: u64,
+    ) -> Result<Record, Refusal> {
         self.locked(|| {
             let all = self.list();
 
-            for old in all.iter().filter(|old| old.effective_status(now).is_terminal() && now.saturating_sub(old.created_at) > KEEP_MS) {
+            for old in all.iter().filter(|old| {
+                old.effective_status(now).is_terminal()
+                    && now.saturating_sub(old.created_at) > KEEP_MS
+            }) {
                 drop(fs::remove_file(self.file(&old.id)));
             }
 
@@ -232,7 +261,8 @@ impl Store {
 
             let record = new_record(new, id, limits, now);
 
-            ob_fs::write_atomic_mode(&self.file(&record.id), record.to_file().as_bytes(), 0o600).map_err(|err| io::Error::other(err.to_string()))?;
+            ob_fs::write_atomic_mode(&self.file(&record.id), record.to_file().as_bytes(), 0o600)
+                .map_err(|err| io::Error::other(err.to_string()))?;
             self.audit(if new.manual { "manual" } else { "created" }, &record, now);
 
             Ok(record)
@@ -253,7 +283,13 @@ impl DirMode for DirBuilder {
 /// Remove a lock a dead process left. It is renamed away first, so of two waiters only one gets it, and put back when the one
 /// that was renamed turns out to be a fresh lock another waiter just took.
 fn break_stale(lock: &Path) {
-    let aside = lock.with_extension(format!("stale.{}.{}", std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| since.as_millis())));
+    let aside = lock.with_extension(format!(
+        "stale.{}.{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis())
+    ));
 
     if age(lock).is_none_or(|held| held <= LOCK_STALE) || fs::rename(lock, &aside).is_err() {
         return;
@@ -275,22 +311,52 @@ fn refusal_of(all: &[Record], new: &NewRequest, limits: &Limits, now: u64) -> Op
     }
 
     let key = argv_key(&new.argv);
-    let denied = all.iter().find(|old| old.kind.is_none() && old.argv_key == key && old.status == Status::Denied && now.saturating_sub(old.decided_at.unwrap_or(old.created_at)) < BLOCK_MS);
+    let denied = all.iter().find(|old| {
+        old.kind.is_none()
+            && old.argv_key == key
+            && old.status == Status::Denied
+            && now.saturating_sub(old.decided_at.unwrap_or(old.created_at)) < BLOCK_MS
+    });
 
     if let Some(denied) = denied {
-        let minutes = (now.saturating_sub(denied.decided_at.unwrap_or(denied.created_at)).saturating_add(30_000) / 60_000).max(1);
+        let minutes = (now
+            .saturating_sub(denied.decided_at.unwrap_or(denied.created_at))
+            .saturating_add(30_000)
+            / 60_000)
+            .max(1);
 
-        return Some(format!("the user denied this exact command {minutes} minute(s) ago; it is blocked for an hour"));
+        return Some(format!(
+            "the user denied this exact command {minutes} minute(s) ago; it is blocked for an hour"
+        ));
     }
 
-    let mine: Vec<&Record> = all.iter().filter(|old| old.ws == new.ws && old.kind.is_none()).collect();
+    let mine: Vec<&Record> = all
+        .iter()
+        .filter(|old| old.ws == new.ws && old.kind.is_none())
+        .collect();
 
-    if mine.iter().filter(|old| old.effective_status(now) == Status::Pending).count() >= limits.max_pending {
-        return Some(format!("this workspace already has {} pending requests: wait for the user to decide them", limits.max_pending));
+    if mine
+        .iter()
+        .filter(|old| old.effective_status(now) == Status::Pending)
+        .count()
+        >= limits.max_pending
+    {
+        return Some(format!(
+            "this workspace already has {} pending requests: wait for the user to decide them",
+            limits.max_pending
+        ));
     }
 
-    if mine.iter().filter(|old| now.saturating_sub(old.created_at) < HOUR_MS).count() >= limits.max_per_hour {
-        return Some(format!("this workspace has made {} requests in the last hour", limits.max_per_hour));
+    if mine
+        .iter()
+        .filter(|old| now.saturating_sub(old.created_at) < HOUR_MS)
+        .count()
+        >= limits.max_per_hour
+    {
+        return Some(format!(
+            "this workspace has made {} requests in the last hour",
+            limits.max_per_hour
+        ));
     }
 
     None
@@ -312,7 +378,11 @@ fn new_record(new: &NewRequest, id: &str, limits: &Limits, now: u64) -> Record {
         created_at: now,
         expires_at: now.saturating_add(limits.expiry_ms),
         timeout_ms: new.timeout_ms,
-        status: if new.manual { Status::Manual } else { Status::Pending },
+        status: if new.manual {
+            Status::Manual
+        } else {
+            Status::Pending
+        },
         digest: digest_of(&Identity {
             id,
             argv: &new.argv,

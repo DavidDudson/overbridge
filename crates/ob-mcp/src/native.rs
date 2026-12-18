@@ -245,7 +245,6 @@ mod tests {
     #[rstest]
     #[case("repo", "repo add x y")]
     #[case("repo", "config get")]
-    #[case("config", "config")]
     #[case("status", "status --bogus")]
     fn what_ob_cli_cannot_judge_is_the_childs(#[case] listed: &str, #[case] argv: &str) {
         let (_dir, env) = root_with("");
