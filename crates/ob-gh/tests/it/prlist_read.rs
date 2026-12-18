@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use crate::common::{Fake, Shared, locked};
 use ob_gh::{
-    FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, PrListKind, carry_seen_at, detail_graphql,
-    gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews, review_query,
-    search_graphql,
+    FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, PrListKind, ReadError, carry_seen_at,
+    detail_graphql, gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews,
+    review_query, search_graphql,
 };
 use pretty_assertions::assert_eq;
 use regex::Regex;
@@ -66,10 +66,10 @@ fn scripted_prs(case: &Value) -> Arc<Fake> {
     })
 }
 
-fn outcome(read: Result<Vec<Value>, String>) -> Value {
+fn outcome(read: Result<Vec<Value>, ReadError>) -> Value {
     match read {
         Ok(rows) => json!({ "ok": rows }),
-        Err(err) => json!({ "error": err }),
+        Err(err) => json!({ "error": err.to_string() }),
     }
 }
 
@@ -268,6 +268,6 @@ async fn the_reviews_read_needs_a_login() {
     let err = read_full_rows(&Shared(Arc::clone(&fake)), &req)
         .await
         .unwrap_err();
-    assert_eq!(err, "the reviews list needs your login");
+    assert_eq!(err.to_string(), "the reviews list needs your login");
     assert_eq!(fake.count(), 0);
 }

@@ -14,7 +14,7 @@ use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_gh::{
     ClientConfig, Clock, FullRead, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
-    PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
+    PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, ReadError, gate_rows,
     handle_refresh_prlist, probe_notifs, read_full_rows, read_notif_state, read_prlist, read_probe,
     scan_mentions, system_clock, write_notif_state, write_prlist,
 };
@@ -146,18 +146,18 @@ impl<Item: GraphQl + NotifSource> LiveDeps<Item> {
         &self,
         urls: &[String],
         forced: bool,
-    ) -> Result<std::collections::BTreeMap<String, String>, String> {
+    ) -> Result<std::collections::BTreeMap<String, String>, ReadError> {
         let forced = forced && self.gate.allow_forced();
         if let Some(why) = self.gate.message()
             && !forced
         {
-            return Err(why);
+            return Err(ReadError::Paused(why));
         }
         let me = self.login().await?;
         match scan_mentions(&self.gh, urls, &me).await {
             Ok(found) => Ok(found),
             Err(err) => {
-                let _seen = self.gate.observe(&err, RateBudget::Unknown);
+                let _seen = self.gate.observe(&err.to_string(), RateBudget::Unknown);
                 Err(err)
             }
         }
@@ -210,7 +210,7 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
         drop_hints(&self.meta);
     }
 
-    async fn login(&self) -> Result<String, String> {
+    async fn login(&self) -> Result<String, ReadError> {
         if let Some(known) = self.login.lock().ok().and_then(|line| line.clone()) {
             return Ok(known);
         }
@@ -218,19 +218,21 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
             .gh
             .get("/user", &[])
             .await
-            .map_err(|err| format!("gh api user failed: {err}"))?;
+            .map_err(|err| ReadError::Reported(format!("gh api user failed: {err}")))?;
         let login = serde_json::from_str::<Value>(&reply.body)
             .ok()
             .and_then(|value| value.get("login")?.as_str().map(str::to_owned))
             .filter(|line| reply.status == 200 && !line.is_empty())
-            .ok_or_else(|| format!("gh api user failed: HTTP {}", reply.status))?;
+            .ok_or_else(|| {
+                ReadError::Reported(format!("gh api user failed: HTTP {}", reply.status))
+            })?;
         if let Ok(mut known) = self.login.lock() {
             *known = Some(login.clone());
         }
         Ok(login)
     }
 
-    async fn probe(&self, queue: &str, forced: bool) -> Result<Probe, String> {
+    async fn probe(&self, queue: &str, forced: bool) -> Result<Probe, ReadError> {
         read_probe(&self.gh, queue, forced).await
     }
 
@@ -243,7 +245,7 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
         probe_notifs(&self.gh, state, watched, now).await
     }
 
-    async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
+    async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, ReadError> {
         read_full_rows(&self.gh, req).await
     }
 

@@ -42,7 +42,10 @@ impl SilenceHandle {
             Box::pin(async move {
                 match service.deps().mentions(&urls, force).await {
                     Ok(found) => Reply::json(200, &json!({ "mentions": found })),
-                    Err(error) => Reply::json(502, &json!({ "error": error, "scanned": false })),
+                    Err(error) => Reply::json(
+                        502,
+                        &json!({ "error": error.to_string(), "scanned": false }),
+                    ),
                 }
             })
         }))

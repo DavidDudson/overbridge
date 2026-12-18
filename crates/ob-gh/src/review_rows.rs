@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
+use crate::error::ReadError;
 use crate::gates::{ci_from_rollup, pending_checks};
 use crate::probe::{REVIEW_PAGE_SIZE, review_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
@@ -319,7 +320,7 @@ pub async fn read_reviews<Gql: GraphQl>(
     page_sizes: &[usize],
     login: &str,
     forced: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, ReadError> {
     let owners: Vec<Option<&str>> = if orgs.is_empty() {
         vec![None]
     } else {
@@ -332,7 +333,7 @@ pub async fn read_reviews<Gql: GraphQl>(
         let reply = gql
             .query(&review_query(size), &vars, forced)
             .await
-            .map_err(|err| format!("gh api graphql failed: {err}"))?;
+            .map_err(ReadError::Graphql)?;
         lists.push(rows_from_reviews(&reply, login));
     }
     Ok(filter_orgs(merge_rows(lists), orgs))

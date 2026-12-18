@@ -12,6 +12,7 @@ use crate::bulk::{
     BulkReply, GhBulk, GhBulkPolicy, GraphQl, ItemRead, ListValue, Need, ReadOptions,
 };
 use crate::client::{ClientConfig, GhClient};
+use crate::error::{ReadError, RequestError};
 use crate::item::GhItem;
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
@@ -133,20 +134,17 @@ impl GhRequest {
 ///
 /// # Errors
 /// The body is not a reply.
-pub fn parse_reply(body: &str) -> Result<GhReply, String> {
-    serde_json::from_str(body)
-        .map_err(|entry| format!("the server's reply is not a gh reply: {entry}"))
+pub fn parse_reply(body: &str) -> Result<GhReply, ReadError> {
+    serde_json::from_str(body).map_err(|entry| ReadError::BadReply(entry.to_string()))
 }
 
 /// Run one request against a store of this process alone: the answer when no server serves one.
 ///
 /// # Errors
 /// GitHub cannot be reached (no token, no network), or the request's problem.
-pub async fn read_locally(result: &GhRequest) -> Result<GhReply, String> {
+pub async fn read_locally(result: &GhRequest) -> Result<GhReply, ReadError> {
     let gate = Arc::new(RateGate::new(system_clock()));
-    let client = GhClient::connect(ClientConfig::default(), Arc::clone(&gate))
-        .await
-        .map_err(|entry| entry.to_string())?;
+    let client = GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await?;
     let bulk = GhBulk::new(
         client,
         gate,
@@ -244,8 +242,8 @@ fn flag(value: &Value, key: &str) -> bool {
 ///
 /// # Errors
 /// The body is not JSON, or lacks what its `op` needs.
-pub fn parse_request(body: &str) -> Result<GhRequest, String> {
-    let bad = || "body must be a JSON request".to_owned();
+pub fn parse_request(body: &str) -> Result<GhRequest, RequestError> {
+    let bad = || RequestError::Body;
     let value: Value = serde_json::from_str(body).ok().ok_or_else(bad)?;
     let limit = |value: &Value| match value.get("limit").and_then(Value::as_i64) {
         Some(limit_value) if limit_value < 1 => 1,
@@ -263,11 +261,17 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
                 .iter()
                 .map(|number| number.as_u64().filter(|number| *number > 0))
                 .collect::<Option<Vec<u64>>>()
-                .ok_or_else(|| format!("numbers must be 1 to {MAX_NUMBERS} positive integers"))?;
+                .ok_or_else(|| {
+                    RequestError::Invalid(format!(
+                        "numbers must be 1 to {MAX_NUMBERS} positive integers"
+                    ))
+                })?;
             let need = match value.get("need").and_then(Value::as_str) {
                 Some("meta") => Need::Meta,
                 Some("state") => Need::State,
-                _ => return Err("need must be meta or state".into()),
+                _ => {
+                    return Err(RequestError::Invalid("need must be meta or state".into()));
+                }
             };
             let heads = value
                 .get("heads")
@@ -318,9 +322,9 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
 pub async fn run_gh_request<Transport: GraphQl>(
     bulk: &GhBulk<Transport>,
     request: &GhRequest,
-) -> Result<GhReply, String> {
+) -> Result<GhReply, ReadError> {
     if let Some(problem) = request_problem(request) {
-        return Err(problem);
+        return Err(RequestError::Invalid(problem).into());
     }
     match request {
         GhRequest::Items {
@@ -369,7 +373,7 @@ pub async fn run_gh_request<Transport: GraphQl>(
                 })
                 .await?;
             let ListValue::Heads(by_head) = got.value else {
-                return Err("list read returned another kind".into());
+                return Err(ReadError::WrongList);
             };
             Ok(GhReply {
                 list: Some(
@@ -402,7 +406,7 @@ pub async fn run_gh_request<Transport: GraphQl>(
                 })
                 .await?;
             let ListValue::Search(search) = got.value else {
-                return Err("list read returned another kind".into());
+                return Err(ReadError::WrongList);
             };
             Ok(GhReply {
                 list: Some(search.items),
@@ -419,14 +423,14 @@ pub async fn run_gh_request<Transport: GraphQl>(
 pub async fn handle_read<Transport: GraphQl>(bulk: &GhBulk<Transport>, body: &str) -> (u16, Value) {
     let request = match parse_request(body) {
         Ok(request) => request,
-        Err(err) => return (400, json!({ "error": err })),
+        Err(err) => return (400, json!({ "error": err.to_string() })),
     };
     if let Some(problem) = request_problem(&request) {
         return (400, json!({ "error": problem }));
     }
     match run_gh_request(bulk, &request).await {
         Ok(reply) => (200, serde_json::to_value(reply).unwrap_or(Value::Null)),
-        Err(err) => (500, json!({ "error": err })),
+        Err(err) => (500, json!({ "error": err.to_string() })),
     }
 }
 
@@ -457,12 +461,12 @@ pub fn parse_invalidation(
     repo: Option<&str>,
     ws: Option<&str>,
     numbers: Option<&str>,
-) -> Result<Invalidation, String> {
+) -> Result<Invalidation, RequestError> {
     if repo.is_some_and(|repo_name| !is_slug(repo_name)) {
-        return Err("repo must be owner/name".into());
+        return Err(RequestError::Repo);
     }
     if ws.is_some_and(|ws_name| !is_ws_name(ws_name)) {
-        return Err("ws is not a workspace name".into());
+        return Err(RequestError::Workspace);
     }
     Ok(Invalidation {
         repo: repo

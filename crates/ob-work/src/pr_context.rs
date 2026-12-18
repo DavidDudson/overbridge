@@ -11,8 +11,8 @@ use ob_cli::{Env, Git};
 use ob_gh::{
     CONTEXT_VERSION, ClientConfig, ConflictFacts, ContextDeps, ContextProbe, ContextReply,
     ContextThread, GhBulk, GhBulkPolicy, GhClient, GitResult, LOG_LINES, LogTarget, Parsed,
-    PrContext, PrContextStore, RateGate, RawContext, context_query, list_stored, parse_context,
-    read_stored, system_clock, write_stored,
+    PrContext, PrContextStore, RateGate, RawContext, ReadError, StoreError, context_query,
+    list_stored, parse_context, read_stored, system_clock, write_stored,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -442,7 +442,7 @@ struct LocalDeps {
 impl ContextDeps for LocalDeps {
     type Clone = BareGit;
 
-    async fn graphql(&self, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
+    async fn graphql(&self, slug: &str, pr: u64) -> Result<Parsed<RawContext>, ReadError> {
         let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
         let slug_text = slug.to_owned();
 
@@ -464,11 +464,11 @@ impl ContextDeps for LocalDeps {
         &self,
         slug: &str,
         target: &LogTarget,
-    ) -> impl Future<Output = Result<String, String>> + Send {
+    ) -> impl Future<Output = Result<String, ReadError>> + Send {
         std::future::ready(
             fetch_logs(&LogStore::new(&self.meta), slug, target)
                 .map(|sections| render_sections(&sections, LOG_LINES))
-                .map_err(|err| err.0),
+                .map_err(|err| ReadError::Reported(err.0)),
         )
     }
 
@@ -486,7 +486,7 @@ impl ContextDeps for LocalDeps {
         read_stored(&self.meta, slug, pr)
     }
 
-    fn write(&self, bundle: &PrContext) -> Result<(), String> {
+    fn write(&self, bundle: &PrContext) -> Result<(), StoreError> {
         write_stored(&self.meta, bundle)
     }
 

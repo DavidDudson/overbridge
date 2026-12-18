@@ -47,7 +47,7 @@ impl Default for ClientConfig {
 }
 
 /// Why a call failed.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum GhError {
     /// The rate gate is paused, so no request was sent.
     #[error("{0}")]

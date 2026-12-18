@@ -561,7 +561,9 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError>
                 .filter(|line| reply.status == 200 && !line.is_empty())
                 .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
 
-            scan_mentions(&gh, urls, &me).await.map_err(SilenceError)
+            scan_mentions(&gh, urls, &me)
+                .await
+                .map_err(|err| SilenceError(err.to_string()))
         }))
         .ok()
         .ok_or_else(|| {

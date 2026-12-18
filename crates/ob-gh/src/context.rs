@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::checks::{CheckBucket, CheckRow, Context, newest_per_name, row_of, run_ids};
+use crate::error::ReadError;
 use crate::query::{Parsed, finish, nodes_of, obj_of, str_of};
 
 /// Bundle layout version; a stored bundle of another version reads as none.
@@ -384,7 +385,7 @@ fn reviewer_of(number: &Value) -> Option<ContextReviewer> {
 ///
 /// # Errors
 /// GitHub's own message, or that it has no such PR.
-pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
+pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawContext>, ReadError> {
     let data = obj_of(reply, "data");
     let pull = data
         .and_then(|data| obj_of(data, "repository"))
@@ -396,7 +397,13 @@ pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawCon
             .and_then(|error| error.iter().find(|error| error.is_object()))
             .and_then(|error| str_of(error, "message"))
             .filter(|matched| !matched.is_empty());
-        return Err(message.map_or_else(|| format!("GitHub has no PR {slug}#{pr}"), str::to_owned));
+        return Err(message.map_or_else(
+            || ReadError::NoPr {
+                slug: slug.to_owned(),
+                pr,
+            },
+            |text| ReadError::Reported(text.to_owned()),
+        ));
     };
     let mut truncated: Vec<String> = Vec::new();
     if has_more(pull.get("reviewThreads"), "hasNextPage") {

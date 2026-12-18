@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use crate::common::{Rig, locked, rig_with};
 use ob_gh::{
-    ClaimedPr, GhBulkPolicy, GhDeps, GhError, GhReply, GhRequest, gh_command, parse_heads,
-    parse_items, parse_search, run_gh_request,
+    ClaimedPr, GhBulkPolicy, GhDeps, GhError, GhReply, GhRequest, ReadError, gh_command,
+    parse_heads, parse_items, parse_search, run_gh_request,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
@@ -38,11 +38,11 @@ fn object_of<Key: ToString, Item: serde::Serialize>(
 }
 
 fn parsed<Payload>(
-    result: Result<ob_gh::Parsed<Payload>, String>,
+    result: Result<ob_gh::Parsed<Payload>, ReadError>,
     value: impl Fn(Payload) -> Value,
 ) -> Value {
     match result {
-        Err(error) => json!({ "error": error }),
+        Err(error) => json!({ "error": error.to_string() }),
         Ok(parsed) => {
             let mut object = Map::new();
             object.insert("value".into(), value(parsed.value));
@@ -106,7 +106,7 @@ struct Deps {
 }
 
 impl GhDeps for Deps {
-    async fn ask(&self, req: &GhRequest) -> Result<GhReply, String> {
+    async fn ask(&self, req: &GhRequest) -> Result<GhReply, ReadError> {
         run_gh_request(&self.rig.bulk, req).await
     }
     fn repo(&self) -> Option<String> {
@@ -174,7 +174,7 @@ async fn commands_print_what_the_typescript_ones_print() {
         let result = gh_command(&args, &deps).await;
         match (case.get("throws"), result) {
             (Some(expected), Err(err)) => {
-                assert_eq!(Value::String(err), *expected, "{name}: message");
+                assert_eq!(Value::String(err.to_string()), *expected, "{name}: message");
             }
             (None, Ok(code)) => assert_eq!(json!(code), case["exit"], "{name}: exit"),
             (expected, reply) => panic!("{name}: expected throws={expected:?}, got {reply:?}"),

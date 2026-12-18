@@ -12,6 +12,7 @@ use crate::context::{
     ConflictFacts, ContextCheck, ContextProbe, FailingCheck, Git, LogTarget, PrContext, RawContext,
     conflict_of, context_key_of, failing_rows, is_fresh, log_target_of,
 };
+use crate::error::{ReadError, StoreError};
 use crate::query::Parsed;
 
 /// Failing checks whose log is read per bundle.
@@ -28,7 +29,7 @@ pub trait ContextDeps: Send + Sync + 'static {
         &self,
         slug: &str,
         pr: u64,
-    ) -> impl Future<Output = Result<Parsed<RawContext>, String>> + Send;
+    ) -> impl Future<Output = Result<Parsed<RawContext>, ReadError>> + Send;
     /// What the item store knows of the PR.
     fn probe(&self, slug: &str, pr: u64) -> Option<ContextProbe>;
     /// The log tail of a failing check, already rendered to [`LOG_LINES`] lines, or why it could not be read.
@@ -36,7 +37,7 @@ pub trait ContextDeps: Send + Sync + 'static {
         &self,
         slug: &str,
         target: &LogTarget,
-    ) -> impl Future<Output = Result<String, String>> + Send;
+    ) -> impl Future<Output = Result<String, ReadError>> + Send;
     /// Git in the server's clone of `slug`; none when no clone is registered.
     fn git(&self, slug: &str) -> Option<Self::Clone>;
     /// The stored bundle.
@@ -45,7 +46,7 @@ pub trait ContextDeps: Send + Sync + 'static {
     ///
     /// # Errors
     /// Why it could not be saved.
-    fn write(&self, bundle: &PrContext) -> Result<(), String>;
+    fn write(&self, bundle: &PrContext) -> Result<(), StoreError>;
     /// The PRs of `slug` that have a bundle.
     fn list(&self, slug: &str) -> Vec<u64>;
     /// Why GitHub may not be called (the rate-limit gate), if it may not.
@@ -325,7 +326,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             }
             Err(err) => {
                 bump(&mut self.lock().failed);
-                self.stale(held, err, false)
+                self.stale(held, err.to_string(), false)
             }
         }
     }
@@ -352,7 +353,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         slug: &str,
         pr: u64,
         held: Option<&PrContext>,
-    ) -> Result<PrContext, String> {
+    ) -> Result<PrContext, ReadError> {
         let deps = &self.inner.deps;
         let mut raw = deps.graphql(slug, pr).await?.value;
         let failed_rows = failing_rows(&raw.rows);
@@ -376,7 +377,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             } else if let Some(target) = log_target_of(&row.link) {
                 match deps.logs(slug, &target).await {
                     Ok(tail) => check.log_tail = Some(tail),
-                    Err(why) => check.log_error = Some(why),
+                    Err(why) => check.log_error = Some(why.to_string()),
                 }
             } else {
                 check.log_error = Some("not a GitHub Actions check: no log to read".into());

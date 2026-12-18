@@ -8,9 +8,10 @@ use std::time::Duration;
 use crate::common::locked;
 use ob_gh::{
     FullRead, NotifAnswer, NotifState, NotifVerdict, PrListCache, PrListDeps, PrListKind,
-    PrListService, Probe, RestReply, Served, handle_refresh_prlist, is_github_item, judge_notifs,
-    keep_rows, mentions_user, parse_mention_reply, parse_probe, read_notif_state, read_prlist,
-    refresh_prlist, review_search_string, watched_keys, write_notif_state, write_prlist,
+    PrListService, Probe, ReadError, RestReply, Served, handle_refresh_prlist, is_github_item,
+    judge_notifs, keep_rows, mentions_user, parse_mention_reply, parse_probe, read_notif_state,
+    read_prlist, refresh_prlist, review_search_string, watched_keys, write_notif_state,
+    write_prlist,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -28,7 +29,7 @@ fn probes_read_as_the_typescript_ones_do() {
     for case in fixtures()["probes"].as_array().unwrap() {
         let got = match parse_probe(&parsed(case["reply"].as_str().unwrap())) {
             Ok(parsed) => json!({ "ok": { "signature": parsed.signature, "count": parsed.count } }),
-            Err(err) => json!({ "error": err }),
+            Err(err) => json!({ "error": err.to_string() }),
         };
         assert_eq!(got, case["expected"], "{}", case["name"]);
     }
@@ -150,7 +151,7 @@ fn mentions_are_found_as_the_typescript_code_finds_them() {
             Ok(mentions) => {
                 json!({ "ok": mentions.into_iter().map(|(url, at)| json!([url, at])).collect::<Vec<_>>() })
             }
-            Err(err) => json!({ "error": err }),
+            Err(err) => json!({ "error": err.to_string() }),
         };
         assert_eq!(got, case["expected"], "{}", case["name"]);
     }
@@ -246,10 +247,10 @@ impl PrListDeps for Deps {
     fn drop_hints(&self) {
         self.0.note("drop_hints".into());
     }
-    fn login(&self) -> impl Future<Output = Result<String, String>> + Send {
-        std::future::ready(locked(&self.0.login).clone())
+    fn login(&self) -> impl Future<Output = Result<String, ReadError>> + Send {
+        std::future::ready(locked(&self.0.login).clone().map_err(ReadError::Reported))
     }
-    async fn probe(&self, query: &str, forced: bool) -> Result<Probe, String> {
+    async fn probe(&self, query: &str, forced: bool) -> Result<Probe, ReadError> {
         self.0.note(format!("probe:{query}:{forced}"));
         let number = self.0.probes.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -273,12 +274,12 @@ impl PrListDeps for Deps {
                 .unwrap_or_else(|| NotifVerdict::Answer(NotifAnswer::Unchanged(state.clone()))),
         )
     }
-    async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
+    async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, ReadError> {
         self.0
             .note(format!("read_full:{:?}:{}", req.page_sizes, req.forced));
         tokio::time::sleep(Duration::from_millis(5)).await;
         assert!(!self.0.explode.load(Ordering::SeqCst), "dependency blew up");
-        locked(&self.0.full).clone()
+        locked(&self.0.full).clone().map_err(ReadError::Reported)
     }
     fn with_gates(&self, cache: PrListCache) -> PrListCache {
         cache
@@ -866,7 +867,7 @@ async fn a_read_that_panics_fails_the_flight_instead_of_orphaning_it() {
     let (svc, fake) = svc();
     fake.explode.store(true, Ordering::SeqCst);
     let err = svc.refresh(PrListKind::Prs, false).await.unwrap_err();
-    assert_eq!(err, "read aborted");
+    assert_eq!(err.to_string(), "read aborted");
     fake.explode.store(false, Ordering::SeqCst);
     fake.now.store(NOW + 20_000, Ordering::SeqCst);
     assert_eq!(
@@ -902,7 +903,11 @@ async fn a_failed_refresh_serves_the_last_value_and_backs_off() {
     assert_eq!(fake.probes.load(Ordering::SeqCst), probes + 1);
     let (empty, _) = svc_failing();
     assert_eq!(
-        empty.refresh(PrListKind::Prs, false).await.unwrap_err(),
+        empty
+            .refresh(PrListKind::Prs, false)
+            .await
+            .unwrap_err()
+            .to_string(),
         "boom"
     );
 }
@@ -918,7 +923,10 @@ async fn a_pause_refuses_the_refresh_unless_the_user_forces_it_past_once() {
     let (svc, fake) = svc();
     *locked(&fake.paused) = Some("GitHub rate limit reached until 10:00:00 UTC".into());
     assert_eq!(
-        svc.refresh(PrListKind::Prs, false).await.unwrap_err(),
+        svc.refresh(PrListKind::Prs, false)
+            .await
+            .unwrap_err()
+            .to_string(),
         "GitHub rate limit reached until 10:00:00 UTC"
     );
     assert_eq!(fake.probes.load(Ordering::SeqCst), 0);

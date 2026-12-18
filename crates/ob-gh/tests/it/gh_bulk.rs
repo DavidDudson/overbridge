@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::common::{Rig, aliases, issue_node, pr_node, rig_with, world};
 use ob_gh::{
-    GhBulkPolicy, GhError, GhRequest, Held, Need, RateBudget, ReadOptions, Source,
+    GhBulkPolicy, GhError, GhRequest, Held, Need, RateBudget, ReadOptions, RequestError, Source,
     handle_invalidate, handle_read, parse_invalidation, run_gh_request, ttl_of,
 };
 use pretty_assertions::assert_eq;
@@ -551,10 +551,10 @@ async fn handlers_answer_400_for_bad_requests_and_count_invalidations() {
     );
     assert_eq!(
         parse_invalidation(Some("bad"), None, None),
-        Err("repo must be owner/name".into())
+        Err(RequestError::Repo)
     );
     assert_eq!(
         parse_invalidation(None, Some("a b"), None),
-        Err("ws is not a workspace name".into())
+        Err(RequestError::Workspace)
     );
 }

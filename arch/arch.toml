@@ -122,7 +122,7 @@ ob-cli = 116
 ob-config = 27
 ob-diff = 43
 ob-fs = 36
-ob-gh = 266
+ob-gh = 270
 ob-prlist = 22
 ob-git = 24
 ob-guard = 48
@@ -206,8 +206,7 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-ob-gh = 46
-obd = 7
+obd = 6
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]

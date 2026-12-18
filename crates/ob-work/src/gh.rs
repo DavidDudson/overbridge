@@ -7,7 +7,9 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use ob_cli::{Env, Git};
-use ob_gh::{ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, read_locally};
+use ob_gh::{
+    ClaimedPr, GhDeps, GhReply, GhRequest, ReadError, gh_command, parse_reply, read_locally,
+};
 use serde_json::Value;
 
 use crate::git::run as git_out;
@@ -91,7 +93,7 @@ impl Deps<'_> {
 }
 
 impl GhDeps for Deps<'_> {
-    async fn ask(&self, req: &GhRequest) -> Result<GhReply, String> {
+    async fn ask(&self, req: &GhRequest) -> Result<GhReply, ReadError> {
         let served = self
             .server
             .post("/gh/read", &req.to_body())

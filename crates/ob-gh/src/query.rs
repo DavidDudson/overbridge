@@ -2,6 +2,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::error::ReadError;
 use crate::item::{COMMENTS_KEPT, ClosedBy, GhItem, ItemComment, ItemKind};
 
 const LABELS: &str = "labels(first:20){nodes{name}}";
@@ -70,7 +71,7 @@ pub fn build_heads_query(
     heads: &[String],
     states: &[&str],
     per_head: usize,
-) -> Result<String, String> {
+) -> Result<String, ReadError> {
     let st = if states.is_empty() {
         String::new()
     } else {
@@ -79,9 +80,7 @@ pub fn build_heads_query(
     let mut aliases = Vec::with_capacity(heads.len());
     for (index, head) in heads.iter().enumerate() {
         if !is_safe_branch(head) {
-            return Err(format!(
-                "branch name '{head}' has characters a query cannot carry"
-            ));
+            return Err(ReadError::UnsafeBranch(head.clone()));
         }
         aliases.push(format!(
             "h{index}:pullRequests(headRefName:\"{head}\",first:{per_head}{st},orderBy:{{field:CREATED_AT,direction:DESC}}){{nodes{{...P}}}}"
@@ -302,14 +301,17 @@ struct Data<'a> {
     errors: Vec<&'a Value>,
 }
 
-fn data_of(root: &Value) -> Result<Data<'_>, String> {
+fn data_of(root: &Value) -> Result<Data<'_>, ReadError> {
     let errors: Vec<&Value> = root
         .get("errors")
         .and_then(Value::as_array)
         .map_or_default(|array| array.iter().filter(|error| error.is_object()).collect());
     match obj_of(root, "data") {
         Some(data) => Ok(Data { data, errors }),
-        None => Err(first_message(&errors).unwrap_or_else(|| "GitHub reply had no data".into())),
+        None => Err(first_message(&errors).map_or(
+            ReadError::Missing("GitHub reply had no data"),
+            ReadError::Reported,
+        )),
     }
 }
 
@@ -343,19 +345,24 @@ fn alias_of(error: &Value) -> Option<String> {
 fn repo_node<'a>(
     root: &'a Value,
     is_alias: &dyn Fn(&str) -> bool,
-) -> Result<(&'a Value, &'a Value), String> {
+) -> Result<(&'a Value, &'a Value), ReadError> {
     let Data { data, errors } = data_of(root)?;
     let failed = errors.iter().find(|error| {
         str_of(error, "type") != Some("NOT_FOUND")
             && alias_of(error).is_none_or(|alias| is_alias(&alias))
     });
     if let Some(failed) = failed {
-        return Err(str_of(failed, "message")
-            .unwrap_or("GitHub error")
-            .to_owned());
+        return Err(ReadError::Reported(
+            str_of(failed, "message")
+                .unwrap_or("GitHub error")
+                .to_owned(),
+        ));
     }
     let node = obj_of(data, "repository").ok_or_else(|| {
-        first_message(&errors).unwrap_or_else(|| "GitHub reply had no repository".into())
+        first_message(&errors).map_or(
+            ReadError::Missing("GitHub reply had no repository"),
+            ReadError::Reported,
+        )
     })?;
 
     Ok((node, data))
@@ -385,7 +392,7 @@ pub fn parse_items(
     reply: &Value,
     repo: &str,
     numbers: &[u64],
-) -> Result<Parsed<ItemsByNumber>, String> {
+) -> Result<Parsed<ItemsByNumber>, ReadError> {
     let (node, data) = repo_node(reply, &|alias| is_indexed('i', alias))?;
     let value = numbers
         .iter()
@@ -408,7 +415,7 @@ pub fn parse_heads(
     reply: &Value,
     repo: &str,
     heads: &[String],
-) -> Result<Parsed<ItemsByHead>, String> {
+) -> Result<Parsed<ItemsByHead>, ReadError> {
     let (node, data) = repo_node(reply, &|alias| is_indexed('h', alias))?;
     let mut value: Vec<(String, Vec<GhItem>)> = Vec::new();
     for (index, head) in heads.iter().enumerate() {
@@ -437,7 +444,7 @@ pub struct SearchResult {
 ///
 /// # Errors
 /// The text of the reply's error when it has no data.
-pub fn parse_search(reply: &Value, fallback_repo: &str) -> Result<Parsed<SearchResult>, String> {
+pub fn parse_search(reply: &Value, fallback_repo: &str) -> Result<Parsed<SearchResult>, ReadError> {
     let Data { data, .. } = data_of(reply)?;
     let search = obj_of(data, "search");
     let value = SearchResult {

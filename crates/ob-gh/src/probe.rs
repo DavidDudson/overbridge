@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::bulk::GraphQl;
+use crate::error::ReadError;
 
 /// The most PRs one search returns: GraphQL's page limit.
 pub const MAX_PAGE_SIZE: usize = 100;
@@ -61,14 +62,15 @@ fn first_error(reply: &Value) -> Option<&str> {
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no search results.
-pub fn parse_probe(reply: &Value) -> Result<Probe, String> {
+pub fn parse_probe(reply: &Value) -> Result<Probe, ReadError> {
     let Some(nodes) = reply
         .pointer("/data/search/nodes")
         .and_then(Value::as_array)
     else {
-        return Err(first_error(reply)
-            .unwrap_or("GitHub reply had no search results")
-            .to_owned());
+        return Err(first_error(reply).map_or(
+            ReadError::Missing("GitHub reply had no search results"),
+            |text| ReadError::Reported(text.to_owned()),
+        ));
     };
     let mut lines: Vec<String> = nodes
         .iter()
@@ -108,10 +110,9 @@ pub async fn read_probe<Gql: GraphQl>(
     gql: &Gql,
     query: &str,
     forced: bool,
-) -> Result<Probe, String> {
+) -> Result<Probe, ReadError> {
     let reply = gql
         .query(PROBE_QUERY, &json!({ "q": query }), forced)
-        .await
-        .map_err(|err| err.to_string())?;
+        .await?;
     parse_probe(&reply)
 }

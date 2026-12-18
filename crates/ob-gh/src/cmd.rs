@@ -7,19 +7,12 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{GhReply, GhRequest};
 use crate::bulk::{ItemRead, Need, Source};
+use crate::error::{CommandError, ReadError};
 use crate::item::{
     DEFAULT_FIELDS, GhItem, ITEM_FIELDS, ItemKind, PR_ONLY_FIELDS, STATE_FIELDS, age_text,
     item_line, linked_lines, pick,
 };
 use crate::query::search_text;
-
-/// The `overbridge gh` usage text.
-pub const GH_USAGE: &str = "usage: overbridge gh issues <n|owner/repo#n>... [--repo r] [--fields a,b] [--body] [--json] [--fresh]   issues and PRs together, one query
-       overbridge gh pr-state [<n>...] [--repo r] [--json] [--fresh]                 checks, mergeability, review decision, unresolved threads (no number: this workspace's PR)
-       overbridge gh linked <n>... [--repo r] [--json]                               PRs that close an issue / issues a PR closes
-       overbridge gh prs [--head <branch>... | --search <text>] [--state open|closed|merged|all] [--repo r] [--limit n] [--json] [--fresh]
-       overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
-Reads come from the server's shared cache and say how old they are; --fresh reads live. Writes and bodies of comments are not here: use gh.";
 
 /// The workspace's claimed PR, for `pr-state` with no number.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +28,7 @@ pub struct ClaimedPr {
 /// What the command needs from outside.
 pub trait GhDeps: Sync {
     /// Answer a request: the server's reply, or a local one-shot store's when no server answers.
-    fn ask(&self, req: &GhRequest) -> impl Future<Output = Result<GhReply, String>> + Send;
+    fn ask(&self, req: &GhRequest) -> impl Future<Output = Result<GhReply, ReadError>> + Send;
     /// The default repo: this directory's, else the workspace's only one.
     fn repo(&self) -> Option<String>;
     /// This workspace's claimed PR and the local head.
@@ -70,8 +63,8 @@ fn is_slug(text: &str) -> bool {
 ///
 /// # Errors
 /// The token is no number, or names no repo and there is no default.
-pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), String> {
-    let bad = || format!("'{token}' is not an issue or PR number");
+pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), CommandError> {
+    let bad = || CommandError::BadNumber(token.to_owned());
     let (slug, rest) = match token.rsplit_once('#') {
         Some((slug, number)) if !slug.is_empty() => (Some(slug), number),
         Some((_, number)) => (None, number),
@@ -85,9 +78,7 @@ pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), Strin
     }
     let number: u64 = rest.parse().ok().ok_or_else(bad)?;
     let Some(slug) = slug.or(repo) else {
-        return Err(format!(
-            "no repo for '{token}': pass --repo owner/name, or run inside a repo"
-        ));
+        return Err(CommandError::NoRepoFor(token.to_owned()));
     };
     if number == 0 {
         return Err(bad());
@@ -102,7 +93,7 @@ pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), Strin
 pub fn group_refs(
     tokens: &[String],
     repo: Option<&str>,
-) -> Result<Vec<(String, Vec<u64>)>, String> {
+) -> Result<Vec<(String, Vec<u64>)>, CommandError> {
     let mut out: Vec<(String, Vec<u64>)> = Vec::new();
     for text in tokens {
         let (slug, number) = parse_ref(text, repo)?;
@@ -118,7 +109,11 @@ pub fn group_refs(
     Ok(out)
 }
 
-fn fields_of(raw: Option<&str>, fallback: &[&str], body: bool) -> Result<Vec<String>, String> {
+fn fields_of(
+    raw: Option<&str>,
+    fallback: &[&str],
+    body: bool,
+) -> Result<Vec<String>, CommandError> {
     let mut list: Vec<String> = raw.map_or_else(
         || fallback.iter().map(|text| (*text).to_owned()).collect(),
         |names| {
@@ -132,7 +127,10 @@ fn fields_of(raw: Option<&str>, fallback: &[&str], body: bool) -> Result<Vec<Str
     );
     let all = all_fields();
     if let Some(bad) = list.iter().find(|field| !all.contains(field)) {
-        return Err(format!("unknown field '{bad}'; fields: {}", all.join(", ")));
+        return Err(CommandError::UnknownField {
+            field: bad.clone(),
+            known: all.join(", "),
+        });
     }
     if body && !list.iter().any(|field| field == "body") {
         list.push("body".into());
@@ -288,11 +286,11 @@ struct Flags {
     limit: Option<String>,
 }
 
-fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
+fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), CommandError> {
     let mut flags = Flags::default();
     let mut positionals = Vec::new();
     let mut it = args.iter();
-    let usage = |msg: String| format!("{msg}\n{GH_USAGE}");
+    let usage = CommandError::Flag;
     while let Some(arg) = it.next() {
         let Some(flag) = arg.strip_prefix("--").filter(|text| !text.is_empty()) else {
             positionals.push(arg.clone());
@@ -338,15 +336,6 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
     Ok((flags, positionals))
 }
 
-/// Why a subcommand stopped: the text `gh_command` hands back.
-struct CmdError(String);
-
-impl From<String> for CmdError {
-    fn from(text: String) -> Self {
-        Self(text)
-    }
-}
-
 struct Run<'a, Deps: GhDeps> {
     deps: &'a Deps,
     flags: Flags,
@@ -359,7 +348,7 @@ impl<Deps: GhDeps> Run<'_, Deps> {
         tokens: &[String],
         need: Need,
         fields: &[String],
-    ) -> Result<i32, CmdError> {
+    ) -> Result<i32, CommandError> {
         let groups = group_refs(tokens, self.repo.as_deref())?;
         let mut replies = Vec::new();
         for (repo, numbers) in groups {
@@ -445,58 +434,25 @@ enum Plan {
     },
 }
 
-/// Why a `gh` subcommand could not be planned.
-enum PlanError {
-    Usage,
-    Limit,
-    Repo(String),
-    NoClaim,
-    NoRepo,
-    Type,
-    Other(String),
-}
-
-impl From<String> for PlanError {
-    fn from(message: String) -> Self {
-        Self::Other(message)
-    }
-}
-
-impl From<PlanError> for String {
-    fn from(error: PlanError) -> Self {
-        match error {
-            PlanError::Usage => GH_USAGE.into(),
-            PlanError::Limit => "--limit takes a positive number".into(),
-            PlanError::Repo(read) => format!(
-                "--repo must be owner/name, got '{read}'; for example: overbridge gh issues 12 --repo acme/app"
-            ),
-            PlanError::NoClaim => "no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...".into(),
-            PlanError::NoRepo => "no repo: pass --repo owner/name, or run inside a repo".into(),
-            PlanError::Type => "--type takes issues or prs".into(),
-            PlanError::Other(message) => message,
-        }
-    }
-}
-
-fn limit_of(flags: &Flags) -> Result<usize, PlanError> {
+fn limit_of(flags: &Flags) -> Result<usize, CommandError> {
     flags.limit.as_deref().map_or(Ok(30), |line| {
         line.parse::<usize>()
             .ok()
             .filter(|number| *number > 0)
-            .ok_or(PlanError::Limit)
+            .ok_or(CommandError::Limit)
     })
 }
 
-fn check_repo_flag(flags: &Flags) -> Result<(), PlanError> {
+fn check_repo_flag(flags: &Flags) -> Result<(), CommandError> {
     match &flags.repo {
-        Some(read) if !is_slug(read) => Err(PlanError::Repo(read.clone())),
+        Some(read) if !is_slug(read) => Err(CommandError::Repo(read.clone())),
         _ => Ok(()),
     }
 }
 
-fn plan_issues(positionals: &[String], flags: &Flags) -> Result<Plan, PlanError> {
+fn plan_issues(positionals: &[String], flags: &Flags) -> Result<Plan, CommandError> {
     if positionals.is_empty() {
-        return Err(PlanError::Usage);
+        return Err(CommandError::Usage);
     }
     Ok(Plan::Items {
         tokens: positionals.to_vec(),
@@ -508,7 +464,7 @@ fn plan_issues(positionals: &[String], flags: &Flags) -> Result<Plan, PlanError>
 fn plan_pr_state<Deps: GhDeps>(
     positionals: &[String],
     run: &Run<'_, Deps>,
-) -> Result<Plan, PlanError> {
+) -> Result<Plan, CommandError> {
     let flags = &run.flags;
     let claim = if positionals.is_empty() {
         run.deps.claimed()
@@ -516,7 +472,7 @@ fn plan_pr_state<Deps: GhDeps>(
         None
     };
     if positionals.is_empty() && claim.is_none() {
-        return Err(PlanError::NoClaim);
+        return Err(CommandError::NoClaim);
     }
     let fields = fields_of(flags.fields.as_deref(), &STATE_FIELDS, false)?;
     if let Some(ClaimedPr {
@@ -551,9 +507,9 @@ fn plan_pr_state<Deps: GhDeps>(
 fn plan_linked<Deps: GhDeps>(
     positionals: &[String],
     run: &Run<'_, Deps>,
-) -> Result<Plan, PlanError> {
+) -> Result<Plan, CommandError> {
     if positionals.is_empty() {
-        return Err(PlanError::Usage);
+        return Err(CommandError::Usage);
     }
     let grouped = group_refs(positionals, run.repo.as_deref())?;
     let requests = grouped
@@ -572,7 +528,7 @@ fn plan_linked<Deps: GhDeps>(
     Ok(Plan::Linked { requests, groups })
 }
 
-fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, PlanError> {
+fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, CommandError> {
     let flags = &run.flags;
     let state = flags.state.clone().unwrap_or_else(|| "open".into());
     let defaults: Vec<&str> = DEFAULT_FIELDS
@@ -583,7 +539,7 @@ fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, Pla
     let fields = fields_of(flags.fields.as_deref(), &defaults, false)?;
     if !flags.head.is_empty() {
         let Some(repo) = &run.repo else {
-            return Err(PlanError::NoRepo);
+            return Err(CommandError::NoRepo);
         };
         let request = GhRequest::Heads {
             repo: repo.clone(),
@@ -599,7 +555,7 @@ fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, Pla
         return Ok(Plan::One { request, show });
     }
     let Some(text) = &flags.search else {
-        return Err(PlanError::Usage);
+        return Err(CommandError::Usage);
     };
     let query = search_text(
         run.repo.as_deref(),
@@ -619,14 +575,14 @@ fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, Pla
     Ok(Plan::One { request, show })
 }
 
-fn plan_search(positionals: &[String], flags: &Flags, limit: usize) -> Result<Plan, PlanError> {
+fn plan_search(positionals: &[String], flags: &Flags, limit: usize) -> Result<Plan, CommandError> {
     if positionals.is_empty() {
-        return Err(PlanError::Usage);
+        return Err(CommandError::Usage);
     }
     let kind = match flags.kind.as_deref() {
         Some("prs") => Some(ItemKind::Pr),
         Some("issues") => Some(ItemKind::Issue),
-        Some(_) => return Err(PlanError::Type),
+        Some(_) => return Err(CommandError::Type),
         None => None,
     };
     // an explicit --repo only: a search is the one read that may span repos
@@ -654,14 +610,14 @@ fn plan<Deps: GhDeps>(
     positionals: &[String],
     run: &Run<'_, Deps>,
     limit: usize,
-) -> Result<Plan, PlanError> {
+) -> Result<Plan, CommandError> {
     match sub {
         "issues" | "items" | "view" => plan_issues(positionals, &run.flags),
         "pr-state" => plan_pr_state(positionals, run),
         "linked" => plan_linked(positionals, run),
         "prs" => plan_prs(run, limit),
         "search" => plan_search(positionals, &run.flags, limit),
-        _ => Err(PlanError::Usage),
+        _ => Err(CommandError::Usage),
     }
 }
 
@@ -763,9 +719,9 @@ fn print_linked<Deps: GhDeps>(
 ///
 /// # Errors
 /// A usage error (bad flag, bad number, no repo), or a failed read.
-pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i32, String> {
+pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i32, CommandError> {
     let Some((sub, rest)) = args.split_first() else {
-        return Err(GH_USAGE.into());
+        return Err(CommandError::Usage);
     };
     let (flags, positionals) = parse_flags(rest)?;
     let limit = limit_of(&flags)?;
@@ -777,10 +733,7 @@ pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i3
             tokens,
             need,
             fields,
-        } => run
-            .items(&tokens, need, &fields)
-            .await
-            .map_err(|CmdError(text)| text),
+        } => run.items(&tokens, need, &fields).await,
         Plan::One { request, show } => {
             let reply = deps.ask(&request).await?;
             Ok(print_one(&run, &show, &reply))

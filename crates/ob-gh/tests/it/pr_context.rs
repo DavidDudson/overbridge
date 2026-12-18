@@ -8,8 +8,9 @@ use std::time::Duration;
 use crate::common::locked;
 use ob_gh::{
     ConflictFacts, ContextDeps, ContextProbe, ContextReply, Git, GitResult, LogTarget, Parsed,
-    PrContext, PrContextStore, RawContext, StatusFacts, WatchState, conflict_of, context_dir,
-    is_fresh, list_stored, parse_context, read_stored, status_of, write_stored,
+    PrContext, PrContextStore, RawContext, ReadError, StatusFacts, StoreError, WatchState,
+    conflict_of, context_dir, is_fresh, list_stored, parse_context, read_stored, status_of,
+    write_stored,
 };
 use pretty_assertions::assert_eq;
 use regex::Regex;
@@ -26,7 +27,7 @@ fn replies_parse_as_the_typescript_ones_do() {
         let reply: Value = serde_json::from_str(case["reply"].as_str().unwrap()).unwrap();
         let got = match parse_context(&reply, "o/r", 5) {
             Ok(parsed) => json!({ "ok": serde_json::to_value(&parsed.value).unwrap() }),
-            Err(err) => json!({ "error": err }),
+            Err(err) => json!({ "error": err.to_string() }),
         };
         let mut want = case["expected"].clone();
         if let Some(ok) = want.get_mut("ok").and_then(Value::as_object_mut) {
@@ -118,10 +119,10 @@ struct Deps(Arc<Fake>);
 impl ContextDeps for Deps {
     type Clone = NoGit;
 
-    async fn graphql(&self, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
+    async fn graphql(&self, slug: &str, pr: u64) -> Result<Parsed<RawContext>, ReadError> {
         self.0.reads.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(5)).await;
-        let reply = locked(&self.0.reply).clone()?;
+        let reply = locked(&self.0.reply).clone().map_err(ReadError::Reported)?;
         parse_context(&reply, slug, pr)
     }
 
@@ -129,7 +130,11 @@ impl ContextDeps for Deps {
         locked(&self.0.probe).clone()
     }
 
-    fn logs(&self, _: &str, _: &LogTarget) -> impl Future<Output = Result<String, String>> + Send {
+    fn logs(
+        &self,
+        _: &str,
+        _: &LogTarget,
+    ) -> impl Future<Output = Result<String, ReadError>> + Send {
         self.0.log_reads.fetch_add(1, Ordering::SeqCst);
         std::future::ready(Ok("tail".into()))
     }
@@ -142,15 +147,11 @@ impl ContextDeps for Deps {
         locked(&self.0.disk).get(&(slug.to_owned(), pr)).cloned()
     }
 
-    fn write(&self, pr_context: &PrContext) -> Result<(), String> {
-        if *self.0.save_fails.lock().map_err(|err| err.to_string())? {
-            return Err("disk full".into());
+    fn write(&self, pr_context: &PrContext) -> Result<(), StoreError> {
+        if *locked(&self.0.save_fails) {
+            return Err(StoreError::Write(std::io::Error::other("disk full")));
         }
-        self.0
-            .disk
-            .lock()
-            .map_err(|err| err.to_string())?
-            .insert((pr_context.slug.clone(), pr_context.pr), pr_context.clone());
+        locked(&self.0.disk).insert((pr_context.slug.clone(), pr_context.pr), pr_context.clone());
         Ok(())
     }
 

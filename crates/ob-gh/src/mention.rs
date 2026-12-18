@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
+use crate::error::ReadError;
 use crate::time::parse_utc;
 
 /// Items asked about per call.
@@ -169,14 +170,16 @@ pub fn parse_mention_reply(
     reply: &Value,
     urls: &[String],
     me: &str,
-) -> Result<BTreeMap<String, String>, String> {
+) -> Result<BTreeMap<String, String>, ReadError> {
     let Some(data) = reply.get("data").filter(|data| data.is_object()) else {
         return Err(reply
             .pointer("/errors/0/message")
             .and_then(Value::as_str)
             .filter(|matched| !matched.is_empty())
-            .unwrap_or("GitHub reply to the mention scan had no data")
-            .to_owned());
+            .map_or(
+                ReadError::Missing("GitHub reply to the mention scan had no data"),
+                |text| ReadError::Reported(text.to_owned()),
+            ));
     };
     let mut found = BTreeMap::new();
     for (index, url) in urls.iter().enumerate() {
@@ -199,13 +202,12 @@ pub async fn scan_mentions<Gql: GraphQl>(
     gql: &Gql,
     urls: &[String],
     me: &str,
-) -> Result<BTreeMap<String, String>, String> {
+) -> Result<BTreeMap<String, String>, ReadError> {
     let mut found = BTreeMap::new();
     for page in urls.chunks(URLS_PER_QUERY) {
         let reply = gql
             .query(&mention_query(page.len()), &mention_variables(page), false)
-            .await
-            .map_err(|err| err.to_string())?;
+            .await?;
         found.extend(parse_mention_reply(&reply, page, me)?);
     }
     Ok(found)

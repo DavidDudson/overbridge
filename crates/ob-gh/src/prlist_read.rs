@@ -9,6 +9,7 @@ use std::task::Poll;
 use serde_json::{Value, json};
 
 use crate::bulk::GraphQl;
+use crate::error::ReadError;
 use crate::gates::carry_seen_at;
 use crate::prlist::{FullRead, PrListKind};
 use crate::probe::{MAX_PAGE_SIZE, search_query};
@@ -88,14 +89,15 @@ fn first_error(reply: &Value) -> Option<&str> {
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no search results.
-pub fn search_from_reply(reply: &Value) -> Result<Search, String> {
+pub fn search_from_reply(reply: &Value) -> Result<Search, ReadError> {
     let Some(nodes) = reply
         .pointer("/data/search/nodes")
         .and_then(Value::as_array)
     else {
-        return Err(first_error(reply)
-            .unwrap_or("GitHub reply had no search results")
-            .to_owned());
+        return Err(first_error(reply).map_or(
+            ReadError::Missing("GitHub reply had no search results"),
+            |text| ReadError::Reported(text.to_owned()),
+        ));
     };
     let ids = nodes
         .iter()
@@ -119,11 +121,12 @@ pub fn search_from_reply(reply: &Value) -> Result<Search, String> {
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no pull requests.
-pub fn rows_from_details(reply: &Value) -> Result<Vec<Value>, String> {
+pub fn rows_from_details(reply: &Value) -> Result<Vec<Value>, ReadError> {
     let Some(nodes) = reply.pointer("/data/nodes").and_then(Value::as_array) else {
-        return Err(first_error(reply)
-            .unwrap_or("GitHub reply had no pull requests")
-            .to_owned());
+        return Err(first_error(reply).map_or(
+            ReadError::Missing("GitHub reply had no pull requests"),
+            |text| ReadError::Reported(text.to_owned()),
+        ));
     };
     Ok(nodes
         .iter()
@@ -137,13 +140,16 @@ async fn detail_rows<Gql: GraphQl>(
     gql: &Gql,
     ids: &[String],
     forced: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, ReadError> {
     let query = detail_graphql();
     let once = || async {
         let reply = gql
             .query(&query, &json!({ "ids": ids }), forced)
             .await
-            .map_err(|err| format!("gh api graphql failed: {err} (details)"))?;
+            .map_err(|source| ReadError::GraphqlPart {
+                part: "details",
+                source,
+            })?;
         rows_from_details(&reply)
     };
     match once().await {
@@ -187,12 +193,15 @@ pub async fn read_my_prs<Gql: GraphQl>(
     page_size: usize,
     now: u64,
     forced: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, ReadError> {
     let vars = json!({ "q": search_query(orgs), "m": merged_query(orgs, now) });
     let reply = gql
         .query(&search_graphql(page_size), &vars, forced)
         .await
-        .map_err(|err| format!("gh api graphql failed: {err} (search)"))?;
+        .map_err(|source| ReadError::GraphqlPart {
+            part: "search",
+            source,
+        })?;
     let Search { ids, merged } = search_from_reply(&reply)?;
     let calls: Vec<&[String]> = ids.chunks(PRS_PER_CALL).collect();
     let mut rows = Vec::new();
@@ -219,14 +228,14 @@ pub async fn read_my_prs<Gql: GraphQl>(
 pub async fn read_full_rows<Gql: GraphQl>(
     gql: &Gql,
     req: &FullRead<'_>,
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<Value>, ReadError> {
     let rows = match req.kind {
         PrListKind::Prs => {
             let size = req.page_sizes.first().copied().unwrap_or(MAX_PAGE_SIZE);
             read_my_prs(gql, req.orgs, size, req.now, req.forced).await?
         }
         PrListKind::Reviews => {
-            let login = req.login.ok_or("the reviews list needs your login")?;
+            let login = req.login.ok_or(ReadError::NeedsLogin)?;
             read_reviews(gql, req.orgs, req.page_sizes, login, req.forced).await?
         }
     };

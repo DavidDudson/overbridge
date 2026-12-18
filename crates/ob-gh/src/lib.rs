@@ -13,6 +13,7 @@ mod cmd;
 mod context;
 mod context_files;
 mod context_store;
+mod error;
 mod files;
 mod gates;
 mod item;
@@ -46,7 +47,7 @@ pub use checks::{
     looks_infra, newest_per_name, row_of, run_ids,
 };
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
-pub use cmd::{ClaimedPr, GH_USAGE, GhDeps, gh_command, group_refs, parse_ref, render_items};
+pub use cmd::{ClaimedPr, GhDeps, gh_command, group_refs, parse_ref, render_items};
 pub use context::{
     CONTEXT_VERSION, ConflictFacts, ContextCheck, ContextComment, ContextProbe, ContextReview,
     ContextReviewer, ContextThread, FailingCheck, Git, GitResult, LogTarget, MAX_COMMENTS,
@@ -60,6 +61,7 @@ pub use context_store::{
     ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, LOG_LINES, MAX_LOGS,
     PrContextStore,
 };
+pub use error::{CommandError, GH_USAGE, ReadError, RequestError, StoreError};
 pub use gates::{
     MAX_FAILING, carry_seen_at, ci_from_rollup, failing_checks, gate_row, gate_rows, pending_checks,
 };

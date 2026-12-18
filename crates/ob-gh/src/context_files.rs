@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::bulk::Held;
 use crate::context::{CONTEXT_VERSION, ContextProbe, PrContext};
+use crate::error::StoreError;
 
 /// Where the bundles are kept.
 #[must_use]
@@ -52,10 +53,11 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
 ///
 /// # Errors
 /// The text of the I/O or encoding failure.
-pub fn write_stored(meta: &Path, bundle: &PrContext) -> Result<(), String> {
+pub fn write_stored(meta: &Path, bundle: &PrContext) -> Result<(), StoreError> {
     let file = context_dir(meta).join(bundle_file(&bundle.slug, bundle.pr));
-    let text = serde_json::to_string(bundle).map_err(|err| err.to_string())?;
-    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600).map_err(|err| err.to_string())
+    let text = serde_json::to_string(bundle)?;
+    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600)?;
+    Ok(())
 }
 
 /// What the item store knows of a PR, as the freshness rule reads it.
