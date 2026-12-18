@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listMods } from "../src/mods";
-import { CLI, cliCmd, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
+import { cliCmd, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 
 useE2e({ init: false });
@@ -295,7 +295,6 @@ describe("explore sync", () => {
   const tip = () => sh(["git", "rev-parse", "main"], remote);
 
   test("explore sync checks out the default branch and follows it", () => {
-    const dir = dirOf();
     const src = srcOf();
     expect(ws(["explore", "sync", "app"]).code).toBe(0);
     expect(head()).toBe(tip());
