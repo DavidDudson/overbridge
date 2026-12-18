@@ -53,7 +53,7 @@ struct Inner {
 
 /// The refresher of the work list.
 #[derive(Clone)]
-pub struct WorklistHandle {
+pub(crate) struct WorklistHandle {
     inner: Arc<Inner>,
 }
 
@@ -85,7 +85,7 @@ fn cache_of<Value: Clone + Send + 'static>(in_flight: usize) -> Cache<Value> {
 impl WorklistHandle {
     /// A refresher that reads the boards of the repos under `root`, behind `gate`.
     #[must_use]
-    pub fn new(root: &std::path::Path, gate: Arc<RateGate>) -> Self {
+    pub(crate) fn new(root: &std::path::Path, gate: Arc<RateGate>) -> Self {
         Self {
             inner: Arc::new(Inner {
                 env: Env {
