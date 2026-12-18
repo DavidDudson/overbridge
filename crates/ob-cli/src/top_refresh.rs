@@ -1,10 +1,9 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
-//! Ported for a workspace whose refresh needs no outside read: no claim holds a PR, no repo config sets a work item
-//! provider (read for a claimed branch), buttons or check-queue priority rules. Then
-//! the refresh asks `gh` nothing and only rewrites `<meta>/top/<ws>.json`: the branches, the class, `prsOpen: false`
-//! and what the old cache carried. Everything else (a claimed PR, a provider, buttons, rules, a cache or state file this
-//! cannot print back as JavaScript does) is left to TypeScript before anything is written.
+//! Served natively: the claimed PRs (through an injected `gh`), the work item provider (GitHub or Jira), buttons and
+//! check-queue priority rules, written to `<meta>/top/<ws>.json`. What this cannot print back as JavaScript does (a cache or
+//! state file of an odd shape, another provider, an unknown flag) is left to TypeScript before anything is written; see
+//! `docs/architecture.md`.
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
