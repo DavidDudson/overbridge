@@ -322,7 +322,7 @@ pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     let Ok(stacks) = display_stacks(root, repo) else {
         return Vec::new();
     };
-    let layers = containing(&stacks, branch).map_or(&[][..], |text_s| &text_s.layers[..]);
+    let layers = containing(&stacks, branch).map_or(&[][..], |text_s| &*text_s.layers);
 
     if layers.len() > 1 {
         layers.iter().map(|left| left.branch.clone()).collect()
