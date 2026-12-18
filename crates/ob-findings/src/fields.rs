@@ -22,7 +22,9 @@ pub(crate) fn shown(object: &Object, key: &str) -> String {
     match object.get(key) {
         None => "undefined".to_owned(),
         Some(Value::String(value)) => value.clone(),
-        Some(Value::Number(value)) => value.as_f64().map_or_else(|| "NaN".to_owned(), js::number_text),
+        Some(Value::Number(value)) => value
+            .as_f64()
+            .map_or_else(|| "NaN".to_owned(), js::number_text),
         Some(other) => js::stringify(Some(other)),
     }
 }

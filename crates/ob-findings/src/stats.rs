@@ -57,7 +57,11 @@ fn bump_reason(reasons: &mut Vec<(String, u64)>, reason: &str) {
 /// Counts one finding into its row; `alone` is that no other source or reviewer raised the same issue.
 fn tally(row: &mut Row, decision: Option<&Object>, alone: bool) {
     bump(&mut row.findings);
-    bump(if alone { &mut row.unique } else { &mut row.overlapping });
+    bump(if alone {
+        &mut row.unique
+    } else {
+        &mut row.overlapping
+    });
     let outcome = decision.and_then(|found| text(found, "outcome"));
     let reason = decision.and_then(|found| text(found, "reason"));
 
@@ -104,7 +108,11 @@ fn rows_by(
     let mut slots: BTreeMap<String, usize> = BTreeMap::new();
 
     for group in groups {
-        for found in group.members.iter().filter_map(|member| findings.get(*member)) {
+        for found in group
+            .members
+            .iter()
+            .filter_map(|member| findings.get(*member))
+        {
             let key = key_of(&found.record);
             let slot = *slots.entry(key.clone()).or_insert_with(|| {
                 rows.push(Row {
@@ -142,7 +150,9 @@ fn reviewer_key(record: &Object) -> String {
 }
 
 fn category_key(record: &Object) -> String {
-    let category = text(record, "category").filter(|name| !name.is_empty()).unwrap_or("-");
+    let category = text(record, "category")
+        .filter(|name| !name.is_empty())
+        .unwrap_or("-");
 
     format!("{}/{category}", shown(record, "source"))
 }
@@ -175,7 +185,12 @@ fn issue_sets(groups: &[Cluster]) -> Vec<(String, usize)> {
     }
     let mut sets: Vec<(String, usize)> = counts.into_iter().collect();
 
-    sets.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| locale_cmp(&left.0, &right.0)));
+    sets.sort_by(|left, right| {
+        right
+            .1
+            .cmp(&left.1)
+            .then_with(|| locale_cmp(&left.0, &right.0))
+    });
 
     sets
 }
@@ -205,11 +220,20 @@ pub(crate) fn stats(findings: &[Resolved], links: &[Object]) -> Stats {
     let groups = clusters(findings, links);
     let present: Vec<&'static str> = SOURCES
         .into_iter()
-        .filter(|source| findings.iter().any(|found| text(&found.record, "source") == Some(source)))
+        .filter(|source| {
+            findings
+                .iter()
+                .any(|found| text(&found.record, "source") == Some(source))
+        })
         .collect();
     let cells = present
         .iter()
-        .map(|from| present.iter().map(|with| shared(&groups, findings, from, with)).collect())
+        .map(|from| {
+            present
+                .iter()
+                .map(|with| shared(&groups, findings, from, with))
+                .collect()
+        })
         .collect();
 
     Stats {
@@ -220,7 +244,9 @@ pub(crate) fn stats(findings: &[Resolved], links: &[Object]) -> Stats {
             .map(|group| group.members.len())
             .fold(0, usize::saturating_add),
         sources: rows_by(&groups, findings, source_key, |group| group.sources.len()),
-        reviewers: rows_by(&groups, findings, reviewer_key, |group| group.reviewers.len()),
+        reviewers: rows_by(&groups, findings, reviewer_key, |group| {
+            group.reviewers.len()
+        }),
         categories: rows_by(&groups, findings, category_key, |group| group.sources.len()),
         matrix_sources: present,
         cells,

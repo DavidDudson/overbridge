@@ -103,7 +103,9 @@ pub(crate) fn run(sub: &str, words: &Words, store: &Store, now_ms: u64) -> Resul
     let days = days_of(words)?;
 
     check_source(words)?;
-    let now = serde_json::Number::from(now_ms).as_f64().unwrap_or_default();
+    let now = serde_json::Number::from(now_ms)
+        .as_f64()
+        .unwrap_or_default();
     let folded = read(words, store, now, days);
 
     if sub == "ls" {

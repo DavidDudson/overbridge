@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::RequestRow;
@@ -21,6 +22,36 @@ const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 const ACTION_MAX_MS: f64 = 30.0 * 60_000.0;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
+
+/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`. Pid 0 is never a process.
+#[must_use]
+pub fn pid_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+
+    let stat = Path::new("/proc").join(pid.to_string()).join("stat");
+
+    if let Ok(text) = fs::read_to_string(&stat) {
+        // the state letter follows the parenthesised command name, which may itself hold parentheses
+        return text
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.trim_start().chars().next())
+            .is_some_and(|state| state != 'Z');
+    }
+
+    if Path::new("/proc/self").exists() {
+        return false;
+    }
+
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
 
 /// Why a view could not be built.
 #[derive(Debug, thiserror::Error)]

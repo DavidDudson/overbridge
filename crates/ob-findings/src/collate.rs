@@ -63,7 +63,15 @@ mod tests {
     #[test]
     fn whole_names_sort_by_weight_then_case() {
         let mut names = vec![
-            "panel/-", "coderabbit/x y", "a_b", "a-b", "Ab", "aB", "ab", "a b", "a/b",
+            "panel/-",
+            "coderabbit/x y",
+            "a_b",
+            "a-b",
+            "Ab",
+            "aB",
+            "ab",
+            "a b",
+            "a/b",
         ];
 
         names.sort_by(|left, right| locale_cmp(left, right));

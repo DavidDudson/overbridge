@@ -28,7 +28,11 @@ fn every_case_is_what_the_typescript_reader_printed() -> Res<()> {
         "/tests/golden/read.json"
     ))?)?;
 
-    assert_eq!(cases.len(), 47, "a case was added or lost: record the new one from TypeScript");
+    assert_eq!(
+        cases.len(),
+        47,
+        "a case was added or lost: record the new one from TypeScript"
+    );
 
     for case in cases {
         let dir = tempfile::tempdir()?;

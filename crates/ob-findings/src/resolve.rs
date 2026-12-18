@@ -54,7 +54,10 @@ fn newest_copies(sorted: &[Object]) -> Vec<Object> {
 fn decisions(sorted: &[Object]) -> BTreeMap<String, Vec<&Object>> {
     let mut decided: BTreeMap<String, Vec<&Object>> = BTreeMap::new();
 
-    for record in sorted.iter().filter(|record| kind_is(record, "disposition")) {
+    for record in sorted
+        .iter()
+        .filter(|record| kind_is(record, "disposition"))
+    {
         decided.entry(pair(record, "id")).or_default().push(record);
     }
 
@@ -155,12 +158,18 @@ mod tests {
             notes(&folded),
             vec![("second".to_owned(), Some("done".to_owned()))]
         );
-        assert_eq!(folded.findings.first().map(|found| at(&found.record)), Some(10.0));
+        assert_eq!(
+            folded.findings.first().map(|found| at(&found.record)),
+            Some(10.0)
+        );
     }
 
     #[test]
     fn a_decision_older_than_the_finding_is_ignored() {
-        let folded = resolve(vec![decision("a", 5, "early"), finding("a", 10, "late")], 0.0);
+        let folded = resolve(
+            vec![decision("a", 5, "early"), finding("a", 10, "late")],
+            0.0,
+        );
 
         assert_eq!(notes(&folded), vec![("late".to_owned(), None)]);
     }
@@ -171,7 +180,11 @@ mod tests {
 
         threaded.insert("thread".to_owned(), json!("T"));
         let folded = resolve(
-            vec![threaded, decision("a", 20, "by id"), decision("T", 30, "by thread")],
+            vec![
+                threaded,
+                decision("a", 20, "by id"),
+                decision("T", 30, "by thread"),
+            ],
             0.0,
         );
 

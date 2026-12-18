@@ -2643,6 +2643,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-sweep",
+ "ob-view",
  "ob-watch",
  "ob-ws",
  "pretty_assertions",

@@ -23,6 +23,7 @@ use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
+use crate::view_run::{ViewHandle, view_of};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
 
 pub const VERSION_HEADER: &str = "x-overbridge-version";
@@ -58,6 +59,8 @@ pub struct Core {
     top: OnceLock<TopHandle>,
     /// `POST /refresh/perf`, once obd rebuilds the perf views.
     perf: OnceLock<PerfHandle>,
+    /// `GET /view/<path>`, once obd reads the views.
+    view: OnceLock<ViewHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -103,6 +106,7 @@ impl Core {
             worklist: OnceLock::new(),
             top: OnceLock::new(),
             perf: OnceLock::new(),
+            view: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -155,6 +159,17 @@ impl Core {
     /// Let obd rebuild the perf views from now on. The first handle set stays.
     pub fn set_perf(&self, handle: PerfHandle) {
         let _first = self.perf.set(handle).is_ok();
+    }
+
+    /// Let obd build the views from now on. The first handle set stays.
+    pub fn set_view(&self, handle: ViewHandle) {
+        let _first = self.view.set(handle).is_ok();
+    }
+
+    /// The view reader, when obd answers the route.
+    #[must_use]
+    pub fn view(&self) -> Option<&ViewHandle> {
+        self.view.get()
     }
 
     /// The perf refresher, when obd answers the route.
@@ -332,6 +347,8 @@ pub enum Route {
     Top,
     /// `POST /refresh/perf`, a perf rebuild in obd; only once the refresher is installed.
     Perf,
+    /// `GET /view/<path>` for a view obd builds, once the reader is installed.
+    View,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -394,6 +411,9 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
         (&Method::POST, PERF) if core.perf().is_some() => Some(Route::Perf),
+        (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
+            Some(Route::View)
+        }
         (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {
             Some(Route::Top)
         }

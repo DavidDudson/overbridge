@@ -27,14 +27,15 @@ fn is_decimal(body: &str) -> bool {
 
 /// `0x`, `0o` and `0b` literals, which take no sign.
 fn radix(body: &str) -> Option<f64> {
-    let (digits, base) = [("0x", 16_u32), ("0o", 8), ("0b", 2)]
-        .iter()
-        .find_map(|(prefix, base)| {
-            body.get(..2)
-                .filter(|head| head.eq_ignore_ascii_case(prefix))
-                .and_then(|_| body.get(2..))
-                .map(|rest| (rest, *base))
-        })?;
+    let (digits, base) =
+        [("0x", 16_u32), ("0o", 8), ("0b", 2)]
+            .iter()
+            .find_map(|(prefix, base)| {
+                body.get(..2)
+                    .filter(|head| head.eq_ignore_ascii_case(prefix))
+                    .and_then(|_| body.get(2..))
+                    .map(|rest| (rest, *base))
+            })?;
 
     if digits.is_empty() {
         return Some(f64::NAN);
