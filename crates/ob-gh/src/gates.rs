@@ -51,7 +51,7 @@ fn has_failed(ch: &Check) -> bool {
     )
 }
 
-fn is_running(ch: &Check) -> bool {
+pub(crate) fn is_running(ch: &Check) -> bool {
     ch.status.as_ref().map_or(
         matches!(ch.state.as_deref(), Some("PENDING" | "EXPECTED")),
         |status| status != "COMPLETED",
