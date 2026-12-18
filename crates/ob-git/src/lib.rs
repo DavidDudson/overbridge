@@ -8,6 +8,7 @@ mod bare;
 mod cli;
 mod dispatch;
 mod gix_backend;
+mod switch;
 
 pub use bare::{
     GitFailure, RepoSpec, add_worktree, bare_path, default_branch, ensure_bare, exclude_in_repo,
@@ -15,6 +16,7 @@ pub use bare::{
 pub use cli::CliGit;
 pub use dispatch::{Backend, Backends, Git};
 pub use gix_backend::GixGit;
+pub use switch::{fetch, fetch_pull_head, is_branch_name, switch_to};
 
 use std::path::Path;
 

@@ -140,7 +140,7 @@ fn pr_number(
 }
 
 /// A claim's branch: none for a missing, null or empty one.
-fn claim_branch(claim: &Record) -> Result<Option<String>, Failure> {
+pub(crate) fn claim_branch(claim: &Record) -> Result<Option<String>, Failure> {
     match claim.get("branch") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone()).filter(|branch| !branch.is_empty())),
@@ -150,7 +150,7 @@ fn claim_branch(claim: &Record) -> Result<Option<String>, Failure> {
     }
 }
 
-fn claim_pr(claim: &Record) -> Result<Option<u64>, Failure> {
+pub(crate) fn claim_pr(claim: &Record) -> Result<Option<u64>, Failure> {
     match claim.get("pr") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(number)) => Ok(number.as_u64()),
@@ -264,7 +264,7 @@ fn follow(
 }
 
 /// `chain`: `(main) <- a <- b`.
-fn chain(stack: &Stack) -> String {
+pub(crate) fn chain(stack: &Stack) -> String {
     let mut parts = vec![format!("({})", stack.trunk)];
     parts.extend(stack.layers.iter().map(|layer| layer.branch.clone()));
 

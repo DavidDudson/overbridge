@@ -136,18 +136,24 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
         let is_add = name.starts_with("add");
+        let is_checkout = name.starts_with("checkout");
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");
-        let extra: Vec<(&str, &str)> = if is_add {
-            vec![
-                ("HOME", &home),
-                ("XDG_CACHE_HOME", &cache),
+        let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
+        let mut extra: Vec<(&str, &str)> = Vec::new();
+
+        if is_add || is_checkout {
+            extra.extend([
+                ("HOME", home.as_str()),
+                ("XDG_CACHE_HOME", cache.as_str()),
                 ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
                 ("OVERBRIDGE_PACKAGE", package),
-            ]
-        } else {
-            Vec::new()
-        };
+            ]);
+        }
+
+        if is_checkout {
+            extra.push(("PATH", path.as_str()));
+        }
         let got = drive(
             &world,
             (bound != "-").then_some(bound),

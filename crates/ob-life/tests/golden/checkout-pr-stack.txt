@@ -1,0 +1,31 @@
+exit 0
+w2/app → feat/layer-b (PR #7)
+stack: (main) <- feat/layer-a <- feat/layer-b
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/layer-b",
+          "pr": 7
+        }
+      },
+      "agent": "claude"
+    },
+    "w5": {
+      "created": "<at>",
+      "repos": {}
+    }
+  }
+}

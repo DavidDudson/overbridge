@@ -140,3 +140,52 @@ case "${2:-}" in
   addshell) printf 'shell: nix develop\n' > "$root/w1/app/overbridge.yml" ;;
   addbadrepo) printf '[repos.lib]\nurl = "%s"\n[repos.nourl]\nbranch = "x"\n' "$root.lib.src" >> "$root/repos.toml" ;;
 esac
+
+# checkout variants: app tracks origin (so origin/main and origin/feat/remote exist), a PR head for the fork PR, an empty workspace w5
+# (it adds app on its first checkout) and a fake gh that knows PRs 5 (same repo), 6 (a fork) and 7 (the top of a two-layer stack)
+case "${2:-}" in
+  checkout*)
+    git -C "$root.src" branch feat/remote
+    git -C "$root.src" update-ref refs/pull/6/head HEAD
+    git -C "$root/.bare/app.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    jq '.workspaces.w5 = {created: "2026-01-04T00:00:00.000Z", repos: {}}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+    mkdir -p "$root/home" "$root/bin"
+    cat > "$root/bin/gh" <<'GH'
+#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
+case "$1 $2" in
+  "pr view")
+    case "$3" in
+      5 | https://github.com/o/r/pull/5) echo '{"number":5,"url":"https://github.com/o/r/pull/5","headRefName":"feat/five","isCrossRepository":false}' ;;
+      6) echo '{"number":6,"url":"https://github.com/o/r/pull/6","headRefName":"patch-1","isCrossRepository":true}' ;;
+      7) echo '{"number":7,"url":"https://github.com/o/r/pull/7","headRefName":"feat/layer-b","isCrossRepository":false}' ;;
+      feat/five) echo '{"number":5}' ;;
+      feat/layer-b) echo '{"number":7}' ;;
+      *) echo "no pull requests found for branch \"$3\"" >&2; exit 1 ;;
+    esac ;;
+  "api graphql")
+    if [[ " $* " == *" number=7 "* ]]; then
+      echo '{"data":{"repository":{"pullRequest":{"stack":{"number":70,"baseRefName":"main","entries":{"nodes":[{"position":2,"pullRequest":{"number":7,"headRefName":"feat/layer-b"}},{"position":1,"pullRequest":{"number":8,"headRefName":"feat/layer-a"}}]}}}}}}'
+    else
+      echo '{"data":{"repository":{"pullRequest":{"stack":null}}}}'
+    fi ;;
+  "stack --version") [ -e "$here/no-stack" ] && exit 1; echo "gh-stack 1" ;;
+  "stack checkout")
+    git branch feat/layer-a main
+    git switch -q --no-track -c feat/layer-b main
+    printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"feat/layer-a","pullRequest":{"number":8}},{"branch":"feat/layer-b","pullRequest":{"number":7}}]}]}\n' > "$(git rev-parse --path-format=absolute --git-common-dir)/gh-stack" ;;
+  *) echo "fake gh: $*" >&2; exit 2 ;;
+esac
+GH
+    chmod +x "$root/bin/gh"
+    ;;
+esac
+case "${2:-}" in
+  checkoutnostack*) : > "$root/bin/no-stack" ;;
+  checkoutheld*) jq '.workspaces.w1.repos.app.branch = "feat/layer-a"' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  checkoutremoving*) jq '.workspaces.w1.removing = {since: "2100-01-01T00:00:00.000Z"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  checkoutcatalog*) printf '{"stacks":[{"number":70,"trunk":{"branch":"main"},"branches":[{"branch":"feat/layer-a","pullRequest":{"number":8}},{"branch":"feat/layer-b","pullRequest":{"number":7}}]}]}\n' > "$root/.bare/app.git/gh-stack" ;;
+  checkouthook*) printf 'defaults:\n  hooks:\n    post-checkout:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH pr=$OVERBRIDGE_PR" >&2'"'"'\n' > "$root/config.yml" ;;
+esac

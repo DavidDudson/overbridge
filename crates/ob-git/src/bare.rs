@@ -47,7 +47,11 @@ fn drain<Pipe: std::io::Read + Send + 'static>(pipe: Option<Pipe>) -> thread::Jo
 }
 
 /// Run `git` with `args` (in `cwd` when given), killed past `limit`: its trimmed stdout, or why it failed.
-fn must(cwd: Option<&Path>, args: &[&str], limit: Duration) -> Result<String, GitFailure> {
+pub(crate) fn must(
+    cwd: Option<&Path>,
+    args: &[&str],
+    limit: Duration,
+) -> Result<String, GitFailure> {
     let command = format!("git {}", args.join(" "));
     let failed = |detail: String| GitFailure {
         command: command.clone(),

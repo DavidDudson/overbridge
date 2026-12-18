@@ -13,6 +13,7 @@ import { cleanable, gitClean, taskWithoutCommits } from "../src/top";
 import { entries, entryLines } from "../src/sidebar";
 import { isRemoving, readState, REMOVING_GRACE_MS, watchState, withState, type WorkspaceState } from "../src/state";
 import type { RunResult } from "../src/util";
+import { checkout } from "../src/commands";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
@@ -243,7 +244,7 @@ describe("a task workspace with a running session", () => {
     ob(["new", "t1", "-r", "app"]);
     busy("t1");
     expect(cleanable("t1")).toBe(false);
-    ob(["checkout", "app", "task/t1", "--ws", "t1"]);
+    checkout(["app", "task/t1"], "t1");
     expect(taskWithoutCommits("t1")).toBe(true);
     expect(cleanable("t1")).toBe(true);
     writeFileSync(join(root, "t1", "app", "dirty.txt"), "x");
@@ -252,7 +253,7 @@ describe("a task workspace with a running session", () => {
 
   test("a commit keeps it, even once pushed", () => {
     ob(["new", "t2", "-r", "app"]);
-    ob(["checkout", "app", "task/t2", "--ws", "t2"]);
+    checkout(["app", "task/t2"], "t2");
     busy("t2");
     const wt = join(root, "t2", "app");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "spike"], wt);
@@ -263,7 +264,7 @@ describe("a task workspace with a running session", () => {
 
   test("an item branch with no PR is not a task", () => {
     ob(["new", "t3", "-r", "app"]);
-    ob(["checkout", "app", "feat/9-thing", "--ws", "t3"]);
+    checkout(["app", "feat/9-thing"], "t3");
     busy("t3");
     expect(taskWithoutCommits("t3")).toBe(false);
     expect(cleanable("t3")).toBe(false);
@@ -271,7 +272,7 @@ describe("a task workspace with a running session", () => {
 
   test("a task branch that has a PR waits for the PR", () => {
     ob(["new", "t4", "-r", "app"]);
-    ob(["checkout", "app", "task/t4", "--ws", "t4"]);
+    checkout(["app", "task/t4"], "t4");
     busy("t4");
     withState((s) => {
       s.workspaces.t4!.repos.app = { branch: "task/t4", pr: 7 };
@@ -408,7 +409,7 @@ describe("the background worker", () => {
 
   test("a kill removes a workspace with uncommitted changes, unpushed commits and no PR", async () => {
     ob(["new", "k1", "-r", "app"]);
-    ob(["checkout", "app", "feat/77-kill", "--ws", "k1"]);
+    checkout(["app", "feat/77-kill"], "k1");
     const wt = join(root, "k1", "app");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "unpushed"], wt);
     writeFileSync(join(wt, "dirty.txt"), "x");

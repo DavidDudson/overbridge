@@ -22,7 +22,7 @@ const USAGE: &str = "usage: overbridge add <repo>... [--ws name]";
 const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// The registered repo `name`: `repos.toml` names its url and, optionally, its default branch.
-fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
+pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
     let table: toml::Table = match std::fs::read_to_string(ctx.env.root.join("repos.toml")) {
         Ok(text) => text.parse().map_err(|fault: toml::de::Error| {
             Failure::say(format!("repos.toml: {}", fault.message()))
@@ -151,7 +151,11 @@ fn scaffold(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
 }
 
 /// Add `repo` to `ws`: the worktree, its claim, the files and the `post-add` hooks.
-fn add_repo(ctx: &mut Ctx<'_>, repo: &str, explicit: Option<&str>) -> Result<(), Failure> {
+pub(crate) fn add_repo(
+    ctx: &mut Ctx<'_>,
+    repo: &str,
+    explicit: Option<&str>,
+) -> Result<(), Failure> {
     let ws = require_ws(ctx, explicit)?;
     let spec = get_repo(ctx, repo)?;
     let record = read_workspace(ctx, &ws)?;
@@ -214,8 +218,20 @@ impl Write for Shared<'_> {
 
 /// Run the `post-add` hooks; a failing hook is reported and does not fail the command.
 fn post_add(ctx: &mut Ctx<'_>, ws: &str, repo: &str) {
+    let context = HookContext {
+        ws,
+        repo,
+        branch: None,
+        pr: None,
+    };
+
+    run_hooks(ctx, Hook::PostAdd, &context);
+}
+
+/// Run the `hook` commands in the worktree `context` names; a failing one is reported on stderr, between the lines about it.
+pub(crate) fn run_hooks(ctx: &mut Ctx<'_>, hook: Hook, context: &HookContext<'_>) {
     let own = own_command(ctx.var);
-    let tree = ctx.env.root.join(ws).join(repo);
+    let tree = ctx.env.root.join(context.ws).join(context.repo);
     let buffer = RefCell::new(Vec::new());
     let (mut log, mut printed) = (Shared(&buffer), Shared(&buffer));
     let site = Site {
@@ -223,17 +239,11 @@ fn post_add(ctx: &mut Ctx<'_>, ws: &str, repo: &str) {
         worktree: &tree,
         own: &own,
     };
-    let context = HookContext {
-        ws,
-        repo,
-        branch: None,
-        pr: None,
-    };
     let mut sinks = Sinks {
         log: &mut log,
         err: &mut printed,
     };
-    drop(ob_ws::run(&site, Hook::PostAdd, &context, &mut sinks));
+    drop(ob_ws::run(&site, hook, context, &mut sinks));
     drop(ctx.err.write_all(&buffer.take()));
 }
 
