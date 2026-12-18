@@ -115,4 +115,4 @@ pub use status::{
     StatusGate, StatusNext, StatusReview, StatusReviews, StatusThread, StatusThreads, WatchState,
     next_of, shell_word, status_of,
 };
-pub use time::parse_utc;
+pub use time::{iso_text, parse_utc};
