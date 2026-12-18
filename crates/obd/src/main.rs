@@ -96,6 +96,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         .set_sessions(obd::session_run::SessionHandle::native_with(
             ob_pty::settings::load_scrollback(&cfg.root),
         ));
+    install_lsp(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -123,6 +124,39 @@ async fn main() -> anyhow::Result<ExitCode> {
     }
     drop(gui_watch);
     Ok(ExitCode::SUCCESS)
+}
+
+/// Host language servers when the root config turns `lsp.enabled` on. A section that does not load leaves them off.
+fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    let Ok(layers) = ob_config::load_root_layers(&cfg.root.join("config.yml")) else {
+        return;
+    };
+    let section = match ob_lsp::config::LspSection::from_config(layers.to_json()) {
+        Ok(section) if section.enabled => section,
+        Ok(_) => return,
+        Err(error) => {
+            tracing::warn!(%error, "lsp config refused, language servers stay off");
+            return;
+        }
+    };
+    let handle = obd::lsp_run::LspHandle::new(section, obd::files::meta_dir(&cfg.root));
+    core.set_lsp(handle.clone());
+    tokio::spawn(sweep_forever(handle));
+}
+
+/// Stop idle, oversized and dead language servers on a timer.
+async fn sweep_forever(handle: obd::lsp_run::LspHandle) {
+    let mut tick = tokio::time::interval(obd::lsp_run::SWEEP_EVERY);
+    loop {
+        tick.tick().await;
+        let sweeper = handle.clone();
+        let Ok(events) = tokio::task::spawn_blocking(move || sweeper.sweep()).await else {
+            continue;
+        };
+        for event in events {
+            tracing::info!(lang = %event.key.lang, root = %event.key.root.display(), kind = ?event.kind, "lsp server stopped");
+        }
+    }
 }
 
 #[cfg(test)]

@@ -220,7 +220,7 @@ impl Daemon {
     /// Whether the idle check ends the daemon: nothing asked of it for `idle_exit`, no connection and no session open.
     fn idle_expired(&self, conns: &JoinSet<()>) -> bool {
         let idle = self.core.idle_for(Instant::now()) >= self.idle_exit;
-        if idle && conns.is_empty() && !sessions_busy(&self.core) {
+        if idle && conns.is_empty() && !sessions_busy(&self.core) && !lsp_busy(&self.core) {
             tracing::info!("idle; exiting");
             return true;
         }
@@ -440,7 +440,8 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::CiLogs
         | Route::Sweep
         | Route::WatchExpire
-        | Route::WatchWake) => item_route(core, &item, req).await,
+        | Route::WatchWake
+        | Route::Lsp(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
         }
@@ -474,6 +475,35 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
 fn sessions_busy(core: &Core) -> bool {
     core.sessions()
         .is_some_and(crate::session_run::SessionHandle::busy)
+}
+
+/// Whether a language server runs, which keeps the daemon up like a session does.
+fn lsp_busy(core: &Core) -> bool {
+    core.lsp().is_some_and(crate::lsp_run::LspHandle::busy)
+}
+
+/// `/lsp/*`: the language server host. A query may wait for a server to start, so it runs on a blocking thread.
+async fn lsp(
+    core: &Arc<Core>,
+    call: crate::lsp_route::Call,
+    req: Request<Incoming>,
+) -> Response<Body> {
+    let Some(handle) = core.lsp().cloned() else {
+        return reply(&Reply::json(404, &serde_json::json!({ "error": "not found" })));
+    };
+    let Ok(bytes) = Limited::new(req.into_body(), crate::lsp_route::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(400, &serde_json::json!({ "error": "bad body" })));
+    };
+    let answered =
+        tokio::task::spawn_blocking(move || crate::lsp_run::answer(&handle, call, &bytes)).await;
+
+    reply(&answered.unwrap_or_else(|_| {
+        Reply::json(500, &serde_json::json!({ "error": "lsp call aborted" }))
+    }))
 }
 
 /// `/session/*`: the agent session host. Attach streams until the session ends or the client goes; the session stays either way.
@@ -557,6 +587,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
             |sweeper| reply(&sweeper.reply()),
         ),
         Route::GhRead => gh_read(core, req).await,
+        Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status
         | Route::Events

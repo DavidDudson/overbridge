@@ -97,7 +97,7 @@ ob-sweep = 4
 ob-view = 4
 ob-gui-diff-gpui = 4
 ob-hook = 10
-obd = 22             # +ob-findings and ob-git: the `stats` and `review` views
+obd = 21   # +ob-lsp: the language server host
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -129,7 +129,7 @@ ob-guard = 6
 ob-history = 5
 ob-mcp = 2
 ob-mux = 2
-obd = 26
+obd = 26   # +lsp_run, which names `handler::Reply` as `session_run` does
 
 # `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
 # syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
@@ -194,7 +194,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 17
 obd-client = 14
 obd-cmd = 2
-obd = 408
+obd = 554
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -221,7 +221,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 31
+obd = 51
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry

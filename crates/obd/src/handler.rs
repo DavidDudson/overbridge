@@ -18,6 +18,8 @@ use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
 use crate::perf_run::{PerfHandle, ROUTE as PERF};
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
+use crate::lsp_route;
+use crate::lsp_run::LspHandle;
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
@@ -69,6 +71,8 @@ pub struct Core {
     wake: OnceLock<WakeHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
+    /// The language server host, once obd runs it (`lsp.enabled`).
+    lsp: OnceLock<LspHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
     worker_file: Option<PathBuf>,
     started: Instant,
@@ -116,6 +120,7 @@ impl Core {
             sweep: OnceLock::new(),
             wake: OnceLock::new(),
             sessions: OnceLock::new(),
+            lsp: OnceLock::new(),
             worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
@@ -247,6 +252,17 @@ impl Core {
     /// Let obd host agent sessions from now on. The first handle set stays.
     pub fn set_sessions(&self, handle: SessionHandle) {
         let _first = self.sessions.set(handle).is_ok();
+    }
+
+    /// Let obd host language servers from now on. The first handle set stays.
+    pub fn set_lsp(&self, handle: LspHandle) {
+        let _first = self.lsp.set(handle).is_ok();
+    }
+
+    /// The language server host, when obd runs it.
+    #[must_use]
+    pub fn lsp(&self) -> Option<&LspHandle> {
+        self.lsp.get()
     }
 
     /// The session host, when obd runs it.
@@ -387,6 +403,8 @@ pub enum Route {
     WatchWake,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
+    /// `/lsp/*`, the language server host; only once obd runs it.
+    Lsp(lsp_route::Call),
     /// Everything else goes to the TS server.
     Proxy,
 }
@@ -496,6 +514,12 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
                 Route::Session,
+            )
+        }
+        (_, item) if core.lsp().is_some() && lsp_route::is_route(item) => {
+            lsp_route::parse(method, item).map_or_else(
+                || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
+                Route::Lsp,
             )
         }
         _ if core.upstream.is_some() => Route::Proxy,

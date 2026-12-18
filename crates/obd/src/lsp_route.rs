@@ -1,0 +1,206 @@
+//! The `/lsp` routes of the language server host, with no socket and no process in sight.
+//!
+//! `GET /lsp/status` lists the servers. `POST /lsp/query` asks one: the body names the language, the project root, the
+//! protocol method and its parameters, and optionally the file the call is about. The answer always says what state the
+//! server is in; a server that is not ready answers `not-ready`, never a partial list.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use hyper::Method;
+use ob_lsp::host::Answer;
+use ob_lsp::policy::Key;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+/// The path prefix of the routes.
+pub const PREFIX: &str = "/lsp";
+
+/// The largest request body: a method, its parameters and a path.
+pub const BODY_MAX: usize = 1 << 20;
+
+/// Which call a request is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Call {
+    /// `GET /lsp/status`.
+    Status,
+    /// `POST /lsp/query`.
+    Query,
+}
+
+/// `POST /lsp/query`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QueryBody {
+    /// The language name from the config's server list.
+    pub lang: String,
+    /// The project root, an absolute path.
+    pub root: PathBuf,
+    /// The protocol method, for example `workspace/symbol`.
+    pub method: String,
+    /// The method's parameters.
+    #[serde(default)]
+    pub params: Value,
+    /// The file the call is about, an absolute path the daemon reads and shows the server first.
+    pub file: Option<PathBuf>,
+}
+
+impl QueryBody {
+    /// The server this query goes to.
+    #[must_use]
+    pub fn key(&self) -> Key {
+        Key {
+            root: self.root.clone(),
+            lang: self.lang.clone(),
+        }
+    }
+
+    /// Why the body cannot be served, if it cannot: a path that is not absolute, or a method that is not plain.
+    #[must_use]
+    pub fn problem(&self) -> Option<&'static str> {
+        if !self.root.is_absolute() {
+            return Some("root must be an absolute path");
+        }
+        if self.file.as_ref().is_some_and(|file| !file.is_absolute()) {
+            return Some("file must be an absolute path");
+        }
+        if self.method.is_empty() || self.method.len() > 128 {
+            return Some("method must be 1 to 128 characters");
+        }
+
+        None
+    }
+}
+
+/// Whether the path belongs to the language server host.
+#[must_use]
+pub fn is_route(path: &str) -> bool {
+    path.strip_prefix(PREFIX)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// The call a request makes; none for a path under `/lsp` that names nothing.
+#[must_use]
+pub fn parse(method: &Method, path: &str) -> Option<Call> {
+    match (method.as_str(), path.strip_prefix(PREFIX)?) {
+        ("GET", "/status") => Some(Call::Status),
+        ("POST", "/query") => Some(Call::Query),
+        _ => None,
+    }
+}
+
+/// The initialization options a server of `lang` is started with.
+///
+/// rust-analyzer never runs `cargo check` on save (the `overbridge check` queue owns builds) and builds into its own target
+/// folder so it never contends with them.
+#[must_use]
+pub fn init_options(lang: &str, target_dir: &std::path::Path) -> Value {
+    match lang {
+        "rust" => json!({
+            "checkOnSave": false,
+            "cargo": {"targetDir": target_dir.display().to_string()},
+            "files": {"watcher": "server"},
+        }),
+        _ => json!({}),
+    }
+}
+
+/// The HTTP status and body of an answer. Every body carries `state`.
+#[must_use]
+pub fn reply_of(answer: &Answer) -> (u16, Value) {
+    match answer {
+        Answer::Value { value, ready_after } => (
+            200,
+            json!({"state": "ready", "result": value, "readyAfterMs": millis(*ready_after)}),
+        ),
+        Answer::NotReady { state, elapsed } => (
+            200,
+            json!({"state": "not-ready", "serverState": format!("{state:?}").to_lowercase(),
+                "elapsedMs": millis(*elapsed)}),
+        ),
+        Answer::Unavailable(reason) => (503, json!({"state": "unavailable", "reason": reason})),
+        Answer::Failed(error) => (502, json!({"state": "failed", "error": error})),
+    }
+}
+
+fn millis(span: Duration) -> u64 {
+    u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_lsp::Readiness;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::status("GET", "/lsp/status", Some(Call::Status))]
+    #[case::query("POST", "/lsp/query", Some(Call::Query))]
+    #[case::wrong_method("GET", "/lsp/query", None)]
+    #[case::unknown("POST", "/lsp/dance", None)]
+    fn routes(#[case] method: &str, #[case] path: &str, #[case] want: Option<Call>) {
+        let item = Method::from_bytes(method.as_bytes()).unwrap();
+
+        assert_eq!(parse(&item, path), want);
+    }
+
+    #[rstest]
+    #[case("/lsp", true)]
+    #[case("/lsp/status", true)]
+    #[case("/lsps", false)]
+    #[case("/session", false)]
+    fn the_prefix_is_a_whole_segment(#[case] path: &str, #[case] want: bool) {
+        assert_eq!(is_route(path), want);
+    }
+
+    #[rstest]
+    #[case::fine(r#"{"lang":"rust","root":"/a","method":"workspace/symbol"}"#, None)]
+    #[case::relative_root(r#"{"lang":"rust","root":"a","method":"m"}"#, Some("root must be an absolute path"))]
+    #[case::relative_file(r#"{"lang":"rust","root":"/a","method":"m","file":"x.rs"}"#, Some("file must be an absolute path"))]
+    #[case::empty_method(r#"{"lang":"rust","root":"/a","method":""}"#, Some("method must be 1 to 128 characters"))]
+    fn bodies_are_checked(#[case] text: &str, #[case] want: Option<&str>) {
+        let body: QueryBody = serde_json::from_str(text).unwrap();
+
+        assert_eq!(body.problem(), want);
+    }
+
+    #[test]
+    fn an_unknown_body_key_is_refused() {
+        serde_json::from_str::<QueryBody>(r#"{"lang":"rust","root":"/a","method":"m","cmd":"x"}"#)
+            .unwrap_err();
+    }
+
+    #[test]
+    fn answers_carry_their_state() {
+        let ready = Answer::Value {
+            value: json!([1]),
+            ready_after: Duration::from_millis(2400),
+        };
+        let loading = Answer::NotReady {
+            state: Readiness::Indexing,
+            elapsed: Duration::from_secs(3),
+        };
+
+        assert_eq!(
+            reply_of(&ready),
+            (200, json!({"state": "ready", "result": [1], "readyAfterMs": 2400}))
+        );
+        assert_eq!(
+            reply_of(&loading),
+            (200, json!({"state": "not-ready", "serverState": "indexing", "elapsedMs": 3000}))
+        );
+        assert_eq!(reply_of(&Answer::Unavailable("x".into())).0, 503);
+        assert_eq!(reply_of(&Answer::Failed("x".into())).0, 502);
+    }
+
+    #[test]
+    fn rust_analyzer_gets_its_own_target_and_no_check_on_save() {
+        let options = init_options("rust", std::path::Path::new("/t"));
+
+        assert_eq!(options["checkOnSave"], json!(false));
+        assert_eq!(options["cargo"]["targetDir"], json!("/t"));
+        assert_eq!(init_options("other", std::path::Path::new("/t")), json!({}));
+    }
+}
