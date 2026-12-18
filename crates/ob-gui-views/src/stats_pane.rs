@@ -92,9 +92,15 @@ impl StatsPane {
         let given = reasons(stats);
         if !given.is_empty() {
             out.push(ViewLine::plain("", Token::Foreground));
-            out.push(ViewLine::plain("not actioned because", Token::MutedForeground));
+            out.push(ViewLine::plain(
+                "not actioned because",
+                Token::MutedForeground,
+            ));
             out.extend(given.iter().map(|row| {
-                ViewLine::plain(format!("{:>6}  {}", row.count, clean(&row.reason)), Token::Foreground)
+                ViewLine::plain(
+                    format!("{:>6}  {}", row.count, clean(&row.reason)),
+                    Token::Foreground,
+                )
             }));
         }
         let idle_rows = idle(stats);
@@ -105,7 +111,10 @@ impl StatsPane {
                 Token::MutedForeground,
             ));
             out.extend(idle_rows.iter().map(|row| {
-                ViewLine::plain(format!("{:>6}d  {}", row.idle_days, clean(&row.ws)), Token::Warning)
+                ViewLine::plain(
+                    format!("{:>6}d  {}", row.idle_days, clean(&row.ws)),
+                    Token::Warning,
+                )
             }));
         }
 
@@ -130,7 +139,10 @@ fn tabs(active: usize, sort: Option<&str>) -> ViewLine {
         })
         .collect();
     if let Some(name) = sort {
-        spans.push(Span::new(format!(" sorted by {name}"), Token::MutedForeground));
+        spans.push(Span::new(
+            format!(" sorted by {name}"),
+            Token::MutedForeground,
+        ));
     }
 
     ViewLine {
@@ -147,13 +159,20 @@ fn stat_line(line: &StatLine<'_>) -> ViewLine {
     let row = line.row;
     let key: String = clean(&row.key).chars().take(KEY_WIDTH).collect();
     let filled = meter(row.actioned, row.decided, BAR_CELLS);
-    let bar = format!("{}{}", "#".repeat(filled), ".".repeat(BAR_CELLS.saturating_sub(filled)));
+    let bar = format!(
+        "{}{}",
+        "#".repeat(filled),
+        ".".repeat(BAR_CELLS.saturating_sub(filled))
+    );
 
     ViewLine {
         spans: vec![
             Span::new(format!("{key:<KEY_WIDTH$} "), Token::Foreground),
             Span::new(
-                format!("{:>8} {:>8} {:>8} {:>7} ", row.findings, row.actioned, row.not_actioned, row.pending),
+                format!(
+                    "{:>8} {:>8} {:>8} {:>7} ",
+                    row.findings, row.actioned, row.not_actioned, row.pending
+                ),
                 Token::MutedForeground,
             ),
             Span::new(format!("{:>6}  ", pct(line.noise_pct)), Token::Warning),
@@ -171,10 +190,12 @@ impl Pane<Vec<ViewLine>> for StatsPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         match key_name(key).as_str() {
-            "tab" => self.table = match self.table.saturating_add(1) {
-                next if next < TABLES.len() => next,
-                _wrapped => 0,
-            },
+            "tab" => {
+                self.table = match self.table.saturating_add(1) {
+                    next if next < TABLES.len() => next,
+                    _wrapped => 0,
+                }
+            }
             "s" => {
                 self.sort = match self.sort {
                     None => Some(0),
@@ -288,7 +309,10 @@ mod tests {
         press(&mut pane, "s");
         press(&mut pane, "s");
         let lines = squeezed(&mut pane);
-        assert_eq!(lines[0], "[sources] reviewers categories sorted by findings");
+        assert_eq!(
+            lines[0],
+            "[sources] reviewers categories sorted by findings"
+        );
         assert_eq!(lines[2].split(' ').next(), Some("bot"));
 
         for _next in 0..5 {

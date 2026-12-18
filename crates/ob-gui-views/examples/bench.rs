@@ -28,7 +28,10 @@ fn turns_body() -> String {
         .map(|at| {
             let files: Vec<String> = (0..FILES)
                 .map(|file| {
-                    format!(r#"{{"repo":"r{}","path":"src/file{file}.rs","added":3,"deleted":1}}"#, file % 3)
+                    format!(
+                        r#"{{"repo":"r{}","path":"src/file{file}.rs","added":3,"deleted":1}}"#,
+                        file % 3
+                    )
                 })
                 .collect();
             format!(
@@ -139,7 +142,10 @@ fn main() -> Result<(), std::io::Error> {
     let turns_ms = p50(|| {
         std::hint::black_box(turns.view());
     });
-    writeln!(out, "turns     {TURNS} turns, one open of {FILES} files, view p50 {turns_ms:.3} ms")?;
+    writeln!(
+        out,
+        "turns     {TURNS} turns, one open of {FILES} files, view p50 {turns_ms:.3} ms"
+    )?;
     let mut stats = StatsPane::new();
     stats.refresh(&Body(stats_body()));
     press(&mut stats, "s");
@@ -147,7 +153,10 @@ fn main() -> Result<(), std::io::Error> {
     let stats_ms = p50(|| {
         std::hint::black_box(stats.view());
     });
-    writeln!(out, "stats     {STAT_ROWS} rows sorted, view p50 {stats_ms:.3} ms")?;
+    writeln!(
+        out,
+        "stats     {STAT_ROWS} rows sorted, view p50 {stats_ms:.3} ms"
+    )?;
     worst = worst.max(turns_ms).max(stats_ms);
     if worst > FRAME_BUDGET_MS {
         return Err(std::io::Error::other("over the frame budget"));
