@@ -1,6 +1,6 @@
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
-import { AppStatus, stopApp } from "./apps";
+import { AppStatus, closeBrowsers, stopApp } from "./apps";
 import { CleanupCause, CleanupOutcome, type FinishFacts, prFateOf, recordCleanup, withFacts } from "./cleanup-log";
 import { removeWorkspace } from "./commands";
 import { landingTab } from "./next";
@@ -202,6 +202,7 @@ export async function stopApps(ws: string): Promise<void> {
   apps
     .filter((app) => app.status === AppStatus.Running || app.status === AppStatus.Starting)
     .forEach((app) => stopApp(ws, app.repo, app.spec, app.repoDir));
+  closeBrowsers(ws);
 }
 
 function restore(ws: string, error: string) {

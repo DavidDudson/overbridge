@@ -203,6 +203,22 @@ export function stopApp(ws: string, repo: string, spec: AppSpec, repoDir: string
   return true;
 }
 
+/** The record id of a repo's browser panel (`overbridge browser open`); no app id starts with `@`. */
+const BROWSER_RECORD_ID = "@browser";
+
+/** End the browser panel of every repo of `ws`, from its record alone. The workspace's own folder may be gone already. */
+export function closeBrowsers(ws: string): string[] {
+  let repos: string[];
+
+  try {
+    repos = readdirSync(join(wsDir(ws), ".overbridge", "apps"));
+  } catch {
+    return [];
+  }
+
+  return repos.filter((repo) => killApp(ws, repo, BROWSER_RECORD_ID));
+}
+
 /** Ids of `repo`'s apps in `ws` that have a record, whether or not the config still lists them. */
 export function recordIds(ws: string, repo: string): string[] {
   try {
