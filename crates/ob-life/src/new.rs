@@ -37,7 +37,7 @@ fn non_empty(ctx: &Ctx<'_>, name: &str) -> Option<String> {
 }
 
 /// Claude's global config: `.claude.json` in `CLAUDE_CONFIG_DIR`, else the home folder.
-fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
+pub(crate) fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
     let base = non_empty(ctx, "CLAUDE_CONFIG_DIR")
         .or_else(|| non_empty(ctx, "HOME"))
         .unwrap_or_default();
@@ -46,7 +46,7 @@ fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
 }
 
 /// agy's user settings: `OVERBRIDGE_AGY_SETTINGS`, else the file under the home folder.
-fn agy_settings(ctx: &Ctx<'_>) -> PathBuf {
+pub(crate) fn agy_settings(ctx: &Ctx<'_>) -> PathBuf {
     non_empty(ctx, "OVERBRIDGE_AGY_SETTINGS").map_or_else(
         || {
             AGY_SETTINGS.iter().fold(
@@ -72,7 +72,7 @@ fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
 }
 
 /// Print what a trust change warned about, then fail with what it refused.
-fn trusted<Fault: std::fmt::Display>(
+pub(crate) fn trusted<Fault: std::fmt::Display>(
     ctx: &mut Ctx<'_>,
     change: impl FnOnce(&dyn Fn(&str)) -> Result<(), Fault>,
 ) -> Result<(), Failure> {

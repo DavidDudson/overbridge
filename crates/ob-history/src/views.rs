@@ -27,15 +27,15 @@ use crate::{perf, pressure, prs, reclaims, repos, reviews, series, stages, store
 pub use crate::error::USAGE;
 
 /// Every `--by` the TypeScript command accepts.
-const VIEWS: [&str; 26] = [
+const VIEWS: [&str; 27] = [
     "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
-    "reviews", "calls", "cache", "blocked", "hooks", "jobs", "context", "patterns", "output",
+    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns", "output",
     "retries", "repl", "chains", "failures", "scripts", "gates", "",
 ];
 
-/// The views folded here (`hooks` has its own module).
-const PORTED: [&str; 17] = [
-    "repo", "commands", "total", "hooks", "calls", "cache", "blocked", "context", "jobs", "queue",
+/// The views folded here (`hooks` and `lsp` have their own modules).
+const PORTED: [&str; 18] = [
+    "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs", "queue",
     "denials", "errors", "skills", "prs", "reviews", "usage", "machine",
 ];
 
@@ -667,7 +667,7 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> Result<Ran, HistoryEr
             Ran::Printed(idle_view(opts, env, data))
         }));
     }
-    if !ported(by) || by == Some("hooks") {
+    if !ported(by) || matches!(by, Some("hooks" | "lsp")) {
         return Ok(Ran::NotPorted);
     }
     let since = opts

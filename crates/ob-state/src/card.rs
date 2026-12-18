@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Agent, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State, Watch};
+use crate::model::{
+    Agent, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State, Watch,
+};
 use crate::registry::{Class, Registry};
 
 /// One drawn item: a headline or a chip.
@@ -36,11 +38,19 @@ struct Item {
 }
 
 const fn item(key: &'static str) -> Item {
-    Item { key, count: 1, detail: None }
+    Item {
+        key,
+        count: 1,
+        detail: None,
+    }
 }
 
 const fn with_detail(key: &'static str, detail: Option<String>) -> Item {
-    Item { key, count: 1, detail }
+    Item {
+        key,
+        count: 1,
+        detail,
+    }
 }
 
 const fn pending_key(kind: PendingKind) -> &'static str {
@@ -72,10 +82,16 @@ const fn phase_word(phase: &Phase) -> Option<&'static str> {
         Phase::None => None,
         Phase::Planning => Some("plan"),
         Phase::Implementing => Some("implement"),
-        Phase::Check { run: CheckRun::Failed { .. } } => Some("check:fix"),
+        Phase::Check {
+            run: CheckRun::Failed { .. },
+        } => Some("check:fix"),
         Phase::Check { .. } => Some("check"),
-        Phase::MobReview { run: ReviewRun::Findings { .. } } => Some("review:fix"),
-        Phase::MobReview { run: ReviewRun::Running } => Some("review"),
+        Phase::MobReview {
+            run: ReviewRun::Findings { .. },
+        } => Some("review:fix"),
+        Phase::MobReview {
+            run: ReviewRun::Running,
+        } => Some("review"),
         Phase::Shipping => Some("ship"),
     }
 }
@@ -95,7 +111,10 @@ fn agent_items(state: &State) -> Vec<Item> {
                 .collect::<Vec<_>>()
                 .join(":");
 
-            vec![with_detail("run.working", (!text.is_empty()).then_some(text))]
+            vec![with_detail(
+                "run.working",
+                (!text.is_empty()).then_some(text),
+            )]
         }
     }
 }
@@ -119,7 +138,10 @@ fn failure_items(state: &State) -> Vec<Item> {
     let mut items = Vec::new();
 
     if let Ci::Failed { failing } = &state.ci {
-        items.push(with_detail(pick("failure.ci", "fixing.ci"), (!failing.is_empty()).then(|| failing.join(", "))));
+        items.push(with_detail(
+            pick("failure.ci", "fixing.ci"),
+            (!failing.is_empty()).then(|| failing.join(", ")),
+        ));
     }
     if state.merge == Merge::Conflicted {
         items.push(item(pick("failure.conflict", "fixing.conflict")));
@@ -127,7 +149,9 @@ fn failure_items(state: &State) -> Vec<Item> {
     if state.review == Review::ChangesRequested {
         items.push(item(pick("failure.changes", "fixing.changes")));
     }
-    if let Phase::Check { run: CheckRun::Failed { group } } = &state.phase
+    if let Phase::Check {
+        run: CheckRun::Failed { group },
+    } = &state.phase
         && fixing
     {
         items.push(with_detail("fixing.check", group.clone()));
@@ -140,11 +164,20 @@ fn progress_items(state: &State) -> Vec<Item> {
     let mut items = Vec::new();
 
     match &state.phase {
-        Phase::Check { run: CheckRun::Queued { ahead } } => {
-            items.push(with_detail("wait.check", (*ahead > 0).then(|| ordinal(ahead.saturating_add(1)))));
+        Phase::Check {
+            run: CheckRun::Queued { ahead },
+        } => {
+            items.push(with_detail(
+                "wait.check",
+                (*ahead > 0).then(|| ordinal(ahead.saturating_add(1))),
+            ));
         }
-        Phase::Check { run: CheckRun::Running { group } } => items.push(with_detail("run.check", group.clone())),
-        Phase::MobReview { run: ReviewRun::Running } => items.push(item("run.review")),
+        Phase::Check {
+            run: CheckRun::Running { group },
+        } => items.push(with_detail("run.check", group.clone())),
+        Phase::MobReview {
+            run: ReviewRun::Running,
+        } => items.push(item("run.review")),
         Phase::None
         | Phase::Planning
         | Phase::Implementing
@@ -156,7 +189,10 @@ fn progress_items(state: &State) -> Vec<Item> {
     match &state.ci {
         Ci::Queued => items.push(item("wait.ci")),
         Ci::Running { done, total } => {
-            items.push(with_detail("run.ci", (*total > 0).then(|| format!("{done}/{total}"))));
+            items.push(with_detail(
+                "run.ci",
+                (*total > 0).then(|| format!("{done}/{total}")),
+            ));
         }
         Ci::Green => items.push(item("rest.ci-green")),
         Ci::None | Ci::Failed { .. } => {}
@@ -190,7 +226,11 @@ fn remote_items(state: &State) -> Vec<Item> {
     }
 
     if state.layers_open > 0 {
-        items.push(Item { key: "rest.layers", count: state.layers_open, detail: None });
+        items.push(Item {
+            key: "rest.layers",
+            count: state.layers_open,
+            detail: None,
+        });
     }
 
     items
@@ -201,7 +241,10 @@ fn text_of(label: &str, found: &Item) -> String {
         .replace("{count}", &found.count.to_string())
         .replace("{s}", if found.count == 1 { "" } else { "s" });
 
-    found.detail.as_ref().map_or_else(|| words.clone(), |detail| format!("{words} · {detail}"))
+    found
+        .detail
+        .as_ref()
+        .map_or_else(|| words.clone(), |detail| format!("{words} · {detail}"))
 }
 
 fn line_of(registry: &Registry, found: &Item) -> (usize, Line) {
@@ -252,7 +295,12 @@ pub fn card(state: &State, registry: &Registry) -> Card {
     lines.sort_by_key(|(class, rank, _)| (*class, *rank));
 
     let mut ordered = lines.into_iter().map(|(_, _, line)| line);
-    let headline = ordered.next().unwrap_or_else(|| line_of(registry, &item("rest.nosession")).1);
+    let headline = ordered
+        .next()
+        .unwrap_or_else(|| line_of(registry, &item("rest.nosession")).1);
 
-    Card { headline, chips: ordered.collect() }
+    Card {
+        headline,
+        chips: ordered.collect(),
+    }
 }

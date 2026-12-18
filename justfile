@@ -48,13 +48,17 @@ rust-e2e-check:
 test-unit n:
     #!/usr/bin/env bash
     set -euo pipefail
+    cargo build --release --locked -p ob
+    export OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" OVERBRIDGE_TS="$PWD/test/helpers/ts-cli.sh"
     files=$(ls test/*.test.ts | grep -v '/e2e-' | grep -vxF -f <(printf '%s\n' {{config_tests}}) | awk -v n={{n}} 'NR % 2 == n % 2')
     bun test/run.ts $files
 
 test-unit-all: (test-unit "1") (test-unit "2")
 
+# Drives the Rust `ob` binary, which runs `new` itself and execs the TypeScript CLI for the rest.
 test-e2e-check:
-    bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
 
 # Drives the Rust `ob` binary: it runs the lifecycle commands it ported and execs the TypeScript CLI for the rest.
 test-e2e-workspace:
@@ -62,45 +66,48 @@ test-e2e-workspace:
     OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts test/e2e-shell.test.ts
 
 test-e2e-misc:
-    bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" OVERBRIDGE_TS="$PWD/test/helpers/ts-cli.sh" bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts
 
+# The e2e files in the list drive the Rust `ob` binary, which runs `new` itself.
 test-macos:
-    bun test/run.ts {{macos_tests}}
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts {{macos_tests}}
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
 # Each rs-* gate is one CI job behind `ci-ok`; agents run them as `overbridge check overbridge -- just rs-<gate>`.
 rust-build:
-    cargo build --workspace --exclude ob-gui --locked
+    cargo build --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked
 
 rs-test:
-    cargo test --workspace --exclude ob-gui --locked --profile ci
+    cargo test --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --locked --profile ci
 
 rs-fmt:
     cargo fmt --all --check
     taplo fmt --check
 
 rs-clippy:
-    cargo clippy --workspace --exclude ob-gui --all-targets --all-features --locked --profile ci -- -D warnings
+    cargo clippy --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --all-targets --all-features --locked --profile ci -- -D warnings
 
 rs-doc:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --no-deps --document-private-items --locked --profile ci
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui --no-deps --document-private-items --locked --profile ci
 
 # The GUI crate links the system's display, font and GPU libraries, so the gates above leave it out and these two cover it
 # (CI installs the libraries; the dev shell carries them). Its crate and proc-macro budget is the [gui] section of arch/budget.toml.
 gui-clippy:
-    cargo clippy -p ob-gui --all-targets --locked --profile ci -- -D warnings
+    cargo clippy -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --all-targets --locked --profile ci -- -D warnings
 
 gui-test:
-    cargo test -p ob-gui --locked --profile ci
+    cargo test -p ob-gui -p ob-terminal-gpui -p ob-gui-diff-gpui --locked --profile ci
 
 rs-deny:
-    cargo deny --locked --exclude ob-gui check
+    cargo deny --locked --exclude ob-gui --exclude ob-terminal-gpui --exclude ob-gui-diff-gpui check
 
 gui-deny:
     cargo deny --locked --manifest-path crates/ob-gui/Cargo.toml --config deny.gui.toml check
 
-# Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Report-only until its mode says block.
+# Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Crate count and proc-macros block; the time cap follows `time-mode`.
 # Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)
 rust-budget *args:
     cargo xtask budget {{args}}
@@ -139,6 +146,10 @@ gui-bench *args:
 gui-parity:
     bun tools/gui-parity.ts
 
+# Start the browser panel's Chromium over a tiny page and report ready time, processes, PSS and idle CPU (JSON, then the budget table).
+# Options: --headless --idle-seconds 10 --table --check
+browser-bench *args:
+    bun tools/bench-browser.ts {{args}}
 # Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
 mcp-rss:
     bun tools/mcp-rss.ts "target/release/ob-mcp"

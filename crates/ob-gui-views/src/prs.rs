@@ -5,6 +5,8 @@
 
 use ob_proto::gui::{PrRow, Prs};
 
+use crate::requests::Command;
+
 /// Where a PR stands, in the order the list shows them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
@@ -87,6 +89,78 @@ pub fn stage_of(pr: &PrRow) -> Stage {
     } else {
         Stage::Ready
     }
+}
+
+/// One PR of a stack, with how many layers it sits above the bottom one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layer<'model> {
+    /// The PR.
+    pub row: &'model PrRow,
+    /// 0 for the bottom PR, one more for each layer it sits on.
+    pub depth: usize,
+}
+
+/// Every stack of two or more PRs in `list`, each bottom first with branches following their parent.
+///
+/// A PR sits on another when its base is the other's head branch in the same repo. Merged PRs, PRs with no head branch and head
+/// branches that two PRs share link nothing. The row has no fork flag, so a fork's PR that shares a branch name with
+/// a listed one can link wrongly; the server's list is of one user's own repos.
+#[must_use]
+pub fn stacks(list: &Prs) -> Vec<Vec<Layer<'_>>> {
+    let open: Vec<&PrRow> = list
+        .rows
+        .iter()
+        .filter(|pr| pr.merged != Some(true) && pr.branch.is_some())
+        .collect();
+    let heads_of = |repo: &str, branch: &str| -> Vec<&PrRow> {
+        open.iter()
+            .copied()
+            .filter(|pr| pr.repo == repo && pr.branch.as_deref() == Some(branch))
+            .collect()
+    };
+    let parent_of = |pr: &PrRow| -> Option<&PrRow> {
+        let base = pr.base.as_deref().filter(|base| pr.branch.as_deref() != Some(*base))?;
+        match heads_of(&pr.repo, base).as_slice() {
+            [only] => Some(*only),
+            _other => None,
+        }
+    };
+    let children_of = |parent: &PrRow| -> Vec<&PrRow> {
+        let mut found: Vec<&PrRow> = open
+            .iter()
+            .copied()
+            .filter(|pr| parent_of(pr).is_some_and(|up| std::ptr::eq(up, parent)))
+            .collect();
+        found.sort_by_key(|pr| pr.number);
+        found
+    };
+
+    let mut out = Vec::new();
+    for bottom in open.iter().copied().filter(|pr| parent_of(pr).is_none()) {
+        let mut layers = Vec::new();
+        let mut todo = vec![(bottom, 0_usize)];
+        while let Some((row, depth)) = todo.pop() {
+            if layers.iter().any(|seen: &Layer<'_>| std::ptr::eq(seen.row, row)) {
+                continue;
+            }
+            layers.push(Layer { row, depth });
+            todo.extend(children_of(row).into_iter().rev().map(|child| (child, depth.saturating_add(1))));
+        }
+        if layers.len() > 1 {
+            out.push(layers);
+        }
+    }
+    out
+}
+
+/// The `overbridge` arguments that start a workspace on the PR of a row.
+#[must_use]
+pub fn start_workspace(pr: &PrRow) -> Command {
+    Command(vec![
+        "checkout".to_owned(),
+        pr.repo.clone(),
+        format!("#{}", pr.number),
+    ])
 }
 
 /// The list grouped by stage, stages with no PR left out.
@@ -196,6 +270,66 @@ mod tests {
                 (Stage::Draft, vec![2]),
                 (Stage::Ready, vec![1, 3]),
             ]
+        );
+    }
+
+    fn on(number: u64, branch: &str, base: &str) -> PrRow {
+        PrRow {
+            branch: Some(branch.to_owned()),
+            base: Some(base.to_owned()),
+            ..pr(number)
+        }
+    }
+
+    fn numbers(stack: &[Layer<'_>]) -> Vec<(u64, usize)> {
+        stack.iter().map(|layer| (layer.row.number, layer.depth)).collect()
+    }
+
+    #[test]
+    fn stacks_link_base_to_head_bottom_first_and_skip_lone_merged_and_cross_repo_prs() {
+        let other = PrRow {
+            repo: "lib".to_owned(),
+            ..on(9, "c", "b")
+        };
+        let list = Prs {
+            kind: "prs".to_owned(),
+            at: 0,
+            rows: vec![
+                on(3, "c", "b"),
+                on(1, "a", "main"),
+                on(2, "b", "a"),
+                on(4, "d", "b"),
+                on(5, "solo", "main"),
+                PrRow {
+                    merged: Some(true),
+                    ..on(6, "m", "main")
+                },
+                on(7, "n", "m"),
+                other,
+            ],
+        };
+
+        let got: Vec<Vec<(u64, usize)>> = stacks(&list).iter().map(|stack| numbers(stack)).collect();
+
+        assert_eq!(got, [vec![(1, 0), (2, 1), (3, 2), (4, 2)]]);
+    }
+
+    #[test]
+    fn a_shared_head_branch_links_nothing() {
+        let list = Prs {
+            kind: "prs".to_owned(),
+            at: 0,
+            rows: vec![on(1, "a", "main"), on(2, "a", "main"), on(3, "b", "a")],
+        };
+
+        assert_eq!(stacks(&list), Vec::<Vec<Layer<'_>>>::new());
+    }
+
+    #[test]
+    fn starting_a_workspace_picks_the_pr_up_by_number() {
+        assert_eq!(
+            start_workspace(&pr(42)),
+            Command(vec!["checkout".to_owned(), "app".to_owned(), "#42".to_owned()])
         );
     }
 

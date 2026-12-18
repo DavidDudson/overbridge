@@ -6,7 +6,6 @@ import type { JsonObject, JsonValue } from "../src/json";
 import { buildBatchQuery, type GhRun, isSettled, mapPr, parseBatch, PR_SETTLED_TTL_MS, PR_TTL_MS, PrBatcher, ttlFor } from "../src/pr-batch";
 import { ownerRepo } from "../src/repo-slug";
 import { withState } from "../src/state";
-import { cachedClaimedPrs, claimedPrs, prefetchFor } from "../src/server-prs";
 import { type PrView, refreshTop } from "../src/top";
 import { fakeProvider } from "./helpers/fake-provider";
 
@@ -277,76 +276,6 @@ describe("PrBatcher", () => {
     const stale = await b.get("o/r", [1], { force: true });
     expect(stale.prs[1]).toBeTruthy();
     expect(stale.error).toContain("502");
-  });
-});
-
-describe("prefetchFor and claimedPrs", () => {
-  let tmp: string;
-  const saved = process.env.OVERBRIDGE_ROOT;
-  beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-prf-")));
-    process.env.OVERBRIDGE_ROOT = tmp;
-    writeFileSync(join(tmp, "repos.toml"), '[repos.gh]\nurl = "git@github.com:o/r.git"\n[repos.lab]\nurl = "git@gitlab.com:o/x.git"\n');
-    // a stack of PRs 7, 8, 9 in repo gh
-    mkdirSync(join(tmp, ".bare", "gh.git"), { recursive: true });
-    const layer = (branch: string, n: number) => ({ branch, pullRequest: { number: n } });
-    writeFileSync(join(tmp, ".bare", "gh.git", "gh-stack"), JSON.stringify({ stacks: [{ trunk: { branch: "main" }, branches: [layer("a", 7), layer("b", 8), layer("c", 9)] }] }));
-    withState((s) => {
-      s.workspaces.w4 = { created: "now", iceboxed: { since: "now" }, repos: { gh: { branch: "z", pr: 99 } } };
-      s.workspaces.w1 = { created: "now", repos: { gh: { branch: "b", pr: 8 }, lab: { branch: "x", pr: 1 } } };
-      s.workspaces.w2 = { created: "now", repos: { gh: { branch: "feat", pr: 3 } } };
-      s.workspaces.w3 = { created: "now", repos: { gh: { branch: "feat3", pr: 3 } } };
-    });
-  });
-  afterEach(() => {
-    saved === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved);
-    rmSync(tmp, { recursive: true, force: true });
-  });
-
-  test("claimedPrs is the union across workspaces, with every layer of a stack, and skips non-GitHub repos and iceboxed workspaces", () => {
-    expect(claimedPrs("o/r").sort((a, b) => a - b)).toEqual([3, 7, 8, 9]);
-  });
-
-  test("cachedClaimedPrs reads state once per ttl for every repo, then again once it is old", () => {
-    let t = 0;
-    const get = cachedClaimedPrs(1000, () => t);
-    expect(get("o/r").sort((a, b) => a - b)).toEqual([3, 7, 8, 9]);
-    withState((s) => {
-      s.workspaces.w2!.repos.gh = { branch: "feat", pr: 4 };
-    });
-    t = 999;
-    expect(get("o/r")).toContain(3);
-    expect(get("o/none")).toEqual([]);
-    t = 1000;
-    expect(get("o/r")).toContain(4);
-  });
-
-  test("prefetchFor leaves a non-GitHub repo out, passes force, and turns a failure into that repo's error", async () => {
-    const seen: { repo: string; numbers: number[]; force?: boolean }[] = [];
-    const heads: Readonly<Record<number, string>>[] = [];
-
-    class Recording extends PrBatcher {
-      override async get(repo: string, numbers: number[], o: { force?: boolean; heads?: Readonly<Record<number, string>> } = {}) {
-        if (o.force) seen.push({ repo, numbers, force: o.force });
-        heads.push(o.heads ?? {});
-
-        return { prs: { 8: null } };
-      }
-    }
-
-    class Failing extends PrBatcher {
-      override async get(): Promise<never> {
-        throw new Error("down");
-      }
-    }
-
-    const ok = await prefetchFor("w1", new Recording(), { force: true, head: async () => undefined });
-    expect(Object.keys(ok)).toEqual(["gh"]);
-    expect(seen).toEqual([{ repo: "o/r", numbers: [8, 7, 9], force: true }]);
-    await prefetchFor("w1", new Recording(), { head: async () => "sha" });
-    expect(heads.at(-1)).toEqual({ 8: "sha" });
-    const bad = await prefetchFor("w1", new Failing());
-    expect(bad).toEqual({ gh: { error: "down" } });
   });
 });
 

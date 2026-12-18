@@ -831,6 +831,10 @@ describe("root prices and perf", () => {
     expect(rootLayersFrom(parseYaml("perf: { live-export: false }\n", "config.yml"), "config.yml").perf.liveExport).toBe(false);
   });
 
+  test("a life section passes through to the Rust section registry", () => {
+    expect(() => rootLayersFrom(parseYaml("life: { cleanup: { gh-timeout: 45s } }\n", "config.yml"), "config.yml")).not.toThrow();
+  });
+
   test("pty.scrollback-kib is unset by default and read when given", () => {
     expect(rootLayersFrom(undefined, "config.yml").pty).toBeUndefined();
     expect(rootLayersFrom(parseYaml("pty: { scrollback-kib: 64 }\n", "config.yml"), "config.yml").pty).toEqual({ scrollbackKib: 64 });

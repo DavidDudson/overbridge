@@ -5,8 +5,6 @@ description: The human approval gate for rules, docs, markdown and comment chang
 
 # Propose changes
 
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
-
 Some changes are the user's to approve, not yours to apply: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and code comments. You propose them; the user reviews each one; you commit only what they accepted.
 
 ## What goes through it

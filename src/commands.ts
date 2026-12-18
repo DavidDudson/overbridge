@@ -574,7 +574,7 @@ function recordLaunch(session: string, action: "attach" | "create" | "fresh") {
 export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--mcp-config", mcpConfig(), "--name", ws, ...extra];
 
 /** The agent's first launch: resumes the last conversation when there is one. Shared by `claude()` and the GUI's spawn spec. */
-const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
+export const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
 
 /** `GET /ws/<ws>/spawn/agent`: what a GUI-hosted terminal runs for `ws`'s agent, from the same launch as the tmux pane. */
 export const agentSpawnSpec = (ws: string): SpawnSpec => spawnSpecOf(firstLaunch(ws, []));
@@ -1515,7 +1515,7 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
   writePhase(ws, known, layer);
 }
 
-export function table(header: string[], rows: string[][]) {
+function table(header: string[], rows: string[][]) {
   const all = [header, ...rows];
   const widths = header.map((_, i) => Math.max(...all.map((r) => (r[i] ?? "").length)));
 

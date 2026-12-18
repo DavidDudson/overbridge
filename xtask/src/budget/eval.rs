@@ -58,6 +58,27 @@ pub(crate) struct Verdict {
     pub(crate) notes: Vec<String>,
 }
 
+impl Violation {
+    /// Whether this breach fails a run: a time breach follows `time-mode`, every count and
+    /// proc-macro breach follows `mode`; `enforce` blocks them all.
+    const fn blocks(&self, budget: &Budget, enforce: bool) -> bool {
+        let mode = match self {
+            Self::CheckTooSlow { .. } => budget.time_mode,
+            _ => budget.mode,
+        };
+        enforce || matches!(mode, Mode::Block)
+    }
+}
+
+impl Verdict {
+    /// Whether any breach fails the run.
+    pub(crate) fn fails(&self, budget: &Budget, enforce: bool) -> bool {
+        self.violations
+            .iter()
+            .any(|violation| violation.blocks(budget, enforce))
+    }
+}
+
 /// The time limit: the cap plus its tolerance.
 pub(crate) const fn time_limit(budget: &Budget) -> Duration {
     let millis = budget
@@ -144,10 +165,11 @@ pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
 
 /// The report `budget` prints.
 pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) -> String {
-    let mode = match budget.mode {
+    let word = |mode: Mode| match mode {
         Mode::Report => "report-only",
         Mode::Block => "blocking",
     };
+    let mode = format!("counts {}, time {}", word(budget.mode), word(budget.time_mode));
     let check = match measured
         .check
         .as_ref()
@@ -221,6 +243,7 @@ mod tests {
     fn budget() -> Budget {
         Budget {
             mode: Mode::Block,
+            time_mode: Mode::Block,
             max_unique_crates: 100,
             max_check_seconds: 60,
             tolerance_percent: 50,
@@ -293,6 +316,27 @@ mod tests {
         assert_eq!(evaluate(&budget(), &seen).violations, want);
     }
 
+    #[rstest]
+    #[case::count_breach_blocks(Mode::Block, Mode::Report, measured(101, &[], None), true)]
+    #[case::slow_check_is_report_only(Mode::Block, Mode::Report, measured(90, &[], Some(&[200])), false)]
+    #[case::slow_check_blocks_when_asked(Mode::Report, Mode::Block, measured(90, &[], Some(&[200])), true)]
+    #[case::report_mode_counts_do_not_block(Mode::Report, Mode::Report, measured(101, &[], None), false)]
+    fn time_and_counts_block_apart(
+        #[case] mode: Mode,
+        #[case] time_mode: Mode,
+        #[case] seen: Measured,
+        #[case] fails: bool,
+    ) {
+        let split = Budget { mode, time_mode, ..budget() };
+        assert_eq!(evaluate(&split, &seen).fails(&split, false), fails);
+    }
+
+    #[test]
+    fn enforce_blocks_a_report_only_time_breach() {
+        let split = Budget { time_mode: Mode::Report, ..budget() };
+        assert!(evaluate(&split, &measured(90, &[], Some(&[200]))).fails(&split, true));
+    }
+
     #[test]
     fn stale_allow_entry_is_a_note_not_a_failure() {
         let verdict = evaluate(&budget(), &measured(90, &["serde_derive"], None));
@@ -321,7 +365,7 @@ mod tests {
         let seen = measured(101, &["serde_derive", "strum_macros"], Some(&[40]));
         let text = render(&budget(), &seen, &evaluate(&budget(), &seen));
         let want = "\
-budget (blocking)
+budget (counts blocking, time blocking)
   unique crates   101  cap 100
   proc-macros       2  allowed 2: serde_derive, strum_macros
   clean check     40.0s  limit 90.0s  (1 runs, spread 0.0s)

@@ -736,7 +736,7 @@ export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore 
   };
 }
 
-export const historyDir = () => join(metaDir(), "history");
+const historyDir = () => join(metaDir(), "history");
 
 /** The file `fileStore` keeps `ws`'s records in. */
 export const historyFile = (ws: string, dir = historyDir()) => join(dir, `${safeName(ws)}.jsonl`);

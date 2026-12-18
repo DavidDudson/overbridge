@@ -14,8 +14,12 @@ export default defineConfig({
     ".roo/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
+    // one-shot scripts that record a golden from the TypeScript CLI; the Rust tests replay what they wrote
+    "crates/*/tests/golden/record-*.ts",
     // Claude Code mods are their own codebase against the `claude-code` plugin API; `claude plugin validate` checks them
     "mods/**",
+    // golden recorders run once against the TypeScript a Rust port replaces; they are not product code
+    "crates/*/tests/golden/record-*.ts",
   ],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },

@@ -11,12 +11,19 @@ use ob_cli::Env;
 use ob_mux::{Mux, TabLayout};
 
 mod add;
+mod agent_invocation;
 mod args;
 mod block;
 mod caller;
 mod checkout;
 mod checkout_pr;
+mod cleanup;
+mod cleanup_gather;
 mod cleanup_mark;
+mod cleanup_rounds;
+mod cleanup_scan;
+mod cleanup_tracker;
+pub mod config;
 mod failure;
 mod go;
 mod heads;
@@ -38,6 +45,9 @@ mod state;
 mod tab;
 mod thaw;
 
+pub use agent_invocation::{
+    AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
+};
 pub use host::tmux;
 
 use failure::Failure;
@@ -48,8 +58,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["new"],
     &["checkout"],
     &["release"],
-    &["cleanup", "mark"],
-    &["cleanup", "unmark"],
+    &["cleanup"],
     &["send"],
     &["layout"],
     &["go"],
@@ -99,10 +108,9 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
 }
 
-/// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
-pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let mut ctx = Ctx {
+/// The context a command runs in over `env` and `io`.
+pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
+    Ctx {
         env,
         now_ms: io.now_ms,
         out: &mut *io.out,
@@ -110,7 +118,13 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         mux: io.mux,
         tabs: io.mux,
         var: io.var,
-    };
+    }
+}
+
+/// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
+pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut ctx = ctx_of(env, io);
     let done = match words.as_slice() {
         ["add", rest @ ..] => add::run(&mut ctx, rest),
         ["new", rest @ ..] => new::run(&mut ctx, rest),
@@ -118,6 +132,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
+        ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),

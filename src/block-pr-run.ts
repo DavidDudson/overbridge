@@ -1,12 +1,11 @@
 import { markBlockerGone } from "./block";
-import { loadRootLayers } from "./project-config";
-import { parsePrBlocker, prBlockedNext, prBlockRefusal, type PrBlockDeps, type PrReads, resolvePrBlockers, seenOf } from "./block-pr";
+import { type PrBlockDeps, type PrReads, resolvePrBlockers } from "./block-pr";
 import { GhBulk, Need } from "./gh-bulk";
 import { type GhReply, type GhRequest, runGhRequest } from "./gh-bulk-api";
-import { icebox, type IceboxOptions, thaw } from "./icebox";
+import { thaw } from "./icebox";
 import { call, startServer } from "./server-net";
-import { IceboxReason, readState } from "./state";
-import { fail, log } from "./util";
+import { readState } from "./state";
+import { log } from "./util";
 
 /** One `items` read: the server's store and rate-limit pause when it answers, else this process with a throwaway store. */
 async function ask(req: GhRequest): Promise<GhReply> {
@@ -27,7 +26,7 @@ async function ask(req: GhRequest): Promise<GhReply> {
 }
 
 /** `numbers` of `slug` with their state and checks; undefined when the read failed. */
-export async function readPrs(slug: string, numbers: number[]): Promise<PrReads | undefined> {
+async function readPrs(slug: string, numbers: number[]): Promise<PrReads | undefined> {
   const reply = await ask({ op: "items", repo: slug, numbers, need: Need.State });
 
   if (reply.error !== undefined || !reply.items) {
@@ -37,50 +36,7 @@ export async function readPrs(slug: string, numbers: number[]): Promise<PrReads 
   return Object.fromEntries(Object.entries(reply.items).map(([n, read]) => [Number(n), read.item] as const));
 }
 
-export interface BlockOnPrDeps {
-  read: typeof readPrs;
-  /** The watch reads PR blockers; with it off nothing would ever thaw the workspace. */
-  watchEnabled: () => boolean;
-  freeze: (ws: string, opts: IceboxOptions) => Promise<string>;
-}
-
-export const defaultBlockOnPrDeps = (): BlockOnPrDeps => ({ read: readPrs, watchEnabled: () => loadRootLayers().watch.enabled, freeze: (ws, opts) => icebox(ws, opts) });
-
-/**
- * `overbridge block <ws> --on-pr <ref>`: freeze `ws` like icebox until the PR merges, its CI fails or it conflicts. Failed CI or
- * a conflict already on the PR's head is recorded as seen, so only a change wakes it. Returns the handoff path.
- */
-export async function blockOnPr(ws: string, ref: string, deps: BlockOnPrDeps = defaultBlockOnPrDeps()): Promise<string> {
-  const on = parsePrBlocker(ref);
-
-  if (!on) {
-    fail(`not a PR: '${ref}'; pass owner/name#number or a GitHub PR URL`);
-  }
-
-  if (!deps.watchEnabled()) {
-    fail("the watch is off (`watch.enabled` in the root config.yml), so nothing would read the PR or thaw the workspace; turn it on, or wait on the PR by hand");
-  }
-
-  const refusal = prBlockRefusal(readState(), ws);
-
-  if (refusal) {
-    fail(refusal);
-  }
-
-  const item = (await deps.read(on.slug, [on.pr]))?.[on.pr];
-
-  if (!item) {
-    fail(`${on.slug}#${on.pr} ${item === null ? "does not exist" : "could not be read from GitHub"}; check the reference and try again`);
-  }
-
-  if (item.state !== "OPEN") {
-    fail(`${on.slug}#${on.pr} is ${item.state.toLowerCase()}, so there is nothing to wait for`);
-  }
-
-  return deps.freeze(ws, { reason: IceboxReason.Blocked, blocked: { onPr: on, seen: seenOf(item) }, next: prBlockedNext(on) });
-}
-
-export const defaultPrBlockDeps = (): PrBlockDeps => ({
+const defaultPrBlockDeps = (): PrBlockDeps => ({
   state: readState,
   read: readPrs,
   thaw: (ws, prompt) => thaw(ws, { prompt }),

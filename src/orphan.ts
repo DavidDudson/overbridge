@@ -6,7 +6,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loadRepos } from "./config";
 import { isOrchestrationTab } from "./orchestration";
-import { barePath, isInside, NAME_RE, PLANS_DIR, root, wsDir } from "./paths";
+import { barePath, isInside, NAME_RE, PLANS_DIR, wsDir } from "./paths";
 import { AGY_BRIEF, AGY_DIR } from "./agy";
 import type { State } from "./state";
 import { naturalSort, run } from "./util";
@@ -75,13 +75,6 @@ export function isOrphan(name: string, state: State): boolean {
   }
 
   return holdsGenerated(wsDir(name)) || worktreesIn(name).length > 0;
-}
-
-/** Every orphan under the root. */
-export function orphanNames(state: State): string[] {
-  return readdirSync(root())
-    .filter((name) => !name.startsWith(".") && isOrphan(name, state))
-    .sort(naturalSort);
 }
 
 /** Entries of a workspace folder that are neither one of `worktrees` (folder names) nor generated. */

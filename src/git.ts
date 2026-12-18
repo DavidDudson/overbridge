@@ -32,7 +32,7 @@ export function defaultBranch(spec: RepoSpec): string {
   return must(["git", "-C", barePath(spec.name), "symbolic-ref", "--short", "HEAD"]);
 }
 
-export function fetch(spec: RepoSpec) {
+function fetch(spec: RepoSpec) {
   must(["git", "-C", ensureBare(spec), "fetch", "origin", "--prune", "--quiet"]);
 }
 

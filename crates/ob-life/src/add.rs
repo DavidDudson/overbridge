@@ -10,7 +10,7 @@ use ob_ws::{Hook, HookContext, ScaffoldSite, ScaffoldWorkspace, Sinks, Site};
 use serde_json::{Map, Value, json};
 
 use crate::Ctx;
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::failure::Failure;
 use crate::layout::agent_dir;
 use crate::pr_record::own_command;
@@ -19,17 +19,17 @@ use crate::state::{agent_of, read_workspace, repo_names, require_ws, with_state,
 const USAGE: &str = "usage: overbridge add <repo>... [--ws name]";
 
 /// How long a git write may run: `RUN_TIMEOUT_MS` of `src/util.ts`, which `addWorktree` runs under.
-const GIT_LIMIT: Duration = Duration::from_mins(15);
+pub(crate) const GIT_LIMIT: Duration = Duration::from_mins(15);
 
-/// The registered repo `name`: `repos.toml` names its url and, optionally, its default branch.
-pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
-    let table: toml::Table = match std::fs::read_to_string(ctx.env.root.join("repos.toml")) {
+/// Every registered repo, in the order `repos.toml` lists them.
+pub(crate) fn read_repos(root: &Path) -> Result<Vec<RepoSpec>, Failure> {
+    let table: toml::Table = match std::fs::read_to_string(root.join("repos.toml")) {
         Ok(text) => text.parse().map_err(|fault: toml::de::Error| {
             Failure::say(format!("repos.toml: {}", fault.message()))
         })?,
         Err(_missing) => toml::Table::new(),
     };
-    let mut found = None;
+    let mut found = Vec::new();
 
     if let Some(toml::Value::Table(repos)) = table.get("repos") {
         for (repo, entry) in repos {
@@ -39,24 +39,30 @@ pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
                 .filter(|text| !text.is_empty())
                 .ok_or_else(|| Failure::say(format!("repos.toml: repos.{repo} has no url")))?;
 
-            if repo == name {
-                found = Some(RepoSpec {
-                    name: repo.clone(),
-                    url: url.to_owned(),
-                    default_branch: entry
-                        .get("default_branch")
-                        .and_then(toml::Value::as_str)
-                        .map(str::to_owned),
-                });
-            }
+            found.push(RepoSpec {
+                name: repo.clone(),
+                url: url.to_owned(),
+                default_branch: entry
+                    .get("default_branch")
+                    .and_then(toml::Value::as_str)
+                    .map(str::to_owned),
+            });
         }
     }
 
-    found.ok_or_else(|| {
-        Failure::say(format!(
-            "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
-        ))
-    })
+    Ok(found)
+}
+
+/// The registered repo `name`: `repos.toml` names its url and, optionally, its default branch.
+pub(crate) fn get_repo(ctx: &Ctx<'_>, name: &str) -> Result<RepoSpec, Failure> {
+    read_repos(&ctx.env.root)?
+        .into_iter()
+        .find(|spec| spec.name == name)
+        .ok_or_else(|| {
+            Failure::say(format!(
+                "unknown repo '{name}'; register it with `overbridge repo add {name} <url>`"
+            ))
+        })
 }
 
 /// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above the `overbridge` command that holds a plugin marketplace.
@@ -80,7 +86,7 @@ fn package_dir(var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 /// `name` as a path, or the first executable of that name on `PATH`.
-fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+pub(crate) fn on_path(name: &str, var: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
     if name.contains('/') {
         return Some(PathBuf::from(name));
     }
@@ -102,38 +108,76 @@ fn shell_leak(ctx: &Ctx<'_>, ws: &str, added: &str) -> Option<String> {
     })
 }
 
+/// What `ScaffoldSite` borrows: the folders and variables the agent's files are made from.
+pub(crate) struct SiteFiles {
+    home: PathBuf,
+    package: Option<PathBuf>,
+    hook_bin: Option<String>,
+    claude_config: Option<String>,
+    cache_home: Option<String>,
+    ide_env: Option<String>,
+}
+
+impl SiteFiles {
+    pub(crate) fn of(ctx: &Ctx<'_>) -> Self {
+        Self {
+            home: PathBuf::from((ctx.var)("HOME").unwrap_or_default()),
+            package: package_dir(ctx.var),
+            hook_bin: (ctx.var)("OVERBRIDGE_HOOK_BIN")
+                .filter(|text| !text.is_empty())
+                .or_else(|| {
+                    on_path("ob-hook", ctx.var).map(|path| path.to_string_lossy().into_owned())
+                }),
+            claude_config: (ctx.var)("CLAUDE_CONFIG_DIR"),
+            cache_home: (ctx.var)("XDG_CACHE_HOME"),
+            ide_env: (ctx.var)("OVERBRIDGE_IDE"),
+        }
+    }
+
+    /// The site for an agent that starts in `start`.
+    pub(crate) fn site<'site>(
+        &'site self,
+        root: &'site Path,
+        start: &'site Path,
+    ) -> ScaffoldSite<'site> {
+        ScaffoldSite {
+            root,
+            home: &self.home,
+            package: self.package.as_deref().unwrap_or_else(|| Path::new("")),
+            agent_dir: start,
+            hook_bin: self.hook_bin.as_deref(),
+            claude_config: self.claude_config.as_deref(),
+            cache_home: self.cache_home.as_deref(),
+            ide_env: self.ide_env.as_deref(),
+        }
+    }
+
+    /// The warning for a package that cannot be found, which the plugins it holds are then missing for.
+    pub(crate) const fn package_warning(&self) -> Option<&'static str> {
+        if self.package.is_none() {
+            Some(
+                "warning: cannot find the overbridge package (set OVERBRIDGE_PACKAGE); this workspace loads no overbridge plugins",
+            )
+        } else {
+            None
+        }
+    }
+}
+
 /// Write the files the agent reads for `ws`; what could not be read is reported on stderr.
 pub(crate) fn scaffold(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Failure> {
     let record = read_workspace(ctx, ws)?;
     let repos = repo_names(&record)?;
     let agent = agent_of(&record)?;
     let start = PathBuf::from(agent_dir(ctx, ws, &repos, &agent));
-    let home = PathBuf::from((ctx.var)("HOME").unwrap_or_default());
-    let package = package_dir(ctx.var);
-    let hook_bin = (ctx.var)("OVERBRIDGE_HOOK_BIN")
-        .filter(|text| !text.is_empty())
-        .or_else(|| on_path("ob-hook", ctx.var).map(|path| path.to_string_lossy().into_owned()));
-    let claude_config = (ctx.var)("CLAUDE_CONFIG_DIR");
-    let cache_home = (ctx.var)("XDG_CACHE_HOME");
-    let ide_env = (ctx.var)("OVERBRIDGE_IDE");
+    let files = SiteFiles::of(ctx);
     let warned = RefCell::new(Vec::new());
     let warn = |text: &str| warned.borrow_mut().push(text.to_owned());
 
-    if package.is_none() {
-        warn(
-            "warning: cannot find the overbridge package (set OVERBRIDGE_PACKAGE); this workspace loads no overbridge plugins",
-        );
+    if let Some(text) = files.package_warning() {
+        warn(text);
     }
-    let site = ScaffoldSite {
-        root: &ctx.env.root,
-        home: &home,
-        package: package.as_deref().unwrap_or_else(|| Path::new("")),
-        agent_dir: &start,
-        hook_bin: hook_bin.as_deref(),
-        claude_config: claude_config.as_deref(),
-        cache_home: cache_home.as_deref(),
-        ide_env: ide_env.as_deref(),
-    };
+    let site = files.site(&ctx.env.root, &start);
     let facts = ScaffoldWorkspace {
         name: ws,
         repos: &repos,
@@ -249,7 +293,7 @@ pub(crate) fn run_hooks(ctx: &mut Ctx<'_>, hook: Hook, context: &HookContext<'_>
 
 /// `overbridge add`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(words, &["ws"], &[])?;
+    let parsed = parse(words, &["ws"], &[])?;
 
     if parsed.positionals.is_empty() {
         return Err(Failure::say(USAGE));

@@ -29,7 +29,9 @@ fn hook_event(record: &Value, state: &State) -> Option<Event> {
         "PreToolUse" if !blocked => Some(Event::Hook(Hook::Working { action: tool })),
         "PostToolUse" if blocked => Some(Event::Hook(Hook::Resumed)),
         "UserPromptSubmit" | "PostToolUse" => Some(Event::Hook(Hook::Working { action: None })),
-        "PermissionRequest" => Some(Event::Hook(Hook::Blocked { on: blocker_of(tool.as_deref()) })),
+        "PermissionRequest" => Some(Event::Hook(Hook::Blocked {
+            on: blocker_of(tool.as_deref()),
+        })),
         "Stop" => Some(Event::Hook(Hook::Stopped)),
         "SessionEnd" => Some(Event::Hook(Hook::SessionEnd { unsaved: false })),
         _ => None,
@@ -54,7 +56,9 @@ fn check_events(record: &Value) -> Vec<Event> {
     let outcome = if record.get("exit").and_then(Value::as_i64) == Some(0) {
         CheckEvent::Passed
     } else {
-        CheckEvent::Failed { group: group.clone() }
+        CheckEvent::Failed {
+            group: group.clone(),
+        }
     };
 
     vec![

@@ -380,7 +380,7 @@ export const defaultConfig = (): ProjectConfig => ({
 });
 
 /** The sections whose crates own their keys: the parser lets them through and `overbridge config check` validates them. */
-const SECTION_NAMES = ["checkq"];
+const SECTION_NAMES = ["checkq", "life"];
 
 const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "browser", "pre-commit", "loop", "branch", "diff", "hooks", "buttons", "mcp-servers", "agent", "checkq"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
@@ -749,7 +749,7 @@ export interface ButtonSpec {
 const BUTTON_KEYS = ["id", "label", "status", "run", "url", "side"];
 
 /** `path` without a leading `./` or trailing `/`, so a configured prune path compares equal to what git lists. */
-export const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
 
 /** A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files. */
 function isPrunablePath(path: string): boolean {
@@ -1600,7 +1600,7 @@ const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings", "pty", "checkq"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings", "pty", "checkq", "life"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 

@@ -104,7 +104,7 @@ fn a_workspace_with_no_agent_pane_is_refused() -> Res<()> {
 }
 
 #[test]
-fn a_record_of_an_odd_shape_is_a_message_not_a_fallback() -> Res<()> {
+fn a_record_of_an_odd_shape_is_a_message_naming_the_fault() -> Res<()> {
     let world = world("send")?;
     let state = world.root.join(".overbridge/state.json");
     let odd =
@@ -115,7 +115,7 @@ fn a_record_of_an_odd_shape_is_a_message_not_a_fallback() -> Res<()> {
     let got = drive(&world, None, &words, &mux, &[])?;
 
     assert_eq!(got.code, 1);
-    assert!(got.err.contains("does not read"), "{}", got.err);
+    assert_eq!(got.err, "overbridge: state record has agent as false");
 
     Ok(())
 }

@@ -22,7 +22,7 @@ use ob_history::deps::{Claim, Deps};
 use ob_history::ordered::Ordered;
 use ob_history::prices::Prices;
 use ob_history::views::{self, Env, Options, Ran};
-use ob_history::{hooks, store};
+use ob_history::{hooks, lsp, store};
 
 mod export_cmd;
 mod links;
@@ -418,6 +418,16 @@ pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_
     }
 }
 
+/// The `lsp` view's stdout and stderr.
+fn lsp_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
+    let since = opts
+        .hours
+        .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
+    let text = lsp::report(meta, opts.ws.as_deref(), since, now, opts.json).ok()?;
+
+    Some((format!("{text}\n"), String::new()))
+}
+
 /// The `hooks` view's stdout and stderr.
 fn hooks_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
     let since = opts
@@ -463,6 +473,9 @@ fn answer(
 
     if opts.by.as_deref() == Some("hooks") && !opts.idle {
         return hooks_answer(opts, meta, now);
+    }
+    if opts.by.as_deref() == Some("lsp") && !opts.idle {
+        return lsp_answer(opts, meta, now);
     }
     let settings = settings(root);
     let queue = opts.by.as_deref() == Some("queue");
