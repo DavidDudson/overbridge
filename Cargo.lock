@@ -2054,6 +2054,7 @@ dependencies = [
 name = "ob-cli"
 version = "2.0.0"
 dependencies = [
+ "jiff",
  "ob-config",
  "ob-fs",
  "ob-git",
@@ -2332,6 +2333,7 @@ dependencies = [
 name = "ob-prlist"
 version = "2.0.0"
 dependencies = [
+ "jiff",
  "pretty_assertions",
  "regex",
  "serde_json",
