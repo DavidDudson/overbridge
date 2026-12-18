@@ -659,6 +659,52 @@
       },
       "x-reload": "hot",
       "x-scope": "root"
+    },
+    "gui-views": {
+      "additionalProperties": false,
+      "title": "GuiViewsSection",
+      "description": "How the GUI shell reads and refreshes the data views.",
+      "type": "object",
+      "properties": {
+        "request-timeout": {
+          "description": "How long one read or refresh request to the server may take before it is given up as failed.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "5s"
+        },
+        "reconnect-delay": {
+          "description": "How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "1s"
+        },
+        "reconnect-max": {
+          "description": "The longest wait between two attempts to open the change stream while the server is away.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "30s"
+        },
+        "config-timeout": {
+          "description": "How long `overbridge config show` may run when the shell reads the settings and a button's command.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "10s"
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
     }
   }
 }

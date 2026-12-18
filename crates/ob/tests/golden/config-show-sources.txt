@@ -40,3 +40,7 @@ lsp.restart.window: 10m  # default
 lsp.polite: true  # default
 lsp.servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]  # default
 state.rows: []  # default
+gui-views.request-timeout: 5s  # default
+gui-views.reconnect-delay: 1s  # default
+gui-views.reconnect-max: 30s  # default
+gui-views.config-timeout: 10s  # default

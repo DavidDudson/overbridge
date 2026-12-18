@@ -79,3 +79,16 @@ Reload: hot. Set from: the root config.yml only.
 | key | type | default | description |
 |---|---|---|---|
 | `state.rows` | array | `[]` | One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused. |
+
+## gui-views
+
+How the GUI shell reads and refreshes the data views.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `gui-views.request-timeout` | string (such as 30s) | `"5s"` | How long one read or refresh request to the server may take before it is given up as failed. |
+| `gui-views.reconnect-delay` | string (such as 30s) | `"1s"` | How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`. |
+| `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
+| `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long `overbridge config show` may run when the shell reads the settings and a button's command. |
