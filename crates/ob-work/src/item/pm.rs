@@ -18,6 +18,9 @@ use serde_json::{Value, json};
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(60);
 
+/// How many levels a Jira lineage climbs at most.
+const LINEAGE_MAX: usize = 5;
+
 /// How long a branch name's slug is, at most.
 const SLUG_MAX: usize = 40;
 
@@ -123,6 +126,7 @@ pub(crate) struct Settings {
     url: Option<String>,
     branch: Option<String>,
     branch_types: Vec<(String, String)>,
+    block: Value,
 }
 
 impl Settings {
@@ -150,6 +154,7 @@ impl Settings {
             url: text("url").map(str::to_owned),
             branch: text("branch").map(str::to_owned),
             branch_types,
+            block: block.clone(),
         })
     }
 }
@@ -464,6 +469,16 @@ impl<'run> Provider<'run> {
 
     /// A branch name for an item: the `project-management.branch` template, or the tracker's own.
     pub(crate) fn branch_name(&self, id: &str, title: &str) -> Result<String, Refusal> {
+        self.branch_name_stamped(id, title, None)
+    }
+
+    /// [`Self::branch_name`] ending in `-<stamp>`, the slug cut to make room for it.
+    pub(crate) fn branch_name_stamped(
+        &self,
+        id: &str,
+        title: &str,
+        stamp: Option<&str>,
+    ) -> Result<String, Refusal> {
         // built from parts: whole literals trip clippy's formatting-argument lint, and these are templates, not format strings
         let default = match self.settings.kind {
             Kind::Github => ["{number", "}-{slug}"].concat(),
@@ -476,16 +491,112 @@ impl<'run> Provider<'run> {
         } else {
             String::new()
         };
-
-        Ok(render(
+        let room = stamp.map_or(SLUG_MAX, |text| {
+            SLUG_MAX.saturating_sub(text.chars().count().saturating_add(1))
+        });
+        let name = render(
             template,
             &[
                 ("id", id.as_str()),
                 ("number", trailing_number(&id)),
-                ("slug", slug(title, SLUG_MAX).as_str()),
+                ("slug", slug(title, room).as_str()),
                 ("type", kind.as_str()),
             ],
-        ))
+        );
+
+        Ok(stamp.map_or_else(|| name.clone(), |text| format!("{name}-{text}")))
+    }
+
+    /// Whether this tracker is GitHub.
+    pub(crate) const fn is_github(&self) -> bool {
+        matches!(self.settings.kind, Kind::Github)
+    }
+
+    /// The id of the item a branch names, empty when it names none.
+    pub(crate) fn id_from_branch(&self, branch: &str) -> String {
+        ob_ws::item_id_of(Some(&self.settings.block), Some(branch))
+    }
+
+    /// The item and the items above it, top first, as `{id,title,status,url}`.
+    pub(crate) fn lineage(&self, id: &str) -> Result<Vec<Value>, Refusal> {
+        match self.settings.kind {
+            Kind::Github => self.issue_node(id),
+            Kind::Jira => Ok(self.climb(&self.normalize(id), &[])),
+        }
+    }
+
+    fn issue_node(&self, id: &str) -> Result<Vec<Value>, Refusal> {
+        let number = id.strip_prefix('#').unwrap_or(id);
+
+        if !is_digits(number) {
+            return Ok(Vec::new());
+        }
+        let repo = self.repo()?;
+        let said = self
+            .cli
+            .run("gh", &["api", &format!("repos/{repo}/issues/{number}")]);
+
+        if !said.ok || said.stdout.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Ok(issue) = serde_json::from_str::<Value>(&said.stdout) else {
+            return Ok(Vec::new());
+        };
+        let Some(title) = issue.get("title").and_then(Value::as_str) else {
+            return Ok(Vec::new());
+        };
+
+        if issue.get("pull_request").is_some() {
+            return Ok(Vec::new());
+        }
+        let status = issue
+            .get("state")
+            .and_then(Value::as_str)
+            .map_or_else(String::new, str::to_lowercase);
+        let url = issue.get("html_url").and_then(Value::as_str).map_or_else(
+            || format!("https://github.com/{repo}/issues/{number}"),
+            str::to_owned,
+        );
+
+        Ok(vec![
+            json!({"id": number, "title": title, "status": status, "url": url}),
+        ])
+    }
+
+    /// `key` and its parents, top first; stops at a ticket it cannot read, a loop or five levels.
+    fn climb(&self, key: &str, seen: &[String]) -> Vec<Value> {
+        if seen.len() >= LINEAGE_MAX || seen.iter().any(|held| held == key) {
+            return Vec::new();
+        }
+        let Some(raw) = self.ticket(key) else {
+            return Vec::new();
+        };
+        let text = |pointer: &str| {
+            raw.pointer(pointer)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let node = json!({
+            "id": key,
+            "title": text("/fields/summary"),
+            "status": text("/fields/status/name"),
+            "url": self.browse(key),
+        });
+        let mut above = raw
+            .pointer("/fields/parent/key")
+            .and_then(Value::as_str)
+            .map_or_default(|parent| {
+                let mut path = seen.to_vec();
+
+                path.push(key.to_owned());
+
+                self.climb(parent, &path)
+            });
+
+        above.push(node);
+
+        above
     }
 }
 
