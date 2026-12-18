@@ -1,15 +1,19 @@
 //! The emulator: bytes in, [`Snapshot`] and [`Notice`]s out.
 
 use std::fmt;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::cell::{Cell, Flags};
-use alacritty_terminal::term::{Config, RenderableCursor, Term};
-use alacritty_terminal::vte::ansi::{Color, CursorShape as EmulatorShape, NamedColor, Processor};
+use alacritty_terminal::term::{ClipboardType, Config, RenderableCursor, Term};
+use alacritty_terminal::vte::ansi::{
+    Color, CursorShape as EmulatorShape, NamedColor, Processor, Rgb,
+};
 
+use crate::modes::InputModes;
 use crate::snapshot::{Cursor, CursorShape, Intensity, Paint, Run, Snapshot, Style};
 
 /// Scrollback lines kept unless the caller says otherwise.
@@ -43,7 +47,70 @@ pub enum Notice {
     Bell,
     /// Bytes to write back to the program, such as the answer to a device attributes query.
     Reply(Vec<u8>),
+    /// The program asked the host to copy text (OSC 52). Only copying is honoured; a program cannot read the
+    /// clipboard.
+    Clipboard {
+        /// Which clipboard.
+        target: ClipboardTarget,
+        /// What to copy.
+        text: String,
+    },
+    /// The program asked for a colour of the theme (OSC 4, 10, 11 or 12); answer with [`ColorQuery::reply`].
+    ColorRequest(ColorQuery),
 }
+
+/// Which clipboard a copy request names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClipboardTarget {
+    /// The system clipboard.
+    Clipboard,
+    /// The primary selection, where the platform has one.
+    Primary,
+}
+
+/// A program's question about a theme colour, with the way to answer it.
+#[derive(Clone)]
+pub struct ColorQuery {
+    index: usize,
+    format: Arc<dyn Fn(Rgb) -> String + Send + Sync>,
+}
+
+impl ColorQuery {
+    /// The palette slot asked about: 0 to 255 for the palette, 256 the foreground, 257 the background and 258 the
+    /// cursor.
+    #[must_use]
+    pub const fn index(&self) -> usize {
+        self.index
+    }
+
+    /// The bytes that answer the question with this colour.
+    #[must_use]
+    pub fn reply(&self, red: u8, green: u8, blue: u8) -> Vec<u8> {
+        (self.format)(Rgb {
+            r: red,
+            g: green,
+            b: blue,
+        })
+        .into_bytes()
+    }
+}
+
+impl fmt::Debug for ColorQuery {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ColorQuery")
+            .field("index", &self.index)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for ColorQuery {
+    fn eq(&self, other: &Self) -> bool {
+        self.index == other.index
+    }
+}
+
+impl Eq for ColorQuery {}
 
 /// Forwards the emulator's events to the [`Screen`] that owns the receiver.
 struct Sink(Sender<Event>);
@@ -110,6 +177,7 @@ impl Screen {
         let (sender, events) = channel();
         let emulator = Config {
             scrolling_history: config.scrollback_lines,
+            kitty_keyboard: true,
             ..Config::default()
         };
         Self {
@@ -160,6 +228,12 @@ impl Screen {
         std::mem::take(&mut self.notices)
     }
 
+    /// The modes input encoding reads: cursor keys, paste, focus, mouse and the kitty keyboard flags.
+    #[must_use]
+    pub fn input_modes(&self) -> InputModes {
+        InputModes::from_term(*self.term.mode())
+    }
+
     /// The visible grid.
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
@@ -197,15 +271,27 @@ fn notice_of(event: Event) -> Option<Notice> {
         Event::ResetTitle => Some(Notice::ResetTitle),
         Event::Bell => Some(Notice::Bell),
         Event::PtyWrite(text) => Some(Notice::Reply(text.into_bytes())),
+        Event::ClipboardStore(kind, text) => Some(Notice::Clipboard {
+            target: target_of(kind),
+            text,
+        }),
+        Event::ColorRequest(index, format) => {
+            Some(Notice::ColorRequest(ColorQuery { index, format }))
+        }
         Event::MouseCursorDirty
-        | Event::ClipboardStore(..)
         | Event::ClipboardLoad(..)
-        | Event::ColorRequest(..)
         | Event::TextAreaSizeRequest(_)
         | Event::CursorBlinkingChange
         | Event::Wakeup
         | Event::Exit
         | Event::ChildExit(_) => None,
+    }
+}
+
+const fn target_of(kind: ClipboardType) -> ClipboardTarget {
+    match kind {
+        ClipboardType::Clipboard => ClipboardTarget::Clipboard,
+        ClipboardType::Selection => ClipboardTarget::Primary,
     }
 }
 
