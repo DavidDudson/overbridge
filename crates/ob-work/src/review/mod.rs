@@ -4,6 +4,9 @@
 //! a held file this port reads differently) is `Exit::Fallback`: the TypeScript CLI words the error.
 
 mod held;
+mod hold;
+#[cfg(test)]
+mod hold_tests;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -54,25 +57,34 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
     Some(found)
 }
 
+/// The review environment `ws` holds in `state.json`: its truthy `review` value.
+fn review_value(env: &Env, ws: &str) -> Option<Value> {
+    let raw = std::fs::read_to_string(env.meta().join("state.json")).ok()?;
+    let state = serde_json::from_str::<Value>(&raw).ok()?;
+    let review = state.get("workspaces")?.get(ws)?.get("review")?.clone();
+    let truthy = match &review {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(text) => !text.is_empty(),
+        Value::Number(number) => number.as_f64().is_some_and(|found| found != 0.0),
+        Value::Bool(true) | Value::Array(_) | Value::Object(_) => true,
+    };
+
+    truthy.then_some(review)
+}
+
 /// Whether `ws` is a review environment in `state.json`.
 fn is_review_environment(env: &Env, ws: &str) -> bool {
-    let Ok(raw) = std::fs::read_to_string(env.meta().join("state.json")) else {
-        return false;
-    };
-    let Ok(state) = serde_json::from_str::<Value>(&raw) else {
-        return false;
-    };
-    let review = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .and_then(|found| found.get("review"));
+    review_value(env, ws).is_some()
+}
 
-    match review {
-        None | Some(Value::Null | Value::Bool(false)) => false,
-        Some(Value::String(text)) => !text.is_empty(),
-        Some(Value::Number(number)) => number.as_f64().is_some_and(|found| found != 0.0),
-        Some(Value::Bool(true) | Value::Array(_) | Value::Object(_)) => true,
-    }
+/// The PR under review in `ws`: its `owner/name` and number. None when it is not a review environment or the record is not that shape.
+fn review_of(env: &Env, ws: &str) -> Option<(String, i64)> {
+    let review = review_value(env, ws)?;
+
+    Some((
+        review.get("slug")?.as_str()?.to_owned(),
+        review.get("pr")?.as_i64()?,
+    ))
 }
 
 /// The review environment a command acts on: `--ws`, else the workspace it runs in.
@@ -193,6 +205,7 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
+        ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
         ["toggle", ..] if under_agent() => Exit::Fallback,
         ["toggle", rest @ ..] => toggle(env, rest, io),
         _ => Exit::Fallback,

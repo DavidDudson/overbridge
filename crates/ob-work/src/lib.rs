@@ -81,6 +81,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["review", "status"],
     &["review", "show"],
     &["review", "toggle"],
+    &["review", "hold"],
     &["stack", "verify"],
     &["silence"],
     &["init"],

@@ -21,7 +21,7 @@ impl Severity {
         }
     }
 
-    fn from_name(text: &str) -> Option<Self> {
+    pub(super) fn from_name(text: &str) -> Option<Self> {
         [Self::ChangeRequested, Self::Nit, Self::Future]
             .into_iter()
             .find(|severity| severity.name() == text)
