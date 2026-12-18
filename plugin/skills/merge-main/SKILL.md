@@ -79,7 +79,8 @@ Run the repo's checks on what changed (`overbridge config get commands.typecheck
 **Rebase:** compare with the backup so nothing was lost:
 `git range-diff origin/<default>...<branch>-pre-rebase-backup origin/<default>...HEAD`. The rewrite changes
 published history, so show the range-diff result and ask the user once before
-`git push --force-with-lease`. If rejected, fetch, read what they added and
+`git push --force-with-lease`. With no one to answer (a watch-started run), do not push: report the range-diff and
+the backup ref and leave the push to the user. If rejected, fetch, read what they added and
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
@@ -97,5 +98,5 @@ overbridge pr context --fresh     # merge state and conflict facts for the pushe
 
 - Never resolve a conflict you do not understand. Ask.
 - Never take one side wholesale without reading the other.
-- Never force-push in merge mode; in rebase mode only with a lease.
+- Never force-push in merge mode; in rebase mode only with a lease, after the user confirms.
 - Report what you resolved and how (per file or commit), and anything unsure.
