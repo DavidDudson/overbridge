@@ -344,7 +344,7 @@ fn reason_of(out: &GhOut) -> String {
         .join(" ")
 }
 
-/// The cache: one small JSON file per log under `dir`; every failure is a miss, and the newest [`KEPT_FILES`] are kept.
+/// The cache: one small JSON file per log under `dir`; every failure is a miss, and the newest `KEPT_FILES` are kept.
 #[derive(Debug)]
 pub struct LogStore {
     dir: PathBuf,
