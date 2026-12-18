@@ -1,0 +1,111 @@
+{
+  "reaped": "/r/.overbridge/reaped",
+  "cases": [
+    {
+      "name": "full",
+      "report": {
+        "orphans": [
+          {
+            "ws": "gone-a",
+            "pids": [
+              11
+            ]
+          },
+          {
+            "ws": "gone-b",
+            "pids": [
+              21,
+              22
+            ]
+          }
+        ],
+        "husks": [
+          "gone-c"
+        ],
+        "failed": [
+          {
+            "ws": "gone-d",
+            "error": "EXDEV: cross-device link"
+          }
+        ]
+      },
+      "dryRun": false,
+      "text": "killed 1 process of gone workspace gone-a (11)\nkilled 2 processes of gone workspace gone-b (21, 22)\nmoved the folder of gone workspace gone-c, which held no workspace, to /r/.overbridge/reaped\ncould not move the folder of gone workspace gone-d: EXDEV: cross-device link"
+    },
+    {
+      "name": "full",
+      "report": {
+        "orphans": [
+          {
+            "ws": "gone-a",
+            "pids": [
+              11
+            ]
+          },
+          {
+            "ws": "gone-b",
+            "pids": [
+              21,
+              22
+            ]
+          }
+        ],
+        "husks": [
+          "gone-c"
+        ],
+        "failed": [
+          {
+            "ws": "gone-d",
+            "error": "EXDEV: cross-device link"
+          }
+        ]
+      },
+      "dryRun": true,
+      "text": "would kill 1 process of gone workspace gone-a (11)\nwould kill 2 processes of gone workspace gone-b (21, 22)\nwould move the folder of gone workspace gone-c, which held no workspace, to /r/.overbridge/reaped\ncould not move the folder of gone workspace gone-d: EXDEV: cross-device link"
+    },
+    {
+      "name": "empty",
+      "report": {
+        "orphans": [],
+        "husks": [],
+        "failed": []
+      },
+      "dryRun": false,
+      "text": "nothing to reap"
+    },
+    {
+      "name": "empty",
+      "report": {
+        "orphans": [],
+        "husks": [],
+        "failed": []
+      },
+      "dryRun": true,
+      "text": "nothing to reap"
+    },
+    {
+      "name": "husk",
+      "report": {
+        "orphans": [],
+        "husks": [
+          "x"
+        ],
+        "failed": []
+      },
+      "dryRun": false,
+      "text": "moved the folder of gone workspace x, which held no workspace, to /r/.overbridge/reaped"
+    },
+    {
+      "name": "husk",
+      "report": {
+        "orphans": [],
+        "husks": [
+          "x"
+        ],
+        "failed": []
+      },
+      "dryRun": true,
+      "text": "would move the folder of gone workspace x, which held no workspace, to /r/.overbridge/reaped"
+    }
+  ]
+}

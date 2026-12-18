@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
-use ob_gh::LogTarget;
+use crate::context::LogTarget;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -26,13 +26,13 @@ const GH_LIMIT: Duration = Duration::from_secs(60);
 
 /// One failing step of a log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Section {
-    pub(crate) job: String,
-    pub(crate) step: String,
+pub struct Section {
+    pub job: String,
+    pub step: String,
     /// The last lines of the step, cleaned.
-    pub(crate) lines: Vec<String>,
+    pub lines: Vec<String>,
     /// Lines the step had before the cut.
-    pub(crate) total: usize,
+    pub total: usize,
 }
 
 /// The length of the colour code or cursor sequence at the start of `rest`.
@@ -228,7 +228,8 @@ pub(crate) fn parse_failed_log(raw: &str, keep: usize) -> Vec<Section> {
 }
 
 /// The text `ci logs` prints for sections: step header, then the last `tail` lines of each.
-pub(crate) fn render_sections(sections: &[Section], tail: usize) -> String {
+#[must_use]
+pub fn render_sections(sections: &[Section], tail: usize) -> String {
     let mut blocks: Vec<String> = sections
         .iter()
         .take(MAX_SECTIONS)
@@ -344,7 +345,8 @@ fn reason_of(out: &GhOut) -> String {
 }
 
 /// The cache: one small JSON file per log under `dir`; every failure is a miss, and the newest [`KEPT_FILES`] are kept.
-pub(crate) struct LogStore {
+#[derive(Debug)]
+pub struct LogStore {
     dir: PathBuf,
 }
 
@@ -356,7 +358,8 @@ struct Stored {
 }
 
 impl LogStore {
-    pub(crate) fn new(meta: &Path) -> Self {
+    #[must_use]
+    pub fn new(meta: &Path) -> Self {
         Self {
             dir: meta.join("ci-logs"),
         }
@@ -421,13 +424,13 @@ impl LogStore {
 
 /// Why a log could not be read, worded as `gh` worded it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct LogError(pub(crate) String);
+pub struct LogError(pub String);
 
 /// A failed job's trimmed log (cached for good) or a run's (cached once complete); live and uncached while it runs.
 ///
 /// # Errors
 /// Why the log could not be read: what `gh` said, a rate limit among it.
-pub(crate) fn fetch_logs(
+pub fn fetch_logs(
     store: &LogStore,
     slug: &str,
     target: &LogTarget,
