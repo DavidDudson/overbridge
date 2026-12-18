@@ -18,9 +18,9 @@ pub enum LawViolation {
         /// The type under test.
         ty: &'static str,
         /// The input text.
-        input: String,
+        input: Box<str>,
         /// The error `FromStr` or `TryFrom` returned.
-        error: String,
+        error: Box<str>,
     },
     /// An input the table says is invalid was accepted.
     #[error("{ty}: {input} should be rejected but was accepted")]
@@ -28,7 +28,7 @@ pub enum LawViolation {
         /// The type under test.
         ty: &'static str,
         /// The input, as `Debug` text.
-        input: String,
+        input: Box<str>,
     },
     /// `Display` of the parsed value is not the input text.
     #[error("{ty}: '{input}' displays as '{shown}'")]
@@ -36,9 +36,9 @@ pub enum LawViolation {
         /// The type under test.
         ty: &'static str,
         /// The input text.
-        input: String,
+        input: Box<str>,
         /// What `Display` printed.
-        shown: String,
+        shown: Box<str>,
     },
     /// Parsing what `Display` printed gave a different value.
     #[error("{ty}: '{input}' does not survive parse, display, parse")]
@@ -46,7 +46,7 @@ pub enum LawViolation {
         /// The type under test.
         ty: &'static str,
         /// The input text.
-        input: String,
+        input: Box<str>,
     },
 }
 
@@ -64,21 +64,21 @@ where
     for input in canonical {
         let value = input.parse::<T>().map_err(|err| LawViolation::Rejected {
             ty,
-            input: (*input).to_owned(),
-            error: err.to_string(),
+            input: (*input).into(),
+            error: err.to_string().into(),
         })?;
         let shown = value.to_string();
         if shown != *input {
             return Err(LawViolation::DisplayMismatch {
                 ty,
-                input: (*input).to_owned(),
-                shown,
+                input: (*input).into(),
+                shown: shown.into(),
             });
         }
         if shown.parse::<T>().ok().as_ref() != Some(&value) {
             return Err(LawViolation::NotStable {
                 ty,
-                input: (*input).to_owned(),
+                input: (*input).into(),
             });
         }
     }
@@ -102,14 +102,14 @@ where
             (Ok(_), false) => {
                 return Err(LawViolation::Accepted {
                     ty,
-                    input: format!("{input:?}"),
+                    input: format!("{input:?}").into(),
                 });
             }
             (Err(err), true) => {
                 return Err(LawViolation::Rejected {
                     ty,
-                    input: (*input).to_owned(),
-                    error: err.to_string(),
+                    input: (*input).into(),
+                    error: err.to_string().into(),
                 });
             }
         }
@@ -135,14 +135,14 @@ where
             (Ok(_), false) => {
                 return Err(LawViolation::Accepted {
                     ty,
-                    input: format!("{raw:?}"),
+                    input: format!("{raw:?}").into(),
                 });
             }
             (Err(err), true) => {
                 return Err(LawViolation::Rejected {
                     ty,
-                    input: format!("{raw:?}"),
-                    error: err.to_string(),
+                    input: format!("{raw:?}").into(),
+                    error: err.to_string().into(),
                 });
             }
         }

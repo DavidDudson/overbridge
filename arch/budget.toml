@@ -1,9 +1,11 @@
 # Compile-time and dependency budget, read by `cargo xtask budget` (`just rust-budget`).
 # Raising a number or an allow-list entry is a reviewed diff: say why in the PR.
 #
-# Report-only until 2026-12-29 (two weeks of CI numbers), then `mode = "block"` in its own PR,
-# with the time cap set from the CI runs. Baseline measured 2026-12-15 on a local 16-thread machine.
-mode = "report"
+# The crate count and the proc-macro list block now (they are exact, so they never flake on a shared runner).
+# Wall time stays report-only (`time-mode`) until 2026-12-29, two weeks of CI numbers; then `time-mode = "block"`
+# in its own PR, with `max-check-seconds` set from the CI runs. Baseline measured 2026-12-15 on a local 16-thread machine.
+mode = "block"
+time-mode = "report"
 
 # Unique `name version` crates in `cargo tree` for x86_64-unknown-linux-gnu, workspace members
 # left out. Measured 263 on main at 2026-12-15 (255 before the ob-pty, ob-turn and guard crates landed); the cap leaves room for a few small crates, not a framework.
@@ -39,7 +41,7 @@ proc-macro-allow = [
 # is capped below. A GUI crate (the shell, a pane crate) is added to `crates` in the PR that creates it.
 [gui]
 # ob-terminal (alacritty_terminal without its serde feature, serde_json without preserve_order) adds nothing GPUI does not already pull in beyond a few crates; measured 451 of 460 unique crates with it.
-crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui"]
+crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
 # Measured with the window scaffold alone: 441 crates and 37 proc-macros (GPUI with its wgpu, font, Wayland/X11 and portal stack).
 # The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.
 max-unique-crates = 460

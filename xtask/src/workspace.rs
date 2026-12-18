@@ -115,7 +115,7 @@ fn parse_all(
     for path in paths {
         match source::File::parse(&relative(root, &path), &read(&path)?) {
             Ok(file) => files.push(file),
-            Err(violation) => found.push(violation),
+            Err(violation) => found.push(*violation),
         }
     }
     Ok(files)

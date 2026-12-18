@@ -186,13 +186,13 @@ static INFRA: LazyLock<Vec<Regex>> = LazyLock::new(|| {
 
 /// Whether a failed check's log tail reads as infrastructure rather than this branch's code. Conservative: no match is `fail`.
 #[must_use]
-pub fn looks_infra(tail: &str) -> bool {
+pub(crate) fn looks_infra(tail: &str) -> bool {
     INFRA.iter().any(|re| re.is_match(tail))
 }
 
 /// The class of a failed row: `cancel` for a cancelled run, `infra` when its log tail looks like it, else `fail`.
 #[must_use]
-pub fn classify(bucket: CheckBucket, tail: &str) -> FailClass {
+pub(crate) fn classify(bucket: CheckBucket, tail: &str) -> FailClass {
     if bucket == CheckBucket::Cancel {
         FailClass::Cancel
     } else if looks_infra(tail) {

@@ -19,9 +19,9 @@ use crate::query::{
 use crate::rate::{RateGate, system_clock};
 
 /// Most numbers one items request may name.
-pub const MAX_NUMBERS: usize = 200;
+pub(crate) const MAX_NUMBERS: usize = 200;
 /// Most items one list request may ask for.
-pub const MAX_LIST: usize = 100;
+pub(crate) const MAX_LIST: usize = 100;
 const MAX_HEADS: usize = 50;
 const MAX_QUERY_CHARS: usize = 1000;
 

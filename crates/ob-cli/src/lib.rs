@@ -26,9 +26,9 @@ pub mod repos;
 pub mod stack;
 pub mod status;
 pub mod table;
-pub mod top_json;
 mod top_buttons;
 mod top_item;
+pub mod top_json;
 mod top_prs;
 pub mod top_refresh;
 pub mod worklist;
@@ -90,7 +90,7 @@ pub fn run_with_sections(
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => {
             return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)
-                .map_or_else(Outcome::Failed, Outcome::Done);
+                .map_or_else(|failure| Outcome::Failed(failure.to_string()), Outcome::Done);
         }
         ["worklist", "show", ..] => {
             return worklist::show(env, git)
@@ -104,7 +104,8 @@ pub fn run_with_sections(
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))
         }
         ["native-tools", rest @ ..] => {
-            return native_tools::run(rest).map_or_else(Outcome::Failed, Outcome::Done);
+            return native_tools::run(rest)
+                .map_or_else(|failure| Outcome::Failed(failure.to_string()), Outcome::Done);
         }
         _ => None,
     };

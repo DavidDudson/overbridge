@@ -5,13 +5,13 @@
 use std::fs;
 use std::path::Path;
 
-use ob_proto::gui::PrStatus;
 use ob_proto::agent::AgentState;
+use ob_proto::gui::PrStatus;
 use ob_state::{AgentFacts, CheckFacts, Facts, Marks, PhaseFacts, PrFacts, WatchFacts};
 use serde::Deserialize;
 
-use crate::sidebar::{AgentIn, StateIn};
 use crate::caches;
+use crate::sidebar::{AgentIn, StateIn};
 
 /// What a check ticket says; only its owner writes it, so only these fields are read.
 #[derive(Debug, Deserialize)]
@@ -56,7 +56,10 @@ fn phase_facts(meta: &Path, ws: &str) -> Option<PhaseFacts> {
     let text = fs::read_to_string(meta.join("phase").join(format!("{ws}.json"))).ok()?;
     let file: PhaseFile = serde_json::from_str(&text).ok()?;
 
-    Some(PhaseFacts { phase: file.phase, findings: None })
+    Some(PhaseFacts {
+        phase: file.phase,
+        findings: None,
+    })
 }
 
 /// `ws`'s tickets in the check queue, oldest first; the ones before a queued ticket are the ones ahead of it.
@@ -130,8 +133,7 @@ fn watch_facts(state: &StateIn, ws: &str) -> Option<WatchFacts> {
     let entry = state.watching.iter().find(|(_, entry)| entry.ws == ws)?;
     let (key, watched) = entry;
     let stuck = state.nudges.values().any(|nudge| {
-        nudge.flagged.is_some()
-            && nudge.prs.iter().any(|pr| pr.eq_ignore_ascii_case(key))
+        nudge.flagged.is_some() && nudge.prs.iter().any(|pr| pr.eq_ignore_ascii_case(key))
     });
     let mark = if watched.paused.is_some() {
         "paused"
@@ -141,7 +143,10 @@ fn watch_facts(state: &StateIn, ws: &str) -> Option<WatchFacts> {
         "watching"
     };
 
-    Some(WatchFacts { mark: mark.to_owned(), what: None })
+    Some(WatchFacts {
+        mark: mark.to_owned(),
+        what: None,
+    })
 }
 
 /// Everything the meta directory knows of `ws`. `requests` is how many requests of the workspace await an answer.
@@ -159,7 +164,10 @@ pub(crate) fn gather(
         checks: check_facts(meta, ws),
         pr: pr_facts(meta, ws),
         watch: watch_facts(state, ws),
-        marks: Marks { requests, ..Marks::default() },
+        marks: Marks {
+            requests,
+            ..Marks::default()
+        },
         layers_open: 0,
     }
 }

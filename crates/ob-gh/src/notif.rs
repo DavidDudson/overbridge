@@ -4,9 +4,8 @@
 use std::collections::BTreeSet;
 
 pub use ob_prlist::{
-    DEFAULT_POLL_SECONDS, MAX_POLL_SECONDS, NOTIFS_PER_PAGE, NotifAnswer, NotifState, NotifVerdict,
-    is_quiet, judge_notifs, notif_request, notif_state_path, read_notif_state, watched_keys,
-    write_notif_state,
+    NotifAnswer, NotifState, NotifVerdict, is_quiet, judge_notifs, notif_request, read_notif_state,
+    watched_keys, write_notif_state,
 };
 
 use crate::client::{GhClient, GhError, RestReply};

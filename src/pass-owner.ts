@@ -3,9 +3,6 @@ import { join } from "node:path";
 import { isPassName, type PassName } from "./pass-schedule";
 import { isNumber, isRecord, isString } from "./util";
 
-/** `<meta>/obd-passes.json`: the passes the Rust daemon `obd` runs in-process, rewritten by it after each clean tick. */
-const passMarkerPath = (meta: string) => join(meta, "obd-passes.json");
-
 /** What obd can own: the tick passes, and the live stats export, which has its own timer in both servers. */
 export type OwnedPass = PassName | "export";
 
@@ -58,12 +55,3 @@ export function obdOwnsWatch(meta: string, alive: (pid: number) => boolean, now 
 
 /** `due` without the passes obd runs. */
 export const withoutOwned = (due: readonly PassName[], owned: ReadonlySet<OwnedPass>): PassName[] => due.filter((p) => !owned.has(p));
-
-/** The passes obd runs now, read from the meta dir. */
-export function readOwnedPasses(meta: string, alive: (pid: number) => boolean, now = Date.now()): ReadonlySet<OwnedPass> {
-  try {
-    return ownedPasses(readFileSync(passMarkerPath(meta), "utf8"), alive, now);
-  } catch {
-    return new Set();
-  }
-}

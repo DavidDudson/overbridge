@@ -15,9 +15,9 @@ use crate::context::{
 use crate::query::Parsed;
 
 /// Failing checks whose log is read per bundle.
-pub const MAX_LOGS: usize = 6;
+pub(crate) const MAX_LOGS: usize = 6;
 /// Log lines kept per failing check in the file; the render cuts it further unless `--full`.
-pub const LOG_LINES: usize = 120;
+pub(crate) const LOG_LINES: usize = 120;
 
 /// What the store reads and writes, injected.
 pub trait ContextDeps: Send + Sync + 'static {

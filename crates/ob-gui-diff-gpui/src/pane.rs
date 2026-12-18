@@ -1,0 +1,342 @@
+//! The diff pane on the shell's `Pane` trait. State and logic stay in `ob-gui-diff`; this file maps a window of
+//! rows to GPUI elements, and nothing else in the crate names the toolkit.
+
+use gpui::{
+    AnyElement, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div, px, rgb,
+};
+use ob_diff::FileDiff;
+use ob_diffview::{Mode, SpanCache};
+use ob_gui_api::{Key, KeyOutcome, Pane, Size, Theme, Token};
+use ob_gui_diff::{DiffState, Mark};
+
+use crate::keys::{Effect, apply, command};
+use crate::rows::{Cell, RowView, Tone, row_view};
+
+/// Spaces a tab is drawn as.
+const TAB_COLUMNS: usize = 4;
+
+/// Tunables of the pane. Every field has a default.
+#[derive(Debug, Clone)]
+pub struct DiffConfig {
+    /// Monospace font family.
+    pub font_family: SharedString,
+    /// Font size in pixels.
+    pub font_size: f32,
+    /// Height of a row in pixels.
+    pub row_height: u16,
+    /// Width of a line-number column in pixels.
+    pub number_width: f32,
+    /// Width of the change bar at the left of a row in pixels.
+    pub bar_width: f32,
+    /// Width of the minimap strip in pixels.
+    pub minimap_width: f32,
+    /// Word-diff pairs kept between frames.
+    pub span_cache: usize,
+}
+
+impl Default for DiffConfig {
+    fn default() -> Self {
+        Self {
+            font_family: SharedString::from("monospace"),
+            font_size: 13.0,
+            row_height: 20,
+            number_width: 44.0,
+            bar_width: 3.0,
+            minimap_width: 6.0,
+            span_cache: 4096,
+        }
+    }
+}
+
+/// How many whole rows fit in `pixels`; at least one.
+fn rows_that_fit(pixels: u32, row_height: u16) -> usize {
+    let rows = pixels.checked_div(u32::from(row_height)).unwrap_or(pixels);
+    usize::try_from(rows).unwrap_or(usize::MAX).max(1)
+}
+
+/// Text as drawn: tabs become spaces and spaces do not collapse.
+fn display(text: &str) -> String {
+    text.replace('\t', &" ".repeat(TAB_COLUMNS))
+        .replace(' ', "\u{a0}")
+}
+
+/// The diff pane: a window of rows over a [`DiffState`], a change bar per row and a minimap strip.
+#[derive(Debug)]
+pub struct DiffPane {
+    state: DiffState,
+    theme: Theme,
+    config: DiffConfig,
+    cache: SpanCache,
+    rows: usize,
+    effects: Vec<Effect>,
+}
+
+impl DiffPane {
+    /// A pane over `files`, split view, sized to one row until the shell resizes it.
+    #[must_use]
+    pub fn new(files: Vec<FileDiff>, theme: Theme, config: DiffConfig) -> Self {
+        let cache = SpanCache::new(config.span_cache);
+        Self {
+            state: DiffState::new(files, Mode::Split),
+            theme,
+            config,
+            cache,
+            rows: 1,
+            effects: Vec::new(),
+        }
+    }
+
+    /// Shows a new diff in the current mode, from the top.
+    pub fn set_files(&mut self, files: Vec<FileDiff>) {
+        self.state = DiffState::new(files, self.state.mode());
+    }
+
+    /// Scrolls the window by `rows` (negative is up), as a wheel does.
+    pub fn scroll(&mut self, rows: i32) {
+        let by = usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX);
+        let step = if rows < 0 {
+            ob_gui_diff::Move::Up(by)
+        } else {
+            ob_gui_diff::Move::Down(by)
+        };
+        self.state.scroll(step, self.rows);
+    }
+
+    /// What the keys since the last call asked the shell to do (copy, stage, unstage, revert), oldest first.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+
+    /// The state, for the shell to read the cursor's file or hunk.
+    #[must_use]
+    pub const fn state(&self) -> &DiffState {
+        &self.state
+    }
+
+    fn colour(&self, token: Token) -> gpui::Rgba {
+        rgb(self.theme.color(token).hex())
+    }
+
+    fn number(&self, number: Option<usize>) -> Div {
+        div()
+            .w(px(self.config.number_width))
+            .flex_none()
+            .text_color(self.colour(Token::MutedForeground))
+            .child(number.map_or_else(String::new, |value| value.to_string()))
+    }
+
+    fn text(&self, cell: &Cell) -> Div {
+        let (line, word) = match cell.tone {
+            Tone::Context => (Token::Background, Token::Background),
+            Tone::Added => (Token::DiffAddedBackground, Token::DiffAddedWord),
+            Tone::Removed => (Token::DiffRemovedBackground, Token::DiffRemovedWord),
+        };
+        let segments: Vec<Div> = cell
+            .segments
+            .iter()
+            .map(|segment| {
+                let piece = div().child(display(&segment.text));
+                if segment.changed {
+                    piece.bg(self.colour(word))
+                } else {
+                    piece
+                }
+            })
+            .collect();
+        div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .bg(self.colour(line))
+            .children(segments)
+    }
+
+    fn half(&self, cell: Option<&Cell>) -> Div {
+        let side = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_hidden();
+        match cell {
+            Some(cell) => side
+                .child(self.number(Some(cell.number)))
+                .child(self.text(cell)),
+            None => side.bg(self.colour(Token::Panel)),
+        }
+    }
+
+    fn body(&self, view: &RowView) -> Div {
+        let wide = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w(px(0.0))
+            .overflow_hidden();
+        match view {
+            RowView::File { label } => wide
+                .bg(self.colour(Token::Panel))
+                .text_color(self.colour(Token::Foreground))
+                .child(display(label)),
+            RowView::Hunk { header, folded } => wide
+                .bg(self.colour(Token::Muted))
+                .text_color(self.colour(Token::Link))
+                .child(display(&format!(
+                    "{} {header}",
+                    if *folded { "+" } else { "-" }
+                ))),
+            RowView::Line { old, new, cell } => wide
+                .child(self.number(*old))
+                .child(self.number(*new))
+                .child(self.text(cell)),
+            RowView::Split { left, right } => wide
+                .child(self.half(left.as_ref()))
+                .child(self.half(right.as_ref())),
+        }
+    }
+
+    fn mark_colour(&self, mark: Mark) -> gpui::Rgba {
+        match mark {
+            Mark::None => self.colour(Token::Background),
+            Mark::Added => self.colour(Token::Success),
+            Mark::Removed => self.colour(Token::Danger),
+            Mark::Changed => self.colour(Token::Warning),
+        }
+    }
+
+    fn row(&self, view: &RowView, mark: Mark, index: usize) -> Div {
+        let selected = self
+            .state
+            .selection()
+            .is_some_and(|(first, last)| (first..=last).contains(&index));
+        let row = div()
+            .flex()
+            .flex_row()
+            .flex_none()
+            .w_full()
+            .h(px(f32::from(self.config.row_height)))
+            .child(
+                div()
+                    .w(px(self.config.bar_width))
+                    .h_full()
+                    .flex_none()
+                    .bg(self.mark_colour(mark)),
+            )
+            .child(self.body(view));
+        if index == self.state.cursor() {
+            row.bg(self.colour(Token::PanelActive))
+        } else if selected {
+            row.bg(self.colour(Token::Selection))
+        } else {
+            row
+        }
+    }
+
+    fn minimap(&self) -> Div {
+        let buckets: Vec<Div> = self
+            .state
+            .minimap(self.rows)
+            .into_iter()
+            .map(|mark| div().w_full().flex_1().bg(self.mark_colour(mark)))
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(self.config.minimap_width))
+            .h_full()
+            .children(buckets)
+    }
+}
+
+impl Pane<AnyElement> for DiffPane {
+    fn title(&self) -> String {
+        format!("diff ({} files)", self.state.files().len())
+    }
+
+    fn key(&mut self, key: &Key) -> KeyOutcome {
+        let Some(command) = command(key) else {
+            return KeyOutcome::Ignored;
+        };
+        let effect = apply(&mut self.state, command, self.rows);
+        if effect != Effect::None {
+            self.effects.push(effect);
+        }
+        KeyOutcome::Consumed
+    }
+
+    fn resized(&mut self, size: Size) {
+        self.rows = rows_that_fit(size.height, self.config.row_height);
+    }
+
+    fn view(&mut self) -> AnyElement {
+        let top = self.state.top();
+        let marks = self.state.gutter_marks(self.rows);
+        let mode = self.state.mode();
+        let views: Vec<(RowView, Mark)> = self
+            .state
+            .visible(self.rows)
+            .iter()
+            .zip(marks)
+            .filter_map(|(row, mark)| {
+                Some((
+                    row_view(self.state.files(), row, mode, &mut self.cache)?,
+                    mark,
+                ))
+            })
+            .collect();
+        let rows: Vec<Div> = views
+            .iter()
+            .enumerate()
+            .map(|(offset, (view, mark))| self.row(view, *mark, top.saturating_add(offset)))
+            .collect();
+        div()
+            .size_full()
+            .flex()
+            .flex_row()
+            .font_family(self.config.font_family.clone())
+            .text_size(px(self.config.font_size))
+            .bg(self.colour(Token::Background))
+            .text_color(self.colour(Token::Foreground))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .h_full()
+                    .overflow_hidden()
+                    .children(rows),
+            )
+            .child(self.minimap())
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn only_whole_rows_count_and_there_is_always_one() {
+        assert_eq!(
+            [
+                rows_that_fit(100, 20),
+                rows_that_fit(119, 20),
+                rows_that_fit(0, 20),
+                rows_that_fit(50, 0),
+            ],
+            [5, 5, 1, 50]
+        );
+    }
+
+    #[test]
+    fn drawn_text_keeps_its_spaces_and_expands_tabs() {
+        assert_eq!(display("a b\tc"), "a\u{a0}b\u{a0}\u{a0}\u{a0}\u{a0}c");
+    }
+}

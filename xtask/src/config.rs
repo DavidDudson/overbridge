@@ -105,7 +105,7 @@ pub struct ExpectBudget {
 fn parse<T: for<'de> Deserialize<'de>>(path: &str, text: &str) -> Result<T, Failure> {
     toml::from_str(text).map_err(|source| Failure::Toml {
         path: path.to_owned(),
-        source,
+        source: Box::new(source),
     })
 }
 

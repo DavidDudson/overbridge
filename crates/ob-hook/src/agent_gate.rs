@@ -424,9 +424,8 @@ pub struct Outcome {
     pub stderr: Option<String>,
 }
 
-fn load_settings(env: &Env) -> Result<Settings, String> {
-    let layers =
-        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(|err| err.to_string())?;
+fn load_settings(env: &Env) -> Result<Settings, ob_config::ConfigError> {
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))?;
 
     Ok(Settings::from_json(&layers.to_json()["agentGate"]))
 }
@@ -487,7 +486,7 @@ fn gate_call(
     };
     let settings = match timer.run("config", || load_settings(env)) {
         Ok(text) => text,
-        Err(why) => return skipped(&why),
+        Err(why) => return skipped(&why.to_string()),
     };
     let allowed = wait_arg(args).unwrap_or(settings.wait_seconds);
     let settings = Settings {

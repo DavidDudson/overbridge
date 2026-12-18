@@ -90,24 +90,43 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
 
-    put(meta, "state.json", &json!({
-        "version": 1,
-        "workspaces": {"ws1": {"repos": {}}},
-        "watching": {"o/r#7": {"repo": "r", "slug": "o/r", "branch": "b", "pr": 7, "ws": "ws1"}}
-    }))?;
-    put(meta, "agent/ws1.json", &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}))?;
-    put(meta, "check-queue/9.json", &json!({
-        "pid": 9, "ws": "other", "command": "cargo test", "queuedAtMs": 1, "runningSinceMs": 2
-    }))?;
-    put(meta, "check-queue/10.json", &json!({
-        "pid": 10, "ws": "ws1", "command": "cargo clippy", "queuedAtMs": 3
-    }))?;
+    put(
+        meta,
+        "state.json",
+        &json!({
+            "version": 1,
+            "workspaces": {"ws1": {"repos": {}}},
+            "watching": {"o/r#7": {"repo": "r", "slug": "o/r", "branch": "b", "pr": 7, "ws": "ws1"}}
+        }),
+    )?;
+    put(
+        meta,
+        "agent/ws1.json",
+        &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}),
+    )?;
+    put(
+        meta,
+        "check-queue/9.json",
+        &json!({
+            "pid": 9, "ws": "other", "command": "cargo test", "queuedAtMs": 1, "runningSinceMs": 2
+        }),
+    )?;
+    put(
+        meta,
+        "check-queue/10.json",
+        &json!({
+            "pid": 10, "ws": "ws1", "command": "cargo clippy", "queuedAtMs": 3
+        }),
+    )?;
 
-    let card = field(&get(meta, "sidebar").map_err(|err| err.to_string())?, "workspaces")?
-        .get(0)
-        .and_then(|row| row.get("state"))
-        .cloned()
-        .ok_or("no card")?;
+    let card = field(
+        &get(meta, "sidebar").map_err(|err| err.to_string())?,
+        "workspaces",
+    )?
+    .get(0)
+    .and_then(|row| row.get("state"))
+    .cloned()
+    .ok_or("no card")?;
     let texts: Vec<&str> = field(&card, "chips")?
         .as_array()
         .ok_or("chips")?
@@ -117,7 +136,10 @@ fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
 
     assert_eq!(field(field(&card, "headline")?, "key")?, "pending.plan");
     assert_eq!(texts, ["check queued · 2nd", "watching"]);
-    assert_eq!(field(&card, "pending")?[0], json!({"kind": "plan-approval", "count": 1, "since": NOW}));
+    assert_eq!(
+        field(&card, "pending")?[0],
+        json!({"kind": "plan-approval", "count": 1, "since": NOW})
+    );
     Ok(())
 }
 

@@ -67,6 +67,9 @@ pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 /// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
 
+/// The commands `ob-mods` runs with the process's stdout, stderr and exit code: `mods` and `upgrade`.
+pub const MODS: &[Ported] = ob_mods::ROUTES;
+
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
@@ -205,11 +208,22 @@ mod tests {
     }
 
     #[rstest]
+    #[case(&["mods"], Route::Rust)]
+    #[case(&["mods", "install", "x"], Route::Rust)]
+    #[case(&["upgrade", "1.2.3"], Route::Rust)]
+    #[case(&["upgraded"], Route::TypeScript)]
+    fn mods_and_upgrade_are_served_by_ob_mods(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(MODS, &args(words)), want);
+    }
+
+    #[rstest]
     #[case(&["guard", "ls"], Route::Rust)]
     #[case(&["guard", "show", "abc"], Route::Rust)]
-    #[case(&["guard", "apply", "abc"], Route::TypeScript)]
+    #[case(&["guard", "apply", "abc"], Route::Rust)]
+    #[case(&["guard", "reject", "abc"], Route::Rust)]
+    #[case(&["guard", "propose", "--why", "x"], Route::Rust)]
     #[case(&["guard"], Route::TypeScript)]
-    fn guard_ls_and_show_are_served_by_ob_guardprop(#[case] words: &[&str], #[case] want: Route) {
+    fn the_guard_words_are_served_by_ob_guardprop(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(GUARD, &args(words)), want);
     }
 

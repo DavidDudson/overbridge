@@ -11,8 +11,7 @@ use std::path::Path;
 
 use ob_cli::Env;
 use ob_fs::{Pace as _, SystemPace};
-use ob_proc::ProcFs;
-use ob_proc::tree::{ancestry, by_pid_of};
+use ob_proc::under_agent;
 
 mod cmd;
 mod decide;
@@ -48,21 +47,6 @@ fn epoch_ms() -> i64 {
         .ok()
         .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
         .unwrap_or_default()
-}
-
-/// Whether an agent runs this process: `CLAUDECODE` is set, or an ancestor is `claude` or `agy`.
-fn under_agent() -> bool {
-    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
-        return true;
-    }
-    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
-        return false;
-    };
-    let by_pid = by_pid_of(&procs);
-
-    ancestry(&by_pid, std::process::id())
-        .iter()
-        .any(|proc| proc.comm == "claude" || proc.comm == "agy")
 }
 
 /// Whether `ws` is an admin workspace; a state file that cannot be read counts as one, so a doubt refuses.

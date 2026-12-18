@@ -7,12 +7,14 @@ use std::path::Path;
 
 use ob_mux::layout::{PaneSpec, TabSpec};
 use ob_mux::script::{Leader, render};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::Ctx;
 use crate::failure::Failure;
 use crate::host::session_name;
-use crate::state::{agent_of, read_state_value, repo_names};
+use crate::state::{agent_of, js_key_order, mapping_or_empty, read_state_value, repo_names};
+
+type Record = Map<String, Value>;
 
 const SIDEBAR_WIDTH: u32 = 60;
 const TOP_ROWS: u32 = 3;
@@ -243,7 +245,7 @@ pub(crate) fn can_resume(ctx: &Ctx<'_>, ws: &str, repos: &[String], agent: &str)
 pub(crate) fn tab_spec(
     ctx: &Ctx<'_>,
     name: &str,
-    record: &serde_json::Map<String, Value>,
+    record: &Record,
     prompt: Option<&str>,
     resume: bool,
 ) -> Result<TabSpec, Failure> {
@@ -260,22 +262,26 @@ pub(crate) fn tab_spec(
     Ok(workspace_tab(ctx, name, width, &opts))
 }
 
+/// `[sidebar] width`: an integer from 12 to 200, a float with a whole value counting as one (`Number.isInteger`); a `sidebar` that is not a table sets nothing.
 fn sidebar_width(table: &toml::Table) -> Result<u32, Failure> {
     let bad = || Failure::say("repos.toml: sidebar.width must be an integer from 12 to 200");
-    let Some(section) = table.get("sidebar") else {
+    let Some(toml::Value::Table(section)) = table.get("sidebar") else {
         return Ok(SIDEBAR_WIDTH);
     };
-    let toml::Value::Table(section) = section else {
-        return Err(Failure::Fallback);
-    };
+    let in_range = |columns: u32| (12..=200).contains(&columns);
 
     match section.get("width") {
         None => Ok(SIDEBAR_WIDTH),
         Some(toml::Value::Integer(width)) => u32::try_from(*width)
             .ok()
-            .filter(|columns| (12..=200).contains(columns))
+            .filter(|columns| in_range(*columns))
             .ok_or_else(bad),
-        Some(toml::Value::Float(_)) => Err(Failure::Fallback),
+        // a float prints without a fraction or exponent only when its value is whole
+        Some(toml::Value::Float(width)) => format!("{width}")
+            .parse::<u32>()
+            .ok()
+            .filter(|columns| in_range(*columns))
+            .ok_or_else(bad),
         Some(
             toml::Value::String(_)
             | toml::Value::Boolean(_)
@@ -308,15 +314,30 @@ fn bad_leader(table: &toml::Table) -> bool {
     }
 }
 
+/// `repos.toml` as a table; empty when there is no file.
 pub(crate) fn repos_table(ctx: &Ctx<'_>) -> Result<toml::Table, Failure> {
     match std::fs::read_to_string(ctx.env.root.join("repos.toml")) {
-        Ok(content) => content.parse().map_err(|_malformed| Failure::Fallback),
+        Ok(content) => content.parse().map_err(|fault: toml::de::Error| {
+            Failure::say(format!("repos.toml: {}", fault.message()))
+        }),
         Err(_missing) => Ok(toml::Table::new()),
     }
 }
 
 /// The workspaces that get a tab: name, agent and where the agent starts.
 pub(crate) type Tabbed = Vec<(String, String, String)>;
+
+/// The repos a record claims as `Object.keys(record.repos ?? {})` lists them: a string or an array has one key per element.
+fn claimed_repos(record: &Record) -> Vec<String> {
+    match record.get("repos") {
+        Some(Value::Object(repos)) => js_key_order(repos).into_iter().cloned().collect(),
+        Some(Value::Array(items)) => (0..items.len()).map(|index| index.to_string()).collect(),
+        Some(Value::String(text)) => (0..text.encode_utf16().count())
+            .map(|index| index.to_string())
+            .collect(),
+        Some(Value::Null | Value::Bool(_) | Value::Number(_)) | None => Vec::new(),
+    }
+}
 
 /// Every workspace that gets a tab, in the sidebar's order, with the agent it runs and where that agent starts.
 pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
@@ -325,30 +346,24 @@ pub(crate) fn tabbed(ctx: &Ctx<'_>) -> Result<Tabbed, Failure> {
         .as_ref()
         .and_then(|root| root.get("workspaces"))
         .and_then(Value::as_object);
-    let mut names: Vec<&String> = all.map_or_else(Vec::new, |found| found.keys().collect());
+    let mut names: Vec<&String> = all.map_or_else(Vec::new, js_key_order);
 
     if names.is_empty() {
         return Err(Failure::say(
             "no workspaces yet; create one with `overbridge new`",
         ));
     }
-    if !names.iter().all(|name| ob_cli::natural::judgeable(name)) {
-        return Err(Failure::Fallback);
-    }
     names.sort_by(|left, right| ob_cli::natural::compare(left, right));
 
     let mut out = Vec::new();
     for name in names {
-        let record = all
-            .and_then(|found| found.get(name))
-            .and_then(Value::as_object)
-            .ok_or(Failure::Fallback)?;
+        let record = mapping_or_empty(all.and_then(|found| found.get(name)));
 
         if record.get("iceboxed").is_some() {
             continue;
         }
-        let agent = agent_of(record)?;
-        let repos = repo_names(record)?;
+        let agent = agent_of(&record)?;
+        let repos = claimed_repos(&record);
         let start = agent_dir(ctx, name, &repos, &agent);
         out.push((name.clone(), agent, start));
     }
@@ -436,6 +451,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
     let tabs = tabbed(ctx)?;
     let planned = plan(ctx, &tabs)?;
 
-    write!(ctx.out, "{}", planned.script).map_err(|_closed| Failure::Fallback)?;
+    // a closed stdout ends the script early and is not an error of the command
+    drop(write!(ctx.out, "{}", planned.script));
     Ok(())
 }

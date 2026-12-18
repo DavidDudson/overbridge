@@ -21,7 +21,7 @@ pub enum Failure {
         path: String,
         /// The parse error.
         #[source]
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
     /// `cargo metadata` did not run or exited non-zero.
     #[error("cargo metadata failed: {0}")]
