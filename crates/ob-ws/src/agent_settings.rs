@@ -1,0 +1,479 @@
+//! The files that bind a Claude session to a workspace: its `settings.json`, the agent-state hooks and the tool server config
+//! (`src/scaffold.ts`).
+
+use std::path::Path;
+
+use ob_shellview::shell_quote;
+use serde_json::{Map, Value as Json, json};
+
+use crate::plugins::PluginSettings;
+
+/// The tool server's name, so Claude's tool names are `mcp__overbridge__<tool>`.
+const MCP_SERVER: &str = "overbridge";
+
+/// Where a workspace agent's plan-mode plans go, relative to its start folder.
+pub const PLANS_DIR: &str = ".overbridge-plans";
+
+/// Tools Claude asks about every time in an admin workspace.
+const ADMIN_ASK: [&str; 6] = [
+    "Edit",
+    "Write",
+    "NotebookEdit",
+    "Bash(git commit:*)",
+    "Bash(git push:*)",
+    "Bash(gh pr create:*)",
+];
+
+/// Intent rules for the auto-mode classifier: actions a command pattern cannot express.
+const AUTO_MODE_ALLOW: [&str; 3] = [
+    "Requesting a Copilot review on the user's own PR (POST requested_reviewers) is allowed.",
+    "Replying to and resolving review threads left by automated reviewers (Copilot and other bots) on the user's own PR is allowed. Never resolve a human's thread.",
+    "Force-pushing with --force-with-lease to a feature branch of the user's own open PR, including through gh stack push, is allowed. Never force-push the default branch or another person's branch, and never use bare --force.",
+];
+
+/// Claude kills a hook at its timeout and carries on without it, so each gets one.
+const GUARD_TIMEOUT_SECONDS: u64 = 30;
+const HOOK_TIMEOUT_SECONDS: u64 = 15;
+const STATE_HOOK_TIMEOUT_SECONDS: u64 = 60;
+
+/// The gap between a prompt's wait and its hook's timeout, which leaves room for the refusal.
+const GATE_SLACK_SECONDS: u64 = 30;
+
+const STATE_EVENTS: [&str; 8] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "Notification",
+    "SubagentStart",
+    "SubagentStop",
+    "PreCompact",
+    "Stop",
+    "SessionEnd",
+];
+
+/// `mcp__overbridge` and the commands the skills run that auto mode would otherwise block.
+fn allowed_commands() -> Vec<String> {
+    let mut out = vec![
+        "Bash(overbridge:*)".to_owned(),
+        format!("mcp__{MCP_SERVER}"),
+        "Bash(gh pr create:*)".to_owned(),
+        "Bash(gh pr edit:*)".to_owned(),
+        "Bash(gh pr ready:*)".to_owned(),
+    ];
+    out.extend(
+        ["init", "add", "link", "push", "submit", "sync", "rebase"]
+            .iter()
+            .map(|sub| format!("Bash(gh stack {sub}:*)")),
+    );
+
+    out
+}
+
+/// What the agent-state hooks depend on.
+#[derive(Clone, Copy, Debug)]
+pub struct HookSettings<'set> {
+    /// The `ob-hook` binary; none writes no hooks.
+    pub bin: Option<&'set str>,
+    /// How long the agent gate waits (the root config's `agent-gate.wait-seconds`).
+    pub gate_wait_seconds: u64,
+    /// The permission prompt's wait, when `request.prompts` is on.
+    pub prompt_seconds: Option<u64>,
+    /// The command that runs this CLI, for the permission gate.
+    pub self_command: &'set [String],
+}
+
+fn command_line(words: &[&str]) -> String {
+    words
+        .iter()
+        .map(|word| shell_quote(word))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn permission_gate(settings: &HookSettings<'_>, seconds: u64) -> Json {
+    let mut words: Vec<&str> = settings.self_command.iter().map(String::as_str).collect();
+    words.push("permission-gate");
+
+    json!({
+        "type": "command",
+        "command": command_line(&words),
+        "timeout": seconds.saturating_add(GATE_SLACK_SECONDS),
+    })
+}
+
+/// The hooks every Claude gets, all run by `ob-hook`.
+///
+/// They are the guard, the agent gate and the recorder of what the agent is doing. With no binary there are no hooks at all, only
+/// the permission-prompt gate when that is on.
+#[must_use]
+pub fn agent_state_hooks(settings: &HookSettings<'_>) -> Json {
+    let Some(bin) = settings.bin else {
+        return settings.prompt_seconds.map_or_else(
+            || json!({}),
+            |seconds| json!({ "PermissionRequest": [{ "hooks": [permission_gate(settings, seconds)] }] }),
+        );
+    };
+    let hook = |sub: &str, timeout: u64| {
+        let mut words = vec![bin];
+
+        if sub != "hook" {
+            words.push(sub);
+        }
+
+        if sub == "guard" {
+            words.push("--record");
+        }
+
+        json!({ "type": "command", "command": command_line(&words), "timeout": timeout })
+    };
+    let wait = settings.gate_wait_seconds.to_string();
+    let gate = json!({
+        "type": "command",
+        "command": command_line(&[bin, "agent-gate", "--wait-seconds", wait.as_str()]),
+        "timeout": settings.gate_wait_seconds.saturating_add(GATE_SLACK_SECONDS),
+    });
+    let state = json!([{ "hooks": [hook("hook", STATE_HOOK_TIMEOUT_SECONDS)] }]);
+    let mut out = Map::new();
+    out.insert(
+        "PreToolUse".to_owned(),
+        json!([
+            { "matcher": "*", "hooks": [hook("guard", GUARD_TIMEOUT_SECONDS)] },
+            { "matcher": "Agent|Task", "hooks": [gate] },
+        ]),
+    );
+
+    for event in STATE_EVENTS {
+        out.insert(event.to_owned(), state.clone());
+    }
+    out.insert(
+        "PermissionRequest".to_owned(),
+        settings.prompt_seconds.map_or_else(
+            || state.clone(),
+            |seconds| {
+                json!([{ "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS), permission_gate(settings, seconds)] }])
+            },
+        ),
+    );
+    out.insert(
+        "PostToolUse".to_owned(),
+        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
+    );
+    out.insert(
+        "PostToolUseFailure".to_owned(),
+        json!([{ "matcher": "*", "hooks": [hook("hook", HOOK_TIMEOUT_SECONDS)] }]),
+    );
+
+    Json::Object(out)
+}
+
+/// What a workspace's `settings.json` holds.
+#[derive(Clone, Copy, Debug)]
+pub struct WorkspaceSettings<'set> {
+    pub name: &'set str,
+    pub root: &'set Path,
+    /// The agent's scratch folder, its `TMPDIR`.
+    pub scratch: &'set Path,
+    pub plugins: &'set PluginSettings,
+    pub admin: bool,
+    pub hooks: &'set Json,
+    /// The MCP servers of the repo the agent starts in, enabled without Claude asking.
+    pub mcp_servers: &'set [String],
+}
+
+/// The JSON written to `<workspace>/.claude/settings.json`, with the trailing newline.
+#[must_use]
+pub fn workspace_settings(settings: &WorkspaceSettings<'_>) -> String {
+    let scratch = settings.scratch.display().to_string();
+    let mut out = Map::new();
+    out.insert(
+        "env".to_owned(),
+        json!({
+            "OVERBRIDGE_NAME": settings.name,
+            "OVERBRIDGE_ROOT": settings.root.display().to_string(),
+            "TMPDIR": scratch,
+            "CLAUDE_CODE_TMPDIR": scratch,
+        }),
+    );
+    settings.plugins.extend_into(&mut out);
+    out.insert("plansDirectory".to_owned(), json!(PLANS_DIR));
+    out.insert(
+        "permissions".to_owned(),
+        if settings.admin {
+            json!({ "allow": allowed_commands(), "ask": ADMIN_ASK })
+        } else {
+            json!({ "allow": allowed_commands() })
+        },
+    );
+    out.insert(
+        "autoMode".to_owned(),
+        json!({ "allow": std::iter::once("$defaults").chain(AUTO_MODE_ALLOW).collect::<Vec<_>>() }),
+    );
+    out.insert("hooks".to_owned(), settings.hooks.clone());
+
+    if !settings.mcp_servers.is_empty() {
+        out.insert(
+            "enabledMcpjsonServers".to_owned(),
+            json!(settings.mcp_servers),
+        );
+    }
+
+    pretty(&Json::Object(out))
+}
+
+/// What an orchestration tab's settings hold.
+#[derive(Clone, Copy, Debug)]
+pub struct OrchestrationSettings<'set> {
+    /// The tab's name, under which the agent-state hook records its state.
+    pub tab: &'set str,
+    pub root: &'set Path,
+    pub plugins: &'set PluginSettings,
+    pub hooks: &'set Json,
+    pub plans_dir: &'set Path,
+}
+
+/// The settings an orchestration tab's Claude loads with `--settings`.
+#[must_use]
+pub fn orchestration_settings(settings: &OrchestrationSettings<'_>) -> String {
+    let mut out = Map::new();
+    out.insert(
+        "env".to_owned(),
+        json!({
+            "OVERBRIDGE_TAB": settings.tab,
+            "OVERBRIDGE_ROOT": settings.root.display().to_string(),
+            "OVERBRIDGE_NAME": "",
+        }),
+    );
+    out.insert("hooks".to_owned(), settings.hooks.clone());
+    settings.plugins.extend_into(&mut out);
+    out.insert(
+        "plansDirectory".to_owned(),
+        json!(settings.plans_dir.display().to_string()),
+    );
+
+    pretty(&Json::Object(out))
+}
+
+/// The plugin settings alone, as `--settings` loads them.
+#[must_use]
+pub fn plugins_settings_file(plugins: &PluginSettings) -> String {
+    pretty(&plugins.to_json())
+}
+
+/// The `--mcp-config` JSON that starts the tool server (`ob mcp`); no server when `ob` is not installed.
+#[must_use]
+pub fn mcp_config(bin: Option<&str>) -> String {
+    let servers = bin.map_or_else(
+        || json!({}),
+        |bin| json!({ MCP_SERVER: { "type": "stdio", "command": bin, "args": ["mcp"] } }),
+    );
+
+    json!({ "mcpServers": servers }).to_string()
+}
+
+fn pretty(value: &Json) -> String {
+    let mut text = serde_json::to_string_pretty(value).unwrap_or_default();
+    text.push('\n');
+
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value as Json, json};
+
+    use super::{
+        HookSettings, OrchestrationSettings, WorkspaceSettings, agent_state_hooks, mcp_config,
+        orchestration_settings, workspace_settings,
+    };
+    use crate::plugins::PluginSettings;
+
+    fn settings<'set>(
+        bin: Option<&'set str>,
+        prompt_seconds: Option<u64>,
+        own: &'set [String],
+    ) -> HookSettings<'set> {
+        HookSettings {
+            bin,
+            gate_wait_seconds: 600,
+            prompt_seconds,
+            self_command: own,
+        }
+    }
+
+    fn keys(value: &Json) -> Vec<&str> {
+        value
+            .as_object()
+            .into_iter()
+            .flat_map(|map| map.keys().map(String::as_str))
+            .collect()
+    }
+
+    #[test]
+    fn hooks_keep_the_order_and_timeouts_the_typescript_wrote() {
+        let own = vec!["/bin/ob".to_owned()];
+        let hooks = agent_state_hooks(&settings(Some("/bin/ob-hook"), None, &own));
+
+        assert_eq!(
+            keys(&hooks),
+            [
+                "PreToolUse",
+                "SessionStart",
+                "UserPromptSubmit",
+                "Notification",
+                "SubagentStart",
+                "SubagentStop",
+                "PreCompact",
+                "Stop",
+                "SessionEnd",
+                "PermissionRequest",
+                "PostToolUse",
+                "PostToolUseFailure"
+            ]
+        );
+        assert_eq!(
+            hooks["PreToolUse"],
+            json!([
+                { "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/ob-hook guard --record", "timeout": 30 }] },
+                { "matcher": "Agent|Task", "hooks": [{ "type": "command", "command": "/bin/ob-hook agent-gate --wait-seconds 600", "timeout": 630 }] },
+            ])
+        );
+        assert_eq!(
+            hooks["Stop"],
+            json!([{ "hooks": [{ "type": "command", "command": "/bin/ob-hook", "timeout": 60 }] }])
+        );
+        assert_eq!(hooks["PermissionRequest"], hooks["Stop"]);
+        assert_eq!(
+            hooks["PostToolUseFailure"],
+            json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": "/bin/ob-hook", "timeout": 15 }] }])
+        );
+    }
+
+    #[test]
+    fn a_permission_prompt_adds_its_gate_after_the_recorder() {
+        let own = vec!["/opt/my bin/ob".to_owned()];
+        let hooks = agent_state_hooks(&settings(Some("/bin/ob-hook"), Some(120), &own));
+
+        assert_eq!(
+            hooks["PermissionRequest"],
+            json!([{ "hooks": [
+                { "type": "command", "command": "/bin/ob-hook", "timeout": 15 },
+                { "type": "command", "command": "'/opt/my bin/ob' permission-gate", "timeout": 150 },
+            ] }])
+        );
+    }
+
+    #[test]
+    fn with_no_hook_binary_only_the_permission_gate_remains() {
+        let own = vec!["/bin/ob".to_owned()];
+
+        assert_eq!(agent_state_hooks(&settings(None, None, &own)), json!({}));
+        assert_eq!(
+            agent_state_hooks(&settings(None, Some(10), &own)),
+            json!({ "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "/bin/ob permission-gate", "timeout": 40 }] }] })
+        );
+    }
+
+    #[test]
+    fn a_workspace_settings_file_is_what_json_stringify_wrote() {
+        let hooks = json!({});
+        let plugins = PluginSettings::default();
+        let mcp = vec!["db".to_owned()];
+        let text = workspace_settings(&WorkspaceSettings {
+            name: "w1",
+            root: Path::new("/r"),
+            scratch: Path::new("/r/.overbridge/tmp/w1"),
+            plugins: &plugins,
+            admin: true,
+            hooks: &hooks,
+            mcp_servers: &mcp,
+        });
+
+        assert_eq!(
+            text,
+            r#"{
+  "env": {
+    "OVERBRIDGE_NAME": "w1",
+    "OVERBRIDGE_ROOT": "/r",
+    "TMPDIR": "/r/.overbridge/tmp/w1",
+    "CLAUDE_CODE_TMPDIR": "/r/.overbridge/tmp/w1"
+  },
+  "plansDirectory": ".overbridge-plans",
+  "permissions": {
+    "allow": [
+      "Bash(overbridge:*)",
+      "mcp__overbridge",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(gh pr ready:*)",
+      "Bash(gh stack init:*)",
+      "Bash(gh stack add:*)",
+      "Bash(gh stack link:*)",
+      "Bash(gh stack push:*)",
+      "Bash(gh stack submit:*)",
+      "Bash(gh stack sync:*)",
+      "Bash(gh stack rebase:*)"
+    ],
+    "ask": [
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(gh pr create:*)"
+    ]
+  },
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Requesting a Copilot review on the user's own PR (POST requested_reviewers) is allowed.",
+      "Replying to and resolving review threads left by automated reviewers (Copilot and other bots) on the user's own PR is allowed. Never resolve a human's thread.",
+      "Force-pushing with --force-with-lease to a feature branch of the user's own open PR, including through gh stack push, is allowed. Never force-push the default branch or another person's branch, and never use bare --force."
+    ]
+  },
+  "hooks": {},
+  "enabledMcpjsonServers": [
+    "db"
+  ]
+}
+"#
+        );
+    }
+
+    #[test]
+    fn an_orchestration_tab_has_no_workspace_name_and_its_plans_in_the_meta_dir() {
+        let hooks = json!({});
+        let plugins = PluginSettings::default();
+        let text = orchestration_settings(&OrchestrationSettings {
+            tab: "tabx",
+            root: Path::new("/r"),
+            plugins: &plugins,
+            hooks: &hooks,
+            plans_dir: Path::new("/r/.overbridge/orchestration/plans"),
+        });
+
+        assert_eq!(
+            text,
+            r#"{
+  "env": {
+    "OVERBRIDGE_TAB": "tabx",
+    "OVERBRIDGE_ROOT": "/r",
+    "OVERBRIDGE_NAME": ""
+  },
+  "hooks": {},
+  "plansDirectory": "/r/.overbridge/orchestration/plans"
+}
+"#
+        );
+    }
+
+    #[test]
+    fn the_tool_server_config_is_compact_and_empty_without_ob() {
+        assert_eq!(
+            mcp_config(Some("/bin/ob")),
+            r#"{"mcpServers":{"overbridge":{"type":"stdio","command":"/bin/ob","args":["mcp"]}}}"#
+        );
+        assert_eq!(mcp_config(None), r#"{"mcpServers":{}}"#);
+    }
+}
