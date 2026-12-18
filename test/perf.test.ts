@@ -29,7 +29,7 @@ describe("perf tab", () => {
   });
 
   test("renders a row per workspace, the selection's checks, and fits the frame", () => {
-    const rows = renderPerf([ws("alpha", 120_000, [check]), ws("beta", 1000)], 0, 0, 20, 100, "24h").map(strip);
+    const rows = renderPerf([ws("alpha", 120_000, [check]), ws("beta", 1000)], 0, { offset: 0, height: 20, width: 100, windowLabel: "24h" }).map(strip);
     expect(rows[0]).toContain("Stats · 24h");
     expect(rows.some((r) => r.includes("alpha") && r.includes("2m00s"))).toBe(true);
     expect(rows.some((r) => r.includes("checks") && r.includes("test 1× 1m30s") && r.includes("(1 failed)"))).toBe(true);
@@ -48,7 +48,7 @@ describe("perf tab", () => {
       rec(60_000, "Stop"),
     ];
 
-    const rows = renderPerf([{ ws: "alpha", summary: summarize(records) }], 0, 0, 20, 140, "all").map(strip);
+    const rows = renderPerf([{ ws: "alpha", summary: summarize(records) }], 0, { offset: 0, height: 20, width: 140, windowLabel: "all" }).map(strip);
     const waits = rows.find((r) => r.includes("waits"))!;
     const tokens = rows.find((r) => r.includes("tokens"))!;
 
@@ -61,12 +61,12 @@ describe("perf tab", () => {
   });
 
   test("says so when there is no history", () => {
-    expect(renderPerf([], 0, 0, 12, 80, "1h").map(strip).join("\n")).toContain("no history yet");
+    expect(renderPerf([], 0, { offset: 0, height: 12, width: 80, windowLabel: "1h" }).map(strip).join("\n")).toContain("no history yet");
   });
 
   test("scrolls to the offset", () => {
     const list = Array.from({ length: 10 }, (_, i) => ws(`w${i}`, 1000 - i));
-    const text = renderPerf(list, 7, 6, 12, 80, "all").map(strip).join("\n");
+    const text = renderPerf(list, 7, { offset: 6, height: 12, width: 80, windowLabel: "all" }).map(strip).join("\n");
     expect(text).toContain("w7");
     expect(text).not.toContain("w0");
   });

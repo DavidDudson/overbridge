@@ -28,7 +28,7 @@ export interface KeyBinding extends Binding {
 }
 
 /** How a pane is named in a conflict message and the help panel. */
-export const PANE_TITLE: Record<BindingPane, string> = { sidebar: "sidebar", tickets: "Tickets pane", prs: "Pull Requests pane" };
+const PANE_TITLE: Record<BindingPane, string> = { sidebar: "sidebar", tickets: "Tickets pane", prs: "Pull Requests pane" };
 
 /**
  * The sidebar's keys: its own constants (`src/sidebar-keys.ts`) and the moves `stepFor` and the help panel take. A new

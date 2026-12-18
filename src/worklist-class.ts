@@ -12,7 +12,7 @@ import { readWorklist } from "./worklist-data";
  */
 
 /** What the rules see of a row. It has no branch until it is started, so `branch` rules never match one. */
-export const rowFacts = (row: Pick<WorkRow, "id" | "type" | "labels">): ClaimFacts => ({ item: row.id, type: row.type, labels: row.labels });
+const rowFacts = (row: Pick<WorkRow, "id" | "type" | "labels">): ClaimFacts => ({ item: row.id, type: row.type, labels: row.labels });
 
 /**
  * A classifier for rows: each row's class is the highest its repos' rules give, as a workspace with several repos

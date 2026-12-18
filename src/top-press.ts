@@ -13,7 +13,7 @@ import { OverbridgeError } from "./util";
  */
 export const PRESS_MAX_AGE_MS = 3_000;
 
-export const PRESS_USAGE = "usage: overbridge top press <key> [--ws name]";
+const PRESS_USAGE = "usage: overbridge top press <key> [--ws name]";
 
 const pressDir = () => join(metaDir(), "top-press");
 

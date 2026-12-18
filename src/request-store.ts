@@ -97,7 +97,7 @@ const RUNNER_SLACK_MS = 60_000;
 const LOCK_WAIT_MS = 5_000;
 const LOCK_STALE_MS = 10_000;
 
-export const requestsDir = (meta: string): string => join(meta, "requests");
+const requestsDir = (meta: string): string => join(meta, "requests");
 
 export const argvKeyOf = (argv: readonly string[]): string => createHash("sha256").update(JSON.stringify(argv)).digest("hex");
 
@@ -132,30 +132,39 @@ function parseResult(o: JsonObject | undefined): RequestResult | undefined {
   return result;
 }
 
-/** A request from its parsed file: every field checked, and the digest must still match what the file says it authorises. */
-function parseRecord(raw: JsonValue): RequestRecord | undefined {
-  if (!isJsonObject(raw) || raw.v !== 1) return undefined;
+/** The text fields every request has. */
+function requiredStrings(raw: JsonObject): Pick<RequestRecord, "cwd" | "ws" | "why" | "argvKey" | "digest"> | undefined {
+  const [cwd, ws, why, argvKey, digest] = ["cwd", "ws", "why", "argvKey", "digest"].map((k) => stringField(raw, k));
+
+  return cwd === undefined || ws === undefined || why === undefined || argvKey === undefined || digest === undefined ? undefined : { cwd, ws, why, argvKey, digest };
+}
+
+/** The time fields every request has. */
+function requiredNumbers(raw: JsonObject): Pick<RequestRecord, "createdAt" | "expiresAt" | "timeoutMs"> | undefined {
+  const [createdAt, expiresAt, timeoutMs] = ["createdAt", "expiresAt", "timeoutMs"].map((k) => numberField(raw, k));
+
+  return createdAt === undefined || expiresAt === undefined || timeoutMs === undefined ? undefined : { createdAt, expiresAt, timeoutMs };
+}
+
+/** The fields every request has, each checked, without its kind or digest. */
+function parseCore(raw: JsonObject): RequestRecord | undefined {
   const id = stringField(raw, "id");
   const argv = listOf(raw.argv);
   const taint = listOf(raw.taint);
   const status = Object.values(Status).find((s) => s === raw.status);
-  const [cwd, ws, why, argvKey, digest] = ["cwd", "ws", "why", "argvKey", "digest"].map((k) => stringField(raw, k));
-  const [createdAt, expiresAt, timeoutMs] = ["createdAt", "expiresAt", "timeoutMs"].map((k) => numberField(raw, k));
   const tainted = isJsonBoolean(raw.tainted) ? raw.tainted : undefined;
 
-  if (id === undefined || !ID_RE.test(id) || argv === undefined || argvProblem(argv) !== undefined || taint === undefined || status === undefined) return undefined;
+  if (id === undefined || !ID_RE.test(id) || argv === undefined || argvProblem(argv) !== undefined || taint === undefined || status === undefined || tainted === undefined) return undefined;
+  const strings = requiredStrings(raw);
+  const numbers = requiredNumbers(raw);
 
-  if (cwd === undefined || ws === undefined || why === undefined || argvKey === undefined || digest === undefined || tainted === undefined) return undefined;
+  if (!strings || !numbers) return undefined;
 
-  if (createdAt === undefined || expiresAt === undefined || timeoutMs === undefined) return undefined;
-  const record: RequestRecord = { v: 1, id, argv, argvKey, cwd, ws, why, tainted, taint, createdAt, expiresAt, timeoutMs, status, digest };
+  return { v: 1, id, argv, tainted, taint, status, ...strings, ...numbers };
+}
 
-  if (raw.kind !== undefined) {
-    if (raw.kind !== PERMISSION_KIND) return undefined;
-    record.kind = PERMISSION_KIND;
-  }
-
-  if (record.argvKey !== argvKeyOf(argv) || record.digest !== digestOf(record)) return undefined;
+/** The fields a request may have, copied onto it when present and well formed. */
+function applyOptional(record: RequestRecord, raw: JsonObject): void {
   const session = stringField(raw, "session");
   const turn = stringField(raw, "turn");
   const decidedAt = numberField(raw, "decidedAt");
@@ -177,6 +186,22 @@ function parseRecord(raw: JsonValue): RequestRecord | undefined {
   const result = parseResult(objectField(raw, "result"));
 
   if (result) record.result = result;
+}
+
+/** A request from its parsed file: every field checked, and the digest must still match what the file says it authorises. */
+function parseRecord(raw: JsonValue): RequestRecord | undefined {
+  if (!isJsonObject(raw) || raw.v !== 1) return undefined;
+  const record = parseCore(raw);
+
+  if (!record) return undefined;
+
+  if (raw.kind !== undefined) {
+    if (raw.kind !== PERMISSION_KIND) return undefined;
+    record.kind = PERMISSION_KIND;
+  }
+
+  if (record.argvKey !== argvKeyOf(record.argv) || record.digest !== digestOf(record)) return undefined;
+  applyOptional(record, raw);
 
   return record;
 }
@@ -307,7 +332,56 @@ export interface NewRequest {
 export type Created = { ok: true; record: RequestRecord } | { ok: false; reason: string };
 
 /** Clean text for the user to read: no control characters, bounded. */
-export const cleanText = (text: string, max = WHY_MAX): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max);
+const cleanText = (text: string, max = WHY_MAX): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max);
+
+/** Why a new request is refused, or undefined when it may be stored; `all` is every stored request. */
+function refusalOf(all: readonly RequestRecord[], n: NewRequest, limits: Limits, now: number): string | undefined {
+  if (n.kind === PERMISSION_KIND) return undefined;
+  const argvKey = argvKeyOf(n.argv);
+  const denied = all.find((r) => r.kind === undefined && r.argvKey === argvKey && r.status === Status.Denied && now - (r.decidedAt ?? r.createdAt) < BLOCK_MS);
+
+  if (denied) return `the user denied this exact command ${Math.max(1, Math.round((now - (denied.decidedAt ?? denied.createdAt)) / 60_000))} minute(s) ago; it is blocked for an hour`;
+  const mine = all.filter((r) => r.ws === n.ws && r.kind === undefined);
+
+  if (mine.filter((r) => effectiveStatus(r, now) === Status.Pending).length >= limits.maxPending) return `this workspace already has ${limits.maxPending} pending requests: wait for the user to decide them`;
+
+  if (mine.filter((r) => now - r.createdAt < RATE_WINDOW_MS).length >= limits.maxPerHour) return `this workspace has made ${limits.maxPerHour} requests in the last hour`;
+
+  return undefined;
+}
+
+/** A new pending (or manual) request for `n`, with its digest. */
+function newRecord(n: NewRequest, limits: Limits, now: number): RequestRecord {
+  const id = randomBytes(16).toString("hex");
+  const base: Parameters<typeof digestOf>[0] = { id, argv: n.argv, cwd: n.cwd, ws: n.ws, timeoutMs: n.timeoutMs };
+
+  if (n.kind === PERMISSION_KIND) base.kind = PERMISSION_KIND;
+
+  const record: RequestRecord = {
+    v: 1,
+    id,
+    argv: n.argv,
+    argvKey: argvKeyOf(n.argv),
+    cwd: n.cwd,
+    ws: n.ws,
+    why: cleanText(n.why),
+    tainted: n.tainted,
+    taint: n.taint,
+    createdAt: now,
+    expiresAt: now + limits.expiryMs,
+    timeoutMs: n.timeoutMs,
+    status: n.manual ? Status.Manual : Status.Pending,
+    digest: digestOf(base),
+  };
+
+  if (n.kind === PERMISSION_KIND) record.kind = PERMISSION_KIND;
+
+  if (n.session) record.session = n.session;
+
+  if (n.turn) record.turn = n.turn;
+
+  return record;
+}
 
 /**
  * Store a request, or say why not: more than `maxPending` pending for the workspace, more than `maxPerHour` in the last hour,
@@ -318,43 +392,10 @@ export function createRequest(meta: string, n: NewRequest, limits: Limits, now =
     const all = listRequests(meta);
 
     for (const r of all) if (isTerminal(effectiveStatus(r, now)) && now - r.createdAt > KEEP_MS) rmSync(fileOf(meta, r.id), { force: true });
-    const argvKey = argvKeyOf(n.argv);
-    const permission = n.kind === PERMISSION_KIND;
-    const denied = permission ? undefined : all.find((r) => r.kind === undefined && r.argvKey === argvKey && r.status === Status.Denied && now - (r.decidedAt ?? r.createdAt) < BLOCK_MS);
+    const reason = refusalOf(all, n, limits, now);
 
-    if (denied) return { ok: false, reason: `the user denied this exact command ${Math.max(1, Math.round((now - (denied.decidedAt ?? denied.createdAt)) / 60_000))} minute(s) ago; it is blocked for an hour` };
-    const mine = all.filter((r) => r.ws === n.ws && r.kind === undefined);
-
-    if (!permission && mine.filter((r) => effectiveStatus(r, now) === Status.Pending).length >= limits.maxPending) return { ok: false, reason: `this workspace already has ${limits.maxPending} pending requests: wait for the user to decide them` };
-
-    if (!permission && mine.filter((r) => now - r.createdAt < RATE_WINDOW_MS).length >= limits.maxPerHour) return { ok: false, reason: `this workspace has made ${limits.maxPerHour} requests in the last hour` };
-    const id = randomBytes(16).toString("hex");
-    const base: Parameters<typeof digestOf>[0] = { id, argv: n.argv, cwd: n.cwd, ws: n.ws, timeoutMs: n.timeoutMs };
-
-    if (permission) base.kind = PERMISSION_KIND;
-
-    const record: RequestRecord = {
-      v: 1,
-      id,
-      argv: n.argv,
-      argvKey,
-      cwd: n.cwd,
-      ws: n.ws,
-      why: cleanText(n.why),
-      tainted: n.tainted,
-      taint: n.taint,
-      createdAt: now,
-      expiresAt: now + limits.expiryMs,
-      timeoutMs: n.timeoutMs,
-      status: n.manual ? Status.Manual : Status.Pending,
-      digest: digestOf(base),
-    };
-
-    if (permission) record.kind = PERMISSION_KIND;
-
-    if (n.session) record.session = n.session;
-
-    if (n.turn) record.turn = n.turn;
+    if (reason !== undefined) return { ok: false, reason };
+    const record = newRecord(n, limits, now);
 
     save(meta, record);
     audit(meta, n.manual ? "manual" : "created", record, now);

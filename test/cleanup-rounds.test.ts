@@ -142,6 +142,9 @@ describe("scanInRounds", () => {
     expect(result[0]?.verdict).toBe("keep");
   });
 
+});
+
+describe("scanInRounds provider and failure reads", () => {
   test("an item status read by the provider goes through exec: overlapped, stored, and a failure while pending", async () => {
     const store = new Map<string, PrFactEntry>();
     const seen: (string | undefined)[] = [];

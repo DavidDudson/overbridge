@@ -98,7 +98,7 @@ export function categoryOf(facts: CategoryFacts): Category {
 }
 
 /** One category's share of the panel. */
-export interface CategoryRow {
+interface CategoryRow {
   category: Category;
   turns: number;
   ms: number;

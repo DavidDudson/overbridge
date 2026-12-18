@@ -84,6 +84,26 @@ export async function waitForAnswer(deps: WaitDeps): Promise<Answer> {
 /** The workspace a prompt belongs to: the agent's own, or none for an orchestration tab or a call outside any workspace. */
 const workspaceOf = (input: PermissionInput): string | undefined => envVar("NAME") || currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd());
 
+/** Store `input` as a permission request, wait for the user's answer and print it for the hook. */
+async function askUser(config: RequestConfig, input: PermissionInput, ws: string): Promise<number> {
+  const meta = metaDir();
+  const origin = readOrigin(meta, ws);
+  const taint = origin ? origin.taint : ["no hook record of this turn, so it is treated as tainted"];
+  const timeoutMs = config.promptTimeoutSeconds * 1000;
+  const limits = { maxPending: config.maxPending, expiryMs: timeoutMs, maxPerHour: config.maxPerHour, grantMs: config.grantHours * HOUR_MS };
+  const cwd = input.agent_cwd ?? input.cwd ?? process.cwd();
+  const made = createRequest(meta, { argv: promptArgv(input), cwd, ws, session: origin?.session, turn: origin?.turn, why: "", tainted: taint.length > 0, taint, timeoutMs, kind: PERMISSION_KIND }, limits);
+
+  if (!made.ok) return 0;
+  const id = made.record.id;
+  const answer = await waitForAnswer({ read: () => readRequest(meta, id), now: Date.now, sleep: (ms) => Bun.sleep(ms) });
+
+  if (answer === "timeout") audit(meta, "prompt-timeout", made.record);
+  console.log(promptOutput(answer));
+
+  return 0;
+}
+
 export async function permissionGateMain(config: RequestConfig = loadRootLayers().request): Promise<number> {
   try {
     if (!config.enabled || !config.prompts) return 0;
@@ -98,22 +118,7 @@ export async function permissionGateMain(config: RequestConfig = loadRootLayers(
       return 0;
     }
 
-    const meta = metaDir();
-    const origin = readOrigin(meta, ws);
-    const taint = origin ? origin.taint : ["no hook record of this turn, so it is treated as tainted"];
-    const timeoutMs = config.promptTimeoutSeconds * 1000;
-    const limits = { maxPending: config.maxPending, expiryMs: timeoutMs, maxPerHour: config.maxPerHour, grantMs: config.grantHours * HOUR_MS };
-    const cwd = input.agent_cwd ?? input.cwd ?? process.cwd();
-    const made = createRequest(meta, { argv: promptArgv(input), cwd, ws, session: origin?.session, turn: origin?.turn, why: "", tainted: taint.length > 0, taint, timeoutMs, kind: PERMISSION_KIND }, limits);
-
-    if (!made.ok) return 0;
-    const id = made.record.id;
-    const answer = await waitForAnswer({ read: () => readRequest(meta, id), now: Date.now, sleep: (ms) => Bun.sleep(ms) });
-
-    if (answer === "timeout") audit(meta, "prompt-timeout", made.record);
-    console.log(promptOutput(answer));
-
-    return 0;
+    return await askUser(config, input, ws);
   } catch {
     // any failure leaves Claude's own prompt in place
     return 0;

@@ -19,10 +19,11 @@ const WORKSPACE_TAB = 15;
 const FIRST_WORKSPACE = ROOT_TAB + LIST_TABS * LIST_TAB;
 const LIST_NAMES = ["@work", "@prs", "@requests", "@local-review", "@perf", "@explore"];
 
-describe("generated layout", () => {
-  let lines: string[] = [];
-  beforeAll(() => void (lines = script(["ws1", "ws2"], ["overbridge"], { resume: new Set(["ws2"]) })));
+let lines: string[] = [];
 
+beforeAll(() => void (lines = script(["ws1", "ws2"], ["overbridge"], { resume: new Set(["ws2"]) })));
+
+describe("generated layout", () => {
   test("the script is the root tab, six list tabs, one block per workspace, the focus line and a trailing newline", () => {
     expect(lines).toHaveLength(FIRST_WORKSPACE + 2 * WORKSPACE_TAB + 2);
     expect(lines.at(-2)).toBe('"select-window" "-t" "s:0"');
@@ -76,6 +77,9 @@ describe("generated layout", () => {
     ]);
   });
 
+});
+
+describe("generated layout, resume, self command and structure", () => {
   test("a resuming workspace restarts its agent with --continue", () => {
     expect(lines.slice(FIRST_WORKSPACE + WORKSPACE_TAB, FIRST_WORKSPACE + 2 * WORKSPACE_TAB)).toEqual([
       '"new-window" "-d" "-t" "s:" "-n" "ws2" "-c" "/ws-root/ws2" "overbridge claude ws2 -- --continue"',

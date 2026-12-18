@@ -26,7 +26,7 @@ export interface PersonaFile {
   front: Front;
 }
 
-export interface PanelEntry {
+interface PanelEntry {
   name: string;
   source: PanelSource;
   path: string;
@@ -37,7 +37,7 @@ export interface PanelEntry {
   addenda?: string[];
 }
 
-export interface Skipped {
+interface Skipped {
   name: string;
   reason: string;
 }
@@ -57,7 +57,7 @@ export interface Panel {
  * Built-in personas that were merged into another, by old name: a `review.personas` or `review.exclude` list written for
  * the old panel keeps working. `undefined` means the persona was retired with no successor (`review plan`'s `size` took over).
  */
-export const RENAMED_PERSONAS = {
+const RENAMED_PERSONAS = {
   comments: "readability",
   naming: "readability",
   typing: "readability",
@@ -94,9 +94,8 @@ interface ParsedPersona {
   errors: string[];
 }
 
-/** The panel for `files`: candidates from config (or every persona), minus `review.exclude`, then the guards. Throws on a configured name no persona answers to. */
-export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude"> & { coderabbit?: Pick<ReviewConfig["coderabbit"], "enabled"> }, builtIn: readonly PersonaFile[], local: readonly PersonaFile[], files: readonly ChangedFile[], hasItem: boolean): Panel {
-  const parsed: ParsedPersona[] = [...builtIn, ...local].map((p) => {
+const parsePersonas = (files: readonly PersonaFile[]): ParsedPersona[] =>
+  files.map((p) => {
     const { guard, errors } = parseGuard(p.front);
     // an addendum written for a persona that was merged into another adds to the one it went into
     const base = guard.extends === undefined || successor(guard.extends) === undefined ? guard.extends : successor(guard.extends);
@@ -104,6 +103,50 @@ export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude"> &
     return { file: p, guard: base === undefined ? guard : { ...guard, extends: base }, addendum: p.front.has("extends"), errors };
   });
 
+/** Why each addendum that cannot apply is left out, then the excluded names that are addenda. */
+function addendumSkips(exclude: readonly string[], parsed: readonly ParsedPersona[], addenda: readonly ParsedPersona[], known: ReadonlyMap<string, ParsedPersona>): Skipped[] {
+  return [
+    ...exclude.flatMap((name) => (parsed.some((p) => p.file.name === name && p.addendum) ? [{ name, reason: "review.exclude" }] : [])),
+    ...addenda.flatMap((a): Skipped[] => {
+      if (a.guard.extends === undefined) {
+        return [{ name: a.file.name, reason: a.errors.find((e) => e.startsWith("extends")) ?? "extends: expected a persona name" }];
+      }
+
+      return known.has(a.guard.extends) ? [] : [{ name: a.file.name, reason: `extends ${a.guard.extends}, which is not a persona` }];
+    }),
+  ];
+}
+
+interface GuardScope {
+  files: readonly ChangedFile[];
+  hasItem: boolean;
+  addenda: readonly ParsedPersona[];
+}
+
+/** The panel entry for `name`, or why its guard keeps it out. */
+function judgePersona(name: string, persona: ParsedPersona, { files, hasItem, addenda }: GuardScope): { entry: PanelEntry } | { skip: Skipped } {
+  const { guard } = persona;
+  const verdict = matchGuard(guard, files, { hasItem });
+  const addendaFor = addenda.filter((a) => a.guard.extends === name);
+  // an addendum with a guard of its own widens when the persona runs; one without adds rules only
+  const widening = verdict.run ? undefined : addendaFor.find((a) => a.guard.declared && matchGuard(a.guard, files, { hasItem }).run);
+
+  if (!verdict.run && !widening) return { skip: { name, reason: verdict.reason ?? "its guard does not match" } };
+
+  const judge = widening ? widening.guard.judgeHunks : guard.judgeHunks || !guard.declared;
+  const base: PanelEntry = { name, source: persona.file.source, path: persona.file.path, model: modelOf(guard, persona.file.source), judge };
+
+  return { entry: addendaFor.length > 0 ? { ...base, addenda: addendaFor.map((a) => a.file.path) } : base };
+}
+
+type PanelConfig = Pick<ReviewConfig, "personas" | "exclude"> & { coderabbit?: Pick<ReviewConfig["coderabbit"], "enabled"> };
+
+const coderabbitRuns = (config: PanelConfig, exclude: readonly string[]): boolean =>
+  config.coderabbit?.enabled !== false && !exclude.includes(CODERABBIT) && (config.personas === undefined || config.personas.includes(CODERABBIT) || config.coderabbit?.enabled === true);
+
+/** The panel for `files`: candidates from config (or every persona), minus `review.exclude`, then the guards. Throws on a configured name no persona answers to. */
+export function selectPanel(config: PanelConfig, builtIn: readonly PersonaFile[], local: readonly PersonaFile[], files: readonly ChangedFile[], hasItem: boolean): Panel {
+  const parsed = parsePersonas([...builtIn, ...local]);
   // a local persona with a built-in's name replaces it
   const known = new Map<string, ParsedPersona>(parsed.flatMap((p): [string, ParsedPersona][] => (p.addendum ? [] : [[p.file.name, p]])));
   const exclude = currentExcludes(config.exclude, known);
@@ -116,47 +159,25 @@ export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude"> &
   }
 
   const personas: PanelEntry[] = [];
-
-  const skipped: Skipped[] = [
-    ...exclude.flatMap((name) => (parsed.some((p) => p.file.name === name && p.addendum) ? [{ name, reason: "review.exclude" }] : [])),
-    ...addenda.flatMap((a): Skipped[] => {
-      if (a.guard.extends === undefined) {
-        return [{ name: a.file.name, reason: a.errors.find((e) => e.startsWith("extends")) ?? "extends: expected a persona name" }];
-      }
-
-      return known.has(a.guard.extends) ? [] : [{ name: a.file.name, reason: `extends ${a.guard.extends}, which is not a persona` }];
-    }),
-  ];
+  const skipped = addendumSkips(exclude, parsed, addenda, known);
 
   for (const name of names.filter((n) => n !== "code-review" && n !== CODERABBIT)) {
     const persona = known.get(name);
 
-    if (!persona) {
-      continue;
-    }
+    if (!persona) continue;
 
     if (exclude.includes(name)) {
       skipped.push({ name, reason: "review.exclude" });
       continue;
     }
 
-    const { guard } = persona;
-    const verdict = matchGuard(guard, files, { hasItem });
-    const addendaFor = addenda.filter((a) => a.guard.extends === name);
-    // an addendum with a guard of its own widens when the persona runs; one without adds rules only
-    const widening = verdict.run ? undefined : addendaFor.find((a) => a.guard.declared && matchGuard(a.guard, files, { hasItem }).run);
+    const result = judgePersona(name, persona, { files, hasItem, addenda });
 
-    if (!verdict.run && !widening) {
-      skipped.push({ name, reason: verdict.reason ?? "its guard does not match" });
-      continue;
-    }
-
-    const judge = widening ? widening.guard.judgeHunks : guard.judgeHunks || !guard.declared;
-    const base: PanelEntry = { name, source: persona.file.source, path: persona.file.path, model: modelOf(guard, persona.file.source), judge };
-    personas.push(addendaFor.length > 0 ? { ...base, addenda: addendaFor.map((a) => a.file.path) } : base);
+    if ("skip" in result) skipped.push(result.skip);
+    else personas.push(result.entry);
   }
 
-  return { personas, skipped, from: config.personas ? "config" : "guards", codeReview: !exclude.includes("code-review"), coderabbit: config.coderabbit?.enabled !== false && !exclude.includes(CODERABBIT) && (config.personas === undefined || config.personas.includes(CODERABBIT) || config.coderabbit?.enabled === true) };
+  return { personas, skipped, from: config.personas ? "config" : "guards", codeReview: !exclude.includes("code-review"), coderabbit: coderabbitRuns(config, exclude) };
 }
 
 const modelOf = (guard: PersonaGuard, source: PanelSource): PanelModel => guard.model ?? (source === PanelSource.Local ? "sonnet" : "default");
@@ -200,7 +221,7 @@ export interface PlanDeps {
   now?: () => number;
 }
 
-export interface BehindInfo {
+interface BehindInfo {
   count: number;
   /** Changed lines of the branch as it is, and of the diff a merge of the base would leave. */
   lines: number;
@@ -244,7 +265,7 @@ export function waves(names: readonly string[], size: number): string[][] {
 }
 
 /** A diff that changes at least this many lines is worth a look at splitting into a stack. */
-export const SPLIT_LINES = 400;
+const SPLIT_LINES = 400;
 
 /** A merge that leaves at most this share of the branch's changed lines means the base already holds the rest. */
 const CLEARLY_SMALLER = 0.8;
@@ -262,6 +283,45 @@ const sumNumstat = (text: string): number =>
 
 const lastLine = (text: string) => text.split("\n").filter(Boolean).at(-1) ?? "";
 
+interface DiffRange {
+  mode: Mode;
+  head: string;
+  tree: string;
+  /** The `git diff` arguments naming what the review covers. */
+  range: string[];
+}
+
+/** What the review covers: the branch's commits, or the working tree when the branch has none and the tree is dirty. */
+function resolveRange(base: string, deps: PlanDeps): DiffRange {
+  const git = (...args: string[]) => deps.git(args).stdout;
+
+  // a scope command that fails must not read as an empty diff ("no changes")
+  const must = (...args: string[]) => mustGit(deps, args);
+  const fetchTarget = base.startsWith("origin/") ? base.slice("origin/".length) : undefined;
+
+  if (fetchTarget) deps.git(["fetch", "origin", fetchTarget, "--quiet"]);
+  const ahead = Number(must("rev-list", "--count", `${base}..HEAD`)) || 0;
+  const mode = ahead === 0 && git("status", "--porcelain") !== "" ? Mode.WorkingTree : Mode.Branch;
+  const head = git("rev-parse", "HEAD");
+
+  if (mode === Mode.Branch) return { mode, head, tree: git("rev-parse", "HEAD^{tree}"), range: ["--merge-base", base, "HEAD"] };
+
+  // diff the snapshot the tree id names, so untracked files are in the scope and in `scope.tree` alike
+  const snapshot = deps.worktreeTree();
+
+  if (!snapshot) throw new OverbridgeError("could not snapshot the working tree (git failed or timed out); rerun the review");
+
+  return { mode, head, tree: snapshot, range: [must("merge-base", base, "HEAD"), snapshot] };
+}
+
+function mustGit(deps: PlanDeps, args: string[]): string {
+  const r = deps.git(args);
+
+  if (!r.ok) throw new OverbridgeError(`git ${args.join(" ")} failed: ${r.stderr || r.stdout || `exit ${r.code}`}`);
+
+  return r.stdout;
+}
+
 /** Resolve what a review of the current branch needs. */
 export function planReview(input: PlanInput, deps: PlanDeps): Plan {
   const git = (...args: string[]) => deps.git(args).stdout;
@@ -278,26 +338,7 @@ export function planReview(input: PlanInput, deps: PlanDeps): Plan {
   const branch = git("rev-parse", "--abbrev-ref", "HEAD");
   const pr = readPr(deps);
   const base = baseRef(input, deps, branch, pr);
-  const fetchTarget = base.startsWith("origin/") ? base.slice("origin/".length) : undefined;
-
-  if (fetchTarget) deps.git(["fetch", "origin", fetchTarget, "--quiet"]);
-  const ahead = Number(must("rev-list", "--count", `${base}..HEAD`)) || 0;
-  const mode = ahead === 0 && git("status", "--porcelain") !== "" ? Mode.WorkingTree : Mode.Branch;
-  const head = git("rev-parse", "HEAD");
-  let tree: string;
-  let range: string[];
-
-  if (mode === Mode.WorkingTree) {
-    // diff the snapshot the tree id names, so untracked files are in the scope and in `scope.tree` alike
-    const snapshot = deps.worktreeTree();
-
-    if (!snapshot) throw new OverbridgeError("could not snapshot the working tree (git failed or timed out); rerun the review");
-    tree = snapshot;
-    range = [must("merge-base", base, "HEAD"), tree];
-  } else {
-    tree = git("rev-parse", "HEAD^{tree}");
-    range = ["--merge-base", base, "HEAD"];
-  }
+  const { mode, head, tree, range } = resolveRange(base, deps);
 
   const dir = input.out ?? join(deps.tmp, `mob-${branch.replaceAll("/", "-")}-${head.slice(0, 7)}${mode === Mode.WorkingTree ? "-wt" : ""}`);
   deps.mkdir(dir);

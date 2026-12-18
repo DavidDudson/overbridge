@@ -286,6 +286,19 @@ fn native_tools_usage_errors_fail_with_the_usage(#[case] args: &[&str]) {
     );
 }
 
+/// The usage and name errors of `ext`, as the TypeScript command worded them: `overbridge: <message>` on stderr, exit 1.
+#[rstest]
+#[case::usage(&["ext"], "usage: overbridge ext <skill> <phase> | overbridge ext list")]
+#[case::phase_missing(&["ext", "loop-item"], "usage: overbridge ext <skill> <phase> | overbridge ext list")]
+#[case::bad_skill(&["ext", "Bad", "plan"], "invalid skill name 'Bad'")]
+#[case::bad_phase(&["ext", "x", "Bad Phase"], "invalid phase name 'Bad Phase'")]
+fn ext_errors_fail_with_the_message(#[case] args: &[&str], #[case] message: &str) {
+    assert_eq!(
+        native(&env("ext-root", None).unwrap(), args),
+        Outcome::Failed(message.to_owned())
+    );
+}
+
 /// A command added to `PORTED` without a golden case would route to Rust unchecked against TypeScript.
 #[test]
 fn every_ported_command_has_a_golden_case() {
@@ -312,10 +325,6 @@ fn every_ported_command_has_a_golden_case() {
 #[case::config_set(&["config", "set", "a", "b"])]
 #[case::unset_key(&["config", "get", "guard.nope"])]
 #[case::repo_add(&["repo", "add", "x", "y"])]
-#[case::ext_usage(&["ext"])]
-#[case::ext_phase_missing(&["ext", "loop-item"])]
-#[case::ext_bad_skill(&["ext", "Bad", "plan"])]
-#[case::ext_bad_phase(&["ext", "loop-item", "--x"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
 #[case::logs_usage(&["logs"])]
 #[case::logs_ls_component(&["logs", "ls", "server"])]

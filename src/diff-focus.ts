@@ -16,7 +16,7 @@ export interface DiffFocus {
 
 export const RECENT_MAX = 30;
 
-export const diffFocusPath = (meta: string, ws: string) => join(meta, "diff-focus", `${ws}.json`);
+const diffFocusPath = (meta: string, ws: string) => join(meta, "diff-focus", `${ws}.json`);
 
 export function parseFocus(text: string): DiffFocus | undefined {
   try {

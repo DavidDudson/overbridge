@@ -50,52 +50,29 @@ export interface ChecksController {
 /** How often the host should call `tick` while the view is on screen. */
 export const CHECKS_POLL_MS = POLL_MS;
 
-/** The check queue and the runs that finished recently, as a view over `<meta>/check-queue`. Seeds the run-time store at once; reads the queue when first shown. */
-export function createChecksController(): ChecksController {
-  const dir = queueDir();
+const NAV_ACTIONS = new Set<Action>([Action.Down, Action.Up, Action.Top, Action.Bottom]);
+const SORT_ACTIONS = new Set<Action>([Action.SortNext, Action.SortPrev, Action.SortDir]);
 
+const describe = (r: CheckRow) => stripControl(`${r.ticket.ws}/${r.ticket.repo}: ${r.ticket.command}`);
+
+class ChecksView implements ChecksController {
+  private readonly dir = queueDir();
   /** `fault` is why order.state is ignored, shown until the file reads again. */
-  let fault = "";
-
-  const read = (): CheckRow[] => {
-    const overrides = (() => {
-      try {
-        const good = readOverridesForWrite(dir);
-        fault = "";
-
-        return good;
-      } catch (e) {
-        fault = `error: moves are ignored: ${errorMessage(e)}`;
-
-        return readOverrides(dir);
-      }
-    })();
-
-    const queue = readQueue(dir, overrides);
-    estimates = queueEstimates(queue, readEstimates(dirname(dir)), Date.now());
-
-    return checkRows(queue, overrides);
-  };
-
-  const readRecent = (): RecentCheck[] => recentChecks(historyStore(), sinceMs());
-
-  // a store from before this build: build it from the last week of history once, when the host pane starts
-  seedEstimates(dirname(dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
-
-  let estimates: QueueEstimates = { etas: new Map() };
-  let rows: CheckRow[] = [];
+  private fault = "";
+  private estimates: QueueEstimates = { etas: new Map() };
+  private rows: CheckRow[] = [];
   /** What was read, and what the filter leaves of it. */
-  let rawRecent: RecentCheck[] = [];
-  let rawCalls: RecentCall[] = [];
-  let recent: RecentCheck[] = [];
-  let calls: RecentCall[] = [];
-  let filter = initialFilter();
-  let window: { label: string; ms: number | undefined } | undefined;
-  let recentReadMs = 0;
-  let mode: ChecksMode = ChecksMode.Queue;
+  private rawRecent: RecentCheck[] = [];
+  private rawCalls: RecentCall[] = [];
+  private recent: RecentCheck[] = [];
+  private calls: RecentCall[] = [];
+  private filter = initialFilter();
+  private window: { label: string; ms: number | undefined } | undefined;
+  private recentReadMs = 0;
+  private mode: ChecksMode = ChecksMode.Queue;
 
   /** The sort of each view while the pane lives; the queue keeps queue order, the rest start slowest first (`stats-defaults.ts`). */
-  const sorts = new Map<ChecksMode, SortState | undefined>([
+  private readonly sorts = new Map<ChecksMode, SortState | undefined>([
     [ChecksMode.Recent, RECENT_CHECKS_DEFAULT],
     [ChecksMode.BashCalls, RECENT_CALLS_DEFAULT],
     [ChecksMode.ReplCalls, RECENT_CALLS_DEFAULT],
@@ -103,215 +80,253 @@ export function createChecksController(): ChecksController {
   ]);
 
   /** The ticket `d` asked to kill, until `y` confirms or another key cancels. */
-  let killing: string | undefined;
-  let selected = 0;
-  let offset = 0;
-  let message = "";
+  private killing: string | undefined;
+  private selected = 0;
+  private offset = 0;
+  private message = "";
 
-  const callTool = () => CALL_MODES.get(mode) ?? CallTool.Bash;
-  const isCalls = () => CALL_MODES.has(mode);
+  constructor() {
+    // a store from before this build: build it from the last week of history once, when the host pane starts
+    seedEstimates(dirname(this.dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
+  }
 
-  const kinds = () => (isCalls() ? CALL_KINDS : CHECK_KINDS);
-  const windowLabel = () => window?.label ?? (isCalls() ? "1h" : "24h");
-  const sinceMs = () => (window ? (window.ms === undefined ? 0 : Date.now() - window.ms) : Date.now() - (isCalls() ? CALLS_WINDOW_MS : RECENT_WINDOW_MS));
+  private read(): CheckRow[] {
+    const overrides = this.readOverrides();
+    const queue = readQueue(this.dir, overrides);
+    this.estimates = queueEstimates(queue, readEstimates(dirname(this.dir)), Date.now());
+
+    return checkRows(queue, overrides);
+  }
+
+  private readOverrides() {
+    try {
+      const good = readOverridesForWrite(this.dir);
+      this.fault = "";
+
+      return good;
+    } catch (e) {
+      this.fault = `error: moves are ignored: ${errorMessage(e)}`;
+
+      return readOverrides(this.dir);
+    }
+  }
+
+  private callTool = () => CALL_MODES.get(this.mode) ?? CallTool.Bash;
+  private isCalls = () => CALL_MODES.has(this.mode);
+  private kinds = () => (this.isCalls() ? CALL_KINDS : CHECK_KINDS);
+  private windowLabel = () => this.window?.label ?? (this.isCalls() ? "1h" : "24h");
+
+  private sinceMs(): number {
+    if (this.window) return this.window.ms === undefined ? 0 : Date.now() - this.window.ms;
+
+    return Date.now() - (this.isCalls() ? CALLS_WINDOW_MS : RECENT_WINDOW_MS);
+  }
 
   /** The filter first, then the sort, so a sorted view still shows only what the filter keeps. */
-  const apply = () => {
-    calls = sortRows(filterCalls(rawCalls, criteriaOf(filter)), callColumns(callTool() === CallTool.All), sorts.get(mode));
-    recent = sortRows(filterChecks(rawRecent, criteriaOf(filter)), RECENT_COLUMNS, sorts.get(mode));
-  };
+  private apply(): void {
+    const sort = this.sorts.get(this.mode);
+    this.calls = sortRows(filterCalls(this.rawCalls, criteriaOf(this.filter)), callColumns(this.callTool() === CallTool.All), sort);
+    this.recent = sortRows(filterChecks(this.rawRecent, criteriaOf(this.filter)), RECENT_COLUMNS, sort);
+  }
 
   /** The columns of the view on screen. */
-  const columns = (): readonly Column<never>[] => (mode === ChecksMode.Queue ? queueColumns(estimates) : isCalls() ? callColumns(callTool() === CallTool.All) : RECENT_COLUMNS);
+  private columns(): readonly Column<never>[] {
+    if (this.mode === ChecksMode.Queue) return queueColumns(this.estimates);
 
-  const listLength = () => (mode === ChecksMode.Queue ? rows.length : isCalls() ? calls.length : recent.length);
+    return this.isCalls() ? callColumns(this.callTool() === CallTool.All) : RECENT_COLUMNS;
+  }
+
+  private listLength(): number {
+    if (this.mode === ChecksMode.Queue) return this.rows.length;
+
+    return this.isCalls() ? this.calls.length : this.recent.length;
+  }
 
   /** Re-read the list on screen; the cursor stays on the same check while it is listed. */
-  const reload = () => {
-    if (isCalls()) {
-      const shown = calls[selected];
-      rawCalls = recentCalls(historyStore(), callTool(), sinceMs(), Date.now());
-      apply();
-      recentReadMs = Date.now();
-      const at = shown ? calls.findIndex((c) => callKey(c) === callKey(shown)) : -1;
-
-      if (at >= 0) {
-        selected = at;
-      }
+  private reload(): void {
+    if (this.isCalls()) {
+      const shown = this.calls[this.selected];
+      this.rawCalls = recentCalls(historyStore(), this.callTool(), this.sinceMs(), Date.now());
+      this.apply();
+      this.recentReadMs = Date.now();
+      this.keepCursor(shown ? this.calls.findIndex((c) => callKey(c) === callKey(shown)) : -1);
 
       return;
     }
 
-    if (mode === ChecksMode.Recent) {
-      const shown = recent[selected];
-      rawRecent = readRecent();
-      apply();
-      recentReadMs = Date.now();
-      const at = shown ? recent.findIndex((r) => recentKey(r) === recentKey(shown)) : -1;
-
-      if (at >= 0) {
-        selected = at;
-      }
+    if (this.mode === ChecksMode.Recent) {
+      const shown = this.recent[this.selected];
+      this.rawRecent = recentChecks(historyStore(), this.sinceMs());
+      this.apply();
+      this.recentReadMs = Date.now();
+      this.keepCursor(shown ? this.recent.findIndex((r) => recentKey(r) === recentKey(shown)) : -1);
 
       return;
     }
 
-    const current = rows[selected];
+    const current = this.rows[this.selected];
     const name = current && ticketName(current.ticket);
-    rows = sortRows(read(), queueColumns(estimates), sorts.get(mode));
-    const at = rows.findIndex((r) => ticketName(r.ticket) === name);
+    this.rows = sortRows(this.read(), queueColumns(this.estimates), this.sorts.get(this.mode));
+    this.keepCursor(this.rows.findIndex((r) => ticketName(r.ticket) === name));
+  }
 
-    if (at >= 0) {
-      selected = at;
-    }
-  };
+  private keepCursor(at: number): void {
+    if (at >= 0) this.selected = at;
+  }
 
-  const moveSelected = (move: Move) => {
-    const chosen = rows[selected];
+  private moveSelected(move: Move): void {
+    const refusal = this.moveRefusal();
 
-    if (chosen?.running) {
-      message = "a running check has already started; only waiting checks move";
-
-      return;
-    }
-
-    if (!isQueueOrder(sorts.get(mode))) {
-      message = "sort by # (queue order) to move checks";
-
-      return;
-    }
-
-    if (rows.some((r) => r.ticket.rank === undefined)) {
-      message = "an older overbridge has a check queued, so the queue runs in time order until it leaves";
+    if (refusal) {
+      this.message = refusal;
 
       return;
     }
 
     try {
-      const next = movedOverrides(rows, selected, move, readOverridesForWrite(dir));
+      const next = movedOverrides(this.rows, this.selected, move, readOverridesForWrite(this.dir));
 
-      if (next) {
-        writeOverrides(dir, next);
-      }
+      if (next) writeOverrides(this.dir, next);
     } catch (e) {
-      message = `error: could not save the queue order: ${errorMessage(e)}`;
+      this.message = `error: could not save the queue order: ${errorMessage(e)}`;
     }
 
-    reload();
-  };
+    this.reload();
+  }
 
-  const describe = (r: CheckRow) => stripControl(`${r.ticket.ws}/${r.ticket.repo}: ${r.ticket.command}`);
+  private moveRefusal(): string | undefined {
+    if (this.rows[this.selected]?.running) return "a running check has already started; only waiting checks move";
 
-  const askKill = () => {
-    const chosen = rows[selected];
+    if (!isQueueOrder(this.sorts.get(this.mode))) return "sort by # (queue order) to move checks";
+
+    if (this.rows.some((r) => r.ticket.rank === undefined)) return "an older overbridge has a check queued, so the queue runs in time order until it leaves";
+
+    return undefined;
+  }
+
+  private askKill(): void {
+    const chosen = this.rows[this.selected];
+
+    if (!chosen) return;
+
+    this.killing = ticketName(chosen.ticket);
+    this.message = `kill ${describe(chosen)}? y to confirm, any other key cancels`;
+  }
+
+  private confirmKill(name: string): void {
+    const chosen = this.rows.find((r) => ticketName(r.ticket) === name);
 
     if (!chosen) {
-      return;
-    }
-
-    killing = ticketName(chosen.ticket);
-    message = `kill ${describe(chosen)}? y to confirm, any other key cancels`;
-  };
-
-  const confirmKill = (name: string) => {
-    const chosen = rows.find((r) => ticketName(r.ticket) === name);
-
-    if (!chosen) {
-      message = "that check already finished";
+      this.message = "that check already finished";
 
       return;
     }
 
     try {
-      stopTicket(chosen.ticket, dir);
-      message = `killed ${describe(chosen)}`;
+      stopTicket(chosen.ticket, this.dir);
+      this.message = `killed ${describe(chosen)}`;
     } catch (e) {
-      message = `error: could not kill the check: ${errorMessage(e)}`;
+      this.message = `error: could not kill the check: ${errorMessage(e)}`;
     }
 
-    reload();
-  };
+    this.reload();
+  }
 
-  return {
-    setWindow(label, ms) {
-      window = { label, ms };
+  setWindow(label: string, ms: number | undefined): void {
+    this.window = { label, ms };
 
-      if (mode !== ChecksMode.Queue) {
-        selected = offset = 0;
-        reload();
-      }
-    },
-    show(next) {
-      mode = next;
-      filter = { ...filter, kind: FilterKind.All };
-      selected = 0;
-      offset = 0;
-      killing = undefined;
-      message = "";
-      reload();
-    },
-    lines(height, width) {
-      selected = Math.min(selected, Math.max(0, listLength() - 1));
-      const body = Math.max(1, height - (isCalls() ? CALLS_CHROME : CHECKS_CHROME));
+    if (this.mode !== ChecksMode.Queue) {
+      this.selected = this.offset = 0;
+      this.reload();
+    }
+  }
 
-      if (selected < offset) {
-        offset = selected;
-      }
+  show(next: ChecksMode): void {
+    this.mode = next;
+    this.filter = { ...this.filter, kind: FilterKind.All };
+    this.selected = 0;
+    this.offset = 0;
+    this.killing = undefined;
+    this.message = "";
+    this.reload();
+  }
 
-      if (selected >= offset + body) {
-        offset = selected - body + 1;
-      }
+  lines(height: number, width: number): string[] {
+    this.selected = Math.min(this.selected, Math.max(0, this.listLength() - 1));
+    const body = Math.max(1, height - (this.isCalls() ? CALLS_CHROME : CHECKS_CHROME));
 
-      const total = isCalls() ? rawCalls.length : rawRecent.length;
-      const view: CallsView = { selected, offset, height, width, message: message || fault, now: Date.now(), windowLabel: windowLabel(), filterNote: filterNote(filter), total };
-      const sort = sorts.get(mode);
+    if (this.selected < this.offset) this.offset = this.selected;
 
-      if (sort) {
-        view.sort = sort;
-      }
+    if (this.selected >= this.offset + body) this.offset = this.selected - body + 1;
 
-      if (isCalls()) {
-        return renderCalls(calls, callTool(), view);
-      }
+    const total = this.isCalls() ? this.rawCalls.length : this.rawRecent.length;
 
-      return mode === ChecksMode.Queue ? renderChecks(rows, view, estimates) : renderRecent(recent, view);
-    },
-    key(key) {
-      message = "";
-      const move = mode === ChecksMode.Queue ? MOVE_KEYS.get(key) : undefined;
-      const pending = killing;
-      killing = undefined;
-      const action = resolve(mode === ChecksMode.Queue ? Keyset.checksQueue : Keyset.checksRecent, key);
+    const view: CallsView = {
+      selected: this.selected,
+      offset: this.offset,
+      height,
+      width,
+      message: this.message || this.fault,
+      now: Date.now(),
+      windowLabel: this.windowLabel(),
+      filterNote: filterNote(this.filter),
+      total,
+    };
 
-      if (mode !== ChecksMode.Queue && (action === Action.Filter || key === "t")) {
-        const next = action === Action.Filter ? nextKind(filter, kinds()) : nextThreshold(filter);
+    const sort = this.sorts.get(this.mode);
 
-        if (next === filter) message = "t sets the threshold of the slow and large filters";
-        filter = next;
-        selected = offset = 0;
-        apply();
-      } else if (pending && key === "y") {
-        confirmKill(pending);
-      } else if (action === Action.Delete) {
-        askKill();
-      } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) {
-        selected = moveSelection(action, selected, listLength());
-      } else if (action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir) {
-        const current = sorts.get(mode);
-        const cols = columns();
+    if (sort) view.sort = sort;
 
-        sorts.set(mode, action === Action.SortNext ? stepColumn(current, cols, 1) : action === Action.SortPrev ? stepColumn(current, cols, -1) : flipDirection(current, cols));
-        reload();
-      } else if (move) {
-        moveSelected(move);
-      } else if (action === Action.Refresh) {
-        reload();
-      }
-    },
-    tick() {
-      if (mode === ChecksMode.Queue || Date.now() - recentReadMs >= RECENT_POLL_MS) {
-        reload();
-      }
-    },
-  };
+    if (this.isCalls()) return renderCalls(this.calls, this.callTool(), view);
+
+    return this.mode === ChecksMode.Queue ? renderChecks(this.rows, view, this.estimates) : renderRecent(this.recent, view);
+  }
+
+  /** The filter and threshold keys of the history views; whether `key` was one. */
+  private filterKey(action: Action | undefined, key: string): boolean {
+    if (this.mode === ChecksMode.Queue || !(action === Action.Filter || key === "t")) return false;
+    const next = action === Action.Filter ? nextKind(this.filter, this.kinds()) : nextThreshold(this.filter);
+
+    if (next === this.filter) this.message = "t sets the threshold of the slow and large filters";
+    this.filter = next;
+    this.selected = this.offset = 0;
+    this.apply();
+
+    return true;
+  }
+
+  private sortKey(action: Action | undefined): void {
+    const current = this.sorts.get(this.mode);
+    const cols = this.columns();
+
+    this.sorts.set(this.mode, action === Action.SortNext ? stepColumn(current, cols, 1) : action === Action.SortPrev ? stepColumn(current, cols, -1) : flipDirection(current, cols));
+    this.reload();
+  }
+
+  key(key: string): void {
+    this.message = "";
+    const queue = this.mode === ChecksMode.Queue;
+    const move = queue ? MOVE_KEYS.get(key) : undefined;
+    const pending = this.killing;
+    this.killing = undefined;
+    const action = resolve(queue ? Keyset.checksQueue : Keyset.checksRecent, key);
+
+    if (this.filterKey(action, key)) return;
+
+    if (pending && key === "y") this.confirmKill(pending);
+    else if (action === Action.Delete) this.askKill();
+    else if (action !== undefined && NAV_ACTIONS.has(action)) this.selected = moveSelection(action, this.selected, this.listLength());
+    else if (action !== undefined && SORT_ACTIONS.has(action)) this.sortKey(action);
+    else if (move) this.moveSelected(move);
+    else if (action === Action.Refresh) this.reload();
+  }
+
+  tick(): void {
+    if (this.mode === ChecksMode.Queue || Date.now() - this.recentReadMs >= RECENT_POLL_MS) this.reload();
+  }
+}
+
+/** The check queue and the runs that finished recently, as a view over `<meta>/check-queue`. Seeds the run-time store at once; reads the queue when first shown. */
+export function createChecksController(): ChecksController {
+  return new ChecksView();
 }

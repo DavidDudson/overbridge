@@ -63,7 +63,7 @@ describe("detail", () => {
   });
 
   test("the list view names the filter, and an empty match says so", () => {
-    const text = renderWorklist([], 0, 0, 12, 70, "", [], "zzz").map(strip).join("\n");
+    const text = renderWorklist([], { selected: 0, offset: 0, height: 12, width: 70, message: "", notes: [], filter: "zzz" }).map(strip).join("\n");
     expect(text).toContain("nothing matches /zzz");
     expect(text).toContain("0 match /zzz");
   });

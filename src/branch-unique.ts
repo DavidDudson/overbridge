@@ -25,7 +25,7 @@ export interface BranchFacts {
 }
 
 /** An item's live branch: an open PR, a claim, or commits ahead of the default branch that no merged PR already took. */
-export function isLive(f: BranchFacts): boolean {
+function isLive(f: BranchFacts): boolean {
   if (f.openPr || f.claimed) return true;
 
   if (!f.exists || f.mergedPr) return false;

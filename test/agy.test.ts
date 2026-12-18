@@ -75,12 +75,12 @@ describe("agyHooks", () => {
   });
 });
 
-describe("agySkills", () => {
-  const skill = (dir: string, name: string, text = "") => {
-    mkdirSync(join(dir, name), { recursive: true });
-    writeFileSync(join(dir, name, "SKILL.md"), text);
-  };
+const skill = (dir: string, name: string, text = "") => {
+  mkdirSync(join(dir, name), { recursive: true });
+  writeFileSync(join(dir, name, "SKILL.md"), text);
+};
 
+describe("agySkills", () => {
   test("lists every package skill and only the required skill from the user's folder, first of a name winning", () => {
     const pkg = join(tmp, "pkg");
     const user = join(tmp, "user-skills");
@@ -143,7 +143,9 @@ describe("agySkills", () => {
     expect(statSync(join(dest, "read-handoff")).mode & 0o200).toBe(0o200);
     expect(statSync(join(dest, "read-handoff", "SKILL.md")).mode & 0o200).toBe(0o200);
   });
+});
 
+describe("agySkills, copies and manifest", () => {
   test("a folder overbridge did not copy keeps its files, even with a skill's name", () => {
     const src = join(tmp, "collide-src");
     const dest = join(tmp, "collide-ws", ".agents", "skills");

@@ -9,9 +9,9 @@ import { join } from "node:path";
  */
 
 /** The hook timing files are small and old ones matter little: a quarter of the history file's size keeps weeks of calls. */
-export const HOOK_TIMING_MAX_BYTES = 1024 * 1024;
+const HOOK_TIMING_MAX_BYTES = 1024 * 1024;
 
-export const hookTimingDir = () => join(metaDir(), "hook-timing");
+const hookTimingDir = () => join(metaDir(), "hook-timing");
 
 /** The store the hook timing records go to. */
 export const hookTimingStore = (): HistoryStore => fileStore(hookTimingDir(), HOOK_TIMING_MAX_BYTES);
@@ -89,7 +89,7 @@ export function startHookTimer(hook: HookName, clock: TimerClock = realClock, im
 }
 
 /** Whether timing is on: `OVERBRIDGE_NO_HOOK_TIMING` turns it off. */
-export const hookTimingOn = (env: Record<string, string | undefined> = process.env) => !env.OVERBRIDGE_NO_HOOK_TIMING;
+const hookTimingOn = (env: Record<string, string | undefined> = process.env) => !env.OVERBRIDGE_NO_HOOK_TIMING;
 
 /** Write the record for a finished run to `ws`'s hook timing file. Best effort: a hook never fails for its timing. */
 export function recordHookTiming(ws: string | undefined, record: HookRecord, store: () => HistoryStore = hookTimingStore) {

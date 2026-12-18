@@ -4,8 +4,14 @@ import type { ClaudeRecord, HistoryRecord } from "../src/history";
 
 let n = 0;
 
+/** What the PostToolUse hook added to a call, and whether it failed. */
+interface Result {
+  post?: Partial<ClaudeRecord>;
+  failed?: boolean;
+}
+
 /** A finished call: its start, its end, and what the hook added. */
-function call(tool: string, start: number, end: number, pre: Partial<ClaudeRecord> = {}, post: Partial<ClaudeRecord> = {}, failed = false): HistoryRecord[] {
+function call(tool: string, start: number, end: number, pre: Partial<ClaudeRecord> = {}, { post = {}, failed = false }: Result = {}): HistoryRecord[] {
   const id = `t${n++}`;
 
   return [
@@ -16,12 +22,12 @@ function call(tool: string, start: number, end: number, pre: Partial<ClaudeRecor
 
 const prompt = (at: number): HistoryRecord => ({ kind: "claude", at, event: "UserPromptSubmit" });
 
-const bash = (start: number, end: number, label: string, pattern?: string, post: Partial<ClaudeRecord> = {}, failed = false) => {
+const bash = (start: number, end: number, label: string, pattern?: string, result: Result = {}) => {
   const pre: Partial<ClaudeRecord> = { label };
 
   if (pattern) pre.pattern = pattern;
 
-  return call("Bash", start, end, pre, post, failed);
+  return call("Bash", start, end, pre, result);
 };
 
 describe("gateTallies", () => {
@@ -32,7 +38,7 @@ describe("gateTallies", () => {
       ...bash(3100, 3500, "git add", "git add -A && git commit -m S && git push"),
       ...bash(4000, 4200, "git commit", "git commit -m S"),
       prompt(10_000),
-      ...bash(11_000, 12_000, "overbridge check", undefined, {}, true),
+      ...bash(11_000, 12_000, "overbridge check", undefined, { failed: true }),
       ...bash(12_100, 12_600, "git commit", "git commit -m S"),
     ];
 
@@ -73,7 +79,7 @@ describe("gateTallies", () => {
 
 describe("callRows", () => {
   test("pairs a start with its end and carries the fields", () => {
-    const rows = callRows("w", bash(0, 500, "rg", "rg -n S P", { out: 120, lines: 4 }));
+    const rows = callRows("w", bash(0, 500, "rg", "rg -n S P", { post: { out: 120, lines: 4 } }));
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ ws: "w", tool: "Bash", label: "rg", pattern: "rg -n S P", start: 0, end: 500, failed: false, out: 120, lines: 4 });
@@ -109,7 +115,7 @@ describe("patternTallies", () => {
     const records = [
       ...call("REPL", 0, 10_000),
       ...bash(100, 200, "rg", "rg -n S P"),
-      ...bash(300, 500, "rg", "rg -n S P", {}, true),
+      ...bash(300, 500, "rg", "rg -n S P", { failed: true }),
       ...bash(20_000, 20_100, "rg", "rg -n S P"),
       ...bash(21_000, 21_100, "sed"),
     ];
@@ -124,9 +130,9 @@ describe("patternTallies", () => {
 describe("outputTallies", () => {
   test("ranks by what came back, every tool, and skips calls with no size", () => {
     const records = [
-      ...bash(0, 1, "cat", "cat P", { out: 7000 }),
-      ...bash(2, 3, "cat", "cat P", { out: 3500 }),
-      ...call("Read", 4, 5, {}, { out: 100 }),
+      ...bash(0, 1, "cat", "cat P", { post: { out: 7000 } }),
+      ...bash(2, 3, "cat", "cat P", { post: { out: 3500 } }),
+      ...call("Read", 4, 5, {}, { post: { out: 100 } }),
       ...bash(6, 7, "ls", "ls"),
     ];
 
@@ -140,16 +146,16 @@ describe("outputTallies", () => {
 describe("retryTallies", () => {
   test("says whether the next call repeated, tweaked or changed course", () => {
     const records = [
-      ...bash(0, 1, "overbridge check", "overbridge check A -- nx", {}, true),
+      ...bash(0, 1, "overbridge check", "overbridge check A -- nx", { failed: true }),
       ...bash(2, 3, "overbridge check", "overbridge check A -- nx"),
       prompt(10),
-      ...bash(11, 12, "overbridge check", "overbridge check A -- nx run", {}, true),
+      ...bash(11, 12, "overbridge check", "overbridge check A -- nx run", { failed: true }),
       ...bash(13, 14, "overbridge check", "overbridge check A -- vitest"),
       prompt(20),
-      ...bash(21, 22, "overbridge check", "x", {}, true),
+      ...bash(21, 22, "overbridge check", "x", { failed: true }),
       ...bash(23, 24, "git", "git status"),
       prompt(30),
-      ...bash(31, 32, "overbridge check", "x", {}, true),
+      ...bash(31, 32, "overbridge check", "x", { failed: true }),
     ];
 
     const [t] = retryTallies(callRows("w", records));
@@ -158,7 +164,7 @@ describe("retryTallies", () => {
   });
 
   test("a retry in the next turn is not counted as one", () => {
-    const records = [...bash(0, 1, "a", "a", {}, true), prompt(5), ...bash(6, 7, "a", "a")];
+    const records = [...bash(0, 1, "a", "a", { failed: true }), prompt(5), ...bash(6, 7, "a", "a")];
 
     expect(retryTallies(callRows("w", records))[0]).toMatchObject({ last: 1, same: 0 });
   });
@@ -194,7 +200,7 @@ describe("chainTallies", () => {
 
 describe("workspace boundaries", () => {
   test("a retry or a chain never spans two workspaces", () => {
-    const a = callRows("a", bash(0, 1, "x", "x", {}, true));
+    const a = callRows("a", bash(0, 1, "x", "x", { failed: true }));
     const b = callRows("b", [...bash(2, 3, "x", "x"), ...bash(4, 5, "x", "x"), ...bash(6, 7, "x", "x")]);
 
     expect(retryTallies([...a, ...b])[0]).toMatchObject({ same: 0, last: 1 });
@@ -205,9 +211,9 @@ describe("workspace boundaries", () => {
 describe("failureTallies", () => {
   test("by program and class; an old record is unclassified", () => {
     const records = [
-      ...bash(0, 1, "overbridge item", "x", { fail: "exit 1: not found" }, true),
-      ...bash(2, 3, "overbridge item", "x", { fail: "exit 1: not found" }, true),
-      ...bash(4, 5, "git", "y", {}, true),
+      ...bash(0, 1, "overbridge item", "x", { post: { fail: "exit 1: not found" }, failed: true }),
+      ...bash(2, 3, "overbridge item", "x", { post: { fail: "exit 1: not found" }, failed: true }),
+      ...bash(4, 5, "git", "y", { failed: true }),
       ...bash(6, 7, "git", "y"),
     ];
 
@@ -220,7 +226,7 @@ describe("failureTallies", () => {
 
 describe("scriptTallies", () => {
   const py = (start: number, end: number, script: Partial<NonNullable<ClaudeRecord["script"]>> | undefined, failed = false) =>
-    bash(start, end, "python3", "python3 <<H", {}, failed).map((r) => (r.kind === "claude" && r.event === "PreToolUse" && script ? { ...r, script: { interp: "python3", bytes: 200, imports: [], reads: 0, writes: 0, ...script } } : r));
+    bash(start, end, "python3", "python3 <<H", { failed }).map((r) => (r.kind === "claude" && r.event === "PreToolUse" && script ? { ...r, script: { interp: "python3", bytes: 200, imports: [], reads: 0, writes: 0, ...script } } : r));
 
   test("splits JSON rewrites from JSON reads and counts the rest", () => {
     const rows = callRows("a", [
@@ -256,7 +262,7 @@ describe("scriptTallies", () => {
 
 describe("callLines", () => {
   test("each view prints a header and its rows, or says there is nothing", () => {
-    const rows = callRows("w", [...bash(0, 1, "rg", "rg P", { out: 10 }), ...bash(2, 3, "rg", "rg P", { out: 10 }, true)]);
+    const rows = callRows("w", [...bash(0, 1, "rg", "rg P", { post: { out: 10 } }), ...bash(2, 3, "rg", "rg P", { post: { out: 10 }, failed: true })]);
 
     for (const view of ["patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates"] as const) {
       expect(callLines(view, rows).length).toBeGreaterThan(1);

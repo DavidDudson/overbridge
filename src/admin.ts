@@ -4,7 +4,7 @@
 import type { WorkspaceState } from "./state";
 
 /** Every admin workspace's name starts with this, so the tab says what it is. */
-export const ADMIN_PREFIX = "admin-";
+const ADMIN_PREFIX = "admin-";
 
 export const adminName = (name: string): string => (name.startsWith(ADMIN_PREFIX) ? name : `${ADMIN_PREFIX}${name}`);
 

@@ -59,8 +59,10 @@ const split = (s: Scan, more: Partial<Scan> = {}): Scan => ({ ...s, parts: [...s
 
 const startsWord = (prev: string) => prev === "" || /\s|[;&|(]/.test(prev);
 
-/** Characters that never split: inside quotes, a substitution, `[[ ]]` or a comment. Undefined when `ch` is not one of them. */
-function nested(s: Scan, ch: string, prev: string, next: string, add: (more?: Partial<Scan>) => Scan): Scan | undefined {
+type Add = (more?: Partial<Scan>) => Scan;
+
+/** Comments, quotes and escapes. Undefined when `ch` is none of them. */
+function nestedQuote(s: Scan, ch: string, add: Add): Scan | undefined {
   if (s.inComment) {
     return ch === "\n" ? split(s, { inComment: false }) : s;
   }
@@ -77,6 +79,11 @@ function nested(s: Scan, ch: string, prev: string, next: string, add: (more?: Pa
     return ch === '"' ? add({ quote: Quote.None }) : add();
   }
 
+  return undefined;
+}
+
+/** Backticks and `$(` substitutions. Undefined when `ch` is inside neither. */
+function nestedSubstitution(s: Scan, ch: string, prev: string, add: Add): Scan | undefined {
   if (ch === "`") {
     return add({ inBackticks: !s.inBackticks });
   }
@@ -89,10 +96,11 @@ function nested(s: Scan, ch: string, prev: string, next: string, add: (more?: Pa
     return ch === "(" || ch === ")" ? add({ substitution: s.substitution + (ch === "(" ? 1 : -1) }) : add();
   }
 
-  if (s.inBackticks) {
-    return add();
-  }
+  return s.inBackticks ? add() : undefined;
+}
 
+/** `[[ ... ]]`. Undefined when `ch` is outside one. */
+function nestedTest(s: Scan, ch: string, prev: string, next: string, add: Add): Scan | undefined {
   if (ch === "[" && next === "[" && startsWord(prev)) {
     return add({ inTest: true });
   }
@@ -104,23 +112,13 @@ function nested(s: Scan, ch: string, prev: string, next: string, add: (more?: Pa
   return undefined;
 }
 
-function step(s: Scan, ch: string, prev: string, next: string): Scan {
-  const add = (more: Partial<Scan> = {}): Scan => ({ ...s, current: s.current + ch, escaped: false, ...more });
+/** Characters that never split: inside quotes, a substitution, `[[ ]]` or a comment. Undefined when `ch` is not one of them. */
+function nested(s: Scan, ch: string, prev: string, next: string, add: Add): Scan | undefined {
+  return nestedQuote(s, ch, add) ?? nestedSubstitution(s, ch, prev, add) ?? nestedTest(s, ch, prev, next, add);
+}
 
-  if (s.skipNext) {
-    return { ...s, skipNext: false };
-  }
-
-  if (s.escaped) {
-    return add();
-  }
-
-  const inside = nested(s, ch, prev, next, add);
-
-  if (inside) {
-    return inside;
-  }
-
+/** A character outside quotes, substitutions and tests: where a command ends, or a comment starts. */
+function unquoted(s: Scan, ch: string, prev: string, next: string, add: Add): Scan {
   if (ch === "'" || ch === '"') {
     return add({ quote: ch });
   }
@@ -143,6 +141,20 @@ function step(s: Scan, ch: string, prev: string, next: string): Scan {
   }
 
   return add();
+}
+
+function step(s: Scan, ch: string, prev: string, next: string): Scan {
+  const add: Add = (more = {}) => ({ ...s, current: s.current + ch, escaped: false, ...more });
+
+  if (s.skipNext) {
+    return { ...s, skipNext: false };
+  }
+
+  if (s.escaped) {
+    return add();
+  }
+
+  return nested(s, ch, prev, next, add) ?? unquoted(s, ch, prev, next, add);
 }
 
 /** Lines that only set shell options, such as `set -o pipefail`, run nothing a check measures. */

@@ -158,6 +158,9 @@ describe("gatherFacts", () => {
     expect(gatherFacts(target("ENG-1", "feat/ENG-1-x", 7), deps).repos[0]!.stashes).toBe(2);
   });
 
+});
+
+describe("gatherFacts for detached and unreadable workspaces", () => {
   test("a detached workspace named for a done item, with nothing claimed", () => {
     const git = { ...cleanGit("", 3), [`${GIT} rev-list --count HEAD --not --remotes`]: ok("3"), "gh api repos/{owner}/{repo}/commits/abc123/pulls": ok(JSON.stringify([{ merged_at: "2026-11-10T00:00:00Z" }])) };
     const { deps } = fakeDeps({ ...git, ...searched("ENG-2") });
@@ -200,6 +203,9 @@ describe("gatherFacts", () => {
     expect(gatherFacts(target("ENG-1", "feat/ENG-1-x"), deps).repos[0]!.pr).toMatchObject({ number: 6, state: PrState.Open });
   });
 
+});
+
+describe("gatherFacts when PR reads fail or disagree", () => {
   test("a search hit titled for the item that cannot be read keeps the workspace", () => {
     const { deps } = fakeDeps({ ...cleanGit("feat/ENG-1-x"), [branchKey("feat/ENG-1-x")]: ok("[]"), ...searchedHits("ENG-1", { number: 9, title: "ENG-1 fix it" }), [pullKey(9)]: failed("HTTP 502") });
     const found = classify(gatherFacts(target("ENG-1", "feat/ENG-1-x"), deps));
