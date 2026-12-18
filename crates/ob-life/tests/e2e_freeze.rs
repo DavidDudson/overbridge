@@ -31,12 +31,8 @@ fn session(server: &Server) -> Res<()> {
 }
 
 fn open_tab(server: &Server, name: &str) {
-    assert!(
-        server
-            .tmux(&["new-window", "-d", "-t", "ob", "-n", name, "cat"])
-            .ok,
-        "tmux could not open the tab {name}"
-    );
+    let opened = server.tmux(&["new-window", "-d", "-t", "ob", "-n", name, "cat"]);
+    assert!(opened.ok, "tmux could not open {name}: {}", opened.stderr);
 }
 
 fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
@@ -70,15 +66,15 @@ fn worktrees(world: &World) -> Res<String> {
 }
 
 /// Whether `pid` still runs; a zombie nobody reaped yet is gone for this purpose.
-fn process_alive(pid: u64) -> Res<bool> {
+fn process_alive(pid: u64) -> bool {
     let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return Ok(false);
+        return false;
     };
     let state = stat
         .rsplit_once(") ")
         .map(|(_name, rest)| rest.chars().next());
 
-    Ok(state != Some(Some('Z')))
+    state != Some(Some('Z'))
 }
 
 #[test]
@@ -215,14 +211,14 @@ fn an_icebox_stops_every_running_app_whatever_its_when_and_closes_the_browser_pa
 
         pids.push(record["pid"].as_u64().ok_or("pid")?);
     }
-    assert!(process_alive(pids[0])?);
+    assert!(process_alive(pids[0]));
 
     let ran = run(&server, &world, &["icebox", "w1"])?;
 
     assert_eq!(ran.code, 0, "{}", ran.err);
 
     for pid in pids {
-        assert!(!process_alive(pid)?, "pid {pid} still runs");
+        assert!(!process_alive(pid), "pid {pid} still runs");
     }
     assert_eq!(std::fs::read_dir(&records)?.count(), 0);
     assert_eq!(
