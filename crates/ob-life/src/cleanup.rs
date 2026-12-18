@@ -182,18 +182,30 @@ fn targets(
 }
 
 /// Entries of a workspace folder that are neither one of `worktrees` (folder names) nor generated.
-pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut found: Vec<String> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| !worktrees.contains(name) && !GENERATED.contains(&name.as_str()))
-        .collect();
+///
+/// A folder that is not there lists nothing. One that is there but cannot be read, or an entry of it that cannot, is an error, as
+/// `readdirSync` throws in TypeScript: an unread folder must never read as one with no stray files.
+pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Result<Vec<String>, String> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let unread = |fault: std::io::Error| format!("cannot read {}: {fault}", dir.display());
+    let mut found: Vec<String> = Vec::new();
+
+    for entry in std::fs::read_dir(dir).map_err(unread)? {
+        let name = entry
+            .map_err(unread)?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+
+        if !worktrees.contains(&name) && !GENERATED.contains(&name.as_str()) {
+            found.push(name);
+        }
+    }
     found.sort_by(|left, right| natural(left, right));
 
-    found
+    Ok(found)
 }
 
 /// Milliseconds as the float the agent-state reader takes; an unrepresentable one reads as far in the future.
@@ -264,8 +276,8 @@ impl LocalDeps for Reads<'_> {
         })
     }
 
-    fn stray_files(&self, ws: &str, repos: &[String]) -> Vec<String> {
-        stray_files(&self.env.root.join(ws), repos)
+    fn stray_files(&self, ws: &str, repos: &[String]) -> Result<Vec<String>, ReadError> {
+        stray_files(&self.env.root.join(ws), repos).map_err(ReadError::new)
     }
 
     fn open_proposals(&self, ws: &str) -> usize {
@@ -507,7 +519,36 @@ mod tests {
 
         assert_eq!(
             stray_files(dir.path(), &["app".to_owned()]),
-            vec!["b.txt".to_owned(), "notes.txt".to_owned()]
+            Ok(vec!["b.txt".to_owned(), "notes.txt".to_owned()])
         );
+    }
+
+    #[test]
+    fn a_missing_folder_has_no_strays() {
+        let dir = tempfile::tempdir().expect("tmp");
+
+        assert_eq!(stray_files(&dir.path().join("gone"), &[]), Ok(Vec::new()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_folder_is_an_error_not_an_empty_list() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().expect("tmp");
+        let locked = dir.path().join("w1");
+
+        std::fs::create_dir_all(&locked).expect("dir");
+        std::fs::write(locked.join("notes.txt"), "").expect("file");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+        let root = std::fs::read_dir(&locked).is_ok();
+        let got = stray_files(&locked, &[]);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        // root reads any folder, so there is nothing to refuse
+        if root {
+            return;
+        }
+        assert!(got.expect_err("unreadable").starts_with("cannot read "));
     }
 }

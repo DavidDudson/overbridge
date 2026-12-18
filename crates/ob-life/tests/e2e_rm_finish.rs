@@ -297,3 +297,27 @@ fn the_worker_spawner_runs_the_command_detached_with_its_output_in_the_remove_lo
 
     Ok(())
 }
+
+#[test]
+fn begin_refuses_an_invalid_life_config_before_marking_or_closing_anything() -> Res<()> {
+    let server = Server::start("rmf-badcfg");
+    session(&server, &["w1"])?;
+    let world = world("rm")?;
+    let file = world.root.join("config.yml");
+    let mut config = std::fs::read_to_string(&file).unwrap_or_default();
+
+    config.push_str("\nlife:\n  remove:\n    git-timeouts: 1s\n");
+    std::fs::write(&file, config)?;
+
+    let (done, spawned) = begin(&server, &world, "w1", Some("kill"));
+
+    assert!(
+        matches!(&done, Err(RemoveError::Failed(text)) if text.contains("nothing was removed")),
+        "{done:?}"
+    );
+    assert_eq!(spawned, Vec::<String>::new());
+    assert_eq!(windows(&server), ["@root", "w1"]);
+    assert_eq!(state(&world)?["workspaces"]["w1"].get("removing"), None);
+
+    Ok(())
+}

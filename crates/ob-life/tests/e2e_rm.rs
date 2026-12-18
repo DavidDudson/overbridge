@@ -4,6 +4,7 @@
 mod common;
 mod tmux;
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Child, Command, Stdio};
 
@@ -220,6 +221,136 @@ fn the_library_entry_words_a_refusal_as_an_error_and_removes_an_orphan() -> Res<
     assert!(
         String::from_utf8(err)?.contains("removed orphan w9 (worktrees: app)"),
         "the log names it"
+    );
+
+    Ok(())
+}
+
+/// Whether the user running the tests reads and removes whatever its permission bits refuse (root does).
+fn bypasses_permissions() -> bool {
+    let Ok(probe) = tempfile::tempdir() else {
+        return true;
+    };
+
+    drop(std::fs::set_permissions(
+        probe.path(),
+        std::fs::Permissions::from_mode(0o000),
+    ));
+    let open = std::fs::read_dir(probe.path()).is_ok();
+    drop(std::fs::set_permissions(
+        probe.path(),
+        std::fs::Permissions::from_mode(0o755),
+    ));
+
+    open
+}
+
+fn chmod(path: &std::path::Path, mode: u32) -> Res<()> {
+    Ok(std::fs::set_permissions(
+        path,
+        std::fs::Permissions::from_mode(mode),
+    )?)
+}
+
+#[test]
+fn a_force_cluster_is_the_force_flag() -> Res<()> {
+    let server = Server::start("rm-ff");
+    session(&server, &["w1"])?;
+    let world = world("rmdirty")?;
+
+    let got = run(&server, &world, &["rm", "w1", "-ff"])?;
+
+    assert_eq!(got.code, 0, "{}", got.err);
+    assert!(!world.root.join("w1").exists());
+
+    Ok(())
+}
+
+#[test]
+fn an_invalid_life_config_refuses_before_anything_is_stopped() -> Res<()> {
+    let server = Server::start("rm-badcfg");
+    session(&server, &["w1"])?;
+    let world = world("rm")?;
+    let mut app = running_as(&world, "w1")?;
+    let file = world.root.join("config.yml");
+    let mut config = std::fs::read_to_string(&file).unwrap_or_default();
+
+    config.push_str("\nlife:\n  remove:\n    git-timeouts: 1s\n");
+    std::fs::write(&file, config)?;
+
+    let got = run(&server, &world, &["rm", "w1"])?;
+
+    assert_eq!(got.code, 1, "{}", got.err);
+    assert!(
+        got.err.starts_with("overbridge: ") && got.err.contains("nothing was removed"),
+        "{}",
+        got.err
+    );
+    assert!(app.try_wait()?.is_none(), "the process was not stopped");
+    assert_eq!(windows(&server), ["@root", "w1"]);
+    assert!(workspaces(&world)?.contains(&"w1".to_owned()));
+    assert!(world.root.join("w1").exists());
+    app.kill()?;
+    app.wait()?;
+
+    Ok(())
+}
+
+#[test]
+fn an_orphan_folder_that_cannot_be_listed_refuses_before_a_process_is_stopped() -> Res<()> {
+    if bypasses_permissions() {
+        return Ok(());
+    }
+    let server = Server::start("rm-orphan-unreadable");
+    session(&server, &[])?;
+    let world = world("rmorphan")?;
+    let mut app = running_as(&world, "w9")?;
+    let folder = world.root.join("w9");
+
+    std::fs::write(folder.join("notes.txt"), "keep")?;
+    chmod(&folder, 0o311)?;
+    let got = run(&server, &world, &["rm", "w9"]);
+    chmod(&folder, 0o755)?;
+    let got = got?;
+
+    assert_eq!(got.code, 1, "{}", got.err);
+    assert!(
+        got.err.starts_with("overbridge: cannot read "),
+        "{}",
+        got.err
+    );
+    assert!(app.try_wait()?.is_none(), "the process was not stopped");
+    assert!(folder.join("notes.txt").exists());
+    app.kill()?;
+    app.wait()?;
+
+    Ok(())
+}
+
+#[test]
+fn a_file_that_cannot_be_deleted_fails_the_removal_and_keeps_the_state() -> Res<()> {
+    if bypasses_permissions() {
+        return Ok(());
+    }
+    let server = Server::start("rm-stuck");
+    session(&server, &["w1"])?;
+    let world = world("rm")?;
+    let top = world.root.join(".overbridge/top");
+
+    chmod(&top, 0o555)?;
+    let got = run(&server, &world, &["rm", "w1"]);
+    chmod(&top, 0o755)?;
+    let got = got?;
+
+    assert_eq!(got.code, 1, "{}", got.err);
+    assert!(
+        got.err.starts_with("overbridge: could not remove ") && got.err.contains("top/w1.json"),
+        "{}",
+        got.err
+    );
+    assert!(
+        workspaces(&world)?.contains(&"w1".to_owned()),
+        "state still lists the workspace"
     );
 
     Ok(())

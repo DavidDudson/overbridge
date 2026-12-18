@@ -45,12 +45,29 @@ impl std::fmt::Debug for RemoveIo<'_> {
 }
 
 /// The limits of a removal: the root `config.yml`'s `life.remove` over the defaults.
-pub(crate) fn limits(root: &std::path::Path) -> Remove {
-    std::fs::read_to_string(root.join("config.yml"))
-        .ok()
-        .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok())
-        .and_then(|found| LifeSection::from_config(&found).ok())
-        .map_or_else(Remove::default, |section| section.remove)
+///
+/// The defaults serve a root with no `config.yml`, or none with a `life` key. A file that cannot be read, or one whose `life` section
+/// does not fit, refuses the removal before it stops anything: running with limits the user did not set would hide the mistake.
+pub(crate) fn limits(root: &std::path::Path) -> Result<Remove, RemoveError> {
+    let file = root.join("config.yml");
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Remove::default());
+        }
+        Err(fault) => {
+            return Err(failed(format!(
+                "cannot read {}: {fault}; nothing was removed",
+                file.display()
+            )));
+        }
+    };
+    let found = ob_cli::parse_yaml(&text, "config.yml")
+        .map_err(|fault| failed(format!("{fault}; nothing was removed")))?;
+
+    LifeSection::from_config(&found)
+        .map(|section| section.remove)
+        .map_err(|fault| failed(format!("{}: {fault}; nothing was removed", file.display())))
 }
 
 pub(crate) fn millis(value: ob_units::Duration) -> Duration {
@@ -253,6 +270,7 @@ fn remove_listed(
         },
         &mut *io.err,
     )?;
+    // the worktrees and the folder are gone: whatever goes wrong now is a failure to report, never a run for TypeScript to repeat
     update_state(&env.meta(), |state| {
         state
             .get_mut("workspaces")
@@ -262,7 +280,12 @@ fn remove_listed(
 
         Ok(())
     })
-    .map_err(from_failure)?;
+    .map_err(|fault| match fault {
+        Failure::Message(text) => failed(text),
+        Failure::Fallback => failed(format!(
+            "{ws} is removed, but state.json could not be updated to drop it; run overbridge cleanup to see what is left"
+        )),
+    })?;
     drop(writeln!(io.err, "removed {ws}"));
 
     Ok(())
@@ -285,7 +308,7 @@ pub fn remove_workspace(
     if is_orchestration_tab(ws) {
         return Err(failed(orchestration_refusal(ws)));
     }
-    let section = limits(&env.root);
+    let section = limits(&env.root)?;
     let plan = Plan {
         env,
         var: io.var,

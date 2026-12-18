@@ -10,7 +10,13 @@ use crate::rm_types::RemoveError;
 
 const USAGE: &str = "usage: overbridge rm <name> [--force]";
 
-/// `-f` is `--force`, until a `--`.
+/// `-f`, `-ff`, `-fff`: a short-flag cluster of only the boolean `f`.
+fn is_force_cluster(word: &str) -> bool {
+    word.strip_prefix('-')
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte == b'f'))
+}
+
+/// `-f` is `--force`, until a `--`; so is a cluster of nothing but `f` (`-ff`), as Bun's `parseArgs` reads one.
 fn long_force(words: &[&str]) -> Vec<String> {
     let mut after = false;
 
@@ -19,7 +25,7 @@ fn long_force(words: &[&str]) -> Vec<String> {
         .map(|word| {
             after = after || *word == "--";
 
-            if !after && *word == "-f" {
+            if !after && is_force_cluster(word) {
                 "--force".to_owned()
             } else {
                 (*word).to_owned()
@@ -62,7 +68,11 @@ mod tests {
     #[case(&["w1", "-f"], &["w1", "--force"])]
     #[case(&["-f", "w1", "--force"], &["--force", "w1", "--force"])]
     #[case(&["w1", "--", "-f"], &["w1", "--", "-f"])]
-    #[case(&["-ff"], &["-ff"])]
+    #[case(&["w1", "-ff"], &["w1", "--force"])]
+    #[case(&["-fff", "w1", "-f"], &["--force", "w1", "--force"])]
+    #[case(&["-fx"], &["-fx"])]
+    #[case(&["-"], &["-"])]
+    #[case(&["--", "-ff"], &["--", "-ff"])]
     fn a_short_force_is_the_long_one_until_the_separator(
         #[case] words: &[&str],
         #[case] want: &[&str],

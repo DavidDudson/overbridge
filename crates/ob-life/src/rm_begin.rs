@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::next::{Attention, attention_tabs, landing_tab};
 use crate::opening::sidebar_pane_in;
 use crate::order::is_removing;
-use crate::rm::{claims_of, listed_workspaces};
+use crate::rm::{claims_of, limits, listed_workspaces};
 use crate::rm_finish::KILL;
 use crate::rm_types::{RemoveError, failed, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work};
@@ -222,6 +222,8 @@ pub fn begin_removal(
         return Err(failed(orchestration_refusal(ws)));
     }
     let cause = begin.cause.unwrap_or(DEFAULT_CAUSE);
+    // a config the worker would refuse is refused here, while the tab is open and nothing is marked removing
+    limits(&env.root)?;
     let listed = listed_workspaces(env)?;
     let record = listed
         .get(ws)

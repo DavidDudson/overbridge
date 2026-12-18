@@ -21,6 +21,7 @@ pub(crate) fn remove_orphan(
     let root = &plan.env.root;
     let worktrees = worktrees_in(root, specs, name, plan.git_limit);
 
+    // before any process is stopped: a folder that cannot be listed refuses the removal
     if !plan.force {
         refuse_unsaved(plan, &worktrees)?;
     }
@@ -79,7 +80,7 @@ fn refuse_unsaved(
         .filter_map(|(_repo, path)| path.file_name())
         .map(|base| base.to_string_lossy().into_owned())
         .collect();
-    let stray = stray_files(&plan.env.root.join(name), &kept);
+    let stray = stray_files(&plan.env.root.join(name), &kept).map_err(failed)?;
 
     if stray.is_empty() {
         Ok(())

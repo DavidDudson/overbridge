@@ -88,7 +88,7 @@ struct Job<'job> {
 
 fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
     let (env, ws) = (ctx.env, job.ws);
-    let section = limits(&env.root);
+    let section = limits(&env.root)?;
     let kill = job.cause == KILL;
 
     if ctx.mux.in_session() {
