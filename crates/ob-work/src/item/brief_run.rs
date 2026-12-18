@@ -1,4 +1,4 @@
-//! `overbridge item brief <id> [--fresh]`: the process side of [`super::brief`]. The GitHub reads go to the server's
+//! `overbridge item brief <id> [--fresh]`: the process side of [`super::brief()`]. The GitHub reads go to the server's
 //! `POST /gh/read` (the shared cache), else a store of this process alone.
 
 use std::path::Path;
