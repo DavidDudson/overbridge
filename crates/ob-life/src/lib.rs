@@ -22,6 +22,7 @@ mod cleanup_mark;
 mod cleanup_rounds;
 mod cleanup_scan;
 mod cleanup_tracker;
+pub mod config;
 mod failure;
 mod go;
 mod heads;

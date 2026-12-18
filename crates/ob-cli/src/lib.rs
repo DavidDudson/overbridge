@@ -39,7 +39,7 @@ pub mod worklist_values;
 
 pub use env::{Env, removed_var_error};
 pub use git::{Cli as GitCli, Git};
-pub use ob_config::{Registry, SectionInfo, load_root_layers};
+pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[

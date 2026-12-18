@@ -9,9 +9,6 @@ use crate::cleanup_rounds::{Exec, ReadError};
 use crate::cleanup_scan::{ClaimKind, ItemFact, PrFact, PrState, RepoFacts, WorkspaceFacts};
 use crate::cleanup_tracker::Tracker;
 
-/// How many PRs a search for an item's id lists at most.
-const PR_SEARCH_LIMIT: usize = 30;
-
 /// The REST pulls endpoints of the repo `gh` finds in the working directory. They draw on the core budget, not GraphQL's.
 const PULLS: &str = "repos/{owner}/{repo}/pulls";
 
@@ -27,6 +24,8 @@ pub(crate) trait RemoteDeps {
     fn default_ref(&self, repo: &str) -> Result<String, ReadError>;
     /// Whether `branch` is a layer of a gh stack with more than one layer.
     fn stacked(&self, repo: &str, branch: Option<&str>) -> bool;
+    /// PRs searched per work item.
+    fn pr_search_limit(&self) -> usize;
 }
 
 /// What the scan reads from this machine's workspace folders and agent state.
@@ -232,7 +231,10 @@ fn read_item_prs(id: &str, wt: &Path, deps: &dyn Deps, tracker: &Tracker) -> Rea
         &[
             "gh",
             "api",
-            &format!("search/issues?q={query}&per_page={PR_SEARCH_LIMIT}"),
+            &format!(
+                "search/issues?q={query}&per_page={}",
+                deps.pr_search_limit()
+            ),
         ],
         wt,
     );
@@ -555,6 +557,10 @@ mod tests {
 
         fn stacked(&self, _repo: &str, _branch: Option<&str>) -> bool {
             false
+        }
+
+        fn pr_search_limit(&self) -> usize {
+            30
         }
     }
 

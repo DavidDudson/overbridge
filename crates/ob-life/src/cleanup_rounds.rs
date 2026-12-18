@@ -10,7 +10,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::config::Cleanup;
+
 use ob_spawn::capture;
+use ob_units::Millis;
 use serde_json::{Map, Value, json};
 
 /// What one command printed, and whether it exited 0.
@@ -60,15 +63,53 @@ pub(crate) trait Runner: Sync {
     fn run(&self, cmd: &[&str], cwd: &Path) -> Ran;
 }
 
-/// How long a `gh` read may run before it is killed and read as failed (`RUN_ASYNC_TIMEOUT_MS`).
-const GH_LIMIT: Duration = Duration::from_secs(30);
+/// The limits of a cleanup scan: the root `config.yml`'s `cleanup` block over these defaults (the values the TypeScript scan hard-coded).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Limits {
+    /// How long a `gh` read may run before it is killed and read as failed (`cleanup.gh-seconds`).
+    pub(crate) gh: Duration,
+    /// How long any other read, a fetch included, may run (`cleanup.git-seconds`).
+    pub(crate) git: Duration,
+    /// A PR read stays valid this long when a scan saved it (`cleanup.fact-ttl-seconds`).
+    pub(crate) fact_ttl_ms: u64,
+    /// A merged read nobody has asked for in this long is dropped when the file is saved (`cleanup.immutable-max-age-days`).
+    pub(crate) immutable_max_age_ms: u64,
+    /// How many `gh` reads run at once (`cleanup.concurrency`).
+    pub(crate) concurrency: usize,
+    /// A scan reads a PR, then the PRs searched for its item, then each hit; more passes than this stop the scan (`cleanup.max-rounds`).
+    pub(crate) max_rounds: usize,
+    /// PRs searched per work item (`cleanup.pr-search-limit`).
+    pub(crate) pr_search_limit: usize,
+}
 
-/// How long any other read may run (`RUN_TIMEOUT_MS`).
-const OTHER_LIMIT: Duration = Duration::from_mins(15);
+impl Default for Limits {
+    fn default() -> Self {
+        Self::from_section(&Cleanup::default())
+    }
+}
+
+impl Limits {
+    /// The limits a `life.cleanup` section sets.
+    pub(crate) fn from_section(section: &Cleanup) -> Self {
+        let count = |value: u32| usize::try_from(value).unwrap_or(usize::MAX);
+        let millis = |value: ob_units::Duration| u64::from(Millis::from(value));
+
+        Self {
+            gh: Duration::from_millis(millis(section.gh_timeout)),
+            git: Duration::from_millis(millis(section.git_timeout)),
+            fact_ttl_ms: millis(section.fact_ttl),
+            immutable_max_age_ms: millis(section.immutable_max_age),
+            concurrency: count(section.concurrency),
+            max_rounds: count(section.max_rounds),
+            pr_search_limit: count(section.pr_search_limit),
+        }
+    }
+}
 
 /// The processes themselves, with the `PATH` the command was given.
 pub(crate) struct Processes {
     pub(crate) path: Option<String>,
+    pub(crate) limits: Limits,
 }
 
 impl Runner for Processes {
@@ -77,9 +118,9 @@ impl Runner for Processes {
             return Ran::failed("no command");
         };
         let limit = if *program == "gh" {
-            GH_LIMIT
+            self.limits.gh
         } else {
-            OTHER_LIMIT
+            self.limits.git
         };
         let mut command = std::process::Command::new(program);
         command.args(args).current_dir(cwd);
@@ -102,18 +143,6 @@ impl Runner for Processes {
         }
     }
 }
-
-/// A PR read stays valid this long when a scan saved it (`CLEANUP_FACT_TTL_MS`).
-pub(crate) const FACT_TTL_MS: u64 = 120_000;
-
-/// A merged read nobody has asked for in this long is dropped when the file is saved (`IMMUTABLE_MAX_AGE_MS`).
-const IMMUTABLE_MAX_AGE_MS: u64 = 30 * 24 * 3_600_000;
-
-/// How many `gh` reads run at once: well under GitHub's secondary limit, enough to hide the round trip of 25+ workspaces.
-const READ_CONCURRENCY: usize = 24;
-
-/// A scan reads a PR, then the PRs searched for its item, then each hit; more passes than that stop the scan.
-const MAX_ROUNDS: usize = 6;
 
 /// One saved PR read. `immutable` marks a merged PR, whose reads can never change, so it never expires.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,15 +186,20 @@ pub(crate) fn load_facts(file: &Path) -> Store {
 }
 
 /// Save the reads that can still be reused (merged ones for 30 days, the rest until their TTL runs out); a failure to save is a line to log.
-pub(crate) fn save_facts(store: &Store, now: u64, file: &Path) -> Result<(), ReadError> {
+pub(crate) fn save_facts(
+    store: &Store,
+    now: u64,
+    file: &Path,
+    limits: &Limits,
+) -> Result<(), ReadError> {
     let mut live: Vec<(&String, &Entry)> = store
         .iter()
         .filter(|(_key, entry)| {
             now.saturating_sub(entry.at)
                 < if entry.immutable {
-                    IMMUTABLE_MAX_AGE_MS
+                    limits.immutable_max_age_ms
                 } else {
-                    FACT_TTL_MS
+                    limits.fact_ttl_ms
                 }
         })
         .collect();
@@ -414,6 +448,7 @@ pub(crate) struct Facts<'store> {
     pub(crate) store: &'store RefCell<Store>,
     pub(crate) now: u64,
     pub(crate) ttl: u64,
+    pub(crate) limits: Limits,
 }
 
 /// Take reads off the list until it is empty, answering each into `done`.
@@ -433,13 +468,13 @@ fn work(
     }
 }
 
-/// Run `reads`, at most `READ_CONCURRENCY` at a time.
-fn pool(runner: &dyn Runner, reads: &[(String, Missed)]) -> Vec<(String, Ran)> {
+/// Run `reads`, at most `concurrency` at a time.
+fn pool(runner: &dyn Runner, reads: &[(String, Missed)], concurrency: usize) -> Vec<(String, Ran)> {
     let next = AtomicUsize::new(0);
     let done = Mutex::new(Vec::new());
 
     std::thread::scope(|scope| {
-        for _worker in 0..READ_CONCURRENCY.min(reads.len()) {
+        for _worker in 0..concurrency.min(reads.len()) {
             scope.spawn(|| work(runner, reads, &next, &done));
         }
     });
@@ -447,7 +482,7 @@ fn pool(runner: &dyn Runner, reads: &[(String, Missed)]) -> Vec<(String, Ran)> {
     done.into_inner().unwrap_or_default()
 }
 
-/// Scan until a pass lacks no `gh` read (or `MAX_ROUNDS` passes were made); `scan` reads through the exec it is given.
+/// Scan until a pass lacks no `gh` read (or `max_rounds` passes were made); `scan` reads through the exec it is given.
 pub(crate) fn scan_in_rounds<Found>(
     runner: &dyn Runner,
     facts: &Facts<'_>,
@@ -477,7 +512,7 @@ pub(crate) fn scan_in_rounds<Found>(
         let result = scan(&exec);
         let missed = std::mem::take(&mut *recorder.missed.borrow_mut());
 
-        if missed.is_empty() || round >= MAX_ROUNDS {
+        if missed.is_empty() || round >= facts.limits.max_rounds {
             return Rounds {
                 result,
                 passes: round,
@@ -486,7 +521,10 @@ pub(crate) fn scan_in_rounds<Found>(
             };
         }
         fetched = fetched.saturating_add(missed.len());
-        recorder.answered.borrow_mut().extend(pool(runner, &missed));
+        recorder
+            .answered
+            .borrow_mut()
+            .extend(pool(runner, &missed, facts.limits.concurrency));
     }
 }
 
@@ -626,6 +664,7 @@ mod tests {
             store: &store,
             now: 0,
             ttl: 100,
+            limits: Limits::default(),
         };
         let found = scan_in_rounds(&table, &facts, |exec| {
             ["1", "2"]
@@ -668,6 +707,7 @@ mod tests {
             store: &store,
             now: 0,
             ttl: 100,
+            limits: Limits::default(),
         };
         let found = scan_in_rounds(&table, &facts, |exec| {
             let cwd = Path::new("/w");
@@ -710,7 +750,13 @@ mod tests {
             },
         );
 
-        save_facts(&store, 1_000 + FACT_TTL_MS - 1, &file).expect("saved");
+        save_facts(
+            &store,
+            1_000 + Limits::default().fact_ttl_ms - 1,
+            &file,
+            &Limits::default(),
+        )
+        .expect("saved");
         let loaded = load_facts(&file);
 
         assert_eq!(loaded.keys().collect::<Vec<_>>(), vec!["k"]);

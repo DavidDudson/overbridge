@@ -16,19 +16,17 @@ use crate::add::read_repos;
 use crate::args::parse_strict;
 use crate::cleanup_gather::{Claim, LocalDeps, RemoteDeps, Target, TargetRepo, gather_facts};
 use crate::cleanup_rounds::{
-    Exec, FACT_TTL_MS, Facts, Processes, ReadError, load_facts, save_facts, scan_in_rounds,
+    Exec, Facts, Limits, Processes, ReadError, load_facts, save_facts, scan_in_rounds,
 };
 use crate::cleanup_scan::{Finding, classify};
 use crate::cleanup_tracker::Tracker;
+use crate::config::LifeSection;
 use crate::failure::Failure;
 use crate::layout::ORCHESTRATION;
 use crate::next::count_proposals;
 use crate::order::{is_removing, pid_alive};
 
 const USAGE: &str = "usage: overbridge cleanup [--json] [--no-fetch]";
-
-/// How long a git write may run: `RUN_TIMEOUT_MS` of `src/util.ts`.
-const GIT_LIMIT: Duration = Duration::from_mins(15);
 
 /// What overbridge and the OS put in a workspace folder beside the worktrees.
 const GENERATED: [&str; 7] = [
@@ -64,7 +62,7 @@ fn real(path: PathBuf) -> PathBuf {
 }
 
 /// Paths of the worktrees registered in `repo`'s bare clone, from `git worktree list --porcelain`.
-fn registered_worktrees(root: &Path, repo: &str) -> Vec<PathBuf> {
+fn registered_worktrees(root: &Path, repo: &str, limit: Duration) -> Vec<PathBuf> {
     let bare = ob_git::bare_path(root, repo);
 
     if !bare.exists() {
@@ -75,7 +73,7 @@ fn registered_worktrees(root: &Path, repo: &str) -> Vec<PathBuf> {
         .arg("-C")
         .arg(&bare)
         .args(["worktree", "list", "--porcelain"]);
-    let Ok(listed) = ob_spawn::capture(&mut command, GIT_LIMIT) else {
+    let Ok(listed) = ob_spawn::capture(&mut command, limit) else {
         return Vec::new();
     };
 
@@ -88,13 +86,18 @@ fn registered_worktrees(root: &Path, repo: &str) -> Vec<PathBuf> {
 }
 
 /// The registered worktrees of every repo that sit inside `name`'s folder.
-fn worktrees_in(root: &Path, specs: &[RepoSpec], name: &str) -> Vec<(String, PathBuf)> {
+fn worktrees_in(
+    root: &Path,
+    specs: &[RepoSpec],
+    name: &str,
+    limit: Duration,
+) -> Vec<(String, PathBuf)> {
     let dir = root.join(name);
 
     specs
         .iter()
         .flat_map(|spec| {
-            registered_worktrees(root, &spec.name)
+            registered_worktrees(root, &spec.name, limit)
                 .into_iter()
                 .map(real)
                 .filter(|path| path.starts_with(&dir) && *path != dir)
@@ -111,6 +114,7 @@ fn is_orphan(
     specs: &[RepoSpec],
     name: &str,
     listed: &serde_json::Map<String, Value>,
+    limit: Duration,
 ) -> bool {
     let dir = root.join(name);
 
@@ -120,11 +124,17 @@ fn is_orphan(
 
     dir.join(".claude").is_dir()
         || dir.join(".agents").is_dir()
-        || !worktrees_in(root, specs, name).is_empty()
+        || !worktrees_in(root, specs, name, limit).is_empty()
 }
 
 /// Every workspace in state that is not an orchestration tab, being removed or an admin workspace, then every orphan folder.
-fn targets(root: &Path, specs: &[RepoSpec], state: &Value, now_ms: u64) -> Vec<Target> {
+fn targets(
+    root: &Path,
+    specs: &[RepoSpec],
+    state: &Value,
+    now_ms: u64,
+    limit: Duration,
+) -> Vec<Target> {
     let empty = serde_json::Map::new();
     let listed = state
         .get("workspaces")
@@ -172,13 +182,13 @@ fn targets(root: &Path, specs: &[RepoSpec], state: &Value, now_ms: u64) -> Vec<T
         entries
             .filter_map(Result::ok)
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|name| !name.starts_with('.') && is_orphan(root, specs, name, listed))
+            .filter(|name| !name.starts_with('.') && is_orphan(root, specs, name, listed, limit))
             .collect()
     });
     orphans.sort_by(|left, right| natural(left, right));
     found.extend(orphans.into_iter().map(|ws| {
         Target {
-            repos: worktrees_in(root, specs, &ws)
+            repos: worktrees_in(root, specs, &ws, limit)
                 .into_iter()
                 .map(|(repo, wt)| TargetRepo {
                     repo,
@@ -222,6 +232,7 @@ struct Reads<'run> {
     specs: &'run [RepoSpec],
     now_ms: u64,
     refs: RefCell<HashMap<String, Result<String, ReadError>>>,
+    limits: Limits,
 }
 
 impl RemoteDeps for Reads<'_> {
@@ -251,11 +262,15 @@ impl RemoteDeps for Reads<'_> {
                         ))
                     })?;
 
-                ob_git::default_branch(&self.env.root, spec, GIT_LIMIT)
+                ob_git::default_branch(&self.env.root, spec, self.limits.git)
                     .map(|branch| format!("origin/{branch}"))
                     .map_err(|fault| ReadError::new(fault.to_string()))
             })
             .clone()
+    }
+
+    fn pr_search_limit(&self) -> usize {
+        self.limits.pr_search_limit
     }
 
     fn stacked(&self, repo: &str, branch: Option<&str>) -> bool {
@@ -362,13 +377,13 @@ fn log(ctx: &mut Ctx<'_>, text: &str) {
 }
 
 /// Fetch every registered repo that is cloned; a failed fetch is logged and the refs on disk are used.
-fn fetch_all(ctx: &mut Ctx<'_>, specs: &[RepoSpec]) {
+fn fetch_all(ctx: &mut Ctx<'_>, specs: &[RepoSpec], limit: Duration) {
     for spec in specs {
         if !ob_git::bare_path(&ctx.env.root, &spec.name).exists() {
             continue;
         }
 
-        if let Err(fault) = ob_git::fetch(&ctx.env.root, spec, GIT_LIMIT, &mut |_line| {}) {
+        if let Err(fault) = ob_git::fetch(&ctx.env.root, spec, limit, &mut |_line| {}) {
             log(
                 ctx,
                 &format!(
@@ -380,6 +395,18 @@ fn fetch_all(ctx: &mut Ctx<'_>, specs: &[RepoSpec]) {
     }
 }
 
+/// The scan's limits: the root `config.yml`'s `cleanup` block over the defaults; a root config that does not load gives the defaults.
+fn root_limits(root: &Path) -> Limits {
+    let top = std::fs::read_to_string(root.join("config.yml"))
+        .ok()
+        .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok());
+
+    top.and_then(|found| LifeSection::from_config(&found).ok())
+        .map_or_else(Limits::default, |section| {
+            Limits::from_section(&section.cleanup)
+        })
+}
+
 /// `overbridge cleanup`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let parsed = parse_strict(words, &[], &["json", "no-fetch", "dry-run"])?;
@@ -388,22 +415,24 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(USAGE));
     }
     let specs = read_repos(&ctx.env.root)?;
+    let limits = root_limits(&ctx.env.root);
 
     if !parsed.flag("no-fetch") {
-        fetch_all(ctx, &specs);
+        fetch_all(ctx, &specs, limits.git);
     }
     let state: Value = ob_fs::read_json(&ctx.env.meta().join("state.json"))
         .map_err(|fault| Failure::say(fault.to_string()))?
         .unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
-    let found = targets(&ctx.env.root, &specs, &state, ctx.now_ms);
+    let found = targets(&ctx.env.root, &specs, &state, ctx.now_ms, limits.git);
     let file = ctx.env.meta().join("cleanup-facts.json");
     let store = RefCell::new(load_facts(&file));
     let path = (ctx.var)("PATH");
-    let runner = Processes { path };
+    let runner = Processes { path, limits };
     let facts = Facts {
         store: &store,
         now: ctx.now_ms,
-        ttl: FACT_TTL_MS,
+        ttl: limits.fact_ttl_ms,
+        limits,
     };
     let rounds = scan_in_rounds(&runner, &facts, |exec| {
         let reads = Reads {
@@ -412,12 +441,13 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             specs: &specs,
             now_ms: ctx.now_ms,
             refs: RefCell::new(HashMap::new()),
+            limits,
         };
 
         scan(&reads, &found)
     });
 
-    if let Err(why) = save_facts(&store.borrow(), ctx.now_ms, &file) {
+    if let Err(why) = save_facts(&store.borrow(), ctx.now_ms, &file, &limits) {
         log(ctx, &format!("could not save {}: {why}", file.display()));
     }
     let findings = rounds.result;
