@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route,
+    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route,
     ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
@@ -16,12 +16,13 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 10] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 11] = [
         check,
         work,
         life,
         request,
         guard,
+        propose,
         mods,
         daemon_command,
         history,
@@ -278,6 +279,42 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     write!(std::io::stdout(), "{}", reply.stdout).unwrap_or_default();
     write!(std::io::stderr(), "{}", reply.stderr).unwrap_or_default();
     std::io::stdout().flush().unwrap_or_default();
+
+    Some(reply.code)
+}
+
+/// Run `propose` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+fn propose(args: &[std::ffi::OsString]) -> Handled {
+    let env = Env::from_process()?;
+
+    if route(PROPOSE, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .skip(1)
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let meta = env.meta();
+    let ws = env.name.as_deref()?;
+    let ws_dir = env.root.join(ws);
+    let read_file = |path: &std::path::Path| std::fs::read_to_string(path).ok();
+    let reply = ob_propose::run(
+        &words,
+        &ob_propose::Env {
+            meta: &meta,
+            ws,
+            cwd: &env.cwd,
+            ws_dir: Some(&ws_dir),
+            repo_root: &ob_propose::repo_root,
+            apply: &|dir, diff, mode| ob_propose::apply_diff(dir, diff, mode),
+            read_file: &read_file,
+        },
+    )?;
+
+    // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+    write!(std::io::stdout(), "{}", reply.stdout).unwrap_or_default();
+    write!(std::io::stderr(), "{}", reply.stderr).unwrap_or_default();
 
     Some(reply.code)
 }

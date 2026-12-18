@@ -19,6 +19,7 @@ ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-guardprop = { path = "../ob-guardprop" }
+ob-propose = { path = "../ob-propose" }
 ob-mods = { path = "../ob-mods" }
 ob-proc = { path = "../ob-proc" }
 ob-history-native = { path = "../ob-history-native" }
