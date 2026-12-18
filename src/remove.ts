@@ -148,7 +148,9 @@ function waitTabGone(ws: string) {
 
 /** Re-read `ws` from the network and fail when it is no longer cleanable. */
 function recheckCleanable(ws: string): void {
-  refreshTopSync(ws);
+  if (!refreshTopSync(ws)) {
+    fail(`${ws} could not be re-read from the network; not removed`);
+  }
 
   if (!cleanable(ws) && !(readState().workspaces[ws]?.review && noUnsavedWork(ws))) {
     fail(`${ws} is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed`);

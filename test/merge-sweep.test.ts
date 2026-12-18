@@ -11,7 +11,7 @@ import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
-const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
+const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL", "OVERBRIDGE_OB"] as const;
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 let tmp: string;
 let root: string;
@@ -26,7 +26,18 @@ function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
-const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
+/** An `ob` that refreshes nothing and succeeds, so `rm` re-reads the cache the test wrote. */
+const stubOb = () => {
+  const file = join(tmpdir(), `stub-ob-${process.pid}`);
+  writeFileSync(file, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  process.env.OVERBRIDGE_OB = file;
+};
+
+const ob = (args: string[]) => {
+  stubOb();
+
+  return sh([process.execPath, CLI, ...args], tmp);
+};
 
 /** A workspace whose `app` repo sits on a branch with one commit, claimed with PR 1. Returns that commit. */
 function mergedWorkspace(ws: string): string {

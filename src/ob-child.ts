@@ -39,14 +39,18 @@ export async function refreshTopChild(ws: string, force = false): Promise<TopRef
   return { code, stderr: stderr.trim() };
 }
 
-/** `refreshTopChild`, blocking, for the commands that refresh one workspace's cache before they read it. A failure is logged, never thrown: the cache they read is then the last one. */
-export function refreshTopSync(ws: string, force = false): void {
+/** `refreshTopChild`, blocking, for the commands that refresh one workspace's cache before they read it. False when the refresh did not run to success (logged, never thrown): the cache they read is then the last one. */
+export function refreshTopSync(ws: string, force = false): boolean {
   try {
     const run = Bun.spawnSync({ cmd: [obBinary("overbridge top refresh"), ...topRefreshArgs(ws, force)], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: TOP_REFRESH_LIMIT_MS, killSignal: "SIGKILL" });
     const text = run.stderr.toString().trim();
 
     if (text) log(text);
+
+    return run.exitCode === 0;
   } catch (e) {
     log(`top refresh of ${ws} failed: ${errorMessage(e)}`);
+
+    return false;
   }
 }
