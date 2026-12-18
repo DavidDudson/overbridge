@@ -1562,7 +1562,7 @@ export function parseConfig(text: string, file = CONFIG_FILE): ProjectConfig {
   return validateConfig(parseYaml(text, file), file);
 }
 
-export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
+const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
@@ -1695,7 +1695,7 @@ export interface WebhookConfig {
   events: string[];
 }
 
-export const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
+const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -3149,14 +3149,6 @@ export function resolveConfig(
   return { ...config, checkQueue: { ...config.checkQueue, classes: layers.checkClasses } };
 }
 
-/**
- * A layer whose `ide` names an editor, written as a name or a mapping with `name` and no `link`, gets
- * `{ name, link: null }`. A plain name then layers under a mapping that sets only `github`, and naming a
- * different editor drops a lower layer's `link` for the other editor.
- */
-/** Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it. */
-export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
-
 /** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
 const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
 
@@ -3175,6 +3167,11 @@ function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
   return { ...raw, "check-queue": checkQueue };
 }
 
+/**
+ * A layer whose `ide` names an editor, written as a name or a mapping with `name` and no `link`, gets
+ * `{ name, link: null }`. A plain name then layers under a mapping that sets only `github`, and naming a
+ * different editor drops a lower layer's `link` for the other editor.
+ */
 function ideAsMapping(layer: Json | undefined): Json | undefined {
   if (!isRecord(layer)) {
     return layer;
@@ -3194,7 +3191,7 @@ function ideAsMapping(layer: Json | undefined): Json | undefined {
 }
 
 /** Load a config file for `repo` with the root layers applied. A missing file means the root layers alone. */
-export function loadConfigFile(file: string, repo: string | undefined): ProjectConfig {
+function loadConfigFile(file: string, repo: string | undefined): ProjectConfig {
   const raw = existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : undefined;
 
   return resolveConfig(raw, repo, file);

@@ -22,8 +22,18 @@ fn the_argv_and_the_length_check_match_the_typescript_gate() -> Outcome {
     for case in cases["argvs"].as_array().ok_or("argvs")? {
         let want: Vec<String> = serde_json::from_value(case["argv"].clone())?;
 
-        assert_eq!(prompt_argv(&case["input"]), want, "argv of {}", case["input"]);
-        assert_eq!(too_long(&case["input"]), case["tooLong"].as_bool().ok_or("tooLong")?, "too long: {}", case["input"]);
+        assert_eq!(
+            prompt_argv(&case["input"]),
+            want,
+            "argv of {}",
+            case["input"]
+        );
+        assert_eq!(
+            too_long(&case["input"]),
+            case["tooLong"].as_bool().ok_or("tooLong")?,
+            "too long: {}",
+            case["input"]
+        );
     }
 
     Ok(())
@@ -41,7 +51,11 @@ fn the_answers_match_the_typescript_gate() -> Outcome {
         ("gone", Answer::Gone),
         ("too-long", Answer::TooLong),
     ] {
-        assert_eq!(prompt_output(answer), outputs[word].as_str().ok_or(word)?, "answer {word}");
+        assert_eq!(
+            prompt_output(answer),
+            outputs[word].as_str().ok_or(word)?,
+            "answer {word}"
+        );
     }
 
     Ok(())
@@ -59,7 +73,11 @@ fn root_with(config: &str) -> Result<(tempfile::TempDir, std::path::PathBuf), Bo
 }
 
 /// Run the hook over `input`; `answer` runs while it waits.
-fn gate(root: &Path, input: &str, answer: impl FnOnce(&Path) + Send) -> Result<(Option<i32>, String), Box<dyn Error>> {
+fn gate(
+    root: &Path,
+    input: &str,
+    answer: impl FnOnce(&Path) + Send,
+) -> Result<(Option<i32>, String), Box<dyn Error>> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ob-hook"))
         .arg("permission-gate")
         .env("OVERBRIDGE_ROOT", root)
@@ -70,7 +88,11 @@ fn gate(root: &Path, input: &str, answer: impl FnOnce(&Path) + Send) -> Result<(
         .stderr(Stdio::piped())
         .spawn()?;
 
-    child.stdin.take().ok_or("stdin is piped")?.write_all(input.as_bytes())?;
+    child
+        .stdin
+        .take()
+        .ok_or("stdin is piped")?
+        .write_all(input.as_bytes())?;
 
     std::thread::scope(|scope| {
         scope.spawn(|| answer(root));
@@ -82,7 +104,14 @@ fn gate(root: &Path, input: &str, answer: impl FnOnce(&Path) + Send) -> Result<(
 }
 
 fn stored(root: &Path) -> Option<std::path::PathBuf> {
-    fs::read_dir(root.join(".overbridge/requests")).ok()?.flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|ext| ext == "json") && path.file_name().is_some_and(|name| name != "grants.json"))
+    fs::read_dir(root.join(".overbridge/requests"))
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.extension().is_some_and(|ext| ext == "json")
+                && path.file_name().is_some_and(|name| name != "grants.json")
+        })
 }
 
 /// Wait for the hook to store its request, then rewrite its status: the user's decision, as `overbridge request approve` writes it.
@@ -91,7 +120,13 @@ fn decide(root: &Path, status: &str) {
         if let Some(path) = stored(root)
             && let Ok(text) = fs::read_to_string(&path)
         {
-            drop(fs::write(&path, text.replace("\"status\": \"pending\"", &format!("\"status\": \"{status}\""))));
+            drop(fs::write(
+                &path,
+                text.replace(
+                    "\"status\": \"pending\"",
+                    &format!("\"status\": \"{status}\""),
+                ),
+            ));
 
             return;
         }
@@ -107,7 +142,10 @@ fn an_approved_prompt_is_allowed_once() -> Outcome {
     let (_dir, root) = root_with(PROMPT_ON)?;
     let (code, stdout) = gate(&root, BASH, |root| decide(root, "done"))?;
 
-    assert_eq!((code, stdout), (Some(0), format!("{}\n", prompt_output(Answer::Allowed))));
+    assert_eq!(
+        (code, stdout),
+        (Some(0), format!("{}\n", prompt_output(Answer::Allowed)))
+    );
 
     Ok(())
 }
@@ -117,7 +155,10 @@ fn a_denied_prompt_tells_the_agent_to_carry_on() -> Outcome {
     let (_dir, root) = root_with(PROMPT_ON)?;
     let (code, stdout) = gate(&root, BASH, |root| decide(root, "denied"))?;
 
-    assert_eq!((code, stdout), (Some(0), format!("{}\n", prompt_output(Answer::Declined))));
+    assert_eq!(
+        (code, stdout),
+        (Some(0), format!("{}\n", prompt_output(Answer::Declined)))
+    );
 
     Ok(())
 }
@@ -128,8 +169,17 @@ fn an_unanswered_prompt_times_out_and_is_audited() -> Outcome {
     let (code, stdout) = gate(&root, BASH, |_| {})?;
     let audit = fs::read_to_string(root.join(".overbridge/requests/audit.jsonl"))?;
 
-    assert_eq!((code, stdout), (Some(0), format!("{}\n", prompt_output(Answer::Timeout))));
-    assert_eq!(audit.lines().map(|line| serde_json::from_str::<Value>(line).map(|value| value["event"].clone())).collect::<Result<Vec<_>, _>>()?, ["created", "prompt-timeout"]);
+    assert_eq!(
+        (code, stdout),
+        (Some(0), format!("{}\n", prompt_output(Answer::Timeout)))
+    );
+    assert_eq!(
+        audit
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).map(|value| value["event"].clone()))
+            .collect::<Result<Vec<_>, _>>()?,
+        ["created", "prompt-timeout"]
+    );
 
     Ok(())
 }
@@ -140,8 +190,16 @@ fn what_the_gate_leaves_to_claude_prints_nothing() -> Outcome {
     let (_off, root_off) = root_with("")?;
     let (_on, root_on) = root_with(PROMPT_ON)?;
 
-    for (root, input) in [(&root_off, BASH), (&root_on, question), (&root_on, "not json")] {
-        assert_eq!(gate(root, input, |_| {})?, (Some(0), String::new()), "input {input}");
+    for (root, input) in [
+        (&root_off, BASH),
+        (&root_on, question),
+        (&root_on, "not json"),
+    ] {
+        assert_eq!(
+            gate(root, input, |_| {})?,
+            (Some(0), String::new()),
+            "input {input}"
+        );
         assert!(stored(root).is_none(), "nothing is stored for {input}");
     }
 
@@ -151,10 +209,16 @@ fn what_the_gate_leaves_to_claude_prints_nothing() -> Outcome {
 #[test]
 fn a_call_too_long_to_show_is_declined_unstored() -> Outcome {
     let (_dir, root) = root_with(PROMPT_ON)?;
-    let input = format!(r#"{{"tool_name":"Bash","tool_input":{{"command":"{}"}}}}"#, "x".repeat(4097));
+    let input = format!(
+        r#"{{"tool_name":"Bash","tool_input":{{"command":"{}"}}}}"#,
+        "x".repeat(4097)
+    );
     let (code, stdout) = gate(&root, &input, |_| {})?;
 
-    assert_eq!((code, stdout), (Some(0), format!("{}\n", prompt_output(Answer::TooLong))));
+    assert_eq!(
+        (code, stdout),
+        (Some(0), format!("{}\n", prompt_output(Answer::TooLong)))
+    );
     assert!(stored(&root).is_none());
 
     Ok(())

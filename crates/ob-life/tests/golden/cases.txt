@@ -51,3 +51,11 @@ nextice-iceboxed-tab-is-skipped | - | next
 nextbad-unreadable-records-do-not-count | - | next
 nextroot-orchestration-tab-counts | - | next
 nextwaiting-ignores-arguments | - | next extra --flag
+keys-default | - | keys
+keysleader-alt-chord | - | keys
+keysoff-no-chord | - | keys
+keysbadleader-fails | - | keys
+keysbindings-lists-and-marks-conflicts | - | keys
+keysbadbindings-says-why-in-one-line | - | keys
+keysbadconfig-without-a-block-says-nothing | - | keys
+keysargs-ignores-positionals | - | keys extra

@@ -10,16 +10,24 @@ use serde_json::Value;
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn golden(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name)
 }
 
 fn text(name: &str) -> Result<String, std::io::Error> {
     fs::read_to_string(golden(name))
 }
 
-const LIMITS: Limits = Limits { max_pending: 3, expiry_ms: 600_000, max_per_hour: 20 };
+const LIMITS: Limits = Limits {
+    max_pending: 3,
+    expiry_ms: 600_000,
+    max_per_hour: 20,
+};
 
-fn store_with(files: &[(&str, &str)]) -> Result<(tempfile::TempDir, Store), Box<dyn std::error::Error>> {
+fn store_with(
+    files: &[(&str, &str)],
+) -> Result<(tempfile::TempDir, Store), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let requests = dir.path().join("requests");
 
@@ -40,15 +48,29 @@ fn files_the_typescript_store_wrote_read_back() -> Outcome {
         ("68ee2b037f257fac4f9efaa8508a46d0", "permission.json"),
         ("b82e6ce62bafd6ac5e78b1f69d6cbd89", "plain.json"),
     ])?;
-    let permission = store.read("68ee2b037f257fac4f9efaa8508a46d0").ok_or("permission.json did not read")?;
-    let plain = store.read("b82e6ce62bafd6ac5e78b1f69d6cbd89").ok_or("plain.json did not read")?;
+    let permission = store
+        .read("68ee2b037f257fac4f9efaa8508a46d0")
+        .ok_or("permission.json did not read")?;
+    let plain = store
+        .read("b82e6ce62bafd6ac5e78b1f69d6cbd89")
+        .ok_or("plain.json did not read")?;
 
     assert_eq!(permission.kind, Some(Kind::Permission));
     assert_eq!(permission.argv, ["Bash", "echo é \u{1}"]);
     assert_eq!(permission.session.as_deref(), Some("s1"));
     assert_eq!(plain.kind, None);
     assert_eq!(plain.why, "see state   now");
-    assert_eq!(store.list().iter().map(|record| record.id.as_str()).collect::<Vec<_>>(), ["b82e6ce62bafd6ac5e78b1f69d6cbd89", "68ee2b037f257fac4f9efaa8508a46d0"]);
+    assert_eq!(
+        store
+            .list()
+            .iter()
+            .map(|record| record.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "b82e6ce62bafd6ac5e78b1f69d6cbd89",
+            "68ee2b037f257fac4f9efaa8508a46d0"
+        ]
+    );
 
     Ok(())
 }
@@ -56,9 +78,14 @@ fn files_the_typescript_store_wrote_read_back() -> Outcome {
 #[test]
 fn a_changed_file_is_not_trusted() -> Outcome {
     let (dir, store) = store_with(&[("68ee2b037f257fac4f9efaa8508a46d0", "permission.json")])?;
-    let path = dir.path().join("requests/68ee2b037f257fac4f9efaa8508a46d0.json");
+    let path = dir
+        .path()
+        .join("requests/68ee2b037f257fac4f9efaa8508a46d0.json");
 
-    fs::write(&path, text("permission.json")?.replace("\"cwd\": \"/w/repo\"", "\"cwd\": \"/elsewhere\""))?;
+    fs::write(
+        &path,
+        text("permission.json")?.replace("\"cwd\": \"/w/repo\"", "\"cwd\": \"/elsewhere\""),
+    )?;
 
     assert_eq!(store.read("68ee2b037f257fac4f9efaa8508a46d0"), None);
 
@@ -67,7 +94,10 @@ fn a_changed_file_is_not_trusted() -> Outcome {
 
 #[test]
 fn a_record_serialises_to_the_typescript_text() -> Outcome {
-    for (id, name) in [("68ee2b037f257fac4f9efaa8508a46d0", "permission.json"), ("b82e6ce62bafd6ac5e78b1f69d6cbd89", "plain.json")] {
+    for (id, name) in [
+        ("68ee2b037f257fac4f9efaa8508a46d0", "permission.json"),
+        ("b82e6ce62bafd6ac5e78b1f69d6cbd89", "plain.json"),
+    ] {
         let (_dir, store) = store_with(&[(id, name)])?;
         let record = store.read(id).ok_or("did not read")?;
 
@@ -89,9 +119,37 @@ fn digests_match_the_typescript_ones() -> Outcome {
     for case in raw["cases"].as_array().ok_or("cases")? {
         let argv: Vec<String> = serde_json::from_value(case["argv"].clone())?;
 
-        assert_eq!(ob_request::argv_key(&argv), case["argvKey"].as_str().ok_or("argvKey")?, "key of {argv:?}");
-        assert_eq!(ob_request::digest_of(&Identity { id, argv: &argv, cwd, ws, timeout_ms: timeout, kind: None }), case["digest"].as_str().ok_or("digest")?, "digest of {argv:?}");
-        assert_eq!(ob_request::digest_of(&Identity { id, argv: &argv, cwd, ws, timeout_ms: timeout, kind: Some(Kind::Permission) }), case["permissionDigest"].as_str().ok_or("permissionDigest")?, "permission digest of {argv:?}");
+        assert_eq!(
+            ob_request::argv_key(&argv),
+            case["argvKey"].as_str().ok_or("argvKey")?,
+            "key of {argv:?}"
+        );
+        assert_eq!(
+            ob_request::digest_of(&Identity {
+                id,
+                argv: &argv,
+                cwd,
+                ws,
+                timeout_ms: timeout,
+                kind: None
+            }),
+            case["digest"].as_str().ok_or("digest")?,
+            "digest of {argv:?}"
+        );
+        assert_eq!(
+            ob_request::digest_of(&Identity {
+                id,
+                argv: &argv,
+                cwd,
+                ws,
+                timeout_ms: timeout,
+                kind: Some(Kind::Permission)
+            }),
+            case["permissionDigest"]
+                .as_str()
+                .ok_or("permissionDigest")?,
+            "permission digest of {argv:?}"
+        );
     }
 
     Ok(())
@@ -117,7 +175,12 @@ fn permission(argv: &[&str], ws: &str) -> NewRequest {
 fn create_writes_what_the_typescript_store_writes() -> Outcome {
     let dir = tempfile::tempdir()?;
     let store = Store::new(dir.path());
-    let first = store.create(&permission(&["Bash", "echo é \u{1}"], "w"), "68ee2b037f257fac4f9efaa8508a46d0", &LIMITS, 1_700_000_000_000)?;
+    let first = store.create(
+        &permission(&["Bash", "echo é \u{1}"], "w"),
+        "68ee2b037f257fac4f9efaa8508a46d0",
+        &LIMITS,
+        1_700_000_000_000,
+    )?;
     let mut plain = permission(&["git", "status"], "w");
 
     plain.kind = None;
@@ -128,12 +191,35 @@ fn create_writes_what_the_typescript_store_writes() -> Outcome {
     plain.why = "see state\n  now".to_owned();
     plain.timeout_ms = 120_000;
 
-    let second = store.create(&plain, "b82e6ce62bafd6ac5e78b1f69d6cbd89", &LIMITS, 1_700_000_001_000)?;
+    let second = store.create(
+        &plain,
+        "b82e6ce62bafd6ac5e78b1f69d6cbd89",
+        &LIMITS,
+        1_700_000_001_000,
+    )?;
 
-    assert_eq!(fs::read_to_string(dir.path().join("requests/68ee2b037f257fac4f9efaa8508a46d0.json"))?, text("permission.json")?);
-    assert_eq!(fs::read_to_string(dir.path().join("requests/b82e6ce62bafd6ac5e78b1f69d6cbd89.json"))?, text("plain.json")?);
-    assert_eq!(fs::read_to_string(dir.path().join("requests/audit.jsonl"))?, text("audit.jsonl")?);
-    assert_eq!((first.status, second.status), (Status::Pending, Status::Pending));
+    assert_eq!(
+        fs::read_to_string(
+            dir.path()
+                .join("requests/68ee2b037f257fac4f9efaa8508a46d0.json")
+        )?,
+        text("permission.json")?
+    );
+    assert_eq!(
+        fs::read_to_string(
+            dir.path()
+                .join("requests/b82e6ce62bafd6ac5e78b1f69d6cbd89.json")
+        )?,
+        text("plain.json")?
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("requests/audit.jsonl"))?,
+        text("audit.jsonl")?
+    );
+    assert_eq!(
+        (first.status, second.status),
+        (Status::Pending, Status::Pending)
+    );
 
     Ok(())
 }
@@ -142,10 +228,18 @@ fn create_writes_what_the_typescript_store_writes() -> Outcome {
 fn a_prompt_is_never_refused_but_a_command_is_capped() -> Outcome {
     let dir = tempfile::tempdir()?;
     let store = Store::new(dir.path());
-    let tight = Limits { max_pending: 1, ..LIMITS };
+    let tight = Limits {
+        max_pending: 1,
+        ..LIMITS
+    };
 
     for index in 0..3 {
-        store.create(&permission(&["Bash", &format!("echo {index}")], "w"), &ob_request::random_id()?, &tight, 1_000)?;
+        store.create(
+            &permission(&["Bash", &format!("echo {index}")], "w"),
+            &ob_request::random_id()?,
+            &tight,
+            1_000,
+        )?;
     }
 
     let mut command = permission(&["git", "status"], "w");
@@ -159,7 +253,10 @@ fn a_prompt_is_never_refused_but_a_command_is_capped() -> Outcome {
         return Err(format!("expected a limit refusal, got {refused:?}").into());
     };
 
-    assert_eq!(reason, "this workspace already has 1 pending requests: wait for the user to decide them");
+    assert_eq!(
+        reason,
+        "this workspace already has 1 pending requests: wait for the user to decide them"
+    );
 
     Ok(())
 }

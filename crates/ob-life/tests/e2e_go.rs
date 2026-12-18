@@ -201,7 +201,10 @@ fn next_switches_to_the_waiting_tab_and_wraps_past_the_current_one() -> Res<()> 
         ("→ w1", "w1", "")
     );
     assert_eq!((second.out.as_str(), on_second.as_str()), ("→ w3", "w3"));
-    assert_eq!((third.out.as_str(), shown(&server).as_str()), ("→ w1", "w1"));
+    assert_eq!(
+        (third.out.as_str(), shown(&server).as_str()),
+        ("→ w1", "w1")
+    );
 
     Ok(())
 }

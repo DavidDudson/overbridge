@@ -209,24 +209,3 @@ export function workspaceForItem(claims: readonly ClaimedBranch[], id: string, r
 
   return claims.find((c) => (anyRepo || repos.includes(c.repo)) && branchNamesItem(c.branch, id))?.ws;
 }
-
-/** What a binding does, in one phrase: `run: <command>` or `send: <text> → <target>`, with its prompt when it asks one. */
-const actionText = (b: Binding): string => {
-  const what = b.run === undefined ? `send: ${b.send ?? ""}${b.to ? ` → ${b.to}` : ""}` : `run: ${b.run}`;
-
-  return b.prompt === undefined ? what : `${what} (asks: ${b.prompt})`;
-};
-
-/** `overbridge keys`' lines for the `bindings` block: one per binding, a conflicting one marked as ignored; none without a block. */
-export function bindingLines(bindings: Bindings | undefined): string[] {
-  const rows = BINDING_PANES.flatMap((pane) =>
-    Object.entries(bindings?.[pane] ?? {}).map(([key, b]) => {
-      const owner = keyOwner(pane, key);
-      const head = `  ${pane.padEnd(8)} ${key}  ${b.label.padEnd(16)} `;
-
-      return owner === undefined ? `${head}${actionText(b)}` : `${head}ignored: '${key}' is taken by ${owner}`;
-    }),
-  );
-
-  return rows.length ? ["bindings (root config.yml):", ...rows] : [];
-}
