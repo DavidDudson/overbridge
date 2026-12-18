@@ -1,0 +1,762 @@
+{
+ "data": {
+  "rateLimit": {
+   "cost": 1,
+   "remaining": 4000,
+   "resetAt": "2099-01-01T00:00:00Z"
+  },
+  "repository": {
+   "p7": {
+    "url": "https://github.com/o/r/pull/7",
+    "title": "Fix \u001b[31mit",
+    "isDraft": false,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "state": "OPEN",
+    "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "headRefName": "fix",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "reviewDecision": "APPROVED",
+    "author": {
+     "login": "dave"
+    },
+    "labels": {
+     "nodes": [
+      {
+       "name": "bug"
+      }
+     ],
+     "pageInfo": {
+      "hasNextPage": false
+     }
+    },
+    "reviewRequests": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "bob"
+       }
+      },
+      {
+       "requestedReviewer": {
+        "__typename": "Team",
+        "name": "core"
+       }
+      },
+      {
+       "requestedReviewer": null
+      }
+     ]
+    },
+    "latestReviews": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       },
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-01T10:05:00Z",
+       "url": "https://x/r1"
+      },
+      {
+       "author": null,
+       "state": "APPROVED",
+       "submittedAt": "2026-12-01T10:06:00Z",
+       "url": "https://x/r2"
+      }
+     ]
+    },
+    "comments": {
+     "pageInfo": {
+      "hasPreviousPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "User",
+        "login": "bob"
+       },
+       "body": "lgtm",
+       "createdAt": "2026-12-01T10:07:00Z",
+       "url": "https://x/c1"
+      }
+     ]
+    },
+    "reviewThreads": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "Bot",
+           "login": "coderabbitai"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": true,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "committedDate": "2026-12-01T09:00:00Z",
+        "statusCheckRollup": {
+         "contexts": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "build",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/b",
+            "startedAt": "2026-12-01T09:01:00Z",
+            "completedAt": "2026-12-01T09:05:00Z"
+           },
+           {
+            "__typename": "StatusContext",
+            "context": "ci/legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/l"
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "p8": {
+    "url": "https://github.com/o/r/pull/8",
+    "title": "Fix \u001b[31mit",
+    "isDraft": false,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "state": "MERGED",
+    "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "headRefName": "fix",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeable": "UNKNOWN",
+    "mergeStateStatus": "CLEAN",
+    "reviewDecision": null,
+    "author": {
+     "login": "dave"
+    },
+    "labels": {
+     "nodes": [
+      {
+       "name": "bug"
+      }
+     ],
+     "pageInfo": {
+      "hasNextPage": false
+     }
+    },
+    "reviewRequests": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "bob"
+       }
+      },
+      {
+       "requestedReviewer": {
+        "__typename": "Team",
+        "name": "core"
+       }
+      },
+      {
+       "requestedReviewer": null
+      }
+     ]
+    },
+    "latestReviews": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       },
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-01T10:05:00Z",
+       "url": "https://x/r1"
+      },
+      {
+       "author": null,
+       "state": "APPROVED",
+       "submittedAt": "2026-12-01T10:06:00Z",
+       "url": "https://x/r2"
+      }
+     ]
+    },
+    "comments": {
+     "pageInfo": {
+      "hasPreviousPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "User",
+        "login": "bob"
+       },
+       "body": "lgtm",
+       "createdAt": "2026-12-01T10:07:00Z",
+       "url": "https://x/c1"
+      }
+     ]
+    },
+    "reviewThreads": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "Bot",
+           "login": "coderabbitai"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": true,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "committedDate": "2026-12-01T09:00:00Z",
+        "statusCheckRollup": {
+         "contexts": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "build",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/b",
+            "startedAt": "2026-12-01T09:01:00Z",
+            "completedAt": "2026-12-01T09:05:00Z"
+           },
+           {
+            "__typename": "StatusContext",
+            "context": "ci/legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/l"
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "p9": null,
+   "p10": {
+    "url": "https://github.com/o/r/pull/7",
+    "title": "Fix \u001b[31mit",
+    "isDraft": false,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "state": "OPEN",
+    "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "headRefName": "fix",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "reviewDecision": "APPROVED",
+    "author": {
+     "login": "dave"
+    },
+    "labels": {
+     "nodes": [
+      {
+       "name": "bug"
+      }
+     ],
+     "pageInfo": {
+      "hasNextPage": false
+     }
+    },
+    "reviewRequests": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "bob"
+       }
+      },
+      {
+       "requestedReviewer": {
+        "__typename": "Team",
+        "name": "core"
+       }
+      },
+      {
+       "requestedReviewer": null
+      }
+     ]
+    },
+    "latestReviews": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       },
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-01T10:05:00Z",
+       "url": "https://x/r1"
+      },
+      {
+       "author": null,
+       "state": "APPROVED",
+       "submittedAt": "2026-12-01T10:06:00Z",
+       "url": "https://x/r2"
+      }
+     ]
+    },
+    "comments": {
+     "pageInfo": {
+      "hasPreviousPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "User",
+        "login": "bob"
+       },
+       "body": "lgtm",
+       "createdAt": "2026-12-01T10:07:00Z",
+       "url": "https://x/c1"
+      }
+     ]
+    },
+    "reviewThreads": {
+     "pageInfo": {
+      "hasNextPage": true
+     },
+     "nodes": []
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "committedDate": "2026-12-01T09:00:00Z",
+        "statusCheckRollup": {
+         "contexts": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "build",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/b",
+            "startedAt": "2026-12-01T09:01:00Z",
+            "completedAt": "2026-12-01T09:05:00Z"
+           },
+           {
+            "__typename": "StatusContext",
+            "context": "ci/legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/l"
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "p11": {
+    "url": "https://github.com/o/r/pull/7",
+    "title": "Fix \u001b[31mit",
+    "isDraft": false,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "state": "OPEN",
+    "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "headRefName": "fix",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "reviewDecision": "APPROVED",
+    "author": {
+     "login": "dave"
+    },
+    "labels": {
+     "nodes": [
+      {
+       "name": "bug"
+      }
+     ],
+     "pageInfo": {
+      "hasNextPage": false
+     }
+    },
+    "reviewRequests": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "bob"
+       }
+      },
+      {
+       "requestedReviewer": {
+        "__typename": "Team",
+        "name": "core"
+       }
+      },
+      {
+       "requestedReviewer": null
+      }
+     ]
+    },
+    "latestReviews": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       },
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-01T10:05:00Z",
+       "url": "https://x/r1"
+      },
+      {
+       "author": null,
+       "state": "APPROVED",
+       "submittedAt": "2026-12-01T10:06:00Z",
+       "url": "https://x/r2"
+      }
+     ]
+    },
+    "comments": {
+     "pageInfo": {
+      "hasPreviousPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "User",
+        "login": "bob"
+       },
+       "body": "lgtm",
+       "createdAt": "2026-12-01T10:07:00Z",
+       "url": "https://x/c1"
+      }
+     ]
+    },
+    "reviewThreads": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "Bot",
+           "login": "coderabbitai"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": true,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "committedDate": "2026-12-01T09:00:00Z",
+        "statusCheckRollup": {
+         "contexts": {
+          "pageInfo": {
+           "hasNextPage": false
+          },
+          "nodes": [
+           {
+            "__typename": "CheckRun",
+            "name": "build",
+            "status": "IN_PROGRESS",
+            "conclusion": null,
+            "startedAt": "2026-12-01T09:01:00Z"
+           }
+          ]
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "p12": {
+    "url": "https://github.com/o/r/pull/7",
+    "title": "Fix \u001b[31mit",
+    "isDraft": false,
+    "updatedAt": "2026-12-01T10:00:00Z",
+    "state": "OPEN",
+    "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "headRefName": "fix",
+    "baseRefName": "main",
+    "isCrossRepository": false,
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "reviewDecision": "REVIEW_REQUIRED",
+    "author": null,
+    "labels": {
+     "nodes": [
+      {
+       "name": "bug"
+      }
+     ],
+     "pageInfo": {
+      "hasNextPage": false
+     }
+    },
+    "reviewRequests": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "requestedReviewer": {
+        "__typename": "User",
+        "login": "bob"
+       }
+      },
+      {
+       "requestedReviewer": {
+        "__typename": "Team",
+        "name": "core"
+       }
+      },
+      {
+       "requestedReviewer": null
+      }
+     ]
+    },
+    "latestReviews": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "Bot",
+        "login": "copilot-pull-request-reviewer"
+       },
+       "state": "COMMENTED",
+       "submittedAt": "2026-12-01T10:05:00Z",
+       "url": "https://x/r1"
+      },
+      {
+       "author": null,
+       "state": "APPROVED",
+       "submittedAt": "2026-12-01T10:06:00Z",
+       "url": "https://x/r2"
+      }
+     ]
+    },
+    "comments": {
+     "pageInfo": {
+      "hasPreviousPage": false
+     },
+     "nodes": [
+      {
+       "author": {
+        "__typename": "User",
+        "login": "bob"
+       },
+       "body": "lgtm",
+       "createdAt": "2026-12-01T10:07:00Z",
+       "url": "https://x/c1"
+      }
+     ]
+    },
+    "reviewThreads": {
+     "pageInfo": {
+      "hasNextPage": false
+     },
+     "nodes": [
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "Bot",
+           "login": "coderabbitai"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": false,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": true,
+       "comments": {
+        "nodes": [
+         {
+          "author": {
+           "__typename": "User",
+           "login": "bob"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "commits": {
+     "nodes": []
+    }
+   }
+  }
+ }
+}
