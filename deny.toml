@@ -41,6 +41,19 @@ deny = [
   { crate = "openssl", reason = "no C TLS in a nix-packaged CLI; use rustls" },
   { crate = "openssl-sys", reason = "no C TLS in a nix-packaged CLI; use rustls" },
   { crate = "native-tls", reason = "no C TLS in a nix-packaged CLI; use rustls" },
+  { crate = "once_cell", wrappers = [
+    "gix-features",
+    "rustls",
+    "tempfile",
+    "tracing-subscriber",
+  ], reason = "use std::sync::OnceLock or LazyLock; only these dependencies may pull it in" },
+  { crate = "lazy_static", wrappers = [
+    "sharded-slab",
+  ], reason = "use std::sync::LazyLock; only this dependency may pull it in" },
+  { crate = "async-trait", reason = "native async fn in traits; box the future by hand where dyn is needed" },
+  { crate = "itertools", reason = "std iterators cover what we use; write the loop" },
+  { crate = "chrono", reason = "timestamps are epoch milliseconds; the clock is injected" },
+  { crate = "time", reason = "timestamps are epoch milliseconds; the clock is injected" },
 ]
 
 [sources]

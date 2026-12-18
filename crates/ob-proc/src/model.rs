@@ -55,6 +55,10 @@ pub struct ProcInfo {
     /// Its working directory, only when asked for and readable (never on macOS).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// State and nice from `/proc/<pid>/stat`, so a pass that needs them reuses this scan; never serialized, and
+    /// `None` from `ps`.
+    #[serde(skip)]
+    pub proc_state: Option<(String, i32)>,
 }
 
 /// The variables `list_proc_info` reads by default: which root, workspace and tab a process belongs to.

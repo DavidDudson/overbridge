@@ -1,12 +1,7 @@
 //! Layering: how the root `defaults`, `owners` and `repos` and a repo's own file merge into one config.
 
-#![allow(
-    clippy::indexing_slicing,
-    reason = "these values are objects this module built or just matched, so a key it indexes exists"
-)]
-
 use crate::error::ConfigError;
-use crate::js::{Json, Obj, is_extension_key, js_keys};
+use crate::js::{Json, Obj, is_extension_key, js_keys, put_in};
 use crate::repo::{Options, validate_config};
 use crate::root::RootLayers;
 use serde_json::Value;
@@ -87,15 +82,15 @@ fn without_root_only_timeout(raw: Option<&Value>) -> Option<Value> {
         Some(Value::Null) => Some(Value::Object(
             js_keys(map)
                 .into_iter()
-                .filter(|k| *k != "check-queue")
-                .map(|k| (k.clone(), map[k.as_str()].clone()))
+                .filter(|kind| *kind != "check-queue")
+                .map(|kind| (kind.clone(), map[kind.as_str()].clone()))
                 .collect(),
         )),
         Some(Value::Object(queue)) => {
             let kept: Obj = js_keys(queue)
                 .into_iter()
-                .filter(|k| !ROOT_ONLY_QUEUE_KEYS.contains(&k.as_str()))
-                .map(|k| (k.clone(), queue[k.as_str()].clone()))
+                .filter(|kind| !ROOT_ONLY_QUEUE_KEYS.contains(&kind.as_str()))
+                .map(|kind| (kind.clone(), queue[kind.as_str()].clone()))
                 .collect();
             let mut out = map.clone();
             out.insert("check-queue".into(), Value::Object(kept));
@@ -106,7 +101,9 @@ fn without_root_only_timeout(raw: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// The config for `repo`: built-in defaults, then the root `defaults`, then the root's `owners.<owner>`, then the
+/// The config for `repo`, layered from built-in defaults to the root's per-repo entry.
+///
+/// Built-in defaults, then the root `defaults`, then the root's `owners.<owner>`, then the
 /// repo's own file (`repo_raw`, parsed from `file`; none when there is no file), then the root's `repos.<repo>`.
 /// `owner` is the GitHub owner of the repo's remote; the caller reads it from `repos.toml`.
 ///
@@ -119,7 +116,7 @@ pub fn resolve_config(
     layers: &RootLayers,
     owner: Option<&str>,
 ) -> Result<Json, ConfigError> {
-    let repo_raw = repo_raw.filter(|r| !r.is_null());
+    let repo_raw = repo_raw.filter(|res| !res.is_null());
 
     if let Some(raw) = repo_raw {
         validate_config(
@@ -135,24 +132,24 @@ pub fn resolve_config(
     let owner = owner.map(str::to_lowercase);
     let under = owner
         .as_deref()
-        .and_then(|o| layers.owners.get(o).map(|l| (o, l)));
-    let over = repo.and_then(|r| layers.repos.get(r).map(|l| (r, l)));
+        .and_then(|other| layers.owners.get(other).map(|line| (other, line)));
+    let over = repo.and_then(|res| layers.repos.get(res).map(|line| (res, line)));
     let mut sources: Vec<String> = Vec::new();
 
     if layers.defaults.is_some() {
         sources.push(format!("{} (defaults)", layers.file));
     }
 
-    if let Some((o, _)) = under {
-        sources.push(format!("{} (owners.{o})", layers.file));
+    if let Some((other, _)) = under {
+        sources.push(format!("{} (owners.{other})", layers.file));
     }
 
     if repo_raw.is_some() {
         sources.push(file.to_owned());
     }
 
-    if let Some((r, _)) = over {
-        sources.push(format!("{} (repos.{r})", layers.file));
+    if let Some((res, _)) = over {
+        sources.push(format!("{} (repos.{res})", layers.file));
     }
 
     let label = if sources.is_empty() {
@@ -161,9 +158,9 @@ pub fn resolve_config(
         sources.join(" + ")
     };
     let base = ide_as_mapping(layers.defaults.clone().map(Value::Object));
-    let owner_layer = ide_as_mapping(under.map(|(_, l)| l.clone()));
+    let owner_layer = ide_as_mapping(under.map(|(_, line)| line.clone()));
     let file_layer = ide_as_mapping(without_root_only_timeout(repo_raw));
-    let top = ide_as_mapping(over.map(|(_, l)| l.clone()));
+    let top = ide_as_mapping(over.map(|(_, line)| line.clone()));
     let merged = overlay(
         overlay(
             overlay(base.as_ref(), owner_layer.as_ref()).as_ref(),
@@ -182,7 +179,11 @@ pub fn resolve_config(
     )?;
 
     // an unknown class name falls back to the default class, so a repo file naming a class this user's root lacks never blocks loading
-    config["checkQueue"]["classes"] = layers.check_classes().clone();
+    put_in(
+        &mut config,
+        &["checkQueue", "classes"],
+        layers.check_classes().clone(),
+    );
 
     Ok(config)
 }
@@ -191,21 +192,22 @@ fn camel(key: &str) -> String {
     let mut out = String::with_capacity(key.len());
     let mut chars = key.chars().peekable();
 
-    while let Some(c) = chars.next() {
-        match (c, chars.peek()) {
+    while let Some(ch) = chars.next() {
+        match (ch, chars.peek()) {
             ('-', Some(next)) if next.is_ascii_lowercase() => {
                 out.push(next.to_ascii_uppercase());
                 chars.next();
             }
-            _ => out.push(c),
+            _ => out.push(ch),
         }
     }
 
     out
 }
 
-/// Look up a dotted key (`commands.test`, `project-management.name`, `review.local-dir`) in a resolved
-/// config. Keys use the file's spelling. An `x-<name>` key reads an extension's settings as written.
+/// Look up a dotted key in a resolved config.
+///
+/// Keys (`commands.test`, `project-management.name`, `review.local-dir`) use the file's spelling. An `x-<name>` key reads an extension's settings as written.
 /// None when the key is unset.
 #[must_use]
 pub fn get_config_value(config: &Json, key: &str) -> Option<Json> {

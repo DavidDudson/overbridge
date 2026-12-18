@@ -1,0 +1,6 @@
+group          kind           procs  cpu   mem    subagents
+w1             workspace      12     42%   2.4G   2
+w2             workspace      1      0.0%  512K
+@root          orchestration  3      10%   1.0G
+server         server         1      9.9%  200M
+stray-session  stray          2      0.3%  1023K

@@ -30,7 +30,7 @@ export function spawnCwd(cwd?: string): string {
 }
 
 /** The longest `run` lets a command go before it kills it: a hung `git` or `gh` must not stall its caller for good. */
-export const RUN_TIMEOUT_MS = 900_000;
+const RUN_TIMEOUT_MS = 900_000;
 
 export function run(cmd: string[], opts: { cwd?: string; timeoutMs?: number } = {}): RunResult {
   countGhCmd(cmd);
@@ -49,7 +49,7 @@ export function run(cmd: string[], opts: { cwd?: string; timeoutMs?: number } = 
 }
 
 /** How long `runAsync` lets a command run before it kills it. */
-export const RUN_ASYNC_TIMEOUT_MS = 30_000;
+const RUN_ASYNC_TIMEOUT_MS = 30_000;
 
 /** The exit code `runAsync` reports for a command it killed on its timeout, as `timeout(1)` does. */
 export const TIMED_OUT_CODE = 124;

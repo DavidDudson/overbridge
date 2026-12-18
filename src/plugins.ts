@@ -87,7 +87,7 @@ export function workspacePluginSettings(
 }
 
 /** Marketplaces Claude knows, or none when `claude` is missing or the call fails: a probe never blocks a start. */
-export function knownMarketplaces(): KnownMarketplace[] {
+function knownMarketplaces(): KnownMarketplace[] {
   const r = run(["claude", "plugin", "marketplace", "list", "--json"]);
 
   return r.ok ? parseKnownMarketplaces(r.stdout) : [];

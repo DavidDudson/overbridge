@@ -1,4 +1,4 @@
-//! The GUI fixtures in `proto/fixtures/gui` (recorded from `src/gui-model.ts` by `tools/gui-fixtures.ts`) must parse as
+//! The GUI fixtures in `proto/fixtures/gui` (frozen from `src/gui-model.ts`, edited by hand since) must parse as
 //! the Rust view models and write back unchanged.
 
 use ob_proto::gui::{
@@ -12,8 +12,8 @@ use serde_json::Value;
 const MIN_FIXTURES: usize = 17;
 
 fn round_trip<T: Serialize + DeserializeOwned>(json: &Value, name: &str) -> Result<(), String> {
-    let typed: T = serde_json::from_value(json.clone()).map_err(|e| format!("{name}: {e}"))?;
-    let back = serde_json::to_value(&typed).map_err(|e| format!("{name}: {e}"))?;
+    let typed: T = serde_json::from_value(json.clone()).map_err(|err| format!("{name}: {err}"))?;
+    let back = serde_json::to_value(&typed).map_err(|err| format!("{name}: {err}"))?;
     assert_eq!(&back, json, "{name}");
     Ok(())
 }
@@ -21,20 +21,20 @@ fn round_trip<T: Serialize + DeserializeOwned>(json: &Value, name: &str) -> Resu
 #[test]
 fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), String> {
     let mut names: Vec<String> = std::fs::read_dir(fixture("gui"))
-        .unwrap()
+        .map_err(|err| err.to_string())?
         .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| {
-            std::path::Path::new(n)
+        .filter_map(|err| err.file_name().into_string().ok())
+        .filter(|name| {
+            std::path::Path::new(name)
                 .extension()
-                .is_some_and(|x| x == "json")
+                .is_some_and(|ext| ext == "json")
         })
         .collect();
     names.sort();
     assert!(names.len() >= MIN_FIXTURES, "gui fixtures: {}", names.len());
 
     for file in names {
-        let json = read_json(&fixture("gui").join(&file)).unwrap();
+        let json = read_json(&fixture("gui").join(&file))?;
         let schema = file.split('.').next().unwrap_or_default();
         let done = match schema {
             "gui-hello" => round_trip::<Hello>(&json, &file),

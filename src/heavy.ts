@@ -9,7 +9,7 @@ import { isString } from "./util";
  */
 
 /** Programs that compile or bundle code or run a test suite; one of them in command position makes a check heavy. */
-export const HEAVY_PROGRAMS: ReadonlySet<string> = new Set(["ng", "ngc", "ng-packagr", "nx", "tsc", "vue-tsc", "karma", "cypress", "playwright", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "vitest", "jest", "bun test"]);
+const HEAVY_PROGRAMS: ReadonlySet<string> = new Set(["ng", "ngc", "ng-packagr", "nx", "tsc", "vue-tsc", "karma", "cypress", "playwright", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "vitest", "jest", "bun test"]);
 
 /** `nx` subcommands that only read the project graph or configuration. */
 const LIGHT_NX = new Set(["graph", "show", "list", "report", "reset", "daemon", "format:check", "format:write", "format", "connect", "login", "logout", "init", "--version", "-v", "--help", "-h"]);

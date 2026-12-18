@@ -1,18 +1,8 @@
 //! `POST /refresh/prlist/*` over a real daemon socket, with a scripted GitHub in place of the network and a hand-moved clock:
 //! what is served, what is read, which files are written and which keys are published.
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::missing_assert_message,
-    clippy::unused_async_trait_impl,
-    reason = "test code: a panic is the failure"
-)]
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use ob_gh::{
@@ -29,6 +19,13 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::UnixStream;
+
+type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// A lock whose holder panicked still holds a usable value in a test.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The old probe alone: with the notification feed on, a quiet one stands in for it.
 const NO_FEED: &str = "watch:\n  conditional-poll: false\n";
@@ -48,11 +45,9 @@ struct Fake {
 
 impl Fake {
     fn count(&self, label: &str) -> usize {
-        self.calls
-            .lock()
-            .unwrap()
+        locked(&self.calls)
             .iter()
-            .filter(|c| **c == label)
+            .filter(|item| **item == label)
             .count()
     }
 }
@@ -76,9 +71,18 @@ fn pr_node() -> Value {
 #[derive(Clone)]
 struct Shared(Arc<Fake>);
 
-impl GraphQl for Shared {
-    async fn query(&self, query: &str, _vars: &Value, _forced: bool) -> Result<Value, GhError> {
-        let f = &self.0;
+impl Shared {
+    fn read(&self, path: &str) -> RestReply {
+        if path == "/user" {
+            locked(&self.0.calls).push("user");
+            return notif_reply(200, r#"{"login":"me"}"#);
+        }
+        locked(&self.0.calls).push("notifs");
+        locked(&self.0.notif).clone()
+    }
+
+    fn answer(&self, query: &str) -> Result<Value, GhError> {
+        let func = &self.0;
         let label = if query.contains("resource(url") {
             "mentions"
         } else if query == PROBE_QUERY {
@@ -90,8 +94,8 @@ impl GraphQl for Shared {
         } else {
             "reviews"
         };
-        f.calls.lock().unwrap().push(label);
-        if f.fail.load(Ordering::SeqCst) {
+        locked(&func.calls).push(label);
+        if func.fail.load(Ordering::SeqCst) {
             return Err(GhError::Http {
                 status: 502,
                 body: "bad gateway".into(),
@@ -99,7 +103,7 @@ impl GraphQl for Shared {
         }
         Ok(match label {
             "probe" => {
-                let at = f.updated.lock().unwrap().clone();
+                let at = locked(&func.updated).clone();
                 json!({ "data": { "search": { "nodes": [{ "url": "https://github.com/o/r/pull/1", "updatedAt": at }] } } })
             }
             "search" => {
@@ -115,7 +119,9 @@ impl GraphQl for Shared {
             } }),
             "details" => {
                 let mut node = pr_node();
-                node["commits"] = json!({ "nodes": [{ "commit": { "statusCheckRollup": f.rollup.lock().unwrap().clone() } }] });
+                if let Some(map) = node.as_object_mut() {
+                    map.insert("commits".into(), json!({ "nodes": [{ "commit": { "statusCheckRollup": locked(&func.rollup).clone() } }] }));
+                }
                 json!({ "data": { "nodes": [node] } })
             }
             _ => json!({ "data": { "search": { "nodes": [] } } }),
@@ -123,14 +129,24 @@ impl GraphQl for Shared {
     }
 }
 
+impl GraphQl for Shared {
+    fn query(
+        &self,
+        query: &str,
+        _vars: &Value,
+        _forced: bool,
+    ) -> impl Future<Output = Result<Value, GhError>> + Send {
+        std::future::ready(self.answer(query))
+    }
+}
+
 impl NotifSource for Shared {
-    async fn get(&self, path: &str, _headers: &[(&str, &str)]) -> Result<RestReply, GhError> {
-        if path == "/user" {
-            self.0.calls.lock().unwrap().push("user");
-            return Ok(notif_reply(200, r#"{"login":"me"}"#));
-        }
-        self.0.calls.lock().unwrap().push("notifs");
-        Ok(self.0.notif.lock().unwrap().clone())
+    fn get(
+        &self,
+        path: &str,
+        _headers: &[(&str, &str)],
+    ) -> impl Future<Output = Result<RestReply, GhError>> + Send {
+        std::future::ready(Ok(self.read(path)))
     }
 }
 
@@ -145,14 +161,11 @@ struct Rig {
 }
 
 impl Rig {
-    async fn new(config: &str) -> Self {
+    async fn new(config: &str) -> Res<Self> {
         // a short path: a unix socket path must fit `sockaddr_un`
-        let dir = tempfile::Builder::new()
-            .prefix("obd")
-            .tempdir_in("/tmp")
-            .unwrap();
-        std::fs::write(dir.path().join("config.yml"), config).unwrap();
-        std::fs::create_dir_all(meta_dir(dir.path())).unwrap();
+        let dir = tempfile::Builder::new().prefix("obd").tempdir_in("/tmp")?;
+        std::fs::write(dir.path().join("config.yml"), config)?;
+        std::fs::create_dir_all(meta_dir(dir.path()))?;
         let fake = Arc::new(Fake {
             calls: Mutex::new(Vec::new()),
             fail: AtomicBool::new(false),
@@ -187,19 +200,18 @@ impl Rig {
             passes: Vec::new(),
             watch: None,
         };
-        let daemon = Daemon::start(&cfg, |_| true, SystemTime::now())
-            .unwrap()
-            .unwrap();
+        let daemon =
+            Daemon::start(&cfg, |_| true, SystemTime::now())?.ok_or("the daemon did not start")?;
         let core = daemon.core();
         let service = PrListService::new(deps);
         core.set_silence(SilenceHandle::new(service.clone()));
         core.set_prlist(PrListHandle::new(service));
-        let mut events = core.events.subscribe(Duration::from_secs(3600));
+        let mut events = core.events().subscribe(Duration::from_secs(3600));
         // the hello and connected frames
-        events.next().await.unwrap();
-        events.next().await.unwrap();
+        events.next().await.ok_or("no hello frame")?;
+        events.next().await.ok_or("no connected frame")?;
         let task = tokio::spawn(daemon.run(std::future::pending()));
-        Self {
+        Ok(Self {
             dir,
             fake,
             now,
@@ -207,25 +219,25 @@ impl Rig {
             sock: cfg.sock(),
             events,
             task,
-        }
+        })
     }
 
-    async fn post(&self, target: &str) -> (u16, Value) {
+    async fn post(&self, target: &str) -> Res<(u16, Value)> {
         self.post_body(target, "").await
     }
 
-    async fn post_body(&self, target: &str, body: &str) -> (u16, Value) {
-        let mut s = UnixStream::connect(&self.sock).await.unwrap();
+    async fn post_body(&self, target: &str, body: &str) -> Res<(u16, Value)> {
+        let mut text = UnixStream::connect(&self.sock).await?;
         let req = format!(
             "POST {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
             body.len()
         );
-        s.write_all(req.as_bytes()).await.unwrap();
+        text.write_all(req.as_bytes()).await?;
         let mut raw = String::new();
-        s.read_to_string(&mut raw).await.unwrap();
-        let status = raw.split(' ').nth(1).unwrap().parse().unwrap();
+        text.read_to_string(&mut raw).await?;
+        let status = raw.split(' ').nth(1).ok_or("no status line")?.parse()?;
         let body = raw.split("\r\n\r\n").nth(1).unwrap_or_default();
-        (status, serde_json::from_str(body).unwrap_or(Value::Null))
+        Ok((status, serde_json::from_str(body).unwrap_or(Value::Null)))
     }
 
     fn advance(&self, ms: u64) {
@@ -236,26 +248,34 @@ impl Rig {
         meta_dir(self.dir.path())
     }
 
-    fn file(&self, name: &str) -> Value {
-        serde_json::from_str(&std::fs::read_to_string(self.meta().join(name)).unwrap()).unwrap()
+    fn file(&self, name: &str) -> Res<Value> {
+        Ok(serde_json::from_str(&std::fs::read_to_string(
+            self.meta().join(name),
+        )?)?)
     }
 
     /// The keys published since the last call: a marker goes through the hub after them.
-    async fn published(&mut self) -> Vec<String> {
-        self.core.events.publish("marker");
+    async fn published(&mut self) -> Res<Vec<String>> {
+        self.core.events().publish("marker");
         let mut keys = Vec::new();
         loop {
-            let frame = String::from_utf8(self.events.next().await.unwrap().to_vec()).unwrap();
+            let frame = String::from_utf8(
+                self.events
+                    .next()
+                    .await
+                    .ok_or("event stream closed")?
+                    .to_vec(),
+            )?;
             let key = frame
                 .split("\"key\":\"")
                 .nth(1)
-                .unwrap()
+                .ok_or("a frame without a key")?
                 .split('"')
                 .next()
-                .unwrap()
+                .ok_or("an empty key")?
                 .to_owned();
             if key == "marker" {
-                return keys;
+                return Ok(keys);
             }
             keys.push(key);
         }
@@ -266,19 +286,19 @@ impl Rig {
     }
 }
 
-fn labels(r: &Rig) -> Vec<&'static str> {
-    r.fake.calls.lock().unwrap().clone()
+fn labels(result: &Rig) -> Vec<&'static str> {
+    locked(&result.fake.calls).clone()
 }
 
 #[tokio::test]
-async fn a_first_refresh_reads_in_full_stores_the_list_and_publishes_both_keys() {
-    let mut r = Rig::new("").await;
-    let (status, body) = r.post("/refresh/prlist/prs").await;
+async fn a_first_refresh_reads_in_full_stores_the_list_and_publishes_both_keys() -> Res {
+    let mut result = Rig::new("").await?;
+    let (status, body) = result.post("/refresh/prlist/prs").await?;
     assert_eq!((status, body), (200, json!({ "served": "fresh" })));
-    assert_eq!(labels(&r), ["probe", "search", "details"]);
-    assert_eq!(r.published().await, ["prlist:prs", "prs:prs"]);
+    assert_eq!(labels(&result), ["probe", "search", "details"]);
+    assert_eq!(result.published().await?, ["prlist:prs", "prs:prs"]);
 
-    let list = r.file("prlist-prs.json");
+    let list = result.file("prlist-prs.json")?;
     assert_eq!(list["at"], T0);
     assert_eq!(list["fullAt"], T0);
     assert_eq!(
@@ -287,205 +307,225 @@ async fn a_first_refresh_reads_in_full_stores_the_list_and_publishes_both_keys()
     );
     assert_eq!(list["rows"][0]["url"], "https://github.com/o/r/pull/1");
     assert_eq!(list["rows"][0]["seenAt"], "2027-01-15T08:00:00.000Z");
-    assert_eq!(r.file("notif-probe.json")["realAt"], T0);
-    r.stop();
+    assert_eq!(result.file("notif-probe.json")?["realAt"], T0);
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_second_refresh_inside_the_ttl_is_a_hit_that_reads_and_publishes_nothing() {
-    let mut r = Rig::new("").await;
-    r.post("/refresh/prlist/prs").await;
-    r.published().await;
-    r.advance(10 * SEC);
-    let (status, body) = r.post("/refresh/prlist/prs").await;
+async fn a_second_refresh_inside_the_ttl_is_a_hit_that_reads_and_publishes_nothing() -> Res {
+    let mut result = Rig::new("").await?;
+    result.post("/refresh/prlist/prs").await?;
+    result.published().await?;
+    result.advance(10 * SEC);
+    let (status, body) = result.post("/refresh/prlist/prs").await?;
     assert_eq!((status, body), (200, json!({ "served": "hit" })));
-    assert_eq!(labels(&r).len(), 3);
-    assert_eq!(r.published().await, Vec::<String>::new());
-    r.stop();
+    assert_eq!(labels(&result).len(), 3);
+    assert_eq!(result.published().await?, Vec::<String>::new());
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn after_the_ttl_an_unchanged_probe_keeps_the_rows_and_a_changed_one_or_force_reads_again() {
-    let mut r = Rig::new(NO_FEED).await;
-    r.post("/refresh/prlist/prs").await;
-    r.advance(31 * SEC);
-    let (_, body) = r.post("/refresh/prlist/prs").await;
+async fn after_the_ttl_an_unchanged_probe_keeps_the_rows_and_a_changed_one_or_force_reads_again()
+-> Res {
+    let mut result = Rig::new(NO_FEED).await?;
+    result.post("/refresh/prlist/prs").await?;
+    result.advance(31 * SEC);
+    let (_, body) = result.post("/refresh/prlist/prs").await?;
     assert_eq!(body, json!({ "served": "fresh" }));
     assert_eq!(
-        r.fake.count("search"),
+        result.fake.count("search"),
         1,
         "the probe matched, so the rows stand"
     );
     assert_eq!(
         (
-            r.fake.count("probe"),
-            r.file("prlist-prs.json")["at"].as_u64()
+            result.fake.count("probe"),
+            result.file("prlist-prs.json")?["at"].as_u64()
         ),
         (2, Some(T0 + 31 * SEC))
     );
 
-    r.advance(31 * SEC);
-    *r.fake.updated.lock().unwrap() = "2026-12-02T00:00:00Z".into();
-    r.post("/refresh/prlist/prs").await;
+    result.advance(31 * SEC);
+    *locked(&result.fake.updated) = "2026-12-02T00:00:00Z".into();
+    result.post("/refresh/prlist/prs").await?;
     assert_eq!(
-        r.fake.count("search"),
+        result.fake.count("search"),
         2,
         "a probe that moved reads in full"
     );
 
-    r.advance(31 * SEC);
-    r.post("/refresh/prlist/prs?force=1").await;
+    result.advance(31 * SEC);
+    result.post("/refresh/prlist/prs?force=1").await?;
     assert_eq!(
-        r.fake.count("search"),
+        result.fake.count("search"),
         3,
         "the user's own refresh reads in full"
     );
-    assert_eq!(r.published().await.len(), 8, "four reads, two keys each");
-    r.stop();
+    assert_eq!(
+        result.published().await?.len(),
+        8,
+        "four reads, two keys each"
+    );
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_failed_first_read_is_a_502_that_backs_off_until_the_user_forces_it() {
-    let mut r = Rig::new("").await;
-    r.fake.fail.store(true, Ordering::SeqCst);
-    let (status, body) = r.post("/refresh/prlist/prs").await;
+async fn a_failed_first_read_is_a_502_that_backs_off_until_the_user_forces_it() -> Res {
+    let mut result = Rig::new("").await?;
+    result.fake.fail.store(true, Ordering::SeqCst);
+    let (status, body) = result.post("/refresh/prlist/prs").await?;
     assert_eq!(status, 502);
     assert_eq!(
         body,
         json!({ "error": "GitHub returned HTTP 502: bad gateway" })
     );
-    assert_eq!(r.fake.count("probe"), 1);
+    assert_eq!(result.fake.count("probe"), 1);
 
-    r.advance(5 * SEC);
-    assert_eq!(r.post("/refresh/prlist/prs").await.0, 502);
+    result.advance(5 * SEC);
+    assert_eq!(result.post("/refresh/prlist/prs").await?.0, 502);
     assert_eq!(
-        r.fake.count("probe"),
+        result.fake.count("probe"),
         1,
         "inside the back-off nothing is sent"
     );
 
-    assert_eq!(r.post("/refresh/prlist/prs?force=1").await.0, 502);
-    assert_eq!(r.fake.count("probe"), 2, "force goes through the back-off");
+    assert_eq!(result.post("/refresh/prlist/prs?force=1").await?.0, 502);
+    assert_eq!(
+        result.fake.count("probe"),
+        2,
+        "force goes through the back-off"
+    );
 
-    r.fake.fail.store(false, Ordering::SeqCst);
-    let (status, body) = r.post("/refresh/prlist/prs?force=1").await;
+    result.fake.fail.store(false, Ordering::SeqCst);
+    let (status, body) = result.post("/refresh/prlist/prs?force=1").await?;
     assert_eq!((status, body), (200, json!({ "served": "fresh" })));
     assert_eq!(
-        r.published().await,
+        result.published().await?,
         ["prlist:prs", "prs:prs"],
         "a failure publishes nothing"
     );
-    assert_eq!(r.file("prlist-prs.json")["error"], Value::Null);
-    r.stop();
+    assert_eq!(result.file("prlist-prs.json")?["error"], Value::Null);
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_failure_after_a_good_read_serves_the_old_list_as_stale() {
-    let mut r = Rig::new(NO_FEED).await;
-    r.post("/refresh/prlist/prs").await;
-    r.published().await;
-    r.advance(31 * SEC);
-    r.fake.fail.store(true, Ordering::SeqCst);
-    let (status, body) = r.post("/refresh/prlist/prs").await;
+async fn a_failure_after_a_good_read_serves_the_old_list_as_stale() -> Res {
+    let mut result = Rig::new(NO_FEED).await?;
+    result.post("/refresh/prlist/prs").await?;
+    result.published().await?;
+    result.advance(31 * SEC);
+    result.fake.fail.store(true, Ordering::SeqCst);
+    let (status, body) = result.post("/refresh/prlist/prs").await?;
     assert_eq!(status, 200);
     assert_eq!(
         body,
         json!({ "served": "stale", "error": "GitHub returned HTTP 502: bad gateway" })
     );
-    assert_eq!(r.published().await, Vec::<String>::new());
-    let list = r.file("prlist-prs.json");
+    assert_eq!(result.published().await?, Vec::<String>::new());
+    let list = result.file("prlist-prs.json")?;
     assert_eq!(list["error"], "GitHub returned HTTP 502: bad gateway");
     assert_eq!(
         list["rows"].as_array().unwrap().len(),
         1,
         "the old rows are kept"
     );
-    r.stop();
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_quiet_notification_feed_stands_in_for_the_probe_and_honours_the_poll_interval() {
-    let mut r = Rig::new("").await;
-    r.post("/refresh/prlist/prs").await;
-    r.published().await;
+async fn a_quiet_notification_feed_stands_in_for_the_probe_and_honours_the_poll_interval() -> Res {
+    let mut result = Rig::new("").await?;
+    result.post("/refresh/prlist/prs").await?;
+    result.published().await?;
 
-    r.advance(31 * SEC);
-    let (_, body) = r.post("/refresh/prlist/prs").await;
+    result.advance(31 * SEC);
+    let (_, body) = result.post("/refresh/prlist/prs").await?;
     assert_eq!(body, json!({ "served": "fresh" }));
     assert_eq!(
-        (r.fake.count("notifs"), r.fake.count("probe")),
+        (result.fake.count("notifs"), result.fake.count("probe")),
         (1, 1),
         "a 304 and no probe"
     );
     assert_eq!(
-        r.file("notif-probe.json")["nextAt"],
+        result.file("notif-probe.json")?["nextAt"],
         T0 + 31 * SEC + 60 * SEC
     );
 
-    r.advance(31 * SEC);
-    r.post("/refresh/prlist/prs").await;
-    assert_eq!(r.fake.count("notifs"), 1, "X-Poll-Interval has not elapsed");
+    result.advance(31 * SEC);
+    result.post("/refresh/prlist/prs").await?;
+    assert_eq!(
+        result.fake.count("notifs"),
+        1,
+        "X-Poll-Interval has not elapsed"
+    );
 
-    r.advance(40 * SEC);
-    *r.fake.notif.lock().unwrap() = notif_reply(
+    result.advance(40 * SEC);
+    *locked(&result.fake.notif) = notif_reply(
         200,
         r#"[{"updated_at":"2026-12-02T00:00:00Z","subject":{"url":"https://api.github.com/repos/o/r/pulls/1"},"repository":{"full_name":"o/r"}}]"#,
     );
-    r.post("/refresh/prlist/prs").await;
-    assert_eq!(r.fake.count("notifs"), 2);
+    result.post("/refresh/prlist/prs").await?;
+    assert_eq!(result.fake.count("notifs"), 2);
     assert_eq!(
-        r.fake.count("search"),
+        result.fake.count("search"),
         2,
         "a notification for a listed PR forces the full read"
     );
     assert_eq!(
-        r.file("notif-probe.json")["seen"]["o/r#1"],
+        result.file("notif-probe.json")?["seen"]["o/r#1"],
         "2026-12-02T00:00:00Z"
     );
-    r.stop();
+    result.stop();
+    Ok(())
 }
 
 const WEBHOOKS: &str = "watch:\n  enabled: true\n  webhooks:\n    enabled: true\n";
 
 #[tokio::test]
-async fn a_webhook_hint_forces_the_full_read_and_is_dropped_once_it_is_stored() {
-    let mut r = Rig::new(WEBHOOKS).await;
-    r.post("/refresh/prlist/prs").await;
-    r.advance(31 * SEC);
+async fn a_webhook_hint_forces_the_full_read_and_is_dropped_once_it_is_stored() -> Res {
+    let mut result = Rig::new(WEBHOOKS).await?;
+    result.post("/refresh/prlist/prs").await?;
+    result.advance(31 * SEC);
     let hint = format!(
         r#"{{"repo":"o/r","at":{},"numbers":[1],"event":"pull_request","delivery":"d1"}}"#,
         T0 + 20 * SEC
     );
-    std::fs::write(r.meta().join("watch-hints.jsonl"), format!("{hint}\n")).unwrap();
-    r.post("/refresh/prlist/prs").await;
+    std::fs::write(result.meta().join("watch-hints.jsonl"), format!("{hint}\n")).unwrap();
+    result.post("/refresh/prlist/prs").await?;
     assert_eq!(
-        r.fake.count("search"),
+        result.fake.count("search"),
         2,
         "the probe matched, the hint decided"
     );
     assert_eq!(
-        r.fake.count("notifs"),
+        result.fake.count("notifs"),
         0,
         "a hint skips the notification feed"
     );
     assert!(
-        !r.meta().join("watch-hints.jsonl").exists()
-            && !r.meta().join("watch-hints.jsonl.taken").exists()
+        !result.meta().join("watch-hints.jsonl").exists()
+            && !result.meta().join("watch-hints.jsonl.taken").exists()
     );
-    r.published().await;
-    r.stop();
+    result.published().await?;
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn the_reviews_list_asks_for_your_login_once_and_publishes_its_own_keys() {
-    let mut r = Rig::new("").await;
-    let (_, body) = r.post("/refresh/prlist/reviews").await;
+async fn the_reviews_list_asks_for_your_login_once_and_publishes_its_own_keys() -> Res {
+    let mut result = Rig::new("").await?;
+    let (_, body) = result.post("/refresh/prlist/reviews").await?;
     assert_eq!(body, json!({ "served": "fresh" }));
-    r.advance(31 * SEC);
-    r.post("/refresh/prlist/reviews").await;
-    assert_eq!(r.fake.count("user"), 1);
+    result.advance(31 * SEC);
+    result.post("/refresh/prlist/reviews").await?;
+    assert_eq!(result.fake.count("user"), 1);
     assert_eq!(
-        r.published().await,
+        result.published().await?,
         [
             "prlist:reviews",
             "prs:reviews",
@@ -493,72 +533,82 @@ async fn the_reviews_list_asks_for_your_login_once_and_publishes_its_own_keys() 
             "prs:reviews"
         ]
     );
-    assert_eq!(r.file("prlist-reviews.json")["rows"], json!([]));
-    r.stop();
+    assert_eq!(result.file("prlist-reviews.json")?["rows"], json!([]));
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn ci_gates_of_the_root_config_turn_a_gated_pending_row_green() {
-    let mut r = Rig::new("defaults:\n  ci:\n    gates: ['^deploy']\n").await;
-    *r.fake.rollup.lock().unwrap() = json!({ "state": "PENDING", "contexts": { "pageInfo": { "hasNextPage": false },
+async fn ci_gates_of_the_root_config_turn_a_gated_pending_row_green() -> Res {
+    let mut result = Rig::new("defaults:\n  ci:\n    gates: ['^deploy']\n").await?;
+    *locked(&result.fake.rollup) = json!({ "state": "PENDING", "contexts": { "pageInfo": { "hasNextPage": false },
         "nodes": [{ "__typename": "CheckRun", "name": "Deploy prod", "status": "IN_PROGRESS", "conclusion": null }] } });
-    r.post("/refresh/prlist/prs").await;
-    let row = &r.file("prlist-prs.json")["rows"][0];
+    result.post("/refresh/prlist/prs").await?;
+    let row = &result.file("prlist-prs.json")?["rows"][0];
     assert_eq!(
         (row["ci"].as_str(), row["gated"].as_bool()),
         (Some("success"), Some(true))
     );
-    r.published().await;
-    r.stop();
+    result.published().await?;
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_path_that_is_not_a_list_still_goes_where_it_went() {
-    let r = Rig::new("").await;
+async fn a_path_that_is_not_a_list_still_goes_where_it_went() -> Res {
+    let result = Rig::new("").await?;
     // no upstream is fronted here, so anything obd does not answer is a 404, never a read
-    assert_eq!(r.post("/refresh/prlist/nope").await.0, 404);
-    assert_eq!(labels(&r), Vec::<&str>::new());
-    let _unused: &Path = r.dir.path();
-    r.stop();
+    assert_eq!(result.post("/refresh/prlist/nope").await?.0, 404);
+    assert_eq!(labels(&result), Vec::<&str>::new());
+    let _unused: &Path = result.dir.path();
+    result.stop();
+    Ok(())
 }
 
-const A: &str = "https://github.com/o/r/pull/1";
-const B: &str = "https://github.com/o/r/issues/2";
+const ITEM_A: &str = "https://github.com/o/r/pull/1";
+const ITEM_B: &str = "https://github.com/o/r/issues/2";
 
 #[tokio::test]
-async fn the_mention_scan_finds_the_newest_mention_of_you_and_publishes_nothing() {
-    let mut r = Rig::new("").await;
-    let body = json!({ "urls": [A, B] }).to_string();
-    let (status, reply) = r.post_body("/refresh/silence", &body).await;
+async fn the_mention_scan_finds_the_newest_mention_of_you_and_publishes_nothing() -> Res {
+    let mut result = Rig::new("").await?;
+    let body = json!({ "urls": [ITEM_A, ITEM_B] }).to_string();
+    let (status, reply) = result.post_body("/refresh/silence", &body).await?;
     assert_eq!(
         (status, reply),
-        (200, json!({ "mentions": { A: "2026-12-02T10:00:00Z" } }))
+        (
+            200,
+            json!({ "mentions": { ITEM_A: "2026-12-02T10:00:00Z" } })
+        )
     );
     assert_eq!(
-        labels(&r),
+        labels(&result),
         ["user", "mentions"],
         "one login lookup, one page for two URLs"
     );
-    r.post_body("/refresh/silence", &body).await;
-    assert_eq!(r.fake.count("user"), 1, "the login is asked for once");
-    assert_eq!(r.published().await, Vec::<String>::new());
-    r.stop();
+    result.post_body("/refresh/silence", &body).await?;
+    assert_eq!(result.fake.count("user"), 1, "the login is asked for once");
+    assert_eq!(result.published().await?, Vec::<String>::new());
+    result.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_failed_mention_scan_is_a_502_with_the_reason_and_a_bad_body_is_a_400() {
-    let r = Rig::new("").await;
-    r.fake.fail.store(true, Ordering::SeqCst);
-    let body = json!({ "urls": [A] }).to_string();
-    let (status, reply) = r.post_body("/refresh/silence", &body).await;
+async fn a_failed_mention_scan_is_a_502_with_the_reason_and_a_bad_body_is_a_400() -> Res {
+    let result = Rig::new("").await?;
+    result.fake.fail.store(true, Ordering::SeqCst);
+    let body = json!({ "urls": [ITEM_A] }).to_string();
+    let (status, reply) = result.post_body("/refresh/silence", &body).await?;
     assert_eq!(status, 502);
     assert_eq!(
         reply,
         json!({ "error": "GitHub returned HTTP 502: bad gateway", "scanned": false })
     );
 
-    let (status, _) = r.post_body("/refresh/silence", "{\"urls\": 3}").await;
+    let (status, _) = result
+        .post_body("/refresh/silence", "{\"urls\": 3}")
+        .await?;
     assert_eq!(status, 400);
-    assert_eq!(r.fake.count("mentions"), 1, "a bad body sends nothing");
-    r.stop();
+    assert_eq!(result.fake.count("mentions"), 1, "a bad body sends nothing");
+    result.stop();
+    Ok(())
 }

@@ -8,10 +8,12 @@ use crate::config::Deny;
 ///
 /// # Errors
 /// A pattern that does not compile. The caller blocks: a rule it cannot read must not read as no rule.
-pub fn first_match<'a>(rules: &'a [Deny], text: &str) -> Result<Option<&'a str>, String> {
+pub fn first_match<'a>(
+    rules: &'a [Deny],
+    text: &str,
+) -> Result<Option<&'a str>, (&'a Deny, regress::Error)> {
     for rule in rules {
-        let re = Regex::with_flags(&rule.regex, rule.flags.as_str())
-            .map_err(|e| format!("guard.deny pattern {}: {e}", rule.regex))?;
+        let re = Regex::with_flags(&rule.regex, rule.flags.as_str()).map_err(|err| (rule, err))?;
 
         if re.find(text).is_some() {
             return Ok(Some(&rule.reason));
@@ -42,17 +44,23 @@ mod tests {
             rule("RM", "i", "late"),
         ];
 
-        assert_eq!(first_match(&rules, "ls && rm -rf x"), Ok(Some("no rm")));
-        assert_eq!(first_match(&rules, "rm"), Ok(Some("late")));
-        assert_eq!(first_match(&rules, "ls"), Ok(None));
+        assert_eq!(
+            first_match(&rules, "ls && rm -rf x").ok(),
+            Some(Some("no rm"))
+        );
+        assert_eq!(first_match(&rules, "rm").ok(), Some(Some("late")));
+        assert_eq!(first_match(&rules, "ls").ok(), Some(None));
     }
 
     #[test]
     fn lookbehind_keeps_its_javascript_meaning() {
         let rules = [rule("(?<!git )push", "", "no bare push")];
 
-        assert_eq!(first_match(&rules, "git push"), Ok(None));
-        assert_eq!(first_match(&rules, "svn push"), Ok(Some("no bare push")));
+        assert_eq!(first_match(&rules, "git push").ok(), Some(None));
+        assert_eq!(
+            first_match(&rules, "svn push").ok(),
+            Some(Some("no bare push"))
+        );
     }
 
     #[test]

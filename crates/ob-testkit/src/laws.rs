@@ -51,6 +51,10 @@ pub enum LawViolation {
 }
 
 /// Every canonical input parses, displays as itself and parses back to an equal value.
+///
+/// # Errors
+///
+/// Returns the first [`LawViolation`]: an input that is rejected, displays differently, or parses back to an unequal value.
 pub fn fromstr_display_roundtrip<T>(canonical: &[&str]) -> Result<(), LawViolation>
 where
     T: FromStr + Display + PartialEq,
@@ -58,10 +62,10 @@ where
 {
     let ty = type_name::<T>();
     for input in canonical {
-        let value = input.parse::<T>().map_err(|e| LawViolation::Rejected {
+        let value = input.parse::<T>().map_err(|err| LawViolation::Rejected {
             ty,
             input: (*input).to_owned(),
-            error: e.to_string(),
+            error: err.to_string(),
         })?;
         let shown = value.to_string();
         if shown != *input {
@@ -82,6 +86,10 @@ where
 }
 
 /// Each `(text, accepted)` row parses (or fails to) as the table says.
+///
+/// # Errors
+///
+/// Returns the first [`LawViolation`] for a row whose outcome differs from its `accepted` flag.
 pub fn fromstr_table<T>(rows: &[(&str, bool)]) -> Result<(), LawViolation>
 where
     T: FromStr,
@@ -97,11 +105,11 @@ where
                     input: format!("{input:?}"),
                 });
             }
-            (Err(e), true) => {
+            (Err(err), true) => {
                 return Err(LawViolation::Rejected {
                     ty,
                     input: (*input).to_owned(),
-                    error: e.to_string(),
+                    error: err.to_string(),
                 });
             }
         }
@@ -110,6 +118,10 @@ where
 }
 
 /// Each `(raw, accepted)` row converts (or fails to) as the table says.
+///
+/// # Errors
+///
+/// Returns the first [`LawViolation`] for a row whose outcome differs from its `accepted` flag.
 pub fn tryfrom_table<T, R>(rows: &[(R, bool)]) -> Result<(), LawViolation>
 where
     T: TryFrom<R>,
@@ -126,11 +138,11 @@ where
                     input: format!("{raw:?}"),
                 });
             }
-            (Err(e), true) => {
+            (Err(err), true) => {
                 return Err(LawViolation::Rejected {
                     ty,
                     input: format!("{raw:?}"),
-                    error: e.to_string(),
+                    error: err.to_string(),
                 });
             }
         }
@@ -148,11 +160,13 @@ mod tests {
     impl FromStr for Even {
         type Err = String;
         fn from_str(s: &str) -> Result<Self, String> {
-            let n: u8 = s.parse().map_err(|_| format!("'{s}' is not a number"))?;
-            if n.is_multiple_of(2) {
-                Ok(Self(n))
+            let number: u8 = s
+                .parse()
+                .map_err(|err| format!("'{s}' is not a number: {err}"))?;
+            if number.is_multiple_of(2) {
+                Ok(Self(number))
             } else {
-                Err(format!("{n} is odd"))
+                Err(format!("{number} is odd"))
             }
         }
     }
@@ -169,7 +183,10 @@ mod tests {
     impl FromStr for Padded {
         type Err = String;
         fn from_str(s: &str) -> Result<Self, String> {
-            s.trim().parse().map(Self).map_err(|_| "no".to_owned())
+            s.trim()
+                .parse()
+                .map(Self)
+                .map_err(|err| format!("no: {err}"))
         }
     }
 
@@ -181,8 +198,8 @@ mod tests {
 
     impl TryFrom<u8> for Even {
         type Error = String;
-        fn try_from(n: u8) -> Result<Self, String> {
-            n.to_string().parse()
+        fn try_from(byte: u8) -> Result<Self, String> {
+            byte.to_string().parse()
         }
     }
 
@@ -199,7 +216,7 @@ mod tests {
     fn roundtrip_names_the_display_mismatch() {
         let err = fromstr_display_roundtrip::<Padded>(&["7"])
             .err()
-            .map(|e| e.to_string());
+            .map(|error| error.to_string());
         assert_eq!(
             err.as_deref(),
             Some("ob_testkit::laws::tests::Padded: '7' displays as '007'"),
@@ -211,7 +228,7 @@ mod tests {
     fn roundtrip_names_a_rejected_input() {
         let err = fromstr_display_roundtrip::<Even>(&["3"])
             .err()
-            .map(|e| e.to_string());
+            .map(|error| error.to_string());
         assert_eq!(
             err.as_deref(),
             Some("ob_testkit::laws::tests::Even: '3' should parse but failed: 3 is odd"),
@@ -228,7 +245,7 @@ mod tests {
         );
         let accepted = fromstr_table::<Even>(&[("4", false)])
             .err()
-            .map(|e| e.to_string());
+            .map(|err| err.to_string());
         assert_eq!(
             accepted.as_deref(),
             Some("ob_testkit::laws::tests::Even: \"4\" should be rejected but was accepted"),

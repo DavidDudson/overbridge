@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { isJsonObject, objectField, parseJson } from "../src/json";
 import { HELD_ENV } from "../src/check-queue";
 import { CleanupReason, CleanupVerdict, type Finding } from "../src/cleanup-scan";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
@@ -67,8 +68,8 @@ beforeAll(() => {
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   const remote = join(tmp, "remote.git");
   sh(["git", "clone", "-q", "--bare", src, remote], tmp);
-  expect(ob(["init"]).code).toBe(0);
-  expect(ob(["repo", "add", "app", remote]).code).toBe(0);
+  initRoot(root);
+  registerRepo("app", remote, undefined, root);
 });
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));

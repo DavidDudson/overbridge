@@ -1,33 +1,32 @@
 //! Golden cases in `proto/fixtures/reap/cases.json` (the source of truth, edited by hand when the rule changes).
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "a malformed fixture should panic with its message"
-)]
-
 use std::collections::{HashMap, HashSet};
 
 use ob_proc::model::ProcInfo;
-use obd::reap::{ReapEffects, ReapInput, ReapRead, TmpFile, dead_tmp_files, reap};
+use obd::pass;
+use obd::reap::{self, TmpFile, dead_tmp_files, reap};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-fn cases() -> Value {
-    let v: Value = serde_json::from_str(include_str!("../../../proto/fixtures/reap/cases.json"))
-        .expect("cases.json parses");
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn cases() -> Res<Value> {
+    let value: Value =
+        serde_json::from_str(include_str!("../../../proto/fixtures/reap/cases.json"))?;
     for key in ["reap", "tmp"] {
-        assert!(!v[key].is_null(), "{key} has no cases");
+        assert!(
+            value.get(key).is_some_and(|cases| !cases.is_null()),
+            "{key} has no cases"
+        );
     }
-    v
+    Ok(value)
 }
 
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array()
-        .expect("a list")
+fn strings(value: &Value) -> Res<Vec<String>> {
+    value
+        .as_array()
+        .ok_or("a list")?
         .iter()
-        .map(|s| s.as_str().expect("a string").to_owned())
+        .map(|text| -> Res<String> { Ok(text.as_str().ok_or("a string")?.to_owned()) })
         .collect()
 }
 
@@ -44,7 +43,7 @@ struct Fake {
     set_pending: Option<Vec<String>>,
 }
 
-impl ReapRead for Fake {
+impl reap::Read for Fake {
     fn known(&self) -> Option<HashSet<String>> {
         self.known.clone()
     }
@@ -62,17 +61,17 @@ impl ReapRead for Fake {
     }
 }
 
-impl ReapEffects for Fake {
-    fn remove_folder(&mut self, ws: &str) -> Result<(), String> {
-        if let Some(e) = self.move_fails.get(ws) {
-            return Err(e.clone());
+impl reap::Effects for Fake {
+    fn remove_folder(&mut self, ws: &str) -> Result<(), pass::Failure> {
+        if let Some(err) = self.move_fails.get(ws) {
+            return Err(err.clone().into());
         }
         self.removed.push(ws.to_owned());
         Ok(())
     }
 
     fn prune(&mut self) {
-        self.pruned += 1;
+        self.pruned = self.pruned.saturating_add(1);
     }
 
     fn set_pending(&mut self, ws: &[String]) {
@@ -85,31 +84,36 @@ impl ReapEffects for Fake {
 }
 
 #[test]
-fn passes_match_ts() {
-    for c in cases()["reap"].as_array().expect("list") {
-        let i = &c["input"];
-        let procs: Vec<ProcInfo> = serde_json::from_value(i["procs"].clone()).expect("procs");
+fn passes_match_ts() -> Res<()> {
+    for item in cases()?["reap"].as_array().ok_or("list")? {
+        let index = &item["input"];
+        let procs: Vec<ProcInfo> = serde_json::from_value(index["procs"].clone())?;
         let mut fake = Fake {
-            known: i["known"]
+            known: index["known"]
                 .as_array()
-                .map(|_| strings(&i["known"]).into_iter().collect()),
-            folders: strings(&i["folders"]).into_iter().collect(),
-            holds: strings(&i["holds"]).into_iter().collect(),
-            pending: strings(&i["pending"]),
-            move_fails: i["moveFails"]
+                .map(|_| -> Res<HashSet<String>> {
+                    Ok(strings(&index["known"])?.into_iter().collect())
+                })
+                .transpose()?,
+            folders: strings(&index["folders"])?.into_iter().collect(),
+            holds: strings(&index["holds"])?.into_iter().collect(),
+            pending: strings(&index["pending"])?,
+            move_fails: index["moveFails"]
                 .as_object()
-                .expect("map")
+                .ok_or("map")?
                 .iter()
-                .map(|(k, v)| (k.clone(), v.as_str().expect("text").to_owned()))
-                .collect(),
+                .map(|(key, value)| -> Res<(String, String)> {
+                    Ok((key.clone(), value.as_str().ok_or("text")?.to_owned()))
+                })
+                .collect::<Res<HashMap<_, _>>>()?,
             ..Fake::default()
         };
         let report = reap(
-            &ReapInput {
+            &reap::Input {
                 procs: &procs,
-                root: i["root"].as_str().expect("root"),
-                self_pid: u32::try_from(i["self"].as_u64().expect("self")).expect("fits"),
-                dry_run: i["dryRun"].as_bool().expect("bool"),
+                root: index["root"].as_str().ok_or("root")?,
+                self_pid: u32::try_from(index["self"].as_u64().ok_or("self")?)?,
+                dry_run: index["dryRun"].as_bool().ok_or("bool")?,
             },
             &mut fake,
         );
@@ -121,38 +125,43 @@ fn passes_match_ts() {
             "pending": fake.set_pending,
         });
         let want = json!({
-            "report": c["report"],
-            "killed": c["killed"],
-            "removed": c["removed"],
-            "pruned": c["pruned"],
-            "pending": c["pending"],
+            "report": item["report"],
+            "killed": item["killed"],
+            "removed": item["removed"],
+            "pruned": item["pruned"],
+            "pending": item["pending"],
         });
-        assert_eq!(got, want, "{}", c["name"]);
+        assert_eq!(got, want, "{}", item["name"]);
     }
+    Ok(())
 }
 
 #[test]
-fn dead_temp_files_match_ts() {
-    let t = &cases()["tmp"];
-    let files: Vec<TmpFile> = t["files"]
+fn dead_temp_files_match_ts() -> Res<()> {
+    let all = cases()?;
+    let time = &all["tmp"];
+    let files = time["files"]
         .as_array()
-        .expect("list")
+        .ok_or("list")?
         .iter()
-        .map(|f| TmpFile {
-            name: f["name"].as_str().expect("name").to_owned(),
-            mtime_ms: f["mtimeMs"].as_f64().expect("mtime"),
+        .map(|file| -> Res<TmpFile> {
+            Ok(TmpFile {
+                name: file["name"].as_str().ok_or("name")?.to_owned(),
+                mtime_ms: file["mtimeMs"].as_f64().ok_or("mtime")?,
+            })
         })
-        .collect();
-    let alive: Vec<u32> = t["alive"]
+        .collect::<Res<Vec<_>>>()?;
+    let alive = time["alive"]
         .as_array()
-        .expect("list")
+        .ok_or("list")?
         .iter()
-        .map(|p| u32::try_from(p.as_u64().expect("pid")).expect("fits"))
-        .collect();
+        .map(|item| -> Res<u32> { Ok(u32::try_from(item.as_u64().ok_or("pid")?)?) })
+        .collect::<Res<Vec<_>>>()?;
     let got = dead_tmp_files(
         &files,
         &|pid| alive.contains(&pid),
-        t["now"].as_f64().expect("now"),
+        time["now"].as_f64().ok_or("now")?,
     );
-    assert_eq!(got, strings(&t["dead"]));
+    assert_eq!(got, strings(&time["dead"])?, "dead temp files");
+    Ok(())
 }

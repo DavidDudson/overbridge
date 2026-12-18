@@ -6,7 +6,8 @@ use serde_json::{Map, Value};
 
 /// The hook events overbridge records (`CLAUDE_EVENTS` in `src/history.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
-pub enum HookEvent {
+#[schemars(rename = "HookEvent")]
+pub enum Event {
     SessionStart,
     UserPromptSubmit,
     PreToolUse,
@@ -24,9 +25,10 @@ pub enum HookEvent {
 /// What a hook receives on stdin. Every field is optional because the hook must tolerate
 /// payloads from agents that omit them; unknown fields are kept in `extra`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-pub struct HookInput {
+#[schemars(rename = "HookInput")]
+pub struct Input {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hook_event_name: Option<HookEvent>,
+    pub hook_event_name: Option<Event>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
     /// Set for agy, whose tool calls can name their own folder in `cwd`.
@@ -52,8 +54,9 @@ pub enum Permission {
 /// The `hookSpecificOutput` object of a hook's stdout JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct HookSpecificOutput {
-    pub hook_event_name: HookEvent,
+#[schemars(rename = "HookSpecificOutput")]
+pub struct SpecificOutput {
+    pub hook_event_name: Event,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission_decision: Option<Permission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,14 +68,16 @@ pub struct HookSpecificOutput {
 /// A hook's stdout JSON. An allow with nothing to say prints nothing, so it is `None` at the call site.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct HookOutput {
-    pub hook_specific_output: HookSpecificOutput,
+#[schemars(rename = "HookOutput")]
+pub struct Output {
+    pub hook_specific_output: SpecificOutput,
 }
 
 /// The guard's verdict on one tool call, as recorded in fixtures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "verdict", rename_all = "lowercase")]
-pub enum HookDecision {
+#[schemars(rename = "HookDecision")]
+pub enum Decision {
     Allow,
     Block { reason: String },
     Nudge { context: String },
@@ -87,23 +92,23 @@ mod tests {
     #[test]
     fn input_keeps_unknown_fields() {
         let json = r#"{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"session_id":"s1"}"#;
-        let input: HookInput = serde_json::from_str(json).unwrap();
-        assert_eq!(input.hook_event_name, Some(HookEvent::PreToolUse));
+        let input: Input = serde_json::from_str(json).unwrap();
+        assert_eq!(input.hook_event_name, Some(Event::PreToolUse));
         assert_eq!(input.extra.get("session_id"), Some(&Value::from("s1")));
         assert_eq!(serde_json::to_string(&input).unwrap(), json);
     }
 
     #[test]
     fn empty_input_parses() {
-        let input: HookInput = serde_json::from_str("{}").unwrap();
-        assert_eq!(input, HookInput::default());
+        let input: Input = serde_json::from_str("{}").unwrap();
+        assert_eq!(input, Input::default());
     }
 
     #[test]
     fn output_uses_claude_field_names() {
-        let out = HookOutput {
-            hook_specific_output: HookSpecificOutput {
-                hook_event_name: HookEvent::PreToolUse,
+        let out = Output {
+            hook_specific_output: SpecificOutput {
+                hook_event_name: Event::PreToolUse,
                 permission_decision: Some(Permission::Deny),
                 permission_decision_reason: Some("no".into()),
                 additional_context: None,
@@ -116,16 +121,16 @@ mod tests {
     }
 
     #[rstest]
-    #[case(r#"{"verdict":"allow"}"#, HookDecision::Allow)]
-    #[case(r#"{"verdict":"block","reason":"r"}"#, HookDecision::Block { reason: "r".into() })]
-    #[case(r#"{"verdict":"nudge","context":"c"}"#, HookDecision::Nudge { context: "c".into() })]
-    fn decision_round_trips(#[case] json: &str, #[case] want: HookDecision) {
-        assert_eq!(serde_json::from_str::<HookDecision>(json).unwrap(), want);
+    #[case(r#"{"verdict":"allow"}"#, Decision::Allow)]
+    #[case(r#"{"verdict":"block","reason":"r"}"#, Decision::Block { reason: "r".into() })]
+    #[case(r#"{"verdict":"nudge","context":"c"}"#, Decision::Nudge { context: "c".into() })]
+    fn decision_round_trips(#[case] json: &str, #[case] want: Decision) {
+        assert_eq!(serde_json::from_str::<Decision>(json).unwrap(), want);
         assert_eq!(serde_json::to_string(&want).unwrap(), json);
     }
 
     #[test]
     fn unknown_event_is_rejected() {
-        assert!(serde_json::from_str::<HookInput>(r#"{"hook_event_name":"Nope"}"#).is_err());
+        assert!(serde_json::from_str::<Input>(r#"{"hook_event_name":"Nope"}"#).is_err());
     }
 }

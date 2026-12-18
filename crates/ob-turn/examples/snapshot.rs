@@ -4,9 +4,7 @@
 //! Prints p50 and p95 of: the git CLI sequence (read-tree HEAD, add -A, write-tree), this crate seeded from HEAD (same
 //! commands, no node start-up) and this crate seeded from a copy of the worktree's index.
 
-#![allow(clippy::print_stdout, reason = "a bench reports on stdout")]
-#![allow(clippy::indexing_slicing, reason = "sorted sample of a fixed size")]
-
+use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Instant;
@@ -26,21 +24,25 @@ fn cli(dir: &Path) -> Option<String> {
             .stderr(Stdio::null())
             .output()
             .ok()
-            .filter(|o| o.status.success())
+            .filter(|opts| opts.status.success())
     };
 
     run(&["read-tree", "HEAD"]);
     run(&["add", "-A", "--", "."])?;
 
-    run(&["write-tree"]).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    run(&["write-tree"]).map(|opts| String::from_utf8_lossy(&opts.stdout).trim().to_owned())
 }
 
-fn time(runs: usize, mut f: impl FnMut() -> Option<String>) -> (f64, f64, Option<String>) {
+/// p50, p95 and the last tree of `runs` runs; `None` when there were none.
+fn time(
+    runs: usize,
+    mut file: impl FnMut() -> Option<String>,
+) -> Option<(f64, f64, Option<String>)> {
     let mut last = None;
     let mut ms: Vec<f64> = (0..runs)
         .map(|_| {
             let start = Instant::now();
-            last = f();
+            last = file();
 
             start.elapsed().as_secs_f64() * 1000.0
         })
@@ -48,7 +50,11 @@ fn time(runs: usize, mut f: impl FnMut() -> Option<String>) -> (f64, f64, Option
 
     ms.sort_by(f64::total_cmp);
 
-    (ms[runs / 2], ms[runs * 95 / 100], last)
+    Some((
+        *ms.get(runs.div_euclid(2))?,
+        *ms.get(runs.saturating_mul(95).div_euclid(100))?,
+        last,
+    ))
 }
 
 fn main() -> Result<(), String> {
@@ -56,8 +62,8 @@ fn main() -> Result<(), String> {
     let dir = args.next().ok_or("usage: snapshot <worktree> [runs]")?;
     let runs: usize = args
         .next()
-        .map_or(Ok(30), |r| r.parse())
-        .map_err(|e| format!("runs: {e}"))?;
+        .map_or(Ok(30), |rule| rule.parse())
+        .map_err(|err| format!("runs: {err}"))?;
     let dir = Path::new(&dir);
     let head = Options {
         seed: Seed::Head,
@@ -67,30 +73,49 @@ fn main() -> Result<(), String> {
         seed: Seed::Index,
         ..Options::default()
     };
+    let sample = |name| format!("no runs: {name}");
     let rows = [
-        ("git cli", time(runs, || cli(dir))),
-        ("rust head", time(runs, || worktree_tree(dir, &head))),
-        ("rust index", time(runs, || worktree_tree(dir, &index))),
+        (
+            "git cli",
+            time(runs, || cli(dir)).ok_or_else(|| sample("git cli"))?,
+        ),
+        (
+            "rust head",
+            time(runs, || worktree_tree(dir, &head)).ok_or_else(|| sample("rust head"))?,
+        ),
+        (
+            "rust index",
+            time(runs, || worktree_tree(dir, &index)).ok_or_else(|| sample("rust index"))?,
+        ),
     ];
+    let mut out = std::io::stdout().lock();
 
     for (name, (p50, p95, tree)) in &rows {
-        println!(
+        writeln!(
+            out,
             "{name:<11} p50_ms={p50:8.1} p95_ms={p95:8.1} tree={}",
             tree.as_deref().unwrap_or("none")
-        );
+        )
+        .map_err(|err| err.to_string())?;
     }
 
-    let base = rows[0].1.0;
+    let [
+        (_, (base, _, cli_tree)),
+        (_, (head_ms, _, head_tree)),
+        (_, (index_ms, _, index_tree)),
+    ] = rows;
 
-    println!(
+    writeln!(
+        out,
         "rust head / cli = {:.2}, rust index / cli = {:.2} (acceptance: at most 2.00)",
-        rows[1].1.0 / base,
-        rows[2].1.0 / base
-    );
-    assert!(
-        rows[0].1.2 == rows[1].1.2 && rows[1].1.2 == rows[2].1.2,
-        "the three paths must write the same tree"
-    );
+        head_ms / base,
+        index_ms / base
+    )
+    .map_err(|err| err.to_string())?;
+
+    if cli_tree != head_tree || head_tree != index_tree {
+        return Err("the three paths must write the same tree".to_owned());
+    }
 
     Ok(())
 }

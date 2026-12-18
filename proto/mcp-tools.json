@@ -464,7 +464,8 @@
       "scope": "any",
       "tool": "pr_checks",
       "cli": [
-        "pr-checks"
+        "pr",
+        "checks"
       ],
       "description": "The PR's checks (name, state, bucket, link) from the server's shared read."
     },

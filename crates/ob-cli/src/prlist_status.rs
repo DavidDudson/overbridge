@@ -98,18 +98,21 @@ pub struct Threads {
 const RATE_LIMITED: &str = "rate limited by coderabbit.ai";
 
 /// `pattern.test(text)` for a plain-word, case-insensitive pattern: JavaScript folds ASCII only without the `u` flag.
+#[must_use]
 pub fn has(text: &str, word: &str) -> bool {
     text.to_ascii_lowercase().contains(word)
 }
 
 /// `a < b` by UTF-16 unit, as JavaScript compares strings.
-pub fn cmp16(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
+#[must_use]
+pub fn cmp16(arg: &str, byte: &str) -> Ordering {
+    arg.encode_utf16().cmp(byte.encode_utf16())
 }
 
 /// `toSorted()` on strings, without duplicates when `unique`.
+#[must_use]
 pub fn sorted16(mut names: Vec<String>, unique: bool) -> Vec<String> {
-    names.sort_by(|a, b| cmp16(a, b));
+    names.sort_by(|arg, byte| cmp16(arg, byte));
 
     if unique {
         names.dedup();
@@ -132,20 +135,21 @@ fn is_bot(login: &str, kind: Option<&str>) -> bool {
 }
 
 /// `countUnresolved`, `countHumanUnresolved` and `countBotUnresolved` over one PR's threads.
+#[must_use]
 pub fn count_threads(threads: &[Thread]) -> Threads {
     let mut out = Threads::default();
 
-    for t in threads.iter().filter(|t| !t.resolved) {
-        if has(&t.login, "copilot") {
-            out.copilot += 1;
-        } else if has(&t.login, "coderabbit") {
-            out.rabbit += 1;
+    for item in threads.iter().filter(|item| !item.resolved) {
+        if has(&item.login, "copilot") {
+            out.copilot = out.copilot.saturating_add(1);
+        } else if has(&item.login, "coderabbit") {
+            out.rabbit = out.rabbit.saturating_add(1);
         }
 
-        if is_bot(&t.login, t.kind.as_deref()) {
-            out.bot += 1;
-        } else if !t.login.is_empty() {
-            out.human += 1;
+        if is_bot(&item.login, item.kind.as_deref()) {
+            out.bot = out.bot.saturating_add(1);
+        } else if !item.login.is_empty() {
+            out.human = out.human.saturating_add(1);
         }
     }
 
@@ -153,22 +157,23 @@ pub fn count_threads(threads: &[Thread]) -> Threads {
 }
 
 /// `isRunning`.
-fn running(c: &Check) -> bool {
-    c.status.as_deref().map_or_else(
-        || matches!(c.state.as_deref(), Some("PENDING" | "EXPECTED")),
-        |s| s != "COMPLETED",
+fn running(ch: &Check) -> bool {
+    ch.status.as_deref().map_or_else(
+        || matches!(ch.state.as_deref(), Some("PENDING" | "EXPECTED")),
+        |string| string != "COMPLETED",
     )
 }
 
 /// `pendingChecks`: the sorted, distinct names of the checks still running.
+#[must_use]
 pub fn pending_checks(checks: &[Check]) -> Vec<String> {
     let names = checks
         .iter()
-        .filter(|c| running(c))
-        .map(|c| {
-            c.name
+        .filter(|ch| running(ch))
+        .map(|ch| {
+            ch.name
                 .as_deref()
-                .or(c.context.as_deref())
+                .or(ch.context.as_deref())
                 .unwrap_or("")
                 .to_owned()
         })
@@ -178,21 +183,22 @@ pub fn pending_checks(checks: &[Check]) -> Vec<String> {
 }
 
 /// `failingChecks`: the sorted, distinct names of the failed checks, at most `MAX_FAILING`.
+#[must_use]
 pub fn failing_checks(checks: &[Check]) -> Vec<String> {
     let names = checks
         .iter()
-        .filter_map(|c| {
-            let failed = c.status.as_deref().map_or_else(
-                || matches!(c.state.as_deref(), Some("FAILURE" | "ERROR")),
-                |s| {
-                    s == "COMPLETED"
+        .filter_map(|ch| {
+            let failed = ch.status.as_deref().map_or_else(
+                || matches!(ch.state.as_deref(), Some("FAILURE" | "ERROR")),
+                |string| {
+                    string == "COMPLETED"
                         && matches!(
-                            c.conclusion.as_deref(),
+                            ch.conclusion.as_deref(),
                             Some("FAILURE" | "TIMED_OUT" | "STARTUP_FAILURE" | "ACTION_REQUIRED")
                         )
                 },
             );
-            let name = c.name.as_deref().or(c.context.as_deref())?;
+            let name = ch.name.as_deref().or(ch.context.as_deref())?;
 
             (failed && !name.is_empty()).then(|| name.to_owned())
         })
@@ -220,46 +226,46 @@ impl Status {
     }
 
     fn json(&self) -> Value {
-        let mut o = Map::new();
+        let mut obj = Map::new();
 
-        o.insert("name".into(), json!(self.name));
-        o.insert("state".into(), json!(self.state));
-        o.insert("url".into(), json!(self.url));
+        obj.insert("name".into(), json!(self.name));
+        obj.insert("state".into(), json!(self.state));
+        obj.insert("url".into(), json!(self.url));
 
-        if let Some(d) = &self.detail {
-            o.insert("detail".into(), json!(d));
+        if let Some(dir) = &self.detail {
+            obj.insert("detail".into(), json!(dir));
         }
 
-        Value::Object(o)
+        Value::Object(obj)
     }
 }
 
-fn login_of(a: &Author) -> &str {
-    a.login.as_deref().unwrap_or("")
+fn login_of(arg: &Author) -> &str {
+    arg.login.as_deref().unwrap_or("")
 }
 
 /// `copilot`: its review, else its pending request, else nothing.
 fn copilot(view: &View, pr: &str) -> Status {
-    if let Some(r) = view
+    if let Some(row) = view
         .reviews
         .iter()
-        .find(|r| has(login_of(&r.author), "copilot"))
+        .find(|row| has(login_of(&row.author), "copilot"))
     {
-        let state = if r.state.as_deref() == Some("CHANGES_REQUESTED") {
+        let state = if row.state.as_deref() == Some("CHANGES_REQUESTED") {
             "changes"
         } else {
             "reviewed"
         };
 
-        return Status::new("Copilot", state, r.url.as_deref().unwrap_or(pr));
+        return Status::new("Copilot", state, row.url.as_deref().unwrap_or(pr));
     }
 
-    let asked = view.requests.iter().any(|r| {
+    let asked = view.requests.iter().any(|row| {
         has(
             &format!(
                 "{} {}",
-                r.login.as_deref().unwrap_or(""),
-                r.name.as_deref().unwrap_or("")
+                row.login.as_deref().unwrap_or(""),
+                row.name.as_deref().unwrap_or("")
             ),
             "copilot",
         )
@@ -278,32 +284,36 @@ fn short_duration(text: &str) -> Result<String, Bad> {
         (r"(\d+)\s*minutes?", "m"),
         (r"(\d+)\s*seconds?", "s"),
     ] {
-        let re = Regex::with_flags(pattern, "i").map_err(|_| Bad::Unsupported)?;
+        let re = Regex::with_flags(pattern, "i")
+            .ok()
+            .ok_or(Bad::Unsupported)?;
         let mut next = String::new();
         let mut at = 0;
 
-        for m in re.find_iter(&out) {
-            let digits = m
+        for module in re.find_iter(&out) {
+            let digits = module
                 .group(1)
-                .and_then(|g| out.get(g))
+                .and_then(|guard| out.get(guard))
                 .ok_or(Bad::Unsupported)?;
 
-            next.push_str(out.get(at..m.start()).ok_or(Bad::Unsupported)?);
+            next.push_str(out.get(at..module.start()).ok_or(Bad::Unsupported)?);
             next.push_str(digits);
             next.push_str(unit);
-            at = m.end();
+            at = module.end();
         }
         next.push_str(out.get(at..).ok_or(Bad::Unsupported)?);
         out = next;
     }
-    let and = Regex::with_flags(r"\s+and\s+", "i").map_err(|_| Bad::Unsupported)?;
+    let and = Regex::with_flags(r"\s+and\s+", "i")
+        .ok()
+        .ok_or(Bad::Unsupported)?;
     let mut next = String::new();
     let mut at = 0;
 
-    for m in and.find_iter(&out) {
-        next.push_str(out.get(at..m.start()).ok_or(Bad::Unsupported)?);
+    for module in and.find_iter(&out) {
+        next.push_str(out.get(at..module.start()).ok_or(Bad::Unsupported)?);
         next.push(' ');
-        at = m.end();
+        at = module.end();
     }
     next.push_str(out.get(at..).ok_or(Bad::Unsupported)?);
 
@@ -312,48 +322,54 @@ fn short_duration(text: &str) -> Result<String, Bad> {
 
 /// `codeRabbit`: its rate-limit comment, its review, or its check.
 fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
-    let is_rabbit = |a: &Author| has(login_of(a), "coderabbit");
-    let review = view.reviews.iter().find(|r| is_rabbit(&r.author));
-    let limit = view.comments.iter().rfind(|c| {
-        is_rabbit(&c.author) && c.body.as_deref().is_some_and(|b| b.contains(RATE_LIMITED))
+    let is_rabbit = |arg: &Author| has(login_of(arg), "coderabbit");
+    let review = view.reviews.iter().find(|row| is_rabbit(&row.author));
+    let limit = view.comments.iter().rfind(|ch| {
+        is_rabbit(&ch.author)
+            && ch
+                .body
+                .as_deref()
+                .is_some_and(|byte| byte.contains(RATE_LIMITED))
     });
 
     if let Some(limit) = limit {
-        let submitted = review.and_then(|r| r.submitted_at.as_deref());
-        let newer = submitted.is_none_or(|s| {
-            s.is_empty() || cmp16(limit.created_at.as_deref().unwrap_or(""), s) == Ordering::Greater
+        let submitted = review.and_then(|row| row.submitted_at.as_deref());
+        let newer = submitted.is_none_or(|string| {
+            string.is_empty()
+                || cmp16(limit.created_at.as_deref().unwrap_or(""), string) == Ordering::Greater
         });
 
         if newer {
             let re = Regex::with_flags(r"available in\s+([^*\n.]+?)\.?\s*\*\*", "i")
-                .map_err(|_| Bad::Unsupported)?;
+                .ok()
+                .ok_or(Bad::Unsupported)?;
             let body = limit.body.as_deref().unwrap_or("");
             let wait = re
                 .find(body)
-                .and_then(|m| m.group(1))
-                .and_then(|g| body.get(g));
+                .and_then(|module| module.group(1))
+                .and_then(|guard| body.get(guard));
             let mut limited =
                 Status::new("CodeRabbit", "limited", limit.url.as_deref().unwrap_or(pr));
 
-            if let Some(w) = wait.filter(|w| !w.is_empty()) {
-                limited.detail = Some(short_duration(w)?);
+            if let Some(work) = wait.filter(|work| !work.is_empty()) {
+                limited.detail = Some(short_duration(work)?);
             }
 
             return Ok(limited);
         }
     }
-    let check = view.checks.iter().find(|c| {
+    let check = view.checks.iter().find(|ch| {
         has(
-            c.name.as_deref().or(c.context.as_deref()).unwrap_or(""),
+            ch.name.as_deref().or(ch.context.as_deref()).unwrap_or(""),
             "coderabbit",
         )
     });
     let url = check
-        .and_then(|c| c.details_url.as_deref().or(c.target_url.as_deref()))
+        .and_then(|ch| ch.details_url.as_deref().or(ch.target_url.as_deref()))
         .unwrap_or(pr);
 
-    if let Some(r) = review {
-        let state = if r.state.as_deref() == Some("CHANGES_REQUESTED") {
+    if let Some(row) = review {
+        let state = if row.state.as_deref() == Some("CHANGES_REQUESTED") {
             "changes"
         } else {
             "reviewed"
@@ -362,7 +378,7 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
         return Ok(Status::new(
             "CodeRabbit",
             state,
-            r.url.as_deref().unwrap_or(url),
+            row.url.as_deref().unwrap_or(url),
         ));
     }
     let Some(check) = check else {
@@ -370,8 +386,8 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
     };
     let outcome = [&check.conclusion, &check.state, &check.status]
         .into_iter()
-        .filter_map(|v| v.as_deref())
-        .find(|v| !v.is_empty())
+        .filter_map(|value| value.as_deref())
+        .find(|value| !value.is_empty())
         .unwrap_or("");
     let state = match outcome {
         "SUCCESS" | "PASSED" => "reviewed",
@@ -384,15 +400,19 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
 }
 
 /// `reviewerStatuses`: `Copilot`'s and `CodeRabbit`'s statuses for the PR at `pr`, `CodeRabbit` left out when the repo never uses it.
+///
+/// # Errors
+///
+/// Returns [`Bad`] when the `CodeRabbit` status cannot be read from the PR's reviews and comments.
 pub fn reviewer_statuses(view: &View, pr: &str) -> Result<Vec<Value>, Bad> {
     let rabbit = code_rabbit(view, pr)?;
-    let flag = |mut s: Status, threads: u64| {
+    let flag = |mut string: Status, threads: u64| {
         if threads > 0 {
-            s.state = "comments";
-            s.detail = Some(threads.to_string());
+            string.state = "comments";
+            string.detail = Some(threads.to_string());
         }
 
-        s
+        string
     };
     let mut out = vec![flag(copilot(view, pr), view.copilot_threads).json()];
 
@@ -460,18 +480,18 @@ mod tests {
 
     #[test]
     fn threads_are_told_apart_by_login_and_account_type() {
-        let t = |login: &str, kind: Option<&str>, resolved: bool| Thread {
+        let item = |login: &str, kind: Option<&str>, resolved: bool| Thread {
             resolved,
             login: login.to_owned(),
             kind: kind.map(str::to_owned),
         };
         let counts = count_threads(&[
-            t("alice", None, false),
-            t("copilot-pull-request-reviewer", None, false),
-            t("coderabbitai", Some("Bot"), false),
-            t("renovate[bot]", None, false),
-            t("alice", None, true),
-            t("", None, false),
+            item("alice", None, false),
+            item("copilot-pull-request-reviewer", None, false),
+            item("coderabbitai", Some("Bot"), false),
+            item("renovate[bot]", None, false),
+            item("alice", None, true),
+            item("", None, false),
         ]);
 
         assert_eq!(

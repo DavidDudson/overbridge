@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use crate::backend::{Control, ExitInfo, PtyBackend, Signal, Waiter};
-use crate::error::PtyError;
+use crate::backend::{Backend, Control, ExitInfo, Signal, Waiter};
+use crate::error::Failure;
 use crate::scrollback::Scrollback;
-use crate::spec::{Size, SpawnSpec};
+use crate::spec::{Size, Spawn};
 
 /// Chunks an attached client may lag behind before it is dropped (it reattaches and replays the scrollback).
 const CLIENT_QUEUE: usize = 256;
@@ -37,7 +37,6 @@ struct Inner {
 }
 
 /// A running or ended terminal session.
-#[expect(missing_debug_implementations, reason = "holds boxed trait objects")]
 pub struct Session {
     pid: Option<u32>,
     inner: Mutex<Inner>,
@@ -45,18 +44,32 @@ pub struct Session {
     control: Mutex<Box<dyn Control>>,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("pid", &self.pid)
+            .finish_non_exhaustive()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Session {
     /// Start `spec` and begin pumping its output.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure`] when the backend cannot start the child.
     pub fn start(
-        backend: &dyn PtyBackend,
-        spec: &SpawnSpec,
+        backend: &dyn Backend,
+        spec: &Spawn,
         size: Size,
         scrollback_cap: usize,
-    ) -> Result<Arc<Self>, PtyError> {
+    ) -> Result<Arc<Self>, Failure> {
         let spawned = backend.spawn(spec, size)?;
         let session = Arc::new(Self {
             pid: spawned.pid,
@@ -102,18 +115,18 @@ impl Session {
     fn pump(&self, mut reader: Box<dyn Read + Send>, done: &Sender<()>) {
         let mut buf = vec![0_u8; READ_CHUNK];
         // an error on the master is how Linux reports the last slave closing: it ends the stream like EOF does
-        while let Ok(n) = reader.read(&mut buf) {
-            let Some(chunk) = buf.get(..n).filter(|c| !c.is_empty()) else {
+        while let Ok(len) = reader.read(&mut buf) {
+            let Some(chunk) = buf.get(..len).filter(|slice| !slice.is_empty()) else {
                 break;
             };
             let mut inner = lock(&self.inner);
             inner.scrollback.push(chunk);
-            inner
-                .clients
-                .retain(|c| match c.try_send(Event::Output(chunk.to_vec())) {
+            inner.clients.retain(
+                |slice| match slice.try_send(Event::Output(chunk.to_vec())) {
                     Ok(()) => true,
                     Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
-                });
+                },
+            );
         }
         done.send(()).unwrap_or(());
     }
@@ -125,9 +138,9 @@ impl Session {
         drained.recv_timeout(OUTPUT_GRACE).unwrap_or(());
         let mut inner = lock(&self.inner);
         inner.exit = Some(info.clone());
-        for c in inner.clients.drain(..) {
+        for client in inner.clients.drain(..) {
             // a client that is full or gone misses the exit; it learns it from `exit()` on reattach
-            drop(c.try_send(Event::Exit(info.clone())));
+            drop(client.try_send(Event::Exit(info.clone())));
         }
     }
 
@@ -143,29 +156,45 @@ impl Session {
         } else {
             inner.clients.push(tx);
         }
+        drop(inner);
 
         Attachment { replay, events }
     }
 
     /// Send keystrokes to the child.
-    pub fn write(&self, data: &[u8]) -> Result<(), PtyError> {
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Ended`] when the child has exited; [`Failure::Io`] when the write or flush fails.
+    pub fn write(&self, data: &[u8]) -> Result<(), Failure> {
         if !self.running() {
-            return Err(PtyError::Ended);
+            return Err(Failure::Ended);
         }
-        let mut w = lock(&self.writer);
-        w.write_all(data)?;
-        w.flush()?;
+        let mut writer = lock(&self.writer);
+        writer.write_all(data)?;
+        writer.flush()?;
+        drop(writer);
 
         Ok(())
     }
 
-    pub fn resize(&self, size: Size) -> Result<(), PtyError> {
+    /// Resize the terminal.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure`] when the terminal rejects the new size.
+    pub fn resize(&self, size: Size) -> Result<(), Failure> {
         lock(&self.control).resize(size)
     }
 
-    pub fn signal(&self, signal: Signal) -> Result<(), PtyError> {
+    /// Signal the child and its session.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Ended`] when the child has exited; otherwise the error from delivering the signal.
+    pub fn signal(&self, signal: Signal) -> Result<(), Failure> {
         if !self.running() {
-            return Err(PtyError::Ended);
+            return Err(Failure::Ended);
         }
 
         lock(&self.control).signal(signal)

@@ -107,7 +107,7 @@ fn classify_command(command: &str) -> &'static str {
 
 fn program_of(segment: &str) -> String {
     js::words(segment)
-        .find(|w| !is_assignment(w))
+        .find(|word| !is_assignment(word))
         .unwrap_or("")
         .rsplit('/')
         .next()
@@ -139,15 +139,15 @@ fn command_label(command: &str) -> String {
     let all: Vec<&str> = js::words(command).collect();
     let start = all
         .iter()
-        .position(|w| !is_assignment(w))
+        .position(|word| !is_assignment(word))
         .unwrap_or(all.len());
     let mut label: Vec<&str> = Vec::new();
 
-    for w in all.iter().skip(start) {
-        if w.starts_with('-') || is_match(&LABEL_STOP, w) || label.len() == 4 {
+    for word in all.iter().skip(start) {
+        if word.starts_with('-') || is_match(&LABEL_STOP, word) || label.len() == 4 {
             break;
         }
-        label.push(w);
+        label.push(word);
     }
 
     label.join(" ")
@@ -157,11 +157,11 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut iter = words.iter();
 
-    while let Some(w) = iter.next() {
-        if VALUE_FLAGS.contains(w) {
+    while let Some(word) = iter.next() {
+        if VALUE_FLAGS.contains(word) {
             iter.next();
-        } else if !w.starts_with('-') {
-            out.push(*w);
+        } else if !word.starts_with('-') {
+            out.push(*word);
         }
     }
 
@@ -170,23 +170,25 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
 
 /// The group a command belongs to: the task a runner runs, else its label.
 pub(crate) fn command_group(command: &str) -> String {
-    let words: Vec<&str> = js::words(command).filter(|w| !is_assignment(w)).collect();
+    let words: Vec<&str> = js::words(command)
+        .filter(|word| !is_assignment(word))
+        .collect();
     let at = words
         .iter()
-        .position(|w| TASK_RUNNERS.contains(w) || PACKAGE_MANAGERS.contains(w));
+        .position(|word| TASK_RUNNERS.contains(word) || PACKAGE_MANAGERS.contains(word));
 
     if let Some(at) = at {
-        let rest = runner_args(words.get(at + 1..).unwrap_or_default());
+        let rest = runner_args(words.get(at.saturating_add(1)..).unwrap_or_default());
         let runner = words.get(at).copied().unwrap_or("");
         let task = if PACKAGE_MANAGERS.contains(&runner)
-            && rest.first().is_some_and(|w| EXEC_WORDS.contains(w))
+            && rest.first().is_some_and(|word| EXEC_WORDS.contains(word))
         {
             rest.get(1)
         } else {
             rest.first()
         };
 
-        if let Some(task) = task.filter(|t| !t.is_empty() && !is_match(&TASK_STOP, t)) {
+        if let Some(task) = task.filter(|task| !task.is_empty() && !is_match(&TASK_STOP, task)) {
             return (*task).to_owned();
         }
     }
@@ -202,12 +204,12 @@ pub(crate) fn command_group(command: &str) -> String {
 
 /// What a Bash call is, for display: the program and, for a runner or a subcommand program, the task or subcommand.
 pub(crate) fn bash_label(command: &str) -> String {
-    if let Some(m) = SHELL_CALL.find(trim(command)) {
+    if let Some(found) = SHELL_CALL.find(trim(command)) {
         let text = trim(command);
-        let shell = group(&m, text, 1).unwrap_or("");
+        let shell = group(&found, text, 1).unwrap_or("");
         let inner = bash_label(
-            group(&m, text, 2)
-                .or_else(|| group(&m, text, 3))
+            group(&found, text, 2)
+                .or_else(|| group(&found, text, 3))
                 .unwrap_or(""),
         );
 
@@ -219,7 +221,9 @@ pub(crate) fn bash_label(command: &str) -> String {
     }
 
     let running = running_segment(command);
-    let words: Vec<&str> = js::words(&running).filter(|w| !is_assignment(w)).collect();
+    let words: Vec<&str> = js::words(&running)
+        .filter(|word| !is_assignment(word))
+        .collect();
     let program = program_of(&running);
 
     if !is_match(&PROGRAM_NAME, &program) {
@@ -258,9 +262,9 @@ fn safe(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
 
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') {
-            out.push(c);
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-') {
+            out.push(ch);
             gap = false;
         } else if !gap {
             out.push('-');
@@ -286,7 +290,7 @@ pub(crate) fn action_of(
     skill: Option<&str>,
 ) -> Option<String> {
     let tool = tool?;
-    let limit = |s: String| cut(&s, 40);
+    let limit = |text: String| cut(&text, 40);
 
     if tool == "Bash" {
         let Some(command) = command else {
@@ -307,7 +311,7 @@ pub(crate) fn action_of(
         });
     }
 
-    if let Some(skill) = skill.filter(|s| tool == "Skill" && !safe(s).is_empty()) {
+    if let Some(skill) = skill.filter(|text| tool == "Skill" && !safe(text).is_empty()) {
         return Some(limit(format!("Skill:{}", safe(skill))));
     }
 
@@ -328,7 +332,7 @@ pub(crate) fn action_of(
 pub(crate) fn class_names() -> std::collections::HashSet<&'static str> {
     CLASS_PATTERNS
         .iter()
-        .map(|(n, _)| *n)
+        .map(|(name, _)| *name)
         .chain(["other"])
         .collect()
 }

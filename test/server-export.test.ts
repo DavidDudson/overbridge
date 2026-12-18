@@ -118,7 +118,9 @@ describe("createExporter", () => {
     expect(e.busy).toBe(false);
     expect(runs).toBe(1);
   });
+});
 
+describe("createExporter, failures and baselines", () => {
   test("a failing online export waits out its interval, and offline exports still run", async () => {
     let now = T0;
     const modes: ExportMode[] = [];

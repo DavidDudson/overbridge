@@ -2,10 +2,18 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync } from "nod
 import { join } from "node:path";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
 import { metaDir } from "./paths";
-import type { WebhookHint } from "./webhook";
+
+/** A webhook delivery that moved PRs: obd's receiver writes it, the next @prs refresh reads it. */
+export interface WebhookHint {
+  repo: string;
+  numbers: number[];
+  event: string;
+  delivery: string;
+  at: number;
+}
 
 /** Hints from the webhook receiver for the next @prs refresh: `<meta>/watch-hints.jsonl`, appended by the server and taken whole by the refresh. */
-export const hintsPath = () => join(metaDir(), "watch-hints.jsonl");
+const hintsPath = () => join(metaDir(), "watch-hints.jsonl");
 
 /** A hint older than this is dropped: the reconcile poll has long since covered it. */
 export const HINT_MAX_AGE_MS = 15 * 60_000;

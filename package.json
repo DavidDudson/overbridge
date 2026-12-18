@@ -10,8 +10,7 @@
     "url": "git+https://github.com/DavidDudson/overbridge.git"
   },
   "bin": {
-    "overbridge": "src/cli.ts",
-    "ws": "src/cli.ts"
+    "overbridge": "src/cli.ts"
   },
   "files": [
     "src",
@@ -34,12 +33,14 @@
     "test": "bun test/run.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
+    "dead-exports": "knip --no-progress",
     "lint:fix": "oxlint --fix"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.93.0",
     "@types/bun": "latest",
     "conventional-changelog-conventionalcommits": "^9.3.1",
+    "knip": "^6.56.2",
     "oxlint": "1.93.0",
     "semantic-release": "^25.0.9",
     "typescript": "^5"

@@ -1,0 +1,176 @@
+{
+  "at": 0,
+  "rows": [
+    {
+      "repo": "app",
+      "id": "1",
+      "title": "Issue 1",
+      "url": "https://github.com/acme/x/issues/1",
+      "status": "blocked",
+      "labels": [
+        "blocked",
+        "p1"
+      ],
+      "blockedBy": [
+        "app#4"
+      ],
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "parent": "app#9"
+    },
+    {
+      "repo": "app",
+      "id": "2",
+      "title": "Issue 2",
+      "url": "https://github.com/acme/x/issues/2",
+      "status": "in-progress",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-03T00:00:00Z"
+    },
+    {
+      "repo": "app",
+      "id": "3",
+      "title": "Ünïcode \"quoted\" title",
+      "url": "https://github.com/acme/x/issues/3",
+      "status": "done",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-04T00:00:00Z"
+    },
+    {
+      "repo": "app",
+      "id": "4",
+      "title": "Issue 4",
+      "url": "https://github.com/acme/x/issues/4",
+      "status": "in-progress",
+      "labels": [
+        "In Progress"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-01-05T00:00:00Z"
+    },
+    {
+      "repo": "lib",
+      "id": "10",
+      "title": "Issue 10",
+      "url": "https://github.com/acme/x/issues/10",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-02T00:00:00Z"
+    },
+    {
+      "repo": "board",
+      "id": "21",
+      "title": "Board one",
+      "url": "https://github.com/acme/board/issues/21",
+      "status": "todo",
+      "labels": [
+        "bug",
+        "P1"
+      ],
+      "blockedBy": [],
+      "updatedAt": ""
+    },
+    {
+      "repo": "board",
+      "id": "22",
+      "title": "Two",
+      "url": "u22",
+      "status": "in-progress",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": ""
+    },
+    {
+      "repo": "ENG",
+      "repos": [
+        "tickets-a",
+        "tickets-b"
+      ],
+      "id": "ENG-2",
+      "title": "S ENG-2",
+      "url": "https://j.example.net/browse/ENG-2",
+      "status": "in-progress",
+      "labels": [
+        "l"
+      ],
+      "blockedBy": [
+        "ENG-9"
+      ],
+      "updatedAt": "2026-02-01T00:00:00.000+0000",
+      "parent": "ENG-1",
+      "epic": "ENG-0",
+      "epicTitle": "The epic \"E\"",
+      "priority": 1,
+      "type": "Sub-task"
+    },
+    {
+      "repo": "ENG",
+      "repos": [
+        "tickets-a",
+        "tickets-b"
+      ],
+      "id": "ENG-3",
+      "title": "S ENG-3",
+      "url": "https://j.example.net/browse/ENG-3",
+      "status": "in-progress",
+      "labels": [
+        "l"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-02-01T00:00:00.000+0000",
+      "parent": "ENG-0",
+      "epic": "ENG-0",
+      "epicTitle": "The epic \"E\"",
+      "type": "Task"
+    },
+    {
+      "repo": "ENG",
+      "repos": [
+        "tickets-a",
+        "tickets-b"
+      ],
+      "id": "ENG-4",
+      "title": "S ENG-4",
+      "url": "https://j.example.net/browse/ENG-4",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-02-01T00:00:00.000+0000",
+      "parent": "ENG-99",
+      "priority": 1,
+      "type": "Task"
+    },
+    {
+      "repo": "flaky",
+      "id": "7",
+      "title": "last good",
+      "url": "u",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "t"
+    },
+    {
+      "repo": "flaky",
+      "id": "8",
+      "title": "also",
+      "url": "u",
+      "status": "done",
+      "labels": [
+        "x"
+      ],
+      "blockedBy": [
+        "flaky#7"
+      ],
+      "updatedAt": "t",
+      "priority": 2
+    }
+  ],
+  "notes": [
+    "broken: broken:overbridge.yml:",
+    "lost: cannot tell the GitHub repo from https://example.com/lost",
+    "flaky: github: reading acme/flaky failed: HTTP 502: Bad Gateway"
+  ]
+}

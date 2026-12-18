@@ -104,13 +104,13 @@ export function portFree(port: number): boolean {
   }
 }
 
-export interface Holder {
+interface Holder {
   ws: string;
   port?: number;
 }
 
 /** Workspaces (and the @explore tab) currently running `repo`'s app `id`. */
-export function holders(repo: string, id: string): Holder[] {
+function holders(repo: string, id: string): Holder[] {
   return [...Object.keys(readState().workspaces), EXPLORE_TAB].flatMap((ws) => {
     const record = readRecord(ws, repo, id);
 
@@ -255,7 +255,7 @@ export function appUrl(spec: AppSpec, port?: number): string | undefined {
 }
 
 /** True when the app answers: any HTTP response counts, and for tcp a connection. */
-export async function isReady(spec: AppSpec, port?: number): Promise<boolean> {
+async function isReady(spec: AppSpec, port?: number): Promise<boolean> {
   const ready = spec.ready;
 
   if (!ready) return true;

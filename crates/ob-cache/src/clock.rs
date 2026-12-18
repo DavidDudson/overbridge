@@ -17,7 +17,9 @@ impl Clock for SystemClock {
     fn now_ms(&self) -> i64 {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+            .map_or(0, |elapsed| {
+                i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+            })
     }
 }
 
@@ -26,13 +28,14 @@ impl Clock for SystemClock {
 pub struct ManualClock(AtomicI64);
 
 impl ManualClock {
+    #[must_use]
     pub const fn new(start_ms: i64) -> Self {
         Self(AtomicI64::new(start_ms))
     }
 
     /// Moves time forward and returns the new reading.
     pub fn tick(&self, ms: i64) -> i64 {
-        self.0.fetch_add(ms, Ordering::SeqCst) + ms
+        self.0.fetch_add(ms, Ordering::SeqCst).saturating_add(ms)
     }
 }
 

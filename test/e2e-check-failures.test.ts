@@ -6,7 +6,8 @@ import { root, tmp, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
-describe("check failure cache", () => {
+/** The folders, counters and scripts the check failure cache tests share. */
+function cacheHarness() {
   const cq = () => join(root, "cq");
   let name = "";
   const counter = () => join(tmp, `runs-${name}`);
@@ -27,6 +28,12 @@ describe("check failure cache", () => {
   };
 
   const check = (args: string[]) => ws(["check", ...args], cq());
+
+  return { cq, counter, flag, runs, setUp, check, name: () => name };
+}
+
+describe("check failure cache", () => {
+  const { cq, counter, flag, runs, setUp, check, name } = cacheHarness();
 
   test("an unchanged failing check is replayed with its output tail, not rerun", () => {
     const cmd = setUp("replay");
@@ -64,7 +71,7 @@ describe("check failure cache", () => {
 
   test("a check-inputs command fails again only when those files change", () => {
     const cmd = setUp("inputs");
-    const command = `sh ${join(tmp, `flaky-${name}.sh`)}`;
+    const command = `sh ${join(tmp, `flaky-${name()}.sh`)}`;
     writeFileSync(join(cq(), "app", "overbridge.yml"), `shell: env FOO=queued\ncheck-queue:\n  max-load-percent: 100000\n  max-cpu-percent: 100000\n  skip-queue-seconds: 0\ncheck-inputs:\n  "${command}": [watched.txt]\n`);
     writeFileSync(join(cq(), "app", "watched.txt"), "a");
     expect(check(cmd).code).toBe(1);

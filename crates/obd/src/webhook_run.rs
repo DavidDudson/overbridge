@@ -1,5 +1,7 @@
-//! The receiver itself: a loopback listener over the pure core in [`crate::webhook`]. Port of `src/webhook-run.ts`. obd starts it
-//! only when `rust.server` is `on` and it fronts the TS server (which then does not bind the port), and it never takes the
+//! The receiver itself: a loopback listener over the pure core in [`crate::webhook`].
+//!
+//! Port of `src/webhook-run.ts`. obd starts it
+//! only when it fronts the TS server (which then does not bind the port), and it never takes the
 //! daemon down: a port it cannot bind is logged and the receiver stays off.
 
 use std::collections::HashSet;
@@ -20,14 +22,14 @@ use serde_json::{Number, Value};
 use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
 
-use crate::webhook::{Decide, DeliveryRing, Reply, WakeBatcher, WebhookHint, decide, precheck};
+use crate::webhook::{self, Decide, DeliveryRing, Reply, WakeBatcher, decide, precheck};
 
 /// How long a secret read by command is kept before the command runs again.
-pub const SECRET_TTL_MS: i64 = 5 * 60_000;
+pub(crate) const SECRET_TTL_MS: i64 = 5 * 60_000;
 /// The longest the secret command may run.
-pub const SECRET_COMMAND_MS: u64 = 10_000;
+pub(crate) const SECRET_COMMAND_MS: u64 = 10_000;
 /// How long a failed secret command is not run again, so unauthenticated requests cannot spawn it over and over.
-pub const SECRET_RETRY_MS: i64 = 30_000;
+pub(crate) const SECRET_RETRY_MS: i64 = 30_000;
 /// How long a peer may take to send its request line and headers, and then its body, before the connection is dropped.
 pub const READ_LIMIT: Duration = Duration::from_secs(10);
 /// Connections served at once; further ones wait in the kernel's backlog.
@@ -44,11 +46,7 @@ pub fn deliveries_path(meta: &Path) -> PathBuf {
     meta.join("webhook-deliveries.json")
 }
 
-/// `<meta>/watch-hints.jsonl`, which `src/watch-hints.ts` takes whole on the next PR list refresh.
-#[must_use]
-pub fn hints_path(meta: &Path) -> PathBuf {
-    meta.join("watch-hints.jsonl")
-}
+pub use ob_prlist::hints_path;
 
 /// Milliseconds since the epoch, as `Date.now()`.
 #[must_use]
@@ -56,7 +54,7 @@ pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .and_then(|data| i64::try_from(data.as_millis()).ok())
         .unwrap_or(0)
 }
 
@@ -92,38 +90,33 @@ impl WebhookConfig {
     }
 }
 
-/// Whether `rust.server` hands the receiver to obd.
-#[must_use]
-pub fn server_on(layers: &Value) -> bool {
-    layers.pointer("/rust/server").and_then(Value::as_str) == Some("on")
-}
-
 /// `github-orgs`.
 #[must_use]
 pub fn github_orgs(layers: &Value) -> Vec<String> {
     string_list(layers.get("githubOrgs"))
 }
 
-fn string_list(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array).map_or_default(|l| {
-        l.iter()
-            .filter_map(|v| v.as_str().map(str::to_owned))
+fn string_list(val: Option<&Value>) -> Vec<String> {
+    val.and_then(Value::as_array).map_or_default(|label| {
+        label
+            .iter()
+            .filter_map(|val| val.as_str().map(str::to_owned))
             .collect()
     })
 }
 
 /// Whether a delivery for `repo` concerns anything watched: a repo with a listed PR, or an owner named in `github-orgs`.
 #[must_use]
-pub fn is_relevant<S: std::hash::BuildHasher>(
+pub fn is_relevant<State: std::hash::BuildHasher>(
     repo: &str,
-    listed: &HashSet<String, S>,
+    listed: &HashSet<String, State>,
     orgs: &[String],
 ) -> bool {
     let slug = repo.to_lowercase();
     listed.contains(&slug)
         || orgs
             .iter()
-            .any(|o| slug.starts_with(&format!("{}/", o.to_lowercase())))
+            .any(|opts| slug.starts_with(&format!("{}/", opts.to_lowercase())))
 }
 
 /// The repos of the cached `@prs` list, lower-cased (`<meta>/prlist-prs.json`, written by either server).
@@ -131,13 +124,18 @@ pub fn is_relevant<S: std::hash::BuildHasher>(
 pub fn listed_repos(meta: &Path) -> HashSet<String> {
     let rows = std::fs::read_to_string(meta.join("prlist-prs.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok());
     rows.as_ref()
-        .and_then(|v| v.get("rows"))
+        .and_then(|val| val.get("rows"))
         .and_then(Value::as_array)
         .map_or_default(|rows| {
             rows.iter()
-                .filter_map(|r| r.get("repo").and_then(Value::as_str).map(str::to_lowercase))
+                .filter_map(|result| {
+                    result
+                        .get("repo")
+                        .and_then(Value::as_str)
+                        .map(str::to_lowercase)
+                })
                 .collect()
         })
 }
@@ -145,30 +143,22 @@ pub fn listed_repos(meta: &Path) -> HashSet<String> {
 fn load_ring(meta: &Path) -> DeliveryRing {
     std::fs::read_to_string(deliveries_path(meta))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .map_or_default(|v| DeliveryRing::from_json(&v))
+        .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
+        .map_or_default(|val| DeliveryRing::from_json(&val))
 }
 
 fn save_ring(meta: &Path, ring: &mut DeliveryRing, now: i64) -> std::io::Result<()> {
     std::fs::create_dir_all(meta)?;
     let path = deliveries_path(meta);
-    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
     let text = format!("{}\n", ring.to_json(now));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    file.write_all(text.as_bytes())?;
-    std::fs::rename(&tmp, &path)
+    ob_fs::write_atomic_mode(&path, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// Append one hint to `<meta>/watch-hints.jsonl` (0600), as one write so a reader never sees half a line.
 ///
 /// # Errors
 /// The I/O failure.
-pub fn append_hint(meta: &Path, hint: &WebhookHint) -> std::io::Result<()> {
+pub fn append_hint(meta: &Path, hint: &webhook::Hint) -> std::io::Result<()> {
     std::fs::create_dir_all(meta)?;
     let mut file = std::fs::OpenOptions::new()
         .append(true)
@@ -241,8 +231,8 @@ pub struct SecretSource {
 }
 
 impl std::fmt::Debug for SecretSource {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SecretSource")
+    fn fmt(&self, func: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        func.debug_struct("SecretSource")
             .field("env_name", &self.env_name)
             .finish_non_exhaustive()
     }
@@ -267,24 +257,28 @@ impl SecretSource {
     }
 
     pub async fn get(&self) -> Option<String> {
-        if let Some(v) = (self.env)(&self.env_name).filter(|v| !v.is_empty()) {
-            return Some(v);
+        if let Some(val) = (self.env)(&self.env_name).filter(|val| !val.is_empty()) {
+            return Some(val);
         }
         let mut held = self.held.lock().await;
         let now = (self.now)();
-        if let Some((v, at)) = &held.value
-            && now - at < SECRET_TTL_MS
+        if let Some((val, at)) = &held.value
+            && now.saturating_sub(*at) < SECRET_TTL_MS
         {
-            return Some(v.clone());
+            return Some(val.clone());
         }
-        if self.command.is_empty() || held.failed_at.is_some_and(|f| now - f < SECRET_RETRY_MS) {
+        if self.command.is_empty()
+            || held
+                .failed_at
+                .is_some_and(|func| now.saturating_sub(func) < SECRET_RETRY_MS)
+        {
             return None;
         }
         let got = (self.runner)(self.command.clone()).await;
         let at = (self.now)();
         held.failed_at = got.is_none().then_some(at);
-        if let Some(v) = &got {
-            held.value = Some((v.clone(), at));
+        if let Some(val) = &got {
+            held.value = Some((val.clone(), at));
         }
         got
     }
@@ -310,8 +304,8 @@ pub struct Wiring {
 }
 
 impl std::fmt::Debug for Wiring {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Wiring")
+    fn fmt(&self, func: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        func.debug_struct("Wiring")
             .field("meta", &self.meta)
             .finish_non_exhaustive()
     }
@@ -325,7 +319,7 @@ impl Wiring {
             meta,
             orgs,
             effects,
-            env: Arc::new(|k| std::env::var(k).ok()),
+            env: Arc::new(|key_k| std::env::var(key_k).ok()),
             now: Arc::new(now_ms),
             runner: Arc::new(|argv| Box::pin(run_command(argv))),
             port: None,
@@ -346,29 +340,30 @@ struct Shared {
     dropped_logged: Mutex<HashSet<String>>,
 }
 
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+fn locked<Item>(msg: &Mutex<Item>) -> MutexGuard<'_, Item> {
+    msg.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Shared {
-    fn hint(self: &Arc<Self>, h: &WebhookHint) -> Result<(), ()> {
-        let w = &self.wiring;
-        if !is_relevant(&h.repo, &listed_repos(&w.meta), &w.orgs) {
+    fn hint(self: &Arc<Self>, handle: &webhook::Hint) -> Result<(), ()> {
+        let ws = &self.wiring;
+        if !is_relevant(&handle.repo, &listed_repos(&ws.meta), &ws.orgs) {
             // once per repo, so a repo missing from the cached @prs list is diagnosable
-            if locked(&self.dropped_logged).insert(h.repo.clone()) {
+            if locked(&self.dropped_logged).insert(handle.repo.clone()) {
                 tracing::info!(
                     "webhooks: ignoring {} for {}: no listed PR and not under github-orgs",
-                    h.event,
-                    h.repo
+                    handle.event,
+                    handle.repo
                 );
             }
             return Ok(());
         }
         // the hint first: a refresh that runs between the two steps then still reads in full
-        append_hint(&w.meta, h)
-            .map_err(|e| tracing::warn!(error = %e, "webhooks: could not write the hint"))?;
-        w.effects.invalidate(&h.repo, &h.numbers);
-        w.effects.expire_list();
+        append_hint(&ws.meta, handle)
+            .map_err(|err| tracing::warn!(error = %err, "webhooks: could not write the hint"))?;
+        ws.effects.invalidate(&handle.repo, &handle.numbers);
+        ws.effects.expire_list();
         self.poke();
         Ok(())
     }
@@ -394,20 +389,21 @@ impl Shared {
         let (parts, body) = req.into_parts();
         let method = parts.method.as_str();
         let path = parts.uri.path();
-        let max = self.cfg.max_body_kb * 1024;
-        if let Some(r) = precheck(method, path, 0, max) {
-            return answer(&r);
+        let max = self.cfg.max_body_kb.saturating_mul(1024);
+        if let Some(result) = precheck(method, path, 0, max) {
+            return answer(&result);
         }
         let read = tokio::time::timeout(
             self.wiring.read_limit,
-            Limited::new(body, max + 1).collect(),
+            Limited::new(body, max.saturating_add(1)).collect(),
         )
         .await;
         let body = match read {
             Err(_elapsed) => return text(408, "request timeout"),
-            Ok(Ok(b)) => b.to_bytes(),
-            Ok(Err(e))
-                if e.downcast_ref::<http_body_util::LengthLimitError>()
+            Ok(Ok(second)) => second.to_bytes(),
+            Ok(Err(err))
+                if err
+                    .downcast_ref::<http_body_util::LengthLimitError>()
                     .is_some() =>
             {
                 return answer(&Reply {
@@ -417,47 +413,50 @@ impl Shared {
             }
             Ok(Err(_)) => return text(400, "unreadable body"),
         };
-        if let Some(r) = precheck(method, path, body.len(), max) {
-            return answer(&r);
+        if let Some(result) = precheck(method, path, body.len(), max) {
+            return answer(&result);
         }
         let secret = self.secret.get().await;
         let header = |name: &str| {
             parts
                 .headers
                 .get(name)
-                .and_then(|v| v.to_str().ok())
+                .and_then(|val| val.to_str().ok())
                 .map(str::to_owned)
         };
         let now = (self.wiring.now)();
         let meta = self.wiring.meta.clone();
-        let mut on_hint = |h: &WebhookHint| self.hint(h);
+        let mut on_hint = |handle: &webhook::Hint| self.hint(handle);
         let mut persist = |ring: &mut DeliveryRing| {
             // the ring then lives in memory only
             let _kept = save_ring(&meta, ring, now).is_ok();
         };
         let mut ring = locked(&self.ring);
-        let mut d = Decide {
+        let mut data = Decide {
             ring: &mut ring,
             now,
             events: &self.cfg.events,
             on_hint: &mut on_hint,
             persist: Some(&mut persist),
         };
-        answer(&decide(secret.as_deref(), &body, &header, &mut d))
+        let decided = decide(secret.as_deref(), &body, &header, &mut data);
+        drop(ring);
+        answer(&decided)
     }
 }
 
 fn text(status: u16, body: &'static str) -> Response<Full<Bytes>> {
-    let mut r = Response::new(Full::new(Bytes::from_static(body.as_bytes())));
-    *r.status_mut() = hyper::StatusCode::from_u16(status).unwrap_or(hyper::StatusCode::OK);
-    r
+    let mut result = Response::new(Full::new(Bytes::from_static(body.as_bytes())));
+    *result.status_mut() = hyper::StatusCode::from_u16(status).unwrap_or(hyper::StatusCode::OK);
+    result
 }
 
-fn answer(r: &Reply) -> Response<Full<Bytes>> {
-    text(r.status, r.body)
+fn answer(result: &Reply) -> Response<Full<Bytes>> {
+    text(result.status, result.body)
 }
 
 /// Effects on the TS server obd fronts, as requests to its socket: `POST /gh/invalidate`, `/watch/expire` and `/watch/wake`.
+///
 /// Each is sent on its own task with a short limit; one that fails is only logged, since the hint file still carries the news.
 #[derive(Debug, Clone)]
 pub struct UpstreamEffects {
@@ -474,8 +473,8 @@ impl UpstreamEffects {
             match crate::upstream::post(&sock, &target, EFFECT_LIMIT).await {
                 Ok(status) if status < 300 => {}
                 Ok(status) => tracing::debug!(status, target, "webhooks: the TS server refused"),
-                Err(e) => {
-                    tracing::debug!(error = %e, target, "webhooks: the TS server did not answer");
+                Err(err) => {
+                    tracing::debug!(error = %err, target, "webhooks: the TS server did not answer");
                 }
             }
         });
@@ -485,10 +484,11 @@ impl UpstreamEffects {
 impl Effects for UpstreamEffects {
     fn invalidate(&self, repo: &str, numbers: &[Number]) {
         // the route takes owner/name only, so anything else would be a 400
-        let part = |p: &str| {
-            !p.is_empty()
-                && p.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        let part = |pred: &str| {
+            !pred.is_empty()
+                && pred.bytes().all(|second| {
+                    second.is_ascii_alphanumeric() || matches!(second, b'_' | b'.' | b'-')
+                })
         };
         let ok = repo
             .split_once('/')
@@ -499,8 +499,8 @@ impl Effects for UpstreamEffects {
         let nums: Vec<String> = numbers
             .iter()
             .filter_map(Number::as_i64)
-            .filter(|n| *n > 0)
-            .map(|n| n.to_string())
+            .filter(|count| *count > 0)
+            .map(|count| count.to_string())
             .collect();
         self.send(format!(
             "/gh/invalidate?repo={repo}&numbers={}",
@@ -517,31 +517,30 @@ impl Effects for UpstreamEffects {
     }
 }
 
-/// Start the receiver the daemon's config asks for: obd fronts the TS server, `rust.server` is `on`, `watch` and
+/// Start the receiver the daemon's config asks for.
+///
+/// It starts when obd fronts the TS server, `watch` and
 /// `watch.webhooks` are enabled. None when any is not (the TS server then keeps the receiver), or the port cannot be bound.
 pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
     let upstream = cfg.upstream.as_ref()?;
     let file = cfg.root.join(ob_config::ROOT_CONFIG_FILE);
     let layers = match ob_config::load_root_layers(&file) {
-        Ok(l) => l,
-        Err(e) => {
+        Ok(label) => label,
+        Err(err) => {
             tracing::warn!(
-                "webhooks: not started, {} is not readable: {e}",
+                "webhooks: not started, {} is not readable: {err}",
                 file.display()
             );
             return None;
         }
     };
     let json = layers.to_json();
-    if !server_on(json) {
-        return None;
-    }
     let Some(wh) = WebhookConfig::from_layers(json) else {
         if json.pointer("/watch/enabled") == Some(&Value::Bool(true))
             && json.pointer("/watch/webhooks/enabled") == Some(&Value::Bool(true))
         {
             tracing::warn!(
-                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events; the TS server skips its receiver while rust.server is on, so set rust.server to off or fix the config"
+                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events; the TS server leaves its receiver to obd, so fix the config"
             );
         }
         return None;
@@ -560,19 +559,19 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
 }
 
 /// Bind 127.0.0.1:`port`, trying again while it is in use: an old daemon that is draining still holds it for a moment, and
-/// with `rust.server` on the TS server has left it to obd. None, logged, when every try fails.
+/// the TS server has left it to obd. None, logged, when every try fails.
 async fn bind_with_retry(port: u16, attempts: u32) -> Option<TcpListener> {
     let mut left = attempts.max(1);
     loop {
-        left -= 1;
+        left = left.saturating_sub(1);
         match TcpListener::bind(("127.0.0.1", port)).await {
-            Ok(l) => return Some(l),
-            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && left > 0 => {
+            Ok(label) => return Some(label),
+            Err(err) if err.kind() == std::io::ErrorKind::AddrInUse && left > 0 => {
                 tokio::time::sleep(BIND_WAIT).await;
             }
-            Err(e) => {
+            Err(err) => {
                 tracing::warn!(
-                    "webhooks: could not listen on 127.0.0.1:{port}: {e}; deliveries are refused until obd restarts, or set rust.server to off"
+                    "webhooks: could not listen on 127.0.0.1:{port}: {err}; deliveries are refused until obd restarts"
                 );
                 return None;
             }
@@ -588,8 +587,8 @@ pub struct Receiver {
 }
 
 impl std::fmt::Debug for Receiver {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Receiver")
+    fn fmt(&self, func: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        func.debug_struct("Receiver")
             .field("port", &self.port)
             .finish_non_exhaustive()
     }
@@ -599,7 +598,7 @@ impl Receiver {
     /// Bind 127.0.0.1 and serve. None when the port cannot be bound: that is logged, and the daemon carries on.
     pub async fn start(cfg: WebhookConfig, wiring: Wiring) -> Option<Self> {
         let want = wiring.port.unwrap_or(cfg.port);
-        if (wiring.env)(&cfg.secret_env).is_none_or(|v| v.is_empty())
+        if (wiring.env)(&cfg.secret_env).is_none_or(|val| val.is_empty())
             && cfg.secret_command.is_empty()
         {
             tracing::warn!(
@@ -632,9 +631,9 @@ impl Receiver {
                 tokio::select! {
                     accepted = listener.accept(), if conns.len() < MAX_CONNECTIONS => {
                         let (stream, _) = match accepted {
-                            Ok(a) => a,
-                            Err(e) => {
-                                tracing::warn!(error = %e, "webhooks: accept failed");
+                            Ok(arg) => arg,
+                            Err(err) => {
+                                tracing::warn!(error = %err, "webhooks: accept failed");
                                 tokio::time::sleep(ACCEPT_BACKOFF).await;
                                 continue;
                             }

@@ -1,11 +1,10 @@
-//! The native-tools table, generated from `src/native-tools.ts`: `overbridge native-tools json` writes
-//! `proto/native-tools.json`, and this module reads it. TypeScript stays the source until the port retires it.
+//! The native-tools table, frozen from the removed `src/native-tools.ts` into `proto/native-tools.json` (edited by hand), which this module reads.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// `proto/native-tools.json`, as committed.
-pub const TABLE_JSON: &str = include_str!("../../../proto/native-tools.json");
+pub(crate) const TABLE_JSON: &str = include_str!("../../../proto/native-tools.json");
 
 /// Who may call a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,8 +64,6 @@ pub struct Flag {
 pub struct ToolSpec {
     pub tool: String,
     pub cli: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alias: Option<String>,
     pub description: String,
     pub positionals: Vec<Positional>,
     pub flags: Vec<Flag>,
@@ -106,12 +103,15 @@ impl Table {
     }
 
     /// The tool called `name`.
+    #[must_use]
     pub fn tool(&self, name: &str) -> Option<&ToolSpec> {
-        self.tools.iter().find(|t| t.tool == name)
+        self.tools.iter().find(|entry| entry.tool == name)
     }
 
     /// The full MCP name of tool `name`.
-    pub fn mcp_name(&self, name: &str) -> String {
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn mcp_name(&self, name: &str) -> String {
         format!("mcp__{}__{name}", self.server)
     }
 }
@@ -132,15 +132,16 @@ mod tests {
     #[test]
     fn tool_names_are_unique_and_cli_words_are_not_repeated() {
         let table = Table::load().unwrap();
-        let mut names: Vec<&str> = table.tools.iter().map(|t| t.tool.as_str()).collect();
-        let mut words: Vec<&[String]> = table.tools.iter().map(|t| t.cli.as_slice()).collect();
-        let (n, w) = (names.len(), words.len());
+        let mut names: Vec<&str> = table.tools.iter().map(|tool| tool.tool.as_str()).collect();
+        let mut words: Vec<&[String]> =
+            table.tools.iter().map(|tool| tool.cli.as_slice()).collect();
+        let (name_count, word_count) = (names.len(), words.len());
         names.sort_unstable();
         names.dedup();
         words.sort_unstable();
         words.dedup();
 
-        assert_eq!((names.len(), words.len()), (n, w));
+        assert_eq!((names.len(), words.len()), (name_count, word_count));
     }
 
     #[test]
@@ -149,19 +150,14 @@ mod tests {
         let status = table.tool("status").unwrap();
 
         assert_eq!(
-            (
-                status.read_only,
-                status.scope,
-                status.alias.as_deref(),
-                table.mcp_name("status")
-            ),
-            (true, Scope::Any, None, "mcp__overbridge__status".to_owned())
+            (status.read_only, status.scope, table.mcp_name("status")),
+            (true, Scope::Any, "mcp__overbridge__status".to_owned())
         );
         assert_eq!(
             status
                 .flags
                 .iter()
-                .map(|f| f.name.as_str())
+                .map(|entry| entry.name.as_str())
                 .collect::<Vec<_>>(),
             ["all"]
         );
@@ -170,14 +166,18 @@ mod tests {
     #[test]
     fn commands_that_stay_in_bash_have_no_tool() {
         let table = Table::load().unwrap();
-        let stays: Vec<&str> = table.stays_shell.iter().map(|s| s.cli.as_str()).collect();
+        let stays: Vec<&str> = table
+            .stays_shell
+            .iter()
+            .map(|stay| stay.cli.as_str())
+            .collect();
 
         assert_eq!(stays, ["check", "shell"]);
         assert!(
             table
                 .tools
                 .iter()
-                .all(|t| !stays.contains(&t.cli.join(" ").as_str())),
+                .all(|tool| !stays.contains(&tool.cli.join(" ").as_str())),
             "a stays-Bash command has a tool"
         );
     }

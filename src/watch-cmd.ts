@@ -80,6 +80,35 @@ function wake(ref: string): string {
   }
 }
 
+/** The JSON reply of `watch effect <name>`: the effect's value, or its error. */
+async function effectReply(name: string): Promise<string> {
+  const text = await Bun.stdin.text();
+
+  try {
+    // SAFETY: the Rust caller writes a JSON object; anything else fails in the effect and prints as an error
+    const input = (text.trim() ? JSON.parse(text) : {}) as WatchEffectInput;
+
+    return JSON.stringify({ ok: true, value: (await watchEffect(name, input)) ?? null });
+  } catch (e) {
+    return JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+function stopWatching(key: string): string {
+  const found = withState((s) => {
+    const had = unwatch(s, key);
+
+    // without the opt-out, the next tick would watch the same finished workspace again
+    if (had) s.unwatched = [...new Set([...(s.unwatched ?? []), key])];
+
+    return had;
+  });
+
+  if (!found) throw new OverbridgeError(`${key} is not watched; \`overbridge watch ls\` lists the watched PRs`);
+
+  return `stopped watching ${key}`;
+}
+
 /** `overbridge watch`: list watched PRs, run one tick, or stop watching one. */
 export async function watchCommand(args: string[]): Promise<void> {
   const [sub = "ls", ...rest] = args;
@@ -96,33 +125,11 @@ export async function watchCommand(args: string[]): Promise<void> {
 
   // internal: the Rust daemon's tick asks for what it has no port for (JSON in on stdin, JSON out on stdout)
   if (sub === "effect" && rest.length === 1) {
-    const text = await Bun.stdin.text();
-
-    try {
-      // SAFETY: the Rust caller writes a JSON object; anything else fails in the effect and prints as an error
-      const input = (text.trim() ? JSON.parse(text) : {}) as WatchEffectInput;
-
-      return console.log(JSON.stringify({ ok: true, value: (await watchEffect(rest[0]!, input)) ?? null }));
-    } catch (e) {
-      return console.log(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) }));
-    }
+    return console.log(await effectReply(rest[0]!));
   }
 
   if (sub === "rm" && rest.length === 1) {
-    const key = rest[0]!;
-
-    const found = withState((s) => {
-      const had = unwatch(s, key);
-
-      // without the opt-out, the next tick would watch the same finished workspace again
-      if (had) s.unwatched = [...new Set([...(s.unwatched ?? []), key])];
-
-      return had;
-    });
-
-    if (!found) throw new OverbridgeError(`${key} is not watched; \`overbridge watch ls\` lists the watched PRs`);
-
-    return console.log(`stopped watching ${key}`);
+    return console.log(stopWatching(rest[0]!));
   }
 
   if (sub === "toggle" && rest.length === 1) {

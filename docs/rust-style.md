@@ -8,7 +8,7 @@ Short version of the rules in the design section of [#673 epic: Rust strictness 
 2. Fields are private. Invariants are held by the constructor, which is `TryFrom` or `FromStr`.
 3. Convert with traits: `From` (lossless), `TryFrom` (can fail), `FromStr` (text), `AsRef` (borrow), `Display` (print). No `parse_x`/`to_y` free functions, no `as`, no `Deref` on newtypes.
 4. One small trait per capability; impl it next to the type; generics before `dyn`.
-5. Errors are enums made with `thiserror`, returned, never thrown. No `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, indexing, `println!`, `dbg!`.
+5. Errors are enums made with `thiserror`, one set per crate, wrapped by the crate above it (see Errors below), returned, never thrown. No `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, indexing, `println!`, `dbg!`.
 6. Core code is a pure function of its arguments. Effects are values (`Effect`) the shell runs.
 7. Iterators and `Option`/`Result` combinators over loops and flags. New value in, new value out.
 8. Write the code, not a macro. The only in-house macros build newtypes.
@@ -238,6 +238,45 @@ pub fn update(state: &State, event: Event) -> (State, Vec<Effect>) {
 }
 ```
 
+## Errors
+
+Every library crate fails with its own typed errors, and a higher crate wraps the lower one. `anyhow` lives only in a binary's `main.rs`. `cargo xtask arch` counts the escapes (`panic-allow`, `stringly-error`, `anyhow-in-lib`, `assert-in-src`) against per-crate ceilings in `arch/arch.toml`; a ceiling only goes down.
+
+- One `thiserror` enum per crate in `src/error.rs`, or per module when the module has its own failure domain. No `Result<_, String>`, `Result<_, &str>` or `Result<_, Box<dyn Error>>` in a function or port trait.
+- Wrap the lower crate's error with `#[from]` when one call site maps to one variant. When the same lower error can come from several places, use a struct variant with a `#[source]` field and the context (path, id) so `?` does not hide where it failed.
+- Ports (`*Deps` traits) return the crate's enum or an associated `type Error`; fakes return the same enum.
+- The edge (`main`) maps an error to an exit code and a message once.
+- No `assert!` outside tests: return a variant. `const { assert!(..) }` is a compile-time check and fine.
+
+Without `unwrap`:
+
+```rust,ignore
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    #[error("cannot read {path}")]
+    Read { path: PathBuf, #[source] source: std::io::Error },
+    #[error(transparent)]
+    Config(#[from] ob_config::ConfigError),
+    #[error("no workspace named {0}")]
+    Missing(String),
+    #[error("a lock was poisoned while {0}")]
+    Poisoned(&'static str),
+}
+
+// An invariant: let-else returns a variant instead of unwrap.
+let Some(ws) = state.workspaces.get(name) else {
+    return Err(LoadError::Missing(name.to_owned()));
+};
+// A lock over plain data: take the guard back from a poisoned lock.
+let counts = counts.lock().unwrap_or_else(PoisonError::into_inner);
+// A lock over state with cross-field invariants: report it.
+let state = state.lock().map_err(|_| LoadError::Poisoned("updating state"))?;
+// A conversion that cannot fail where it is used: saturate or return a variant.
+let len = usize::try_from(bytes).unwrap_or(usize::MAX);
+// A literal pattern: keep the Result and surface it.
+static HUNK: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| Regex::new(r"^@@ "));
+```
+
 ## Tests
 
 Tables of literals, deterministic, short names. Expected values never come from the code under test.
@@ -304,6 +343,7 @@ Unit tests may `unwrap` (clippy `allow-*-in-tests`). Helpers in `tests/*.rs` may
 
 - Module files use the `foo.rs` + `foo/` form (`self_named_module_files`), not `foo/mod.rs`.
 - Import order: `std`/`core`, external crates, `crate`/`super`, each group separated by a blank line (not enforced: grouping options are nightly-only).
+- No single-character names: `line`, not `l`; `Item`, not `T` (`min_ident_chars`, threshold 1, empty allow-list, so even `i`, `x` and generic `T` are flagged). There is no allow-list; name the thing.
 - Type names are nouns, trait names are capabilities (`Clock`, `Label`), error enums end in `Error` and are never named just `Error` (`error_impl_error`).
 - A doc comment is one sentence that says what the item is. Errors-returning public functions have an `# Errors` section (`missing_errors_doc`).
 - One `impl` block per type for inherent methods (`multiple_inherent_impl`).

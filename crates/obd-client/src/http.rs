@@ -27,47 +27,55 @@ const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b')');
 
 /// Like `encodeURIComponent`.
-pub fn encode_component(s: &str) -> String {
-    utf8_percent_encode(s, COMPONENT).to_string()
+#[must_use]
+pub fn encode_component(text: &str) -> String {
+    utf8_percent_encode(text, COMPONENT).to_string()
 }
 
-pub(crate) fn request(
-    sock: &Path,
-    method: &str,
-    path: &str,
-    headers: &[(&str, String)],
-    body: Option<&str>,
-    timeout: Duration,
-) -> Option<Reply> {
+/// What one request says: the line, the headers and the body.
+pub(crate) struct Call<'a> {
+    pub(crate) method: &'a str,
+    pub(crate) path: &'a str,
+    pub(crate) headers: &'a [(&'a str, String)],
+    pub(crate) body: Option<&'a str>,
+}
+
+pub(crate) fn request(sock: &Path, call: &Call<'_>, timeout: Duration) -> Option<Reply> {
+    let Call {
+        method,
+        path,
+        headers,
+        body,
+    } = *call;
     // a header value with a line break would smuggle a header or a second request
-    let unsafe_text = |s: &str| s.contains(['\r', '\n']);
+    let unsafe_text = |text: &str| text.contains(['\r', '\n']);
     if unsafe_text(method)
         || unsafe_text(path)
         || headers
             .iter()
-            .any(|(k, v)| unsafe_text(k) || unsafe_text(v))
+            .any(|(key, value)| unsafe_text(key) || unsafe_text(value))
     {
         return None;
     }
-    let deadline = Instant::now() + timeout + DEADLINE_SLACK;
+    let deadline = deadline_after(timeout.saturating_add(DEADLINE_SLACK));
     let mut stream = connect(sock, timeout)?;
 
     let mut head = format!("{method} {path} HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\n");
-    for (k, v) in headers {
-        let _written = write!(head, "{k}: {v}\r\n").is_ok();
+    for (key, value) in headers {
+        let _written = write!(head, "{key}: {value}\r\n").is_ok();
     }
-    if let Some(b) = body {
+    if let Some(right) = body {
         let _written = write!(
             head,
             "content-type: application/json\r\ncontent-length: {}\r\n",
-            b.len()
+            right.len()
         )
         .is_ok();
     }
     head.push_str("\r\n");
     write_by(&mut stream, head.as_bytes(), deadline, timeout)?;
-    if let Some(b) = body {
-        write_by(&mut stream, b.as_bytes(), deadline, timeout)?;
+    if let Some(right) = body {
+        write_by(&mut stream, right.as_bytes(), deadline, timeout)?;
     }
 
     let mut raw = Vec::new();
@@ -79,8 +87,8 @@ pub(crate) fn request(
             .ok()?;
         match stream.read(&mut buf) {
             Ok(0) => break,
-            Ok(n) => {
-                raw.extend_from_slice(buf.get(..n)?);
+            Ok(count) => {
+                raw.extend_from_slice(buf.get(..count)?);
                 if raw.len() > MAX_REPLY {
                     return None;
                 }
@@ -110,8 +118,8 @@ fn write_by(
         // one call may run on for as long as the peer keeps making room, so each is a small piece
         match stream.write(bytes.get(..bytes.len().min(WRITE_CHUNK))?) {
             Ok(0) => return None,
-            Ok(n) => bytes = bytes.get(n..)?,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Ok(count) => bytes = bytes.get(count..)?,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => return None,
         }
     }
@@ -133,7 +141,7 @@ fn connect(sock: &Path, timeout: Duration) -> Option<UnixStream> {
     let fd = socket(AddressFamily::UNIX, SocketType::STREAM, None).ok()?;
     fcntl_setfd(&fd, FdFlags::CLOEXEC).ok()?;
     ioctl_fionbio(&fd, true).ok()?;
-    let end = Instant::now() + timeout;
+    let end = deadline_after(timeout);
     loop {
         match connect(&fd, &addr) {
             Ok(()) => break,
@@ -168,21 +176,19 @@ fn connect(sock: &Path, timeout: Duration) -> Option<UnixStream> {
     Some(stream)
 }
 
+/// `span` from now; an unrepresentable instant is now, so the wait is over at once.
+fn deadline_after(span: Duration) -> Instant {
+    let now = Instant::now();
+    now.checked_add(span).unwrap_or(now)
+}
+
 fn parse(raw: &[u8]) -> Option<Reply> {
-    let split = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let split = raw.windows(4).position(|item| item == b"\r\n\r\n")?;
     let head = std::str::from_utf8(raw.get(..split)?).ok()?;
-    let rest = raw.get(split + 4..)?;
+    let rest = raw.get(split.saturating_add(4)..)?;
     let mut lines = head.split("\r\n");
     let status = lines.next()?.split(' ').nth(1)?.parse::<u16>().ok()?;
-    let mut chunked = false;
-    let mut length = None;
-    for (k, v) in lines.filter_map(|l| l.split_once(':')) {
-        if k.eq_ignore_ascii_case("transfer-encoding") && v.trim().eq_ignore_ascii_case("chunked") {
-            chunked = true;
-        } else if k.eq_ignore_ascii_case("content-length") {
-            length = v.trim().parse::<usize>().ok();
-        }
-    }
+    let (chunked, length) = framing(lines);
     let body = if chunked {
         dechunk(rest)?
     } else if let Some(len) = length {
@@ -197,10 +203,38 @@ fn parse(raw: &[u8]) -> Option<Reply> {
     })
 }
 
+/// Whether the headers say the body is chunked, and the last `content-length` they give.
+fn framing<'a>(lines: impl Iterator<Item = &'a str>) -> (bool, Option<usize>) {
+    let mut chunked = false;
+    let mut length = None;
+    for (key, value) in lines.filter_map(|line| line.split_once(':')) {
+        if key.eq_ignore_ascii_case("transfer-encoding")
+            && value.trim().eq_ignore_ascii_case("chunked")
+        {
+            chunked = true;
+        } else if key.eq_ignore_ascii_case("content-length") {
+            length = value.trim().parse::<usize>().ok();
+        }
+    }
+    (chunked, length)
+}
+
+/// Skip the optional trailers and the empty line that ends a chunked message; `None` when it is cut short.
+fn skip_trailers(mut rest: &[u8]) -> Option<()> {
+    loop {
+        let eol = rest.windows(2).position(|item| item == b"\r\n")?;
+        let line = rest.get(..eol)?;
+        rest = rest.get(eol.saturating_add(2)..)?;
+        if line.is_empty() {
+            return Some(());
+        }
+    }
+}
+
 fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     loop {
-        let eol = rest.windows(2).position(|w| w == b"\r\n")?;
+        let eol = rest.windows(2).position(|item| item == b"\r\n")?;
         let size = usize::from_str_radix(
             std::str::from_utf8(rest.get(..eol)?)
                 .ok()?
@@ -210,17 +244,10 @@ fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
             16,
         )
         .ok()?;
-        rest = rest.get(eol + 2..)?;
+        rest = rest.get(eol.saturating_add(2)..)?;
         if size == 0 {
-            // optional trailers, then the empty line that ends the message
-            loop {
-                let eol = rest.windows(2).position(|w| w == b"\r\n")?;
-                let line = rest.get(..eol)?;
-                rest = rest.get(eol + 2..)?;
-                if line.is_empty() {
-                    return Some(out);
-                }
-            }
+            skip_trailers(rest)?;
+            return Some(out);
         }
         out.extend_from_slice(rest.get(..size)?);
         rest = rest.get(size..)?.strip_prefix(b"\r\n")?;
@@ -289,16 +316,25 @@ mod tests {
         listen(&listener, 0).unwrap();
         let mut held = Vec::new();
         for _ in 0..8 {
-            let c = socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap();
-            ioctl_fionbio(&c, true).unwrap();
-            if connect(&c, &addr).is_ok() {
-                held.push(c);
+            let item = socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap();
+            ioctl_fionbio(&item, true).unwrap();
+            if connect(&item, &addr).is_ok() {
+                held.push(item);
             }
         }
         assert!(held.len() < 8, "the backlog filled up");
 
         assert_eq!(
-            request(&sock, "GET", "/", &[], None, Duration::from_millis(50)),
+            request(
+                &sock,
+                &Call {
+                    method: "GET",
+                    path: "/",
+                    headers: &[],
+                    body: None
+                },
+                Duration::from_millis(50)
+            ),
             None
         );
     }
@@ -309,14 +345,11 @@ mod tests {
         let sock = dir.path().join("s.sock");
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         let peer = std::thread::spawn(move || {
-            let (mut s, _) = listener.accept().unwrap();
+            let (mut text, _) = listener.accept().unwrap();
             let mut buf = vec![0_u8; 64 * 1024];
             let mut got = 0;
-            while let Ok(n) = s.read(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                got += n;
+            while let Ok(count @ 1..) = text.read(&mut buf) {
+                got += count;
                 // a slow reader is the case under test; each read is quicker than the idle timeout
                 #[expect(
                     clippy::disallowed_methods,
@@ -324,7 +357,7 @@ mod tests {
                 )]
                 std::thread::sleep(Duration::from_millis(30));
             }
-            let _written = s
+            let _written = text
                 .write_all(b"HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n")
                 .is_ok();
             got
@@ -335,10 +368,12 @@ mod tests {
         assert_eq!(
             request(
                 &sock,
-                "POST",
-                "/",
-                &[],
-                Some(&body),
+                &Call {
+                    method: "POST",
+                    path: "/",
+                    headers: &[],
+                    body: Some(&body)
+                },
                 Duration::from_millis(50)
             ),
             None

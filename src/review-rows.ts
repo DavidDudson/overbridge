@@ -1,13 +1,6 @@
 import type { PrRow } from "./pr-rows";
 import { type Held, keptFindings, readHeld } from "./review-held";
-import { ReviewStatus, type State, tryReadState } from "./state";
-
-/** What the reviews table of @prs shows about a request that has a review environment. */
-export interface ReviewInfo {
-  status: ReviewStatus;
-  kept: number;
-  total: number;
-}
+import { type State, tryReadState } from "./state";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 

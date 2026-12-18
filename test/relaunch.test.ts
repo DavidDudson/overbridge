@@ -132,6 +132,9 @@ describe("relaunch", () => {
     expect(f.tmux.some((c) => c.includes("kill-window"))).toBe(false);
   });
 
+});
+
+describe("relaunch permissions and fallbacks", () => {
   test("an agent may set only the shorthands; the user may set env and agent arguments", () => {
     addWorkspace("ws1");
     const wide = launchFromFlags({ env: ["A=1"], args: ["--permission-mode", "bypassPermissions"] });

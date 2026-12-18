@@ -18,19 +18,19 @@ const CAUSES: [(&str, &str); 8] = [
 ];
 
 /// The recorded wait by cause, largest first, then the unattributed rest; empty when nothing waited.
-fn cause_text(p: &Value) -> String {
-    let waits = p.get("waitsMs");
+fn cause_text(path: &Value) -> String {
+    let waits = path.get("waitsMs");
     let mut causes: Vec<(&str, f64)> = CAUSES
         .iter()
         .filter_map(|(key, label)| {
-            let ms = waits.map_or(0.0, |w| field(w, key));
+            let ms = waits.map_or(0.0, |weight| field(weight, key));
             (ms > 0.0).then_some((*label, ms))
         })
         .collect();
-    causes.sort_by(|a, b| b.1.total_cmp(&a.1));
+    causes.sort_by(|first, second| second.1.total_cmp(&first.1));
     let rest = [
-        ("unattributed", field(p, "unattributedMs")),
-        ("recorded before causes", field(p, "untrackedMs")),
+        ("unattributed", field(path, "unattributedMs")),
+        ("recorded before causes", field(path, "untrackedMs")),
     ];
     causes.extend(rest.into_iter().filter(|(_, ms)| *ms > 0.0));
     causes
@@ -42,48 +42,50 @@ fn cause_text(p: &Value) -> String {
 
 /// Plain-text check queue pressure by hour; empty when there were no runs.
 #[must_use]
-pub fn lines(p: &Value) -> Vec<String> {
-    if field(p, "runs") <= 0.0 {
+pub fn lines(path: &Value) -> Vec<String> {
+    if field(path, "runs") <= 0.0 {
         return Vec::new();
     }
-    let cap = p.get("maxParallel").and_then(Value::as_f64);
+    let cap = path.get("maxParallel").and_then(Value::as_f64);
     let split = cap.map_or_else(
         || "; set check-queue.max-parallel for the cap/gate split".to_owned(),
-        |c| {
+        |ch| {
             format!(
                 "; cap (max-parallel {}) {}, gate (load/CPU/order) {}",
-                js_str(c),
-                duration(field(p, "capMs")),
-                duration(field(p, "gateMs"))
+                js_str(ch),
+                duration(field(path, "capMs")),
+                duration(field(path, "gateMs"))
             )
         },
     );
     let mut out = vec![format!(
         "queue: {} runs, {} waited {}, deepest queue {}{split}",
-        js_str(field(p, "runs")),
-        js_str(field(p, "waited")),
-        duration(field(p, "queuedMs")),
-        js_str(field(p, "maxDepth")),
+        js_str(field(path, "runs")),
+        js_str(field(path, "waited")),
+        duration(field(path, "queuedMs")),
+        js_str(field(path, "maxDepth")),
     )];
-    let causes = cause_text(p);
+    let causes = cause_text(path);
     if !causes.is_empty() {
         out.push(format!("wait by cause: {causes}"));
     }
-    let hours = p.get("hours").and_then(Value::as_array);
-    for h in hours.into_iter().flatten() {
-        let waits = h.get("waitsMs");
-        let heavy = waits.map_or(0.0, |w| field(w, "heavy") + field(w, "headOfLine"));
-        let waited = field(h, "waited");
+    let hours = path.get("hours").and_then(Value::as_array);
+    for head in hours.into_iter().flatten() {
+        let waits = head.get("waitsMs");
+        let heavy = waits.map_or(0.0, |weight| {
+            field(weight, "heavy") + field(weight, "headOfLine")
+        });
+        let waited = field(head, "waited");
         let depth = if waited > 0.0 {
-            to_fixed(field(h, "depthSum") / waited, 1)
+            to_fixed(field(head, "depthSum") / waited, 1)
         } else {
             "0".to_owned()
         };
         let gate = if cap.is_some() {
             format!(
                 " cap {} gate {}",
-                duration(field(h, "capMs")),
-                duration(field(h, "gateMs"))
+                duration(field(head, "capMs")),
+                duration(field(head, "gateMs"))
             )
         } else {
             String::new()
@@ -95,11 +97,11 @@ pub fn lines(p: &Value) -> Vec<String> {
         };
         out.push(format!(
             "  {}h {} runs {} waited {} depth {depth} (max {}){gate}{held}",
-            pad_start(&js_str(field(h, "hour")), 2).replace(' ', "0"),
-            pad_start(&js_str(field(h, "runs")), 4),
+            pad_start(&js_str(field(head, "hour")), 2).replace(' ', "0"),
+            pad_start(&js_str(field(head, "runs")), 4),
             pad_start(&js_str(waited), 4),
-            pad_start(&duration(field(h, "queuedMs")), 8),
-            js_str(field(h, "maxDepth")),
+            pad_start(&duration(field(head, "queuedMs")), 8),
+            js_str(field(head, "maxDepth")),
         ));
     }
     out
@@ -113,7 +115,7 @@ mod tests {
 
     #[test]
     fn a_capped_queue_prints_the_split_causes_by_size_and_heavy_held_time() {
-        let p = json!({
+        let path = json!({
             "runs": 4, "waited": 2, "queuedMs": 3000, "maxDepth": 2, "capMs": 1000, "gateMs": 2000,
             "waitsMs": {"heavy": 500, "load": 1500, "parallel": 1000},
             "unattributedMs": 0, "untrackedMs": 250, "maxParallel": 2,
@@ -123,7 +125,7 @@ mod tests {
             }]
         });
         assert_eq!(
-            lines(&p),
+            lines(&path),
             [
                 "queue: 4 runs, 2 waited 3.0s, deepest queue 2; cap (max-parallel 2) 1.0s, gate (load/CPU/order) 2.0s",
                 "wait by cause: load 1.5s, max-parallel 1.0s, heavy slot (heavy-max-parallel) 500ms, recorded before causes 250ms",

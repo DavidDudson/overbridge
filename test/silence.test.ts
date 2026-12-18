@@ -3,9 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { carrySeenAt, isSilenced, parseMentions, parseStore, readMentions, readStore, type SilenceStore, silencedSince, toggled, watchedUrls } from "../src/silence";
-import { isGithubItem, mentionCommand, mentionQuery, mentionsUser, newestMention, parseMentionReply, scanMentions, URLS_PER_QUERY } from "../src/mention-scan";
-import { keepNewest, listedRows, listedUrls, MENTION_MAX_AGE_MS, MENTION_REFRESH_MS, mentionScanError, mentionSignature, refreshMentions, refreshMentionsServed, spawnMentionRefresh, toggleMessage, toggleSilence } from "../src/silence-refresh";
-import { serverScanMentions } from "../src/server-client";
+import { listedRows, listedUrls, MENTION_REFRESH_MS, mentionScanError, spawnMentionRefresh, toggleMessage, toggleSilence } from "../src/silence-refresh";
 import { prBadgeFromCache, prListBadge, workBadgeFromCache } from "../src/my-badges";
 import { readPrList, refreshPrList, renderPrList } from "../src/prlist-run";
 import { renderWorklist } from "../src/worklist-run";
@@ -14,7 +12,6 @@ import { prsView } from "../src/prs-view";
 import { reviewsView } from "../src/reviews-view";
 import type { PrRow } from "../src/pr-rows";
 import type { RunResult } from "../src/util";
-import type { JsonObject } from "../src/json";
 
 const URL_A = "https://github.com/o/r/pull/1";
 const URL_B = "https://github.com/o/r/issues/2";
@@ -124,86 +121,6 @@ describe("watchedUrls and carrySeenAt", () => {
   });
 });
 
-describe("mention scan", () => {
-  test("matches a handle, not an email, a path or a longer handle", () => {
-    expect(mentionsUser("cc @DavidDudson please", "daviddudson")).toBe(true);
-    expect(mentionsUser("@DavidDudson: look", "DavidDudson")).toBe(true);
-    expect(mentionsUser("mail a@DavidDudson.com", "DavidDudson")).toBe(false);
-    expect(mentionsUser("see @DavidDudson-bot", "DavidDudson")).toBe(false);
-    expect(mentionsUser("org/@DavidDudson", "DavidDudson")).toBe(false);
-  });
-
-  test("passes URLs as variables, never in the query text", () => {
-    const cmd = mentionCommand([URL_A, URL_B]);
-    expect(mentionQuery(2)).toContain("$u1:URI!");
-    expect(cmd.join(" ")).not.toContain(`url:"${URL_A}"`);
-    expect(cmd).toContain(`u1=${URL_B}`);
-  });
-
-  test("newest mention by someone else wins; the user's own comments do not count", () => {
-    const texts = [
-      { author: "amy", body: "@me hi", createdAt: T0 },
-      { author: "me", body: "@me note to self", createdAt: T2 },
-      { author: "bob", body: "@me ping", createdAt: T1 },
-      { author: "cat", body: "no mention", createdAt: T2 },
-    ];
-
-    expect(newestMention(texts, "me")).toBe(T1);
-    expect(newestMention([], "me")).toBeUndefined();
-  });
-
-  test("reads issue comments, review bodies and review comments", () => {
-    const reply = {
-      data: {
-        m0: { comments: { nodes: [] }, reviews: { nodes: [{ author: { login: "bob" }, body: "", createdAt: T0, comments: { nodes: [{ author: { login: "bob" }, body: "@me here", createdAt: T2 }] } }] } },
-        m1: { comments: { nodes: [{ author: { login: "amy" }, body: "@me", createdAt: T1 }] } },
-        m2: null,
-      },
-    };
-
-    expect(parseMentionReply(JSON.stringify(reply), [URL_A, URL_B, "https://github.com/o/r/issues/3"], "me")).toEqual(new Map([[URL_A, T2], [URL_B, T1]]));
-  });
-
-  test("a reply with no data fails with GitHub's message", () => {
-    expect(() => parseMentionReply(JSON.stringify({ errors: [{ message: "bad credentials" }] }), [URL_A], "me")).toThrow("bad credentials");
-    expect(() => parseMentionReply("<html>", [URL_A], "me")).toThrow("not JSON");
-  });
-
-  test("a published review is dated by when it was published, not when its draft started", () => {
-    const reply = { data: { m0: { comments: { nodes: [] }, reviews: { nodes: [{ author: { login: "bob" }, body: "@me look", createdAt: T0, publishedAt: T2, comments: { nodes: [] } }] } } } };
-
-    expect(parseMentionReply(JSON.stringify(reply), [URL_A], "me").get(URL_A)).toBe(T2);
-  });
-
-  test("keeps a mention that scrolled out of the scan window, and drops URLs no longer watched", () => {
-    expect(keepNewest(new Map([[URL_A, T1], ["https://github.com/o/r/pull/9", T1]]), new Map([[URL_B, T2]]), [URL_A, URL_B])).toEqual(new Map([[URL_A, T1], [URL_B, T2]]));
-    expect(keepNewest(new Map([[URL_A, T2]]), new Map([[URL_A, T1]]), [URL_A]).get(URL_A)).toBe(T2);
-  });
-
-  test("a page where one item errored still reads the others", () => {
-    const partial = JSON.stringify({ data: { m0: { comments: { nodes: [{ author: { login: "x" }, body: "@me", createdAt: T1 }] } }, m1: null }, errors: [{ message: "Could not resolve to a node" }] });
-    expect(scanMentions([URL_A, URL_B], "me", () => ({ ok: false, code: 1, stdout: partial, stderr: "Could not resolve to a node" })).get(URL_A)).toBe(T1);
-    expect(isGithubItem(URL_A)).toBe(true);
-    expect(isGithubItem("https://jira.example/browse/ENG-1")).toBe(false);
-  });
-
-  test("pages the URLs and reports gh's error", () => {
-    const urls = Array.from({ length: URLS_PER_QUERY + 1 }, (_, i) => `https://github.com/o/r/issues/${i}`);
-    const calls: string[][] = [];
-
-    const found = scanMentions(urls, "me", (cmd) => {
-      calls.push(cmd);
-
-      return ok(JSON.stringify({ data: { m0: { comments: { nodes: [{ author: { login: "x" }, body: "@me", createdAt: T1 }] } } } }));
-    });
-
-    expect(calls).toHaveLength(2);
-    expect(found.get(urls[0]!)).toBe(T1);
-    expect(found.get(urls[URLS_PER_QUERY]!)).toBe(T1);
-    expect(() => scanMentions([URL_A], "me", () => ({ ok: false, code: 1, stdout: "", stderr: "HTTP 502\nmore" }))).toThrow("gh api graphql failed: HTTP 502");
-  });
-});
-
 describe("badges leave out silenced rows", () => {
   test("PR list badge", () => {
     const silenced = (r: { url: string }) => r.url === URL_A;
@@ -228,11 +145,11 @@ describe("views draw a silenced row dim with a bell", () => {
     expect(strip(prsView.render([pr()], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
     expect(strip(prsView.render([pr()], view))).not.toContain("󰂛");
     expect(strip(reviewsView.render([pr({ group: "team" })], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
-    expect(strip(renderPrList("reviews", [], 0, 0, 12, 120))).toContain("x silence");
+    expect(strip(renderPrList("reviews", [], { selected: 0, offset: 0, height: 12, width: 120 }))).toContain("x silence");
   });
 
   test("work", () => {
-    const out = strip(renderWorklist(rank([work()]), 9, 0, 12, 120, "", [], "", Date.parse(T2), new Set([URL_B])));
+    const out = strip(renderWorklist(rank([work()]), { selected: 9, offset: 0, height: 12, width: 120, message: "", notes: [], filter: "", now: Date.parse(T2), silenced: new Set([URL_B]) }));
     expect(out).toContain("󰂛 Issue");
     expect(out).toContain("x silence");
   });
@@ -261,13 +178,18 @@ describe("on disk", () => {
     expect(toggleSilence({ url: URL_B }, new Date(T1))).toBe("silenced");
     expect(readStore().get(URL_B)).toEqual({ state: "silenced", at: new Date(T1).toISOString() });
 
-    const runner = (cmd: string[]): RunResult =>
-      cmd.includes("user") ? ok("me\n") : ok(JSON.stringify({ data: { m0: { comments: { nodes: [{ author: { login: "amy" }, body: "@me", createdAt: T2 }] } }, m1: null } }));
-
-    const cache = refreshMentions(5, runner);
-    expect(cache.mentions.get(URL_B)).toBe(T2);
+    // the scan (Rust: `silence refresh`) writes mentions.json; a mention newer than the silence lifts it
+    writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 5, mentions: { [URL_B]: T2 } }));
+    expect(readMentions().mentions.get(URL_B)).toBe(T2);
     expect(isSilenced({ url: URL_B }, readStore(), readMentions().mentions)).toBe(false);
     expect(isSilenced({ url: URL_A, group: "team", seenAt: T0 }, readStore(), readMentions().mentions)).toBe(true);
+  });
+
+  test("a failed scan's error is shown as a pane footer, and a good one clears it", () => {
+    writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 5, mentions: {}, error: "gh api user failed: offline" }));
+    expect(mentionScanError()).toBe("error: mention scan failed: gh api user failed: offline");
+    writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 6, mentions: {} }));
+    expect(mentionScanError()).toBe("");
   });
 
   test("the reviews badge leaves out the team review on disk", () => {
@@ -320,88 +242,6 @@ describe("on disk", () => {
     expect([...readStore().keys()]).toEqual(["https://github.com/o/r/issues/77"]);
   });
 
-  test("a scan of the same items is skipped while it is young; an update or age scans again", () => {
-    let scans = 0;
-
-    const runner = (cmd: string[]): RunResult => {
-      if (!cmd.includes("user")) scans++;
-
-      return cmd.includes("user") ? ok("me\n") : ok(JSON.stringify({ data: { m0: null } }));
-    };
-
-    refreshMentions(1_000, runner);
-    expect(scans).toBe(1);
-    expect(refreshMentions(2_000, runner).at).toBe(1_000);
-    expect(scans).toBe(1);
-    writeFileSync(join(tmp, ".overbridge", "prlist-reviews.json"), JSON.stringify({ at: 1, rows: [pr({ group: "team", seenAt: T0, updatedAt: T2 })] }));
-    refreshMentions(3_000, runner);
-    expect(scans).toBe(2);
-    refreshMentions(3_000 + MENTION_MAX_AGE_MS, runner);
-    expect(scans).toBe(3);
-    expect(mentionSignature([URL_A], [pr({ updatedAt: T2 })])).toBe(`${URL_A} ${T2}`);
-  });
-
-  test("a failed scan keeps the last mentions and records why", () => {
-    writeFileSync(join(tmp, ".overbridge", "mentions.json"), JSON.stringify({ at: 1, mentions: { [URL_A]: T1 } }));
-    const cache = refreshMentions(5, () => ({ ok: false, code: 1, stdout: "", stderr: "offline" }));
-    expect(cache).toEqual({ at: 5, mentions: new Map([[URL_A, T1]]), error: "gh api user failed: offline" });
-    expect(mentionScanError()).toBe("error: mention scan failed: gh api user failed: offline");
-    refreshMentions(6, (cmd) => ok(cmd.includes("user") ? "me\n" : JSON.stringify({ data: {} })));
-    expect(mentionScanError()).toBe("");
-  });
-
-  test("a scan the server answers is recorded without a gh call; a failed one is recorded as failed; no server runs gh", async () => {
-    const noGh = (): RunResult => {
-      throw new Error("gh must not run");
-    };
-
-    const served = await refreshMentionsServed(5, noGh, async (urls) => new Map([[urls[0] ?? "", T2]]));
-    expect(served.mentions).toEqual(new Map([[URL_A, T2]]));
-    expect(readMentions().mentions.get(URL_A)).toBe(T2);
-
-    const failed = await refreshMentionsServed(5 + MENTION_MAX_AGE_MS, noGh, async () => new Error("GitHub rate limit"));
-    expect(failed).toEqual({ at: 5 + MENTION_MAX_AGE_MS, mentions: new Map([[URL_A, T2]]), error: "GitHub rate limit" });
-
-    let local = 0;
-
-    const runner = (cmd: string[]): RunResult => {
-      local++;
-
-      return cmd.includes("user") ? ok("me\n") : ok(JSON.stringify({ data: { m0: null } }));
-    };
-
-    await refreshMentionsServed(6 + 2 * MENTION_MAX_AGE_MS, runner, async () => undefined);
-    expect(local).toBe(2);
-  });
-});
-
-interface ScanReply {
-  status: number;
-  body: JsonObject;
-}
-
-describe("serverScanMentions", () => {
-  test("only the route's own 502 is a failed scan; the proxy's 502 leaves the local scan to run", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "overbridge-scan-sock-"));
-    let reply: ScanReply = { status: 502, body: { error: "GitHub rate limit", scanned: false } };
-    const sock = join(dir, "s.sock");
-    const server = Bun.serve({ unix: sock, fetch: () => Response.json(reply.body, { status: reply.status }) });
-
-    try {
-      const failed = await serverScanMentions([URL_A], { sock, start: false });
-      expect(failed).toBeInstanceOf(Error);
-      expect(failed instanceof Error ? failed.message : undefined).toBe("GitHub rate limit");
-
-      reply = { status: 502, body: { error: "upstream unavailable" } };
-      expect(await serverScanMentions([URL_A], { sock, start: false })).toBeUndefined();
-
-      reply = { status: 200, body: { mentions: { [URL_A]: T2 } } };
-      expect(await serverScanMentions([URL_A], { sock, start: false })).toEqual(new Map([[URL_A, T2]]));
-    } finally {
-      await server.stop(true);
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });
 
 describe("toggleMessage", () => {

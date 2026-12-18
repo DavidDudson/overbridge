@@ -58,27 +58,34 @@ export function parseLines(text: string): [number, number] | undefined {
   return m && start >= 1 && end >= start ? [start, end] : undefined;
 }
 
+/** What is wrong with the `--file` and `--why` of a risk mark, if anything. */
+function fieldProblem(file: string, why: string): string | undefined {
+  if (!file) return 'local-review risk needs --file <path in the repo>, such as --file src/app.ts';
+
+  if (!why) return 'local-review risk needs --why "<what makes this chunk risky, in one line>"';
+
+  return lineProblem("why", why) ?? lineProblem("file", file);
+}
+
+/** The repo a risk mark names, or the only claimed repo when it names none; undefined when that is not one of `repos`. */
+function pickRepo(named: string | undefined, repos: readonly string[]): string | undefined {
+  const repo = named?.trim() || (repos.length === 1 ? repos[0] : undefined);
+
+  return repo && repos.includes(repo) ? repo : undefined;
+}
+
 export function parseRisk(request: RiskRequest, repos: readonly string[], existing: number): RiskParse {
   const file = (request.file?.trim() ?? "").replace(/^(\.\/)+/, "");
   const why = request.why?.trim() ?? "";
-
-  if (!file) {
-    return { ok: false, error: 'local-review risk needs --file <path in the repo>, such as --file src/app.ts' };
-  }
-
-  if (!why) {
-    return { ok: false, error: 'local-review risk needs --why "<what makes this chunk risky, in one line>"' };
-  }
-
-  const problem = lineProblem("why", why) ?? lineProblem("file", file);
+  const problem = fieldProblem(file, why);
 
   if (problem) {
     return { ok: false, error: problem };
   }
 
-  const repo = request.repo?.trim() || (repos.length === 1 ? repos[0] : undefined);
+  const repo = pickRepo(request.repo, repos);
 
-  if (!repo || !repos.includes(repo)) {
+  if (!repo) {
     return { ok: false, error: `local-review risk needs --repo, one of ${repos.join(", ") || "(no claimed repo)"}; got ${request.repo ?? "none"}` };
   }
 

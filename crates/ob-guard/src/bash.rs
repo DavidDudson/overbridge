@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use ob_shellview::js::{group, is_match, re, replace_with};
 use ob_shellview::{backticked_data, cd_target, command_invocations, path_view, shell_view};
 use regress::Regex;
@@ -18,7 +18,7 @@ use crate::refusals::{
 };
 use crate::rules::{AGENTS_MANAGED, AGY_BASH_RULES, BASH_RULES, GH_WRITES, REVIEW_BLOCK};
 use crate::suggest::{suggest_check, unchecked_tool};
-use crate::tools::{Agent, GhNudge, Scope, Verdict, propose_hint, root_config};
+use crate::tools::{Agent, GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
 /// Absolute, home-relative or parent-relative path tokens in a shell command.
 static PATH_TOKEN: LazyLock<Regex> =
@@ -34,7 +34,7 @@ static GH_READ: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The Bash call's verdict.
-pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
+pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
     let ctx = scope.ctx;
     let cwd = scope.cwd();
 
@@ -65,11 +65,11 @@ pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
     let home = ctx.home.to_string_lossy();
     let mut advice: Vec<String> = Vec::new();
 
-    for (i, each) in all.iter().enumerate() {
+    for (idx, each) in all.iter().enumerate() {
         let with_home = replace_with(&HOME_VAR, each, true, |_| home.to_string());
 
         // only the Bash command is shell text; an agy script literal keeps every string visible
-        if let Some(reason) = shell_reason(&with_home, scope, &cwd, &mut advice, i == 0) {
+        if let Some(reason) = shell_reason(&with_home, scope, &cwd, &mut advice, idx == 0) {
             return reason;
         }
     }
@@ -85,7 +85,10 @@ pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
 
     all.iter()
         .find_map(|each| check_wait_refusal(&shell_view(each), background))
-        .map_or_else(|| advised(&advice), |r| Verdict::Block(r.to_owned()))
+        .map_or_else(
+            || advised(&advice),
+            |pattern| Verdict::Block(pattern.to_owned()),
+        )
 }
 
 /// Allow, with the advice the rules gave on the way (a later block wins over it, as in the TypeScript guard).
@@ -123,7 +126,7 @@ fn shell_reason(
     };
     let block = |reason: String| Some(Verdict::Block(reason));
 
-    if let Some((_, reason)) = BASH_RULES.iter().find(|(r, _)| is_match(r, &view)) {
+    if let Some((_, reason)) = BASH_RULES.iter().find(|(rule, _)| is_match(rule, &view)) {
         return block(reason.clone());
     }
 
@@ -149,7 +152,7 @@ fn shell_reason(
 
     let calls_overbridge = calls
         .iter()
-        .any(|c| matches!(c.program.as_str(), "overbridge" | "ws"));
+        .any(|call| matches!(call.program.as_str(), "overbridge" | "ws"));
 
     if let Some(wrapper) = is_shell
         .then(|| wrapper_refusal(&view, calls_overbridge))
@@ -170,8 +173,8 @@ fn shell_reason(
 
     let invocations: Vec<Vec<String>> = calls
         .iter()
-        .filter(|c| matches!(c.program.as_str(), "overbridge" | "ws"))
-        .map(|c| c.args.clone())
+        .filter(|call| matches!(call.program.as_str(), "overbridge" | "ws"))
+        .map(|call| call.args.clone())
         .collect();
     let native = if is_shell && ctx.agent != Agent::Agy {
         crate::native::verdict(
@@ -184,7 +187,7 @@ fn shell_reason(
             },
         )
     } else {
-        crate::native::NativeVerdict::default()
+        crate::native::Verdict::default()
     };
 
     if let Some(reason) = native.block {
@@ -193,12 +196,14 @@ fn shell_reason(
 
     advice.extend(native.advice);
 
-    if ctx.review && GH_WRITES.iter().any(|r| is_match(r, cmd)) {
+    if ctx.setting == Setting::Review && GH_WRITES.iter().any(|pattern| is_match(pattern, cmd)) {
         return block(REVIEW_BLOCK.to_owned());
     }
 
     if ctx.agent == Agent::Agy
-        && let Some((_, reason)) = AGY_BASH_RULES.iter().find(|(r, _)| is_match(r, cmd))
+        && let Some((_, reason)) = AGY_BASH_RULES
+            .iter()
+            .find(|(pattern, _)| is_match(pattern, cmd))
     {
         return block((*reason).to_owned());
     }
@@ -206,13 +211,13 @@ fn shell_reason(
     match deny::first_match(&ctx.deny, cmd) {
         Ok(Some(reason)) => return block(reason.to_owned()),
         Ok(None) => {}
-        Err(e) => return block(format!("internal error, blocking to be safe: {e}")),
+        Err((rule, err)) => return block(unreadable_rule(rule, &err)),
     }
 
     if let Some(other) = OTHER_WS
         .find(&view)
-        .and_then(|m| group(&m, &view, 1))
-        .filter(|o| *o != ctx.ws)
+        .and_then(|matched| group(&matched, &view, 1))
+        .filter(|opts| *opts != ctx.ws)
     {
         return block(format!(
             "workspace {} cannot act on workspace {other}",
@@ -228,7 +233,9 @@ fn shell_reason(
     match &ctx.gh_nudge {
         GhNudge::Off => None,
         GhNudge::Unrecorded => is_match(&GH_READ, &view).then_some(Verdict::Deferred("gh nudge")),
-        GhNudge::Record(n) => crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, n).map(Verdict::Block),
+        GhNudge::Record(name) => {
+            crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, name).map(Verdict::Block)
+        }
     }
 }
 
@@ -253,7 +260,7 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     for (piece, sep) in pieces {
         let tokens: Vec<&str> = PATH_TOKEN
             .find_iter(piece)
-            .filter_map(|m| group(&m, piece, 1))
+            .filter_map(|matched| group(&matched, piece, 1))
             .collect();
         let named = dirs
             .iter()
@@ -274,29 +281,34 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
         }
 
         if let Some(target) = cd_target(piece) {
-            let moved: Vec<PathBuf> = dirs.iter().map(|d| scope.expand_in(d, &target)).collect();
+            let moved: Vec<PathBuf> = dirs
+                .iter()
+                .map(|dep| scope.expand_in(dep, &target))
+                .collect();
 
-            if let Some(bad) = moved.iter().find(|m| scope.foreign(m)) {
+            if let Some(bad) = moved.iter().find(|matched| scope.foreign(matched)) {
                 return Some(outside(scope, bad));
             }
 
             dirs = if sep == Some("&&") {
                 moved
             } else {
-                let mut all = dirs;
-
-                for m in moved {
-                    if !all.contains(&m) {
-                        all.push(m);
-                    }
-                }
-
-                all
+                union_dirs(dirs, moved)
             };
         }
     }
 
     None
+}
+
+/// `dirs` followed by each of `moved` it lacks.
+fn union_dirs(mut dirs: Vec<PathBuf>, moved: Vec<PathBuf>) -> Vec<PathBuf> {
+    for matched in moved {
+        if !dirs.contains(&matched) {
+            dirs.push(matched);
+        }
+    }
+    dirs
 }
 
 /// The repo a command in `cwd` belongs to: the first folder under the workspace, else the workspace's only repo, else a placeholder.
@@ -305,18 +317,18 @@ fn repo_of(scope: &Scope<'_>, cwd: &Path) -> String {
         .strip_prefix(&scope.ws_path)
         .ok()
         .and_then(|rel| rel.components().next())
-        .and_then(|c| c.as_os_str().to_str())
-        .filter(|f| !f.starts_with('.'))
-        .filter(|f| {
+        .and_then(|call| call.as_os_str().to_str())
+        .filter(|file| !file.starts_with('.'))
+        .filter(|file| {
             scope
                 .ctx
                 .repos
                 .as_ref()
-                .is_none_or(|repos| repos.iter().any(|r| r == f))
+                .is_none_or(|repos| repos.iter().any(|reason| reason == file))
         });
 
     match (first, scope.ctx.repos.as_deref()) {
-        (Some(f), _) => f.to_owned(),
+        (Some(file), _) => file.to_owned(),
         (None, Some([only])) => only.clone(),
         _ => "<repo>".to_owned(),
     }
@@ -326,10 +338,18 @@ fn repo_of(scope: &Scope<'_>, cwd: &Path) -> String {
 fn unchecked_reason(exact: Option<&String>, unchecked: &str, repo: &str) -> String {
     let instead = exact.map_or_else(
         || format!("run it as `overbridge check {repo} -- <the same command>`"),
-        |e| format!("run exactly: `{e}`"),
+        |err| format!("run exactly: `{err}`"),
     );
 
     format!(
         "{unchecked} is a compile or test run, so it goes through the check queue, where it waits behind every workspace's checks instead of loading the machine beside them: {instead}. Package runners (bunx, npx, pnpm dlx, bun x) are not needed: a check runs package bins by name, and builds go through `--graph-build`, one project at a time in dependency order. A long-running server goes through `overbridge app`"
+    )
+}
+
+/// The block reason for a `guard.deny` pattern that does not compile.
+fn unreadable_rule(rule: &crate::config::Deny, err: &regress::Error) -> String {
+    format!(
+        "internal error, blocking to be safe: guard.deny pattern {}: {err}",
+        rule.regex
     )
 }

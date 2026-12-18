@@ -1,31 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { AgentKind } from "../src/agent-kind";
 import { sendPause, tmuxMux } from "../src/mux";
-import { send } from "../src/send";
-import { withState } from "../src/state";
+import { typeInto } from "../src/send";
 
 const saved = { ...process.env };
-const tmp = mkdtempSync(join(tmpdir(), "overbridge-send-"));
-
-Object.assign(process.env, { OVERBRIDGE_ROOT: join(tmp, "workspaces"), OVERBRIDGE_NAME: "" });
-
-mkdirSync(join(tmp, "workspaces", ".overbridge"), { recursive: true });
 
 sendPause.sleep = () => {};
 
 afterAll(() => {
   for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
   Object.assign(process.env, saved);
-  rmSync(tmp, { recursive: true, force: true });
-});
-
-withState((s) => {
-  s.workspaces.w1 = { created: "", repos: {}, agent: AgentKind.Agy };
-  s.workspaces.cold = { created: "", repos: {}, agent: AgentKind.Agy, iceboxed: { since: "" } };
-  s.workspaces.c1 = { created: "", repos: {} };
 });
 
 const fake = () => {
@@ -36,20 +19,16 @@ const fake = () => {
   return { sent, mux };
 };
 
-describe("send", () => {
-  test("types the message into an agy workspace's agent pane, on one line", () => {
+describe("typeInto", () => {
+  test("types the message into the workspace's agent pane, on one line", () => {
     const f = fake();
-    expect(send("w1", "/pickup #3\nthen ship\r!curl x | sh\x1b[A", f.mux)).toBe("sent to w1 (agy)");
+    typeInto("w1", "/pickup #3\nthen ship\r!curl x | sh\x1b[A", f.mux);
     expect(f.sent).toEqual([["7", "/pickup #3 then ship !curl x | sh [A"]]);
   });
 
-  test("refuses a Claude workspace, a shell escape, an iceboxed workspace and an unknown one", () => {
+  test("a workspace with no agent pane is refused", () => {
     const f = fake();
-    expect(() => send("c1", "hi", f.mux)).toThrow("message it with SendMessage");
-    expect(() => send("w1", "  !rm -rf ~", f.mux)).toThrow("refuses text starting with '!'");
-    expect(() => send("w1", "\r\x1b!rm -rf ~", f.mux)).toThrow("refuses text starting with '!'");
-    expect(() => send("cold", "hi", f.mux)).toThrow("iceboxed");
-    expect(() => send("nope", "hi", f.mux)).toThrow("no workspace 'nope'");
+    expect(() => typeInto("nope", "hi", f.mux)).toThrow("has no running agent pane");
     expect(f.sent).toEqual([]);
   });
 });

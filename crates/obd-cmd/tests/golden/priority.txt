@@ -1,0 +1,3 @@
+workspace  class  nice  background  procs  stuck
+alpha      low    9     yes         3      0
+beta       high   1     no          12     2 (restart to raise)

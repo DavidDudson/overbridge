@@ -1,11 +1,6 @@
 //! `overbridge prs refresh` and `reviews refresh` over the fixture in `tests/prlist`, with its fake `gh` script: the files in
 //! `tests/prlist/expected` are what the TypeScript CLI writes and sends (`test/prlist-refresh-parity.test.ts` fails when they go stale).
 
-#![expect(
-    clippy::unwrap_used,
-    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
-)]
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,14 +38,22 @@ impl Script {
 }
 
 impl Gh for Script {
+    fn var(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+
     fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        let (_, args) = cmd.split_first().unwrap();
+        let (_, args) = cmd.split_first()?;
         let out = Command::new(fixture().join("bin/gh"))
             .args(args)
             .env("FAKE_GH", &self.fake)
             .output()
-            .unwrap();
+            .ok()?;
 
         Some(Done {
             ok: out.status.success(),
@@ -61,104 +64,119 @@ impl Gh for Script {
     }
 }
 
-fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
+type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
+fn copy(from: &Path, to: &Path) -> Fallible {
+    std::fs::create_dir_all(to)?;
+
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
         let target = to.join(entry.file_name());
 
-        if entry.file_type().unwrap().is_dir() {
-            copy(&entry.path(), &target);
+        if entry.file_type()?.is_dir() {
+            copy(&entry.path(), &target)?;
         } else {
-            std::fs::copy(entry.path(), target).unwrap();
+            std::fs::copy(entry.path(), target)?;
         }
     }
+
+    Ok(())
 }
 
-fn root() -> (tempfile::TempDir, Env) {
-    let dir = tempfile::tempdir().unwrap();
+fn root() -> Fallible<(tempfile::TempDir, Env)> {
+    let dir = tempfile::tempdir()?;
     let root = dir.path().join("root");
 
-    copy(&fixture().join("root"), &root);
+    copy(&fixture().join("root"), &root)?;
 
     let env = Env {
         cwd: root.clone(),
-        root: root.canonicalize().unwrap(),
+        root: root.canonicalize()?,
         name: None,
     };
 
-    (dir, env)
+    Ok((dir, env))
 }
 
-fn replace_all(re: &Regex, text: &str, with: impl Fn(&str) -> String) -> String {
+fn replace_all(re: &Regex, text: &str, with: impl Fn(&str) -> String) -> Fallible<String> {
     let mut out = String::new();
     let mut at = 0;
 
-    for m in re.find_iter(text) {
-        let key = m.group(1).unwrap();
+    for module in re.find_iter(text) {
+        let key = module.group(1).ok_or("a key group")?;
 
-        out.push_str(text.get(at..key.end).unwrap());
-        out.push_str(&with(text.get(m.range()).unwrap()));
-        at = m.end();
+        out.push_str(text.get(at..key.end).ok_or("text before the key")?);
+        out.push_str(&with(text.get(module.range()).ok_or("the match")?));
+        at = module.end();
     }
-    out.push_str(text.get(at..).unwrap());
+    out.push_str(text.get(at..).ok_or("text after the last match")?);
 
-    out
+    Ok(out)
 }
 
 /// The clock is the only thing that differs between two runs.
-fn unclocked(text: &str) -> String {
-    let times = Regex::new(r#"("(?:at|fullAt|realAt)": ?)\d+"#).unwrap();
-    let seen = Regex::new(r#"("seenAt": ?")(?!1999)[^"]*""#).unwrap();
-    let text = replace_all(&times, text, |_| "0".to_owned());
+fn unclocked(text: &str) -> Fallible<String> {
+    let times = Regex::new(r#"("(?:at|fullAt|realAt)": ?)\d+"#).map_err(|err| err.to_string())?;
+    let seen = Regex::new(r#"("seenAt": ?")(?!1999)[^"]*""#).map_err(|err| err.to_string())?;
+    let text = replace_all(&times, text, |_| "0".to_owned())?;
 
     replace_all(&seen, &text, |_| "NOW\"".to_owned())
 }
 
+/// `gh` with the environment variables `vars` and the fixed clock.
+struct Fixed<'a> {
+    gh: &'a dyn Gh,
+    vars: &'a [(&'a str, &'a str)],
+}
+
+impl Gh for Fixed<'_> {
+    fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
+        self.gh.run(cmd, limit)
+    }
+
+    fn var(&self, key: &str) -> Option<String> {
+        self.vars
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| (*value).to_owned())
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+}
+
 fn run(
     env: &Env,
-    gh: &Script,
+    gh: &dyn Gh,
     vars: &[(&str, &str)],
     kind: Kind,
     args: &[&str],
 ) -> (Exit, Vec<String>) {
-    let mut log = Vec::new();
-    let exit = run_with(
-        env,
-        gh,
-        &|k| {
-            vars.iter()
-                .find(|(n, _)| *n == k)
-                .map(|(_, v)| (*v).to_owned())
-        },
-        &|| NOW,
-        kind,
-        args,
-        &mut |line| log.push(line.to_owned()),
-    );
+    let (exit, line) = run_with(env, &Fixed { gh, vars }, kind, args);
 
-    (exit, log)
+    (exit, line.into_iter().collect())
 }
 
-fn expected(name: &str) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(fixture().join("expected").join(name)).unwrap())
-        .unwrap()
+fn expected(name: &str) -> Fallible<Value> {
+    Ok(serde_json::from_str(&std::fs::read_to_string(
+        fixture().join("expected").join(name),
+    )?)?)
 }
 
 #[test]
 fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
-    let (dir, env) = root();
+    let (dir, env) = root().unwrap();
     let config = dir.path().join("gh");
     let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
     let mut got = Vec::new();
 
-    for step in expected("steps.json").as_array().unwrap() {
+    for step in expected("steps.json").unwrap().as_array().unwrap() {
         let args: Vec<&str> = step["args"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|a| a.as_str().unwrap())
+            .map(|arg| arg.as_str().unwrap())
             .collect();
         let kind = if args[0] == "prs" {
             Kind::Prs
@@ -171,12 +189,12 @@ fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
             .as_object()
             .unwrap()
             .keys()
-            .map(|f| {
-                let text = std::fs::read_to_string(env.meta().join(f)).ok();
+            .map(|file| {
+                let text = std::fs::read_to_string(env.meta().join(file)).ok();
 
                 (
-                    f.clone(),
-                    text.map_or(Value::Null, |t| Value::String(unclocked(&t))),
+                    file.clone(),
+                    text.map_or(Value::Null, |item| Value::String(unclocked(&item).unwrap())),
                 )
             })
             .collect();
@@ -193,12 +211,17 @@ fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
         }));
     }
 
-    assert_eq!(Value::Array(got), expected("steps.json"));
+    assert_eq!(Value::Array(got), expected("steps.json").unwrap());
 }
 
 #[test]
 fn the_commands_are_the_ones_typescript_sends() {
-    let org = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    let org = |names: &[&str]| {
+        names
+            .iter()
+            .map(|count| (*count).to_owned())
+            .collect::<Vec<_>>()
+    };
     let got = json!({
         "search": search_command(&org(&["Acme", "b"]), 7, NOW).unwrap(),
         "searchNoOrgs": search_command(&[], 100, NOW).unwrap(),
@@ -210,12 +233,12 @@ fn the_commands_are_the_ones_typescript_sends() {
         "reviewSearch": review_search("me", Some("Acme")),
     });
 
-    assert_eq!(got, expected("commands.json"));
+    assert_eq!(got, expected("commands.json").unwrap());
 }
 
 #[test]
 fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
-    let (dir, env) = root();
+    let (dir, env) = root().unwrap();
     let config = dir.path().join("gh");
     let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
     let gh = Script::new("");
@@ -227,10 +250,6 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
     );
     assert_eq!(
         run(&env, &gh, &vars, Kind::Prs, &["now"]),
-        (Exit::Fallback, vec![])
-    );
-    assert_eq!(
-        run(&env, &gh, &[("GH_TOKEN", "t")], Kind::Reviews, &[]),
         (Exit::Fallback, vec![])
     );
     assert_eq!(
@@ -247,68 +266,196 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
 }
 
 #[test]
-fn a_root_config_it_cannot_honour_is_left_to_typescript_before_any_call() {
-    let base = "version: 1\ngithub-orgs: [Acme]\nwatch:\n  conditional-poll: false\n";
-    let cases = [
-        ("gates in defaults", "defaults:\n  ci:\n    gates: [lint]\n"),
-        (
-            "gates in an owner",
-            "owners:\n  me:\n    ci:\n      gates: [lint]\n",
-        ),
-        (
-            "gates in a repo",
-            "repos:\n  app:\n    ci:\n      gates: [lint]\n",
-        ),
-        ("webhooks on", "  webhooks:\n    enabled: true\n"),
-    ];
+fn a_gh_token_names_the_account_by_bun_hash_in_the_values_key() {
+    let (_dir, env) = root().unwrap();
+    let gh = Script::new("");
+    let (exit, log) = run(&env, &gh, &[("GH_TOKEN", "t")], Kind::Reviews, &[]);
+    let values = std::fs::read_to_string(env.meta().join("values.json")).unwrap();
 
-    for (what, extra) in cases {
-        let (dir, env) = root();
-        let config = dir.path().join("gh");
-        let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
-        let gh = Script::new("");
+    assert_eq!(
+        (exit, log),
+        (Exit::Code(0), vec!["reviews: 3 open PR(s)".to_owned()])
+    );
+    assert!(
+        values.contains("\"gh:user:token-gxllnxuy7hbh\""),
+        "{values}"
+    );
+}
 
-        std::fs::write(env.root.join("config.yml"), format!("{base}{extra}")).unwrap();
+/// Answers the notifications call as `feed` says and every other call from the fixture, keeping the commands it was given.
+struct Spy {
+    feed: String,
+    inner: Script,
+    seen: std::sync::Mutex<Vec<String>>,
+}
 
-        assert_eq!(
-            run(&env, &gh, &vars, Kind::Prs, &[]),
-            (Exit::Fallback, vec![]),
-            "{what}"
-        );
-        assert_eq!(gh.calls.load(Ordering::SeqCst), 0, "{what}");
+impl Spy {
+    fn new(feed: &str) -> Self {
+        Self {
+            feed: feed.to_owned(),
+            inner: Script::new(""),
+            seen: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    fn notifications(&self) -> usize {
+        self.seen.lock().map_or(0, |seen| {
+            seen.iter()
+                .filter(|ch| ch.contains("notifications"))
+                .count()
+        })
     }
 }
 
-#[test]
-fn a_young_cache_the_notification_probe_could_answer_for_is_left_to_typescript() {
-    let (_dir, env) = root();
+impl Gh for Spy {
+    fn var(&self, key: &str) -> Option<String> {
+        self.inner.var(key)
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+
+    fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
+        if let Ok(mut seen) = self.seen.lock() {
+            seen.push(cmd.join(" "));
+        }
+
+        if cmd.iter().any(|first| first.starts_with("notifications")) {
+            return Some(Done {
+                ok: true,
+                code: Some(0),
+                stdout: self.feed.clone(),
+                stderr: String::new(),
+            });
+        }
+
+        self.inner.run(cmd, limit)
+    }
+}
+
+const URL: &str = "https://github.com/Acme/app/pull/1";
+
+/// A young cache of one open PR, a quiet-able notification state and `extra` after the config's `github-orgs`.
+fn young(extra: &str) -> Fallible<(tempfile::TempDir, Env, String)> {
+    let (dir, env) = root()?;
     let cache = json!({
         "at": NOW - 1000,
-        "rows": [{"url": "https://github.com/Acme/app/pull/1", "repo": "Acme/app"}],
+        "rows": [{"url": URL, "repo": "Acme/app", "number": 1, "ci": "pending", "pending": ["Deploy prod"]}],
         "signature": "s",
         "fullAt": NOW - 1000
     });
     let path = env.meta().join("prlist-prs.json");
-    let text = format!("{}\n", serde_json::to_string_pretty(&cache).unwrap());
+    let text = format!("{}\n", serde_json::to_string_pretty(&cache)?);
 
     std::fs::write(
         env.root.join("config.yml"),
-        "version: 1\ngithub-orgs: [Acme]\n",
-    )
-    .unwrap();
-    std::fs::write(&path, &text).unwrap();
+        format!("version: 1\ngithub-orgs: [Acme]\n{extra}"),
+    )?;
+    std::fs::write(&path, &text)?;
+    std::fs::write(
+        env.meta().join("notif-probe.json"),
+        format!(
+            "{{\"nextAt\":0,\"retryAt\":0,\"realAt\":{},\"seen\":{{}}}}\n",
+            NOW - 1000
+        ),
+    )?;
 
-    let gh = Script::new("");
+    Ok((dir, env, text))
+}
+
+#[test]
+fn a_quiet_feed_keeps_the_young_cache_and_notes_the_next_poll() {
+    let (_dir, env, _) = young("").unwrap();
+    let gh = Spy::new("HTTP/2.0 304 Not Modified\netag: \"e1\"\nx-poll-interval: 90\n");
+    let (exit, log) = run(&env, &gh, &[], Kind::Prs, &[]);
+    let cache: Value =
+        serde_json::from_str(&std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap())
+            .unwrap();
+    let state = std::fs::read_to_string(env.meta().join("notif-probe.json")).unwrap();
+
+    assert_eq!(
+        (exit, log),
+        (Exit::Code(0), vec!["prs: 1 open PR(s)".to_owned()])
+    );
+    assert_eq!(
+        gh.seen.lock().unwrap().len(),
+        1,
+        "the feed alone, no search"
+    );
+    assert_eq!(cache["at"], json!(NOW));
+    assert_eq!(
+        state,
+        format!(
+            "{{\"nextAt\":{},\"retryAt\":0,\"realAt\":{},\"seen\":{{}}}}\n",
+            NOW + 90_000,
+            NOW - 1000
+        )
+    );
+}
+
+#[test]
+fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
+    let (_dir, env, text) = young("").unwrap();
+    let body = "HTTP/2.0 200 OK\netag: \"e2\"\n\n[{\"updated_at\":\"2026-01-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/Acme/app/pulls/1\"},\"repository\":{\"full_name\":\"Acme/app\"}}]";
+    let gh = Spy::new(body);
 
     assert_eq!(
         run(&env, &gh, &[], Kind::Prs, &[]),
         (Exit::Fallback, vec![])
     );
-    assert_eq!(gh.calls.load(Ordering::SeqCst), 0);
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    assert_eq!(
+        std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
+        text
+    );
+    assert_eq!(gh.notifications(), 1);
+}
 
-    let (exit, log) = run(&env, &gh, &[], Kind::Prs, &["--force"]);
+#[test]
+fn a_feed_that_is_no_clear_answer_is_left_to_typescript() {
+    let (_dir, env, text) = young("").unwrap();
+    let gh = Spy::new("not http");
+
+    assert_eq!(
+        run(&env, &gh, &[], Kind::Prs, &[]),
+        (Exit::Fallback, vec![])
+    );
+    assert_eq!(
+        std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
+        text
+    );
+}
+
+#[test]
+fn a_webhook_hint_skips_the_feed_and_reads_in_full() {
+    let (_dir, env, _) = young("watch:\n  webhooks:\n    enabled: true\n").unwrap();
+    let hint = format!(
+        "{{\"repo\":\"Acme/app\",\"at\":{},\"numbers\":[1]}}\n",
+        NOW - 5000
+    );
+
+    std::fs::write(env.meta().join("watch-hints.jsonl"), hint).unwrap();
+
+    let gh = Spy::new("HTTP/2.0 304 Not Modified\n");
+    let (exit, _) = run(&env, &gh, &[], Kind::Prs, &[]);
 
     assert_eq!(exit, Exit::Code(0));
-    assert_eq!(log, vec!["prs: 2 open PR(s)"]);
+    assert_eq!(gh.notifications(), 0);
+    assert!(gh.seen.lock().unwrap().len() > 1, "the lists were read");
+    assert!(!env.meta().join("watch-hints.jsonl").exists());
+    assert!(!env.meta().join("watch-hints.jsonl.taken").exists());
+}
+
+#[test]
+fn ci_gates_pass_a_row_whose_pending_checks_are_all_gates() {
+    let (_dir, env, _) = young("defaults:\n  ci:\n    gates: ['^deploy']\n").unwrap();
+    let gh = Spy::new("HTTP/2.0 304 Not Modified\n");
+    let (exit, _) = run(&env, &gh, &[], Kind::Prs, &[]);
+    let cache: Value =
+        serde_json::from_str(&std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap())
+            .unwrap();
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(cache["rows"][0]["ci"], json!("success"));
+    assert_eq!(cache["rows"][0]["gated"], json!(true));
 }

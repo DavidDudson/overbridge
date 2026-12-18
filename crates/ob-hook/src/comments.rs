@@ -66,7 +66,7 @@ static HUNK: LazyLock<Regex> =
 /// A comment that starts within this many lines of the top can be a licence header or a generated-file marker.
 const HEADER_LINES: u64 = 10;
 
-fn tokens(family: Family) -> &'static [&'static str] {
+const fn tokens(family: Family) -> &'static [&'static str] {
     match family {
         Family::Slashes => &["//", "/*"],
         Family::Hash => &["#"],
@@ -75,7 +75,7 @@ fn tokens(family: Family) -> &'static [&'static str] {
     }
 }
 
-fn block(family: Family) -> Option<(&'static str, &'static str)> {
+const fn block(family: Family) -> Option<(&'static str, &'static str)> {
     match family {
         Family::Slashes => Some(("/*", "*/")),
         Family::Html => Some(("<!--", "-->")),
@@ -91,12 +91,14 @@ fn is_docs_path(path: &str) -> bool {
 fn ext_of(path: &str) -> String {
     let name = path
         .rfind('/')
-        .map_or(path, |i| path.get(i + 1..).unwrap_or(""))
+        .map_or(path, |index| {
+            path.get(index.saturating_add(1)..).unwrap_or("")
+        })
         .to_lowercase();
 
     name.rfind('.').map_or_else(
         || name.clone(),
-        |i| name.get(i + 1..).unwrap_or("").to_owned(),
+        |index| name.get(index.saturating_add(1)..).unwrap_or("").to_owned(),
     )
 }
 
@@ -105,44 +107,44 @@ fn family_of(path: &str) -> Option<Family> {
 
     EXTENSIONS
         .iter()
-        .find(|(_, exts)| exts.split(' ').any(|e| e == ext))
+        .find(|(_, exts)| exts.split(' ').any(|candidate| candidate == ext))
         .map(|(family, _)| *family)
 }
 
 /// Whether every kind of quote is closed in `s`, so a token after it is not inside a string.
-fn quotes_balanced(s: &str) -> bool {
+fn quotes_balanced(text: &str) -> bool {
     ['\'', '"', '`']
         .iter()
-        .all(|q| s.matches(*q).count() % 2 == 0)
+        .all(|quote| text.matches(*quote).count() % 2 == 0)
 }
 
 /// Where a comment starts in the trimmed `t`: at 0, or after code (not inside a string, and after a space except in HTML).
-fn comment_start(t: &str, family: Family) -> Option<usize> {
-    if tokens(family).iter().any(|token| t.starts_with(token)) {
+fn comment_start(line: &str, family: Family) -> Option<usize> {
+    if tokens(family).iter().any(|token| line.starts_with(token)) {
         return Some(0);
     }
 
-    let first = t.chars().next().map_or(0, char::len_utf8);
+    let first = line.chars().next().map_or(0, char::len_utf8);
 
     for token in tokens(family) {
         let mut from = first;
 
-        while let Some(at) = t
+        while let Some(at) = line
             .get(from..)
             .and_then(|rest| rest.find(token))
-            .map(|i| i + from)
+            .map(|index| index.saturating_add(from))
         {
-            let before = t.get(..at).unwrap_or("");
+            let before = line.get(..at).unwrap_or("");
             let spaced = before.chars().next_back().is_some_and(js::is_ws);
 
             if (family == Family::Html || spaced) && quotes_balanced(before) {
                 return Some(at);
             }
 
-            from = at + 1;
+            from = at.saturating_add(1);
 
-            while !t.is_char_boundary(from) {
-                from += 1;
+            while !line.is_char_boundary(from) {
+                from = from.saturating_add(1);
             }
         }
     }
@@ -157,10 +159,10 @@ struct Scan {
 
 /// Whether the added `line` holds a comment in `family`: all of it, or after code. `in_block` carries an open block comment across lines.
 fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
-    let t = js::trim(line);
+    let line = js::trim(line);
     let blk = block(family);
 
-    if t.is_empty() {
+    if line.is_empty() {
         return Scan {
             comment: false,
             in_block,
@@ -172,12 +174,12 @@ fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
     {
         return Scan {
             comment: true,
-            in_block: !t.contains(close),
+            in_block: !line.contains(close),
         };
     }
 
-    let at = comment_start(t, family);
-    let rest = at.and_then(|i| t.get(i..)).unwrap_or(t);
+    let at = comment_start(line, family);
+    let rest = at.and_then(|index| line.get(index..)).unwrap_or(line);
 
     if at.is_none() || test(&DIRECTIVE, rest) {
         return Scan {
@@ -211,6 +213,77 @@ pub(crate) struct Added {
     pub(crate) docs: bool,
 }
 
+/// The added comment lines of an edit, and the run of them being read.
+#[derive(Default)]
+struct Collect {
+    comments: Vec<AddedComment>,
+    run: Vec<AddedComment>,
+    generated: bool,
+}
+
+impl Collect {
+    /// A run of added comment lines that starts in the header and names a licence is the file's licence header; one that says it is generated marks the file.
+    fn end_run(&mut self) {
+        let Some(first) = self.run.first() else {
+            return;
+        };
+        let text = self
+            .run
+            .iter()
+            .map(|comment| comment.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let header = first.line <= HEADER_LINES;
+
+        if header && test(&GENERATED_TEXT, &text) {
+            self.generated = true;
+        } else if !(header && test(&LICENCE, &text)) {
+            self.comments.append(&mut self.run);
+        }
+
+        self.run.clear();
+    }
+
+    /// Reads the added line `text` at `line`; `in_block` carries an open block comment to the next one.
+    fn add_line(&mut self, text: &str, line: u64, family: Option<Family>, in_block: &mut bool) {
+        let was_block = *in_block;
+        let scan = family.map(|fmt| comment_in(text, fmt, was_block));
+
+        *in_block = scan.as_ref().is_some_and(|scan| scan.in_block);
+
+        let is_comment = scan.as_ref().is_some_and(|scan| scan.comment);
+
+        if is_comment {
+            self.run.push(AddedComment {
+                line,
+                text: js::trim(text).to_owned(),
+            });
+        }
+
+        if !is_comment || (was_block && !*in_block) {
+            self.end_run();
+        }
+    }
+}
+
+/// The new-file line a hunk header starts at.
+fn hunk_start(raw: &str) -> Option<u64> {
+    let found = HUNK.find(raw)?;
+
+    Some(
+        js::group(&found, raw, 1)
+            .and_then(|number| number.parse().ok())
+            .unwrap_or(0),
+    )
+}
+
+/// Whether a diff line is a file header, a removal or a "no newline" marker: none of them is in the new file.
+fn is_skipped_diff_line(raw: &str) -> bool {
+    ["+++", "---", "diff ", "-", "\\"]
+        .iter()
+        .any(|prefix| raw.starts_with(prefix))
+}
+
 /// The comments and docs change in `diff`, the unified diff of one edit to `path`.
 pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
     let docs = is_docs_path(path);
@@ -220,89 +293,34 @@ pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
         return Added::default();
     }
 
-    let mut comments: Vec<AddedComment> = Vec::new();
-    let mut run: Vec<AddedComment> = Vec::new();
-    let mut generated = false;
+    let mut collect = Collect::default();
     let mut line: u64 = 0;
     let mut in_block = false;
 
-    // a run of added comment lines that starts in the header and names a licence is the file's licence header; one that says it is generated marks the file
-    let end_run =
-        |run: &mut Vec<AddedComment>, comments: &mut Vec<AddedComment>, generated: &mut bool| {
-            let Some(first) = run.first() else {
-                return;
-            };
-            let text = run
-                .iter()
-                .map(|c| c.text.as_str())
-                .collect::<Vec<_>>()
-                .join("\n");
-            let header = first.line <= HEADER_LINES;
-
-            if header && test(&GENERATED_TEXT, &text) {
-                *generated = true;
-            } else if !(header && test(&LICENCE, &text)) {
-                comments.append(run);
-            }
-
-            run.clear();
-        };
-
     for raw in diff.split('\n') {
-        if let Some(m) = HUNK.find(raw) {
-            end_run(&mut run, &mut comments, &mut generated);
-            line = js::group(&m, raw, 1)
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(0);
+        if let Some(start) = hunk_start(raw) {
+            collect.end_run();
+            line = start;
             in_block = false;
-
-            continue;
-        }
-
-        if ["+++", "---", "diff ", "-", "\\"]
-            .iter()
-            .any(|p| raw.starts_with(p))
-        {
-            continue;
-        }
-
-        if !raw.starts_with('+') {
-            end_run(&mut run, &mut comments, &mut generated);
-
-            if raw.starts_with(' ') {
-                line += 1;
+        } else if !is_skipped_diff_line(raw) {
+            if let Some(text) = raw.strip_prefix('+') {
+                collect.add_line(text, line, family, &mut in_block);
+                line = line.saturating_add(1);
+            } else {
+                collect.end_run();
+                line = line.saturating_add(u64::from(raw.starts_with(' ')));
             }
-
-            continue;
         }
-
-        let text = raw.get(1..).unwrap_or("");
-        let was_block = in_block;
-        let scan = family.map(|f| comment_in(text, f, in_block));
-
-        in_block = scan.as_ref().is_some_and(|s| s.in_block);
-
-        let is_comment = scan.as_ref().is_some_and(|s| s.comment);
-
-        if is_comment {
-            run.push(AddedComment {
-                line,
-                text: js::trim(text).to_owned(),
-            });
-        }
-
-        if !is_comment || (was_block && !in_block) {
-            end_run(&mut run, &mut comments, &mut generated);
-        }
-
-        line += 1;
     }
 
-    end_run(&mut run, &mut comments, &mut generated);
+    collect.end_run();
 
-    if generated {
+    if collect.generated {
         Added::default()
     } else {
-        Added { comments, docs }
+        Added {
+            comments: collect.comments,
+            docs,
+        }
     }
 }

@@ -3,15 +3,10 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand, markJobFailed } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
-import { legacyHook } from "./legacy-hook";
 import { isGuardSubcommand } from "./proposal";
-import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
-import { extCommand } from "./ext";
-import { agentRefusal, configSet } from "./config-set";
 import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
@@ -19,28 +14,24 @@ import { SessionMode } from "./agent-supervisor";
 import { currentCaller, relaunch, switchModel } from "./relaunch";
 import { getWorkspace, readState } from "./state";
 import { item } from "./item";
-import { go, GO_USAGE } from "./go";
 import { defaultMux } from "./mux";
-import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
 import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
-import { currentTab, sidebar } from "./sidebar";
+import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
 import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
-import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
-import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
@@ -88,17 +79,16 @@ Setup
                                                 and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
                                                 --full renders everything via difftastic (else delta);
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
-                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff-pane and diff-viewer keep)
+                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff pane and diff viewer keep)
                                                 (--focused is accepted and does nothing: it is the default)
-  overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
-  overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
+  overbridge diff pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff viewer; t flips between them
   overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
-  overbridge diff-panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
-  overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
+  overbridge diff panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
+  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
-  overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
+  overbridge diff viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
-  overbridge sync                            fetch every bare repo
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
   overbridge serve                              the one long-running process that owns network refreshes and the shared
                                         cache; panels and hooks start it on demand, it exits when idle, and each
@@ -256,15 +246,6 @@ Workspaces
                                         one every 20 s) and tells its agent to use CI instead. The same pass
                                         keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
                                         then kill); resume continues everything it stopped
-  overbridge permission-gate            PermissionRequest hook: with request.prompts, routes a permission prompt to @requests and
-                                        declines it after request.prompt-timeout-seconds
-  overbridge agent-gate                 PreToolUse hook on Claude's Agent tool: waits while agent-gate.max-running
-                                        subagents run or the CPU is busy, refuses after agent-gate.wait-seconds
-  overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
-                                        pane, server, stray session and gone workspace (the @perf procs view)
-  overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
-                                        not reach) and kill processes of gone workspaces; the server runs
-                                        one every minute
   overbridge whoami                             workspace for the current dir/session
   overbridge skill begin <skill> [--phase a,b] [--config k,..]
                                         a skill's preamble in one call: prereqs, workspace, claims, the
@@ -284,7 +265,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
                                         failing checks with a log tail, conflict facts) from the server's cache, with its age;
                                         read-only, --fresh reads GitHub again
-  overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
+  overbridge pr checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
         [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
@@ -330,8 +311,7 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
-  overbridge mcp                                run the tool server (the Rust ob mcp)
-  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the table for Rust), and how much of the Bash history of overbridge calls they cover
+  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the committed table), and how much of the Bash history of overbridge calls they cover
 
 Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;
@@ -347,7 +327,10 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 }
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
-const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
+/** The words after `overbridge diff` that name another entry point; any other word is for `diff` itself. */
+const DIFF_SUBS = ["pane", "viewer", "panel", "focus", "open"];
+
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
@@ -362,1100 +345,1066 @@ async function main(argv: string[]): Promise<number> {
   return timedPass(job, () => runCommand(argv));
 }
 
-async function runCommand(argv: string[]): Promise<number> {
-  const [sub, ...rest] = argv;
-  const ws = { ws: { type: "string" as const } };
-  const logComponent = logComponentOf(sub, rest);
-
-  if (logComponent) (await import("./log-run")).startLogging(logComponent);
-
-  switch (sub) {
-    case "init":
-      cmd.init();
-      break;
-    case "repo": {
-      const [action, ...r] = rest;
-
-      if (action === "add") {
-        const { values, positionals } = opts(r, { branch: { type: "string" } });
-
-        if (positionals.length !== 2) throw new OverbridgeError("usage: overbridge repo add <name> <url> [--branch b]");
-        cmd.repoAdd(positionals[0]!, positionals[1]!, values.branch);
-      } else if (action === "ls" || action === "list") cmd.repoList();
-      else if (action === "unlock") {
-        const { positionals } = opts(r, {});
-
-        if (positionals.length > 1) throw new OverbridgeError("usage: overbridge repo unlock [repo]");
-        const { repoUnlock, repoToUnlock } = await import("./repo-unlock");
-        const { auditedWs } = await import("./audit");
-        const who = auditedWs(() => cmd.requireWs());
-        console.log(repoUnlock(who, repoToUnlock(who, positionals[0])));
-      } else throw new OverbridgeError("usage: overbridge repo add|ls|unlock");
-      break;
-    }
-
-    case "scratch-tree": {
-      const { positionals } = opts(rest, {});
-      const sc = await import("./scratch-tree");
-      const { auditedWs } = await import("./audit");
-      const who = auditedWs(() => cmd.requireWs());
-
-      if (positionals[0] === "ls" && positionals.length === 1) console.log(sc.scratchTrees(who).join("\n"));
-      else if (positionals[0] === "rm" && positionals.length === 2) console.log(sc.removeScratchTree(who, positionals[1]!));
-      else if (positionals.length === 2) console.log(sc.createScratchTree(who, positionals[0]!, positionals[1]!));
-      else throw new OverbridgeError("usage: overbridge scratch-tree <repo> <rev> | ls | rm <path>");
-      break;
-    }
-
-    case "config": {
-      const [action, target] = rest;
-
-      if (action === "check") cmd.configCheck(target);
-      else if (action === "show") cmd.configShow(target);
-      else if (action === "get") {
-        if (!target) throw new OverbridgeError("usage: overbridge config get <key> [path]");
-        cmd.configGet(target, rest[2]);
-      } else if (action === "set") {
-        const { values, positionals } = opts(rest.slice(1), { repo: { type: "string" } });
-
-        if (positionals.length !== 2) {
-          throw new OverbridgeError("usage: overbridge config set [--repo name] <key> [--] <value>");
-        }
-
-        const refusal = agentRefusal(process.env, currentWorkspace());
-
-        if (refusal) {
-          throw new OverbridgeError(refusal);
-        }
-
-        configSet(positionals[0]!, positionals[1]!, values.repo);
-      } else throw new OverbridgeError("usage: overbridge config check|show|get|set [path]");
-      break;
-    }
-
-    case "item":
-      return item(rest);
-    case "ext":
-      extCommand(rest);
-      break;
-    case "app": {
-      const { values, positionals } = opts(rest, { ...ws, repo: { type: "string" }, "no-wait": { type: "boolean" } });
-      await appCommand(values.ws, values.repo, positionals[0], positionals[1], !!values["no-wait"]);
-      break;
-    }
-
-    case "sidebar": {
-      const { values } = opts(rest, ws);
-      await sidebar(values.ws);
-      break;
-    }
-
-    case "next":
-      console.log(next(currentTab()));
-      break;
-    case "widths":
-      defaultMux().fitWidths();
-      break;
-    case "keys": {
-      opts(rest, {});
-      const { keysCommand } = await import("./keys-cmd");
-      console.log(keysCommand());
-      break;
-    }
-
-    case "go": {
-      const { positionals } = opts(rest, {});
+async function runItem({ rest }: Ctx): Promise<number> {
+  return item(rest);
+}
 
-      if (positionals.length !== 1) throw new OverbridgeError(GO_USAGE);
-      console.log(go(positionals[0]!));
-      break;
-    }
+async function runApp({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { ...ws, repo: { type: "string" }, "no-wait": { type: "boolean" } });
+  await appCommand(values.ws, values.repo, positionals[0], positionals[1], !!values["no-wait"]);
 
-    case "diff": {
-      const { values } = opts(rest, {
-        ...ws,
-        "side-by-side": { type: "boolean" as const },
-        follow: { type: "boolean" as const }, // accepted and ignored: older layouts still pass it
-        toggle: { type: "string" as const },
-        overlay: { type: "boolean" as const },
-        focused: { type: "boolean" as const },
-        full: { type: "boolean" as const },
-        turn: { type: "boolean" as const },
-        relaxed: { type: "boolean" as const },
-        keep: { type: "string" as const },
-        "hide-imports": { type: "boolean" as const },
-        stats: { type: "boolean" as const },
-      });
+  return 0;
+}
 
-      const name = cmd.requireWs(values.ws);
-      const keep = (values.keep ?? "").split(",").filter(Boolean);
-      const bad = keep.find((k) => !isNoise(k));
-      // focused is the default; side by side is a view of the whole diff
-      const full = (values.full ?? false) || (values["side-by-side"] ?? false);
+async function runSidebar({ rest, ws }: Ctx): Promise<number> {
+  const { values } = opts(rest, ws);
+  await sidebar(values.ws);
 
-      if (bad) throw new OverbridgeError(`--keep: unknown noise ${JSON.stringify(bad)}; use ${NOISE_KINDS.join(", ")}`);
+  return 0;
+}
 
-      if (values.focused && full) throw new OverbridgeError("--focused conflicts with --full and --side-by-side");
+async function runWidths(): Promise<number> {
+  defaultMux().fitWidths();
 
-      if (keep.length && full) throw new OverbridgeError("--keep needs the focused mode (drop --full)");
+  return 0;
+}
 
-      if (values["hide-imports"] && full) throw new OverbridgeError("--hide-imports needs the focused mode (drop --full)");
+const DIFF_FLAG_OPTS = {
+  "side-by-side": { type: "boolean" as const },
+  follow: { type: "boolean" as const }, // accepted and ignored: older layouts still pass it
+  toggle: { type: "string" as const },
+  overlay: { type: "boolean" as const },
+  focused: { type: "boolean" as const },
+  full: { type: "boolean" as const },
+  turn: { type: "boolean" as const },
+  relaxed: { type: "boolean" as const },
+  keep: { type: "string" as const },
+  "hide-imports": { type: "boolean" as const },
+  stats: { type: "boolean" as const },
+};
 
-      if (values.stats && full) throw new OverbridgeError("--stats needs the focused mode (drop --full)");
+type DiffFlags = ReturnType<typeof opts<typeof DIFF_FLAG_OPTS>>["values"];
 
-      if (values.toggle !== undefined) {
-        if (!isViewSwitch(values.toggle)) throw new OverbridgeError("--toggle: use scope, mode or context");
-        writeDiffView(metaDir(), name, toggled(readDiffView(metaDir(), name) ?? DEFAULT_VIEW, values.toggle));
-      } else if (values.overlay) {
-        const err = openDiffOverlay(name);
+/** The `--keep` noise kinds, checked against the flags that only the focused mode takes. */
+function diffKeep(values: DiffFlags, full: boolean): string[] {
+  const keep = (values.keep ?? "").split(",").filter(Boolean);
+  const bad = keep.find((k) => !isNoise(k));
 
-        if (err) throw new OverbridgeError(err);
-      } else {
-        const view: DiffView = { scope: values.turn ? "turn" : "branch", mode: full ? "full" : "focused", relaxed: values.relaxed ?? false };
+  if (bad) throw new OverbridgeError(`--keep: unknown noise ${JSON.stringify(bad)}; use ${NOISE_KINDS.join(", ")}`);
 
-        diff(name, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false, hideImports: values["hide-imports"] ?? false });
-      }
+  if (values.focused && full) throw new OverbridgeError("--focused conflicts with --full and --side-by-side");
 
-      break;
-    }
+  if (keep.length && full) throw new OverbridgeError("--keep needs the focused mode (drop --full)");
 
-    case "diff-focus": {
-      const { values, positionals } = opts(rest, { ...ws, open: { type: "boolean" as const } });
-      const path = positionals[0];
+  if (values["hide-imports"] && full) throw new OverbridgeError("--hide-imports needs the focused mode (drop --full)");
 
-      if (!path) throw new OverbridgeError("usage: overbridge diff-focus <file> [--open] [--ws name]");
+  if (values.stats && full) throw new OverbridgeError("--stats needs the focused mode (drop --full)");
 
-      const name = cmd.requireWs(values.ws);
+  return keep;
+}
 
-      writeFocus(metaDir(), name, resolve(path));
+function diffShow(name: string, values: DiffFlags, full: boolean, keep: string[]): void {
+  const view: DiffView = { scope: values.turn ? "turn" : "branch", mode: full ? "full" : "focused", relaxed: values.relaxed ?? false };
 
-      if (values.open) {
-        const err = showDiffViewer(name);
+  diff(name, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false, hideImports: values["hide-imports"] ?? false });
+}
 
-        if (err) throw new OverbridgeError(err);
-      }
+async function runDiff({ rest, ws }: Ctx): Promise<number> {
+  const { values } = opts(rest, { ...ws, ...DIFF_FLAG_OPTS });
+  const name = cmd.requireWs(values.ws);
+  // focused is the default; side by side is a view of the whole diff
+  const full = (values.full ?? false) || (values["side-by-side"] ?? false);
+  const keep = diffKeep(values, full);
 
-      break;
-    }
+  if (values.toggle !== undefined) {
+    if (!isViewSwitch(values.toggle)) throw new OverbridgeError("--toggle: use scope, mode or context");
+    writeDiffView(metaDir(), name, toggled(readDiffView(metaDir(), name) ?? DEFAULT_VIEW, values.toggle));
+  } else if (values.overlay) {
+    const err = openDiffOverlay(name);
 
-    case "diff-panel": {
-      const { values, positionals } = opts(rest, { ...ws, edit: { type: "string" as const }, path: { type: "string" as const }, "turn-at": { type: "string" as const } });
-      const usage = "usage: overbridge diff-panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff-panel close [--ws name]";
-      const name = cmd.requireWs(values.ws);
-      const turnAt = values["turn-at"] === undefined ? undefined : Number(values["turn-at"]);
-      const { updatePanel } = await import("./diff-panel");
+    if (err) throw new OverbridgeError(err);
+  } else diffShow(name, values, full, keep);
 
-      if (positionals[0] === "close" && positionals.length === 1) {
-        updatePanel(metaDir(), name, { kind: "close" });
-        break;
-      }
+  return 0;
+}
 
-      if (positionals[0] !== "toggle" || positionals.length !== 1 || (turnAt !== undefined && !Number.isFinite(turnAt))) throw new OverbridgeError(usage);
+async function runDiffFocus({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { ...ws, open: { type: "boolean" as const } });
+  const path = positionals[0];
 
-      const target = targetFromFlags({ edit: values.edit, path: values.path === undefined ? undefined : resolve(values.path), turnAt });
+  if (!path) throw new OverbridgeError("usage: overbridge diff focus <file> [--open] [--ws name]");
 
-      if (!target) throw new OverbridgeError(usage);
+  const name = cmd.requireWs(values.ws);
 
-      if (updatePanel(metaDir(), name, { kind: "toggle", target, now: Date.now() }).open) {
-        const err = showDiffPanel(name);
+  writeFocus(metaDir(), name, resolve(path));
 
-        // a panel that could not be shown must not stay open: the next press would close it unseen
-        if (err) {
-          updatePanel(metaDir(), name, { kind: "close" });
-          throw new OverbridgeError(err);
-        }
-      }
+  if (values.open) {
+    const err = showDiffViewer(name);
 
-      break;
-    }
+    if (err) throw new OverbridgeError(err);
+  }
 
-    case "open-file": {
-      const { values, positionals } = opts(rest, { editor: { type: "boolean" as const }, web: { type: "boolean" as const } });
-      const path = positionals[0];
+  return 0;
+}
 
-      if (!path || values.editor === values.web) throw new OverbridgeError("usage: overbridge open-file <file> --editor|--web");
+async function runDiffPanel({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { ...ws, edit: { type: "string" as const }, path: { type: "string" as const }, "turn-at": { type: "string" as const } });
+  const usage = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel close [--ws name]";
+  const name = cmd.requireWs(values.ws);
+  const turnAt = values["turn-at"] === undefined ? undefined : Number(values["turn-at"]);
+  const { updatePanel } = await import("./diff-panel");
 
-      const { openFile } = await import("./open-file");
-      const err = openFile(path, values.web ? "web" : "editor");
+  if (positionals[0] === "close" && positionals.length === 1) {
+    updatePanel(metaDir(), name, { kind: "close" });
 
-      if (err) throw new OverbridgeError(err);
+    return 0;
+  }
 
-      break;
-    }
+  if (positionals[0] !== "toggle" || positionals.length !== 1 || (turnAt !== undefined && !Number.isFinite(turnAt))) throw new OverbridgeError(usage);
 
-    case "turns": {
-      const { values } = opts(rest, { ...ws });
-      const { turnsPane } = await import("./turns-run");
+  const target = targetFromFlags({ edit: values.edit, path: values.path === undefined ? undefined : resolve(values.path), turnAt });
 
-      await turnsPane(cmd.requireWs(values.ws));
+  if (!target) throw new OverbridgeError(usage);
 
-      break;
-    }
+  if (updatePanel(metaDir(), name, { kind: "toggle", target, now: Date.now() }).open) {
+    const err = showDiffPanel(name);
 
-    case "diff-pane": {
-      const { values } = opts(rest, { ...ws });
-      const { diffPane } = await import("./diff-pane");
-
-      await diffPane(cmd.requireWs(values.ws));
-
-      break;
-    }
-
-    case "diff-viewer": {
-      const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
-      const { diffViewer } = await import("./diff-viewer-run");
-
-      await diffViewer(cmd.requireWs(values.ws), values.pane ?? false);
-
-      break;
-    }
-
-    case "logs": {
-      const { logsCommand } = await import("./logs-cmd");
-
-      for (const line of logsCommand(rest)) console.log(line);
-
-      break;
-    }
-
-    case "perf":
-      await perfPane();
-      break;
-    case "requests": {
-      const { requestsPane } = await import("./requests-run");
-
-      await requestsPane();
-      break;
-    }
-
-    case "explore": {
-      const [sub, repo, ...extra] = rest;
-
-      if (sub === undefined) {
-        const { exploreList } = await import("./explore-run");
-        await exploreList();
-      } else if (sub === "sync" && repo && !extra.length) {
-        const { syncExplore } = await import("./explore");
-        const note = syncExplore(repo);
-
-        if (note) log(note);
-      } else if (sub === "panel" && repo && !extra.length) {
-        const { explorePanel } = await import("./explore-run");
-        await explorePanel(repo);
-      } else if (sub === "shell" && repo && !extra.length) {
-        const { exploreShell } = await import("./explore-run");
-        exploreShell(repo);
-      } else {
-        throw new OverbridgeError("usage: overbridge explore [sync <repo>|panel <repo>|shell <repo>]");
-      }
-
-      break;
-    }
-
-    case "worklist": {
-      const sub = rest[0];
-
-      if (sub === "refresh") {
-        const cache = refreshWorklist();
-        log(`worklist: ${cache.rows.length} open item(s)${cache.notes.length ? `; ${cache.notes.join("; ")}` : ""}`);
-      } else if (sub === "show") {
-        const cache = readWorklist();
-        console.log(showWorklist(cache, loadClassOf(cache.rows)).join("\n"));
-      } else if (sub !== undefined) {
-        throw new OverbridgeError("usage: overbridge worklist [refresh|show]");
-      } else {
-        await worklistPane();
-      }
-
-      break;
-    }
-
-    case "prs":
-    case "reviews": {
-      const kind: PrListKind = sub;
-
-      if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) {
-        const cache = await refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
-        log(`${kind}: ${cache.rows.filter((r) => !r.merged).length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
-
-        // the cached rows are kept and the exit stays 0, but the job record must not say ok
-        if (cache.error) markJobFailed();
-      } else if (kind === "prs" && rest[0] === "act") {
-        const [, action, ref, flag, sha] = rest;
-
-        if (action === undefined || ref === undefined || !isPrAction(action) || (flag !== undefined && flag !== "--head")) throw new OverbridgeError(`usage: overbridge prs act <${Object.values(PrAction).join("|")}> <owner/repo#n> [--head <sha>]`);
-        const message = runPanelAction(action, ref, sha);
-
-        // a failed action exits non-zero with its message, so the pane shows it as an error
-        if (!actionSucceeded(message)) throw new OverbridgeError(message);
-        log(message);
-      } else if (kind === "prs" && rest[0] === "triage") {
-        const { triageCommand } = await import("./pr-triage-run");
-        await triageCommand(rest.slice(1));
-      } else if (rest[0] !== undefined) {
-        throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]${kind === "prs" ? "|triage [--json] [--cached]" : ""}]`);
-      } else {
-        await prPanel(kind);
-      }
-
-      break;
-    }
-
-    case "permission-gate": {
-      const { permissionGateMain } = await import("./permission-prompt");
-
-      return permissionGateMain();
-    }
-
-    case "agent-gate": {
-      const { agentGateMain } = await import("./agent-gate");
-
-      return agentGateMain(rest);
-    }
-
-    case "pass-tick": {
-      const { passTickCommand } = await import("./pass-tick");
-
-      return passTickCommand(rest);
-    }
-
-    case "usage": {
-      const { usageCommand } = await import("./usage-sample");
-
-      return usageCommand(rest);
-    }
-
-    case "reap": {
-      const { reapCommand } = await import("./reap");
-
-      return reapCommand(rest);
-    }
-
-    case "reclaim": {
-      const { reclaimCommand } = await import("./reclaim-run");
-
-      return reclaimCommand(rest);
-    }
-
-    case "priority": {
-      const { priorityCommand } = await import("./cpu-priority-run");
-      priorityCommand(rest);
-      break;
-    }
-
-    case "decorators": {
-      const { decoratorsCommand } = await import("./decorators-run");
-
-      return decoratorsCommand(rest);
-    }
-
-    case "upgrade": {
-      const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
-        import("./upgrade"),
-        import("./mods"),
-        import("./paths"),
-        import("./project-config"),
-        import("node:fs"),
-      ]);
-
-      if (rest.length > 1) {
-        throw new OverbridgeError(UPGRADE_USAGE);
-      }
-
-      return upgrade(rest[0], {
-        run: mods.safeRun,
-        out: (line) => console.log(line),
-        modsDir: mods.configuredModsDir(),
-        root: root(),
-        rootConfig: rootConfigPath(),
-        bun: process.execPath,
-        bundledEnabled: mods.bundledModsEnabled(),
-        modsRefusal: mods.agentModsRefusal(process.env, mods.ancestorNames()),
-        running: realpathSync(packageRoot()),
-      });
-    }
-
-    case "mods": {
-      const { modsCommand } = await import("./mods-cmd");
-
-      return modsCommand(rest);
-    }
-
-    case "silence": {
-      const { silenceCommand } = await import("./silence-cmd");
-      await silenceCommand(rest);
-      break;
-    }
-
-    case "top": {
-      const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
-
-      if (positionals[0] === "press") (await import("./top-press")).topPress(positionals[1], values.ws);
-      else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
-      else if (positionals[0] === "sweep") await sweepWithServer();
-      else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep|press <key>] [--ws name] [--force]");
-      else await topPanel(values.ws);
-      break;
-    }
-
-    case "server": {
-      const { serverCommand } = await import("./server-cmd");
-
-      return serverCommand(rest);
-    }
-
-    case "serve": {
-      opts(rest, {});
-      const { serve } = await import("./server");
-      await serve();
-      break;
-    }
-
-    case "sync":
-      cmd.sync();
-      break;
-    case "new": {
-      const { values, positionals } = opts(rest, { repo: { type: "string", short: "r", multiple: true }, agent: { type: "string" } });
-      cmd.newWorkspace(positionals[0], values.repo ?? [], undefined, agentFlag(values.agent));
-      break;
-    }
-
-    case "add": {
-      const { values, positionals } = opts(rest, ws);
-
-      if (positionals.length < 1) throw new OverbridgeError("usage: overbridge add <repo>... [--ws name]");
-
-      for (const r of positionals) cmd.addRepo(r, values.ws);
-      break;
-    }
-
-    case "rm": {
-      const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
-
-      if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge rm <name> [--force]");
-
-      if (values[FINISH_FLAG]) {
-        await finishRemoval(positionals[0]!);
-      } else {
-        cmd.removeWorkspace(positionals[0]!, !!values.force);
-      }
-
-      break;
-    }
-
-    case "local-review": {
-      const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" }, file: { type: "string" }, lines: { type: "string" }, why: { type: "string" }, repo: { type: "string" } });
-
-      if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear" && rest[0] !== "risk")) {
-        throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r] | local-review clear');
-      }
-
-      if (rest[0] === "ready") cmd.localReviewReady(values.summary, values.ws);
-      else if (rest[0] === "risk") cmd.localReviewRisk({ file: values.file, lines: values.lines, why: values.why, repo: values.repo }, values.ws);
-      else cmd.localReviewClear(values.ws);
-      break;
-    }
-
-    case "local-review-pane": {
-      const { localReviewPane } = await import("./local-review-pane");
-
-      await localReviewPane();
-      break;
-    }
-
-    case "cleanup": {
-      if (rest[0] === "mark" || rest[0] === "unmark") {
-        const { values, positionals } = opts(rest.slice(1), { ...ws, reason: { type: "string" }, items: { type: "string" } });
-
-        if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup mark --reason <why> [--items a,b] | cleanup unmark");
-
-        if (rest[0] === "mark") cmd.cleanupMark({ reason: values.reason, items: values.items }, values.ws);
-        else cmd.cleanupUnmark(values.ws);
-        break;
-      }
-
-      const { values, positionals } = opts(rest, { json: { type: "boolean" }, "no-fetch": { type: "boolean" }, "dry-run": { type: "boolean" } });
-
-      if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup [--json] [--no-fetch]");
-      await cleanup(values.json ? Format.Json : Format.Table, values["no-fetch"] ? Fetch.No : Fetch.Yes);
-      break;
-    }
-
-    case "status": {
-      const { values } = opts(rest, { all: { type: "boolean", short: "a" }, json: { type: "boolean" } });
-      cmd.status(!!values.all, !!values.json);
-      break;
-    }
-
-    case "ahead": {
-      const { values, positionals } = opts(rest, { json: { type: "boolean" } });
-
-      if (positionals.length) throw new OverbridgeError("usage: overbridge ahead [--json]");
-      cmd.ahead(!!values.json);
-      break;
-    }
-
-    case "phase": {
-      const { values, positionals } = opts(rest, { stack: { type: "string" }, clear: { type: "boolean" } });
-      cmd.phase(positionals, values.stack, !!values.clear);
-      break;
-    }
-
-    case "skill": {
-      const [action, ...more] = rest;
-      const { values, positionals } = opts(more, { phase: { type: "string", multiple: true }, config: { type: "string", multiple: true } });
-
-      if (action !== "begin" || positionals.length > 1) throw new OverbridgeError("usage: overbridge skill begin <skill> [--phase a,b] [--config key,...]");
-      const { skillBeginCommand } = await import("./skill-begin-cmd");
-      skillBeginCommand(positionals[0], values.phase ?? [], values.config ?? []);
-      break;
-    }
-
-    case "whoami":
-      cmd.whoami();
-      break;
-    case "prereqs": {
-      const problems = requiredSkillProblems();
-
-      if (problems.length) throw new OverbridgeError(problems.join("\n"));
-      console.log(`ok: ${REQUIRED_SKILLS.join(", ")} installed`);
-      break;
-    }
-
-    case "checkout": {
-      const { values, positionals } = opts(rest, ws);
-      cmd.checkout(positionals, values.ws);
-      break;
-    }
-
-    case "release": {
-      const { values, positionals } = opts(rest, { ...ws, cleanup: { type: "boolean" }, reason: { type: "string" }, items: { type: "string" } });
-
-      if (!values.cleanup && (values.reason !== undefined || values.items !== undefined)) throw new OverbridgeError("--reason and --items go with --cleanup");
-      cmd.release(positionals[0], values.ws, values.cleanup ? { reason: values.reason, items: values.items } : undefined);
-      break;
-    }
-
-    case "pr": {
-      if (rest[0] === "context" && !(await import("./config")).loadRepos()["context"]) {
-        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const }, full: { type: "boolean" as const }, json: { type: "boolean" as const } });
-        const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
-        const { prContext } = await import("./pr-context-cmd");
-
-        return prContext(target, { fresh: values.fresh === true, full: values.full === true, json: values.json === true });
-      }
-
-      if (rest[0] === "status" && !(await import("./config")).loadRepos()["status"]) {
-        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const } });
-        const { prStatus } = await import("./pr-status-cmd");
-
-        return prStatus(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), values.fresh === true, positionals[0]);
-      }
-
-      if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
-        const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
-        const reply = rest[0] === "reply";
-
-        if (positionals.length !== 1 || (!reply && (values.body !== undefined || values["body-file"] !== undefined)) || (values.body !== undefined && values["body-file"] !== undefined)) {
-          throw new OverbridgeError("usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>");
-        }
-
-        const { ThreadOp, threadAction, bodyFileRefusal, defaultThreadDeps } = await import("./pr-thread");
-        const { auditedWs } = await import("./audit");
-        const who = auditedWs(() => cmd.requireWs());
-        const path = values["body-file"];
-        const refused = path === undefined || path === "-" ? undefined : bodyFileRefusal(who, path);
-
-        if (refused) throw new OverbridgeError(refused);
-        const text = values.body ?? (path === undefined ? undefined : path === "-" ? await Bun.stdin.text() : await Bun.file(path).text());
-        const { refreshAfterThread } = await import("./pr-context-cmd");
-        let touched: { slug: string; pr: number } | undefined;
-        const done = threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text, { ...defaultThreadDeps(), touched: (slug, pr) => (touched = { slug, pr }) });
-        console.log(done);
-
-        // the thread changed: read the PR's bundle again now, so the next `pr context` answers with no GitHub call
-        if (touched) console.log(await refreshAfterThread(touched.slug, touched.pr));
-        break;
-      }
-
-      const { values, positionals } = opts(rest, ws);
-      cmd.recordPr(positionals[0], values.ws);
-      break;
-    }
-
-    case "ship": {
-      const { shipCommand } = await import("./ship-cmd");
-
-      return shipCommand(rest);
-    }
-
-    case "propose": {
-      const { proposeCommand } = await import("./change-proposal-cmd");
-      const { proposeKey, realDeps } = await import("./change-proposal-run");
-
-      return proposeCommand(rest, realDeps(proposeKey()));
-    }
-
-    case "propose-ui": {
-      const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
-      const { proposeKey, reviewPane } = await import("./change-proposal-run");
-
-      await reviewPane(values.ws ?? proposeKey(), values.pane ?? false);
-
-      break;
-    }
-
-    case "comment-recommend": {
-      const { recommendCommand } = await import("./comment-recommend-cmd");
-      const { workspaceZeroComments } = await import("./scaffold");
-
-      return recommendCommand(rest, { on: () => workspaceZeroComments(currentWorkspace() ?? ""), cwd: process.cwd() });
-    }
-
-    case "sync-main": {
-      const { syncMainCommand } = await import("./ship-cmd");
-
-      return syncMainCommand(rest);
-    }
-
-    case "stack": {
-      const { stackCommand } = await import("./ship-cmd");
-
-      return stackCommand(rest);
-    }
-
-    case "skills": {
-      const { skillsCommand } = await import("./skills-cmd");
-
-      return skillsCommand(rest);
-    }
-
-    case "request": {
-      const { requestCommand } = await import("./request-cmd");
-
-      return requestCommand(rest);
-    }
-
-    case "findings": {
-      const { findingsCommand } = await import("./findings-cmd");
-
-      return findingsCommand(rest);
-    }
-
-    case "review": {
-      const { reviewCommand } = await import("./review-cmd");
-
-      return reviewCommand(rest);
-    }
-
-    case "artifacts": {
-      const { artifactsCommand } = await import("./artifacts-cmd");
-
-      return artifactsCommand(rest);
-    }
-
-    case "ci": {
-      const { ciCommand } = await import("./ci-cmd");
-
-      return ciCommand(rest);
-    }
-
-    case "gh": {
-      const { ghMain } = await import("./gh-bulk-run");
-
-      return ghMain(rest);
-    }
-
-    case "pr-checks": {
-      const { values, positionals } = opts(rest, { ...ws, pr: { type: "string" as const } });
-      const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
-      const { prChecks, defaultPrChecksDeps } = await import("./pr-checks-run");
-
-      return prChecks(target, defaultPrChecksDeps());
-    }
-
-    case "up": {
-      const { values, positionals } = opts(rest, { fresh: { type: "boolean" } });
-
-      if (positionals.length > 1 || (positionals.length === 1 && values.fresh)) throw new OverbridgeError("usage: overbridge up [--fresh] | overbridge up <name>");
-
-      // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
-      if (positionals.length === 1) {
-        if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
-        showTab(cmd.requireWs(positionals[0]!));
-      }
-      else cmd.up(!!values.fresh);
-      break;
-    }
-
-    case "tab": {
-      const { values, positionals } = opts(rest, { prompt: { type: "string" } });
-
-      if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge tab <name> [--prompt text]");
-      showTab(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
-      break;
-    }
-
-    case "icebox": {
-      const { values, positionals } = opts(rest, { prune: { type: "boolean" }, "drop-worktree": { type: "boolean" } });
-
-      if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge icebox <name> [--prune] [--drop-worktree]");
-      const handoff = await icebox(cmd.requireWs(positionals[0]!), { prune: values.prune, dropWorktree: values["drop-worktree"] });
-      console.log(`iceboxed ${positionals[0]}; handoff at ${handoff}`);
-      break;
-    }
-
-    case "watch": {
-      await (await import("./watch-cmd")).watchCommand(rest);
-      break;
-    }
-
-    case "send": {
-      const [name, ...words] = rest;
-      const text = (words[0] === "--" ? words.slice(1) : words).join(" ");
-
-      if (!name || !text) throw new OverbridgeError("usage: overbridge send <workspace> <text>");
-      console.log(send(name, text));
-      break;
-    }
-
-    case "relaunch": {
-      // everything after the `--` terminator goes to the agent; parseArgs finds it, so a `--` given as an option's value never splits the command
-      const parsed = parseArgs({
-        args: rest,
-        options: {
-          "no-code-mode": { type: "boolean" },
-          chrome: { type: "boolean" },
-          env: { type: "string", multiple: true },
-          prompt: { type: "string" },
-          fresh: { type: "boolean" },
-          force: { type: "boolean" },
-        },
-        allowPositionals: true,
-        strict: true,
-        tokens: true,
-      });
-
-      const terminator = parsed.tokens.find((t) => t.kind === "option-terminator");
-      const agentArgs = terminator ? rest.slice(terminator.index + 1) : [];
-      const names = parsed.positionals.slice(0, parsed.positionals.length - agentArgs.length);
-      const { values } = parsed;
-
-      if (names.length !== 1) throw new OverbridgeError(RELAUNCH_USAGE);
-      const launch = launchFromFlags({ noCodeMode: values["no-code-mode"], chrome: values.chrome, env: values.env, args: agentArgs });
-
-      const handoff = relaunch(cmd.requireWs(names[0]!), {
-        launch,
-        prompt: values.prompt,
-        session: values.fresh ? SessionMode.Fresh : SessionMode.Continue,
-        force: values.force,
-      });
-
-      console.log(`relaunching ${names[0]}; handoff at ${handoff}`);
-      break;
-    }
-
-    case "model": {
-      const { values, positionals } = opts(rest, { fresh: { type: "boolean" }, force: { type: "boolean" } });
-
-      if (positionals.length < 1 || positionals.length > 2) {
-        throw new OverbridgeError(MODEL_USAGE);
-      }
-
-      const ws = cmd.requireWs(positionals[0]!);
-      const model = positionals[1];
-
-      if (model === undefined) {
-        console.log(launchModel(cmd.agentLaunchOf(getWorkspace(readState(), ws))) ?? DEFAULT_MODEL);
-        break;
-      }
-
-      const handoff = switchModel(ws, model, { session: values.fresh ? SessionMode.Fresh : SessionMode.Continue, force: values.force });
-      console.log(`relaunching ${ws} on ${model}; handoff at ${handoff}`);
-      break;
-    }
-
-    case "block": {
-      const { values, positionals } = opts(rest, { on: { type: "string" }, "on-pr": { type: "string" } });
-      const ws = positionals[0];
-      const onPr = values["on-pr"];
-
-      if (positionals.length !== 1 || (values.on === undefined) === (onPr === undefined)) throw new OverbridgeError("usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>");
-      cmd.requireWs(ws!);
-      const caller = currentCaller();
-
-      const refusal = blockCallerRefusal(caller, ws!);
-
-      if (refusal) throw new OverbridgeError(refusal);
-
-      if (onPr !== undefined) {
-        const { blockOnPr } = await import("./block-pr-run");
-        const handoff = await blockOnPr(ws!, onPr);
-        console.log(`blocked ${ws} on ${onPr}; handoff at ${handoff}; the watch thaws it when that PR merges, or its CI fails or it conflicts`);
-        break;
-      }
-
-      const handoff = await block(ws!, cmd.requireWs(values.on!));
-      console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
-      break;
-    }
-
-    case "thaw": {
-      const { values, positionals } = opts(rest, { prompt: { type: "string" } });
-
-      if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge thaw <name> [--prompt text]");
-      thaw(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
-      break;
-    }
-
-    case "start": {
-      const { values, positionals } = opts(rest, {
-        prompt: { type: "string" },
-        task: { type: "string" },
-        stack: { type: "boolean" },
-        name: { type: "string" },
-        here: { type: "boolean" },
-        agent: { type: "string" },
-        many: { type: "boolean" },
-        jobs: { type: "string" },
-        "wait-seconds": { type: "string" },
-        "stagger-seconds": { type: "string" },
-        "zero-comments": { type: "boolean" },
-        "no-zero-comments": { type: "boolean" },
-        unique: { type: "boolean" },
-      });
-
-      const agent = agentFlag(values.agent);
-
-      if (values["zero-comments"] && values["no-zero-comments"]) throw new OverbridgeError("--zero-comments and --no-zero-comments cannot be combined");
-      const zeroComments = values["zero-comments"] ? true : values["no-zero-comments"] ? false : undefined;
-
-      if (values.many) {
-        if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
-        const sm = await import("./start-many");
-        const jobs = values.jobs === undefined ? sm.defaultMax() : Number(values.jobs);
-        const waitSeconds = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
-        const staggerSeconds = values["stagger-seconds"] === undefined ? sm.DEFAULT_STAGGER_SECONDS : Number(values["stagger-seconds"]);
-
-        if (!Number.isInteger(jobs) || jobs < 1) throw new OverbridgeError("--jobs must be a whole number of at least 1");
-
-        if (!Number.isFinite(waitSeconds) || waitSeconds < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
-
-        if (!Number.isFinite(staggerSeconds) || staggerSeconds < 0) throw new OverbridgeError("--stagger-seconds must be a number of at least 0");
-
-        // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
-        if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
-        const [repo, ...ids] = positionals;
-        const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : []), ...(zeroComments === undefined ? [] : [zeroComments ? "--zero-comments" : "--no-zero-comments"])];
-        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000, staggerMs: staggerSeconds * 1000, maxQueueWaiting: sm.DEFAULT_MAX_QUEUE_WAITING });
-        console.log(sm.renderOutcomes(rows));
-
-        return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
-      }
-
-      if (values.stack) {
-        if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);
-        startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent, zeroComments });
-        break;
-      }
-
-      if (values.name !== undefined) throw new OverbridgeError("--name only goes with --stack");
-
-      if (values.task !== undefined) {
-        if (positionals.length !== 1 || values.prompt === undefined || values.here) {
-          throw new OverbridgeError("usage: overbridge start <repo> --task <slug> --prompt <text>");
-        }
-
-        startTask(positionals[0]!, values.task, values.prompt, { agent, zeroComments });
-        break;
-      }
-
-      if (positionals.length !== 2) throw new OverbridgeError(START_USAGE);
-
-      if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
-
-      start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments, unique: values.unique });
-      break;
-    }
-
-    case "layout":
-      cmd.layout();
-      break;
-    case "claude": {
-      const [name, ...extra] = rest;
-
-      if (!name) throw new OverbridgeError("usage: overbridge claude <name> [-- claude args]");
-      const args = extra[0] === "--" ? extra.slice(1) : extra;
-      const tab = orchestrationTab(name);
-
-      if (tab?.pane) throw new OverbridgeError(`${tab.tab} runs \`overbridge ${tab.pane}\`, not Claude`);
-
-      if (tab) cmd.claudeOrchestration(tab, args);
-      else await cmd.claude(name, args);
-      break;
-    }
-
-    case "shell": {
-      // everything after `--` belongs to the child: never parse its flags
-      const cut = rest.indexOf("--");
-      const mine = cut < 0 ? rest : rest.slice(0, cut);
-      const { values, positionals } = opts(mine, { ...ws, dir: { type: "string" } });
-
-      if (positionals.length !== 1 || cut < 0 || cut === rest.length - 1)
-        throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...");
-
-      if (values.dir !== undefined) {
-        cmd.enterDir(values.ws, positionals[0], values.dir);
-      }
-
-      cmd.shell(positionals[0]!, rest.slice(cut + 1), values.ws);
-      break;
-    }
-
-    case "check": {
-      // everything after `--` belongs to the child: never parse its flags
-      const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
-
-      const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
-        ...ws,
-        "timeout-seconds": { type: "string" },
-        force: { type: "boolean" },
-        fresh: { type: "boolean" },
-        "graph-build": { type: "string" },
-        projects: { type: "string", short: "p" },
-        only: { type: "boolean" },
-        affected: { type: "boolean" },
-        base: { type: "string" },
-        changed: { type: "boolean" },
-        assertions: { type: "boolean" },
-        "pre-commit": { type: "boolean" },
-        targets: { type: "string" },
-        quiet: { type: "boolean" },
-        tail: { type: "string" },
-        grep: { type: "string" },
-        dir: { type: "string" },
-      });
-
-      if (values.fresh && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${usage}`);
-
-      const tailN = values.tail === undefined ? undefined : Number(values.tail);
-
-      if (tailN !== undefined && (!Number.isInteger(tailN) || tailN < 1)) throw new OverbridgeError(`--tail expects a whole number of lines above 0 (got '${values.tail}')\n${usage}`);
-
-      const grep = values.grep === undefined ? undefined : parseGrep(values.grep);
-
-      if (grep?.error) throw new OverbridgeError(`${grep.error}\n${usage}`);
-
-      const view = { quiet: !!values.quiet, tail: tailN, grep: grep?.regex };
-
-      if (hasView(view) && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary\n${usage}`);
-
-      const graphTarget = values["graph-build"];
-      const changed = !!values.changed;
-      const assertions = !!values.assertions;
-      const preCommit = !!values["pre-commit"];
-
-      if (preCommit && (assertions || changed || cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--pre-commit takes no command and cannot combine with --assertions, --changed or --graph-build\n${usage}`);
-
-      if (assertions && (changed || cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--assertions takes no command and cannot combine with --changed or --graph-build\n${usage}`);
-
-      if (changed && (cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--changed takes no command and cannot combine with --graph-build\n${usage}`);
-
-      if (positionals.length > 1 || (!changed && !assertions && !preCommit && graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
-      const timeout = values["timeout-seconds"];
-      const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
-
-      if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
-        throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
-
-      if (values.dir !== undefined) {
-        cmd.enterDir(values.ws, positionals[0], values.dir);
-      }
-
-      if (preCommit) return cmd.checkPreCommitCmd(positionals[0], { base: values.base }, values.ws, timeoutSeconds, !!values.force);
-
-      if (assertions) return cmd.checkAssertionsCmd(positionals[0], { base: values.base }, values.ws);
-
-      if (changed) {
-        const targets = values.targets?.split(",").map((s) => s.trim()).filter(Boolean);
-
-        return cmd.checkChangedCmd(positionals[0], { base: values.base, targets: targets?.length ? targets : undefined }, values.ws, timeoutSeconds);
-      }
-
-      if (graphTarget !== undefined) {
-        const projects = values.projects?.split(",").map((s) => s.trim()).filter(Boolean);
-
-        return cmd.checkGraphBuild(positionals[0], { target: graphTarget, projects, only: values.only, affected: values.affected, base: values.base }, values.ws, timeoutSeconds, !!values.force);
-      }
-
-      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh, view);
-    }
-
-    case "native-tools": {
-      const { nativeToolsCommand } = await import("./native-tools-cmd");
-
-      return nativeToolsCommand(rest, (hours) => {
-        const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-        if (!ob) throw new OverbridgeError("native-tools coverage reads `ob history`: set OVERBRIDGE_OB or put ob on PATH");
-
-        const r = Bun.spawnSync({ cmd: [ob, "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
-
-        return r.stdout.toString();
-      });
-    }
-
-    case "mcp": {
-      const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-      if (!bin) {
-        console.error("overbridge mcp: the tool server is `ob mcp` and ob is not installed (set OVERBRIDGE_OB or put ob on PATH)");
-
-        return 1;
-      }
-
-      try {
-        const child = Bun.spawn({ cmd: [bin, "mcp"], stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-
-        return await child.exited;
-      } catch (e) {
-        console.error(`overbridge mcp: cannot start ${bin}: ${e instanceof Error ? e.message : String(e)}`);
-
-        return 127;
-      }
-    }
-
-    case "admin": {
-      const { adminCommand } = await import("./admin-cmd");
-
-      return adminCommand(rest);
-    }
-
-    case "guard":
-      if (isGuardSubcommand(rest[0])) {
-        const { guardSubcommand } = await import("./proposal-cmd");
-
-        return guardSubcommand(rest);
-      }
-
-      return legacyHook("guard", rest);
-    case undefined:
-    case "help":
-    case "-h":
-    case "--help":
-      console.log(HELP + externalHelp());
-      break;
-    default: {
-      const bin = externalCommand(sub);
-
-      if (bin) return exec([bin, ...rest], { env: externalEnv() });
-      throw new OverbridgeError(`unknown command '${sub}'\n\n${HELP}${externalHelp()}`);
+    // a panel that could not be shown must not stay open: the next press would close it unseen
+    if (err) {
+      updatePanel(metaDir(), name, { kind: "close" });
+      throw new OverbridgeError(err);
     }
   }
 
   return 0;
 }
+
+async function runDiffOpen({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { editor: { type: "boolean" as const }, web: { type: "boolean" as const } });
+  const path = positionals[0];
+
+  if (!path || values.editor === values.web) throw new OverbridgeError("usage: overbridge diff open <file> --editor|--web");
+
+  const { openFile } = await import("./open-file");
+  const err = openFile(path, values.web ? "web" : "editor");
+
+  if (err) throw new OverbridgeError(err);
+
+  return 0;
+}
+
+async function runTurns({ rest, ws }: Ctx): Promise<number> {
+  const { values } = opts(rest, { ...ws });
+  const { turnsPane } = await import("./turns-run");
+
+  await turnsPane(cmd.requireWs(values.ws));
+
+  return 0;
+}
+
+async function runDiffPane({ rest, ws }: Ctx): Promise<number> {
+  const { values } = opts(rest, { ...ws });
+  const { diffPane } = await import("./diff-pane");
+
+  await diffPane(cmd.requireWs(values.ws));
+
+  return 0;
+}
+
+async function runDiffViewer({ rest, ws }: Ctx): Promise<number> {
+  const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
+  const { diffViewer } = await import("./diff-viewer-run");
+
+  await diffViewer(cmd.requireWs(values.ws), values.pane ?? false);
+
+  return 0;
+}
+
+async function runLogs({ rest }: Ctx): Promise<number> {
+  const { logsCommand } = await import("./logs-cmd");
+
+  for (const line of logsCommand(rest)) console.log(line);
+
+  return 0;
+}
+
+async function runPerf(): Promise<number> {
+  await perfPane();
+
+  return 0;
+}
+
+async function runRequests(): Promise<number> {
+  const { requestsPane } = await import("./requests-run");
+
+  await requestsPane();
+
+  return 0;
+}
+
+async function runExplore({ rest }: Ctx): Promise<number> {
+  const [sub, repo, ...extra] = rest;
+
+  if (sub === undefined) {
+    const { exploreList } = await import("./explore-run");
+    await exploreList();
+  } else if (sub === "sync" && repo && !extra.length) {
+    const { syncExplore } = await import("./explore");
+    const note = syncExplore(repo);
+
+    if (note) log(note);
+  } else if (sub === "panel" && repo && !extra.length) {
+    const { explorePanel } = await import("./explore-run");
+    await explorePanel(repo);
+  } else if (sub === "shell" && repo && !extra.length) {
+    const { exploreShell } = await import("./explore-run");
+    exploreShell(repo);
+  } else {
+    throw new OverbridgeError("usage: overbridge explore [sync <repo>|panel <repo>|shell <repo>]");
+  }
+
+  return 0;
+}
+
+async function runWorklist({ rest }: Ctx): Promise<number> {
+  const sub = rest[0];
+
+  if (sub === "refresh") {
+    const cache = refreshWorklist();
+    log(`worklist: ${cache.rows.length} open item(s)${cache.notes.length ? `; ${cache.notes.join("; ")}` : ""}`);
+  } else if (sub === "show") {
+    const cache = readWorklist();
+    console.log(showWorklist(cache, loadClassOf(cache.rows)).join("\n"));
+  } else if (sub !== undefined) {
+    throw new OverbridgeError("usage: overbridge worklist [refresh|show]");
+  } else {
+    await worklistPane();
+  }
+
+  return 0;
+}
+
+async function prsRefresh(kind: PrListKind, rest: string[]): Promise<void> {
+  const cache = await refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
+  log(`${kind}: ${cache.rows.filter((r) => !r.merged).length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
+
+  // the cached rows are kept and the exit stays 0, but the job record must not say ok
+  if (cache.error) markJobFailed();
+}
+
+async function runPrs({ rest, sub }: Ctx): Promise<number> {
+  const kind: PrListKind = sub === "reviews" ? "reviews" : "prs";
+
+  if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) await prsRefresh(kind, rest);
+  else if (kind === "prs" && rest[0] === "triage") {
+    const { triageCommand } = await import("./pr-triage-run");
+    await triageCommand(rest.slice(1));
+  } else if (rest[0] !== undefined) {
+    throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]${kind === "prs" ? "|triage [--json] [--cached]" : ""}]`);
+  } else {
+    await prPanel(kind);
+  }
+
+  return 0;
+}
+
+async function runPassTick({ rest }: Ctx): Promise<number> {
+  const { passTickCommand } = await import("./pass-tick");
+
+  return passTickCommand(rest);
+}
+
+async function runDecorators({ rest }: Ctx): Promise<number> {
+  const { decoratorsCommand } = await import("./decorators-run");
+
+  return decoratorsCommand(rest);
+}
+
+async function runUpgrade({ rest }: Ctx): Promise<number> {
+  const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
+    import("./upgrade"),
+    import("./mods"),
+    import("./paths"),
+    import("./project-config"),
+    import("node:fs"),
+  ]);
+
+  if (rest.length > 1) {
+    throw new OverbridgeError(UPGRADE_USAGE);
+  }
+
+  return upgrade(rest[0], {
+    run: mods.safeRun,
+    out: (line) => console.log(line),
+    modsDir: mods.configuredModsDir(),
+    root: root(),
+    rootConfig: rootConfigPath(),
+    bun: process.execPath,
+    bundledEnabled: mods.bundledModsEnabled(),
+    modsRefusal: mods.agentModsRefusal(process.env, mods.ancestorNames()),
+    running: realpathSync(packageRoot()),
+  });
+}
+
+async function runMods({ rest }: Ctx): Promise<number> {
+  const { modsCommand } = await import("./mods-cmd");
+
+  return modsCommand(rest);
+}
+
+async function runTop({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
+
+  if (positionals[0] === "press") (await import("./top-press")).topPress(positionals[1], values.ws);
+  else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
+  else if (positionals[0] === "sweep") await sweepWithServer();
+  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep|press <key>] [--ws name] [--force]");
+  else await topPanel(values.ws);
+
+  return 0;
+}
+
+async function runServer({ rest }: Ctx): Promise<number> {
+  const { serverCommand } = await import("./server-cmd");
+
+  return serverCommand(rest);
+}
+
+async function runServe({ rest }: Ctx): Promise<number> {
+  opts(rest, {});
+  const { serve } = await import("./server");
+  await serve();
+
+  return 0;
+}
+
+async function runNew({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { repo: { type: "string", short: "r", multiple: true }, agent: { type: "string" } });
+  cmd.newWorkspace(positionals[0], values.repo ?? [], undefined, agentFlag(values.agent));
+
+  return 0;
+}
+
+async function runAdd({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, ws);
+
+  if (positionals.length < 1) throw new OverbridgeError("usage: overbridge add <repo>... [--ws name]");
+
+  for (const r of positionals) cmd.addRepo(r, values.ws);
+
+  return 0;
+}
+
+async function runRm({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
+
+  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge rm <name> [--force]");
+
+  if (values[FINISH_FLAG]) {
+    await finishRemoval(positionals[0]!);
+  } else {
+    cmd.removeWorkspace(positionals[0]!, !!values.force);
+  }
+
+  return 0;
+}
+
+async function runLocalReview({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" }, file: { type: "string" }, lines: { type: "string" }, why: { type: "string" }, repo: { type: "string" } });
+
+  if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear" && rest[0] !== "risk")) {
+    throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r] | local-review clear');
+  }
+
+  if (rest[0] === "ready") cmd.localReviewReady(values.summary, values.ws);
+  else if (rest[0] === "risk") cmd.localReviewRisk({ file: values.file, lines: values.lines, why: values.why, repo: values.repo }, values.ws);
+  else cmd.localReviewClear(values.ws);
+
+  return 0;
+}
+
+async function runLocalReviewPane(): Promise<number> {
+  const { localReviewPane } = await import("./local-review-pane");
+
+  await localReviewPane();
+
+  return 0;
+}
+
+async function runCleanup({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { json: { type: "boolean" }, "no-fetch": { type: "boolean" }, "dry-run": { type: "boolean" } });
+
+  if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup [--json] [--no-fetch]");
+  await cleanup(values.json ? Format.Json : Format.Table, values["no-fetch"] ? Fetch.No : Fetch.Yes);
+
+  return 0;
+}
+
+async function runStatus({ rest }: Ctx): Promise<number> {
+  const { values } = opts(rest, { all: { type: "boolean", short: "a" }, json: { type: "boolean" } });
+  cmd.status(!!values.all, !!values.json);
+
+  return 0;
+}
+
+async function runAhead({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { json: { type: "boolean" } });
+
+  if (positionals.length) throw new OverbridgeError("usage: overbridge ahead [--json]");
+  cmd.ahead(!!values.json);
+
+  return 0;
+}
+
+async function runPhase({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { stack: { type: "string" }, clear: { type: "boolean" } });
+  cmd.phase(positionals, values.stack, !!values.clear);
+
+  return 0;
+}
+
+async function runWhoami({ rest }: Ctx): Promise<number> {
+  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
+
+  // ob serves it; the marker keeps ob's own fallback to this CLI (no resolvable root) from forwarding back
+  if (!bin || process.env.OVERBRIDGE_WHOAMI_FWD) {
+    console.log(currentWorkspace() ?? fail("not inside a workspace"));
+
+    return 0;
+  }
+
+  const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
+
+  return await child.exited;
+}
+
+async function runCheckout({ rest, ws }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, ws);
+  cmd.checkout(positionals, values.ws);
+
+  return 0;
+}
+
+const PR_THREAD_USAGE = "usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>";
+
+function threadUsageOk(positionals: string[], values: { body?: string; "body-file"?: string }, reply: boolean): boolean {
+  if (positionals.length !== 1) return false;
+
+  if (!reply && (values.body !== undefined || values["body-file"] !== undefined)) return false;
+
+  return values.body === undefined || values["body-file"] === undefined;
+}
+
+async function prThreadText(body: string | undefined, path: string | undefined): Promise<string | undefined> {
+  if (body !== undefined) return body;
+
+  if (path === undefined) return undefined;
+
+  return path === "-" ? await Bun.stdin.text() : await Bun.file(path).text();
+}
+
+async function prThreadSub(rest: string[]): Promise<number> {
+  const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
+  const reply = rest[0] === "reply";
+
+  if (!threadUsageOk(positionals, values, reply)) throw new OverbridgeError(PR_THREAD_USAGE);
+
+  const { ThreadOp, threadAction, bodyFileRefusal, defaultThreadDeps } = await import("./pr-thread");
+  const { auditedWs } = await import("./audit");
+  const who = auditedWs(() => cmd.requireWs());
+  const path = values["body-file"];
+  const refused = path === undefined || path === "-" ? undefined : bodyFileRefusal(who, path);
+
+  if (refused) throw new OverbridgeError(refused);
+  const text = await prThreadText(values.body, path);
+  const { refreshAfterThread } = await import("./pr-context-cmd");
+  let touched: { slug: string; pr: number } | undefined;
+  const done = threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text, { ...defaultThreadDeps(), touched: (slug, pr) => (touched = { slug, pr }) });
+  console.log(done);
+
+  // the thread changed: read the PR's bundle again now, so the next `pr context` answers with no GitHub call
+  if (touched) console.log(await refreshAfterThread(touched.slug, touched.pr));
+
+  return 0;
+}
+
+/** True when no registered repo is named `name`, so `pr <name>` is the built-in subcommand. */
+async function prUnshadowed(name: string): Promise<boolean> {
+  return !(await import("./config")).loadRepos()[name];
+}
+
+async function runPr({ rest, ws }: Ctx): Promise<number> {
+  if ((rest[0] === "reply" || rest[0] === "resolve") && (await prUnshadowed(rest[0]))) return prThreadSub(rest);
+
+  const { values, positionals } = opts(rest, ws);
+  cmd.recordPr(positionals[0], values.ws);
+
+  return 0;
+}
+
+async function runShip({ rest }: Ctx): Promise<number> {
+  const { shipCommand } = await import("./ship-cmd");
+
+  return shipCommand(rest);
+}
+
+async function runPropose({ rest }: Ctx): Promise<number> {
+  const { proposeCommand } = await import("./change-proposal-cmd");
+  const { proposeKey, realDeps } = await import("./change-proposal-run");
+
+  return proposeCommand(rest, realDeps(proposeKey()));
+}
+
+async function runProposeUi({ rest, ws }: Ctx): Promise<number> {
+  const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
+  const { proposeKey, reviewPane } = await import("./change-proposal-run");
+
+  await reviewPane(values.ws ?? proposeKey(), values.pane ?? false);
+
+  return 0;
+}
+
+async function runCommentRecommend({ rest }: Ctx): Promise<number> {
+  const { recommendCommand } = await import("./comment-recommend-cmd");
+  const { workspaceZeroComments } = await import("./scaffold");
+
+  return recommendCommand(rest, { on: () => workspaceZeroComments(currentWorkspace() ?? ""), cwd: process.cwd() });
+}
+
+async function runRequest({ rest }: Ctx): Promise<number> {
+  const { requestCommand } = await import("./request-cmd");
+
+  return requestCommand(rest);
+}
+
+async function runFindings({ rest }: Ctx): Promise<number> {
+  const { findingsCommand } = await import("./findings-cmd");
+
+  return findingsCommand(rest);
+}
+
+async function runReview({ rest }: Ctx): Promise<number> {
+  const { reviewCommand } = await import("./review-cmd");
+
+  return reviewCommand(rest);
+}
+
+async function runArtifacts({ rest }: Ctx): Promise<number> {
+  const { artifactsCommand } = await import("./artifacts-cmd");
+
+  return artifactsCommand(rest);
+}
+
+async function runCi({ rest }: Ctx): Promise<number> {
+  const { ciCommand } = await import("./ci-cmd");
+
+  return ciCommand(rest);
+}
+
+async function runGh({ rest }: Ctx): Promise<number> {
+  const { ghMain } = await import("./gh-bulk-run");
+
+  return ghMain(rest);
+}
+
+async function runUp({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { fresh: { type: "boolean" } });
+
+  if (positionals.length > 1 || (positionals.length === 1 && values.fresh)) throw new OverbridgeError("usage: overbridge up [--fresh] | overbridge up <name>");
+
+  // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
+  if (positionals.length === 1) {
+    if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
+    showTab(cmd.requireWs(positionals[0]!));
+  }
+  else cmd.up(!!values.fresh);
+
+  return 0;
+}
+
+async function runTab({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { prompt: { type: "string" } });
+
+  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge tab <name> [--prompt text]");
+  showTab(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
+
+  return 0;
+}
+
+async function runIcebox({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { prune: { type: "boolean" }, "drop-worktree": { type: "boolean" } });
+
+  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge icebox <name> [--prune] [--drop-worktree]");
+  const handoff = await icebox(cmd.requireWs(positionals[0]!), { prune: values.prune, dropWorktree: values["drop-worktree"] });
+  console.log(`iceboxed ${positionals[0]}; handoff at ${handoff}`);
+
+  return 0;
+}
+
+async function runWatch({ rest }: Ctx): Promise<number> {
+  await (await import("./watch-cmd")).watchCommand(rest);
+
+  return 0;
+}
+
+async function runRelaunch({ rest }: Ctx): Promise<number> {
+  // everything after the `--` terminator goes to the agent; parseArgs finds it, so a `--` given as an option's value never splits the command
+  const parsed = parseArgs({
+    args: rest,
+    options: {
+      "no-code-mode": { type: "boolean" },
+      chrome: { type: "boolean" },
+      env: { type: "string", multiple: true },
+      prompt: { type: "string" },
+      fresh: { type: "boolean" },
+      force: { type: "boolean" },
+    },
+    allowPositionals: true,
+    strict: true,
+    tokens: true,
+  });
+
+  const terminator = parsed.tokens.find((t) => t.kind === "option-terminator");
+  const agentArgs = terminator ? rest.slice(terminator.index + 1) : [];
+  const names = parsed.positionals.slice(0, parsed.positionals.length - agentArgs.length);
+  const { values } = parsed;
+
+  if (names.length !== 1) throw new OverbridgeError(RELAUNCH_USAGE);
+  const launch = launchFromFlags({ noCodeMode: values["no-code-mode"], chrome: values.chrome, env: values.env, args: agentArgs });
+
+  const handoff = relaunch(cmd.requireWs(names[0]!), {
+    launch,
+    prompt: values.prompt,
+    session: values.fresh ? SessionMode.Fresh : SessionMode.Continue,
+    force: values.force,
+  });
+
+  console.log(`relaunching ${names[0]}; handoff at ${handoff}`);
+
+  return 0;
+}
+
+async function runModel({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { fresh: { type: "boolean" }, force: { type: "boolean" } });
+
+  if (positionals.length < 1 || positionals.length > 2) {
+    throw new OverbridgeError(MODEL_USAGE);
+  }
+
+  const ws = cmd.requireWs(positionals[0]!);
+  const model = positionals[1];
+
+  if (model === undefined) {
+    console.log(launchModel(cmd.agentLaunchOf(getWorkspace(readState(), ws))) ?? DEFAULT_MODEL);
+
+    return 0;
+  }
+
+  const handoff = switchModel(ws, model, { session: values.fresh ? SessionMode.Fresh : SessionMode.Continue, force: values.force });
+  console.log(`relaunching ${ws} on ${model}; handoff at ${handoff}`);
+
+  return 0;
+}
+
+async function runBlock({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { on: { type: "string" }, "on-pr": { type: "string" } });
+  const ws = positionals[0];
+  const onPr = values["on-pr"];
+
+  if (positionals.length !== 1 || (values.on === undefined) === (onPr === undefined)) throw new OverbridgeError("usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>");
+  cmd.requireWs(ws!);
+  const caller = currentCaller();
+
+  const refusal = blockCallerRefusal(caller, ws!);
+
+  if (refusal) throw new OverbridgeError(refusal);
+
+  if (onPr !== undefined) {
+    const { blockOnPr } = await import("./block-pr-run");
+    const handoff = await blockOnPr(ws!, onPr);
+    console.log(`blocked ${ws} on ${onPr}; handoff at ${handoff}; the watch thaws it when that PR merges, or its CI fails or it conflicts`);
+
+    return 0;
+  }
+
+  const handoff = await block(ws!, cmd.requireWs(values.on!));
+  console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
+
+  return 0;
+}
+
+async function runThaw({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = opts(rest, { prompt: { type: "string" } });
+
+  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge thaw <name> [--prompt text]");
+  thaw(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
+
+  return 0;
+}
+
+function parseStartArgs(rest: string[]) {
+  return opts(rest, {
+    prompt: { type: "string" },
+    task: { type: "string" },
+    stack: { type: "boolean" },
+    name: { type: "string" },
+    here: { type: "boolean" },
+    agent: { type: "string" },
+    many: { type: "boolean" },
+    jobs: { type: "string" },
+    "wait-seconds": { type: "string" },
+    "stagger-seconds": { type: "string" },
+    "zero-comments": { type: "boolean" },
+    "no-zero-comments": { type: "boolean" },
+    unique: { type: "boolean" },
+  });
+}
+
+type StartFlags = ReturnType<typeof parseStartArgs>["values"];
+
+function startManyLimits(values: StartFlags, sm: typeof import("./start-many")) {
+  const jobs = values.jobs === undefined ? sm.defaultMax() : Number(values.jobs);
+  const waitSeconds = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
+  const staggerSeconds = values["stagger-seconds"] === undefined ? sm.DEFAULT_STAGGER_SECONDS : Number(values["stagger-seconds"]);
+
+  if (!Number.isInteger(jobs) || jobs < 1) throw new OverbridgeError("--jobs must be a whole number of at least 1");
+
+  if (!Number.isFinite(waitSeconds) || waitSeconds < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
+
+  if (!Number.isFinite(staggerSeconds) || staggerSeconds < 0) throw new OverbridgeError("--stagger-seconds must be a number of at least 0");
+
+  return { jobs, waitSeconds, staggerSeconds };
+}
+
+async function startManyCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): Promise<number> {
+  if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
+  const sm = await import("./start-many");
+  const { jobs, waitSeconds, staggerSeconds } = startManyLimits(values, sm);
+
+  // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
+  if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
+  const [repo, ...ids] = positionals;
+  const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : []), ...(zeroComments === undefined ? [] : [zeroComments ? "--zero-comments" : "--no-zero-comments"])];
+  const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000, staggerMs: staggerSeconds * 1000, maxQueueWaiting: sm.DEFAULT_MAX_QUEUE_WAITING });
+  console.log(sm.renderOutcomes(rows));
+
+  return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
+}
+
+function startStackCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): number {
+  if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);
+  startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent, zeroComments });
+
+  return 0;
+}
+
+function startTaskCmd(values: StartFlags, positionals: string[], agent: AgentKind | undefined, zeroComments: boolean | undefined): number {
+  if (positionals.length !== 1 || values.prompt === undefined || values.here) {
+    throw new OverbridgeError("usage: overbridge start <repo> --task <slug> --prompt <text>");
+  }
+
+  startTask(positionals[0]!, values.task!, values.prompt, { agent, zeroComments });
+
+  return 0;
+}
+
+async function runStart({ rest }: Ctx): Promise<number> {
+  const { values, positionals } = parseStartArgs(rest);
+  const agent = agentFlag(values.agent);
+
+  if (values["zero-comments"] && values["no-zero-comments"]) throw new OverbridgeError("--zero-comments and --no-zero-comments cannot be combined");
+  const zeroComments = values["zero-comments"] ? true : values["no-zero-comments"] ? false : undefined;
+
+  if (values.many) return startManyCmd(values, positionals, agent, zeroComments);
+
+  if (values.stack) return startStackCmd(values, positionals, agent, zeroComments);
+
+  if (values.name !== undefined) throw new OverbridgeError("--name only goes with --stack");
+
+  if (values.task !== undefined) return startTaskCmd(values, positionals, agent, zeroComments);
+
+  if (positionals.length !== 2) throw new OverbridgeError(START_USAGE);
+
+  if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
+
+  start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments, unique: values.unique });
+
+  return 0;
+}
+
+async function runClaude({ rest }: Ctx): Promise<number> {
+  const [name, ...extra] = rest;
+
+  if (!name) throw new OverbridgeError("usage: overbridge claude <name> [-- claude args]");
+  const args = extra[0] === "--" ? extra.slice(1) : extra;
+  const tab = orchestrationTab(name);
+
+  if (tab?.pane) throw new OverbridgeError(`${tab.tab} runs \`overbridge ${tab.pane}\`, not Claude`);
+
+  if (tab) cmd.claudeOrchestration(tab, args);
+  else await cmd.claude(name, args);
+
+  return 0;
+}
+
+async function runShell({ rest, ws }: Ctx): Promise<number> {
+  // everything after `--` belongs to the child: never parse its flags
+  const cut = rest.indexOf("--");
+  const mine = cut < 0 ? rest : rest.slice(0, cut);
+  const { values, positionals } = opts(mine, { ...ws, dir: { type: "string" } });
+
+  if (positionals.length !== 1 || cut < 0 || cut === rest.length - 1)
+    throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...");
+
+  if (values.dir !== undefined) {
+    cmd.enterDir(values.ws, positionals[0], values.dir);
+  }
+
+  cmd.shell(positionals[0]!, rest.slice(cut + 1), values.ws);
+
+  return 0;
+}
+
+const CHECK_USAGE = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
+
+function parseCheckArgs(rest: string[], cut: number, ws: Ctx["ws"]) {
+  return opts(cut < 0 ? rest : rest.slice(0, cut), {
+    ...ws,
+    "timeout-seconds": { type: "string" },
+    force: { type: "boolean" },
+    fresh: { type: "boolean" },
+    "graph-build": { type: "string" },
+    projects: { type: "string", short: "p" },
+    only: { type: "boolean" },
+    affected: { type: "boolean" },
+    base: { type: "string" },
+    changed: { type: "boolean" },
+    assertions: { type: "boolean" },
+    "pre-commit": { type: "boolean" },
+    targets: { type: "string" },
+    quiet: { type: "boolean" },
+    tail: { type: "string" },
+    grep: { type: "string" },
+    dir: { type: "string" },
+  });
+}
+
+type CheckFlags = ReturnType<typeof parseCheckArgs>["values"];
+
+interface CheckModes {
+  changed: boolean;
+  assertions: boolean;
+  preCommit: boolean;
+  graphTarget: string | undefined;
+}
+
+const checkModesOf = (values: CheckFlags): CheckModes => ({ changed: !!values.changed, assertions: !!values.assertions, preCommit: !!values["pre-commit"], graphTarget: values["graph-build"] });
+
+function checkTail(tail: string | undefined): number | undefined {
+  const tailN = tail === undefined ? undefined : Number(tail);
+
+  if (tailN !== undefined && (!Number.isInteger(tailN) || tailN < 1)) throw new OverbridgeError(`--tail expects a whole number of lines above 0 (got '${tail}')\n${CHECK_USAGE}`);
+
+  return tailN;
+}
+
+/** The `--fresh`, `--tail`, `--grep` and `--quiet` flags, which only a plain `check -- <cmd>` takes. */
+function checkView(values: CheckFlags, modes: CheckModes) {
+  const subMode = modes.changed || modes.assertions || modes.preCommit || modes.graphTarget !== undefined;
+
+  if (values.fresh && subMode) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${CHECK_USAGE}`);
+
+  const tailN = checkTail(values.tail);
+  const grep = values.grep === undefined ? undefined : parseGrep(values.grep);
+
+  if (grep?.error) throw new OverbridgeError(`${grep.error}\n${CHECK_USAGE}`);
+
+  const view = { quiet: !!values.quiet, tail: tailN, grep: grep?.regex };
+
+  if (hasView(view) && subMode) throw new OverbridgeError(`--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary\n${CHECK_USAGE}`);
+
+  return view;
+}
+
+function checkConflicts(modes: CheckModes, hasCmd: boolean): void {
+  const { changed, assertions, preCommit, graphTarget } = modes;
+
+  if (preCommit && (assertions || changed || hasCmd || graphTarget !== undefined)) throw new OverbridgeError(`--pre-commit takes no command and cannot combine with --assertions, --changed or --graph-build\n${CHECK_USAGE}`);
+
+  if (assertions && (changed || hasCmd || graphTarget !== undefined)) throw new OverbridgeError(`--assertions takes no command and cannot combine with --changed or --graph-build\n${CHECK_USAGE}`);
+
+  if (changed && (hasCmd || graphTarget !== undefined)) throw new OverbridgeError(`--changed takes no command and cannot combine with --graph-build\n${CHECK_USAGE}`);
+}
+
+function checkArity(modes: CheckModes, positionals: string[], cut: number, restLength: number): void {
+  const noMode = !modes.changed && !modes.assertions && !modes.preCommit && modes.graphTarget === undefined;
+
+  if (positionals.length > 1 || (noMode && (cut < 0 || cut === restLength - 1)) || (modes.graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(CHECK_USAGE);
+}
+
+function checkTimeout(values: CheckFlags): number | undefined {
+  const timeout = values["timeout-seconds"];
+  const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
+
+  if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
+    throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${CHECK_USAGE}`);
+
+  return timeoutSeconds;
+}
+
+const splitList = (value: string | undefined): string[] | undefined => value?.split(",").map((s) => s.trim()).filter(Boolean);
+
+/** Runs the mode flag that was given, or returns undefined for a plain `check -- <cmd>`. */
+async function checkMode(modes: CheckModes, values: CheckFlags, repo: string | undefined, timeoutSeconds: number | undefined): Promise<number | undefined> {
+  if (modes.preCommit) return cmd.checkPreCommitCmd(repo, { base: values.base }, values.ws, timeoutSeconds, !!values.force);
+
+  if (modes.assertions) return cmd.checkAssertionsCmd(repo, { base: values.base }, values.ws);
+
+  if (modes.changed) {
+    const targets = splitList(values.targets);
+
+    return cmd.checkChangedCmd(repo, { base: values.base, targets: targets?.length ? targets : undefined }, values.ws, timeoutSeconds);
+  }
+
+  if (modes.graphTarget !== undefined) return cmd.checkGraphBuild(repo, { target: modes.graphTarget, projects: splitList(values.projects), only: values.only, affected: values.affected, base: values.base }, values.ws, timeoutSeconds, !!values.force);
+
+  return undefined;
+}
+
+async function runCheck({ rest, ws }: Ctx): Promise<number> {
+  // everything after `--` belongs to the child: never parse its flags
+  const cut = rest.indexOf("--");
+  const { values, positionals } = parseCheckArgs(rest, cut, ws);
+  const modes = checkModesOf(values);
+  const view = checkView(values, modes);
+
+  checkConflicts(modes, cut >= 0);
+  checkArity(modes, positionals, cut, rest.length);
+  const timeoutSeconds = checkTimeout(values);
+
+  if (values.dir !== undefined) {
+    cmd.enterDir(values.ws, positionals[0], values.dir);
+  }
+
+  return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
+}
+
+async function runAdmin({ rest }: Ctx): Promise<number> {
+  const { adminCommand } = await import("./admin-cmd");
+
+  return adminCommand(rest);
+}
+
+async function runGuard({ rest }: Ctx): Promise<number> {
+  if (isGuardSubcommand(rest[0])) {
+    const { guardSubcommand } = await import("./proposal-cmd");
+
+    return guardSubcommand(rest);
+  }
+
+  console.error("overbridge guard: expected propose, draft, ls, show, apply or reject");
+
+  return 1;
+}
+
+
+interface Ctx {
+  sub: string | undefined;
+  rest: string[];
+  ws: { ws: { type: "string" } };
+}
+
+type Handler = (ctx: Ctx) => Promise<number> | number;
+
+const COMMANDS = new Map<string | undefined, Handler>([
+  ["item", runItem],
+  ["app", runApp],
+  ["sidebar", runSidebar],
+  ["widths", runWidths],
+  ["diff", runDiff],
+  ["diff focus", runDiffFocus],
+  ["diff panel", runDiffPanel],
+  ["diff open", runDiffOpen],
+  ["turns", runTurns],
+  ["diff pane", runDiffPane],
+  ["diff viewer", runDiffViewer],
+  ["logs", runLogs],
+  ["perf", runPerf],
+  ["requests", runRequests],
+  ["explore", runExplore],
+  ["worklist", runWorklist],
+  ...["prs", "reviews"].map((k) => [k, runPrs] as const),
+  ["pass-tick", runPassTick],
+  ["decorators", runDecorators],
+  ["upgrade", runUpgrade],
+  ["mods", runMods],
+  ["top", runTop],
+  ["server", runServer],
+  ["serve", runServe],
+  ["new", runNew],
+  ["add", runAdd],
+  ["rm", runRm],
+  ["local-review", runLocalReview],
+  ["local-review-pane", runLocalReviewPane],
+  ["cleanup", runCleanup],
+  ["status", runStatus],
+  ["ahead", runAhead],
+  ["phase", runPhase],
+  ["whoami", runWhoami],
+  ["checkout", runCheckout],
+  ["pr", runPr],
+  ["ship", runShip],
+  ["propose", runPropose],
+  ["propose-ui", runProposeUi],
+  ["comment-recommend", runCommentRecommend],
+  ["request", runRequest],
+  ["findings", runFindings],
+  ["review", runReview],
+  ["artifacts", runArtifacts],
+  ["ci", runCi],
+  ["gh", runGh],
+  ["up", runUp],
+  ["tab", runTab],
+  ["icebox", runIcebox],
+  ["watch", runWatch],
+  ["relaunch", runRelaunch],
+  ["model", runModel],
+  ["block", runBlock],
+  ["thaw", runThaw],
+  ["start", runStart],
+  ["claude", runClaude],
+  ["shell", runShell],
+  ["check", runCheck],
+  ["admin", runAdmin],
+  ["guard", runGuard],
+]);
+
+async function runCommand(argv: string[]): Promise<number> {
+  const [first, ...tail] = argv;
+  // `diff <sub>`: the diff column, viewer, panel, focus and open-file entry points are one command
+  const diffSub = first === "diff" && DIFF_SUBS.includes(tail[0] ?? "") ? tail[0] : undefined;
+  const sub = diffSub === undefined ? first : `diff ${diffSub}`;
+  const rest = diffSub === undefined ? tail : tail.slice(1);
+  const logComponent = logComponentOf(sub, rest);
+
+  if (logComponent) (await import("./log-run")).startLogging(logComponent);
+
+  const handler = COMMANDS.get(sub);
+
+  if (handler) return handler({ sub, rest, ws: { ws: { type: "string" } } });
+
+  if (sub === undefined || sub === "help" || sub === "-h" || sub === "--help") {
+    console.log(HELP + externalHelp());
+
+    return 0;
+  }
+
+  const bin = externalCommand(sub);
+
+  if (bin) return exec([bin, ...rest], { env: externalEnv() });
+  throw new OverbridgeError(`unknown command '${sub}'\n\n${HELP}${externalHelp()}`);
+}
+
 
 /** Run the CLI with `argv` (without the interpreter and script) and exit. */
 export async function run(argv: string[]): Promise<never> {

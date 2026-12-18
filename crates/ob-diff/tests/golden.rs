@@ -1,5 +1,5 @@
-//! Byte-for-byte parity with the TypeScript focused diff: `tests/golden/cases.json` is written by
-//! `bun crates/ob-diff/tests/golden/generate.ts` from the TS implementation.
+//! Byte-for-byte parity with the TypeScript focused diff: `tests/golden/cases.json` was written from the TS
+//! implementation and is frozen: edit it by hand.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,103 +12,108 @@ use serde_json::Value;
 
 const CASES: &str = include_str!("golden/cases.json");
 
-fn strings(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
+fn strings(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|s| s.as_str().map(str::to_owned))
+        .filter_map(|item| item.as_str().map(str::to_owned))
         .collect()
 }
 
-fn lines(v: Option<&Value>) -> HashSet<usize> {
-    v.and_then(Value::as_array)
+fn lines(value: Option<&Value>) -> HashSet<usize> {
+    value
+        .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(Value::as_u64)
-        .filter_map(|n| usize::try_from(n).ok())
+        .filter_map(|num| usize::try_from(num).ok())
         .collect()
 }
 
-fn tokens(v: Option<&Value>) -> Option<HashMap<usize, Vec<Token>>> {
-    let map = v?.as_object()?;
+fn tokens(value: Option<&Value>) -> Option<HashMap<usize, Vec<Token>>> {
+    let map = value?.as_object()?;
 
     Some(
         map.iter()
-            .filter_map(|(k, ts)| {
+            .filter_map(|(key, ts)| {
                 let toks = ts
                     .as_array()?
                     .iter()
-                    .map(|t| Token {
-                        text: t["text"].as_str().unwrap_or_default().to_owned(),
-                        kind: t["kind"].as_str().unwrap_or_default().to_owned(),
+                    .map(|tok| Token {
+                        text: tok["text"].as_str().unwrap_or_default().to_owned(),
+                        kind: tok["kind"].as_str().unwrap_or_default().to_owned(),
                     })
                     .collect();
 
-                Some((k.parse().ok()?, toks))
+                Some((key.parse().ok()?, toks))
             })
             .collect(),
     )
 }
 
-fn options(v: &Value) -> FocusOptions {
+fn options(value: &Value) -> FocusOptions {
     FocusOptions {
-        keep: strings(v.get("keep"))
+        keep: strings(value.get("keep"))
             .iter()
-            .filter_map(|k| Noise::parse(k))
+            .filter_map(|key| Noise::parse(key))
             .collect(),
-        facts: v
+        facts: value
             .get("facts")
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
-            .map(|(path, f)| {
+            .map(|(path, file)| {
                 let facts = FileFacts {
-                    old_changed: lines(f.get("oldChanged")),
-                    new_changed: lines(f.get("newChanged")),
-                    old_comment: lines(f.get("oldComment")),
-                    new_comment: lines(f.get("newComment")),
-                    old_tokens: tokens(f.get("oldTokens")),
-                    new_tokens: tokens(f.get("newTokens")),
+                    old_changed: lines(file.get("oldChanged")),
+                    new_changed: lines(file.get("newChanged")),
+                    old_comment: lines(file.get("oldComment")),
+                    new_comment: lines(file.get("newComment")),
+                    old_tokens: tokens(file.get("oldTokens")),
+                    new_tokens: tokens(file.get("newTokens")),
                 };
 
                 (path.clone(), facts)
             })
             .collect(),
-        generated: strings(v.get("generated")),
-        max_whole_file_lines: v
+        generated: strings(value.get("generated")),
+        max_whole_file_lines: value
             .get("maxWholeFileLines")
             .and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok()),
-        context: v
+            .and_then(|num| usize::try_from(num).ok()),
+        context: value
             .get("context")
             .and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok()),
-        hide_imports: v
+            .and_then(|num| usize::try_from(num).ok()),
+        hide_imports: value
             .get("hideImports")
             .and_then(Value::as_bool)
             .unwrap_or(false),
     }
 }
 
-fn side(v: Option<&Value>, flag: &str) -> Option<SideText> {
-    let v = v?;
+fn side(value: Option<&Value>, flag: &str) -> Option<SideText> {
+    let value = value?;
 
     Some(SideText {
-        text: v["text"].as_str().unwrap_or_default().to_owned(),
-        changed: v[flag].as_bool().unwrap_or(false),
+        text: value["text"].as_str().unwrap_or_default().to_owned(),
+        changed: value[flag].as_bool().unwrap_or(false),
     })
 }
 
-fn expected_rows(v: &Value) -> Vec<SideRow> {
-    v.as_array()
+fn expected_rows(value: &Value) -> Vec<SideRow> {
+    value
+        .as_array()
         .into_iter()
         .flatten()
-        .map(|r| match r.get("note").and_then(Value::as_str) {
-            Some(n) => SideRow::Note(n.to_owned()),
-            None => SideRow::Pair {
-                left: side(r.get("left"), "removed"),
-                right: side(r.get("right"), "added"),
-            },
+        .map(|row| {
+            row.get("note").and_then(Value::as_str).map_or_else(
+                || SideRow::Pair {
+                    left: side(row.get("left"), "removed"),
+                    right: side(row.get("right"), "added"),
+                },
+                |num| SideRow::Note(num.to_owned()),
+            )
         })
         .collect()
 }
@@ -130,29 +135,35 @@ fn matches_typescript_on_every_case() {
         let opts = options(&case["options"]);
 
         assert_eq!(
-            focused_diff(diff, &opts),
+            focused_diff(diff, &opts).expect("renders"),
             case["focused"].as_str().unwrap_or_default(),
             "focused output of {name}"
         );
         assert_eq!(
-            focused_stats(diff, &opts),
+            focused_stats(diff, &opts).expect("counts"),
             case["stats"].as_str().unwrap_or_default(),
             "stats of {name}"
         );
 
-        let files = analyze(&parse_diff(diff), &opts);
+        let files = analyze(&parse_diff(diff).expect("parses"), &opts).expect("analyzes");
         let want = case["rows"].as_array().expect("rows is an array");
 
         assert_eq!(files.len(), want.len(), "file count of {name}");
 
-        for (f, w) in files.iter().zip(want) {
+        for (file, want_file) in files.iter().zip(want) {
             let got = side_rows(
-                f,
+                file,
                 opts.max_whole_file_lines.unwrap_or(20),
                 opts.context.unwrap_or(2),
-            );
+            )
+            .expect("side rows");
 
-            assert_eq!(got, expected_rows(w), "side rows of {} in {name}", f.path);
+            assert_eq!(
+                got,
+                expected_rows(want_file),
+                "side rows of {} in {name}",
+                file.path
+            );
         }
     }
 }

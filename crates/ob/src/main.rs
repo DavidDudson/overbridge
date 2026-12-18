@@ -5,38 +5,39 @@ use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
 use anyhow::{Context as _, Result};
-use ob::{
-    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, WORK, effective_cli_mode,
-    is_mcp, kill_switch, route, ts_cli,
-};
+use ob::{CLIENTS, DAEMON, LIFE, PORTED, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli};
 use ob_cli::{Env, GitCli, Outcome};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let kill = kill_switch(std::env::var_os(KILL_SWITCH).as_ref());
 
-    // an old workspace's settings still call `hook` and `guard`: they answer whatever the kill switch says, since the guard must block
-    if let Some(notice) = legacy_notice(&args) {
-        // a closed stream cannot be reported anywhere, and the exit code is what the hook caller reads
-        write!(std::io::stdout(), "{}", notice.stdout).unwrap_or_default();
-        write!(std::io::stderr(), "{}", notice.stderr).unwrap_or_default();
-        std::process::exit(notice.code);
+    if let Some(stale) = ob_cli::removed_var_error(|key| std::env::var(key).ok()) {
+        // a closed stderr cannot be reported anywhere, and the exit code is what the caller reads
+        writeln!(std::io::stderr(), "{stale}").unwrap_or_default();
+        std::process::exit(1);
     }
 
-    // `ob mcp` is the tool server: there is no TypeScript one to fall back to, so the kill switch does not reach it.
+    // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::msg);
     }
 
-    if !kill && let Some(code) = check(&args) {
+    if let Some(code) = check(&args) {
         std::process::exit(code);
     }
 
-    if !kill && let Some(code) = work(&args) {
+    if let Some(code) = work(&args) {
         std::process::exit(code);
     }
 
-    // history is always native: the mode and the kill switch do not apply
+    if let Some(code) = life(&args) {
+        std::process::exit(code);
+    }
+
+    if let Some(code) = daemon_command(&args) {
+        std::process::exit(code);
+    }
+
     if let Some(code) = history(&args) {
         std::process::exit(code);
     }
@@ -46,10 +47,26 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
-    if !kill && let Some(text) = native(&args) {
-        return std::io::stdout()
-            .write_all(text.as_bytes())
-            .context("cannot write to stdout");
+    // skills lint is always native: the TypeScript command is gone
+    if let Some(code) = skills(&args) {
+        std::process::exit(code);
+    }
+
+    match native(&args) {
+        Some(Ok((text, notes))) => {
+            // a closed stderr cannot be reported anywhere
+            write!(std::io::stderr(), "{notes}").unwrap_or_default();
+
+            return std::io::stdout()
+                .write_all(text.as_bytes())
+                .context("cannot write to stdout");
+        }
+        Some(Err(message)) => {
+            // a closed stderr cannot be reported anywhere
+            writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
+            std::process::exit(1);
+        }
+        None => {}
     }
 
     let program = ts_cli(std::env::var_os(TS_CLI_VAR));
@@ -64,33 +81,20 @@ fn main() -> Result<()> {
     })
 }
 
-/// The legacy hook notice for `args`, when they name one.
-fn legacy_notice(args: &[std::ffi::OsString]) -> Option<ob::legacy::Notice> {
-    let words: Vec<String> = args
-        .iter()
-        .map(|a| a.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-
-    ob::legacy::notice(&words)
-}
-
-/// The `rust.cli` mode for this process: `OVERBRIDGE_RUST_CLI` over the root config.
-fn mode_of(env: &Env) -> ob::Mode {
-    effective_cli_mode(&env.root, std::env::var_os(CLI_MODE_VAR).as_ref())
-}
-
 /// Epoch milliseconds now.
 fn epoch_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
-/// Run `ob check` in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Run `ob check` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
-    if route(CLIENTS, mode_of(&env), false, args) != Route::Rust {
+    if route(CLIENTS, args) != Route::Rust {
         return None;
     }
     let mut stderr = std::io::stderr();
@@ -99,10 +103,10 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         writeln!(stderr, "{line}").unwrap_or_default();
     };
 
-    if args.first().is_some_and(|a| a != "check") {
+    if args.first().is_some_and(|arg| arg != "check") {
         let all: Vec<String> = args
             .iter()
-            .map(|a| a.to_str().map(str::to_owned))
+            .map(|arg| arg.to_str().map(str::to_owned))
             .collect::<Option<_>>()?;
 
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
@@ -118,11 +122,11 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             &env.meta(),
             job,
             epoch_ms,
-            |e| {
+            |err| {
                 // a closed stderr cannot be reported anywhere
                 writeln!(
                     std::io::stderr(),
-                    "overbridge: could not record the job: {e}"
+                    "overbridge: could not record the job: {err}"
                 )
                 .unwrap_or_default();
             },
@@ -133,9 +137,9 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let words: Vec<String> = args
         .iter()
         .skip(1)
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    let vars = |k: &str| std::env::var(k).ok();
+    let vars = |name: &str| std::env::var(name).ok();
     let mut stdout = std::io::stdout();
     let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
     stdout.flush().unwrap_or_default();
@@ -146,57 +150,233 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     }
 }
 
-/// Run a work-item command in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
-fn work(args: &[std::ffi::OsString]) -> Option<i32> {
+/// Run a workspace lifecycle command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
-    if route(WORK, mode_of(&env), false, args) != Route::Rust {
+    if route(LIFE, args) != Route::Rust {
         return None;
     }
     let words: Vec<String> = args
         .iter()
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
-        .and_then(|d| u64::try_from(d.as_millis()).ok())?;
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
+
+    let mux = ob_life::tmux(&|key| std::env::var(key).ok());
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
-    let exit = ob_work::run(
+    let code = ob_life::run(
         &env,
         &words,
-        &mut ob_work::Io {
+        &mut ob_life::Io {
             now_ms,
+            out: &mut stdout,
+            err: &mut stderr,
+            mux: &mux,
+            var: &|key| std::env::var(key).ok(),
+        },
+    );
+    std::io::stdout().flush().unwrap_or_default();
+
+    code
+}
+
+/// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+fn work(args: &[std::ffi::OsString]) -> Option<i32> {
+    let env = Env::from_process()?;
+
+    if route(WORK, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let server = Daemon(obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    ));
+    let mut serve = || {
+        let exit = ob_work::run_with(
+            &env,
+            &words,
+            &server,
+            &mut ob_work::Io {
+                now_ms,
+                out: &mut stdout,
+                err: &mut stderr,
+            },
+        );
+
+        match exit {
+            ob_work::Exit::Code(code) => Some(code),
+            ob_work::Exit::Fallback => None,
+        }
+    };
+    // a periodic child records its own job row, as the TypeScript CLI did; a fallback records its own
+    let code = if words == ["silence", "refresh"] {
+        ob_job::timed(
+            &env.meta(),
+            "mention-scan",
+            epoch_ms,
+            |entry| {
+                // a closed stderr cannot be reported anywhere
+                writeln!(
+                    std::io::stderr(),
+                    "overbridge: could not record the job: {entry}"
+                )
+                .unwrap_or_default();
+            },
+            serve,
+        )
+    } else {
+        serve()
+    };
+    std::io::stdout().flush().unwrap_or_default();
+
+    code
+}
+
+/// Run a command the daemon owns in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(DAEMON, args) != Route::Rust {
+        return None;
+    }
+    // the TypeScript CLI no longer has these commands, so a failure here is reported, never handed over
+    let refuse = |why: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
+
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return refuse("cannot resolve the workspaces root or this workspace's name");
+    };
+    let Some(words) = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return refuse("an argument is not valid UTF-8");
+    };
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let exit = obd_cmd::run(
+        &env,
+        &words,
+        &mut obd_cmd::Io {
+            now_ms: epoch_ms(),
             out: &mut stdout,
             err: &mut stderr,
         },
     );
-    stdout.flush().unwrap_or_default();
+    std::io::stdout().flush().unwrap_or_default();
 
     match exit {
-        ob_work::Exit::Code(code) => Some(code),
-        ob_work::Exit::Fallback => None,
+        obd_cmd::Exit::Code(code) => Some(code),
+        obd_cmd::Exit::Fallback => refuse("this command is served by ob only and could not run"),
     }
 }
 
-/// What a ported command prints, when `rust.cli` is `on` and Rust can answer it; None runs the TypeScript CLI.
-fn native(args: &[std::ffi::OsString]) -> Option<String> {
-    let env = Env::from_process()?;
+/// The running server, over its socket: a read that finds none is the command's own to answer.
+struct Daemon(obd_client::Client);
 
-    let mode = mode_of(&env);
+impl ob_work::Server for Daemon {
+    fn post(&self, path: &str, body: &str) -> Option<(u16, String)> {
+        self.0
+            .call(
+                "POST",
+                path,
+                &obd_client::CallOptions {
+                    timeout: Some(std::time::Duration::from_secs(
+                        if path == "/refresh/silence" { 180 } else { 60 },
+                    )),
+                    body: Some(body.to_owned()),
+                },
+            )
+            .map(|result| (result.status, result.body))
+    }
+
+    fn get(&self, path: &str) -> Option<(u16, String)> {
+        self.0
+            .call(
+                "GET",
+                path,
+                &obd_client::CallOptions {
+                    timeout: Some(std::time::Duration::from_secs(
+                        if path.starts_with("/pr-context") {
+                            120
+                        } else {
+                            60
+                        },
+                    )),
+                    body: None,
+                },
+            )
+            .map(|result| (result.status, result.body))
+    }
+}
+
+/// What a ported command prints, or the message it fails with, when Rust can answer it; None runs the TypeScript CLI.
+fn native(args: &[std::ffi::OsString]) -> Option<Result<(String, String), String>> {
     let words: Vec<String> = args
         .iter()
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
 
-    if route(PORTED, mode, false, args) != Route::Rust {
+    if let [first, rest @ ..] = words.as_slice()
+        && first == "native-tools"
+    {
+        let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+        return Some(ob_cli::native_tools::run(&rest).map(|text| (text, String::new())));
+    }
+
+    let env = Env::from_process()?;
+
+    if route(PORTED, args) != Route::Rust {
         return None;
     }
 
     match ob_cli::run(&env, &GitCli, &words) {
-        Outcome::Done(text) => Some(text),
+        Outcome::Done(text) => Some(Ok((text, String::new()))),
+        Outcome::Logged { stdout, stderr } => Some(Ok((stdout, stderr))),
+        Outcome::Failed(message) => Some(Err(message)),
         Outcome::Fallback => None,
     }
+}
+
+/// `ob skills ...`: the exit code, or None when `args` is not `skills`. Once it is, it always exits.
+fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first()? != "skills" {
+        return None;
+    }
+    let words: Option<Vec<&str>> = args.iter().skip(1).map(|left| left.to_str()).collect();
+    let cwd = std::env::current_dir().ok();
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let code = if let (Some(words), Some(cwd)) = (words, cwd) {
+        ob_work::skills_lint(&cwd, &words, &mut stdout, &mut stderr)
+    } else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            stderr,
+            "overbridge: cannot read the arguments or the current folder"
+        )
+        .unwrap_or_default();
+        1
+    };
+    stdout.flush().unwrap_or_default();
+
+    Some(code)
 }
 
 /// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`. Once it is, it always exits.
@@ -231,7 +411,7 @@ fn served(
     };
     let Some(words) = args
         .iter()
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<Vec<String>>>()
     else {
         return fail("arguments must be valid UTF-8");

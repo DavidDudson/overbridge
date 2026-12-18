@@ -5,24 +5,28 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::PtyError;
+use crate::error::Failure;
 
 /// The agent's argv, its extra environment and its working directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpawnSpec {
+pub struct Spawn {
     pub argv: Vec<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
     pub cwd: PathBuf,
 }
 
-impl SpawnSpec {
+impl Spawn {
     /// The program to run.
-    pub fn program(&self) -> Result<&str, PtyError> {
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::EmptyArgv`] when `argv` is empty.
+    pub fn program(&self) -> Result<&str, Failure> {
         self.argv
             .first()
             .map(String::as_str)
-            .ok_or(PtyError::EmptyArgv)
+            .ok_or(Failure::EmptyArgv)
     }
 }
 

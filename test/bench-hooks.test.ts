@@ -33,16 +33,11 @@ describe("corpus", () => {
     const ids = CORPUS.map((p) => p.id);
 
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(["pre-bash", "pre-read", "pre-edit", "pre-write", "pre-repl", "pre-agent", "post-bash", "user-prompt-submit", "stop", "session-start", "agent-gate"]);
+    expect(ids).toEqual(["pre-bash", "pre-read", "pre-edit", "pre-write", "pre-repl", "pre-agent", "post-bash", "user-prompt-submit", "stop", "session-start"]);
   });
 
-  test("guard payloads are PreToolUse and the rest go to the recorder, except the agent gate", () => {
-    for (const p of CORPUS.filter((c) => c.command !== "agent-gate")) expect(p.command === "guard").toBe(p.input.hook_event_name === "PreToolUse");
-
-    const gate = CORPUS.find((c) => c.command === "agent-gate");
-
-    expect(gate?.input).toMatchObject({ hook_event_name: "PreToolUse", tool_name: "Agent" });
-    expect(gate?.input.agent_id).toBeUndefined();
+  test("guard payloads are PreToolUse and the rest go to the recorder", () => {
+    for (const p of CORPUS) expect(p.command === "guard").toBe(p.input.hook_event_name === "PreToolUse");
   });
 });
 

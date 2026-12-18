@@ -11,7 +11,7 @@ import { isNumber, isRecord, isString, type Json } from "./util";
  */
 
 /** A workspace tree the loop stopped with SIGSTOP. */
-export interface Sleeper {
+interface Sleeper {
   ws: string;
   /** Every pid stopped (a check's wrapper first). */
   pids: number[];
@@ -21,7 +21,7 @@ export interface Sleeper {
 }
 
 /** A workspace the loop paused (iceboxed with reason `paused`); only these are thawed when the machine is calm. */
-export interface Paused {
+interface Paused {
   ws: string;
   /** Epoch ms it was paused. */
   since: number;
@@ -52,7 +52,7 @@ export interface PressureState {
 
 export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], pauseFailed: [], reasons: [] });
 
-export const pressureStatePath = () => join(metaDir(), "pressure.json");
+const pressureStatePath = () => join(metaDir(), "pressure.json");
 
 const strings = (v: Json | undefined): string[] => (Array.isArray(v) ? v.filter(isString) : []);
 
@@ -86,7 +86,7 @@ function parseSample(v: Json | undefined): MachineSample | undefined {
 }
 
 /** Parse the file; a missing or malformed one is an empty state, so nothing stays asleep because of a bad file. */
-export function parsePressureState(raw: Json): PressureState {
+function parsePressureState(raw: Json): PressureState {
   if (!isRecord(raw)) return emptyPressureState();
 
   return {

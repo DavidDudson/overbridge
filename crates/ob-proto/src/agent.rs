@@ -21,7 +21,8 @@ open_enum! {
 /// `agent/<ws>.json`: the agent's state, as the hook last wrote it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct AgentFile {
+#[schemars(rename = "AgentFile")]
+pub struct File {
     pub state: AgentState,
     /// Epoch ms of the write; the reader judges staleness by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

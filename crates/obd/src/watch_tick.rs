@@ -1,4 +1,6 @@
-//! One watch tick (`watchTick` in `src/watch-run.ts`): enroll the workspaces that finished and the PRs on the @prs list, remove
+//! One watch tick (`watchTick` in `src/watch-run.ts`).
+//!
+//! Enroll the workspaces that finished and the PRs on the @prs list, remove
 //! the idle ones, fire each entry's triggers and nudge idle workspaces whose PR has needs. Every rule is `ob-watch`'s; this
 //! module is the order they run in and the state edits between them, over a [`WatchPort`] that holds every read and effect, so a
 //! tick is tested with fakes.
@@ -6,23 +8,24 @@
 //! `State.watching` iterates by key here (`BTreeMap`), where TypeScript iterates in insertion order: when one workspace holds
 //! two entries with a trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, which goes first can differ.
 
+use crate::pass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::{PrContext, parse_utc};
 use ob_proto::Extra;
 use ob_proto::agent::AgentState;
-use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, WorkspaceState};
+use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
     DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
-    WATCH_RETRY_MS, WatchConfig, digest_of, draft_hold_of, enroll_entry, find_watch_key,
-    holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of, mark_failed,
-    mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
+    WATCH_RETRY_MS, WatchConfig, WatchedClaim, digest_of, draft_hold_of, enroll_entry,
+    find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting, main_break_of,
+    mark_failed, mark_fired, match_watch_key, prompt_for, rearm_fired, retry_held, should_watch,
     stopped_since_watch, triggers_for, wants_of, watch_key, watched_claims,
 };
 
 use crate::reclaim_run::iso;
-use crate::watch_nudge::{NudgeReport, StackLayer, nudge_tick};
+use crate::watch_nudge::{NudgeInput, NudgeReport, StackLayer, nudge_tick};
 
 /// The @prs list is trusted for triggers while younger than this; the tick refreshes it first.
 pub const WATCH_ROWS_MAX_AGE_MS: u64 = 15 * 60_000;
@@ -144,27 +147,43 @@ pub trait WatchRepos {
     /// The layers of the stack `branch` is in, bottom to top, when it has more than one.
     fn stack_layers(&self, repo: &str, branch: &str) -> Option<Vec<StackLayer>>;
     /// The workspace holding `branch` (or its PR) of `repo`, any layer of any stack.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the holder cannot be worked out, for example an unreadable stack catalog.
     fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String>;
 }
 
 /// What the watch does to a workspace.
 pub trait WatchActs {
     /// Whether `w` is being removed right now.
-    fn is_removing(&self, w: &WorkspaceState) -> bool;
+    fn is_removing(&self, item: &Workspace) -> bool;
     /// Start removing `ws` as watched and idle; a refusal says why.
     fn remove(&mut self, ws: &str) -> Option<String>;
     /// Hand `prompt` to the entry's workspace: type it, reopen its agent, or recreate the workspace. Says what it did.
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String>;
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the prompt cannot be delivered.
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure>;
     /// Type `prompt` into the live agent of `ws`; never reopens a tab or recreates a workspace.
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String>;
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the prompt cannot be typed into the agent.
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure>;
     /// Thaw an iceboxed workspace.
-    fn thaw(&mut self, ws: &str) -> Result<(), String>;
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the workspace cannot be thawed.
+    fn thaw(&mut self, ws: &str) -> Result<(), pass::Failure>;
 }
 
 /// What one tick reads and does; tests fake every part.
 pub trait WatchPort: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs {}
 
-impl<T: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs> WatchPort for T {}
+impl<Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs> WatchPort for Item {}
 
 /// One task sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,28 +216,26 @@ pub struct WatchReport {
 }
 
 /// The agent of a workspace; Claude for a record with none.
-pub(crate) fn agent_of(w: &WorkspaceState) -> AgentKind {
-    w.agent.clone().unwrap_or(AgentKind::Claude)
+pub(crate) fn agent_of(item: &Workspace) -> AgentKind {
+    item.agent.clone().unwrap_or(AgentKind::Claude)
 }
 
 fn iso_ms(ms: u64) -> String {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    iso(ms as f64)
+    iso(ob_history::num::to_f64(ms))
 }
 
 /// A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back).
-fn actionable(port: &impl WatchPort, w: Option<&WorkspaceState>) -> bool {
-    w.is_some_and(|w| w.review.is_none() && !port.is_removing(w) && w.iceboxed.is_none())
+fn actionable(port: &impl WatchPort, item: Option<&Workspace>) -> bool {
+    item.is_some_and(|item| {
+        item.review.is_none() && !port.is_removing(item) && item.iceboxed.is_none()
+    })
 }
 
 /// The open row of `slug#pr` in `read`, matched without case.
 pub(crate) fn row_of<'a>(read: &'a WatchRows, slug: &str, pr: u64) -> Option<&'a PrFacts> {
     read.rows
         .iter()
-        .find(|r| r.repo.eq_ignore_ascii_case(slug) && r.number == pr)
+        .find(|reply| reply.repo.eq_ignore_ascii_case(slug) && reply.number == pr)
 }
 
 /// A tick's gates: the default branches' red checks for its failing PRs (read once, shared with the nudges) and what holds a
@@ -229,19 +246,20 @@ pub struct Gates {
     hold_hours: i64,
     skip_main_red: bool,
     /// The red checks of each repo's default branch.
-    pub red: BTreeMap<String, MainBreak>,
+    red: BTreeMap<String, MainBreak>,
 }
 
 impl Gates {
     fn of(port: &impl WatchPort, read: Option<&WatchRows>, config: &WatchConfig) -> Self {
-        let slugs: Vec<String> = read.map_or_else(Vec::new, |r| {
-            r.rows
+        let slugs: Vec<String> = read.map_or_else(Vec::new, |reply| {
+            reply
+                .rows
                 .iter()
-                .filter(|r| {
-                    r.ci.as_deref() == Some("failure")
-                        && r.failing.as_ref().is_some_and(|f| !f.is_empty())
+                .filter(|reply| {
+                    reply.ci.as_deref() == Some("failure")
+                        && reply.failing.as_ref().is_some_and(|file| !file.is_empty())
                 })
-                .map(|r| r.repo.clone())
+                .map(|reply| reply.repo.clone())
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect()
@@ -270,7 +288,8 @@ impl Gates {
                 self.hold_hours,
             ),
             main_failing: if self.skip_main_red {
-                main_break_of(&self.red, &row.repo).map_or_else(Vec::new, |m| m.failing.clone())
+                main_break_of(&self.red, &row.repo)
+                    .map_or_else(Vec::new, |item| item.failing.clone())
             } else {
                 Vec::new()
             },
@@ -293,13 +312,21 @@ fn layer_of(state: &State, entry: &WatchEntry) -> Option<TaskLayer> {
     })
 }
 
-struct Tick<'a, P> {
-    p: &'a mut P,
+/// One claim of a workspace being enrolled.
+#[derive(Clone, Copy)]
+struct Enrolling<'a> {
+    ws: &'a str,
+    item: &'a Workspace,
+    claim: &'a WatchedClaim,
+}
+
+struct Tick<'a, Param> {
+    port: &'a mut Param,
     config: WatchConfig,
     report: WatchReport,
 }
 
-impl<P: WatchPort> Tick<'_, P> {
+impl<Param: WatchPort> Tick<'_, Param> {
     /// The task for `triggers` on `slug#pr`, with a digest of the held context bundle when it is of the head the trigger fired on
     /// and was read since the PR last changed (an older one would describe threads and failures that no longer apply).
     fn task_for(&self, triggers: &[Trigger], row: &PrFacts, layer: Option<&TaskLayer>) -> String {
@@ -307,7 +334,7 @@ impl<P: WatchPort> Tick<'_, P> {
             .head
             .as_deref()
             .and_then(|head| {
-                self.p
+                self.port
                     .context(&row.repo, row.number)
                     .map(|held| (head, held))
             })
@@ -316,14 +343,14 @@ impl<P: WatchPort> Tick<'_, P> {
                     && row
                         .updated_at
                         .as_deref()
-                        .is_none_or(|u| held.bundle.updated_at.as_str() >= u)
+                        .is_none_or(|unit| held.bundle.updated_at.as_str() >= unit)
             })
             .and_then(|(_, held)| {
                 digest_of(
                     DigestSource {
                         bundle: &held.bundle,
                         file: &held.file,
-                        age_ms: self.p.now().saturating_sub(held.bundle.built_at),
+                        age_ms: self.port.now().saturating_sub(held.bundle.built_at),
                     },
                     wants_of(triggers),
                 )
@@ -332,9 +359,9 @@ impl<P: WatchPort> Tick<'_, P> {
     }
 
     fn holds_entry(&self, state: &State, entry: &WatchEntry) -> bool {
-        holds_watched_branch(state, entry, &|repo, branch| self.p.layers(repo, branch))
+        holds_watched_branch(state, entry, &|repo, branch| self.port.layers(repo, branch))
             || self
-                .p
+                .port
                 .holder(&entry.repo, &entry.branch, entry.pr)
                 .map_or(true, |owner| owner.as_deref() == Some(entry.ws.as_str()))
     }
@@ -342,38 +369,32 @@ impl<P: WatchPort> Tick<'_, P> {
     /// Watch every claimed PR of each workspace that has finished with its PRs open since the watch first ran. Only a PR on the
     /// @prs list is taken: that list holds only your own PRs, so a PR someone else opened is never watched.
     fn enroll(&mut self, state: &State, read: &WatchRows) {
-        for (ws, w) in &state.workspaces {
-            if w.review.is_some()
-                || w.admin.is_some()
+        for (ws, item) in &state.workspaces {
+            if item.review.is_some()
+                || item.admin.is_some()
                 || is_orchestration_tab(ws)
-                || self.p.is_removing(w)
-                || w.iceboxed.is_some()
+                || self.port.is_removing(item)
+                || item.iceboxed.is_some()
             {
                 continue;
             }
-            for claim in watched_claims(w) {
-                self.enroll_claim(state, read, ws, w, &claim.repo, &claim.branch, claim.pr);
+            for claim in watched_claims(item) {
+                let owner = Enrolling {
+                    ws,
+                    item,
+                    claim: &claim,
+                };
+                self.enroll_claim(state, read, &owner);
             }
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one claim's facts, each read once by the caller"
-    )]
-    fn enroll_claim(
-        &mut self,
-        state: &State,
-        read: &WatchRows,
-        ws: &str,
-        w: &WorkspaceState,
-        repo: &str,
-        branch: &str,
-        pr: u64,
-    ) {
-        let now = self.p.now();
-        let agent = self.p.agent(ws);
-        let Some(slug) = self.p.slug(repo) else {
+    fn enroll_claim(&mut self, state: &State, read: &WatchRows, owner: &Enrolling<'_>) {
+        let Enrolling { ws, item, claim } = *owner;
+        let (repo, branch, pr) = (claim.repo.as_str(), claim.branch.as_str(), claim.pr);
+        let now = self.port.now();
+        let agent = self.port.agent(ws);
+        let Some(slug) = self.port.slug(repo) else {
             return;
         };
         if !stopped_since_watch(agent.at_ms, state.watch_since) || row_of(read, &slug, pr).is_none()
@@ -386,25 +407,25 @@ impl<P: WatchPort> Tick<'_, P> {
         if match_watch_key(state.unwatched.iter().flatten(), &slug, pr).is_some() {
             return;
         }
-        let old = state.watching.as_ref().and_then(|m| m.get(&key));
+        let old = state.watching.as_ref().and_then(|meta| meta.get(&key));
         if old.is_some_and(is_paused) {
             return;
         }
         let read_from = iso_ms(agent.turn_start_ms.or(agent.at_ms).unwrap_or(now));
         // already watched from this turn: no git read needed
-        if old.is_some_and(|o| {
-            o.ws == ws
-                && (o.noticed_at.as_str() >= read_from.as_str()
-                    || o.turn_started_at.as_deref().unwrap_or("") >= read_from.as_str())
+        if old.is_some_and(|other| {
+            other.ws == ws
+                && (other.noticed_at.as_str() >= read_from.as_str()
+                    || other.turn_started_at.as_deref().unwrap_or("") >= read_from.as_str())
         }) {
             return;
         }
-        let cache = self.p.cache(ws);
+        let cache = self.port.cache(ws);
         let facts = EnrollFacts {
             state: agent.state.as_ref(),
             pr_open: cache.prs_open == Some(true) && !cache.merged,
         };
-        if !should_watch(facts, || self.p.clean(ws)) {
+        if !should_watch(facts, || self.port.clean(ws)) {
             return;
         }
         let fresh = Fresh {
@@ -413,20 +434,20 @@ impl<P: WatchPort> Tick<'_, P> {
             branch: branch.to_owned(),
             pr,
             ws: ws.to_owned(),
-            title: cache.title.filter(|t| !t.is_empty()),
+            title: cache.title.filter(|time| !time.is_empty()),
             // the resolved kind, so a later change to the root default never respawns this conversation in another agent
-            agent: Some(agent_of(w)),
-            launch: w.launch.clone(),
+            agent: Some(agent_of(item)),
+            launch: item.launch.clone(),
         };
         let now_iso = iso_ms(now);
-        self.p.update(&mut |s| {
+        self.port.update(&mut |text| {
             let entry = enroll_entry(
-                s.watching.as_ref().and_then(|m| m.get(&key)),
+                text.watching.as_ref().and_then(|meta| meta.get(&key)),
                 &fresh,
                 &now_iso,
                 &read_from,
             );
-            s.watching
+            text.watching
                 .get_or_insert_with(BTreeMap::new)
                 .insert(key.clone(), entry);
         });
@@ -440,59 +461,105 @@ impl<P: WatchPort> Tick<'_, P> {
         slug: &str,
         pr: u64,
         branch: Option<&str>,
-    ) -> Option<(String, WorkspaceState, String, String)> {
-        for (ws, w) in &state.workspaces {
-            // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
-            if w.review.is_some() || is_orchestration_tab(ws) {
-                continue;
-            }
-            for (repo, c) in &w.repos {
-                let holds = c.pr == Some(pr)
-                    || branch.is_some_and(|b| {
-                        c.branch.as_deref().is_some_and(|cb| {
-                            cb == b || self.p.layers(repo, cb).iter().any(|l| l == b)
-                        })
-                    });
-                if let Some(cb) = c.branch.as_deref().filter(|b| !b.is_empty())
-                    && holds
-                    && self
-                        .p
-                        .slug(repo)
-                        .is_some_and(|s| s.eq_ignore_ascii_case(slug))
-                {
-                    return Some((ws.clone(), w.clone(), repo.clone(), cb.to_owned()));
-                }
-            }
-        }
-        None
+    ) -> Option<(String, Workspace, String, String)> {
+        // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
+        state
+            .workspaces
+            .iter()
+            .filter(|(ws, item)| item.review.is_none() && !is_orchestration_tab(ws))
+            .find_map(|(ws, item)| {
+                let (repo, held) = self.held_by(item, slug, pr, branch)?;
+                Some((ws.clone(), item.clone(), repo, held))
+            })
+    }
+
+    /// The repo and branch of the claim in `item` that holds `slug#pr`.
+    fn held_by(
+        &self,
+        item: &Workspace,
+        slug: &str,
+        pr: u64,
+        branch: Option<&str>,
+    ) -> Option<(String, String)> {
+        item.repos.iter().find_map(|(repo, elem)| {
+            let held = elem.branch.as_deref().filter(|right| !right.is_empty())?;
+            let holds = elem.pr == Some(pr) || self.holds_branch(repo, held, branch);
+            let same = || {
+                self.port
+                    .slug(repo)
+                    .is_some_and(|text| text.eq_ignore_ascii_case(slug))
+            };
+            (holds && same()).then(|| (repo.clone(), held.to_owned()))
+        })
+    }
+
+    /// Whether `claimed`, or a layer of its stack, is the `wanted` branch.
+    fn holds_branch(&self, repo: &str, claimed: &str, wanted: Option<&str>) -> bool {
+        wanted.is_some_and(|right| {
+            claimed == right
+                || self
+                    .port
+                    .layers(repo, claimed)
+                    .iter()
+                    .any(|line| line == right)
+        })
     }
 
     /// Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold
     /// goes in the report with why.
     fn enroll_listed(&mut self, state: &State, read: &WatchRows) {
-        let now_iso = iso_ms(self.p.now());
-        for row in read.rows.iter().filter(|r| !r.merged) {
-            let key = find_watch_key(state.watching.as_ref(), &row.repo, row.number)
-                .unwrap_or_else(|| watch_key(&row.repo, row.number));
-            if let Some(held) = state.watching.as_ref().and_then(|m| m.get(&key)) {
-                if is_paused(held) {
-                    self.report
-                        .not_watched
-                        .push((key, "paused from @prs (w resumes it)".into()));
-                }
-                continue;
+        let now_iso = iso_ms(self.port.now());
+        for row in read.rows.iter().filter(|reply| !reply.merged) {
+            self.enroll_row(state, row, &now_iso);
+        }
+    }
+
+    /// Watch one listed PR, or report why it is not.
+    fn enroll_row(&mut self, state: &State, row: &PrFacts, now_iso: &str) {
+        let key = find_watch_key(state.watching.as_ref(), &row.repo, row.number)
+            .unwrap_or_else(|| watch_key(&row.repo, row.number));
+        if let Some(held) = state.watching.as_ref().and_then(|meta| meta.get(&key)) {
+            if is_paused(held) {
+                self.report
+                    .not_watched
+                    .push((key, "paused from @prs (w resumes it)".into()));
             }
-            if match_watch_key(state.unwatched.iter().flatten(), &row.repo, row.number).is_some() {
-                self.report.not_watched.push((
-                    key,
-                    "stopped with watch rm (watch toggle resumes it)".into(),
-                ));
-                continue;
+            return;
+        }
+        if match_watch_key(state.unwatched.iter().flatten(), &row.repo, row.number).is_some() {
+            self.report.not_watched.push((
+                key,
+                "stopped with watch rm (watch toggle resumes it)".into(),
+            ));
+            return;
+        }
+        let entry = match self.listed_entry(state, row, now_iso) {
+            Ok(entry) => entry,
+            Err(why) => {
+                self.report.not_watched.push((key, why.to_string()));
+                return;
             }
-            let base = |repo: String,
-                        branch: String,
-                        ws: String,
-                        holder: Option<&WorkspaceState>| WatchEntry {
+        };
+        let mut put = Some(entry);
+        self.port.update(&mut |text| {
+            if let Some(err) = put.take() {
+                text.watching
+                    .get_or_insert_with(BTreeMap::new)
+                    .insert(key.clone(), err);
+            }
+        });
+        self.report.enrolled.push(key);
+    }
+
+    /// The entry that watches `row`'s PR, or why it cannot be held.
+    fn listed_entry(
+        &self,
+        state: &State,
+        row: &PrFacts,
+        now_iso: &str,
+    ) -> Result<WatchEntry, NotEnrolled> {
+        let base =
+            |repo: String, branch: String, ws: String, holder: Option<&Workspace>| WatchEntry {
                 repo,
                 slug: row.repo.clone(),
                 branch,
@@ -500,9 +567,9 @@ impl<P: WatchPort> Tick<'_, P> {
                 ws,
                 title: Some(row.title.clone()),
                 agent: holder.map(agent_of),
-                launch: holder.and_then(|h| h.launch.clone()),
-                since: now_iso.clone(),
-                noticed_at: now_iso.clone(),
+                launch: holder.and_then(|headers| headers.launch.clone()),
+                since: now_iso.to_owned(),
+                noticed_at: now_iso.to_owned(),
                 fired: None,
                 fired_at: None,
                 fired_for: None,
@@ -515,56 +582,37 @@ impl<P: WatchPort> Tick<'_, P> {
                 paused: None,
                 extra: Extra::new(),
             };
-            let entry = if let Some((ws, w, repo, claimed)) =
-                self.claim_of(state, &row.repo, row.number, row.branch.as_deref())
-            {
-                // a stack layer's PR keeps its own branch, so its entry follows that layer while the claim moves between layers
-                base(repo, row.branch.clone().unwrap_or(claimed), ws, Some(&w))
-            } else {
-                let Some(repo) = self.p.repo_of(&row.repo) else {
-                    self.report.not_watched.push((
-                        key,
-                        format!("{} is not registered (overbridge repo add), so no workspace can be made for it", row.repo),
-                    ));
-                    continue;
-                };
-                let Some(branch) = row.branch.clone().filter(|b| !b.is_empty()) else {
-                    self.report.not_watched.push((
-                        key,
-                        "its head branch is not on the list yet; the next refresh reads it".into(),
-                    ));
-                    continue;
-                };
-                let owner = match self.p.holder(&repo, &branch, row.number) {
-                    Ok(owner) => owner,
-                    Err(e) => {
-                        self.report
-                            .not_watched
-                            .push((key, format!("could not tell which workspace holds it: {e}")));
-                        continue;
-                    }
-                };
-                let held = owner.as_ref().and_then(|o| state.workspaces.get(o));
-                match (owner, held) {
-                    (Some(owner), Some(held)) => base(repo, branch, owner, Some(held)),
-                    _ => base(
-                        repo.clone(),
-                        branch,
-                        watch_workspace_name(&repo, row.number),
-                        None,
-                    ),
-                }
-            };
-            let mut put = Some(entry);
-            self.p.update(&mut |s| {
-                if let Some(e) = put.take() {
-                    s.watching
-                        .get_or_insert_with(BTreeMap::new)
-                        .insert(key.clone(), e);
-                }
-            });
-            self.report.enrolled.push(key);
+        if let Some((ws, item, repo, claimed)) =
+            self.claim_of(state, &row.repo, row.number, row.branch.as_deref())
+        {
+            // a stack layer's PR keeps its own branch, so its entry follows that layer while the claim moves between layers
+            return Ok(base(
+                repo,
+                row.branch.clone().unwrap_or(claimed),
+                ws,
+                Some(&item),
+            ));
         }
+        let Some(repo) = self.port.repo_of(&row.repo) else {
+            return Err(NotEnrolled::Unregistered(row.repo.clone()));
+        };
+        let Some(branch) = row.branch.clone().filter(|right| !right.is_empty()) else {
+            return Err(NotEnrolled::NoBranch);
+        };
+        let owner = self
+            .port
+            .holder(&repo, &branch, row.number)
+            .map_err(NotEnrolled::HolderUnknown)?;
+        let held = owner.as_ref().and_then(|other| state.workspaces.get(other));
+        Ok(match (owner, held) {
+            (Some(owner), Some(held)) => base(repo, branch, owner, Some(held)),
+            _ => base(
+                repo.clone(),
+                branch,
+                watch_workspace_name(&repo, row.number),
+                None,
+            ),
+        })
     }
 
     /// Whether `entry`'s PR has a trigger waiting on this tick's rows that the watch can still deliver.
@@ -572,7 +620,7 @@ impl<P: WatchPort> Tick<'_, P> {
         if entry.failure.is_some() {
             return false;
         }
-        let Some(row) = read.and_then(|r| row_of(r, &entry.slug, entry.pr)) else {
+        let Some(row) = read.and_then(|reply| row_of(reply, &entry.slug, entry.pr)) else {
             return false;
         };
         let armed = WatchEntry {
@@ -586,38 +634,38 @@ impl<P: WatchPort> Tick<'_, P> {
     /// Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view or any
     /// of its PRs (a stack's layers, several claims) is paused, listed or has a trigger waiting. Each workspace is removed once.
     fn reap(&mut self, read: Option<&WatchRows>, gates: &Gates) {
-        let state = self.p.state();
+        let state = self.port.state();
         let mut by_workspace: BTreeMap<&str, Vec<&WatchEntry>> = BTreeMap::new();
-        for e in state.watching.iter().flat_map(BTreeMap::values) {
-            if self.holds_entry(&state, e) {
-                by_workspace.entry(e.ws.as_str()).or_default().push(e);
+        for err in state.watching.iter().flat_map(BTreeMap::values) {
+            if self.holds_entry(&state, err) {
+                by_workspace.entry(err.ws.as_str()).or_default().push(err);
             }
         }
         for (ws, entries) in by_workspace {
-            let w = state.workspaces.get(ws);
+            let item = state.workspaces.get(ws);
             // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
-            if !actionable(&*self.p, w)
-                || self.p.focused().as_deref() == Some(ws)
-                || self.p.waits_on_checks(ws)
-                || entries.iter().any(|e| {
-                    is_paused(e) || e.listed == Some(true) || self.has_pending(e, read, gates)
+            if !actionable(&*self.port, item)
+                || self.port.focused().as_deref() == Some(ws)
+                || self.port.waits_on_checks(ws)
+                || entries.iter().any(|err| {
+                    is_paused(err) || err.listed == Some(true) || self.has_pending(err, read, gates)
                 })
             {
                 continue;
             }
-            let agent = self.p.agent(ws);
+            let agent = self.port.agent(ws);
             if !idle_expired(
                 agent.state.as_ref(),
                 agent.at_ms,
-                self.p.now(),
+                self.port.now(),
                 self.config.idle_minutes,
-            ) || self.p.open_proposals(ws) > 0
-                || !self.p.clean(ws)
+            ) || self.port.open_proposals(ws) > 0
+                || !self.port.clean(ws)
             {
                 continue;
             }
-            let refusal = self.p.remove(ws);
-            self.p.log(&refusal.clone().unwrap_or_else(|| {
+            let refusal = self.port.remove(ws);
+            self.port.log(&refusal.clone().unwrap_or_else(|| {
                 format!(
                     "removing {ws}: watched and idle for {}m",
                     self.config.idle_minutes
@@ -630,17 +678,17 @@ impl<P: WatchPort> Tick<'_, P> {
     }
 
     fn drop_key(&mut self, key: &str) {
-        self.p.update(&mut |s| {
-            if let Some(w) = s.watching.as_mut() {
-                w.remove(key);
+        self.port.update(&mut |text| {
+            if let Some(item) = text.watching.as_mut() {
+                item.remove(key);
             }
         });
         self.report.dropped.push(key.to_owned());
     }
 
     fn settle(&mut self, key: &str, next: &dyn Fn(&WatchEntry) -> WatchEntry) {
-        self.p.update(&mut |s| {
-            if let Some(current) = s.watching.as_mut().and_then(|m| m.get_mut(key)) {
+        self.port.update(&mut |text| {
+            if let Some(current) = text.watching.as_mut().and_then(|meta| meta.get_mut(key)) {
                 *current = next(current);
             }
         });
@@ -648,182 +696,298 @@ impl<P: WatchPort> Tick<'_, P> {
 
     /// Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another
     /// branch. Returns the workspaces messaged.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one entry's whole decision reads top to bottom"
-    )]
     fn fire(&mut self, read: Option<&WatchRows>, gates: &Gates) -> BTreeSet<String> {
-        let state = self.p.state();
-        let mut respawns = 0;
-        let mut messaged = BTreeSet::new();
-        for (key, entry) in state.watching.iter().flatten() {
-            let w = state.workspaces.get(&entry.ws);
-            if w.is_some() && !self.holds_entry(&state, entry) {
-                self.drop_key(key);
-                continue;
-            }
-            let Some(read) = read else { continue };
-            let Some(row) = row_of(read, &entry.slug, entry.pr) else {
-                // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
-                if entry.seen == Some(true) && read.complete && read.covers(&entry.slug) {
-                    self.drop_key(key);
-                }
-                continue;
-            };
-            if entry.seen != Some(true) {
-                self.settle(key, &|c| WatchEntry {
-                    seen: Some(true),
-                    ..c.clone()
-                });
-            }
-            if is_paused(entry) {
-                continue;
-            }
-            let rearmed = rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads);
-            if rearmed.is_some() {
-                let (ci, threads) = (row.ci.clone(), row.bot_threads);
-                self.settle(key, &|c| WatchEntry {
-                    fired: Some(
-                        rearm_fired(c.fired.as_ref(), ci.as_deref(), threads).unwrap_or_else(
-                            || WatchFired {
-                                ci: None,
-                                conflict: None,
-                                threads: None,
-                                ci_rearmed: None,
-                                extra: Extra::new(),
-                            },
-                        ),
-                    ),
-                    ..c.clone()
-                });
-            }
-            let armed = WatchEntry {
-                fired: rearmed.or_else(|| entry.fired.clone()),
-                ..entry.clone()
-            };
-            let triggers = triggers_for(&armed, row, &self.config.bots, &gates.of_row(row));
-            let now = self.p.now();
-            // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
-            let just_fired = entry
-                .fired_at
-                .as_deref()
-                .and_then(parse_utc)
-                .is_some_and(|at| {
-                    i128::from(now) - i128::from(at) < i128::from(AGENT_START_GRACE_MS)
-                });
-            let pane_open = just_fired || self.p.has_agent_pane(&entry.ws);
-            // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
-            // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
-            // next tick, once the agent rests again
-            if triggers.is_empty()
-                || messaged.contains(&entry.ws)
-                || retry_held(entry, now)
-                || w.is_some_and(|w| {
-                    !actionable(&*self.p, Some(w))
-                        || (pane_open && !is_resting(self.p.agent(&entry.ws).state.as_ref()))
-                })
-            {
-                continue;
-            }
-            let owner = if w.is_some() {
-                None
-            } else {
-                match self.p.holder(&entry.repo, &entry.branch, entry.pr) {
-                    Ok(owner) => owner,
-                    Err(e) => {
-                        self.p.log(&format!(
-                            "{key}: could not tell which workspace holds it: {e}"
-                        ));
-                        continue;
-                    }
-                }
-            };
-            // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
-            if let Some(owner) = owner {
-                let moved = state.workspaces.get(&owner).map(agent_of);
-                self.settle(key, &|c| WatchEntry {
-                    failure: None,
-                    failed_at: None,
-                    ws: owner.clone(),
-                    agent: moved.clone(),
-                    ..c.clone()
-                });
-                continue;
-            }
-            // creating a workspace is costly: the rest wait for the next tick
-            if w.is_none() {
-                if respawns >= MAX_RESPAWNS_PER_TICK {
-                    continue;
-                }
-                respawns += 1;
-            }
-            let prompt = self.task_for(&triggers, row, layer_of(&state, entry).as_ref());
-            let now_iso = iso_ms(now);
-            let outcome = match self.p.deliver(entry, &prompt) {
-                Ok(outcome) => {
-                    self.settle(key, &|c| mark_fired(c, &triggers, &now_iso));
-                    outcome
-                }
-                Err(failure) => {
-                    self.settle(key, &|c| mark_failed(c, &failure, &now_iso));
-                    format!(
-                        "failed: {failure}; retrying after {}m",
-                        WATCH_RETRY_MS / 60_000
-                    )
-                }
-            };
-            self.p.log(&format!("{key}: {outcome}"));
-            self.report.fired.push(Fired {
-                key: key.clone(),
-                prompt,
-                outcome,
-            });
-            messaged.insert(entry.ws.clone());
+        let state = self.port.state();
+        let pass = Pass {
+            state: &state,
+            read,
+            gates,
+        };
+        let mut run = Run {
+            respawns: 0,
+            messaged: BTreeSet::new(),
+        };
+        for slot in state.watching.iter().flatten() {
+            self.fire_entry(&pass, &mut run, slot);
         }
-        messaged
+        run.messaged
+    }
+
+    /// One entry's whole decision: drop it, settle its bookkeeping, or deliver its triggers.
+    fn fire_entry(&mut self, pass: &Pass<'_>, run: &mut Run, slot: (&String, &WatchEntry)) {
+        let (key, entry) = slot;
+        let Some(row) = self.visit(pass, slot) else {
+            return;
+        };
+        let firing = Firing {
+            key,
+            entry,
+            row,
+            state: pass.state,
+            item: pass.state.workspaces.get(&entry.ws),
+        };
+        let armed = self.rearm(&firing);
+        let triggers = triggers_for(&armed, row, &self.config.bots, &pass.gates.of_row(row));
+        let now = self.port.now();
+        if self.held_back(&firing, &triggers, &run.messaged, now) {
+            return;
+        }
+        if let Some(ws) = self.deliver(&firing, &triggers, now, &mut run.respawns) {
+            run.messaged.insert(ws);
+        }
+    }
+
+    /// Drop the entry when its workspace left its branch or its PR is gone, mark it seen, and return its row unless it is
+    /// unread or paused.
+    fn visit<'rows>(
+        &mut self,
+        pass: &Pass<'rows>,
+        slot: (&String, &WatchEntry),
+    ) -> Option<&'rows PrFacts> {
+        let (key, entry) = slot;
+        let item = pass.state.workspaces.get(&entry.ws);
+        if item.is_some() && !self.holds_entry(pass.state, entry) {
+            self.drop_key(key);
+            return None;
+        }
+        let read = pass.read?;
+        let Some(row) = row_of(read, &entry.slug, entry.pr) else {
+            // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
+            if entry.seen == Some(true) && read.complete && read.covers(&entry.slug) {
+                self.drop_key(key);
+            }
+            return None;
+        };
+        if entry.seen != Some(true) {
+            self.settle(key, &|elem| WatchEntry {
+                seen: Some(true),
+                ..elem.clone()
+            });
+        }
+        (!is_paused(entry)).then_some(row)
+    }
+
+    /// The entry with its fired marks re-armed for the row's CI and bot threads, stored when they changed.
+    fn rearm(&mut self, firing: &Firing<'_>) -> WatchEntry {
+        let Firing {
+            key, entry, row, ..
+        } = *firing;
+        let rearmed = rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads);
+        if rearmed.is_some() {
+            let (ci, threads) = (row.ci.clone(), row.bot_threads);
+            self.settle(key, &|elem| WatchEntry {
+                fired: Some(
+                    rearm_fired(elem.fired.as_ref(), ci.as_deref(), threads).unwrap_or_else(|| {
+                        WatchFired {
+                            ci: None,
+                            conflict: None,
+                            threads: None,
+                            ci_rearmed: None,
+                            extra: Extra::new(),
+                        }
+                    }),
+                ),
+                ..elem.clone()
+            });
+        }
+        WatchEntry {
+            fired: rearmed.or_else(|| entry.fired.clone()),
+            ..entry.clone()
+        }
+    }
+
+    /// Whether this entry waits for a later tick: nothing armed, its workspace already messaged, a retry not due, or an agent
+    /// that is not resting.
+    fn held_back(
+        &self,
+        firing: &Firing<'_>,
+        triggers: &[Trigger],
+        messaged: &BTreeSet<String>,
+        now: u64,
+    ) -> bool {
+        let Firing { entry, item, .. } = *firing;
+        // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
+        let just_fired = entry
+            .fired_at
+            .as_deref()
+            .and_then(parse_utc)
+            .is_some_and(|at| {
+                i128::from(now).saturating_sub(i128::from(at)) < i128::from(AGENT_START_GRACE_MS)
+            });
+        let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
+        // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
+        // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
+        // next tick, once the agent rests again
+        triggers.is_empty()
+            || messaged.contains(&entry.ws)
+            || retry_held(entry, now)
+            || item.is_some_and(|item| {
+                !actionable(&*self.port, Some(item))
+                    || (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
+            })
+    }
+
+    /// Send the task for the armed triggers and record the outcome; the workspace messaged, or none when the entry moved to
+    /// the workspace that holds its PR or the tick's respawns are spent.
+    fn deliver(
+        &mut self,
+        firing: &Firing<'_>,
+        triggers: &[Trigger],
+        now: u64,
+        respawns: &mut usize,
+    ) -> Option<String> {
+        let Firing {
+            key,
+            entry,
+            row,
+            state,
+            item,
+        } = *firing;
+        let owner = if item.is_some() {
+            None
+        } else {
+            match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
+                Ok(owner) => owner,
+                Err(err) => {
+                    self.port.log(&format!(
+                        "{key}: could not tell which workspace holds it: {err}"
+                    ));
+                    return None;
+                }
+            }
+        };
+        // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
+        if let Some(owner) = owner {
+            let moved = state.workspaces.get(&owner).map(agent_of);
+            self.settle(key, &|elem| WatchEntry {
+                failure: None,
+                failed_at: None,
+                ws: owner.clone(),
+                agent: moved.clone(),
+                ..elem.clone()
+            });
+            return None;
+        }
+        // creating a workspace is costly: the rest wait for the next tick
+        if item.is_none() {
+            if *respawns >= MAX_RESPAWNS_PER_TICK {
+                return None;
+            }
+            *respawns = respawns.saturating_add(1);
+        }
+        let prompt = self.task_for(triggers, row, layer_of(state, entry).as_ref());
+        let now_iso = iso_ms(now);
+        let outcome = match self.port.deliver(entry, &prompt) {
+            Ok(outcome) => {
+                self.settle(key, &|elem| mark_fired(elem, triggers, &now_iso));
+                outcome
+            }
+            Err(failure) => {
+                self.settle(key, &|elem| {
+                    mark_failed(elem, &failure.to_string(), &now_iso)
+                });
+                format!(
+                    "failed: {failure}; retrying after {}m",
+                    WATCH_RETRY_MS / 60_000
+                )
+            }
+        };
+        self.port.log(&format!("{key}: {outcome}"));
+        self.report.fired.push(Fired {
+            key: key.to_owned(),
+            prompt,
+            outcome,
+        });
+        Some(entry.ws.clone())
+    }
+}
+
+/// What one `fire` pass reads from.
+struct Pass<'a> {
+    state: &'a State,
+    read: Option<&'a WatchRows>,
+    gates: &'a Gates,
+}
+
+/// What one `fire` pass has done so far.
+struct Run {
+    respawns: usize,
+    messaged: BTreeSet<String>,
+}
+
+/// One watched entry against its row of the @prs list.
+#[derive(Clone, Copy)]
+struct Firing<'a> {
+    key: &'a str,
+    entry: &'a WatchEntry,
+    row: &'a PrFacts,
+    state: &'a State,
+    item: Option<&'a Workspace>,
+}
+
+/// Why a listed PR cannot be watched yet.
+enum NotEnrolled {
+    Unregistered(String),
+    NoBranch,
+    HolderUnknown(String),
+}
+
+impl std::fmt::Display for NotEnrolled {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unregistered(repo) => write!(
+                out,
+                "{repo} is not registered (overbridge repo add), so no workspace can be made for it"
+            ),
+            Self::NoBranch => {
+                out.write_str("its head branch is not on the list yet; the next refresh reads it")
+            }
+            Self::HolderUnknown(err) => {
+                write!(out, "could not tell which workspace holds it: {err}")
+            }
+        }
     }
 }
 
 /// One watch tick: enroll finished workspaces, remove idle ones, then fire triggers from the @prs list.
-pub fn watch_tick<P: WatchPort>(port: &mut P) -> WatchReport {
+pub fn watch_tick<Param: WatchPort>(port: &mut Param) -> WatchReport {
     let config = port.config();
-    let mut t = Tick {
-        p: port,
+    let mut tick = Tick {
+        port,
         config,
         report: WatchReport::default(),
     };
-    if !t.config.enabled {
-        return t.report;
+    if !tick.config.enabled {
+        return tick.report;
     }
-    if t.p.state().watch_since.is_none() {
-        let since = t.p.now();
-        t.p.update(&mut |s| {
-            s.watch_since.get_or_insert(since);
+    if tick.port.state().watch_since.is_none() {
+        let since = tick.port.now();
+        tick.port.update(&mut |text| {
+            text.watch_since.get_or_insert(since);
         });
     }
-    let read = t.p.rows();
-    if let Some(r) = &read {
-        let state = t.p.state();
-        t.enroll(&state, r);
-        let state = t.p.state();
-        t.enroll_listed(&state, r);
+    let read = tick.port.rows();
+    if let Some(reply) = &read {
+        let state = tick.port.state();
+        tick.enroll(&state, reply);
+        let state = tick.port.state();
+        tick.enroll_listed(&state, reply);
     } else {
-        t.report.error = Some(
+        tick.report.error = Some(
             "the @prs list is older than 15 minutes or failed to refresh: nothing was read, so no PR was enrolled or checked".into(),
         );
     }
-    let gates = Gates::of(&*t.p, read.as_ref(), &t.config);
-    t.reap(read.as_ref(), &gates);
-    let messaged = t.fire(read.as_ref(), &gates);
-    if let Some(r) = &read {
-        nudge_tick(
-            t.p,
-            r,
-            &t.config,
-            &mut t.report.nudge,
-            &messaged,
-            Some(&gates.red),
-        );
+    let gates = Gates::of(&*tick.port, read.as_ref(), &tick.config);
+    tick.reap(read.as_ref(), &gates);
+    let messaged = tick.fire(read.as_ref(), &gates);
+    if let Some(reply) = &read {
+        let input = NudgeInput {
+            rows: reply,
+            config: &tick.config,
+            sent: &messaged,
+            tick_red: Some(&gates.red),
+        };
+        nudge_tick(tick.port, &input, &mut tick.report.nudge);
     }
-    t.report
+    tick.report
 }

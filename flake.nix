@@ -25,7 +25,7 @@
             filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/docs(/rust-style\\.md)?$" path != null || builtins.match ".*/(crates/[^/]+|xtask)/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null;
             name = "source";
           };
-          common = { inherit src; strictDeps = true; pname = "overbridge-rust"; version = "0.0.0"; nativeCheckInputs = [ pkgs.git ]; };
+          common = { inherit src; strictDeps = true; pname = "overbridge-rust"; version = "0.0.0"; nativeCheckInputs = [ pkgs.git pkgs.jq pkgs.tmux ]; };
           cargoArtifacts = craneLib.buildDepsOnly common;
         in
         { inherit pkgs craneLib common cargoArtifacts; };
@@ -47,7 +47,7 @@
           '';
           meta.mainProgram = "ob";
         });
-        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly (rust.hook: on). No wrapper: it finds the TypeScript CLI through OVERBRIDGE_TS or `overbridge` on PATH.
+        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly. No wrapper: it finds the TypeScript CLI through OVERBRIDGE_TS or `overbridge` on PATH.
         ob-hook = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "ob-hook";
@@ -55,7 +55,7 @@
           doCheck = false;
           meta.mainProgram = "ob-hook";
         });
-        # `obd`, the daemon the TypeScript server runs behind (`rust.server`, on by default).
+        # `obd`, the daemon the TypeScript server runs behind it.
         obd = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "obd";
@@ -63,7 +63,7 @@
           doCheck = false;
           meta.mainProgram = "obd";
         });
-        # What `overbridge`, `ws`, `ob`, `obd` and `ob-hook` install together: the TypeScript CLI plus the Rust binaries it hands work to
+        # What `overbridge`, `ob`, `obd` and `ob-hook` install together: the TypeScript CLI plus the Rust binaries it hands work to
         # (`overbridge mcp` runs `ob mcp`, the server fronts itself with `obd`). They share one bin folder, so each finds the others on PATH.
         default = pkgs.symlinkJoin {
           name = "overbridge-0.1.0";
@@ -88,7 +88,6 @@
               --set OVERBRIDGE_VERSION ${self.shortRev or self.dirtyShortRev or "dev"} \
               --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
               --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
-            ln -s overbridge $out/bin/ws
           '';
           meta.mainProgram = "overbridge";
         };

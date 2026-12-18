@@ -34,7 +34,26 @@
             ]
           },
           "latestReviews": {
-            "nodes": []
+            "nodes": [
+              {
+                "author": {
+                  "login": "alice"
+                },
+                "state": "APPROVED",
+                "submittedAt": "2026-01-03T00:01:00Z",
+                "url": "https://github.com/Acme/app/pull/11#r1",
+                "commit": {
+                  "oid": "h11"
+                }
+              },
+              {
+                "author": null,
+                "state": "COMMENTED",
+                "submittedAt": null,
+                "url": "u",
+                "commit": null
+              }
+            ]
           },
           "comments": {
             "nodes": []
@@ -96,7 +115,19 @@
             ]
           },
           "latestReviews": {
-            "nodes": []
+            "nodes": [
+              {
+                "author": {
+                  "login": "bob"
+                },
+                "state": "CHANGES_REQUESTED",
+                "submittedAt": "2026-01-04T00:01:00Z",
+                "url": "https://github.com/Acme/app/pull/12#r1",
+                "commit": {
+                  "oid": ""
+                }
+              }
+            ]
           },
           "comments": {
             "nodes": []

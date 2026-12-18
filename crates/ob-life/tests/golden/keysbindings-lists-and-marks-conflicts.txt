@@ -1,0 +1,72 @@
+exit 0
+
+--- out
+shared list keys:
+  j, down            down
+  k, up              up
+  g                  top
+  G                  bottom
+  enter              enter
+  l, right           in
+  escape, h, left    back
+  /                  filter
+  s                  sort
+  >, ]               sort-next
+  <, [               sort-prev
+  S                  sort-dir
+  tab                next-table
+  shift-tab          prev-table
+  v                  view
+  f                  source
+  n                  new
+  o                  open
+  x                  silence
+  d                  delete
+  z                  freeze
+  r                  refresh
+  space              expand
+  q, ctrl-c          quit
+  P                  post
+  A                  approve
+  X                  dismiss
+
+leader chord: C-Space, then a top panel button key: 1 2 3 4 5 6 7 8 9 i p u w c e t D C b y m r o
+set `[keys] leader` in repos.toml to change it
+
+bindings (root config.yml):
+  sidebar  1  digit            ignored: '1' is taken by a number key
+  sidebar  N  note             run: overbridge note "$OVERBRIDGE_INPUT" (asks: Note)
+  sidebar  j  jump             ignored: 'j' is taken by next tab
+  tickets  T  ticket sync      send: /ticket-sync → @root
+  tickets  o  opener           ignored: 'o' is taken by open
+  prs      C  copy link        run: printf %s "$OVERBRIDGE_PR_URL" | pbcopy
+  prs      A  auto             ignored: 'A' is taken by stop auto-merge
+  prs      w  watching         ignored: 'w' is taken by pause / resume watch
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    }
+  }
+}

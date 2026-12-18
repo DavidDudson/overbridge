@@ -1,0 +1,1 @@
+{"ok":false,"step":"prereqs","error":"the 'gh-stack' skill is not installed, and the overbridge skills depend on it. Install it (a skill folder with gh-stack/SKILL.md under <ROOT>/none/skills).","done":[],"next":"overbridge prereqs"}

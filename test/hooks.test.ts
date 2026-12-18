@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runHooks, runHooksReport } from "../src/hooks";
 import { parseConfig } from "../src/project-config";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
@@ -48,8 +49,8 @@ beforeAll(() => {
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   sh(["git", "branch", "topic"], src);
   sh(["git", "clone", "-q", "--bare", src, join(tmp, "remote.git")], tmp);
-  expect(ob(["init"]).code).toBe(0);
-  expect(ob(["repo", "add", "app", join(tmp, "remote.git")]).code).toBe(0);
+  initRoot(root);
+  registerRepo("app", join(tmp, "remote.git"), undefined, root);
 });
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -116,6 +117,9 @@ describe("lifecycle", () => {
     expect(r.err).toContain("post-checkout hooks skipped for w3/app");
   });
 
+});
+
+describe("hook env and reports", () => {
   test("post-pr is told the PR number", () => {
     rmSync(logFile, { force: true });
     writeRoot(`defaults:\n  hooks:\n    post-pr: '${record}'\n`);

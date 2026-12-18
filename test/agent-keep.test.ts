@@ -127,8 +127,8 @@ describe("diff tool", () => {
   });
 
   test("difft gets the repo's context and, when asked, leaves comment-only changes out", () => {
-    expect(difftCommand("abc", 80, false, undefined, [], { context: 1, ignoreComments: true }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "1", DFT_IGNORE_COMMENTS: "true" });
-    expect(difftCommand("abc", 80, false, undefined, [], { context: 0, ignoreComments: false }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "0" });
+    expect(difftCommand("abc", 80, false, {}, { context: 1, ignoreComments: true }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "1", DFT_IGNORE_COMMENTS: "true" });
+    expect(difftCommand("abc", 80, false, {}, { context: 0, ignoreComments: false }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "0" });
   });
 
   test("delta is inline unless the side-by-side overlay asks and it is wide enough", () => {
@@ -188,7 +188,7 @@ describe("seedDiffPane", () => {
 
     expect(seedDiffPane("w1", { mux: m.mux, self: ["ob"] })).toBe(DiffSeed.Done);
     expect(m.opened).toEqual([
-      { anchor: "c", direction: "right", title: "w1 · diff", cwd: wsDir("w1"), command: ["ob", "diff-pane", "--ws", "w1"], closeOnExit: false },
+      { anchor: "c", direction: "right", title: "w1 · diff", cwd: wsDir("w1"), command: ["ob", "diff", "pane", "--ws", "w1"], closeOnExit: false },
     ]);
     expect(m.focused).toEqual(["c"]);
   });

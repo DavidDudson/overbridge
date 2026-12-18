@@ -100,15 +100,15 @@ impl Stub {
 
 async fn read_request(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<Request> {
     let head_end = loop {
-        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            break i;
+        if let Some(index) = buf.windows(4).position(|window| window == b"\r\n\r\n") {
+            break index;
         }
-        let mut chunk = [0u8; 4096];
-        let n = stream.read(&mut chunk).await.ok()?;
-        if n == 0 {
+        let mut chunk = [0_u8; 4096];
+        let bytes_read = stream.read(&mut chunk).await.ok()?;
+        if bytes_read == 0 {
             return None;
         }
-        buf.extend_from_slice(&chunk[..n]);
+        buf.extend_from_slice(&chunk[..bytes_read]);
     };
     let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
     let mut lines = head.split("\r\n");
@@ -116,23 +116,24 @@ async fn read_request(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<Reque
     let _method = first.next()?;
     let path = first.next()?.to_owned();
     let headers: HashMap<String, String> = lines
-        .filter_map(|l| l.split_once(':'))
-        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
+        .filter_map(|line| line.split_once(':'))
+        .map(|(key, value)| (key.trim().to_ascii_lowercase(), value.trim().to_owned()))
         .collect();
     let len: usize = headers
         .get("content-length")
-        .and_then(|v| v.parse().ok())
+        .and_then(|value| value.parse().ok())
         .unwrap_or(0);
-    let total = head_end + 4 + len;
+    let body_start = head_end.saturating_add(4);
+    let total = body_start.saturating_add(len);
     while buf.len() < total {
-        let mut chunk = [0u8; 4096];
-        let n = stream.read(&mut chunk).await.ok()?;
-        if n == 0 {
+        let mut chunk = [0_u8; 4096];
+        let bytes_read = stream.read(&mut chunk).await.ok()?;
+        if bytes_read == 0 {
             return None;
         }
-        buf.extend_from_slice(&chunk[..n]);
+        buf.extend_from_slice(&chunk[..bytes_read]);
     }
-    let body = String::from_utf8_lossy(&buf[head_end + 4..total]).into_owned();
+    let body = String::from_utf8_lossy(&buf[body_start..total]).into_owned();
     buf.drain(..total);
     Some(Request {
         path,
@@ -154,8 +155,8 @@ async fn serve(mut stream: TcpStream, handler: Arc<Handler>, seen: Arc<Mutex<Vec
             reply.status,
             reply.body.len()
         );
-        for (k, v) in &reply.headers {
-            write!(out, "{k}: {v}\r\n").unwrap();
+        for (key, value) in &reply.headers {
+            write!(out, "{key}: {value}\r\n").unwrap();
         }
         out.push_str("\r\n");
         out.push_str(&reply.body);

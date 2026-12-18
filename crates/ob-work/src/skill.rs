@@ -1,7 +1,7 @@
 //! `overbridge prereqs` and `overbridge skill begin <skill> [--phase a,b] [--config key,...]`: what a skill's preamble reads, in one call.
 //!
-//! Every failing step (a missing skill, no workspace, a bad phase name, an unreadable file) is TypeScript's to word:
-//! it is `Exit::Fallback`, so a native answer is always the `ok: true` document.
+//! A failing step is the document `{"ok":false,"step":...}` with exit 0, as TypeScript printed it; a usage error is a line on stderr and exit 1.
+//! The text of an engine's own error (a YAML or JSON parse failure) is Rust's, not Bun's.
 
 use std::path::{Path, PathBuf};
 
@@ -29,7 +29,7 @@ impl Host {
         Some(Self {
             home: PathBuf::from(std::env::var_os("HOME")?),
             claude_config_dir: std::env::var_os("CLAUDE_CONFIG_DIR")
-                .filter(|d| !d.is_empty())
+                .filter(|dir| !dir.is_empty())
                 .map(PathBuf::from),
         })
     }
@@ -47,11 +47,11 @@ fn skill_dirs(host: &Host) -> Vec<PathBuf> {
     let mut dirs = vec![config.join("skills")];
     let installed = std::fs::read_to_string(config.join("plugins/installed_plugins.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
 
     if let Some(plugins) = installed
         .as_ref()
-        .and_then(|i| i.get("plugins"))
+        .and_then(|item| item.get("plugins"))
         .and_then(Value::as_object)
     {
         dirs.extend(
@@ -59,26 +59,53 @@ fn skill_dirs(host: &Host) -> Vec<PathBuf> {
                 .values()
                 .filter_map(Value::as_array)
                 .flatten()
-                .filter_map(|e| e.get("installPath")?.as_str().filter(|p| !p.is_empty()))
-                .map(|p| Path::new(p).join("skills")),
+                .filter_map(|entry| {
+                    entry
+                        .get("installPath")?
+                        .as_str()
+                        .filter(|path| !path.is_empty())
+                })
+                .map(|path| Path::new(path).join("skills")),
         );
     }
 
     dirs
 }
 
-fn prereqs_ok(host: &Host) -> bool {
+/// One line per required skill that is not installed.
+fn problems(host: &Host) -> Vec<String> {
     let dirs = skill_dirs(host);
 
     REQUIRED_SKILLS
         .iter()
-        .all(|name| dirs.iter().any(|d| d.join(name).join("SKILL.md").exists()))
+        .filter(|name| {
+            !dirs
+                .iter()
+                .any(|dir| dir.join(name).join("SKILL.md").exists())
+        })
+        .map(|name| {
+            let first = dirs.first().map_or_default(|dir| dir.display().to_string());
+
+            format!(
+                "the '{name}' skill is not installed, and the overbridge skills depend on it. Install it (a skill folder with {name}/SKILL.md under {first})."
+            )
+        })
+        .collect()
+}
+
+/// A line on stderr, `overbridge: <message>`, and exit 1.
+pub(crate) fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
+    drop(writeln!(io.err, "overbridge: {message}"));
+
+    Exit::Code(1)
 }
 
 /// `prereqs`: one line when every required skill is installed.
 pub fn prereqs(host: &Host, io: &mut Io<'_>) -> Exit {
-    if !prereqs_ok(host) {
-        return Exit::Fallback;
+    let missing = problems(host);
+
+    if !missing.is_empty() {
+        return refuse(io, &missing.join("\n"));
     }
 
     emit(
@@ -99,17 +126,17 @@ fn name_ok(name: &str) -> bool {
 
     bytes
         .next()
-        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// `--phase a,b` (or repeated) as a list of names.
 fn split_list(values: &[&str]) -> Vec<String> {
     values
         .iter()
-        .flat_map(|v| v.split(','))
+        .flat_map(|list| list.split(','))
         .map(str::trim)
-        .filter(|w| !w.is_empty())
+        .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect()
 }
@@ -117,9 +144,9 @@ fn split_list(values: &[&str]) -> Vec<String> {
 fn unique(items: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
 
-    for i in items {
-        if !seen.contains(&i) {
-            seen.push(i);
+    for item in items {
+        if !seen.contains(&item) {
+            seen.push(item);
         }
     }
 
@@ -127,40 +154,49 @@ fn unique(items: impl IntoIterator<Item = String>) -> Vec<String> {
 }
 
 /// `~`, `~/x`, an absolute path, or one relative to the root.
-fn expand_root_dir(d: &str, home: &Path, root: &Path) -> PathBuf {
-    if d == "~" {
+fn expand_root_dir(dir: &str, home: &Path, root: &Path) -> PathBuf {
+    if dir == "~" {
         home.to_path_buf()
-    } else if let Some(rest) = d.strip_prefix("~/") {
+    } else if let Some(rest) = dir.strip_prefix("~/") {
         home.join(rest)
-    } else if Path::new(d).is_absolute() {
-        PathBuf::from(d)
+    } else if Path::new(dir).is_absolute() {
+        PathBuf::from(dir)
     } else {
-        root.join(d)
+        root.join(dir)
     }
 }
 
 /// The extension directories, least specific first: the root config's `skill-extensions`, then the repo's `.overbridge/ext`.
-fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Option<Vec<PathBuf>> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Result<Vec<PathBuf>, String> {
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))
+        .map_err(|failure| failure.to_string())?;
     let configured = layers.to_json();
     let mut dirs: Vec<PathBuf> = configured
-        .get("skillExtensions")?
-        .as_array()?
+        .get("skillExtensions")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "skill-extensions is not a list".to_owned())?
         .iter()
-        .map(|d| Some(expand_root_dir(d.as_str()?, &host.home, &env.root)))
-        .collect::<Option<_>>()?;
+        .map(|dir| {
+            dir.as_str()
+                .map(|text| expand_root_dir(text, &host.home, &env.root))
+                .ok_or_else(|| "skill-extensions holds a value that is not text".to_owned())
+        })
+        .collect::<Result<_, _>>()?;
 
     if let Some(top) = git.toplevel(&env.cwd) {
         dirs.push(top.join(".overbridge").join("ext"));
     }
 
-    Some(dirs)
+    Ok(dirs)
 }
 
 /// The text of the extension files for `skill` at `phase`: each under a comment naming it, "" when there are none.
-fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<String> {
-    if !name_ok(skill) || !name_ok(phase) {
-        return None;
+fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<String, String> {
+    if !name_ok(skill) {
+        return Err(format!("invalid skill name '{skill}'"));
+    }
+    if !name_ok(phase) {
+        return Err(format!("invalid phase name '{phase}'"));
     }
     let names: &[&str] = if skill == "all" {
         &["all"]
@@ -174,53 +210,71 @@ fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Strin
             let file = dir.join(name).join(format!("{phase}.md"));
 
             if file.is_file() {
-                let text = std::fs::read_to_string(&file).ok()?;
+                let text = std::fs::read_to_string(&file)
+                    .map_err(|failure| format!("{}: {failure}", file.display()))?;
 
-                // JavaScript's trimEnd strips a byte order mark and not U+0085, Rust's does the opposite
-                if text.contains('\u{feff}') || text.contains('\u{85}') {
-                    return None;
-                }
                 parts.push(format!(
                     "<!-- overbridge ext: {} -->\n{}\n",
-                    file.to_str()?,
-                    text.trim_end()
+                    file.display(),
+                    js_trim_end(&text)
                 ));
             }
         }
     }
 
-    Some(parts.join("\n"))
+    Ok(parts.join("\n"))
 }
 
-fn claims(env: &Env, ws: &str) -> Option<Vec<Value>> {
-    let state: Value =
-        serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
+/// `String.prototype.trimEnd`: JavaScript's whitespace, which has U+FEFF but not U+0085.
+fn js_trim_end(text: &str) -> &str {
+    text.trim_end_matches(|ch: char| ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}'))
+}
+
+/// This workspace's claims from `state.json`; an error is the text of the failed step.
+fn claims(env: &Env, ws: &str) -> Result<Vec<Value>, String> {
+    let state: Value = match std::fs::read_to_string(env.meta().join("state.json")) {
+        Ok(text) => serde_json::from_str(&text).map_err(|failure| failure.to_string())?,
+        Err(failure) if failure.kind() == std::io::ErrorKind::NotFound => json!({}),
+        Err(failure) => return Err(failure.to_string()),
+    };
     let repos = state
-        .get("workspaces")?
-        .get(ws)?
-        .get("repos")?
-        .as_object()?;
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .ok_or_else(|| format!("no workspace '{ws}'"))?
+        .get("repos")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
 
-    Some(
-        repos
-            .iter()
-            .map(|(repo, c)| {
-                let mut m = Map::new();
-                m.insert("repo".to_owned(), json!(repo));
-                m.insert(
-                    "branch".to_owned(),
-                    json!(c.get("branch").and_then(Value::as_str).unwrap_or_default()),
-                );
+    Ok(repos
+        .iter()
+        .map(|(repo, config)| {
+            let mut fields = Map::new();
+            fields.insert("repo".to_owned(), json!(repo));
+            fields.insert(
+                "branch".to_owned(),
+                json!(
+                    config
+                        .get("branch")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                ),
+            );
 
-                if let Some(pr) = c.get("pr").and_then(Value::as_u64).filter(|n| *n > 0) {
-                    m.insert("pr".to_owned(), json!(pr));
-                }
+            if let Some(pr) = config
+                .get("pr")
+                .and_then(Value::as_u64)
+                .filter(|num| *num > 0)
+            {
+                fields.insert("pr".to_owned(), json!(pr));
+            }
 
-                Value::Object(m)
-            })
-            .collect(),
-    )
+            Value::Object(fields)
+        })
+        .collect())
 }
+
+const USAGE: &str = "usage: overbridge skill begin <skill> [--phase a,b] [--config key,...]";
 
 /// What `skill begin` was asked: the skill, the phases and the extra config keys.
 struct Ask<'a> {
@@ -229,85 +283,151 @@ struct Ask<'a> {
     keys: Vec<String>,
 }
 
-fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
+/// The words after `skill`; an error is the message of a refused command line.
+fn parse<'a>(args: &[&'a str]) -> Result<Ask<'a>, String> {
     let [action, rest @ ..] = args else {
-        return None;
+        return Err(USAGE.to_owned());
     };
     let (mut phases, mut keys, mut positionals) = (Vec::new(), Vec::new(), Vec::new());
-    let mut it = rest.iter().copied();
+    let mut words = rest.iter().copied();
 
-    while let Some(a) = it.next() {
-        match a {
-            "--phase" => phases.push(it.next()?),
-            "--config" => keys.push(it.next()?),
-            a if a.starts_with("--phase=") => phases.push(a.strip_prefix("--phase=")?),
-            a if a.starts_with("--config=") => keys.push(a.strip_prefix("--config=")?),
-            a if a.starts_with('-') => return None,
-            a => positionals.push(a),
+    while let Some(arg) = words.next() {
+        match arg {
+            "--phase" | "--config" => {
+                let value = words
+                    .next()
+                    .ok_or_else(|| format!("Option '{arg} <value>' argument missing"))?;
+                if arg == "--phase" {
+                    phases.push(value);
+                } else {
+                    keys.push(value);
+                }
+            }
+            _ if arg.starts_with("--phase=") => phases.push(arg.trim_start_matches("--phase=")),
+            _ if arg.starts_with("--config=") => keys.push(arg.trim_start_matches("--config=")),
+            flag if flag.starts_with('-') => {
+                return Err(format!(
+                    "Unknown option '{flag}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{flag}\""
+                ));
+            }
+            word => positionals.push(word),
         }
     }
     let [skill] = positionals.as_slice() else {
-        return None;
+        return Err(USAGE.to_owned());
     };
 
-    (*action == "begin").then(|| Ask {
+    if *action != "begin" {
+        return Err(USAGE.to_owned());
+    }
+
+    Ok(Ask {
         skill,
         phases: unique(split_list(&phases)),
         keys: unique(
             DEFAULT_CONFIG_KEYS
                 .iter()
-                .map(|k| (*k).to_owned())
+                .map(|key| (*key).to_owned())
                 .chain(split_list(&keys)),
         ),
     })
 }
 
+/// The document of a step that failed, and the exit of a run that reports it.
+fn failed(io: &mut Io<'_>, step: &str, error: &str, done: &[&str], next: &str) -> Exit {
+    let mut doc = Map::new();
+
+    doc.insert("ok".to_owned(), json!(false));
+    doc.insert("step".to_owned(), json!(step));
+    doc.insert("error".to_owned(), json!(error));
+    doc.insert("done".to_owned(), json!(done));
+    doc.insert("next".to_owned(), json!(next));
+
+    emit(io, &format!("{}\n", Value::Object(doc)))
+}
+
 /// `skill begin ...`: one JSON line.
 pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Some(ask) = parse(args) else {
-        return Exit::Fallback;
+    let ask = match parse(args) {
+        Ok(ask) => ask,
+        Err(message) => return refuse(io, &message),
     };
-    let Some(ws) = env.name.as_deref() else {
-        return Exit::Fallback;
-    };
+    let missing = problems(host);
 
-    if !prereqs_ok(host) {
-        return Exit::Fallback;
+    if !missing.is_empty() {
+        return failed(
+            io,
+            "prereqs",
+            &missing.join("; "),
+            &[],
+            "overbridge prereqs",
+        );
     }
-    let Some(claim) = claims(env, ws) else {
-        return Exit::Fallback;
+    let Some(ws) = env.name.as_deref() else {
+        return failed(
+            io,
+            "whoami",
+            "not inside a workspace",
+            &["prereqs"],
+            "overbridge whoami",
+        );
     };
-    let ext = if ask.phases.is_empty() {
-        Some(Map::new())
-    } else {
-        extension_dirs(env, git, host).and_then(|dirs| {
-            ask.phases
-                .iter()
-                .map(|p| Some((p, render_extensions(ask.skill, p, &dirs)?)))
-                .collect::<Option<Vec<_>>>()
-                .map(|all| {
-                    all.into_iter()
-                        .filter(|(_, t)| !t.is_empty())
-                        .map(|(p, t)| (p.clone(), json!(t)))
-                        .collect()
-                })
-        })
+    let claim = match claims(env, ws) {
+        Ok(claim) => claim,
+        Err(message) => {
+            return failed(
+                io,
+                "claim",
+                &message,
+                &["prereqs", "whoami"],
+                "overbridge status",
+            );
+        }
     };
-    let Some(ext) = ext else {
-        return Exit::Fallback;
-    };
-    let config: Option<Map<String, Value>> = ask
-        .keys
-        .iter()
-        .map(|k| {
-            let v = ob_cli::config_get::lookup(env, git, k, None)?;
+    let before_ext = ["prereqs", "whoami", "claim"];
+    let mut ext = Map::new();
 
-            Some((k.clone(), v.map_or(Value::Null, Value::String)))
-        })
-        .collect();
-    let Some(config) = config else {
-        return Exit::Fallback;
-    };
+    if !ask.phases.is_empty() {
+        let dirs = extension_dirs(env, git, host);
+
+        for phase in &ask.phases {
+            let next = format!("overbridge ext {} {phase}", ask.skill);
+            let text = dirs
+                .as_ref()
+                .map_err(Clone::clone)
+                .and_then(|list| render_extensions(ask.skill, phase, list));
+
+            match text {
+                Ok(text) if text.is_empty() => {}
+                Ok(text) => {
+                    ext.insert(phase.clone(), json!(text));
+                }
+                Err(message) => return failed(io, "ext", &message, &before_ext, &next),
+            }
+        }
+    }
+    let mut config = Map::new();
+
+    for key in &ask.keys {
+        if let Some(value) = ob_cli::config_get::lookup(env, git, key, None) {
+            config.insert(key.clone(), value.map_or(Value::Null, Value::String));
+        } else {
+            let message = ob_config::load_root_layers(&env.root.join("config.yml"))
+                .err()
+                .map_or_else(
+                    || format!("cannot read the config for '{key}'"),
+                    |failure| failure.to_string(),
+                );
+
+            return failed(
+                io,
+                "config",
+                &message,
+                &["prereqs", "whoami", "claim", "ext"],
+                &format!("overbridge config get {key}"),
+            );
+        }
+    }
     let mut doc = Map::new();
 
     doc.insert("ok".to_owned(), json!(true));
@@ -364,12 +484,12 @@ mod tests {
         }
     }
 
-    fn go(w: &World, args: &[&str]) -> (Exit, String) {
+    fn go(world: &World, args: &[&str]) -> (Exit, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = begin(
-            &w.env,
+            &world.env,
             &GitCli,
-            &w.host,
+            &world.host,
             args,
             &mut Io {
                 now_ms: 0,
@@ -383,16 +503,20 @@ mod tests {
 
     #[test]
     fn begin_prints_one_line_with_claims_ext_and_null_for_unset_config() {
-        let w = world(
+        let world = world(
             "version: 1\nskill-extensions: [ext]\n",
             "version: 1\ncommands:\n  test: just test\n",
         );
-        std::fs::create_dir_all(w.env.root.join("ext/loop-item")).expect("ext");
-        std::fs::write(w.env.root.join("ext/loop-item/plan.md"), "cover X  \n\n").expect("ext");
-        let ext_file = w.env.root.join("ext/loop-item/plan.md");
+        std::fs::create_dir_all(world.env.root.join("ext/loop-item")).expect("ext");
+        std::fs::write(
+            world.env.root.join("ext/loop-item/plan.md"),
+            "cover X  \n\n",
+        )
+        .expect("ext");
+        let ext_file = world.env.root.join("ext/loop-item/plan.md");
 
         let (exit, out) = go(
-            &w,
+            &world,
             &[
                 "begin",
                 "loop-item",
@@ -415,8 +539,8 @@ mod tests {
     }
 
     #[test]
-    fn prereqs_say_ok_and_a_missing_skill_falls_back() {
-        let w = world("version: 1\n", "version: 1\n");
+    fn prereqs_say_ok_and_a_missing_skill_is_refused() {
+        let world = world("version: 1\n", "version: 1\n");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {
             now_ms: 0,
@@ -424,46 +548,62 @@ mod tests {
             err: &mut err,
         };
 
-        assert_eq!(prereqs(&w.host, &mut io), Exit::Code(0));
+        assert_eq!(prereqs(&world.host, &mut io), Exit::Code(0));
         assert_eq!(String::from_utf8_lossy(&out), "ok: gh-stack installed\n");
 
         let bare = Host {
-            home: w.env.root.join("none"),
+            home: world.env.root.join("none"),
             claude_config_dir: None,
         };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {
             now_ms: 0,
-            out: &mut Vec::new(),
-            err: &mut Vec::new(),
+            out: &mut out,
+            err: &mut err,
         };
 
-        assert_eq!(prereqs(&bare, &mut io), Exit::Fallback);
-        assert_eq!(go_with(&w, &bare, &["begin", "x"]), Exit::Fallback);
-    }
-
-    fn go_with(w: &World, host: &Host, args: &[&str]) -> Exit {
-        let mut io = Io {
-            now_ms: 0,
-            out: &mut Vec::new(),
-            err: &mut Vec::new(),
-        };
-
-        begin(&w.env, &GitCli, host, args, &mut io)
+        assert_eq!(prereqs(&bare, &mut io), Exit::Code(1));
+        assert_eq!(out, Vec::<u8>::new());
+        assert_eq!(
+            String::from_utf8_lossy(&err),
+            format!(
+                "overbridge: the 'gh-stack' skill is not installed, and the overbridge skills depend on it. Install it (a skill folder with gh-stack/SKILL.md under {}/.claude/skills).\n",
+                world.env.root.join("none").display()
+            )
+        );
     }
 
     #[test]
-    fn what_typescript_words_falls_back() {
-        let w = world("version: 1\n", "version: 1\n");
+    fn a_failing_step_is_a_document_and_a_bad_command_line_is_refused() {
+        let world = world("version: 1\n", "version: 1\n");
+
+        for (args, want) in [
+            (
+                &["begin", "x", "--phase", "Bad Phase"][..],
+                r#"{"ok":false,"step":"ext","error":"invalid phase name 'Bad Phase'","done":["prereqs","whoami","claim"],"next":"overbridge ext x Bad Phase"}"#,
+            ),
+            (
+                &["begin", "Bad", "--phase", "plan"],
+                r#"{"ok":false,"step":"ext","error":"invalid skill name 'Bad'","done":["prereqs","whoami","claim"],"next":"overbridge ext Bad plan"}"#,
+            ),
+        ] {
+            let (exit, out) = go(&world, args);
+
+            assert_eq!(
+                (exit, out),
+                (Exit::Code(0), format!("{want}\n")),
+                "{args:?}"
+            );
+        }
 
         for args in [
             &["begin"][..],
             &["end", "x"],
             &["begin", "x", "y"],
             &["begin", "x", "--wat"],
-            &["begin", "x", "--phase", "Bad Phase"],
-            &["begin", "Bad", "--phase", "plan"],
+            &["begin", "x", "--phase"],
         ] {
-            assert_eq!(go(&w, args).0, Exit::Fallback, "{args:?}");
+            assert_eq!(go(&world, args).0, Exit::Code(1), "{args:?}");
         }
     }
 }

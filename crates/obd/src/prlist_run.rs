@@ -1,17 +1,19 @@
-//! `POST /refresh/prlist/<prs|reviews>[?force=1]` answered in obd (port of the route in `src/server.ts` and `refreshPrList` in
+//! `POST /refresh/prlist/<prs|reviews>[?force=1]` answered in obd.
+//!
+//! (Port of the route in `src/server.ts` and `refreshPrList` in
 //! `src/prlist-refresh.ts`, whose decisions live in `ob_gh::refresh_prlist`). [`LiveDeps`] is the real `PrListDeps`: one shared
 //! GitHub client and rate gate, the root config read on each use (as `loadRootLayers` is), the shared files under the meta dir.
 //! The TS server keeps the route as the rollback: obd takes it only once [`install`] has built the service.
 
-use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use num_traits::ToPrimitive as _;
 use ob_config::{ROOT_CONFIG_FILE, RootLayers};
 use ob_gh::{
-    ClientConfig, Clock, FullRead, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
+    ClientConfig, Clock, FullRead, GhBulk, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
     PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
     handle_refresh_prlist, probe_notifs, read_full_rows, read_notif_state, read_prlist, read_probe,
     scan_mentions, system_clock, write_notif_state, write_prlist,
@@ -22,10 +24,11 @@ use tokio::task::JoinSet;
 use crate::daemon::Config;
 use crate::events::Events;
 use crate::files::meta_dir;
+use crate::gh_run::{BULK_WINDOW, GhHandle, Settings};
 use crate::handler::{Core, Reply};
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
-use crate::webhook_run::{github_orgs, server_on};
+use crate::webhook_run::github_orgs;
 
 /// How long the TS server may take to drop its caches for the PRs a notification named.
 const INVALIDATE_LIMIT: Duration = Duration::from_millis(800);
@@ -48,33 +51,35 @@ pub fn is_route(path: &str) -> bool {
 #[must_use]
 pub fn force_of(query: Option<&str>) -> bool {
     query
-        .and_then(|q| q.split('&').find_map(|p| p.strip_prefix("force=")))
-        .is_some_and(|v| v == "1")
+        .and_then(|queue| {
+            queue
+                .split('&')
+                .find_map(|pred| pred.strip_prefix("force="))
+        })
+        .is_some_and(|value| value == "1")
 }
 
 fn encode(text: &str) -> String {
     text.bytes()
-        .map(|b| match b {
+        .map(|second| match second {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                char::from(b).to_string()
+                char::from(second).to_string()
             }
-            _ => format!("%{b:02X}"),
+            _ => format!("%{second:02X}"),
         })
         .collect()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "minutes of config in, whole milliseconds out; a negative or huge value is clamped first"
-)]
+/// Minutes of config in, whole milliseconds out; a negative or huge value is clamped first.
 fn minutes_ms(minutes: f64) -> u64 {
-    (minutes.clamp(0.0, 1_440.0) * 60_000.0) as u64
+    (minutes.clamp(0.0, 1_440.0) * 60_000.0)
+        .to_u64()
+        .unwrap_or(0)
 }
 
 /// The real dependencies of the PR list refresh over a transport `T` (`GhClient`, or a fake in tests).
-pub struct LiveDeps<T> {
-    gh: T,
+pub struct LiveDeps<Item> {
+    gh: Item,
     gate: Arc<RateGate>,
     clock: Clock,
     root: PathBuf,
@@ -84,18 +89,18 @@ pub struct LiveDeps<T> {
     login: Mutex<Option<String>>,
 }
 
-impl<T> std::fmt::Debug for LiveDeps<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LiveDeps")
+impl<Item> std::fmt::Debug for LiveDeps<Item> {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("LiveDeps")
             .field("root", &self.root)
             .finish_non_exhaustive()
     }
 }
 
-impl<T> LiveDeps<T> {
+impl<Item> LiveDeps<Item> {
     #[must_use]
     pub fn new(
-        gh: T,
+        gh: Item,
         gate: Arc<RateGate>,
         clock: Clock,
         root: PathBuf,
@@ -114,25 +119,25 @@ impl<T> LiveDeps<T> {
 
     fn layers(&self) -> Option<RootLayers> {
         match ob_config::load_root_layers(&self.root.join(ROOT_CONFIG_FILE)) {
-            Ok(l) => Some(l),
-            Err(e) => {
-                tracing::warn!("prlist: root config not readable: {e}");
+            Ok(line) => Some(line),
+            Err(err) => {
+                tracing::warn!("prlist: root config not readable: {err}");
                 None
             }
         }
     }
 
-    fn setting<R>(&self, read: impl FnOnce(&Value) -> Option<R>) -> Option<R> {
+    fn setting<Setting>(&self, read: impl FnOnce(&Value) -> Option<Setting>) -> Option<Setting> {
         read(self.layers()?.to_json())
     }
 
     fn webhooks_on(&self) -> bool {
-        self.setting(|j| j.pointer("/watch/webhooks/enabled")?.as_bool())
+        self.setting(|jdx| jdx.pointer("/watch/webhooks/enabled")?.as_bool())
             .unwrap_or(false)
     }
 }
 
-impl<T: GraphQl + NotifSource> LiveDeps<T> {
+impl<Item: GraphQl + NotifSource> LiveDeps<Item> {
     /// The mention scan (`silence refresh`) over the shared client and gate: the newest mention of the signed-in user on each of
     /// `urls`. A paused gate refuses unless `forced` and the gate lets one forced call through; a failure feeds the gate.
     ///
@@ -152,17 +157,18 @@ impl<T: GraphQl + NotifSource> LiveDeps<T> {
         let me = self.login().await?;
         match scan_mentions(&self.gh, urls, &me).await {
             Ok(found) => Ok(found),
-            Err(e) => {
-                let _seen = self.gate.observe(&e, RateBudget::Unknown);
-                Err(e)
+            Err(err) => {
+                let _seen = self.gate.observe(&err, RateBudget::Unknown);
+                Err(err)
             }
         }
     }
 }
 
-impl<T: GraphQl + NotifSource> PrListDeps for LiveDeps<T> {
+impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     fn orgs(&self) -> Vec<String> {
-        self.setting(|j| Some(github_orgs(j))).unwrap_or_default()
+        self.setting(|jdx| Some(github_orgs(jdx)))
+            .unwrap_or_default()
     }
 
     fn read_cache(&self, kind: PrListKind) -> PrListCache {
@@ -170,8 +176,8 @@ impl<T: GraphQl + NotifSource> PrListDeps for LiveDeps<T> {
     }
 
     fn write_cache(&self, kind: PrListKind, cache: &PrListCache) {
-        if let Err(e) = write_prlist(&self.meta, kind, cache) {
-            tracing::warn!("prlist: could not store the {} list: {e}", kind.name());
+        if let Err(err) = write_prlist(&self.meta, kind, cache) {
+            tracing::warn!("prlist: could not store the {} list: {err}", kind.name());
         }
     }
 
@@ -180,19 +186,19 @@ impl<T: GraphQl + NotifSource> PrListDeps for LiveDeps<T> {
     }
 
     fn write_notif(&self, state: &ob_gh::NotifState) {
-        if let Err(e) = write_notif_state(&self.meta, state) {
-            tracing::warn!("prlist: could not store the notification state: {e}");
+        if let Err(err) = write_notif_state(&self.meta, state) {
+            tracing::warn!("prlist: could not store the notification state: {err}");
         }
     }
 
     fn conditional_poll(&self) -> bool {
-        self.setting(|j| j.pointer("/watch/conditionalPoll")?.as_bool())
+        self.setting(|jdx| jdx.pointer("/watch/conditionalPoll")?.as_bool())
             .unwrap_or(true)
     }
 
     fn reconcile_ms(&self) -> u64 {
         minutes_ms(
-            self.setting(|j| j.pointer("/watch/reconcileMinutes")?.as_f64())
+            self.setting(|jdx| jdx.pointer("/watch/reconcileMinutes")?.as_f64())
                 .unwrap_or(DEFAULT_RECONCILE_MINUTES),
         )
     }
@@ -206,18 +212,18 @@ impl<T: GraphQl + NotifSource> PrListDeps for LiveDeps<T> {
     }
 
     async fn login(&self) -> Result<String, String> {
-        if let Some(known) = self.login.lock().ok().and_then(|l| l.clone()) {
+        if let Some(known) = self.login.lock().ok().and_then(|line| line.clone()) {
             return Ok(known);
         }
         let reply = self
             .gh
             .get("/user", &[])
             .await
-            .map_err(|e| format!("gh api user failed: {e}"))?;
+            .map_err(|err| format!("gh api user failed: {err}"))?;
         let login = serde_json::from_str::<Value>(&reply.body)
             .ok()
-            .and_then(|v| v.get("login")?.as_str().map(str::to_owned))
-            .filter(|l| reply.status == 200 && !l.is_empty())
+            .and_then(|value| value.get("login")?.as_str().map(str::to_owned))
+            .filter(|line| reply.status == 200 && !line.is_empty())
             .ok_or_else(|| format!("gh api user failed: HTTP {}", reply.status))?;
         if let Ok(mut known) = self.login.lock() {
             *known = Some(login.clone());
@@ -225,8 +231,8 @@ impl<T: GraphQl + NotifSource> PrListDeps for LiveDeps<T> {
         Ok(login)
     }
 
-    async fn probe(&self, q: &str, forced: bool) -> Result<Probe, String> {
-        read_probe(&self.gh, q, forced).await
+    async fn probe(&self, queue: &str, forced: bool) -> Result<Probe, String> {
+        read_probe(&self.gh, queue, forced).await
     }
 
     async fn notifs(
@@ -259,16 +265,16 @@ impl<T: GraphQl + NotifSource> PrListDeps for LiveDeps<T> {
         };
         let mut by_repo: Vec<(String, Vec<u64>)> = Vec::new();
         for key in keys {
-            let found = rows.iter().find_map(|r| {
-                let repo = r.get("repo")?.as_str()?;
-                let number = r.get("number")?.as_u64()?;
+            let found = rows.iter().find_map(|result| {
+                let repo = result.get("repo")?.as_str()?;
+                let number = result.get("number")?.as_u64()?;
                 (format!("{}#{number}", repo.to_lowercase()) == *key)
                     .then(|| (repo.to_owned(), number))
             });
             let Some((repo, number)) = found else {
                 continue;
             };
-            match by_repo.iter_mut().find(|(r, _)| *r == repo) {
+            match by_repo.iter_mut().find(|(result, _)| *result == repo) {
                 Some((_, numbers)) => numbers.push(number),
                 None => by_repo.push((repo, vec![number])),
             }
@@ -320,13 +326,14 @@ type Reading = Pin<Box<dyn Future<Output = Option<(u16, Value)>> + Send>>;
 pub struct PrListHandle(Arc<dyn Fn(String, bool) -> Reading + Send + Sync>);
 
 impl std::fmt::Debug for PrListHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PrListHandle").finish_non_exhaustive()
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("PrListHandle").finish_non_exhaustive()
     }
 }
 
 impl PrListHandle {
-    pub fn new<D: PrListDeps>(service: PrListService<D>) -> Self {
+    #[must_use]
+    pub fn new<Data: PrListDeps>(service: PrListService<Data>) -> Self {
         Self(Arc::new(move |path, force| {
             let service = service.clone();
             Box::pin(async move { handle_refresh_prlist(&service, &path, force).await })
@@ -334,7 +341,9 @@ impl PrListHandle {
     }
 }
 
-/// Answer one `POST /refresh/prlist/<kind>`. A list read now (`served: "fresh"`) tells the panes to read it again, with the keys
+/// Answer one `POST /refresh/prlist/<kind>`.
+///
+/// A list read now (`served: "fresh"`) tells the panes to read it again, with the keys
 /// the TS server publishes: `prlist:<kind>` and `prs:<kind>`. A hit, a stale value and a joined read publish nothing.
 pub async fn answer(
     handle: &PrListHandle,
@@ -355,25 +364,43 @@ pub async fn answer(
     Some(Reply::json(status, &body))
 }
 
-/// Build the service and give it to the daemon: obd fronts the TS server and `rust.server` is `on`. Anything else (or a token
-/// that cannot be read) leaves the route with the TS server, which is the rollback.
+/// Build the service and give it to the daemon: obd fronts the TS server. A token
+/// that cannot be read leaves the route with the TS server.
 pub async fn install(cfg: Config, core: Arc<Core>) {
-    let Some(up) = core.upstream.as_ref().map(|u| u.sock.clone()) else {
+    let Some(up) = core.upstream().map(|unit| unit.sock().to_path_buf()) else {
         return;
     };
-    let file = cfg.root.join(ROOT_CONFIG_FILE);
-    let on = ob_config::load_root_layers(&file).is_ok_and(|l| server_on(l.to_json()));
-    if !on {
-        return;
-    }
     let gate = Arc::new(RateGate::new(system_clock()));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,
-        Err(e) => {
-            tracing::warn!("prlist: not served by obd, the TS server keeps it: {e}");
+        Err(err) => {
+            tracing::warn!("prlist: not served by obd, the TS server keeps it: {err}");
             return;
         }
     };
+    let settings = Settings::load(&cfg.root);
+    let bulk = {
+        let gate = Arc::clone(&gate);
+        move |transport: GhClient| {
+            GhBulk::new(
+                transport,
+                Arc::clone(&gate),
+                system_clock(),
+                settings.policy,
+                BULK_WINDOW,
+            )
+        }
+    };
+    core.set_gh(GhHandle::new(
+        bulk(gh.clone()),
+        {
+            let gh = gh.clone();
+            move || bulk(gh.clone())
+        },
+        settings,
+        cfg.root.clone(),
+        Some(up.clone()),
+    ));
     let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, Some(up));
     let service = PrListService::new(deps);
     core.set_silence(SilenceHandle::new(service.clone()));

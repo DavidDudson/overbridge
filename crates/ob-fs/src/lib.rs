@@ -5,13 +5,20 @@
 //! `cachedRead`'s mtime/inode/size cache, and `meta` is `metaDir()`.
 
 mod atomic;
+mod cast;
 mod error;
 mod jsonl;
 mod lock;
 mod meta;
 mod stamp;
 
-pub use atomic::{UpdateError, read_json, update_json, write_atomic, write_json};
+pub use atomic::{
+    UpdateError, move_path, read_json, update_json, write_atomic, write_atomic_mode, write_json,
+};
+pub use cast::{
+    f64_from_i64, f64_from_u64, f64_from_usize, i64_from_f64, u32_from_f64, u64_from_f64,
+    usize_from_f64,
+};
 pub use error::{FsError, LockError};
 pub use jsonl::{append, read};
 pub use lock::{LockPolicy, Pace, StateLock, SystemPace};

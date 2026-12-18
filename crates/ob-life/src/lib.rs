@@ -1,0 +1,129 @@
+//! The workspace lifecycle commands as native clients: each owns its stdout, stderr and exit code.
+//!
+//! `run` answers a command or says it cannot (`None`), in which case the caller runs the TypeScript CLI with nothing
+//! printed or changed. A failure TypeScript words is worded here the same way: `overbridge: <message>` on stderr, exit 1.
+
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
+use std::io::Write;
+
+use ob_cli::Env;
+use ob_mux::{Mux, TabLayout};
+
+mod args;
+mod block;
+mod caller;
+mod cleanup_mark;
+mod failure;
+mod go;
+mod heads;
+mod host;
+mod icebox;
+mod keys;
+mod layout;
+mod model;
+mod next;
+mod opening;
+mod order;
+mod relaunch;
+mod release;
+mod send;
+mod state;
+mod tab;
+mod thaw;
+
+pub use host::tmux;
+
+use failure::Failure;
+
+/// The commands served here, as the leading words `ob` routes on.
+pub const ROUTES: &[&[&str]] = &[
+    &["release"],
+    &["cleanup", "mark"],
+    &["cleanup", "unmark"],
+    &["send"],
+    &["layout"],
+    &["go"],
+    &["tab"],
+    &["thaw"],
+    &["next"],
+    &["icebox"],
+    &["block"],
+    &["relaunch"],
+    &["model"],
+    &["keys"],
+];
+
+/// A multiplexer that lists and drives tabs and opens a workspace's tab.
+pub trait Session: Mux + TabLayout {}
+
+impl<Client: Mux + TabLayout> Session for Client {}
+
+/// What a command runs against: the clock, the two streams and the multiplexer.
+pub struct Io<'io> {
+    pub now_ms: u64,
+    pub out: &'io mut dyn Write,
+    pub err: &'io mut dyn Write,
+    pub mux: &'io dyn Session,
+    /// Reads an environment variable.
+    pub var: &'io dyn Fn(&str) -> Option<String>,
+}
+
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Io")
+            .field("now_ms", &self.now_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What every command needs besides its arguments: where it runs, when, where it prints and what it types into.
+pub(crate) struct Ctx<'ctx> {
+    pub(crate) env: &'ctx Env,
+    pub(crate) now_ms: u64,
+    pub(crate) out: &'ctx mut dyn Write,
+    pub(crate) err: &'ctx mut dyn Write,
+    pub(crate) mux: &'ctx dyn Mux,
+    pub(crate) tabs: &'ctx dyn TabLayout,
+    pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
+}
+
+/// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
+pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut ctx = Ctx {
+        env,
+        now_ms: io.now_ms,
+        out: &mut *io.out,
+        err: &mut *io.err,
+        mux: io.mux,
+        tabs: io.mux,
+        var: io.var,
+    };
+    let done = match words.as_slice() {
+        ["release", rest @ ..] => release::run(&mut ctx, rest),
+        ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
+        ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
+        ["send", rest @ ..] => send::run(&mut ctx, rest),
+        ["layout", ..] => layout::run(&mut ctx),
+        ["go", rest @ ..] => go::run(&mut ctx, rest),
+        ["tab", rest @ ..] => tab::run(&mut ctx, rest),
+        ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
+        ["next", ..] => next::run(&mut ctx),
+        ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
+        ["block", rest @ ..] => block::run(&mut ctx, rest),
+        ["relaunch", rest @ ..] => relaunch::run(&mut ctx, rest),
+        ["model", rest @ ..] => model::run(&mut ctx, rest),
+        ["keys", ..] => keys::run(&mut ctx),
+        _ => Err(Failure::Fallback),
+    };
+
+    match done {
+        Ok(()) => Some(0),
+        Err(Failure::Fallback) => None,
+        Err(Failure::Message(text)) => {
+            drop(writeln!(ctx.err, "overbridge: {text}"));
+            Some(1)
+        }
+    }
+}

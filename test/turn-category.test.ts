@@ -5,8 +5,7 @@ import { entriesOf, renderCategories } from "../src/turns";
 import type { UsageRecord } from "../src/history";
 import type { RingTurn } from "../src/turn-snapshot";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const facts = (over: Partial<CategoryFacts>): CategoryFacts => ({ prompt: "do it", tools: [], labels: [], checks: 0, files: 0, ...over });
 

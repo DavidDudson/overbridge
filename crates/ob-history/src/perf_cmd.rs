@@ -1,13 +1,10 @@
 //! `ob-history perf`: compute every perf view and write `perf.json`, the Rust twin of `refreshPerf` (`src/perf-cache.ts`).
 
-use std::fs::{self, OpenOptions};
-use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::Context as _;
-
 use crate::deps::Deps;
+use crate::error::HistoryError;
 use crate::perf;
 
 /// What the command was asked.
@@ -24,34 +21,34 @@ pub struct Request {
 }
 
 /// Write `bytes` to `path` by rename, so a reader never sees half a file.
-fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), HistoryError> {
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|source| HistoryError::Io {
+            action: "create",
+            path: dir.to_path_buf(),
+            source,
+        })?;
     }
-    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)
-        .with_context(|| format!("open {}", tmp.display()))?;
-    file.write_all(bytes)
-        .with_context(|| format!("write {}", tmp.display()))?;
-    file.sync_all()
-        .with_context(|| format!("sync {}", tmp.display()))?;
-    fs::rename(&tmp, path).with_context(|| format!("rename to {}", path.display()))
+    ob_fs::write_atomic_mode(path, bytes, 0o600).map_err(|source| HistoryError::Write {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 /// Compute the views and write them; the file is what `JSON.stringify(views)` gives.
 ///
 /// # Errors
 /// The deps file is unreadable or not the deps shape, or the output cannot be written.
-pub fn run(req: &Request) -> anyhow::Result<()> {
-    let text =
-        fs::read_to_string(&req.deps).with_context(|| format!("read {}", req.deps.display()))?;
-    let deps: Deps =
-        serde_json::from_str(&text).with_context(|| format!("parse {}", req.deps.display()))?;
+pub fn run(req: &Request) -> Result<(), HistoryError> {
+    let text = fs::read_to_string(&req.deps).map_err(|source| HistoryError::Io {
+        action: "read",
+        path: req.deps.clone(),
+        source,
+    })?;
+    let deps: Deps = serde_json::from_str(&text).map_err(|source| HistoryError::Parse {
+        path: req.deps.clone(),
+        source,
+    })?;
     let views = perf::compute(&req.meta, &deps, req.now_ms)?;
     write_atomic(&req.out, serde_json::to_string(&views)?.as_bytes())
 }

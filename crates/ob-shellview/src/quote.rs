@@ -1,10 +1,11 @@
 /// `arg` as one shell word: bare when it is non-empty and every character is in `[A-Za-z0-9_@%+=:,./-]`, else single-quoted
 /// with inner quotes escaped. `shellQuote` of `src/util.ts`.
+#[must_use]
 pub fn shell_quote(arg: &str) -> String {
     let safe = !arg.is_empty()
         && arg
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
+            .all(|ch| ch.is_ascii_alphanumeric() || "_@%+=:,./-".contains(ch));
 
     if safe {
         arg.to_owned()

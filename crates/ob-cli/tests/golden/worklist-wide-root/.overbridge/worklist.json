@@ -1,0 +1,88 @@
+{
+  "at": 1,
+  "rows": [
+    {
+      "repo": "app",
+      "title": "Half priority",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "1",
+      "priority": 1.5
+    },
+    {
+      "repo": "app",
+      "title": "Quarter priority",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "2",
+      "priority": 0.25
+    },
+    {
+      "repo": "app",
+      "title": "Whole priority",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "3",
+      "priority": 2
+    },
+    {
+      "repo": "app",
+      "title": "Tiny",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "4",
+      "priority": 1e-7
+    },
+    {
+      "repo": "lib",
+      "title": "Fullwidth tilde",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [
+        "slow"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "～"
+    },
+    {
+      "repo": "lib",
+      "title": "Emoji",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [
+        "slow"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "😀"
+    },
+    {
+      "repo": "lib",
+      "title": "Slow",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [
+        "slow"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "9"
+    }
+  ],
+  "notes": [
+    "lib: café note"
+  ]
+}

@@ -124,7 +124,7 @@ export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: nu
 
       lines.push(...(split ? pairRows(rows, width) : inlineRows(rows, width)));
     } else {
-      const text = renderRepo(target.dir, target.base, width, tool, split, target.target, [...new Set([file.oldPath, file.path])], difftOptions(settings, view.relaxed, ignoreComments));
+      const text = renderRepo(target, { columns: width, tool, sideBySide: split, paths: [...new Set([file.oldPath, file.path])], options: difftOptions(settings, view.relaxed, ignoreComments) });
       const body = sgrOnly(text).replace(/\n+$/, "").split("\n");
 
       lines.push(...(text.trim() ? body : [`${DIM}(no content change)${RESET}`]));

@@ -37,6 +37,13 @@ expect_fail() {
 expect_fail fmt 'Diff in' cargo fmt --all --check
 expect_fail taplo 'not properly formatted' taplo fmt --check crates/bad-crate/Cargo.toml
 expect_fail clippy 'unwrap_used|used `unwrap\(\)`' cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+# Every lint the ratchet added that the fixture can trip must show up in the same run.
+for lint in as-underscore format-push-string fn-params-excessive-bools too-many-arguments create-dir unseparated-literal-suffix; do
+    if ! grep -Eq "clippy::$lint" "$scratch/clippy.log"; then
+        echo "FAIL  clippy did not report clippy::$lint on the bad crate"
+        status=1
+    fi
+done
 expect_fail doc 'unresolved link' env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --locked
 expect_fail deny 'openssl' cargo deny --locked --offline check bans
 expect_fail machete 'openssl' cargo-machete --with-metadata

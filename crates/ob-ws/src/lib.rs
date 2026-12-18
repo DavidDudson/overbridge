@@ -1,0 +1,50 @@
+//! Building blocks the workspace lifecycle commands share: the handoff file (`src/handoff.ts`), the repo hooks
+//! (`src/hooks.ts`) and the work item id a branch names (`itemIdOf` in `src/pm/index.ts`).
+
+mod agent_settings;
+mod agent_state;
+mod agy;
+mod brief;
+mod file_links;
+mod handoff;
+mod hooks;
+mod item;
+mod keep;
+mod launch;
+mod plugins;
+mod verify;
+
+pub use agent_settings::{
+    HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
+    mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
+};
+pub use agent_state::{agent_state, agent_state_path, at_rest};
+pub use agy::{
+    AgyScaffold, AgySkill, REQUIRED_SKILLS, TrustError, agy_args, agy_hooks, agy_skills, agy_trust,
+    agy_untrust, copy_agy_skills, scaffold_agy,
+};
+pub use brief::{
+    Brief, GhRepo, ORCHESTRATOR_LAUNCH_PROMPT, dev_shell_section, orchestrator_prompt,
+    parse_gh_repos, render_brief, repo_table, wording_from_root, zero_comments_section,
+};
+pub use file_links::{Ide, file_link_section};
+pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
+pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
+pub use item::item_id_of;
+pub use keep::{
+    Conversation, Plan, REOPEN_COOLDOWN_MS, Reopen, agent_command, ensure_agent_pane, find_pane,
+    pane_title, placement, plan_reopen,
+};
+pub use launch::{
+    CHROME_ARG, CODE_MODE_ENV, DEFAULT_MODEL, EnvFault, LaunchFlags, code_mode_default,
+    env_name_fault, is_empty_launch, launch_from_flags, launch_model, launch_of, layer_launch,
+    merge_launch, model_fault, only_model_changed, only_shorthands, parse_env_pairs,
+    uses_claude_only, with_model,
+};
+pub use plugins::{
+    BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
+    bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
+};
+pub use verify::{
+    AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,
+};

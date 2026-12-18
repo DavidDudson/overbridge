@@ -1,0 +1,7 @@
+{"ts":"2026-01-02T00:00:00.000Z","level":"info","component":"server","pid":1,"session":"s","build":"t","msg":"restart"}
+
+plain line with no level
+{"ts":"2026-01-02T00:00:01.000Z","level":"trace","component":"server","pid":1,"session":"s","build":"t","msg":"unknown level"}
+{"level":"","msg":"first","x":{"level":"error"}}
+{"ts":"2026-01-02T00:00:02.000Z","level":"error","component":"server","pid":1,"session":"s","build":"t","msg":"crash"}
+{"ts":"2026-01-02T00:00:03.000Z","level":"debug","component":"server","pid":1,"session":"s","build":"t","msg":"after"}

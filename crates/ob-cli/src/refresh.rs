@@ -23,6 +23,7 @@ pub const CLIENT_COMMANDS: &[&[&str]] = &[
 ];
 
 /// The job a client command records under (`jobOfCommand` in `src/job-meter.ts`), or none for a command that records no job.
+///
 /// `top` takes flags before its action, so its first positional word decides, skipping the value of `--ws`.
 #[must_use]
 pub fn job_of(args: &[String]) -> Option<&'static str> {
@@ -61,6 +62,16 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String], log: &mut dyn FnMut(&str))
     }
 }
 
+/// An integer as a double, rounded once: two exact 32-bit halves of its magnitude.
+pub(crate) fn float(value: i64) -> f64 {
+    let magnitude = value.unsigned_abs();
+    let high = u32::try_from(magnitude >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(magnitude & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+    let whole = f64::from(high).mul_add(4_294_967_296.0, f64::from(low));
+
+    if value < 0 { -whole } else { whole }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,7 +88,7 @@ mod tests {
     #[case(&["check", "--", "true"], None)]
     #[case(&[], None)]
     fn a_client_records_under_its_job_name(#[case] args: &[&str], #[case] job: Option<&str>) {
-        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
         assert_eq!(job_of(&args), job);
     }

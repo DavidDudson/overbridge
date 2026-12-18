@@ -1,4 +1,6 @@
-//! The tab layout's widths and heights as a pure plan (`src/pane-widths.ts`): the sidebar holds
+//! The tab layout's widths and heights as a pure plan (`src/pane-widths.ts`).
+//!
+//! The sidebar holds
 //! `SIDEBAR_PERCENT` of the window and the rest is split evenly between the agent pane and the diff pane beside it.
 
 /// The sidebar's share of the window, in percent.
@@ -36,51 +38,59 @@ pub enum ResizeStep {
 }
 
 /// True when the window the session shows is not yet as wide as the client, so its size is still settling.
+#[must_use]
 pub fn active_is_stale(panes: &[PaneBox], client_width: i64) -> bool {
     panes
         .iter()
-        .any(|p| p.active == Some(true) && p.window_width != client_width)
+        .any(|pane| pane.active == Some(true) && pane.window_width != client_width)
 }
 
 /// The sidebar's columns in a window `window_width` wide.
+#[must_use]
 pub const fn sidebar_width(window_width: i64) -> i64 {
-    window_width * SIDEBAR_PERCENT / 100
+    window_width.saturating_mul(SIDEBAR_PERCENT) / 100
 }
 
-fn is_kind(p: &PaneBox, kind: &str) -> bool {
-    p.title.ends_with(&format!(" · {kind}"))
+fn is_kind(pane: &PaneBox, kind: &str) -> bool {
+    pane.title.ends_with(&format!(" · {kind}"))
 }
 
-fn clamp(n: i64, lo: i64, hi: i64) -> i64 {
-    lo.max(hi.min(n))
+fn clamp(num: i64, lo: i64, hi: i64) -> i64 {
+    lo.max(hi.min(num))
 }
 
 /// Panes grouped by window, in the order the windows first appear.
 fn by_window(panes: &[PaneBox]) -> Vec<Vec<&PaneBox>> {
     let mut groups: Vec<(&str, Vec<&PaneBox>)> = Vec::new();
 
-    for p in panes {
-        match groups.iter_mut().find(|(w, _)| *w == p.window) {
-            Some((_, g)) => g.push(p),
-            None => groups.push((&p.window, vec![p])),
+    for pane in panes {
+        match groups.iter_mut().find(|(window, _)| *window == pane.window) {
+            Some((_, group)) => group.push(pane),
+            None => groups.push((&pane.window, vec![pane])),
         }
     }
 
-    groups.into_iter().map(|(_, g)| g).collect()
+    groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// The resizes that fix each window's widths, sidebar first. A window with no sidebar is left alone; with
+/// The resizes that fix each window's widths, sidebar first.
+///
+/// A window with no sidebar is left alone; with
 /// `client_width`, a window of any other width is left alone too (it has not been sized to the client yet).
-pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
+#[must_use]
+pub fn plan(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();
 
     for group in by_window(panes) {
-        let Some(sidebar) = group.iter().find(|p| p.title == "sidebar" && p.left == 0) else {
+        let Some(sidebar) = group
+            .iter()
+            .find(|pane| pane.title == "sidebar" && pane.left == 0)
+        else {
             continue;
         };
         let total = sidebar.window_width;
 
-        if client_width.is_some_and(|c| c != total) {
+        if client_width.is_some_and(|client| client != total) {
             continue;
         }
 
@@ -94,8 +104,8 @@ pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeSt
             });
         }
 
-        let claude = group.iter().find(|p| is_kind(p, "claude"));
-        let diff = group.iter().find(|p| is_kind(p, "diff"));
+        let claude = group.iter().find(|pane| is_kind(pane, "claude"));
+        let diff = group.iter().find(|pane| is_kind(pane, "diff"));
         let (Some(claude), Some(diff)) = (claude, diff) else {
             continue;
         };
@@ -105,14 +115,14 @@ pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeSt
         }
 
         // a border cell sits after the sidebar and another between the agent and the diff; the agent takes the smaller half
-        let content = total - side - 2;
+        let content = total.saturating_sub(side).saturating_sub(2);
         let want = content / 2;
 
         if want < 1 {
             continue;
         }
 
-        if sidebar_moves || claude.width != want || diff.width != content - want {
+        if sidebar_moves || claude.width != want || diff.width != content.saturating_sub(want) {
             steps.push(ResizeStep::Width {
                 id: claude.id.clone(),
                 width: want,
@@ -124,24 +134,29 @@ pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeSt
 }
 
 /// The resizes that give the top and turns panels the rows they asked for, top first. The agent pane takes the rest.
+#[must_use]
 pub fn plan_heights(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();
 
     for group in by_window(panes) {
-        let sidebar = group.iter().find(|p| p.title == "sidebar" && p.left == 0);
-        let top = group.iter().find(|p| p.title == "top" && p.left > 0);
-        let turns = group.iter().find(|p| p.title.ends_with(" · turns"));
-        let claude = group.iter().find(|p| is_kind(p, "claude"));
+        let sidebar = group
+            .iter()
+            .find(|pane| pane.title == "sidebar" && pane.left == 0);
+        let top = group
+            .iter()
+            .find(|pane| pane.title == "top" && pane.left > 0);
+        let turns = group.iter().find(|pane| pane.title.ends_with(" · turns"));
+        let claude = group.iter().find(|pane| is_kind(pane, "claude"));
 
         let (Some(sidebar), Some(top), Some(_)) = (sidebar, top, claude) else {
             continue;
         };
         let rows = match top.window_height {
-            Some(r) if r > 0 => r,
+            Some(rows) if rows > 0 => rows,
             _ => continue,
         };
 
-        if client_width.is_some_and(|c| c != sidebar.window_width) {
+        if client_width.is_some_and(|client| client != sidebar.window_width) {
             continue;
         }
 
@@ -158,10 +173,14 @@ pub fn plan_heights(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeS
             });
         }
 
-        let Some((turns, want)) = turns.and_then(|t| t.want_rows.map(|w| (t, w))) else {
+        let Some((turns, want)) = turns.and_then(|turns| turns.want_rows.map(|want| (turns, want)))
+        else {
             continue;
         };
-        let room = rows - top_want - CLAUDE_MIN_ROWS - 2;
+        let room = rows
+            .saturating_sub(top_want)
+            .saturating_sub(CLAUDE_MIN_ROWS)
+            .saturating_sub(2);
         let turns_want = clamp(want, 1, 1.max(TURNS_MAX_ROWS.min(room)));
 
         if turns.height != Some(turns_want) {
@@ -192,14 +211,14 @@ mod tests {
         }
     }
 
-    fn w(id: &str, width: i64) -> ResizeStep {
+    fn wide(id: &str, width: i64) -> ResizeStep {
         ResizeStep::Width {
             id: id.to_owned(),
             width,
         }
     }
 
-    fn h(id: &str, height: i64) -> ResizeStep {
+    fn tall(id: &str, height: i64) -> ResizeStep {
         ResizeStep::Height {
             id: id.to_owned(),
             height,
@@ -217,19 +236,19 @@ mod tests {
     #[test]
     fn a_drifted_row_sets_the_sidebar_then_the_agent() {
         assert_eq!(
-            plan_widths(&row(20, 39, 36), Some(100)),
-            vec![w("%1", 25), w("%2", 36)]
+            plan(&row(20, 39, 36), Some(100)),
+            vec![wide("%1", 25), wide("%2", 36)]
         );
     }
 
     #[test]
     fn a_fitted_row_needs_nothing() {
-        assert_eq!(plan_widths(&row(25, 36, 37), Some(100)), Vec::new());
+        assert_eq!(plan(&row(25, 36, 37), Some(100)), Vec::new());
     }
 
     #[test]
     fn a_window_not_yet_as_wide_as_the_client_is_left_alone() {
-        assert_eq!(plan_widths(&row(20, 39, 36), Some(120)), Vec::new());
+        assert_eq!(plan(&row(20, 39, 36), Some(120)), Vec::new());
     }
 
     #[test]
@@ -238,7 +257,7 @@ mod tests {
             pane("%1", "sidebar", 0, 20),
             pane("%2", "x · claude", 26, 70),
         ];
-        assert_eq!(plan_widths(&panes, None), vec![w("%1", 25)]);
+        assert_eq!(plan(&panes, None), vec![wide("%1", 25)]);
     }
 
     #[test]
@@ -257,7 +276,10 @@ mod tests {
             turns,
         ];
 
-        assert_eq!(plan_heights(&panes, None), vec![h("%4", 6), h("%5", 12)]);
+        assert_eq!(
+            plan_heights(&panes, None),
+            vec![tall("%4", 6), tall("%5", 12)]
+        );
     }
 
     #[test]
@@ -272,18 +294,18 @@ mod tests {
             top,
         ];
 
-        assert_eq!(plan_heights(&panes, None), vec![h("%4", 10)]);
+        assert_eq!(plan_heights(&panes, None), vec![tall("%4", 10)]);
     }
 
     #[test]
     fn staleness_needs_the_shown_window_to_differ() {
-        let mut p = pane("%1", "sidebar", 0, 25);
-        p.active = Some(true);
-        p.window_width = 80;
+        let mut pane = pane("%1", "sidebar", 0, 25);
+        pane.active = Some(true);
+        pane.window_width = 80;
         assert_eq!(
             (
-                active_is_stale(&[p.clone()], 100),
-                active_is_stale(&[p], 80)
+                active_is_stale(&[pane.clone()], 100),
+                active_is_stale(&[pane], 80)
             ),
             (true, false)
         );

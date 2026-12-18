@@ -14,7 +14,7 @@ use crate::history::{
     MAX_FILE_BYTES, append_trim, claude_record, enrich, is_not_found_error, store_file,
 };
 use crate::missing_path::{RealFs, missing_read, scope_for};
-use crate::prompt::{clear_seen, goal_of, record_human_input, record_watch_turn};
+use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
 use crate::refresh::{cache_stale, claim};
 use crate::repl_chain::chain_advice_for;
@@ -34,6 +34,17 @@ use crate::zero_comments::zero_comments_advice;
 use crate::{edits, origin, tooling, turn};
 use ob_shellview::shell_view;
 
+/// One hook call: who it is for and what arrived.
+#[derive(Clone, Copy)]
+struct Hook<'a> {
+    env: &'a Env,
+    meta: &'a Path,
+    ws: &'a str,
+    event: &'a str,
+    input: &'a Value,
+    now: u64,
+}
+
 /// What the hook needs from outside the process; tests pass fakes.
 pub struct Ports<'a> {
     /// Epoch milliseconds.
@@ -49,8 +60,8 @@ pub struct Ports<'a> {
 }
 
 impl std::fmt::Debug for Ports<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ports").finish_non_exhaustive()
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Ports").finish_non_exhaustive()
     }
 }
 
@@ -97,7 +108,10 @@ impl Reply {
     fn append(reply: Option<Self>, text: &str) -> Self {
         Self {
             event: "PostToolUse",
-            text: reply.map_or_else(|| text.to_owned(), |r| format!("{}\n{text}", r.text)),
+            text: reply.map_or_else(
+                || text.to_owned(),
+                |response| format!("{}\n{text}", response.text),
+            ),
             block: false,
             proceed: false,
         }
@@ -122,7 +136,17 @@ fn scope(env: &Env, ws: &str, input: &Value) -> crate::missing_path::PathScope {
     )
 }
 
-fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64) {
+fn history(call: &Hook<'_>) {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     if let Some(mut record) = claude_record(input, now) {
         enrich(&mut record, input, &|| scope(env, ws, input));
         drop(append_trim(
@@ -133,7 +157,8 @@ fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u6
     }
 
     if event == "Stop"
-        && let Some(transcript) = str_field(input, "transcript_path").filter(|t| !t.is_empty())
+        && let Some(transcript) =
+            str_field(input, "transcript_path").filter(|transcript| !transcript.is_empty())
     {
         for record in transcript_records(meta, ws, transcript, now, env.home.to_str()) {
             drop(append_trim(
@@ -146,8 +171,8 @@ fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u6
 
     if event == "SubagentStop"
         && let (Some(id), Some(path)) = (
-            str_field(input, "agent_id").filter(|a| !a.is_empty()),
-            str_field(input, "agent_transcript_path").filter(|p| !p.is_empty()),
+            str_field(input, "agent_id").filter(|agent| !agent.is_empty()),
+            str_field(input, "agent_transcript_path").filter(|path| !path.is_empty()),
         )
         && let Some(record) = subagent_record(path, id, str_field(input, "agent_type"), now)
     {
@@ -183,9 +208,12 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
         return cd();
     }
 
-    let stdout = match input.get("tool_response").and_then(|r| r.get("stdout")) {
+    let stdout = match input
+        .get("tool_response")
+        .and_then(|response| response.get("stdout"))
+    {
         None | Some(Value::Null) => "",
-        Some(Value::String(s)) => s.as_str(),
+        Some(Value::String(text)) => text.as_str(),
         Some(_) => return None,
     };
     let store = FileStore {
@@ -201,7 +229,17 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
 }
 
 /// Every piece of advice a call earns, in the order TypeScript gives it.
-fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64) -> Option<Reply> {
+fn advice(call: &Hook<'_>) -> Option<Reply> {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     let named = env.name.is_some();
     let tool = str_field(input, "tool_name");
     let mut reply: Option<Reply> = None;
@@ -257,66 +295,98 @@ fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64
     reply
 }
 
-fn bookkeeping(
-    env: &Env,
-    meta: &Path,
-    ws: &str,
-    event: &str,
-    input: &Value,
-    ports: &Ports<'_>,
-    timer: &mut Timer,
-) {
+fn bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        ..
+    } = *call;
+
     let tool = str_field(input, "tool_name");
-    let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
-    let command = str_field(tool_input, "command");
+    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
     let id = str_field(input, "tool_use_id").unwrap_or("");
-    let source = str_field(input, "source");
     let named = env.name.is_some();
 
     if tool == Some("Bash") {
-        if event == "PreToolUse" && command.is_some_and(|c| !is_check_command(c)) {
-            drop(tooling::mark(meta, ws, id));
-        } else if matches!(event, "PostToolUse" | "PostToolUseFailure") {
-            tooling::clear(meta, ws, id);
-        }
+        track_bash_call(meta, ws, event, command, id);
     }
 
     if matches!(event, "UserPromptSubmit" | "Stop" | "SessionEnd") {
         tooling::clear_all(meta, ws);
     }
 
-    drop(turn::record(meta, ws, event, tool, source, (ports.now)()));
+    let received = turn::Event {
+        name: event,
+        tool,
+        source: str_field(input, "source"),
+    };
 
-    if event == "UserPromptSubmit" {
-        prompt_bookkeeping(env, meta, ws, input, ports, timer);
-    } else if event == "Stop" && !stop_hook_active(input) {
-        timer.run("snapshot", || {
-            drop(ob_turn::snapshot::close_turn(
-                meta,
-                &env.root.join(ws),
-                ws,
-                &ob_turn::snapshot::Options::from_env(),
-            ));
-        });
-    }
+    drop(turn::record(meta, ws, &received, (ports.now)()));
 
-    if event == "PostToolUse" && named {
-        drop(edits::record(&env.root, meta, ws, input));
-    }
-
-    if event == "PostToolUse"
-        && tool == Some("Bash")
-        && let (Some(command), Some(name)) = (command, env.name.as_deref())
-        && let Some(numbers) = gh_writes(command)
-    {
-        timer.run("server", || (ports.post)(&invalidate_path(name, &numbers)));
+    match event {
+        "UserPromptSubmit" => prompt_bookkeeping(call, ports, timer),
+        "Stop" if !stop_hook_active(input) => close_turn(env, meta, ws, timer),
+        "PostToolUse" => post_tool_bookkeeping(env, meta, ws, input, (timer, ports)),
+        _ => {}
     }
 
     if named && matches!(event, "SessionStart" | "UserPromptSubmit" | "PostToolUse") {
         drop(origin::record(meta, ws, event, input, (ports.now)()));
     }
 
-    let agent = str_field(input, "agent_id").filter(|a| !a.is_empty());
+    track_subagents(meta, ws, event, input);
+}
+
+/// Marks a Bash call that is not a check as running, and clears the mark when it ends.
+fn track_bash_call(meta: &Path, ws: &str, event: &str, command: Option<&str>, id: &str) {
+    if event == "PreToolUse" && command.is_some_and(|text| !is_check_command(text)) {
+        drop(tooling::mark(meta, ws, id));
+    } else if matches!(event, "PostToolUse" | "PostToolUseFailure") {
+        tooling::clear(meta, ws, id);
+    }
+}
+
+/// Closes the turn's snapshot when the agent stops.
+fn close_turn(env: &Env, meta: &Path, ws: &str, timer: &mut Timer) {
+    timer.run("snapshot", || {
+        drop(ob_turn::snapshot::close_turn(
+            meta,
+            &env.root.join(ws),
+            ws,
+            &ob_turn::snapshot::Options::from_env(),
+        ));
+    });
+}
+
+/// What a finished tool call records: the edit it made, and the server cache a `gh` write invalidates.
+fn post_tool_bookkeeping(
+    env: &Env,
+    meta: &Path,
+    ws: &str,
+    input: &Value,
+    (timer, ports): (&mut Timer, &Ports<'_>),
+) {
+    if env.name.is_some() {
+        drop(edits::record(&env.root, meta, ws, input));
+    }
+
+    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
+
+    if str_field(input, "tool_name") == Some("Bash")
+        && let (Some(command), Some(name)) = (command, env.name.as_deref())
+        && let Some(numbers) = gh_writes(command)
+    {
+        timer.run("server", || (ports.post)(&invalidate_path(name, &numbers)));
+    }
+}
+
+/// Marks and clears the subagents the event starts and stops.
+fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
+    let source = str_field(input, "source");
+    let agent = str_field(input, "agent_id").filter(|agent| !agent.is_empty());
 
     match (event, agent) {
         ("SubagentStart", Some(id)) => drop(mark_subagent(
@@ -337,25 +407,25 @@ fn bookkeeping(
 }
 
 /// What a prompt starts: the turn's start trees, the zero-comments memory, the watch marker and the typed text.
-fn prompt_bookkeeping(
-    env: &Env,
-    meta: &Path,
-    ws: &str,
-    input: &Value,
-    ports: &Ports<'_>,
-    timer: &mut Timer,
-) {
+fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
+    let Hook {
+        env,
+        meta,
+        ws,
+        input,
+        ..
+    } = *call;
+
     let prompt = str_field(input, "prompt");
     let now = (ports.now)();
     let named = env.name.is_some();
 
     timer.run("snapshot", || {
-        drop(ob_turn::snapshot::snapshot_turn(
+        drop(ob_turn::snapshot::record(
             meta,
             &env.root.join(ws),
             ws,
-            i64::try_from(now).unwrap_or(i64::MAX),
-            prompt,
+            (i64::try_from(now).unwrap_or(i64::MAX), prompt),
             &ob_turn::snapshot::Options::from_env(),
         ));
     });
@@ -371,23 +441,27 @@ fn prompt_bookkeeping(
             drop(record_human_input(
                 meta,
                 ws,
-                prompt,
-                str_field(input, "session_id"),
-                now,
-                env.human_text,
+                &Typed {
+                    prompt,
+                    session: str_field(input, "session_id"),
+                    at: now,
+                    keep: env.human_text,
+                },
             ));
         });
     }
 }
 
-fn state(
-    meta: &Path,
-    ws: &str,
-    event: &str,
-    input: &Value,
-    now: u64,
-    (timer, ports): (&mut Timer, &Ports<'_>),
-) {
+fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
+    let Hook {
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     let current = if matches!(event, "Notification" | "PreToolUse") {
         read_state(meta, ws, now)
     } else {
@@ -403,7 +477,7 @@ fn state(
     };
     let action = activity_action(event, input);
     let goal = (event == "UserPromptSubmit").then(|| {
-        goal_of(str_field(input, "prompt")).map_or(Goal::Clear, |g| Goal::Set(g.to_owned()))
+        goal_of(str_field(input, "prompt")).map_or(Goal::Clear, |goal| Goal::Set(goal.to_owned()))
     });
 
     let bg = if next == State::Done {
@@ -418,14 +492,14 @@ fn state(
             ws,
             next,
             now,
-            (next == State::End)
-                .then(|| str_field(input, "reason"))
-                .flatten(),
-            tool.as_deref(),
             &Activity {
                 goal: goal.as_ref(),
                 action: action.as_ref(),
                 bg: &bg,
+                end_reason: (next == State::End)
+                    .then(|| str_field(input, "reason"))
+                    .flatten(),
+                tool: tool.as_deref(),
             },
         ));
     });
@@ -437,14 +511,17 @@ fn stop_hook_active(input: &Value) -> bool {
 
 /// A `Stop` the hook sends back: right after an automatic compaction, or after a turn that ended on a plain-text question. Either
 /// way the agent is busy again, and nothing else is recorded (`recordHook` returns here).
-fn stop_block(
-    env: &Env,
-    meta: &Path,
-    ws: &str,
-    event: &str,
-    input: &Value,
-    now: u64,
-) -> Option<Reply> {
+fn stop_block(call: &Hook<'_>) -> Option<Reply> {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     if event != "Stop" || stop_hook_active(input) {
         return None;
     }
@@ -453,7 +530,8 @@ fn stop_block(
         COMPACT_RESTART_REASON
     } else if env.name.is_some()
         && env.agent == Agent::Claude
-        && str_field(input, "transcript_path").is_some_and(|p| !p.is_empty() && asked_in_text(p))
+        && str_field(input, "transcript_path")
+            .is_some_and(|path| !path.is_empty() && asked_in_text(path))
     {
         ASK_TOOL_REASON
     } else {
@@ -465,8 +543,6 @@ fn stop_block(
         ws,
         State::Busy,
         now,
-        None,
-        None,
         &Activity::default(),
     ));
 
@@ -480,6 +556,14 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     let meta = env.meta();
     let event = str_field(input, "hook_event_name").unwrap_or("");
     let now = (ports.now)();
+    let call = Hook {
+        env,
+        meta: &meta,
+        ws,
+        event,
+        input,
+        now,
+    };
 
     timer.payload(Some(event), str_field(input, "tool_name"));
 
@@ -489,7 +573,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         drop(fs::remove_file(compact_marker(&meta, ws)));
     }
 
-    if let Some(reply) = stop_block(env, &meta, ws, event, input, now) {
+    if let Some(reply) = stop_block(&call) {
         if env.timing {
             timing::append(&meta, ws, &timer.finish((ports.now)()));
         }
@@ -497,12 +581,12 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         return Some(reply);
     }
 
-    timer.run("history", || history(env, &meta, ws, event, input, now));
-    bookkeeping(env, &meta, ws, event, input, ports, timer);
+    timer.run("history", || history(&call));
+    bookkeeping(&call, ports, timer);
 
-    let reply = advice(env, &meta, ws, event, input, now);
+    let reply = advice(&call);
 
-    state(&meta, ws, event, input, now, (timer, ports));
+    state(&call, (timer, ports));
 
     if let Some(name) = env.name.as_deref()
         && cache_stale(&meta, name, (ports.now)())

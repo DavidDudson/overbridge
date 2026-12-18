@@ -56,8 +56,13 @@ export function tailLines(files: readonly LogFile[], read: (path: string) => str
   return out.slice(-n);
 }
 
-export function logsCommand(args: readonly string[], now = Date.now()): string[] {
-  const [sub, ...rest] = args;
+interface LogsArgs {
+  positional: string[];
+  lines: number;
+  level: LogLevel;
+}
+
+function parseLogsArgs(rest: readonly string[]): LogsArgs {
   const positional: string[] = [];
   let lines = DEFAULT_TAIL_LINES;
   let level: LogLevel = "debug";
@@ -76,6 +81,13 @@ export function logsCommand(args: readonly string[], now = Date.now()): string[]
   }
 
   if (!(lines > 0) || positional.length > 1) throw new Error(LOGS_USAGE);
+
+  return { positional, lines, level };
+}
+
+export function logsCommand(args: readonly string[], now = Date.now()): string[] {
+  const [sub, ...rest] = args;
+  const { positional, lines, level } = parseLogsArgs(rest);
   const component = positional[0];
   const files = realLogFs.list(logsDir());
 

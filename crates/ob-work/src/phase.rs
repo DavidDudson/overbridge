@@ -13,15 +13,15 @@ const PHASES: [&str; 3] = ["plan", "implement", "mob-review"];
 
 /// A stack layer `n` of `of`, 1-based.
 fn parse_layer(text: &str) -> Option<(u64, u64)> {
-    let (n, of) = text.split_once('/')?;
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let (layer, of) = text.split_once('/')?;
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
 
-    if !digits(n) || !digits(of) {
+    if !digits(layer) || !digits(of) {
         return None;
     }
-    let (n, of) = (n.parse::<u64>().ok()?, of.parse::<u64>().ok()?);
+    let (layer, of) = (layer.parse::<u64>().ok()?, of.parse::<u64>().ok()?);
 
-    (n >= 1 && n <= of).then_some((n, of))
+    (layer >= 1 && layer <= of).then_some((layer, of))
 }
 
 /// What the arguments ask for, or None when TypeScript words the error.
@@ -39,12 +39,12 @@ fn parse(args: &[&str]) -> Option<Ask> {
     let mut positionals: Vec<&str> = Vec::new();
     let mut it = args.iter().copied();
 
-    while let Some(a) = it.next() {
-        match a {
+    while let Some(arg) = it.next() {
+        match arg {
             "--clear" => clear = true,
             "--stack" => stack = Some(it.next()?),
-            a if a.starts_with('-') => return None,
-            a => positionals.push(a),
+            flag if flag.starts_with('-') => return None,
+            word => positionals.push(word),
         }
     }
 
@@ -54,7 +54,7 @@ fn parse(args: &[&str]) -> Option<Ask> {
     let [name] = positionals.as_slice() else {
         return None;
     };
-    let phase = PHASES.iter().copied().find(|p| p == name)?;
+    let phase = PHASES.iter().copied().find(|known| known == name)?;
     let layer = match stack {
         None => None,
         Some(text) => Some(parse_layer(text)?),
@@ -71,36 +71,33 @@ fn parse(args: &[&str]) -> Option<Ask> {
 fn in_state(env: &Env, ws: &str) -> bool {
     std::fs::read_to_string(env.meta().join("state.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|s| s.get("workspaces")?.get(ws).map(|_| ()))
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|text| text.get("workspaces")?.get(ws).map(|_| ()))
         .is_some()
 }
 
 /// The record TypeScript writes: key order `phase`, `layer`, `at`, then a newline.
-pub fn record(phase: &str, layer: Option<(u64, u64)>, at: u64) -> String {
-    let mut m = Map::new();
-    m.insert("phase".to_owned(), json!(phase));
+pub(crate) fn record(phase: &str, layer: Option<(u64, u64)>, at: u64) -> String {
+    let mut fields = Map::new();
+    fields.insert("phase".to_owned(), json!(phase));
 
-    if let Some((n, of)) = layer {
-        m.insert("layer".to_owned(), json!({ "n": n, "of": of }));
+    if let Some((layer, of)) = layer {
+        fields.insert("layer".to_owned(), json!({ "n": layer, "of": of }));
     }
-    m.insert("at".to_owned(), json!(at));
+    fields.insert("at".to_owned(), json!(at));
 
-    format!("{}\n", Value::Object(m))
+    format!("{}\n", Value::Object(fields))
 }
 
 fn write(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    ob_fs::write_atomic(path, text.as_bytes()).map_err(Into::into)
 }
 
 /// Record or clear this workspace's phase.
-pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, args: &[&str], io: &Io<'_>) -> Exit {
     let Some(ws) = env.name.as_deref().filter(|ws| in_state(env, ws)) else {
         return Exit::Fallback;
     };
@@ -112,8 +109,8 @@ pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let done = match ask {
         Ask::Clear => match std::fs::remove_file(&path) {
             Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(err),
         },
         Ask::Set { phase: "plan", .. } => return Exit::Fallback,
         Ask::Set { phase, layer } => write(&path, &record(phase, layer, io.now_ms)),
@@ -156,7 +153,7 @@ mod tests {
         run(
             env,
             args,
-            &mut Io {
+            &Io {
                 now_ms: now,
                 out: &mut out,
                 err: &mut err,

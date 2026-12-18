@@ -1,0 +1,40 @@
+exit 0
+released w1/app
+w1 marked ready for cleanup
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "done here",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        },
+        "items": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    }
+  }
+}

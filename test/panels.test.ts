@@ -33,7 +33,7 @@ describe("sidebar on screen", () => {
   ];
 
   const draw = (current: number, offset: number, height: number, width: number, items = list) =>
-    new Screen(width, height).write(frame(renderSidebar(items, current, offset, height, width, undefined, 0), height, width));
+    new Screen(width, height).write(frame(renderSidebar(items, current, { offset, height, width, limits: undefined, now: 0 }), height, width));
 
   test("a rounded frame with a padded two-line card per workspace; the current card is inverse", () => {
     const s = draw(1, 0, 16, 34);
@@ -72,39 +72,39 @@ describe("sidebar on screen", () => {
 
   test("a shorter list leaves no cards behind from a longer one", () => {
     const s = draw(0, 0, 16, 30);
-    s.write(frame(renderSidebar(list.slice(0, 1), 0, 0, 16, 30, undefined, 0), 16, 30));
+    s.write(frame(renderSidebar(list.slice(0, 1), 0, { offset: 0, height: 16, width: 30, limits: undefined, now: 0 }), 16, 30));
     expect(s.lines().join("\n")).not.toContain("ws2");
   });
 });
 
+const spec = (id: string): AppSpec => ({ id, label: id, dir: ".", start: "x", ports: [], open: false, when: "always" });
+
+const app = (id: string, status: AppStatus, port?: number): TopApp => {
+  const view: TopApp = { repo: "r", spec: spec(id), repoDir: "/w/r", status, available: true };
+
+  if (port !== undefined) view.port = port;
+
+  return view;
+};
+
+const snap: TopSnapshot = {
+  ws: "w1",
+  dir: "/w/w1",
+  headline: "12 Add dark mode",
+  title: "Add dark mode",
+  links: [{ label: "12", url: "u" }, { label: "PR #3", url: "u3" }],
+  ide: "zed",
+  apps: [app("web", AppStatus.Running, 3000), app("db", AppStatus.Stopped)],
+  message: "refresh failed",
+};
+
+const draw = (width: number, cursor: number, height = 8) => {
+  const f = layoutTop(snap, width, height);
+
+  return { f, s: new Screen(width, height).write(paintTop(f, cursor)) };
+};
+
 describe("top panel on screen", () => {
-  const spec = (id: string): AppSpec => ({ id, label: id, dir: ".", start: "x", ports: [], open: false, when: "always" });
-
-  const app = (id: string, status: AppStatus, port?: number): TopApp => {
-    const view: TopApp = { repo: "r", spec: spec(id), repoDir: "/w/r", status, available: true };
-
-    if (port !== undefined) view.port = port;
-
-    return view;
-  };
-
-  const snap: TopSnapshot = {
-    ws: "w1",
-    dir: "/w/w1",
-    headline: "12 Add dark mode",
-    title: "Add dark mode",
-    links: [{ label: "12", url: "u" }, { label: "PR #3", url: "u3" }],
-    ide: "zed",
-    apps: [app("web", AppStatus.Running, 3000), app("db", AppStatus.Stopped)],
-    message: "refresh failed",
-  };
-
-  const draw = (width: number, cursor: number, height = 8) => {
-    const f = layoutTop(snap, width, height);
-
-    return { f, s: new Screen(width, height).write(paintTop(f, cursor)) };
-  };
-
   test("a frame titled with the task name, one row of buttons, the message in the bottom border", () => {
     const { f, s } = draw(160, 0, 3);
     expect(f.rows).toHaveLength(3);

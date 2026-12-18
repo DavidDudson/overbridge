@@ -1,16 +1,15 @@
 import { DEFAULT_TIMEOUT_SECONDS } from "../src/bounded";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { DEFAULT_REQUIRE_CHECK, DEFAULT_REQUIRE_CHECK_SCRIPTS, defaultAgentGate, defaultCheckWake, defaultNativeTools } from "../src/project-config";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { defaultLogConfig, MB } from "../src/log";
 import { join } from "node:path";
 import { classInfo, DEFAULT_CLASSES, defaultClassName } from "../src/check-priority";
-import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
-  defaultGhBulkConfig, defaultMachineConfig, defaultReclaimConfig, defaultRequestConfig, defaultRustConfig,
+  defaultGhBulkConfig, defaultMachineConfig, defaultReclaimConfig, defaultRequestConfig,
   defaultReviewEnvConfig,
   defaultWatchConfig,
   getConfigValue,
@@ -77,9 +76,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig(), rust: defaultRustConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig(), rust: defaultRustConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -112,7 +111,6 @@ describe("loadRootLayers", () => {
       ghBulk: defaultGhBulkConfig(),
       nativeTools: defaultNativeTools(),
       request: defaultRequestConfig(),
-      rust: defaultRustConfig(),
     });
   });
 
@@ -140,7 +138,9 @@ describe("loadRootLayers", () => {
     writeRoot(yaml);
     expect(thrown(() => loadRootLayers())).toContain(message);
   });
+});
 
+describe("loadRootLayers, agents and classes", () => {
   test("agent sets the default agent, and an unknown one is rejected", () => {
     writeRoot("agent: agy\n");
     expect(loadRootLayers().agent).toBe("agy");
@@ -227,7 +227,9 @@ describe("loadRootLayers", () => {
     writeRoot("request:\n  bogus: 1\n");
     expect(thrown(() => loadRootLayers())).toContain("request.bogus: unknown key");
   });
+});
 
+describe("loadRootLayers, reclaim and tools", () => {
   test("reclaim defaults, overrides and bad values", () => {
     expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: defaultMachineConfig() });
     writeRoot("reclaim:\n  cpu-percent: 60\n  memory-percent: 90\n  samples: 5\n  grace-seconds: 2\n");
@@ -280,24 +282,15 @@ describe("loadRootLayers", () => {
     expect(thrown(() => loadRootLayers())).toContain("native-tools");
   });
 
-  test("rust defaults every surface to on, takes modes per surface and rejects the rest", () => {
-    const defaults = defaultRustConfig();
-
-    expect(defaults).toEqual({ hook: "on", mcp: "on", cli: "on", server: "on" });
-
-    expect(loadRootLayers().rust).toEqual(defaults);
-    writeRoot("rust:\n  hook: shadow\n  cli: on\n");
-    expect(loadRootLayers().rust).toEqual({ ...defaults, hook: "shadow", cli: "on" });
+  test("the retired rust block is an unknown key", () => {
+    writeRoot("rust:\n  hook: on\n");
+    expect(thrown(() => loadRootLayers())).toContain("rust: unknown key");
     writeRoot("rust:\n  cli: off\n");
-    expect(loadRootLayers().rust).toEqual({ ...defaults, cli: "off" });
-    writeRoot("rust:\n  hook: sometimes\n");
-    expect(thrown(() => loadRootLayers())).toContain("rust.hook");
-    writeRoot("rust:\n  gui: on\n");
-    expect(thrown(() => loadRootLayers())).toContain("rust.gui: unknown key");
-    writeRoot("rust: on\n");
-    expect(thrown(() => loadRootLayers())).toContain("rust: expected a mapping");
+    expect(thrown(() => loadRootLayers())).toContain("rust: unknown key");
   });
+});
 
+describe("loadRootLayers, limits and shapes", () => {
   test("agent-gate takes false or its limits, and guard.require-check replaces the default list", () => {
     writeRoot("agent-gate: false\n");
     expect(loadRootLayers().agentGate.enabled).toBe(false);
@@ -537,61 +530,6 @@ describe("repoOf", () => {
   });
 });
 
-describe("config commands", () => {
-  const captured = (fn: () => void) => {
-    const out: string[] = [];
-    const log = console.log;
-    const error = console.error;
-    console.log = (...a: unknown[]) => void out.push(a.join(" "));
-    console.error = (...a: unknown[]) => void out.push(a.join(" "));
-
-    try {
-      fn();
-    } finally {
-      console.log = log;
-      console.error = error;
-    }
-
-    return out.join("\n");
-  };
-
-  test("config get reads through the root layers", () => {
-    writeRoot("repos:\n  app:\n    commands: { test: root-test }\n    x-acme: { squad: B }\n");
-    const dir = worktree("ws1", "app");
-    expect(captured(() => configGet("commands.test", dir))).toBe("root-test");
-    expect(captured(() => configGet("x-acme.squad", dir))).toBe("B");
-  });
-
-  test("config check covers the repo file and the root config, or the root config alone", () => {
-    writeRoot("defaults:\n  ide: zed\n");
-    const dir = worktree("ws1", "app", "commands: { test: t }\n");
-    expect(captured(() => configCheck(dir))).toContain(`${join(dir, "overbridge.yml")} + ${rootConfigPath()}: ok`);
-    expect(captured(() => configCheck(rootConfigPath()))).toContain(`${rootConfigPath()}: ok`);
-    expect(captured(() => configCheck(worktree("ws1", "bare")))).toContain(`${rootConfigPath()}: ok`);
-  });
-
-  test("config check: a binding on a key its pane uses fails the root config's own check, and only warns in a repo's", () => {
-    writeRoot("bindings:\n  sidebar:\n    b: { label: mine, run: x }\n    N: { label: note, run: x }\n");
-    const clash = "bindings.sidebar.b: 'b' is taken by group by decorator / lanes in the sidebar";
-    expect(() => configCheck(rootConfigPath())).toThrow(clash);
-
-    const out = captured(() => configCheck(worktree("ws1", "app", "commands: { test: t }\n")));
-    expect(out).toContain(`warning: ${rootConfigPath()}: ${clash}; the pane ignores this binding`);
-    expect(out).toContain(`+ ${rootConfigPath()}: ok`);
-  });
-
-  test("config check: free bindings pass both checks with nothing said about them", () => {
-    writeRoot("bindings:\n  prs:\n    C: { label: copy link, run: x }\n");
-    expect(captured(() => configCheck(rootConfigPath()))).toBe(`${rootConfigPath()}: ok`);
-    expect(captured(() => configCheck(worktree("ws1", "app", "commands: { test: t }\n")))).not.toContain("warning");
-  });
-
-  test("config check fails when neither file exists", () => {
-    expect(() => configCheck(worktree("ws1", "app"))).toThrow("does not exist");
-    expect(() => configCheck(rootConfigPath())).toThrow("does not exist");
-  });
-});
-
 describe("skill-extensions", () => {
   test("is a list of directories", () => {
     writeRoot("skill-extensions: [~/ext, /abs]\n");
@@ -676,11 +614,15 @@ interface GuardCall {
 }
 
 describe("guard hook", () => {
-  const CLI = join(import.meta.dir, "..", "src", "cli.ts");
+  const HOOK = process.env.OVERBRIDGE_HOOK_BIN ?? join(import.meta.dir, "..", "target", "debug", "ob-hook");
+
+  beforeAll(() => {
+    if (!existsSync(HOOK)) throw new Error(`no ob-hook at ${HOOK}: run \`cargo build -p ob-hook\` or set OVERBRIDGE_HOOK_BIN`);
+  });
 
   const guard = (input: GuardCall) => {
     const p = Bun.spawnSync({
-      cmd: [process.execPath, CLI, "guard"],
+      cmd: [HOOK, "guard"],
       stdin: new TextEncoder().encode(JSON.stringify(input)),
       env: { ...process.env, OVERBRIDGE_ROOT: tmp, OVERBRIDGE_NAME: "" },
       stdout: "pipe",
@@ -700,7 +642,7 @@ describe("guard hook", () => {
 
   const agyGuard = (CommandLine: string) => {
     const p = Bun.spawnSync({
-      cmd: [process.execPath, CLI, "guard", "--agy"],
+      cmd: [HOOK, "guard", "--agy"],
       stdin: new TextEncoder().encode(JSON.stringify({ hookEventName: "PreToolUse", cwd: worktree("ws1", "app"), toolCall: { id: "t1", name: "run_command", args: { CommandLine } } })),
       env: { ...process.env, OVERBRIDGE_ROOT: tmp, OVERBRIDGE_NAME: "" },
       stdout: "pipe",

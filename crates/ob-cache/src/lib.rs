@@ -8,6 +8,9 @@
 //! the stale value with a [`Refresh`] future. The refetch makes progress while anything polls it (that future, or
 //! any later call for the key); spawn it to run it in the background.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 mod cache;
 mod clock;
 mod flight;
@@ -23,6 +26,6 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Locks a mutex, reading through a poisoned one: the cache's state is a set of plain counters and values that a
 /// panicking fetch cannot leave half-written.
-pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

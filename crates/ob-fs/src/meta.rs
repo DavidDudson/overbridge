@@ -11,36 +11,35 @@ use crate::error::FsError;
 pub struct MetaDir(PathBuf);
 
 impl MetaDir {
-    /// The meta folder of `root`, first renaming the pre-rename `.ws` folder in place if only that exists.
+    /// The meta folder of `root`.
+    ///
+    /// # Errors
+    ///
+    /// None today; it keeps the `Result` its callers already handle.
     pub fn open(root: &Path) -> Result<Self, FsError> {
-        let dir = root.join(".overbridge");
-        let legacy = root.join(".ws");
-        if !dir.exists()
-            && legacy.exists()
-            && let Err(e) = fs::rename(&legacy, &dir)
-            && !dir.exists()
-        {
-            return Err(FsError::io(&legacy)(e));
-        }
-        Ok(Self(dir))
+        Ok(Self(root.join(".overbridge")))
     }
 
     /// `state.json`.
+    #[must_use]
     pub fn state_file(&self) -> PathBuf {
         self.0.join("state.json")
     }
 
     /// `state.lock`, the lock `state_file` is updated under.
+    #[must_use]
     pub fn state_lock(&self) -> PathBuf {
         self.0.join("state.lock")
     }
 
     /// `agent/`: one `<ws>.json` per workspace.
+    #[must_use]
     pub fn agent_dir(&self) -> PathBuf {
         self.0.join("agent")
     }
 
     /// `history/`: one jsonl per workspace.
+    #[must_use]
     pub fn history_dir(&self) -> PathBuf {
         self.0.join("history")
     }
@@ -68,9 +67,9 @@ mod tests {
 
     #[test]
     fn paths_are_under_dot_overbridge() {
-        let d = tempfile::tempdir().unwrap();
-        let meta = MetaDir::open(d.path()).unwrap();
-        let root = d.path().join(".overbridge");
+        let tmp = tempfile::tempdir().unwrap();
+        let meta = MetaDir::open(tmp.path()).unwrap();
+        let root = tmp.path().join(".overbridge");
         assert_eq!(meta.as_ref(), root);
         assert_eq!(meta.state_file(), root.join("state.json"));
         assert_eq!(meta.state_lock(), root.join("state.lock"));
@@ -79,28 +78,9 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_ws_folder_is_renamed_once() {
-        let d = tempfile::tempdir().unwrap();
-        fs::create_dir(d.path().join(".ws")).unwrap();
-        fs::write(d.path().join(".ws").join("state.json"), "{}").unwrap();
-        let meta = MetaDir::open(d.path()).unwrap();
-        assert_eq!(fs::read_to_string(meta.state_file()).unwrap(), "{}");
-        assert!(!d.path().join(".ws").exists(), "legacy folder moved");
-    }
-
-    #[test]
-    fn an_existing_meta_folder_wins_over_a_legacy_one() {
-        let d = tempfile::tempdir().unwrap();
-        fs::create_dir(d.path().join(".ws")).unwrap();
-        fs::create_dir(d.path().join(".overbridge")).unwrap();
-        MetaDir::open(d.path()).unwrap();
-        assert!(d.path().join(".ws").exists(), "legacy folder untouched");
-    }
-
-    #[test]
     fn the_root_is_the_env_value_or_workspaces_under_home() {
-        let d = tempfile::tempdir().unwrap();
-        let real = fs::canonicalize(d.path()).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(tmp.path()).unwrap();
         assert_eq!(resolve_root(Some(real.as_os_str()), Path::new("/h")), real);
         assert_eq!(
             resolve_root(None, Path::new("/no/such/home")),

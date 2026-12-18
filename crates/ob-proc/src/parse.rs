@@ -7,18 +7,18 @@ use crate::model::{EnvProc, GroupProc, Proc, ProcInfo};
 
 const CLOCK_TICKS: f64 = 100.0;
 
-fn all_digits(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+fn all_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// The next whitespace-delimited word and what follows it.
-fn token(s: &str) -> Option<(&str, &str)> {
-    let s = s.trim_start();
-    if s.is_empty() {
+fn token(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start();
+    if text.is_empty() {
         return None;
     }
-    let end = s.find(char::is_whitespace).unwrap_or(s.len());
-    Some(s.split_at(end))
+    let end = text.find(char::is_whitespace).unwrap_or(text.len());
+    Some(text.split_at(end))
 }
 
 /// The last path segment, as `path.basename` gives it.
@@ -29,22 +29,22 @@ pub fn basename(path: &str) -> &str {
 }
 
 /// The fields after `comm)` in `/proc/<pid>/stat`, split on spaces: state first, then ppid, pgrp, ...
-fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
+pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
     let open = stat.find('(')?;
     let close = stat.rfind(')')?;
     if close < open {
         return None;
     }
-    let comm = stat.get(open + 1..close)?;
-    let rest = stat.get(close + 2..).unwrap_or("");
+    let comm = stat.get(open.saturating_add(1)..close)?;
+    let rest = stat.get(close.saturating_add(2)..).unwrap_or("");
     Some((comm, rest.split(' ').collect()))
 }
 
 /// `/proc/<pid>/stat`: `<pid> (<comm>) <state> <ppid> ...`; comm may hold spaces and parens, so cut at the last `)`.
 #[must_use]
-pub fn parse_stat(pid: u32, stat: &str) -> Option<Proc> {
+pub fn proc_stat(pid: u32, stat: &str) -> Option<Proc> {
     let (comm, rest) = stat_fields(stat)?;
-    let state = rest.first().filter(|s| !s.is_empty())?;
+    let state = rest.first().filter(|text| !text.is_empty())?;
     let parent = rest.get(1)?.parse().ok()?;
     Some(Proc {
         pid,
@@ -56,7 +56,7 @@ pub fn parse_stat(pid: u32, stat: &str) -> Option<Proc> {
 
 /// One line of `ps -o pid=,ppid=,stat=,comm=`. macOS prints comm as a path that may hold spaces, so it is the rest.
 #[must_use]
-pub fn parse_ps_line(line: &str) -> Option<Proc> {
+pub fn ps_line(line: &str) -> Option<Proc> {
     let (id_text, rest) = token(line)?;
     let (parent_text, rest) = token(rest)?;
     let (state, rest) = token(rest)?;
@@ -72,35 +72,35 @@ pub fn parse_ps_line(line: &str) -> Option<Proc> {
     })
 }
 
-fn seconds_field(s: &str) -> Option<f64> {
-    let valid = match s.split_once('.') {
+fn seconds_field(text: &str) -> Option<f64> {
+    let valid = match text.split_once('.') {
         Some((whole, frac)) => all_digits(whole) && all_digits(frac),
-        None => all_digits(s),
+        None => all_digits(text),
     };
-    if valid { s.parse().ok() } else { None }
+    if valid { text.parse().ok() } else { None }
 }
 
 /// CPU time as `ps -o time=` prints it: `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS. `None` when it is not a time.
 #[must_use]
-pub fn parse_cpu_time(text: &str) -> Option<f64> {
+pub fn cpu_time(text: &str) -> Option<f64> {
     let text = text.trim();
     let (days, rest) = match text.split_once('-') {
-        Some((d, r)) if all_digits(d) => (d.parse::<f64>().ok()?, r),
+        Some((digits, rest)) if all_digits(digits) => (digits.parse::<f64>().ok()?, rest),
         Some(_) => return None,
         None => (0.0, text),
     };
     let parts: Vec<&str> = rest.split(':').collect();
     let (hours, minutes, seconds) = match parts.as_slice() {
-        [m, s] => ("0", *m, *s),
-        [h, m, s] => (*h, *m, *s),
+        [minutes, seconds] => ("0", *minutes, *seconds),
+        [hours, minutes, seconds] => (*hours, *minutes, *seconds),
         _ => return None,
     };
     if !(all_digits(minutes) && (hours == "0" || all_digits(hours))) {
         return None;
     }
-    let (h, m): (f64, f64) = (hours.parse().ok()?, minutes.parse().ok()?);
+    let (hours, minutes): (f64, f64) = (hours.parse().ok()?, minutes.parse().ok()?);
     Some(f64::mul_add(
-        f64::mul_add(f64::mul_add(days, 24.0, h), 60.0, m),
+        f64::mul_add(f64::mul_add(days, 24.0, hours), 60.0, minutes),
         60.0,
         seconds_field(seconds)?,
     ))
@@ -108,7 +108,7 @@ pub fn parse_cpu_time(text: &str) -> Option<f64> {
 
 /// One line of `ps -A -o pgid=,stat=,time=`.
 #[must_use]
-pub fn parse_group_line(line: &str) -> Option<GroupProc> {
+pub fn group_line(line: &str) -> Option<GroupProc> {
     let mut words = line.split_whitespace();
     let (pgid, state, time) = (words.next()?, words.next()?, words.next()?);
     if words.next().is_some() || !all_digits(pgid) {
@@ -117,36 +117,36 @@ pub fn parse_group_line(line: &str) -> Option<GroupProc> {
     Some(GroupProc {
         pgid: pgid.parse().ok()?,
         state: state.to_owned(),
-        cpu_seconds: parse_cpu_time(time)?,
+        cpu_seconds: cpu_time(time)?,
     })
 }
 
-fn starts_assignment(s: &str, upper_only: bool) -> bool {
-    let mut chars = s.chars();
-    let ident = |c: char| {
-        c == '_'
+fn starts_assignment(text: &str, upper_only: bool) -> bool {
+    let mut chars = text.chars();
+    let ident = |ch: char| {
+        ch == '_'
             || if upper_only {
-                c.is_ascii_uppercase()
+                ch.is_ascii_uppercase()
             } else {
-                c.is_ascii_alphabetic()
+                ch.is_ascii_alphabetic()
             }
     };
-    let rest_ident = |c: char| {
-        c == '_'
+    let rest_ident = |ch: char| {
+        ch == '_'
             || if upper_only {
-                c.is_ascii_uppercase() || c.is_ascii_digit()
+                ch.is_ascii_uppercase() || ch.is_ascii_digit()
             } else {
-                c.is_ascii_alphanumeric()
+                ch.is_ascii_alphanumeric()
             }
     };
     if !chars.next().is_some_and(ident) {
         return false;
     }
-    for c in chars {
-        if c == '=' {
+    for ch in chars {
+        if ch == '=' {
             return true;
         }
-        if !rest_ident(c) {
+        if !rest_ident(ch) {
             return false;
         }
     }
@@ -159,25 +159,25 @@ pub fn env_value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
     let needle = format!("{name}=");
     let start = text
         .match_indices(&needle)
-        .filter(|(i, _)| {
-            *i == 0
+        .filter(|(index, _)| {
+            *index == 0
                 || text
-                    .get(..*i)
-                    .and_then(|t| t.chars().next_back())
+                    .get(..*index)
+                    .and_then(|text| text.chars().next_back())
                     .is_some_and(char::is_whitespace)
         })
         .last()
-        .map(|(i, _)| i + needle.len())?;
+        .map(|(index, _)| index.saturating_add(needle.len()))?;
     let tail = text.get(start..)?;
     let end = tail
         .char_indices()
-        .find(|(i, c)| {
-            c.is_whitespace()
+        .find(|(index, ch)| {
+            ch.is_whitespace()
                 && tail
-                    .get(i + c.len_utf8()..)
-                    .is_some_and(|r| starts_assignment(r, false))
+                    .get(index.saturating_add(ch.len_utf8())..)
+                    .is_some_and(|rest| starts_assignment(rest, false))
         })
-        .map_or(tail.len(), |(i, _)| i);
+        .map_or(tail.len(), |(index, _)| index);
     tail.get(..end)
 }
 
@@ -186,14 +186,14 @@ pub fn env_value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
 pub fn without_env(text: &str) -> String {
     let at = text
         .char_indices()
-        .find(|(i, c)| {
-            c.is_whitespace()
+        .find(|(index, ch)| {
+            ch.is_whitespace()
                 && text
-                    .get(i + c.len_utf8()..)
-                    .is_some_and(|r| starts_assignment(r, true))
+                    .get(index.saturating_add(ch.len_utf8())..)
+                    .is_some_and(|rest| starts_assignment(rest, true))
         })
-        .map(|(i, _)| i);
-    at.map_or(text, |i| text.get(..i).unwrap_or(text))
+        .map(|(index, _)| index);
+    at.map_or(text, |index| text.get(..index).unwrap_or(text))
         .trim()
         .to_owned()
 }
@@ -201,13 +201,15 @@ pub fn without_env(text: &str) -> String {
 fn env_map(full: &str, names: &[&str]) -> BTreeMap<String, String> {
     names
         .iter()
-        .filter_map(|n| env_value(full, n).map(|v| ((*n).to_owned(), v.to_owned())))
+        .filter_map(|name| {
+            env_value(full, name).map(|value| ((*name).to_owned(), value.to_owned()))
+        })
         .collect()
 }
 
 /// One line of `ps -AE -o pid=,ppid=,pcpu=,rss=,time=,etime=,command=`.
 #[must_use]
-pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
+pub fn info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
     let (id_text, rest) = token(line)?;
     let (parent_text, rest) = token(rest)?;
     let (pcpu, rest) = token(rest)?;
@@ -220,14 +222,16 @@ pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
         || !all_digits(parent_text)
         || !all_digits(rss)
         || pcpu.is_empty()
-        || !pcpu.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        || !pcpu
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'.')
     {
         return None;
     }
     let elapsed = if etime.contains(':') {
-        parse_cpu_time(etime)
+        cpu_time(etime)
     } else {
-        parse_cpu_time(&format!("0:{etime}"))
+        cpu_time(&format!("0:{etime}"))
     };
     let command = without_env(full);
     let comm = basename(command.split(' ').next().unwrap_or("")).to_owned();
@@ -237,17 +241,18 @@ pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
         comm,
         command,
         cpu_percent: pcpu.parse().ok()?,
-        cpu_seconds: parse_cpu_time(time).unwrap_or(0.0),
+        cpu_seconds: cpu_time(time).unwrap_or(0.0),
         rss_kb: rss.parse().ok()?,
         elapsed_seconds: elapsed.unwrap_or(0.0),
         env: env_map(full, names),
         cwd: None,
+        proc_state: None,
     })
 }
 
 /// One line of `ps -AE -o pid=,ppid=,nice=,stat=,command=`: macOS appends the environment to the command line.
 #[must_use]
-pub fn parse_env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
+pub fn env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
     let (id_text, rest) = token(line)?;
     let (parent_text, rest) = token(rest)?;
     let (nice, rest) = token(rest)?;
@@ -269,8 +274,8 @@ pub fn parse_env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
 
 /// `/proc/<pid>/stat` plus its nice value: field 19 of `proc(5)`, index 16 after `comm)`.
 #[must_use]
-pub fn parse_env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<EnvProc> {
-    let proc = parse_stat(pid, stat)?;
+pub fn env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<EnvProc> {
+    let proc = proc_stat(pid, stat)?;
     let (_, fields) = stat_fields(stat)?;
     let nice = fields.get(16)?.parse().ok()?;
     Some(EnvProc {
@@ -288,12 +293,12 @@ pub fn parse_env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<
 pub fn environ_value(environ: &[u8], name: &str) -> Option<String> {
     let prefix = format!("{name}=");
     environ
-        .split(|b| *b == 0)
+        .split(|byte| *byte == 0)
         .map(String::from_utf8_lossy)
-        .find_map(|e| e.strip_prefix(prefix.as_str()).map(str::to_owned))
+        .find_map(|entry| entry.strip_prefix(prefix.as_str()).map(str::to_owned))
 }
 
-/// Everything `/proc` says about one process, already read: what `parse_proc_info` turns into a `ProcInfo`.
+/// Everything `/proc` says about one process, already read: what `proc_info` turns into a `ProcInfo`.
 #[derive(Debug, Clone, Copy)]
 pub struct ProcFiles<'a> {
     pub stat: &'a str,
@@ -306,24 +311,32 @@ pub struct ProcFiles<'a> {
 
 /// A `ProcInfo` from a Linux process's `stat`, `cmdline` and `environ`. The tick rate is 100 Hz (`USER_HZ`) on every Linux target.
 #[must_use]
-pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<ProcInfo> {
-    let proc = parse_stat(pid, files.stat)?;
-    let (_, f) = stat_fields(files.stat)?;
-    let number = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok());
+pub fn proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<ProcInfo> {
+    let proc = proc_stat(pid, files.stat)?;
+    let (_, fields) = stat_fields(files.stat)?;
+    let number = |index: usize| {
+        fields
+            .get(index)
+            .and_then(|value| value.parse::<f64>().ok())
+    };
     let cpu_seconds = (number(11)? + number(12)?) / CLOCK_TICKS;
-    let rss_pages: u64 = f.get(21)?.parse().ok()?;
+    let rss_pages: u64 = fields.get(21)?.parse().ok()?;
     let start_ticks = number(19)?;
+    let proc_state = fields
+        .get(16)
+        .and_then(|count| count.parse().ok())
+        .map(|nice| (proc.state.clone(), nice));
     let command = files
         .cmdline
-        .split(|b| *b == 0)
-        .filter(|a| !a.is_empty())
-        .map(|a| String::from_utf8_lossy(a).into_owned())
+        .split(|byte| *byte == 0)
+        .filter(|arg| !arg.is_empty())
+        .map(|arg| String::from_utf8_lossy(arg).into_owned())
         .collect::<Vec<_>>()
         .join(" ");
-    let env = files.environ.map_or_default(|e| {
+    let env = files.environ.map_or_default(|entry| {
         names
             .iter()
-            .filter_map(|n| environ_value(e, n).map(|v| ((*n).to_owned(), v)))
+            .filter_map(|name| environ_value(entry, name).map(|value| ((*name).to_owned(), value)))
             .collect()
     });
     Some(ProcInfo {
@@ -337,21 +350,26 @@ pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Optio
         comm: proc.comm,
         cpu_percent: 0.0,
         cpu_seconds,
-        rss_kb: rss_pages * files.page_kb,
+        rss_kb: rss_pages.saturating_mul(files.page_kb),
         elapsed_seconds: (files.uptime_seconds - start_ticks / CLOCK_TICKS).max(0.0),
         env,
         cwd: None,
+        proc_state,
     })
 }
 
 /// A `GroupProc` from a Linux process's `stat`: pgrp is index 2, utime and stime indexes 11 and 12.
 #[must_use]
-pub fn parse_group_stat(stat: &str) -> Option<GroupProc> {
-    let (_, f) = stat_fields(stat)?;
-    let number = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok());
+pub fn group_stat(stat: &str) -> Option<GroupProc> {
+    let (_, fields) = stat_fields(stat)?;
+    let number = |index: usize| {
+        fields
+            .get(index)
+            .and_then(|value| value.parse::<f64>().ok())
+    };
     Some(GroupProc {
-        pgid: f.get(2)?.parse().ok()?,
-        state: (*f.first()?).to_owned(),
+        pgid: fields.get(2)?.parse().ok()?,
+        state: (*fields.first()?).to_owned(),
         cpu_seconds: (number(11)? + number(12)?) / CLOCK_TICKS,
     })
 }

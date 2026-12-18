@@ -14,6 +14,7 @@ use crate::events::Events;
 use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
+use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
@@ -28,15 +29,17 @@ pub const IDLE_EXIT: Duration = Duration::from_mins(10);
 /// What every request reads: who this daemon is, and whether it is on its way out.
 #[derive(Debug)]
 pub struct Core {
-    pub id: BuildId,
-    pub pid: u32,
-    pub events: Events,
+    id: BuildId,
+    pid: u32,
+    events: Events,
     /// The TS server behind this daemon; none means obd answers alone (the sidecar).
-    pub upstream: Option<Upstream>,
-    /// The PR list refresh, once obd can answer it; until then (or with `rust.server` off) the TS server does.
+    upstream: Option<Upstream>,
+    /// The PR list refresh; the TS server answers when obd has no service.
     prlist: OnceLock<PrListHandle>,
     /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
     silence: OnceLock<SilenceHandle>,
+    /// The item store routes (`/gh/read`, `/gh/invalidate`), once obd holds the client they read through.
+    gh: OnceLock<GhHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -48,6 +51,24 @@ pub struct Core {
 }
 
 impl Core {
+    /// This daemon's process id.
+    #[must_use]
+    pub(crate) const fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    /// The event stream every request publishes to.
+    #[must_use]
+    pub const fn events(&self) -> &Events {
+        &self.events
+    }
+
+    /// The TS server behind this daemon, when obd fronts one.
+    #[must_use]
+    pub(crate) const fn upstream(&self) -> Option<&Upstream> {
+        self.upstream.as_ref()
+    }
+
     #[must_use]
     pub fn new(id: BuildId, pid: u32, started: Instant, upstream: Option<Upstream>) -> Self {
         Self {
@@ -57,6 +78,7 @@ impl Core {
             upstream,
             prlist: OnceLock::new(),
             silence: OnceLock::new(),
+            gh: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -74,6 +96,17 @@ impl Core {
     /// Let obd answer `POST /refresh/silence` from now on. The first handle set stays.
     pub fn set_silence(&self, handle: SilenceHandle) {
         let _first = self.silence.set(handle).is_ok();
+    }
+
+    /// Let obd answer `/gh/read` and `/gh/invalidate` from now on. The first handle set stays.
+    pub fn set_gh(&self, handle: GhHandle) {
+        let _first = self.gh.set(handle).is_ok();
+    }
+
+    /// The item store routes, when obd answers them.
+    #[must_use]
+    pub fn gh(&self) -> Option<&GhHandle> {
+        self.gh.get()
     }
 
     /// Let obd host agent sessions from now on. The first handle set stays.
@@ -109,7 +142,7 @@ impl Core {
     /// Whether the worker file is gone.
     #[must_use]
     pub fn worker_gone(&self) -> bool {
-        self.worker_file.as_ref().is_some_and(|f| !f.exists())
+        self.worker_file.as_ref().is_some_and(|func| !func.exists())
     }
 
     #[must_use]
@@ -149,7 +182,7 @@ impl Core {
         let uptime_ms = u64::try_from(now.saturating_duration_since(self.started).as_millis())
             .unwrap_or(u64::MAX);
         let mut body = match upstream {
-            Some(Value::Object(m)) => m,
+            Some(Value::Object(item)) => item,
             _ => serde_json::Map::new(),
         };
         body.insert("version".into(), json!(self.id.version));
@@ -193,6 +226,10 @@ pub enum Route {
     PrList,
     /// `POST /refresh/silence`, the mention scan read in obd; only once the scan is installed.
     Silence,
+    /// `POST /gh/read`, read through obd's item store; only once it is installed.
+    GhRead,
+    /// `POST /gh/invalidate`; only once the item store is installed.
+    GhInvalidate,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -200,15 +237,11 @@ pub enum Route {
 }
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
-    headers.get(name).and_then(|v| v.to_str().ok())
+    headers.get(name).and_then(|value| value.to_str().ok())
 }
 
-/// Pick the route. A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
-/// running side by side (an older pane that outlived an upgrade, a dev checkout) cannot keep killing each other's daemon.
-#[must_use]
-pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
-    core.touch(now);
-
+/// The answer that refuses a call before routing: an upgraded-away daemon, or a caller of another build.
+fn refusal(core: &Core, path: &str, headers: &HeaderMap) -> Option<Route> {
     // `/status` reads no worker, so it keeps answering and `overbridge server status` still works until the daemon exits
     if path != "/status" && core.worker_gone() {
         // an upgrade deleted this daemon's files: go, and the caller's next call starts the installed version
@@ -216,14 +249,14 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
             tracing::warn!("daemon code was removed by an upgrade; exiting");
             core.drain();
         }
-        return Route::Reply(Reply::json(
+        return Some(Route::Reply(Reply::json(
             503,
             &json!({ "error": "server code was removed by an upgrade; restarting" }),
-        ));
+        )));
     }
 
-    if let Some(theirs) =
-        header(headers, VERSION_HEADER).filter(|v| !v.is_empty() && *v != core.id.version)
+    if let Some(theirs) = header(headers, VERSION_HEADER)
+        .filter(|value| !value.is_empty() && *value != core.id.version)
     {
         let client = BuildId {
             version: theirs.to_owned(),
@@ -232,20 +265,50 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         if should_replace(&client, &core.id) {
             core.drain();
         }
-        return Route::Reply(Reply::json(
+        return Some(Route::Reply(Reply::json(
             409,
             &json!({ "error": "version mismatch", "server": core.id.version, "client": theirs }),
-        ));
+        )));
+    }
+
+
+    None
+}
+
+/// `POST /gh/read` and `POST /gh/invalidate`, once obd holds the item store.
+fn gh_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
+    core.gh()?;
+    match (method, path) {
+        (&Method::POST, GH_READ) => Some(Route::GhRead),
+        (&Method::POST, GH_INVALIDATE) => Some(Route::GhInvalidate),
+        _ => None,
+    }
+}
+
+/// Pick the route.
+///
+/// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
+/// running side by side (an older pane that outlived an upgrade, a dev checkout) cannot keep killing each other's daemon.
+#[must_use]
+pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
+    core.touch(now);
+
+    if let Some(refused) = refusal(core, path, headers) {
+        return refused;
+    }
+
+    if let Some(found) = gh_route(core, method, path) {
+        return found;
     }
 
     match (method, path) {
         (&Method::GET, "/status") => Route::Status,
         (&Method::GET, "/events") => Route::Events,
         (&Method::POST, "/events/publish") => Route::Publish,
-        (&Method::POST, p) if core.prlist().is_some() && is_route(p) => Route::PrList,
+        (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
-        (_, p) if core.sessions().is_some() && session_route::is_route(p) => {
-            session_route::parse(method, p).map_or_else(
+        (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
+            session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
                 Route::Session,
             )
@@ -258,7 +321,6 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::upstream::Upstream;
     use hyper::header::{HeaderName, HeaderValue};
     use rstest::rstest;
 
@@ -275,18 +337,18 @@ mod tests {
     }
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
-        let mut h = HeaderMap::new();
-        for (k, v) in pairs {
-            h.insert(
-                HeaderName::from_bytes(k.as_bytes()).unwrap(),
-                HeaderValue::from_str(v).unwrap(),
+        let mut handle = HeaderMap::new();
+        for (key, value) in pairs {
+            handle.insert(
+                HeaderName::from_bytes(key.as_bytes()).unwrap(),
+                HeaderValue::from_str(value).unwrap(),
             );
         }
-        h
+        handle
     }
 
-    fn go(c: &Core, method: &Method, path: &str, sent: &[(&str, &str)]) -> Route {
-        route(c, method, path, &headers(sent), Instant::now())
+    fn go(item: &Core, method: &Method, path: &str, sent: &[(&str, &str)]) -> Route {
+        route(item, method, path, &headers(sent), Instant::now())
     }
 
     // (server version, server build time, client headers, expected drained)
@@ -310,23 +372,24 @@ mod tests {
         #[case] sent: &[(&str, &str)],
         #[case] drained: bool,
     ) {
-        let c = core(version, build, true);
-        let Route::Reply(r) = go(&c, &Method::POST, "/refresh/top/w1", sent) else {
+        let item = core(version, build, true);
+        let Route::Reply(reply) = go(&item, &Method::POST, "/refresh/top/w1", sent) else {
             panic!("not a reply: {sent:?}")
         };
-        assert_eq!(r.status, 409, "{sent:?}");
-        assert_eq!(c.draining(), drained, "{sent:?}");
+        assert_eq!(reply.status, 409, "{sent:?}");
+        assert_eq!(item.draining(), drained, "{sent:?}");
     }
 
     #[test]
     fn conflict_body_names_both_builds() {
-        let c = core("v1", None, false);
-        let Route::Reply(r) = go(&c, &Method::GET, "/status", &[(VERSION_HEADER, "v2")]) else {
+        let item = core("v1", None, false);
+        let Route::Reply(reply) = go(&item, &Method::GET, "/status", &[(VERSION_HEADER, "v2")])
+        else {
             panic!("not a reply")
         };
         // compared as values: key order depends on whether a sibling crate turns on serde_json's `preserve_order`
         assert_eq!(
-            serde_json::from_str::<Value>(&r.body).unwrap(),
+            serde_json::from_str::<Value>(&reply.body).unwrap(),
             json!({ "client": "v2", "error": "version mismatch", "server": "v1" })
         );
     }
@@ -363,11 +426,11 @@ mod tests {
     #[test]
     fn status_puts_the_daemons_identity_over_the_upstreams() {
         let started = Instant::now();
-        let c = Core::new(id("v1", None), 42, started, None);
+        let item = Core::new(id("v1", None), 42, started, None);
         let upstream = json!({ "version": "v0", "pid": 7, "hits": 3, "keys": { "top:w1": { "hits": 1 } }, "subscribers": 9 });
-        let s = c.status(started + Duration::from_millis(1500), Some(upstream));
+        let text = item.status(started + Duration::from_millis(1500), Some(upstream));
         assert_eq!(
-            s,
+            text,
             json!({ "draining": false, "hits": 3, "keys": { "top:w1": { "hits": 1 } }, "pid": 42, "subscribers": 0, "uptimeMs": 1500, "version": "v1" })
         );
     }
@@ -375,14 +438,14 @@ mod tests {
     #[test]
     fn status_without_an_upstream_answer_is_the_daemons_own() {
         let started = Instant::now();
-        let c = Core::new(id("v1", None), 42, started, None);
+        let item = Core::new(id("v1", None), 42, started, None);
         assert_eq!(
-            c.status(started, None),
+            item.status(started, None),
             json!({ "draining": false, "pid": 42, "subscribers": 0, "uptimeMs": 0, "version": "v1" })
         );
         assert_eq!(
-            c.status(started, Some(json!("not an object"))),
-            c.status(started, None)
+            item.status(started, Some(json!("not an object"))),
+            item.status(started, None)
         );
     }
 
@@ -391,49 +454,50 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("obd");
         std::fs::write(&file, b"x").unwrap();
-        let c = core("v1", None, true).with_worker_file(file.clone());
-        assert_eq!(go(&c, &Method::GET, "/sweep", &[]), Route::Proxy);
-        assert!(!c.draining());
+        let item = core("v1", None, true).with_worker_file(file.clone());
+        assert_eq!(go(&item, &Method::GET, "/sweep", &[]), Route::Proxy);
+        assert!(!item.draining());
 
         std::fs::remove_file(&file).unwrap();
         let gone = Route::Reply(Reply {
             status: 503,
             body: r#"{"error":"server code was removed by an upgrade; restarting"}"#.to_owned(),
         });
-        assert_eq!(go(&c, &Method::GET, "/sweep", &[]), gone);
-        assert!(c.draining());
-        assert_eq!(go(&c, &Method::POST, "/events/publish", &[]), gone);
-        assert_eq!(go(&c, &Method::GET, "/status", &[]), Route::Status);
+        assert_eq!(go(&item, &Method::GET, "/sweep", &[]), gone);
+        assert!(item.draining());
+        assert_eq!(go(&item, &Method::POST, "/events/publish", &[]), gone);
+        assert_eq!(go(&item, &Method::GET, "/status", &[]), Route::Status);
     }
 
     #[test]
     fn the_gone_check_comes_before_the_version_gate() {
         let dir = tempfile::tempdir().unwrap();
-        let c = core("v1", None, true).with_worker_file(dir.path().join("missing"));
-        let Route::Reply(r) = go(&c, &Method::GET, "/sweep", &[(VERSION_HEADER, "v2")]) else {
+        let item = core("v1", None, true).with_worker_file(dir.path().join("missing"));
+        let Route::Reply(reply) = go(&item, &Method::GET, "/sweep", &[(VERSION_HEADER, "v2")])
+        else {
             panic!("expected a reply");
         };
-        assert_eq!(r.status, 503);
+        assert_eq!(reply.status, 503);
     }
 
     #[test]
     fn idle_time_counts_from_the_last_request() {
         let t0 = Instant::now();
-        let c = Core::new(id("v1", None), 1, t0, None);
+        let item = Core::new(id("v1", None), 1, t0, None);
         assert_eq!(
-            c.idle_for(t0 + Duration::from_secs(30)),
+            item.idle_for(t0 + Duration::from_secs(30)),
             Duration::from_secs(30)
         );
-        let r = route(
-            &c,
+        let reply = route(
+            &item,
             &Method::GET,
             "/status",
             &HeaderMap::new(),
             t0 + Duration::from_secs(30),
         );
-        assert_eq!(r, Route::Status);
+        assert_eq!(reply, Route::Status);
         assert_eq!(
-            c.idle_for(t0 + Duration::from_secs(40)),
+            item.idle_for(t0 + Duration::from_secs(40)),
             Duration::from_secs(10)
         );
     }

@@ -1,15 +1,17 @@
-//! The guard's decision for a call, as `guardReason` in `src/guard.ts` makes it: the orchestrator's rules for an orchestration tab, else the
+//! The guard's decision for a call, as `guardReason` in `src/guard.ts` makes it.
+//!
+//! It is the orchestrator's rules for an orchestration tab, else the
 //! workspace rules, with the root config read through [`config::load`] and the per-item `gh` read nudge keeping its record.
 
 use std::path::{Path, PathBuf};
 
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 
-use crate::config::{self, GuardConfig, Sources};
-use crate::orchestrator::{OrchCtx, check_orchestrator};
+use crate::config::{self, Sources};
+use crate::orchestrator::{self, OrchCtx};
 use crate::rm_allow;
 use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
-use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
+use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
 
 /// What the guard decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,21 +23,21 @@ pub struct Decision {
     pub allow_rm: Option<String>,
 }
 
-fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<String>) {
-    cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |c| {
-        (c.native, c.native_allow.clone())
+fn orchestrator_native(cfg: &Result<config::Config, String>) -> (NativeMode, Vec<String>) {
+    cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |ch| {
+        (ch.native, ch.native_allow.clone())
     })
 }
 
 /// The workspace the orchestrator's call removes, when `rm_allow` says that is safe to do without a prompt.
-fn safe_rm_target(input: &HookInput, root: &Path, meta: &Path) -> Option<String> {
+fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<String> {
     let tool = input.tool_name.as_deref().unwrap_or_default();
     let target = if tool == "Bash" {
         rm_allow::target_of_command(
             input
                 .tool_input
                 .as_ref()
-                .and_then(|t| t.get("command"))
+                .and_then(|text| text.get("command"))
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default(),
         )
@@ -49,7 +51,7 @@ fn safe_rm_target(input: &HookInput, root: &Path, meta: &Path) -> Option<String>
 /// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it). `agent` is whose call it is.
 #[must_use]
 pub fn decide(
-    input: &HookInput,
+    input: &hook::Input,
     vars: &dyn Vars,
     version: &str,
     now_ms: u64,
@@ -75,10 +77,10 @@ pub fn decide(
         version,
         no_cache: vars
             .get("OVERBRIDGE_NO_GUARD_CACHE")
-            .is_some_and(|v| !v.is_empty()),
+            .is_some_and(|value| !value.is_empty()),
     };
-    let tab = vars.get("OVERBRIDGE_TAB").filter(|t| !t.is_empty());
-    let named = vars.get("OVERBRIDGE_NAME").filter(|n| !n.is_empty());
+    let tab = vars.get("OVERBRIDGE_TAB").filter(|text| !text.is_empty());
+    let named = vars.get("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
 
     if let (Some(tab), None) = (&tab, &named) {
         let cfg = config::load(&sources);
@@ -91,7 +93,7 @@ pub fn decide(
             native_allow,
             native_loaded: mcp_loaded(&meta, tab),
         };
-        let verdict = check_orchestrator(input, &ctx);
+        let verdict = orchestrator::check(input, &ctx);
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
             .then(|| safe_rm_target(input, &root, &meta))
             .flatten();
@@ -109,7 +111,7 @@ pub fn decide(
         .or_else(|| input.cwd.clone())
         .map(PathBuf::from)
         .or_else(|| std::env::current_dir().ok());
-    let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|c| workspace_of(&root, c))) else {
+    let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|ch| workspace_of(&root, ch))) else {
         return none(Verdict::Allow);
     };
     let verdict = match config::load(&sources) {
@@ -118,14 +120,14 @@ pub fn decide(
             let ship_ask = input.tool_name.as_deref() == Some("AskUserQuestion")
                 && cfg.local_review
                 && !review
-                && crate::ship_ask::ship_ask_for(&root, &meta, &ws);
+                && crate::ship_ask::applies(&root, &meta, &ws);
             let ctx = Ctx {
                 root,
                 ws: ws.clone(),
                 home,
                 read_paths: cfg.read_paths,
                 read_root_config: cfg.read_root_config,
-                review,
+                setting: Setting::from(review),
                 deny: cfg.deny,
                 require_check: cfg.require_check,
                 require_check_scripts: cfg.require_check_scripts,
@@ -149,7 +151,7 @@ pub fn decide(
 
             check(input, &ctx)
         }
-        Err(e) => Verdict::Block(format!("internal error, blocking to be safe: {e}")),
+        Err(err) => Verdict::Block(format!("internal error, blocking to be safe: {err}")),
     };
 
     Decision {

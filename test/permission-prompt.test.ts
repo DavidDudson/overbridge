@@ -8,7 +8,6 @@ import { limitsOf, runDeps, type CmdDeps } from "../src/request-cmd";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict, type RmFacts } from "../src/rm-allow";
 import { approve, deny } from "../src/request-run";
 import { Decision, createRequest, effectiveStatus, listRequests, PERMISSION_KIND, readRequest, Status } from "../src/request-store";
-import { DECLINED_MESSAGE, POLL_MS, promptArgv, promptOutput, SELF_PROMPTING, TIMEOUT_MESSAGE, TOO_LONG_MESSAGE, tooLong, waitForAnswer } from "../src/permission-prompt";
 import { describeRequest } from "../src/request-view";
 import { emptyModel, reload, renderRequests, stepRequests, waitingCount } from "../src/requests-view";
 import { scaffoldOrchestration } from "../src/scaffold";
@@ -118,66 +117,6 @@ describe("deciding a prompt", () => {
     expect(deny(rec.id, rec.digest, runDeps(d)).ok).toBe(true);
     expect(readRequest(d.meta, rec.id)?.status).toBe(Status.Denied);
     expect(() => prompt()).not.toThrow();
-  });
-});
-
-describe("the hook", () => {
-  test("the argv is the tool and its input: a command as is, anything else as JSON, never an option-like or empty program", () => {
-    expect(promptArgv({ tool_name: "Bash", tool_input: { command: "git push" } })).toEqual(["Bash", "git push"]);
-    expect(promptArgv({ tool_name: "Edit", tool_input: { file_path: "/a" } })).toEqual(["Edit", '{"file_path":"/a"}']);
-    expect(promptArgv({ tool_name: "--x" })[0]).toBe("x");
-    expect(promptArgv({})[0]).toBe("unknown-tool");
-    expect(promptArgv({ tool_name: "Bash", tool_input: { command: "a\0b" } })[1]).toBe("ab");
-  });
-
-  test("allow and deny are Claude's PermissionRequest decisions, and a deny tells the agent to carry on", () => {
-    expect(JSON.parse(promptOutput("allowed"))).toEqual({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } });
-    expect(JSON.parse(promptOutput("declined")).hookSpecificOutput.decision).toEqual({ behavior: "deny", message: DECLINED_MESSAGE });
-    expect(JSON.parse(promptOutput("timeout")).hookSpecificOutput.decision).toEqual({ behavior: "deny", message: TIMEOUT_MESSAGE });
-    expect(TIMEOUT_MESSAGE).toContain("carry on with other work");
-    expect(JSON.parse(promptOutput("too-long")).hookSpecificOutput.decision).toEqual({ behavior: "deny", message: TOO_LONG_MESSAGE });
-  });
-
-  test("a call too long to show in full is declined, never approved from a cut-off summary", () => {
-    expect(tooLong({ tool_name: "Bash", tool_input: { command: "x".repeat(4096) } })).toBe(false);
-    expect(tooLong({ tool_name: "Bash", tool_input: { command: "x".repeat(4097) } })).toBe(true);
-    expect(tooLong({ tool_name: "Write", tool_input: { content: "y".repeat(5000) } })).toBe(true);
-    expect(promptArgv({ tool_name: "Bash", tool_input: { command: "x".repeat(4096) } })[1]).toHaveLength(4096);
-  });
-
-  test("a question or plan approval is left to Claude's own prompt", () => {
-    expect(SELF_PROMPTING).toEqual(["AskUserQuestion", "ExitPlanMode"]);
-  });
-
-  const wait = (rec: { id: string }, act?: (n: number) => void) => {
-    let polls = 0;
-
-    return waitForAnswer({
-      read: () => readRequest(d.meta, rec.id),
-      now: () => clock,
-      sleep: async (ms) => {
-        clock += ms;
-        act?.(++polls);
-      },
-    });
-  };
-
-  test("waits while pending, then reads the user's answer", async () => {
-    const rec = prompt();
-    expect(await wait(rec, (n) => n === 3 && void approve(rec.id, Decision.Once, rec.digest, runDeps(d)))).toBe("allowed");
-    const other = prompt(["Bash", "rm x"]);
-    expect(await wait(other, (n) => n === 2 && void deny(other.id, other.digest, runDeps(d)))).toBe("declined");
-  });
-
-  test("nobody answering reaches the timeout in fake time, and a vanished prompt is declined", async () => {
-    const rec = prompt();
-    const start = clock;
-
-    expect(await wait(rec)).toBe("timeout");
-    expect(clock - start).toBeGreaterThanOrEqual(TIMEOUT);
-    expect(clock - start).toBeLessThan(TIMEOUT + POLL_MS);
-    rmSync(join(d.meta, "requests", `${rec.id}.json`));
-    expect(await wait(rec)).toBe("gone");
   });
 });
 

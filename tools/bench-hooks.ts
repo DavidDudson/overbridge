@@ -85,7 +85,7 @@ const rows: Row[] = [];
 
 for (const payload of CORPUS.filter(wanted)) {
   for (const temp of TEMPS.filter(isTemp)) {
-    const sub = payload.command === "guard" ? ["guard", "--record"] : payload.command === "agent-gate" ? ["agent-gate"] : ["hook"];
+    const sub = payload.command === "guard" ? ["guard", "--record"] : ["hook"];
     rows.push(await measure(payload.id, temp, (arm) => [...COMMANDS[arm], ...sub], JSON.stringify(payload.input)));
   }
 }

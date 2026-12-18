@@ -10,8 +10,7 @@ use serde_json::{Map, Value};
 /// A typed value and the shape of the text it was parsed from.
 #[derive(Debug, Clone)]
 pub struct Doc<T> {
-    /// The typed record; change it and write it back with [`Doc::to_string`].
-    pub value: T,
+    value: T,
     shape: Value,
 }
 
@@ -24,6 +23,21 @@ impl<T: DeserializeOwned + Serialize> Doc<T> {
         let shape: Value = serde_json::from_str(text)?;
         let value = serde_json::from_value(shape.clone())?;
         Ok(Self { value, shape })
+    }
+
+    /// The typed record.
+    #[must_use]
+    pub const fn value(&self) -> &T {
+        &self.value
+    }
+
+    /// The document with `change` applied to the typed record; the keys keep the order the text had.
+    #[must_use]
+    pub fn map(self, change: impl FnOnce(T) -> T) -> Self {
+        Self {
+            value: change(self.value),
+            shape: self.shape,
+        }
     }
 
     /// A new document: its keys follow `T`'s field order.
@@ -82,7 +96,7 @@ fn align(new: Value, like: &Value) -> Value {
             items
                 .into_iter()
                 .enumerate()
-                .map(|(i, item)| match shapes.get(i) {
+                .map(|(index, item)| match shapes.get(index) {
                     Some(shape) => align(item, shape),
                     None => item,
                 })
@@ -102,8 +116,10 @@ mod tests {
 
     #[derive(Debug, Serialize, Deserialize)]
     struct Rec {
-        a: u64,
-        b: Option<String>,
+        #[serde(rename = "a")]
+        first: u64,
+        #[serde(rename = "b")]
+        second: Option<String>,
         #[serde(flatten)]
         extra: Extra,
     }
@@ -127,8 +143,8 @@ mod tests {
     #[test]
     fn a_new_document_follows_the_types_field_order() {
         let doc = Doc::new(Rec {
-            a: 1,
-            b: Some("x".into()),
+            first: 1,
+            second: Some("x".into()),
             extra: Extra::new(),
         });
         assert_eq!(doc.to_string().unwrap(), r#"{"a":1,"b":"x"}"#);
@@ -137,7 +153,7 @@ mod tests {
     #[test]
     fn a_new_key_follows_the_old_ones() {
         let mut doc: Doc<Rec> = Doc::parse(r#"{"b":null,"a":1}"#).unwrap();
-        doc.value.b = Some("x".into());
+        doc.value.second = Some("x".into());
         doc.value.extra.insert("n".into(), 1.into());
         assert_eq!(doc.to_string().unwrap(), r#"{"b":"x","a":1,"n":1}"#);
     }

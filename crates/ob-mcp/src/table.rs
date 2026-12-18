@@ -1,5 +1,7 @@
-//! The tool table: every row of `src/native-tools.ts` with the failure hints and example values, generated into `proto/mcp-tools.json`
-//! (`bun tools/record-fixtures.ts`) and embedded here, so the two servers list the same tools.
+//! The tool table: every row of the removed `src/native-tools.ts` with the failure hints and example values.
+//!
+//! It is frozen into `proto/mcp-tools.json`
+//! (hand-edited since) and embedded here, so the two servers list the same tools.
 
 use std::collections::HashMap;
 
@@ -29,23 +31,26 @@ pub enum FlagType {
 
 /// A word after the CLI's command words.
 #[derive(Debug, Clone, Deserialize)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one field per key of the generated JSON table"
-)]
 pub struct Positional {
     pub name: String,
     pub description: String,
     #[serde(default)]
     pub required: bool,
+    #[serde(flatten)]
+    pub shape: Shape,
+    #[serde(default)]
+    pub example: Option<Json>,
+}
+
+/// How a positional's words are read.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct Shape {
     #[serde(default)]
     pub rest: bool,
     #[serde(default)]
     pub text: bool,
     #[serde(default)]
     pub numeric: bool,
-    #[serde(default)]
-    pub example: Option<Json>,
 }
 
 /// A `--name` flag.
@@ -66,8 +71,6 @@ pub struct Flag {
 pub struct Spec {
     pub tool: String,
     pub cli: Vec<String>,
-    #[serde(default)]
-    pub alias: Option<String>,
     pub description: String,
     #[serde(default)]
     pub positionals: Vec<Positional>,
@@ -120,17 +123,23 @@ struct Raw {
 
 impl Table {
     /// Read a table from its JSON text.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the text is not a valid table or a hint pattern does not compile.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let raw: Raw = serde_json::from_str(text).map_err(|e| format!("tool table: {e}"))?;
+        let raw: Raw = serde_json::from_str(text).map_err(|err| format!("tool table: {err}"))?;
         let mut hints = Vec::new();
 
-        for h in raw.hints {
-            let pattern = Regex::with_flags(&h.pattern.source, h.pattern.flags.as_str())
-                .map_err(|e| format!("tool table: hint pattern {}: {e}", h.pattern.source))?;
+        for head in raw.hints {
+            let pattern = Regex::with_flags(&head.pattern.source, head.pattern.flags.as_str())
+                .map_err(|err| {
+                    format!("tool table: hint pattern {}: {err}", head.pattern.source)
+                })?;
             hints.push(Hint {
-                tool: h.tool,
+                tool: head.tool,
                 pattern,
-                hint: h.hint,
+                hint: head.hint,
             });
         }
 
@@ -142,19 +151,12 @@ impl Table {
     }
 
     /// The table this build was made with.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as `parse` when the embedded table is invalid.
     pub fn embedded() -> Result<Self, String> {
         Self::parse(include_str!("../../../proto/mcp-tools.json"))
-    }
-}
-
-impl Spec {
-    /// Whether a caller of kind `scope`-matching `who` may use this tool.
-    pub fn allowed_for(&self, who: crate::server::Who) -> bool {
-        match self.scope {
-            Scope::Any => true,
-            Scope::Workspace => who == crate::server::Who::Workspace,
-            Scope::Orchestrator => who == crate::server::Who::Orchestrator,
-        }
     }
 }
 
@@ -164,10 +166,13 @@ mod tests {
 
     #[test]
     fn the_embedded_table_loads_with_its_hints() {
-        let t = Table::embedded().unwrap();
-        assert!(t.tools.len() > 60, "tools: {}", t.tools.len());
-        assert!(t.hints.iter().any(|h| h.tool == "start"), "start hint");
-        assert_eq!(t.examples.get("repo"), Some(&Json::from("app")));
+        let item = Table::embedded().unwrap();
+        assert!(item.tools.len() > 60, "tools: {}", item.tools.len());
+        assert!(
+            item.hints.iter().any(|head| head.tool == "start"),
+            "start hint"
+        );
+        assert_eq!(item.examples.get("repo"), Some(&Json::from("app")));
     }
 
     #[test]

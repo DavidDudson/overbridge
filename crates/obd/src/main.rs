@@ -1,12 +1,15 @@
 //! `obd serve`: run the daemon. A second start while one lives exits 0, like `overbridge serve`.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::process::ExitCode;
 use std::time::SystemTime;
 
 use clap::{Parser, Subcommand};
 use obd::daemon::{Config, Daemon, UpstreamConfig};
 use obd::files::pid_alive;
-use obd::pass::PassName;
+use obd::pass;
 use obd::ticker::SUPPORTED;
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -39,11 +42,11 @@ enum Cmd {
 }
 
 /// The passes named on the command line; one obd cannot run yet is an error, so a typo never silently drops a pass.
-fn own_passes(names: &[String]) -> anyhow::Result<Vec<PassName>> {
+fn own_passes(names: &[String]) -> anyhow::Result<Vec<pass::Name>> {
     let mut out = Vec::new();
     for name in names {
-        let pass = PassName::parse(name)
-            .filter(|p| SUPPORTED.contains(p))
+        let pass = pass::Name::parse(name)
+            .filter(|item| SUPPORTED.contains(item))
             .ok_or_else(|| anyhow::anyhow!("obd cannot run the {name} pass yet"))?;
         if !out.contains(&pass) {
             out.push(pass);
@@ -66,7 +69,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     let (Some(Cmd::Serve) | None) = cli.command;
 
     let mut cfg = Config::from_env(
-        |k| std::env::var(k).ok(),
+        |key| std::env::var(key).ok(),
         &cli.stem,
         std::process::id(),
         rustix::process::getuid().as_raw(),
@@ -117,24 +120,29 @@ mod tests {
 
     #[test]
     fn own_passes_accepts_only_what_obd_can_run_and_collapses_repeats() {
-        let names = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let names = |value: &[&str]| {
+            value
+                .iter()
+                .map(|text| (*text).to_owned())
+                .collect::<Vec<_>>()
+        };
 
         assert_eq!(own_passes(&names(&[])).unwrap(), []);
         assert_eq!(
             own_passes(&names(&["usage", "usage"])).unwrap(),
-            [PassName::Usage]
+            [pass::Name::Usage]
         );
         assert_eq!(
             own_passes(&names(&["export", "usage"])).unwrap(),
-            [PassName::Export, PassName::Usage]
+            [pass::Name::Export, pass::Name::Usage]
         );
         assert_eq!(
             own_passes(&names(&["priority", "reap", "reclaim", "usage"])).unwrap(),
             [
-                PassName::Priority,
-                PassName::Reap,
-                PassName::Reclaim,
-                PassName::Usage
+                pass::Name::Priority,
+                pass::Name::Reap,
+                pass::Name::Reclaim,
+                pass::Name::Usage
             ]
         );
         let err = own_passes(&names(&["nap"])).unwrap_err().to_string();

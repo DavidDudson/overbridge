@@ -54,6 +54,9 @@ describe("reportError", () => {
     expect(s.records).toHaveLength(3);
   });
 
+});
+
+describe("reportError repeats and dedupe", () => {
   test("repeats held back when a burst stops are written by the trailing timer", () => {
     const records: HistoryRecord[] = [];
     const timers: (() => void)[] = [];

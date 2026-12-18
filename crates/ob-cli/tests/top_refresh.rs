@@ -41,19 +41,21 @@ mod parity {
             root: root.clone(),
             name: None,
         };
-        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
         let mut logged = Vec::new();
 
-        let exit = run(&env, &GitCli, &args, &mut |l| logged.push(l.to_owned()));
+        let exit = run(&env, &GitCli, &args, &mut |line| {
+            logged.push(line.to_owned());
+        });
         let written =
             std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).unwrap();
         let masked: Vec<&str> = written
             .lines()
-            .map(|l| {
-                if l.starts_with("  \"at\": ") {
+            .map(|line| {
+                if line.starts_with("  \"at\": ") {
                     "  \"at\": 0,"
                 } else {
-                    l
+                    line
                 }
             })
             .collect();

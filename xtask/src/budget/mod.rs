@@ -15,7 +15,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::str::FromStr as _;
 
-pub(crate) use model::Error;
+pub(crate) use model::BudgetError;
 use model::{Budget, Mode};
 
 const BUDGET_FILE: &str = "arch/budget.toml";
@@ -38,27 +38,25 @@ impl Default for Options {
     }
 }
 
+fn runs_value(value: Option<&String>) -> Result<usize, BudgetError> {
+    let value = value.ok_or_else(|| BudgetError::Usage("--runs needs a number".to_owned()))?;
+    value
+        .parse::<usize>()
+        .ok()
+        .filter(|runs| *runs > 0)
+        .ok_or_else(|| BudgetError::Usage(format!("--runs {value}: want a positive number")))
+}
+
 impl Options {
-    fn parse(args: &[String]) -> Result<Self, Error> {
+    fn parse(args: &[String]) -> Result<Self, BudgetError> {
         let mut options = Self::default();
         let mut rest = args.iter();
         while let Some(arg) = rest.next() {
             match arg.as_str() {
                 "--skip-time" => options.time = false,
                 "--enforce" => options.enforce = true,
-                "--runs" => {
-                    let value = rest
-                        .next()
-                        .ok_or_else(|| Error::Usage("--runs needs a number".to_owned()))?;
-                    options.runs = value
-                        .parse::<usize>()
-                        .ok()
-                        .filter(|runs| *runs > 0)
-                        .ok_or_else(|| {
-                            Error::Usage(format!("--runs {value}: want a positive number"))
-                        })?;
-                }
-                other => return Err(Error::Usage(format!("unknown option {other}"))),
+                "--runs" => options.runs = runs_value(rest.next())?,
+                other => return Err(BudgetError::Usage(format!("unknown option {other}"))),
             }
         }
         Ok(options)
@@ -67,11 +65,11 @@ impl Options {
 
 /// Run the gate from the workspace root and print the report. Exit 1 only when the budget is
 /// broken and the mode is `block` (or `--enforce` was given).
-pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode, Error> {
+pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode, BudgetError> {
     let options = Options::parse(args)?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let budget_path = root.join(BUDGET_FILE);
-    let text = std::fs::read_to_string(&budget_path).map_err(|source| Error::Io {
+    let text = std::fs::read_to_string(&budget_path).map_err(|source| BudgetError::Io {
         path: BUDGET_FILE.to_owned(),
         source,
     })?;
@@ -80,7 +78,7 @@ pub(crate) fn run(args: &[String], out: &mut impl Write) -> Result<ExitCode, Err
     let measured = shell::measure(&cargo, options.runs, options.time)?;
     let verdict = eval::evaluate(&budget, &measured);
     out.write_all(eval::render(&budget, &measured, &verdict).as_bytes())
-        .map_err(|source| Error::Io {
+        .map_err(|source| BudgetError::Io {
             path: "stdout".to_owned(),
             source,
         })?;

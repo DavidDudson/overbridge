@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, type JsonObject, objectField, parseJson, stringField } from "./json";
 import { greenOf, readGreens } from "./pr-green";
@@ -15,7 +15,7 @@ import { run, type RunResult } from "./util";
  * with what an earlier snapshot saw (a re-bound workspace keeps the PRs it left).
  */
 
-export type PrState = "open" | "draft" | "merged" | "closed" | "unknown";
+type PrState = "open" | "draft" | "merged" | "closed" | "unknown";
 
 export interface PrLink {
   number: number;
@@ -59,7 +59,7 @@ export interface RepoLink {
   reboundFrom?: { branch: string; pr?: number };
 }
 
-export interface ItemLink {
+interface ItemLink {
   id: string;
   provider: "github" | "jira" | "unknown";
   title?: string;
@@ -80,14 +80,14 @@ export interface WorkspaceLinks {
 }
 
 /** A Jira key looks like `ABC-123`; anything else an item id can be (`owner/repo#12`) is a GitHub issue. */
-export const providerOf = (id: string): ItemLink["provider"] => (/^[A-Z][A-Z0-9_]+-\d+$/.test(id) ? "jira" : /^[^\s#]+\/[^\s#]+#\d+$|^#?\d+$/.test(id) ? "github" : "unknown");
+const providerOf = (id: string): ItemLink["provider"] => (/^[A-Z][A-Z0-9_]+-\d+$/.test(id) ? "jira" : /^[^\s#]+\/[^\s#]+#\d+$|^#?\d+$/.test(id) ? "github" : "unknown");
 
 /** Where each workspace's links snapshot is kept. */
 export const linksDir = () => join(metaDir(), "links");
 
 const safe = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
-export const linksFile = (ws: string, dir = linksDir()) => join(dir, `${safe(ws)}.json`);
+const linksFile = (ws: string, dir = linksDir()) => join(dir, `${safe(ws)}.json`);
 
 /** Where links come from; each reader is injectable so tests need no state, git or `gh`. */
 export interface LinkSources {
@@ -116,7 +116,7 @@ const latest = (times: readonly (string | undefined)[]): string | undefined =>
   times.filter((t): t is string => !!t && !Number.isNaN(Date.parse(t))).sort((x, y) => Date.parse(y) - Date.parse(x))[0];
 
 /** When the newest check finished, if every check on the head commit passed; undefined while any is pending, failed or there are none. */
-export function rollupGreenAt(checks: readonly JsonObject[]): string | undefined {
+function rollupGreenAt(checks: readonly JsonObject[]): string | undefined {
   if (!checks.length) return undefined;
   const ok = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
   const outcomes = checks.map((c) => (stringField(c, "conclusion") || stringField(c, "state") || "").toUpperCase());
@@ -240,6 +240,57 @@ function withNoted(pr: PrLink, slug: string | undefined, greens: Record<string, 
   return noted && !pr.firstGreenAt ? { ...pr, firstGreenAt: noted } : pr;
 }
 
+type Claim = State["workspaces"][string]["repos"][string];
+
+/** The link of one claimed repo: its previous link and the cache's PRs merged under the claim. */
+function claimLink(repo: string, claim: Claim, prev: RepoLink | undefined, slug: string | undefined, cache: TopCache): RepoLink {
+  const prs = new Map((prev?.prs ?? []).map((p) => [p.number, p] as const));
+
+  const claimed: PrLink[] = claim.pr === undefined ? [] : [{ number: claim.pr }];
+
+  for (const p of [...cachePrs(cache, repo), ...claimed]) prs.set(p.number, mergePr(prs.get(p.number), p));
+
+  // the claim's own PR is merged once the cache says every claimed branch merged
+  if (claim.pr !== undefined && cache.merged?.[repo] !== undefined && cache.branches?.[repo] === claim.branch) prs.set(claim.pr, mergePr(prs.get(claim.pr), { number: claim.pr, state: "merged" }));
+  const link: RepoLink = { repo, prs: [...prs.values()] };
+
+  if (slug) link.slug = slug;
+
+  if (claim.branch) link.branch = claim.branch;
+
+  if (claim.pr !== undefined) link.claimedPr = claim.pr;
+
+  if (claim.reboundFrom) link.reboundFrom = claim.reboundFrom;
+
+  return link;
+}
+
+/** Whether a PR's lifecycle still needs reading from GitHub. */
+const needsLifecycle = (p: PrLink): boolean => (p.state !== "merged" || !p.mergedAt || p.lifecycleAt === undefined) && p.state !== "closed";
+
+/** A repo link with each PR's lifecycle read (or its noted first-green time) and the PRs sorted. */
+function refreshRepo(r: RepoLink, src: LinkSources, greens: Record<string, string>, now: number): RepoLink {
+  const exec = src.run;
+  const prs = r.prs.map((p) => (exec && r.slug && needsLifecycle(p) ? enrich(p, r.slug, exec, greens, now) : withNoted(p, r.slug, greens)));
+
+  return { ...r, prs: byNumber(prs) };
+}
+
+/** The work items the cache links, merged over the previous snapshot's. */
+function mergeItems(old: WorkspaceLinks | undefined, cache: TopCache): ItemLink[] {
+  const items = new Map((old?.items ?? []).map((i) => [i.id, i] as const));
+
+  for (const l of cache.links) {
+    if (!l.item) continue;
+    const item: ItemLink = { id: l.item.id, provider: providerOf(l.item.id), url: l.url };
+
+    if (l.item.title) item.title = l.item.title;
+    items.set(item.id, { ...items.get(item.id), ...item });
+  }
+
+  return [...items.values()];
+}
+
 /** The links of `ws` now, merged over its previous snapshot. */
 export function readLinks(ws: string, src: LinkSources, now = Date.now()): WorkspaceLinks {
   // a removed workspace has no state: its snapshot is all there is
@@ -251,46 +302,13 @@ export function readLinks(ws: string, src: LinkSources, now = Date.now()): Works
   for (const [repo, claim] of Object.entries(state?.repos ?? {})) {
     const prev = repos.get(repo);
     const slug = src.slug(worktreePath(ws, repo)) ?? prev?.slug;
-    const prs = new Map((prev?.prs ?? []).map((p) => [p.number, p] as const));
 
-    const claimed: PrLink[] = claim.pr === undefined ? [] : [{ number: claim.pr }];
-
-    for (const p of [...cachePrs(cache, repo), ...claimed]) prs.set(p.number, mergePr(prs.get(p.number), p));
-
-    // the claim's own PR is merged once the cache says every claimed branch merged
-    if (claim.pr !== undefined && cache.merged?.[repo] !== undefined && cache.branches?.[repo] === claim.branch) prs.set(claim.pr, mergePr(prs.get(claim.pr), { number: claim.pr, state: "merged" }));
-    const link: RepoLink = { repo, prs: [...prs.values()] };
-
-    if (slug) link.slug = slug;
-
-    if (claim.branch) link.branch = claim.branch;
-
-    if (claim.pr !== undefined) link.claimedPr = claim.pr;
-
-    if (claim.reboundFrom) link.reboundFrom = claim.reboundFrom;
-    repos.set(repo, link);
+    repos.set(repo, claimLink(repo, claim, prev, slug, cache));
   }
 
-  const exec = src.run;
   const greens = src.greens?.() ?? {};
-
-  const full = [...repos.values()].map((r): RepoLink => {
-    const prs = r.prs.map((p) => (exec && r.slug && (p.state !== "merged" || !p.mergedAt || p.lifecycleAt === undefined) && p.state !== "closed" ? enrich(p, r.slug, exec, greens, now) : withNoted(p, r.slug, greens)));
-
-    return { ...r, prs: byNumber(prs) };
-  });
-
-  const items = new Map((old?.items ?? []).map((i) => [i.id, i] as const));
-
-  for (const l of cache.links) {
-    if (!l.item) continue;
-    const item: ItemLink = { id: l.item.id, provider: providerOf(l.item.id), url: l.url };
-
-    if (l.item.title) item.title = l.item.title;
-    items.set(item.id, { ...items.get(item.id), ...item });
-  }
-
-  const links: WorkspaceLinks = { v: 1, ws, observedAt: now, agent: agentOf(state), repos: full, items: [...items.values()] };
+  const full = [...repos.values()].map((r) => refreshRepo(r, src, greens, now));
+  const links: WorkspaceLinks = { v: 1, ws, observedAt: now, agent: agentOf(state), repos: full, items: mergeItems(old, cache) };
   const created = state?.created ?? old?.created;
 
   if (created) links.created = created;
@@ -311,16 +329,7 @@ export function readSnapshot(ws: string, dir = linksDir()): WorkspaceLinks | und
   }
 }
 
-/** Every workspace with a snapshot. */
-export function snapshotWorkspaces(dir = linksDir()): string[] {
-  try {
-    return readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -".json".length));
-  } catch {
-    return [];
-  }
-}
-
-export function writeSnapshot(links: WorkspaceLinks, dir = linksDir()) {
+function writeSnapshot(links: WorkspaceLinks, dir = linksDir()) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = linksFile(links.ws, dir);
   const tmp = `${file}.${process.pid}.tmp`;

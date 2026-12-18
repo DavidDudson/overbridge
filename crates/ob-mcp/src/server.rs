@@ -25,8 +25,8 @@ pub enum Who {
 }
 
 impl fmt::Display for Who {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
             Self::Workspace => "workspace",
             Self::Orchestrator => "orchestrator",
         })
@@ -61,27 +61,30 @@ pub struct Request {
 
 impl Request {
     /// Read a request from a JSON value: none when it is no object. An `id` that is no string or number reads as null.
-    pub fn from_json(v: &Json) -> Option<Self> {
-        if !v.is_object() {
+    pub fn from_json(value: &Json) -> Option<Self> {
+        if !value.is_object() {
             return None;
         }
 
-        let id = match v.get("id") {
+        let id = match value.get("id") {
             None => None,
-            Some(i @ (Json::Str(_) | Json::Num(_))) => Some(i.clone()),
+            Some(index @ (Json::Str(_) | Json::Num(_))) => Some(index.clone()),
             Some(_) => Some(Json::Null),
         };
 
         Some(Self {
             id,
-            method: v.get("method").and_then(Json::as_str).map(String::from),
-            params: v.get("params").filter(|p| p.is_object()).cloned(),
+            method: value.get("method").and_then(Json::as_str).map(String::from),
+            params: value.get("params").filter(|path| path.is_object()).cloned(),
         })
     }
 
     /// Read one line of input: none when it is no JSON object.
+    #[must_use]
     pub fn parse_line(line: &str) -> Option<Self> {
-        Json::parse(line).ok().and_then(|v| Self::from_json(&v))
+        Json::parse(line)
+            .ok()
+            .and_then(|value| Self::from_json(&value))
     }
 }
 
@@ -98,6 +101,7 @@ fn failure(id: Json, code: f64, message: &str) -> Json {
 }
 
 /// The reply to a line that was no JSON object.
+#[must_use]
 pub fn parse_error() -> Json {
     failure(Json::Null, -32700.0, "parse error")
 }
@@ -124,7 +128,7 @@ fn normalize(stdout: &str) -> String {
         return String::from(text);
     }
 
-    Json::parse(text).map_or_else(|_| String::from(text), |v| v.stringify())
+    Json::parse(text).map_or_else(|_| String::from(text), |value| value.stringify())
 }
 
 /// `out` cut at `MAX_REPLY` with a note; `save` is asked for a place holding the whole reply.
@@ -140,7 +144,7 @@ fn cut(out: &str, save: impl FnOnce() -> Option<String>) -> String {
     format!(
         "{}\n[cut: {} more characters{whole}]",
         js::utf16_prefix(out, MAX_REPLY),
-        len - MAX_REPLY
+        len.saturating_sub(MAX_REPLY)
     )
 }
 
@@ -154,14 +158,14 @@ fn word_schema() -> Json {
     )])
 }
 
-fn property(table: &Table, p: Param<'_>) -> Json {
-    let description = Json::text(describe_param(table, p));
+fn property(table: &Table, path: Param<'_>) -> Json {
+    let description = Json::text(describe_param(table, path));
     let word_choice = || match word_schema() {
         Json::Obj(pairs) => pairs,
-        _ => Vec::new(),
+        Json::Null | Json::Bool(_) | Json::Num(_) | Json::Str(_) | Json::Arr(_) => Vec::new(),
     };
 
-    let mut pairs = match p.kind() {
+    let mut pairs = match path.kind() {
         Kind::Boolean => vec![(String::from("type"), Json::from("boolean"))],
         Kind::Number | Kind::Id => word_choice(),
         Kind::List => vec![(
@@ -181,31 +185,32 @@ fn property(table: &Table, p: Param<'_>) -> Json {
 }
 
 /// The MCP tool definition of `s`.
-pub fn definition(table: &Table, s: &Spec) -> Json {
+#[must_use]
+pub fn definition(table: &Table, string: &Spec) -> Json {
     let mut properties = Vec::new();
     let mut required = Vec::new();
 
-    for p in &s.positionals {
+    for path in &string.positionals {
         insert_pair(
             &mut properties,
-            p.name.clone(),
-            property(table, Param::Positional(p)),
+            path.name.clone(),
+            property(table, Param::Positional(path)),
         );
 
-        if p.required {
-            required.push(Json::text(p.name.clone()));
+        if path.required {
+            required.push(Json::text(path.name.clone()));
         }
     }
 
-    for f in &s.flags {
+    for formatter in &string.flags {
         insert_pair(
             &mut properties,
-            f.name.clone(),
-            property(table, Param::Flag(f)),
+            formatter.name.clone(),
+            property(table, Param::Flag(formatter)),
         );
     }
 
-    if s.json {
+    if string.json {
         insert_pair(
             &mut properties,
             String::from("json"),
@@ -220,8 +225,8 @@ pub fn definition(table: &Table, s: &Spec) -> Json {
     }
 
     Json::object([
-        ("name", Json::text(s.tool.clone())),
-        ("description", Json::text(s.description.clone())),
+        ("name", Json::text(string.tool.clone())),
+        ("description", Json::text(string.description.clone())),
         (
             "inputSchema",
             Json::object([
@@ -233,7 +238,7 @@ pub fn definition(table: &Table, s: &Spec) -> Json {
         ),
         (
             "annotations",
-            Json::object([("readOnlyHint", Json::Bool(s.read_only))]),
+            Json::object([("readOnlyHint", Json::Bool(string.read_only))]),
         ),
     ])
 }
@@ -247,19 +252,24 @@ pub struct Server {
 }
 
 impl Server {
+    #[must_use]
     pub fn new(table: Table, exec: Box<dyn Exec>, spill: Box<dyn Spill>) -> Self {
         Self { table, exec, spill }
     }
 
     /// The tools `who` may call.
     pub fn tools_for(&self, who: Who) -> impl Iterator<Item = &Spec> {
-        self.table.tools.iter().filter(move |s| s.allowed_for(who))
+        self.table
+            .tools
+            .iter()
+            .filter(move |string| string.allowed_for(who))
     }
 
     /// Run one tool call. A bad argument or a failing command comes back as a tool error the model can read, never a protocol error.
+    #[must_use]
     pub fn call(&self, who: Who, name: &str, given: &Json) -> Json {
-        let Some(spec) = self.tools_for(who).find(|t| t.tool == name) else {
-            let names: Vec<&str> = self.tools_for(who).map(|t| t.tool.as_str()).collect();
+        let Some(spec) = self.tools_for(who).find(|item| item.tool == name) else {
+            let names: Vec<&str> = self.tools_for(who).map(|item| item.tool.as_str()).collect();
 
             return text_result(
                 format!("unknown tool {name} for {who}; tools: {}", names.join(", ")),
@@ -283,10 +293,10 @@ impl Server {
                 cut(&shown, || None)
             };
 
-            return match soft_failure(spec, &text) {
-                Some(soft) => text_result(soft, false),
-                None => text_result(failure_text(&self.table, spec, &text), true),
-            };
+            return soft_failure(spec, &text).map_or_else(
+                || text_result(failure_text(&self.table, spec, &text), true),
+                |soft| text_result(soft, false),
+            );
         }
 
         let out = cut(&normalize(&ran.stdout), || {
@@ -312,7 +322,7 @@ impl Server {
                 let asked = req
                     .params
                     .as_ref()
-                    .and_then(|p| p.get("protocolVersion"))
+                    .and_then(|path| path.get("protocolVersion"))
                     .and_then(Json::as_str);
                 let result = Json::object([
                     (
@@ -338,17 +348,19 @@ impl Server {
             Some("tools/list") => {
                 let tools = self
                     .tools_for(who)
-                    .map(|s| definition(&self.table, s))
+                    .map(|string| definition(&self.table, string))
                     .collect();
 
                 reply(id, "result", Json::object([("tools", Json::Arr(tools))]))
             }
             Some("tools/call") => {
                 let params = req.params.as_ref();
-                let name = params.and_then(|p| p.get("name")).and_then(Json::as_str);
-                let args = match params.and_then(|p| p.get("arguments")) {
+                let name = params
+                    .and_then(|path| path.get("name"))
+                    .and_then(Json::as_str);
+                let args = match params.and_then(|path| path.get("arguments")) {
                     None | Some(Json::Null) => Some(Json::Obj(Vec::new())),
-                    Some(a) if a.is_object() => Some(a.clone()),
+                    Some(arg) if arg.is_object() => Some(arg.clone()),
                     Some(_) => None,
                 };
 

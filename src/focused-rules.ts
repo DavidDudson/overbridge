@@ -13,7 +13,7 @@ export interface Token {
 const isWordChar = (c: string) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === "_" || c === "$";
 
 /** A name: word characters only, not starting with a digit. */
-export const isIdent = (s: string) => s.length > 0 && !(s[0]! >= "0" && s[0]! <= "9") && [...s].every(isWordChar);
+const isIdent = (s: string) => s.length > 0 && !(s[0]! >= "0" && s[0]! <= "9") && [...s].every(isWordChar);
 
 const NAME_KINDS = new Set(["normal", "type"]);
 

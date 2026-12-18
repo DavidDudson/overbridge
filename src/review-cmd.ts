@@ -23,16 +23,104 @@ const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>] [--tri
 /** The window `review stats` reads when `--days` is not given. */
 const DEFAULT_STATS_DAYS = 30;
 
-/** `overbridge review`: the deterministic parts of the mob-review panel. Resolves the exit code. */
-export async function reviewCommand(args: string[]): Promise<number> {
-  const [sub, ...rest] = args;
+type Values = ReturnType<typeof parseReview>["values"];
 
-  const { values, positionals } = parseArgs({
+type Run = typeof import("./review-run");
+
+/** What a subcommand prints, or undefined when its arguments do not fit it. */
+type Handler = (values: Values, pos: string[], run: Run) => string | undefined | Promise<string | undefined>;
+
+function parseReview(rest: string[]) {
+  return parseArgs({
     args: rest,
     options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, trigger: { type: "string" }, fixed: { type: "string" }, skipped: { type: "string" }, confirmed: { type: "string" }, contradicted: { type: "string" }, repo: { type: "string" }, json: { type: "boolean" }, summary: { type: "string" }, ws: { type: "string" }, keep: { type: "boolean" }, drop: { type: "boolean" }, "dry-run": { type: "boolean" }, force: { type: "boolean" }, "request-changes": { type: "boolean" }, "with-comments": { type: "boolean" } },
     allowPositionals: true,
     strict: true,
   });
+}
+
+function planText(values: Values, run: Run): string {
+  const trigger = REVIEW_TRIGGERS.find((t): t is ReviewTrigger => t === values.trigger);
+
+  if (values.trigger !== undefined && !trigger) throw new OverbridgeError(`--trigger ${values.trigger}: expected ${REVIEW_TRIGGERS.join(", ")}`);
+
+  return JSON.stringify(run.reviewPlan(values.base, values.out, trigger));
+}
+
+function outcomeText(values: Values, dir: string, run: Run): string {
+  const ids = (v: string | undefined) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined);
+  const sets: OutcomeSets = {};
+  const fixed = ids(values.fixed);
+  const skipped = ids(values.skipped);
+  const confirmed = ids(values.confirmed);
+  const contradicted = ids(values.contradicted);
+
+  if (fixed) sets.fixed = fixed;
+
+  if (skipped) sets.skipped = skipped;
+
+  if (confirmed) sets.confirmed = confirmed;
+
+  if (contradicted) sets.contradicted = contradicted;
+
+  return run.reviewOutcome(dir, sets);
+}
+
+function postText(sub: string, values: Values, run: Run): string {
+  const approve = sub === "approve";
+  const event = approve ? ReviewEvent.Approve : values["request-changes"] ? ReviewEvent.RequestChanges : ReviewEvent.Comment;
+
+  return run.reviewPost(values.ws, { event, withComments: approve ? values["with-comments"] === true : true, dryRun: values["dry-run"] === true, force: values.force === true });
+}
+
+function statsText(values: Values, run: Run): string {
+  const days = values.days === undefined ? DEFAULT_STATS_DAYS : Number(values.days);
+
+  if (!Number.isInteger(days) || days <= 0) {
+    throw new OverbridgeError(`--days ${values.days}: expected a whole number of days above 0`);
+  }
+
+  const opts: StatsOptions = { json: values.json === true };
+
+  if (values.repo) opts.repo = values.repo;
+
+  if (values.ws) opts.ws = values.ws;
+
+  return run.reviewStatsText(days, opts);
+}
+
+type Factory = (sub: string) => Handler;
+
+const HANDLERS = new Map<string, Factory>(Object.entries<Factory>({
+  plan: () => (values, pos, run) => (pos.length === 0 ? planText(values, run) : undefined),
+  aggregate: () => (values, pos, run) => (pos.length === 1 && !(values.own && values.theirs) ? JSON.stringify(run.reviewAggregate(pos[0] ?? "", values.own ? true : values.theirs ? false : undefined)) : undefined),
+  status: () => async (_v, pos) => {
+    if (pos.length !== 1) return undefined;
+    const { reviewStatus } = await import("./review-status");
+
+    return JSON.stringify(reviewStatus(pos[0] ?? ""));
+  },
+  coderabbit: () => async (_v, pos) => {
+    if (pos.length !== 1) return undefined;
+    const { reviewCoderabbitCommand } = await import("./coderabbit-run");
+
+    return await reviewCoderabbitCommand(pos[0] ?? "");
+  },
+  outcome: () => (values, pos, run) => (pos.length === 1 ? outcomeText(values, pos[0] ?? "", run) : undefined),
+  hold: () => (values, pos, run) => (pos.length === 1 ? run.reviewHold(pos[0] ?? "", values.summary ?? "") : undefined),
+  show: () => (values, pos, run) => (pos.length === 0 ? run.reviewShow(values.ws) : undefined),
+  toggle: () => (values, pos, run) => (pos.length > 0 && !(values.keep && values.drop) ? run.reviewToggle(values.ws, pos, values.keep ? true : values.drop ? false : undefined) : undefined),
+  post: (sub) => (values, pos, run) => (pos.length === 0 ? postText(sub, values, run) : undefined),
+  approve: (sub) => (values, pos, run) => (pos.length === 0 ? postText(sub, values, run) : undefined),
+  dismiss: () => (values, pos, run) => (pos.length === 0 ? run.reviewDismiss(values.ws) : undefined),
+  stats: () => (values, pos, run) => (pos.length === 0 ? statsText(values, run) : undefined),
+  mark: () => (_v, pos, run) => (pos.length === 0 ? run.reviewMark() : undefined),
+}));
+
+/** `overbridge review`: the deterministic parts of the mob-review panel. Resolves the exit code. */
+export async function reviewCommand(args: string[]): Promise<number> {
+  const [sub, ...rest] = args;
+  const { values, positionals } = parseReview(rest);
 
   // only the user sends, changes or drops held feedback: an agent can clear CLAUDECODE, not the claude process above it
   if (["post", "approve", "toggle", "dismiss"].includes(sub ?? "") && agentModsRefusal(process.env, ancestorNames())) {
@@ -40,111 +128,11 @@ export async function reviewCommand(args: string[]): Promise<number> {
   }
 
   const run = await import("./review-run");
+  const make = HANDLERS.get(sub ?? "");
+  const out = await make?.(sub ?? "")(values, positionals, run);
 
-  if (sub === "plan" && positionals.length === 0) {
-    const trigger = REVIEW_TRIGGERS.find((t): t is ReviewTrigger => t === values.trigger);
+  if (out === undefined) throw new OverbridgeError(USAGE);
+  console.log(out);
 
-    if (values.trigger !== undefined && !trigger) throw new OverbridgeError(`--trigger ${values.trigger}: expected ${REVIEW_TRIGGERS.join(", ")}`);
-    console.log(JSON.stringify(run.reviewPlan(values.base, values.out, trigger)));
-
-    return 0;
-  }
-
-  if (sub === "aggregate" && positionals.length === 1 && !(values.own && values.theirs)) {
-    const own = values.own ? true : values.theirs ? false : undefined;
-    console.log(JSON.stringify(run.reviewAggregate(positionals[0] ?? "", own)));
-
-    return 0;
-  }
-
-  if (sub === "status" && positionals.length === 1) {
-    const { reviewStatus } = await import("./review-status");
-    console.log(JSON.stringify(reviewStatus(positionals[0] ?? "")));
-
-    return 0;
-  }
-
-  if (sub === "coderabbit" && positionals.length === 1) {
-    const { reviewCoderabbitCommand } = await import("./coderabbit-run");
-    console.log(await reviewCoderabbitCommand(positionals[0] ?? ""));
-
-    return 0;
-  }
-
-  if (sub === "outcome" && positionals.length === 1) {
-    const ids = (v: string | undefined) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined);
-    const sets: OutcomeSets = {};
-    const fixed = ids(values.fixed);
-    const skipped = ids(values.skipped);
-    const confirmed = ids(values.confirmed);
-    const contradicted = ids(values.contradicted);
-
-    if (fixed) sets.fixed = fixed;
-
-    if (skipped) sets.skipped = skipped;
-
-    if (confirmed) sets.confirmed = confirmed;
-
-    if (contradicted) sets.contradicted = contradicted;
-    console.log(run.reviewOutcome(positionals[0] ?? "", sets));
-
-    return 0;
-  }
-
-  if (sub === "hold" && positionals.length === 1) {
-    console.log(run.reviewHold(positionals[0] ?? "", values.summary ?? ""));
-
-    return 0;
-  }
-
-  if (sub === "show" && positionals.length === 0) {
-    console.log(run.reviewShow(values.ws));
-
-    return 0;
-  }
-
-  if (sub === "toggle" && positionals.length > 0 && !(values.keep && values.drop)) {
-    console.log(run.reviewToggle(values.ws, positionals, values.keep ? true : values.drop ? false : undefined));
-
-    return 0;
-  }
-
-  if ((sub === "post" || sub === "approve") && positionals.length === 0) {
-    const approve = sub === "approve";
-    const event = approve ? ReviewEvent.Approve : values["request-changes"] ? ReviewEvent.RequestChanges : ReviewEvent.Comment;
-    console.log(run.reviewPost(values.ws, { event, withComments: approve ? values["with-comments"] === true : true, dryRun: values["dry-run"] === true, force: values.force === true }));
-
-    return 0;
-  }
-
-  if (sub === "dismiss" && positionals.length === 0) {
-    console.log(run.reviewDismiss(values.ws));
-
-    return 0;
-  }
-
-  if (sub === "stats" && positionals.length === 0) {
-    const days = values.days === undefined ? DEFAULT_STATS_DAYS : Number(values.days);
-
-    if (!Number.isInteger(days) || days <= 0) {
-      throw new OverbridgeError(`--days ${values.days}: expected a whole number of days above 0`);
-    }
-
-    const opts: StatsOptions = { json: values.json === true };
-
-    if (values.repo) opts.repo = values.repo;
-
-    if (values.ws) opts.ws = values.ws;
-    console.log(run.reviewStatsText(days, opts));
-
-    return 0;
-  }
-
-  if (sub === "mark" && positionals.length === 0) {
-    console.log(run.reviewMark());
-
-    return 0;
-  }
-
-  throw new OverbridgeError(USAGE);
+  return 0;
 }

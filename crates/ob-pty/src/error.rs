@@ -3,7 +3,7 @@
 use std::io;
 
 #[derive(Debug, thiserror::Error)]
-pub enum PtyError {
+pub enum Failure {
     #[error("the spawn spec has no argv")]
     EmptyArgv,
     #[error("could not start {program}: {reason}")]

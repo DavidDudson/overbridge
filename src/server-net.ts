@@ -19,7 +19,7 @@ export const START_LOCK_MS = 30_000;
 export const VERSION_HEADER = "x-overbridge-version";
 
 /** When the calling process started (ms since epoch). Servers of older builds used it to decide who may replace them; kept so they still can. */
-export const CLIENT_START_HEADER = "x-overbridge-client-start";
+const CLIENT_START_HEADER = "x-overbridge-client-start";
 
 /** The caller's build time (seconds since epoch), sent only when it has one: only a client of a newer build may replace the server. */
 export const BUILD_HEADER = "x-overbridge-build";
@@ -48,14 +48,11 @@ export const SERVER_STEM = "server";
 /** The files of the TS server when the Rust obd daemon fronts it: obd owns `server.sock` and `server.pid`. */
 export const UPSTREAM_STEM = "server-ts";
 
-/** Whether obd fronts the server: `rust.server` is `on` and the kill switch (`OVERBRIDGE_NO_RUST`) is not set. `off` and `shadow` keep the TS server on `server.sock`, the rollback (two daemons cannot share the socket). */
-export const obdRequested = (mode: string, env: Record<string, string | undefined> = process.env): boolean => mode === "on" && !(env.OVERBRIDGE_NO_RUST && env.OVERBRIDGE_NO_RUST !== "0");
-
 /** The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH; undefined when there is none. */
 export const obdBinary = (): string | undefined => process.env.OVERBRIDGE_OBD_BIN || Bun.which("obd") || undefined;
 
-/** The files a server started now serves under: behind obd when it is asked for and installed, else `server`. */
-export const serveStem = (mode: string, env: Record<string, string | undefined> = process.env): string => (obdRequested(mode, env) && obdBinary() ? UPSTREAM_STEM : SERVER_STEM);
+/** The files a server started now serves under: behind obd when it is installed, else `server`. */
+export const serveStem = (): string => (obdBinary() ? UPSTREAM_STEM : SERVER_STEM);
 
 /** The pid the server's pid file holds, or undefined when it is missing or not a pid. */
 export function readServerPid(stem = SERVER_STEM): number | undefined {

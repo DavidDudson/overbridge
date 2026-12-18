@@ -4,9 +4,9 @@
 // what the approval screen cannot show (a script's contents, what a wrapper launches, a config key that runs a program).
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 
-export const ARGV_MAX_ITEMS = 64;
-export const ARGV_ITEM_MAX = 4096;
-export const ARGV_TOTAL_MAX = 32768;
+const ARGV_MAX_ITEMS = 64;
+const ARGV_ITEM_MAX = 4096;
+const ARGV_TOTAL_MAX = 32768;
 export const WHY_MAX = 1000;
 
 export type Verdict = { kind: "ok" } | { kind: "deny"; reason: string } | { kind: "manual"; reason: string };
@@ -110,6 +110,24 @@ const GIT_LONG = ["upload-pack", "receive-pack", "exec", "ext-diff", "textconv",
 
 const GIT_PUSH_OK = new Set(["-u", "--set-upstream", "--tags", "--follow-tags", "--no-verify", "--dry-run", "-n", "--quiet", "-q", "--verbose", "-v", "--atomic", "--porcelain", "--progress", "--no-progress", "--all"]);
 
+function gitOptionReason(sub: string, a: string): string | undefined {
+  if (GIT_LONG.some((name) => abbrev(a, name))) return `git option ${a} runs a program or moves the repository`;
+
+  if (sub === "grep" && /^-[A-Za-z]*O/.test(a)) return "git grep -O runs a pager program";
+
+  if (sub === "rebase" && (a === "-x" || /^-[A-Za-z]*x/.test(a))) return "git rebase -x runs a command";
+
+  return undefined;
+}
+
+function gitPushReason(a: string): string | undefined {
+  if (a === "--") return undefined;
+
+  if (a.startsWith("-")) return GIT_PUSH_OK.has(a) ? undefined : `git push ${a} is not allowed (force, delete, mirror, prune and custom programs are the user's)`;
+
+  return a.startsWith("+") || a.startsWith(":") || a.includes(":+") ? "a force or delete refspec (+ref, :ref) never runs" : undefined;
+}
+
 function gitVerdict(args: readonly string[]): Verdict {
   let i = 0;
 
@@ -123,25 +141,18 @@ function gitVerdict(args: readonly string[]): Verdict {
   if (sub === undefined) return deny("git needs a subcommand");
 
   if (!GIT_SUBS.has(sub)) return deny(`git ${sub} is not one a request may run (aliases, external git-* commands and history rewrites are the user's)`);
-  const rest = beforeDashes(args.slice(i + 1));
 
-  for (const a of rest) {
-    if (GIT_LONG.some((name) => abbrev(a, name))) return deny(`git option ${a} runs a program or moves the repository`);
+  for (const a of beforeDashes(args.slice(i + 1))) {
+    const reason = gitOptionReason(sub, a);
 
-    if (sub === "grep" && /^-[A-Za-z]*O/.test(a)) return deny("git grep -O runs a pager program");
-
-    if (sub === "rebase" && (a === "-x" || /^-[A-Za-z]*x/.test(a))) return deny("git rebase -x runs a command");
+    if (reason) return deny(reason);
   }
 
   if (sub === "push") {
     for (const a of args.slice(i + 1)) {
-      if (a === "--") continue;
+      const reason = gitPushReason(a);
 
-      if (a.startsWith("-")) {
-        if (!GIT_PUSH_OK.has(a)) return deny(`git push ${a} is not allowed (force, delete, mirror, prune and custom programs are the user's)`);
-      } else if (a.startsWith("+") || a.startsWith(":") || a.includes(":+")) {
-        return deny("a force or delete refspec (+ref, :ref) never runs");
-      }
+      if (reason) return deny(reason);
     }
   }
 
@@ -167,6 +178,42 @@ const FIND_DENIED = new Set(["-exec", "-execdir", "-ok", "-okdir", "-delete", "-
 
 const TAR_DENIED = ["to-command", "checkpoint-action", "use-compress-program", "rsh-command", "info-script", "new-volume-script"];
 
+const RECURSIVE_CHECKED = new Set(["rm", "chmod", "chown", "chgrp"]);
+
+interface ProgramRule {
+  names: readonly string[];
+  denies: (args: readonly string[]) => boolean;
+  msg: (name: string) => string;
+}
+
+const PROGRAM_RULES: readonly ProgramRule[] = [
+  { names: [...RECURSIVE_CHECKED], denies: (args) => beforeDashes(args).some(RECURSIVE), msg: (name) => `recursive ${name} never runs from a request` },
+  { names: ["find"], denies: (args) => args.some((a) => FIND_DENIED.has(a)), msg: () => "find with -exec, -delete or -fprint never runs from a request" },
+  {
+    names: ["tar"],
+    denies: (args) => args.some((a) => TAR_DENIED.some((o) => abbrev(a, o)) || /^-[A-Za-z]*[IF]/.test(a)),
+    msg: () => "tar options that run a program never run from a request",
+  },
+  {
+    names: ["fd"],
+    denies: (args) => args.some((a) => a === "-x" || a === "-X" || /^-[A-Za-z]*[xX]/.test(a) || abbrev(a, "exec") || abbrev(a, "exec-batch")),
+    msg: () => "fd -x runs a program for each match",
+  },
+  { names: ["rg"], denies: (args) => args.some((a) => abbrev(a, "pre")), msg: () => "rg --pre runs a program on each file" },
+  { names: ["bat", "batcat"], denies: (args) => args.some((a) => abbrev(a, "pager")), msg: () => "bat --pager runs a program" },
+  { names: ["zip"], denies: (args) => args.some((a) => a === "-TT" || abbrev(a, "unzip-command")), msg: () => "zip -TT runs a program" },
+  { names: ["gcc", "g++", "cc", "c++", "clang", "clang++"], denies: (args) => args.some((a) => a.startsWith("-wrapper")), msg: () => "a compiler -wrapper runs a program" },
+  { names: ["curl"], denies: (args) => args.some((a) => a === "-K" || abbrev(a, "config")), msg: () => "curl -K reads commands from a file" },
+  { names: ["wget"], denies: (args) => args.some((a) => a === "-e" || abbrev(a, "execute")), msg: () => "wget -e runs wgetrc commands" },
+];
+
+function nixVerdict(args: readonly string[]): Verdict {
+  // any word, not only the first: a flag's value (--option x) would otherwise hide the subcommand
+  const sub = args.find((a) => NIX_DENIED.has(a));
+
+  return sub !== undefined ? deny(`nix ${sub} runs arbitrary code`) : OK;
+}
+
 /** What the program and its arguments say, ignoring paths. For the config parser too: an `allow` entry that fails here can never match. */
 export function programVerdict(argv: readonly string[]): Verdict {
   const malformed = argvProblem(argv);
@@ -187,36 +234,10 @@ export function programVerdict(argv: readonly string[]): Verdict {
 
   if (name === "gh") return ghVerdict(args);
 
-  if (name === "nix") {
-    // any word, not only the first: a flag's value (--option x) would otherwise hide the subcommand
-    const sub = args.find((a) => NIX_DENIED.has(a));
+  if (name === "nix") return nixVerdict(args);
+  const rule = PROGRAM_RULES.find((p) => p.names.includes(name) && p.denies(args));
 
-    return sub !== undefined ? deny(`nix ${sub} runs arbitrary code`) : OK;
-  }
-
-  if (name === "rm" && beforeDashes(args).some(RECURSIVE)) return deny("recursive rm never runs from a request");
-
-  if (["chmod", "chown", "chgrp"].includes(name) && beforeDashes(args).some(RECURSIVE)) return deny(`recursive ${name} never runs from a request`);
-
-  if (name === "find" && args.some((a) => FIND_DENIED.has(a))) return deny("find with -exec, -delete or -fprint never runs from a request");
-
-  if (name === "tar" && args.some((a) => TAR_DENIED.some((o) => abbrev(a, o)) || /^-[A-Za-z]*[IF]/.test(a))) return deny("tar options that run a program never run from a request");
-
-  if (name === "fd" && args.some((a) => a === "-x" || a === "-X" || /^-[A-Za-z]*[xX]/.test(a) || abbrev(a, "exec") || abbrev(a, "exec-batch"))) return deny("fd -x runs a program for each match");
-
-  if (name === "rg" && args.some((a) => abbrev(a, "pre"))) return deny("rg --pre runs a program on each file");
-
-  if ((name === "bat" || name === "batcat") && args.some((a) => abbrev(a, "pager"))) return deny("bat --pager runs a program");
-
-  if (name === "zip" && args.some((a) => a === "-TT" || abbrev(a, "unzip-command"))) return deny("zip -TT runs a program");
-
-  if (["gcc", "g++", "cc", "c++", "clang", "clang++"].includes(name) && args.some((a) => a === "-wrapper" || a.startsWith("-wrapper"))) return deny("a compiler -wrapper runs a program");
-
-  if (name === "curl" && args.some((a) => a === "-K" || abbrev(a, "config"))) return deny("curl -K reads commands from a file");
-
-  if (name === "wget" && args.some((a) => a === "-e" || abbrev(a, "execute"))) return deny("wget -e runs wgetrc commands");
-
-  return OK;
+  return rule ? deny(rule.msg(name)) : OK;
 }
 
 /** Where a request runs and what it may name. `real` resolves symlinks (`realPath`); `resolved` is the program's own real path. */
@@ -242,16 +263,15 @@ const COMPONENT_PROTECTED = new Set([".claude", ".agents", ".ssh", ".gnupg"]);
 const BASENAME_PROTECTED = /^(?:config\.yml|overbridge\.yml|repos\.toml|authorized_keys|id_(?:rsa|ed25519|ecdsa|dsa)(?:\..*)?|\.env(?:\..*)?|\.netrc|.*\.(?:pem|key|p12|pfx|kdbx))$/;
 const GIT_GUARDED = new Set(["config", "config.worktree", "hooks"]);
 
-/** Why `abs` (absolute, symlinks resolved) is off limits to a request that is not the user's own, or undefined. */
-export function protectedReason(abs: string, ctx: Pick<PolicyCtx, "home" | "root" | "meta" | "wsDir" | "tmp">): string | undefined {
-  const inTmp = within(abs, ctx.tmp);
-
-  if (!inTmp && within(abs, ctx.meta)) return `${abs} is overbridge's own state`;
-
-  for (const rel of HOME_PROTECTED) if (within(abs, join(ctx.home, rel))) return `${abs} is a credential or agent configuration`;
+function credentialReason(abs: string, home: string): string | undefined {
+  for (const rel of HOME_PROTECTED) if (within(abs, join(home, rel))) return `${abs} is a credential or agent configuration`;
 
   for (const p of ETC_PROTECTED) if (within(abs, p)) return `${abs} is a system credential or policy file`;
-  const parts = abs.split(sep).filter(Boolean);
+
+  return undefined;
+}
+
+function nameReason(abs: string, parts: readonly string[]): string | undefined {
   const hit = parts.find((c) => COMPONENT_PROTECTED.has(c));
 
   if (hit) return `${abs} is inside a ${hit} folder`;
@@ -261,6 +281,18 @@ export function protectedReason(abs: string, ctx: Pick<PolicyCtx, "home" | "root
   for (let i = 0; i < parts.length - 1; i++) {
     if ((parts[i] === ".git" || parts[i]!.endsWith(".git")) && GIT_GUARDED.has(parts[i + 1]!)) return `${abs} is repository configuration or hooks, which run programs`;
   }
+
+  return undefined;
+}
+
+/** Why `abs` (absolute, symlinks resolved) is off limits to a request that is not the user's own, or undefined. */
+export function protectedReason(abs: string, ctx: Pick<PolicyCtx, "home" | "root" | "meta" | "wsDir" | "tmp">): string | undefined {
+  const inTmp = within(abs, ctx.tmp);
+
+  if (!inTmp && within(abs, ctx.meta)) return `${abs} is overbridge's own state`;
+  const found = credentialReason(abs, ctx.home) ?? nameReason(abs, abs.split(sep).filter(Boolean));
+
+  if (found) return found;
 
   if (within(abs, ctx.root) && !within(abs, ctx.wsDir) && !inTmp) return `${abs} is outside the workspace`;
 

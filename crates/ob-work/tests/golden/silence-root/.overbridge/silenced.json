@@ -1,0 +1,20 @@
+{
+  "items": {
+    "https://github.com/acme/app/pull/1": {
+      "state": "silenced",
+      "at": "2026-12-05T00:00:00.000Z"
+    },
+    "https://github.com/acme/app/pull/4": {
+      "state": "unsilenced",
+      "at": "2026-12-05T00:00:00.000Z"
+    },
+    "https://github.com/acme/app/issues/7": {
+      "state": "silenced",
+      "at": "2026-12-05T00:00:00.000Z"
+    },
+    "https://github.com/acme/app/pull/gone": {
+      "state": "silenced",
+      "at": "2026-12-05T00:00:00.000Z"
+    }
+  }
+}

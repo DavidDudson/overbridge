@@ -25,13 +25,13 @@ impl Activity {
 }
 
 impl FromIterator<(String, String)> for Activity {
-    fn from_iter<I: IntoIterator<Item = (String, String)>>(pairs: I) -> Self {
+    fn from_iter<Iter: IntoIterator<Item = (String, String)>>(pairs: Iter) -> Self {
         Self(pairs.into_iter().collect())
     }
 }
 
 impl Serialize for Activity {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+    fn serialize<Ser: Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
         let mut map = serializer.serialize_map(Some(self.0.len()))?;
         self.0
             .iter()
@@ -41,21 +41,22 @@ impl Serialize for Activity {
 }
 
 impl<'de> Deserialize<'de> for Activity {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    fn deserialize<De: Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
         struct Pairs;
 
         impl<'de> Visitor<'de> for Pairs {
             type Value = Activity;
 
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a map of bot login to ISO time")
+            fn expecting(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+                fmt.write_str("a map of bot login to ISO time")
             }
 
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Activity, A::Error> {
-                let mut pairs = Vec::new();
-                while let Some(pair) = map.next_entry::<String, String>()? {
-                    pairs.push(pair);
-                }
+            fn visit_map<Access: MapAccess<'de>>(
+                self,
+                mut map: Access,
+            ) -> Result<Activity, Access::Error> {
+                let pairs = std::iter::from_fn(|| map.next_entry::<String, String>().transpose())
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok(Activity(pairs))
             }
         }
@@ -138,22 +139,23 @@ const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
 
 impl CheckContext {
     fn failed(&self) -> bool {
-        match &self.status {
-            Some(status) => {
+        self.status.as_ref().map_or_else(
+            || FAILED_STATES.contains(&self.state.as_deref().unwrap_or("")),
+            |status| {
                 status == "COMPLETED"
                     && FAILED_CONCLUSIONS.contains(&self.conclusion.as_deref().unwrap_or(""))
-            }
-            None => FAILED_STATES.contains(&self.state.as_deref().unwrap_or("")),
-        }
+            },
+        )
     }
 }
 
 /// The sorted names of the failed checks in `contexts`: a completed check run that failed, or a commit status in error.
+#[must_use]
 pub fn failing_checks(contexts: &[CheckContext]) -> Vec<String> {
     contexts
         .iter()
-        .filter(|c| c.failed())
-        .filter_map(|c| c.name.as_ref().or(c.context.as_ref()))
+        .filter(|check| check.failed())
+        .filter_map(|check| check.name.as_ref().or(check.context.as_ref()))
         .filter(|name| !name.is_empty())
         .cloned()
         .collect::<BTreeSet<_>>()
@@ -201,7 +203,7 @@ mod tests {
     #[test]
     fn keeps_the_first_ten_names() {
         let contexts: Vec<_> = (0..14)
-            .map(|i| run(&format!("c{i:02}"), "COMPLETED", "FAILURE"))
+            .map(|index| run(&format!("c{index:02}"), "COMPLETED", "FAILURE"))
             .collect();
         let names = failing_checks(&contexts);
         assert_eq!(names.len(), MAX_FAILING);

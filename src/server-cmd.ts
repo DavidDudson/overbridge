@@ -62,31 +62,52 @@ export function keyRows(s: ServerStatus): Array<[string, KeyCounters]> {
   return Object.entries(all).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
+const ghBulkLine = (g: NonNullable<ServerStatus["ghBulk"]>): string =>
+  `gh bulk: ${g.calls ?? 0} calls, ${g.items ?? 0} items, ${g.points ?? 0} points; ${g.hits ?? 0} hits, ${g.stale ?? 0} stale, ${g.misses ?? 0} misses, ${g.seeded ?? 0} seeded, ${g.entries ?? 0} held${g.remaining === undefined ? "" : `, ${g.remaining} points left`}`;
+
+const sweepLine = (w: NonNullable<ServerStatus["sweep"]>, now: number): string =>
+  `sweep: ${w.runs ?? 0} runs, last ${ago(w.lastAt, now)}${w.running ? " (running)" : ""}${w.lastError ? `, last error: ${w.lastError}` : ""}`;
+
+const rateLine = (rate: ServerStatus["rateLimit"]): string =>
+  rate?.paused ? `gh: ${rate.message ?? "paused by a GitHub rate limit"}` : `gh: ok${rate?.trips ? ` (rate limit hit ${rate.trips}x)` : ""}`;
+
+/** The head of the status text: the server, the rate limit, and the cache counters. */
+function headLines(s: ServerStatus): string[] {
+  return [
+    `overbridge server ${s.version ?? "?"}  pid ${s.pid ?? "?"}  up ${duration(s.uptimeMs ?? 0)}${s.draining ? "  draining" : ""}  subscribers ${s.subscribers ?? 0}`,
+    rateLine(s.rateLimit),
+    `cache: ${s.hits ?? 0} hits, ${s.misses ?? 0} misses, ${s.shared ?? 0} shared, ${s.fetches ?? 0} fetches, ${s.inFlight ?? 0} in flight, ${s.queued ?? 0} queued`,
+  ];
+}
+
+/** The per-key table of the status text; none when no cache holds a key. */
+function keyLines(rows: Array<[string, KeyCounters]>, now: number): string[] {
+  if (!rows.length) return [];
+
+  const width = Math.max(...rows.map(([k]) => k.length));
+
+  return [
+    "",
+    "keys:",
+    ...rows.map(([key, c]) => {
+      const err = c.lastError ? `  last error ${ago(c.lastErrorAtMs, now)}: ${c.lastError}` : "";
+
+      return `  ${key.padEnd(width)}  hits ${c.hits ?? 0}  misses ${c.misses ?? 0}  ${c.inFlight ? "in flight" : "idle"}  fetched ${ago(c.atMs, now)}${err}`;
+    }),
+  ];
+}
+
 /** The text `overbridge server status` prints. */
 export function formatStatus(s: ServerStatus, now: number = Date.now()): string {
-  const lines = [`overbridge server ${s.version ?? "?"}  pid ${s.pid ?? "?"}  up ${duration(s.uptimeMs ?? 0)}${s.draining ? "  draining" : ""}  subscribers ${s.subscribers ?? 0}`];
-  const rate = s.rateLimit;
-  lines.push(rate?.paused ? `gh: ${rate.message ?? "paused by a GitHub rate limit"}` : `gh: ok${rate?.trips ? ` (rate limit hit ${rate.trips}x)` : ""}`);
-  lines.push(`cache: ${s.hits ?? 0} hits, ${s.misses ?? 0} misses, ${s.shared ?? 0} shared, ${s.fetches ?? 0} fetches, ${s.inFlight ?? 0} in flight, ${s.queued ?? 0} queued`);
+  const lines = headLines(s);
 
-  if (s.ghBulk) lines.push(`gh bulk: ${s.ghBulk.calls ?? 0} calls, ${s.ghBulk.items ?? 0} items, ${s.ghBulk.points ?? 0} points; ${s.ghBulk.hits ?? 0} hits, ${s.ghBulk.stale ?? 0} stale, ${s.ghBulk.misses ?? 0} misses, ${s.ghBulk.seeded ?? 0} seeded, ${s.ghBulk.entries ?? 0} held${s.ghBulk.remaining === undefined ? "" : `, ${s.ghBulk.remaining} points left`}`);
+  if (s.ghBulk) lines.push(ghBulkLine(s.ghBulk));
 
   if (s.prBatch) lines.push(`pr batch: ${s.prBatch.calls ?? 0} calls, ${s.prBatch.prs ?? 0} PRs, ${s.prBatch.points ?? 0} points`);
 
-  if (s.sweep) lines.push(`sweep: ${s.sweep.runs ?? 0} runs, last ${ago(s.sweep.lastAt, now)}${s.sweep.running ? " (running)" : ""}${s.sweep.lastError ? `, last error: ${s.sweep.lastError}` : ""}`);
-  const rows = keyRows(s);
+  if (s.sweep) lines.push(sweepLine(s.sweep, now));
 
-  if (rows.length) {
-    const width = Math.max(...rows.map(([k]) => k.length));
-    lines.push("", "keys:");
-
-    for (const [key, c] of rows) {
-      const err = c.lastError ? `  last error ${ago(c.lastErrorAtMs, now)}: ${c.lastError}` : "";
-      lines.push(`  ${key.padEnd(width)}  hits ${c.hits ?? 0}  misses ${c.misses ?? 0}  ${c.inFlight ? "in flight" : "idle"}  fetched ${ago(c.atMs, now)}${err}`);
-    }
-  }
-
-  return lines.join("\n");
+  return [...lines, ...keyLines(keyRows(s), now)].join("\n");
 }
 
 /** Ask the running server for its status; undefined when none answers. */
@@ -136,6 +157,13 @@ const signal = (pid: number, sig: NodeJS.Signals): boolean => {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const isOurs = (pid: number): boolean => pidAlive(pid) && looksLikeServer(pid);
+
+/** Polls every `stepMs` until `pid` has exited or the clock reaches `end`. */
+async function waitGone(pid: number, end: number, stepMs: number): Promise<void> {
+  while (Date.now() < end && pidAlive(pid)) await sleep(stepMs);
+}
+
 const clearFiles = () => {
   for (const stem of [SERVER_STEM, UPSTREAM_STEM]) {
     rmSync(pidFile(stem), { force: true });
@@ -153,7 +181,7 @@ export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?
   // a TS server behind obd outlives an obd that was killed or crashed: it is stopped the same way, or the next start runs a second one
   const behind = readServerPid(UPSTREAM_STEM);
   const found = await findServer();
-  const pid = found ?? (behind !== undefined && pidAlive(behind) && looksLikeServer(behind) ? behind : undefined);
+  const pid = found ?? (behind !== undefined && isOurs(behind) ? behind : undefined);
   const upstreamOnly = found === undefined && pid !== undefined;
 
   if (pid === undefined) {
@@ -169,15 +197,13 @@ export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?
     signal(pid, "SIGTERM");
     const end = Date.now() + (o.graceMs ?? 15_000);
 
-    while (Date.now() < end && pidAlive(pid)) await sleep(100);
+    await waitGone(pid, end, 100);
 
     if (pidAlive(pid)) {
       if (!o.escalate) return false;
       say(`server ${pid} did not exit; killing it`);
       signal(pid, "SIGKILL");
-      const killEnd = Date.now() + 5_000;
-
-      while (Date.now() < killEnd && pidAlive(pid)) await sleep(50);
+      await waitGone(pid, Date.now() + 5_000, 50);
 
       if (pidAlive(pid)) return false;
       clearFiles();

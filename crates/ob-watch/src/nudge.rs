@@ -21,7 +21,7 @@ pub struct NudgeSettings {
 }
 
 /// What to do about one unit's need-set.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "act", rename_all = "lowercase")]
 pub enum NudgeDecision {
     /// Send the nudge.
@@ -36,6 +36,7 @@ pub enum NudgeDecision {
 }
 
 /// Whether to send `hash` now, wait, or stop nagging and flag the PR.
+#[must_use]
 pub fn decide_nudge(
     rec: Option<&NudgeRecord>,
     hash: &str,
@@ -66,11 +67,14 @@ pub fn decide_nudge(
 }
 
 /// The record after sending `hash` at `now_iso`: the count grows while the need-set stays the same.
+#[must_use]
 pub fn record_sent(rec: Option<&NudgeRecord>, hash: &str, now_iso: &str) -> NudgeRecord {
     NudgeRecord {
         hash: hash.to_owned(),
         at: now_iso.to_owned(),
-        count: rec.filter(|r| r.hash == hash).map_or(1, |r| r.count + 1),
+        count: rec
+            .filter(|rec| rec.hash == hash)
+            .map_or(1, |rec| rec.count.saturating_add(1)),
         flagged: None,
         failed_at: None,
         prs: None,
@@ -131,7 +135,10 @@ fn main_note(role: &MainRole) -> String {
 
 /// The message sent to a workspace, one line (the multiplexer submits on a newline). Layers are listed bottom to top.
 pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
-    let needy: Vec<&NudgeLayer> = layers.iter().filter(|l| !l.needs.is_empty()).collect();
+    let needy: Vec<&NudgeLayer> = layers
+        .iter()
+        .filter(|layer| !layer.needs.is_empty())
+        .collect();
     let stack = layers.len() > 1;
     let lead = if stack {
         format!(
@@ -142,22 +149,24 @@ pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
     } else {
         format!(
             "{} needs you",
-            needy.first().map_or("undefined", |l| l.url.as_str())
+            needy
+                .first()
+                .map_or("undefined", |layer| layer.url.as_str())
         )
     };
     let list: Vec<String> = needy
         .iter()
         .enumerate()
-        .map(|(i, l)| {
-            let parts = l
+        .map(|(index, layer)| {
+            let parts = layer
                 .needs
                 .iter()
                 .enumerate()
-                .map(|(j, n)| format!("({}) {}", j + 1, n.text))
+                .map(|(position, need)| format!("({}) {}", position.saturating_add(1), need.text))
                 .collect::<Vec<_>>()
                 .join("; ");
             if stack {
-                format!("[{}] {}: {parts}", i + 1, l.url)
+                format!("[{}] {}: {parts}", index.saturating_add(1), layer.url)
             } else {
                 parts
             }
@@ -172,7 +181,7 @@ pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
         "Then merge the default branch, resolve the bot review comments, run checks with `overbridge check`, push, and report what is left.".to_owned(),
     ]
     .into_iter()
-    .filter(|p| !p.is_empty())
+    .filter(|part| !part.is_empty())
     .collect::<Vec<_>>()
     .join(" ")
 }
@@ -189,13 +198,13 @@ pub struct MainCandidate {
 /// The workspace routed to fix a break on one repo: the one already routed when it still has the failure, else the lowest PR.
 pub fn route_main_fix(candidates: &[MainCandidate], previous: Option<&str>) -> Option<String> {
     previous
-        .filter(|p| candidates.iter().any(|c| c.ws == *p))
+        .filter(|ws_name| candidates.iter().any(|cand| cand.ws == *ws_name))
         .map(str::to_owned)
         .or_else(|| {
             candidates
                 .iter()
-                .min_by(|a, b| a.pr.cmp(&b.pr).then_with(|| a.ws.cmp(&b.ws)))
-                .map(|c| c.ws.clone())
+                .min_by(|left, right| left.pr.cmp(&right.pr).then_with(|| left.ws.cmp(&right.ws)))
+                .map(|cand| cand.ws.clone())
         })
 }
 
@@ -214,27 +223,30 @@ pub struct Holder {
 
 /// Which of two workspaces holding the same PR keeps it: the one the watch holds, then the one covering more PRs
 /// (a stack over a single layer), then an active agent over an idle one, then the name.
-pub fn holder_order(a: &Holder, b: &Holder) -> Ordering {
-    b.watched
-        .cmp(&a.watched)
-        .then_with(|| b.prs.len().cmp(&a.prs.len()))
-        .then_with(|| a.idle.cmp(&b.idle))
-        .then_with(|| a.ws.cmp(&b.ws))
+#[must_use]
+pub fn holder_order(left: &Holder, right: &Holder) -> Ordering {
+    right
+        .watched
+        .cmp(&left.watched)
+        .then_with(|| right.prs.len().cmp(&left.prs.len()))
+        .then_with(|| left.idle.cmp(&right.idle))
+        .then_with(|| left.ws.cmp(&right.ws))
 }
 
 /// The workspaces among `holders` (all one repo) that duplicate another: every PR they hold another keeps. Each maps to the one it duplicates.
+#[must_use]
 pub fn duplicates_of(holders: &[Holder]) -> BTreeMap<String, String> {
     let mut sorted: Vec<&Holder> = holders.iter().collect();
-    sorted.sort_by(|a, b| holder_order(a, b));
+    sorted.sort_by(|left, right| holder_order(left, right));
     sorted
         .iter()
         .enumerate()
-        .filter_map(|(i, h)| {
+        .filter_map(|(index, holder)| {
             sorted
                 .iter()
-                .take(i)
-                .find(|k| k.ws != h.ws && h.prs.is_subset(&k.prs))
-                .map(|k| (h.ws.clone(), k.ws.clone()))
+                .take(index)
+                .find(|other| other.ws != holder.ws && holder.prs.is_subset(&other.prs))
+                .map(|other| (holder.ws.clone(), other.ws.clone()))
         })
         .collect()
 }
@@ -308,10 +320,10 @@ mod tests {
             url: format!("https://github.com/o/r/pull/{pr}"),
             needs: texts
                 .iter()
-                .map(|t| Need {
+                .map(|text| Need {
                     kind: NeedKind::Ci,
-                    key: (*t).into(),
-                    text: (*t).into(),
+                    key: (*text).into(),
+                    text: (*text).into(),
                 })
                 .collect(),
         }
@@ -362,28 +374,45 @@ mod tests {
 
     #[test]
     fn routing_keeps_the_previous_fixer_else_the_lowest_pr() {
-        let c = [cand("b", 5), cand("a", 5), cand("c", 9)];
-        assert_eq!(route_main_fix(&c, Some("c")).as_deref(), Some("c"));
-        assert_eq!(route_main_fix(&c, Some("gone")).as_deref(), Some("a"));
-        assert_eq!(route_main_fix(&c, None).as_deref(), Some("a"));
+        let cand = [cand("b", 5), cand("a", 5), cand("c", 9)];
+        assert_eq!(route_main_fix(&cand, Some("c")).as_deref(), Some("c"));
+        assert_eq!(route_main_fix(&cand, Some("gone")).as_deref(), Some("a"));
+        assert_eq!(route_main_fix(&cand, None).as_deref(), Some("a"));
         assert_eq!(route_main_fix(&[], None), None);
     }
 
-    fn holder(ws: &str, prs: &[u64], idle: bool, watched: bool) -> Holder {
+    /// A holder whose agent is busy and whose PRs are not watched.
+    fn holder(ws: &str, prs: &[u64]) -> Holder {
         Holder {
             ws: ws.into(),
             prs: prs.iter().copied().collect(),
-            idle,
-            watched,
+            idle: false,
+            watched: false,
+        }
+    }
+
+    /// A holder whose agent is idle.
+    fn idle_holder(ws: &str, prs: &[u64]) -> Holder {
+        Holder {
+            idle: true,
+            ..holder(ws, prs)
+        }
+    }
+
+    /// A holder whose agent is idle and whose PRs are watched.
+    fn watched_holder(ws: &str, prs: &[u64]) -> Holder {
+        Holder {
+            watched: true,
+            ..idle_holder(ws, prs)
         }
     }
 
     #[test]
     fn a_stack_keeps_the_prs_a_single_layer_also_holds() {
         let holders = [
-            holder("single", &[2], false, false),
-            holder("stack", &[1, 2, 3], true, false),
-            holder("other", &[9], true, false),
+            holder("single", &[2]),
+            idle_holder("stack", &[1, 2, 3]),
+            idle_holder("other", &[9]),
         ];
         assert_eq!(
             duplicates_of(&holders),
@@ -393,10 +422,7 @@ mod tests {
 
     #[test]
     fn the_watched_workspace_beats_an_active_one() {
-        let holders = [
-            holder("active", &[4], false, false),
-            holder("watched", &[4], true, true),
-        ];
+        let holders = [holder("active", &[4]), watched_holder("watched", &[4])];
         assert_eq!(
             duplicates_of(&holders),
             BTreeMap::from([("active".to_owned(), "watched".to_owned())])

@@ -1,4 +1,4 @@
-//! `overbridge ext <skill> <phase>` and `overbridge ext list`: the skill extension files (`src/ext.ts`).
+//! `overbridge ext <skill> <phase>` and `overbridge ext list`: the skill extension files.
 //!
 //! A file is `<dir>/<skill>/<phase>.md`; `<dir>/all/<phase>.md` applies to every skill. The dirs are the root config's
 //! `skill-extensions` (absolute, `~/`, or relative to the root), then the repo's `.overbridge/ext`.
@@ -12,48 +12,69 @@ use crate::git::Git;
 
 const REPO_EXT_DIR: &str = ".overbridge/ext";
 
-/// What TypeScript prints, or None to leave it to TypeScript (a usage line, an invalid name, an unreadable config or file).
-pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Option<String> {
-    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
+const USAGE: &str = "usage: overbridge ext <skill> <phase> | overbridge ext list";
+
+/// What `ext` prints, or the message it fails with.
+///
+/// # Errors
+///
+/// The root config cannot be read, or the arguments or extension files are invalid.
+pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Result<String, String> {
+    let layers =
+        load_root_layers(&env.root.join("config.yml")).map_err(|failure| failure.to_string())?;
     let configured: Vec<String> = layers
         .to_json()
-        .get("skillExtensions")?
-        .as_array()?
+        .get("skillExtensions")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "skill-extensions is not a list".to_owned())?
         .iter()
-        .map(|d| d.as_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .map(|data| data.as_str().map(str::to_owned))
+        .collect::<Option<_>>()
+        .ok_or_else(|| "skill-extensions holds a value that is not text".to_owned())?;
     let mut dirs = Vec::new();
 
-    for d in &configured {
-        dirs.push(expand(&env.root, d, home.filter(|h| !h.is_empty())?));
+    for data in &configured {
+        dirs.push(expand(
+            &env.root,
+            data,
+            home.filter(|head| !head.is_empty())
+                .ok_or_else(|| "HOME is not set".to_owned())?,
+        ));
     }
     if let Some(top) = git.toplevel(&env.cwd) {
         dirs.push(normalize(&top.join(REPO_EXT_DIR)));
     }
 
     match args {
-        ["list", ..] => Some(all_extensions(&dirs).iter().fold(
-            String::new(),
-            |mut out, (skill, phase, file)| {
-                out.push_str(skill);
-                out.push(' ');
-                out.push_str(phase);
-                out.push('\t');
-                out.push_str(file.to_str().unwrap_or_default());
-                out.push('\n');
-                out
-            },
-        )),
-        [skill, phase, ..] => render(&extension_files(skill, phase, &dirs)?),
-        _ => None,
+        ["list", ..] => {
+            Ok(all_extensions(&dirs)
+                .iter()
+                .fold(String::new(), |mut out, (skill, phase, file)| {
+                    out.push_str(skill);
+                    out.push(' ');
+                    out.push_str(phase);
+                    out.push('\t');
+                    out.push_str(file.to_str().unwrap_or_default());
+                    out.push('\n');
+                    out
+                }))
+        }
+        [skill, phase, ..] => {
+            let files = extension_files(skill, phase, &dirs)?;
+
+            render(&files)
+        }
+        _ => Err(USAGE.to_owned()),
     }
 }
 
 /// `~` and `~/x` against `home`, an absolute dir as it is, any other against the root.
 fn expand(root: &Path, dir: &str, home: &str) -> PathBuf {
     if let Some(rest) = dir.strip_prefix("~/") {
-        normalize(&Path::new(home).join(rest))
-    } else if dir == "~" {
+        return normalize(&Path::new(home).join(rest));
+    }
+
+    if dir == "~" {
         normalize(Path::new(home))
     } else if Path::new(dir).is_absolute() {
         PathBuf::from(dir)
@@ -63,23 +84,26 @@ fn expand(root: &Path, dir: &str, home: &str) -> PathBuf {
 }
 
 /// `path.join`'s normalisation: no `.`, `..` or doubled separators.
-fn normalize(p: &Path) -> PathBuf {
-    absolute(Path::new("/"), p)
+fn normalize(part: &Path) -> PathBuf {
+    absolute(Path::new("/"), part)
 }
 
-fn valid_name(s: &str) -> bool {
-    let mut bytes = s.bytes();
+fn valid_name(string: &str) -> bool {
+    let mut bytes = string.bytes();
 
     bytes
         .next()
-        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// The files for `skill` at `phase`, in the order to read them; None for an invalid name.
-fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Vec<PathBuf>> {
-    if !valid_name(skill) || !valid_name(phase) {
-        return None;
+/// The files for `skill` at `phase`, in the order to read them; an invalid name is an error.
+fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    if !valid_name(skill) {
+        return Err(format!("invalid skill name '{skill}'"));
+    }
+    if !valid_name(phase) {
+        return Err(format!("invalid phase name '{phase}'"));
     }
     let names: &[&str] = if skill == "all" {
         &["all"]
@@ -87,16 +111,15 @@ fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Vec<Pat
         &["all", skill]
     };
 
-    Some(
-        dirs.iter()
-            .flat_map(|dir| {
-                names
-                    .iter()
-                    .map(move |n| normalize(&dir.join(n).join(format!("{phase}.md"))))
-            })
-            .filter(|f| f.is_file())
-            .collect(),
-    )
+    Ok(dirs
+        .iter()
+        .flat_map(|dir| {
+            names
+                .iter()
+                .map(move |count| normalize(&dir.join(count).join(format!("{phase}.md"))))
+        })
+        .filter(|handle| handle.is_file())
+        .collect())
 }
 
 /// Every extension file under `dirs` as (skill, phase, file), in read order.
@@ -108,60 +131,65 @@ fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
             continue;
         };
 
-        for skill in skills.iter().filter(|s| valid_name(s)) {
-            let Some(files) = sorted_names(&dir.join(skill)) else {
-                continue;
-            };
-
-            for f in files {
-                let Some(phase) = f.strip_suffix(".md") else {
-                    continue;
-                };
-
-                if valid_name(phase) {
-                    out.push((
-                        skill.clone(),
-                        phase.to_owned(),
-                        normalize(&dir.join(skill).join(&f)),
-                    ));
-                }
-            }
+        for skill in skills.iter().filter(|string| valid_name(string)) {
+            out.extend(skill_extensions(dir, skill));
         }
     }
 
     out
 }
 
+/// The extension files of one `skill` under `dir` as (skill, phase, file), in read order.
+fn skill_extensions(dir: &Path, skill: &str) -> Vec<(String, String, PathBuf)> {
+    let Some(files) = sorted_names(&dir.join(skill)) else {
+        return Vec::new();
+    };
+
+    files
+        .into_iter()
+        .filter_map(|handle| {
+            let phase = handle.strip_suffix(".md").filter(|name| valid_name(name))?;
+
+            Some((
+                skill.to_owned(),
+                phase.to_owned(),
+                normalize(&dir.join(skill).join(&handle)),
+            ))
+        })
+        .collect()
+}
+
 /// The entry names of `dir`, sorted as JavaScript's default sort does for ASCII names (a name that is not UTF-8 is not a valid one, so it is dropped); None when it cannot be read.
 fn sorted_names(dir: &Path) -> Option<Vec<String>> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .ok()?
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|err| err.ok()?.file_name().into_string().ok())
         .collect();
     names.sort();
 
     Some(names)
 }
 
-/// Each file's text under a comment naming it, joined by a blank line; None for a file that is not UTF-8.
-fn render(files: &[PathBuf]) -> Option<String> {
+/// Each file's text under a comment naming it, joined by a blank line; a file that is not UTF-8 is an error.
+fn render(files: &[PathBuf]) -> Result<String, String> {
     let mut parts = Vec::new();
 
-    for f in files {
-        let text = std::fs::read_to_string(f).ok()?;
+    for handle in files {
+        let text = std::fs::read_to_string(handle)
+            .map_err(|failure| format!("{}: {failure}", handle.display()))?;
         parts.push(format!(
             "<!-- overbridge ext: {} -->\n{}\n",
-            f.to_str()?,
+            handle.display(),
             trim_end(&text)
         ));
     }
 
-    Some(parts.join("\n"))
+    Ok(parts.join("\n"))
 }
 
 /// `String.prototype.trimEnd`: JavaScript's whitespace, which has U+FEFF but not U+0085.
-fn trim_end(s: &str) -> &str {
-    s.trim_end_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+fn trim_end(string: &str) -> &str {
+    string.trim_end_matches(|ch: char| ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}'))
 }
 
 #[cfg(test)]

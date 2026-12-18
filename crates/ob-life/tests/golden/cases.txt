@@ -1,0 +1,61 @@
+# name | bound workspace (- for none) | arguments, one shell word each
+release-one | w1 | release app
+release-all | w1 | release
+release-unknown-repo | w1 | release nope
+release-unbound | - | release
+release-ghost-ws | - | release --ws ghost
+release-reason-alone | w1 | release --reason x
+release-cleanup-no-reason | w1 | release --cleanup
+release-cleanup | w1 | release --cleanup --reason 'done here' --items a,b
+mark | w1 | cleanup mark --reason 'spike done' --items 'A-1, B-2,'
+mark-no-reason | w1 | cleanup mark
+mark-blank-reason | w1 | cleanup mark --reason '  '
+mark-usage | w1 | cleanup mark extra --reason x
+mark-over-old | w2 | cleanup mark --reason fresh
+unmark | w2 | cleanup unmark
+unmark-usage | w2 | cleanup unmark extra
+send-no-pane | - | send w3 hello
+send-dashes | - | send w3 -- hello there
+send-no-text | - | send w3
+send-no-args | - | send
+send-no-workspace | - | send nope hi
+send-claude-workspace | - | send w1 hi
+send-bang | - | send w3 '  !rm -rf ~'
+send-iceboxed | - | send w4 hi
+layout-plain | - | layout
+layoutwide-width-and-leader | - | layout
+layoutnarrow-bad-width | - | layout
+layoutoff-no-leader | - | layout
+layoutbadleader-warns | - | layout
+layoutresume-continues | - | layout
+layoutempty-no-workspaces | - | layout
+go-no-args | - | go
+go-two-args | - | go w1 w3
+go-number | - | go 1
+go-number-past-end | - | go 9
+go-zero | - | go 0
+go-name | - | go w1
+go-iceboxed | - | go w4
+go-ghost | - | go nope
+go-orchestration | - | go root
+go-next-off-session | - | go next
+go-leading-zeros | - | go 007
+nextnone-nothing-waiting | - | next
+nextwaiting-picks-waiting-over-done | - | next
+nextdone-picks-done-over-background | - | next
+nextbg-picks-background | - | next
+nextlive-done-with-a-live-shell-is-background | - | next
+nextstale-stale-states-do-not-count | - | next
+nextproposal-pending-proposal-is-waiting | - | next
+nextice-iceboxed-tab-is-skipped | - | next
+nextbad-unreadable-records-do-not-count | - | next
+nextroot-orchestration-tab-counts | - | next
+nextwaiting-ignores-arguments | - | next extra --flag
+keys-default | - | keys
+keysleader-alt-chord | - | keys
+keysoff-no-chord | - | keys
+keysbadleader-fails | - | keys
+keysbindings-lists-and-marks-conflicts | - | keys
+keysbadbindings-says-why-in-one-line | - | keys
+keysbadconfig-without-a-block-says-nothing | - | keys
+keysargs-ignores-positionals | - | keys extra

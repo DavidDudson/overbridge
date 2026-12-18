@@ -5,9 +5,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::exec::{ChildExec, FileSpill};
+use crate::exec::{FileSpill, Subprocess};
 use crate::json::Json;
-use crate::native::{NATIVE_VAR, NativeExec, enabled};
+use crate::native::{InProcess, NATIVE_VAR, enabled};
 use crate::serve::serve;
 use crate::server::{Server, Who};
 use crate::table::Table;
@@ -19,8 +19,9 @@ pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
 pub const DEFAULT_TS_CLI: &str = "overbridge";
 
 /// Which kind of caller this process serves, from the environment Claude gave it: a tab with no workspace is the orchestrator.
+#[must_use]
 pub fn who_is(tab: Option<&str>, name: Option<&str>) -> Who {
-    let set = |v: Option<&str>| v.is_some_and(|s| !s.is_empty());
+    let set = |value: Option<&str>| value.is_some_and(|text| !text.is_empty());
 
     if set(tab) && !set(name) {
         Who::Orchestrator
@@ -34,7 +35,7 @@ pub fn marker_key(tab: Option<&str>, name: Option<&str>) -> String {
     [name, tab]
         .into_iter()
         .flatten()
-        .find(|s| !s.is_empty())
+        .find(|text| !text.is_empty())
         .map_or_else(String::new, String::from)
 }
 
@@ -42,7 +43,13 @@ fn marker_path(meta: &Path, key: &str) -> PathBuf {
     meta.join("agent").join(format!("{key}.mcp"))
 }
 
-/// Record that this session's tool server (process `pid`) is up. The guard bans the CLI in Bash only while a marker names a live server.
+/// Record that this session's tool server (process `pid`) is up.
+///
+/// The guard bans the CLI in Bash only while a marker names a live server.
+///
+/// # Errors
+///
+/// Returns the I/O error when the marker directory or file cannot be written.
 pub fn write_marker(meta: &Path, key: &str, pid: u32) -> io::Result<()> {
     let path = marker_path(meta, key);
 
@@ -58,8 +65,8 @@ pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
     let path = marker_path(meta, key);
     let mine = fs::read_to_string(&path)
         .ok()
-        .and_then(|t| Json::parse(&t).ok())
-        .is_some_and(|v| v.get("pid") == Some(&Json::Num(f64::from(pid))));
+        .and_then(|item| Json::parse(&item).ok())
+        .is_some_and(|value| value.get("pid") == Some(&Json::Num(f64::from(pid))));
 
     if mine {
         // already gone is fine: the goal is no marker
@@ -67,20 +74,20 @@ pub fn clear_marker(meta: &Path, key: &str, pid: u32) {
     }
 }
 
-/// The meta directory: `<OVERBRIDGE_ROOT, WS_ROOT or ~/workspaces>/.overbridge`.
+/// The meta directory: `<OVERBRIDGE_ROOT or ~/workspaces>/.overbridge`.
 pub fn meta_dir() -> Option<PathBuf> {
     let root = std::env::var_os("OVERBRIDGE_ROOT")
-        .or_else(|| std::env::var_os("WS_ROOT"))
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("workspaces")))?;
+        .or_else(|| std::env::var_os("HOME").map(|head| PathBuf::from(head).join("workspaces")))?;
 
     Some(root.join(".overbridge"))
 }
 
 /// The TypeScript CLI to run: `OVERBRIDGE_TS` (an empty value counts as unset), else `overbridge`.
+#[must_use]
 pub fn ts_program() -> OsString {
     std::env::var_os(TS_CLI_VAR)
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
         .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
 }
 
@@ -89,6 +96,11 @@ fn env_text(key: &str) -> Option<String> {
 }
 
 /// Serve stdin to stdout as this process's caller, running each call through `exec` until stdin closes.
+///
+/// # Errors
+///
+/// Returns a message when the embedded tool table does not load, the marker cannot be written, or reading stdin or
+/// writing stdout fails.
 pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
     let table = Table::embedded()?;
     let server = Server::new(table, exec, Box::new(FileSpill::from_env()));
@@ -98,13 +110,13 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
     let marker = if key.is_empty() {
         None
     } else {
-        meta_dir().map(|m| (m, key))
+        meta_dir().map(|module| (module, key))
     };
     let pid = std::process::id();
 
     if let Some((meta, key)) = &marker {
         write_marker(meta, key, pid)
-            .map_err(|e| format!("cannot write the tool-server marker: {e}"))?;
+            .map_err(|err| format!("cannot write the tool-server marker: {err}"))?;
     }
 
     let outcome = serve(&server, who, io::stdin().lock(), io::stdout());
@@ -113,15 +125,19 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
         clear_marker(meta, key, pid);
     }
 
-    outcome.map_err(|e| format!("stdio: {e}"))
+    outcome.map_err(|err| format!("stdio: {err}"))
 }
 
 /// `run_stdio` with the CLI run as a child process.
+///
+/// # Errors
+///
+/// Returns the same errors as `run_stdio`.
 pub fn run_child() -> Result<(), String> {
-    let child = Box::new(ChildExec::new(ts_program()));
+    let child = Box::new(Subprocess::new(ts_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
-    run_stdio(Box::new(NativeExec::new(meta_dir(), commands, child)))
+    run_stdio(Box::new(InProcess::new(meta_dir(), commands, child)))
 }
 
 #[cfg(test)]

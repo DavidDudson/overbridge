@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { JsonObject } from "../src/json";
-import { conflictOf, contextKeyOf, CONTEXT_VERSION, isFresh, parseContext, readBundle, renderContext, UNPROBED_TTL_MS, viewOf, type GitResult, type PrContext } from "../src/pr-context";
+import { conflictOf, contextKeyOf, CONTEXT_VERSION, isFresh, parseContext, readBundle, UNPROBED_TTL_MS, type GitResult, type PrContext } from "../src/pr-context";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -181,27 +181,6 @@ describe("isFresh", () => {
 
 describe("render and storage", () => {
   const b = bundle();
-
-  test("compact view cuts long bodies, full keeps them", () => {
-    const long = bundle({ threads: [{ ...b.threads[0]!, comments: [{ ...b.threads[0]!.comments[0]!, body: "x".repeat(2000) }] }] });
-    const compact = JSON.stringify(viewOf(long, { full: false, ageMs: 5000 }));
-    const full = JSON.stringify(viewOf(long, { full: true, ageMs: 5000 }));
-    expect(compact.length).toBeLessThan(full.length);
-    expect(compact).toContain("--full");
-    expect(full).toContain("x".repeat(2000));
-  });
-
-  test("text names the thread ids, the failing check and its age", () => {
-    const text = renderContext(b, { full: false, ageMs: 5000 });
-    expect(text).toContain("T1 src/a.ts:12 [bot]");
-    expect(text).toContain("build (FAILURE)");
-    expect(text).toContain("boom");
-    expect(text).toContain("read 5s ago");
-  });
-
-  test("a stale bundle says why", () => {
-    expect(renderContext(b, { full: false, ageMs: 600_000, note: "stale: rate limited" })).toContain("(stale: rate limited)");
-  });
 
   test("readBundle round-trips and refuses another version or a broken file", () => {
     expect(readBundle(JSON.stringify(b))).toEqual(b);

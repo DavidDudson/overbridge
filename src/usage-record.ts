@@ -61,7 +61,7 @@ export interface RecordDeps {
   limits: () => Limits | undefined;
 }
 
-export const defaultRecordDeps = (): RecordDeps => ({
+const defaultRecordDeps = (): RecordDeps => ({
   store: usageStore(),
   stateFile: statePath(),
   intervalMs: Math.max(rootPerf().usageIntervalSeconds, USAGE_PASS_MS / 1000) * 1000,
