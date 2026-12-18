@@ -4963,6 +4963,7 @@ name = "ob-life"
 version = "2.0.0"
 dependencies = [
  "ob-apps",
+ "ob-check",
  "ob-checkq",
  "ob-cli",
  "ob-fs",

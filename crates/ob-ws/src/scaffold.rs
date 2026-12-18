@@ -12,7 +12,8 @@ use std::time::Duration;
 use ob_config::{Json, RootLayers, load_config_file, load_root_layers, registry, resolve_config};
 
 use crate::agent_settings::{
-    HookSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks, workspace_settings,
+    HookSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks, plugins_settings_file,
+    workspace_settings,
 };
 use crate::agy::{AgyScaffold, REQUIRED_SKILLS, agy_skills, scaffold_agy};
 use crate::brief::{
@@ -26,6 +27,9 @@ use crate::plugins::{
 
 /// The agent gate's wait when the root config does not load (the config default).
 const DEFAULT_GATE_WAIT_SECONDS: u64 = 600;
+
+/// The plugin settings in the meta folder.
+const PLUGINS_FILE: &str = "plugins.settings.json";
 
 /// How long the git call that finds a repo's exclude file may run.
 const EXCLUDE_LIMIT: Duration = Duration::from_secs(30);
@@ -247,6 +251,29 @@ fn write_claude_settings(
     }
 
     Ok(())
+}
+
+/// (Re)write the plugin settings a workspace Claude loads with `--settings` and return their path (`scaffoldPlugins` in `src/scaffold.ts`).
+///
+/// Claude ignores a project's marketplaces in a folder it does not trust, so the agent gets them here as well as in its settings.json.
+/// The file is written through a temp file and a rename: every tab's Claude launches at once, and none may read a half-written one.
+///
+/// # Errors
+/// The file could not be written.
+pub fn scaffold_plugins(
+    site: &ScaffoldSite<'_>,
+    warn: &dyn Fn(&str),
+) -> Result<PathBuf, ScaffoldError> {
+    let layers: Result<RootLayers, String> =
+        load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
+    let plugins = workspace_plugins(site, &layers, warn);
+    let file = site.root.join(".overbridge").join(PLUGINS_FILE);
+    let temp = file.with_extension(format!("json.{}.tmp", std::process::id()));
+
+    write(&temp, &plugins_settings_file(&plugins))?;
+    fs::rename(&temp, &file).map_err(ScaffoldError::of)?;
+
+    Ok(file)
 }
 
 /// A scaffold file that could not be written, or an agent file that could not be set up.
