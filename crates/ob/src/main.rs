@@ -1,6 +1,6 @@
 //! `ob`: runs a ported command in Rust and hands every other command to the TypeScript CLI.
 
-use std::io::Write as _;
+use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
@@ -220,7 +220,17 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     code
 }
 
-/// Run `guard ls` or `guard show` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Print `question` and read the user's answer from stdin: only a `y` is a yes.
+fn ask(question: &str) -> bool {
+    // a closed stdout cannot be reported anywhere, and no answer is a no
+    write!(std::io::stdout(), "{question}").unwrap_or_default();
+    std::io::stdout().flush().unwrap_or_default();
+    let mut line = String::new();
+
+    std::io::stdin().lock().read_line(&mut line).is_ok() && line.trim().eq_ignore_ascii_case("y")
+}
+
+/// Run `guard` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -238,15 +248,26 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
         .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())?;
     let meta = env.meta();
     let config_file = env.root.join("config.yml");
+    let tab = std::env::var("OVERBRIDGE_TAB").ok();
+    let who = ob_guardprop::caller(
+        &env.root,
+        &meta,
+        &env.cwd,
+        env.name.as_deref(),
+        tab.as_deref(),
+    );
+    let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     let reply = ob_guardprop::run(
         &words,
         &ob_guardprop::Env {
             meta: &meta,
             config_file: &config_file,
             now_ms,
-            ws: None,
-            admin: false,
-            under_agent: false,
+            ws: who.ws.as_deref(),
+            admin: who.admin,
+            under_agent: ob_proc::under_agent(),
+            interactive: terminal,
+            confirm: ask,
             new_id: ob_guardprop::random_id,
         },
     )?;

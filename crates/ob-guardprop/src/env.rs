@@ -22,6 +22,10 @@ pub struct Env<'env> {
     pub admin: bool,
     /// Whether an agent runs the call, rather than the user at a terminal.
     pub under_agent: bool,
+    /// Whether stdin and stdout are a terminal the user can answer on.
+    pub interactive: bool,
+    /// Ask the user `question` and say whether they answered yes.
+    pub confirm: fn(&str) -> bool,
     /// A new proposal id: 32 lowercase hex digits.
     pub new_id: fn() -> String,
 }
