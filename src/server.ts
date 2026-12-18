@@ -6,6 +6,8 @@ import { Cache, type CacheStats, errorText, type Served } from "./server-cache";
 import { helloFrame } from "./gui-model";
 import { startGuiWatch } from "./gui-watch-run";
 import { realViewReaders } from "./gui-views-run";
+import type { SpawnSpec } from "./spawn-spec";
+import { realAgentSpawn } from "./spawn-spec-run";
 import { type ViewReaders, viewOf } from "./gui-views";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
 import { BUILD_HEADER, call, holdTracker, inodeOf, obdBinary, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, serveStem, spawnObd, stoppingFile, socketPath, takePidFile, UPSTREAM_STEM, VERSION_HEADER } from "./server-net";
@@ -141,6 +143,8 @@ export interface HandlerDeps {
   workerFileGone?: () => boolean;
   /** The readers behind `GET /view/<path>`, the GUI's JSON view models. Absent: the route answers 404. */
   views?: ViewReaders;
+  /** What a GUI-hosted terminal runs for a workspace's agent (`GET /ws/<ws>/spawn/agent`). Absent: the route answers 404. */
+  agentSpawn?: (ws: string) => Promise<SpawnSpec>;
   /** Called when a client of a newer build calls, or the server's code is gone: finish what is running, then exit. */
   onVersionMismatch: () => void;
   /** Sees every key the events hub publishes. Behind obd, which holds the open streams, it forwards the key there. */
@@ -385,6 +389,25 @@ const viewRoute: Route = (r, req, url) => {
   }
 };
 
+const spawnRoute: Route = (r, req, url) => {
+  const spawn = /^\/ws\/([^/]+)\/spawn\/agent$/.exec(url.pathname);
+  const { agentSpawn } = r.deps;
+
+  if (req.method !== "GET" || !spawn || !agentSpawn) return undefined;
+
+  let ws: string;
+
+  try {
+    ws = decodeURIComponent(spawn[1]!);
+  } catch {
+    return json(400, { error: "bad workspace name" });
+  }
+
+  if (!NAME_RE.test(ws) || !r.deps.workspaceExists(ws)) return json(404, { error: `no workspace ${ws}` });
+
+  return agentSpawn(ws).then((spec) => json(200, spec), (e) => failed(url.pathname, e));
+};
+
 // a sidebar asks this to learn the server runs the sweep, so it skips its own
 const sweepRoute: Route = (r, req, url) => (req.method === "GET" && url.pathname === "/sweep" && r.deps.sweepStats ? json(200, { owner: true, ...r.deps.sweepStats() }) : undefined);
 
@@ -572,7 +595,7 @@ const topRoute: Route = (r, req, url) => {
 };
 
 /** In the order they are tried; the first that claims the request answers it. */
-const ROUTES: readonly Route[] = [statusRoute, eventsRoute, viewRoute, sweepRoute, perfRoute, watchExpireRoute, watchWakeRoute, worklistRoute, prChecksRoute, prContextRoute, ghReadRoute, ciLogsRoute, ghInvalidateRoute, prListRoute, topRoute];
+const ROUTES: readonly Route[] = [statusRoute, eventsRoute, viewRoute, spawnRoute, sweepRoute, perfRoute, watchExpireRoute, watchWakeRoute, worklistRoute, prChecksRoute, prContextRoute, ghReadRoute, ciLogsRoute, ghInvalidateRoute, prListRoute, topRoute];
 
 /** The routes, apart from the socket, so tests call them directly. */
 export function createHandler(deps: HandlerDeps) {
@@ -1173,6 +1196,7 @@ function buildServerHandler(p: HandlerParts) {
     workspaceExists: (ws) => ws in readState().workspaces,
     cacheFileAt: (ws) => readTopCache(ws).at,
     views: realViewReaders(),
+    agentSpawn: realAgentSpawn,
     log: p.log,
     version: overbridgeVersion(),
     buildTime: overbridgeBuildTime(),
