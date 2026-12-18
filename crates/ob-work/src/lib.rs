@@ -135,7 +135,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
                 Ok(()) => Exit::Code(0),
                 Err(_) => Exit::Code(1),
             },
-            ob_cli::Outcome::Fallback => Exit::Code(1),
+            ob_cli::Outcome::Fallback | ob_cli::Outcome::Logged { .. } => Exit::Code(1),
             ob_cli::Outcome::Failed(message) => {
                 drop(writeln!(io.err, "overbridge: {message}"));
                 Exit::Code(1)
@@ -189,7 +189,7 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree, pr and skill are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree, stack, pr and skill are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
@@ -199,6 +199,7 @@ mod tests {
                 "init",
                 "repo",
                 "scratch-tree",
+                "stack",
                 "pr",
                 "prs",
                 "skill",

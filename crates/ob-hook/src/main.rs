@@ -73,7 +73,9 @@ fn permission_gate(env: &Env) -> ExitCode {
         sleep: &|ms| SystemPace.pause(Duration::from_millis(ms)),
     };
 
-    if let Some(text) = ob_hook::permission_gate::run_hook(env, &settings, &String::from_utf8_lossy(&raw), &ports) {
+    if let Some(text) =
+        ob_hook::permission_gate::run_hook(env, &settings, &String::from_utf8_lossy(&raw), &ports)
+    {
         drop(writeln!(std::io::stdout(), "{text}"));
     }
 

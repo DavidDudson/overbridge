@@ -5,6 +5,7 @@
 //! not known here) is "cannot": the output of a native answer is the output TypeScript prints, byte for byte.
 
 pub mod bun_hash;
+mod config_cmd;
 pub mod config_get;
 pub mod env;
 pub mod ext;
@@ -38,7 +39,7 @@ pub use git::{Cli as GitCli, Git};
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[
     &["status"],
-    &["config", "get"],
+    &["config"],
     &["ext"],
     &["worklist", "show"],
     &["logs"],
@@ -55,6 +56,8 @@ pub const PORTED: &[&[&str]] = &[
 pub enum Outcome {
     /// The text to print to stdout; the command succeeded.
     Done(String),
+    /// The text to print to stdout and to stderr; the command succeeded.
+    Logged { stdout: String, stderr: String },
     /// Not answered natively: run the TypeScript CLI with the same arguments.
     Fallback,
     /// The command failed: print `overbridge: <message>` to stderr and exit 1.
@@ -68,7 +71,7 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
         ["status", rest @ ..] => {
             status::parse_flags(rest).and_then(|file| status::render(env, git, file))
         }
-        ["config", "get", rest @ ..] => config_get::get(env, git, rest),
+        ["config", rest @ ..] => return config_cmd::run(env, git, rest),
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => {
             return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)

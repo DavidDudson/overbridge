@@ -53,7 +53,10 @@ fn main() -> Result<()> {
     }
 
     match native(&args) {
-        Some(Ok(text)) => {
+        Some(Ok((text, notes))) => {
+            // a closed stderr cannot be reported anywhere
+            write!(std::io::stderr(), "{notes}").unwrap_or_default();
+
             return std::io::stdout()
                 .write_all(text.as_bytes())
                 .context("cannot write to stdout");
@@ -325,7 +328,7 @@ impl ob_work::Server for Daemon {
 }
 
 /// What a ported command prints, or the message it fails with, when Rust can answer it; None runs the TypeScript CLI.
-fn native(args: &[std::ffi::OsString]) -> Option<Result<String, String>> {
+fn native(args: &[std::ffi::OsString]) -> Option<Result<(String, String), String>> {
     let words: Vec<String> = args
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
@@ -335,7 +338,7 @@ fn native(args: &[std::ffi::OsString]) -> Option<Result<String, String>> {
         && first == "native-tools"
     {
         let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
-        return Some(ob_cli::native_tools::run(&rest));
+        return Some(ob_cli::native_tools::run(&rest).map(|text| (text, String::new())));
     }
 
     let env = Env::from_process()?;
@@ -345,7 +348,8 @@ fn native(args: &[std::ffi::OsString]) -> Option<Result<String, String>> {
     }
 
     match ob_cli::run(&env, &GitCli, &words) {
-        Outcome::Done(text) => Some(Ok(text)),
+        Outcome::Done(text) => Some(Ok((text, String::new()))),
+        Outcome::Logged { stdout, stderr } => Some(Ok((stdout, stderr))),
         Outcome::Failed(message) => Some(Err(message)),
         Outcome::Fallback => None,
     }

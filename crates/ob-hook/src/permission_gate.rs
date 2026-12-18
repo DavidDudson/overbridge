@@ -35,8 +35,10 @@ impl Settings {
     /// Read the `request` block of the root layers' JSON.
     #[must_use]
     pub fn from_json(block: &Value) -> Self {
-        let int = |key: &str, default: u64| block.get(key).and_then(Value::as_u64).unwrap_or(default);
-        let flag = |key: &str, default: bool| block.get(key).and_then(Value::as_bool).unwrap_or(default);
+        let int =
+            |key: &str, default: u64| block.get(key).and_then(Value::as_u64).unwrap_or(default);
+        let flag =
+            |key: &str, default: bool| block.get(key).and_then(Value::as_bool).unwrap_or(default);
         let prompt_timeout_seconds = int("promptTimeoutSeconds", 300);
 
         Self {
@@ -74,7 +76,8 @@ pub fn prompt_output(answer: Answer) -> String {
         Answer::TooLong => json!({ "behavior": "deny", "message": TOO_LONG }),
     };
 
-    json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": decision } }).to_string()
+    json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": decision } })
+        .to_string()
 }
 
 fn clean(text: &str) -> String {
@@ -86,13 +89,26 @@ fn units(text: &str) -> usize {
 }
 
 fn summary_of(input: &Value) -> String {
-    let args = input.get("tool_input").cloned().unwrap_or_else(|| json!({}));
+    let args = input
+        .get("tool_input")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
 
-    clean(&args.get("command").and_then(Value::as_str).map_or_else(|| args.to_string(), str::to_owned))
+    clean(
+        &args
+            .get("command")
+            .and_then(Value::as_str)
+            .map_or_else(|| args.to_string(), str::to_owned),
+    )
 }
 
 fn tool_of(input: &Value) -> String {
-    clean(input.get("tool_name").and_then(Value::as_str).unwrap_or_default())
+    clean(
+        input
+            .get("tool_name")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+    )
 }
 
 /// Whether the call's input is more than the inbox can show: approving a cut-off summary would allow the unseen rest.
@@ -107,7 +123,14 @@ pub fn prompt_argv(input: &Value) -> Vec<String> {
     let tool = tool_of(input);
     let tool = tool.trim_start_matches('-').trim();
 
-    vec![if tool.is_empty() { "unknown-tool".to_owned() } else { tool.to_owned() }, summary_of(input)]
+    vec![
+        if tool.is_empty() {
+            "unknown-tool".to_owned()
+        } else {
+            tool.to_owned()
+        },
+        summary_of(input),
+    ]
 }
 
 /// The clock and the pause the wait runs on.
@@ -133,7 +156,11 @@ pub fn wait_for_answer(read: &dyn Fn() -> Option<Record>, ports: &Ports<'_>) -> 
             Status::Done => return Answer::Allowed,
             Status::Pending => (ports.sleep)(POLL_MS),
             Status::Expired => return Answer::Timeout,
-            Status::Running | Status::Failed | Status::Denied | Status::Refused | Status::Manual => return Answer::Declined,
+            Status::Running
+            | Status::Failed
+            | Status::Denied
+            | Status::Refused
+            | Status::Manual => return Answer::Declined,
         }
     }
 }
@@ -144,18 +171,45 @@ fn workspace_of(env: &Env, input: &Value) -> Option<String> {
         return Some(name);
     }
 
-    let dir = input.get("agent_cwd").or_else(|| input.get("cwd")).and_then(Value::as_str)?;
-    let first = Path::new(dir).strip_prefix(&env.root).ok()?.components().next()?.as_os_str().to_str()?;
+    let dir = input
+        .get("agent_cwd")
+        .or_else(|| input.get("cwd"))
+        .and_then(Value::as_str)?;
+    let first = Path::new(dir)
+        .strip_prefix(&env.root)
+        .ok()?
+        .components()
+        .next()?
+        .as_os_str()
+        .to_str()?;
 
     (!first.starts_with('.')).then(|| first.to_owned())
 }
 
 /// Store `input` as a permission request, wait for the user's answer and give what the hook prints.
-fn ask_user(env: &Env, settings: &Settings, input: &Value, ws: &str, ports: &Ports<'_>) -> Option<String> {
+fn ask_user(
+    env: &Env,
+    settings: &Settings,
+    input: &Value,
+    ws: &str,
+    ports: &Ports<'_>,
+) -> Option<String> {
     let meta = env.meta();
     let origin = origin::read(&meta, ws);
-    let taint = origin.as_ref().map_or_else(|| vec!["no hook record of this turn, so it is treated as tainted".to_owned()], |origin| origin.taint.clone());
-    let cwd = input.get("agent_cwd").or_else(|| input.get("cwd")).and_then(Value::as_str).map(str::to_owned).or_else(|| std::env::current_dir().ok().map(|dir| dir.to_string_lossy().into_owned()))?;
+    let taint = origin.as_ref().map_or_else(
+        || vec!["no hook record of this turn, so it is treated as tainted".to_owned()],
+        |origin| origin.taint.clone(),
+    );
+    let cwd = input
+        .get("agent_cwd")
+        .or_else(|| input.get("cwd"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .or_else(|| {
+            std::env::current_dir()
+                .ok()
+                .map(|dir| dir.to_string_lossy().into_owned())
+        })?;
     let store = Store::new(&meta);
     let new = NewRequest {
         argv: prompt_argv(input),
@@ -170,7 +224,9 @@ fn ask_user(env: &Env, settings: &Settings, input: &Value, ws: &str, ports: &Por
         manual: false,
         kind: Some(Kind::Permission),
     };
-    let record = store.create(&new, &random_id().ok()?, &settings.limits, (ports.now)()).ok()?;
+    let record = store
+        .create(&new, &random_id().ok()?, &settings.limits, (ports.now)())
+        .ok()?;
     let answer = wait_for_answer(&|| store.read(&record.id), ports);
 
     if answer == Answer::Timeout {
@@ -190,7 +246,11 @@ pub fn run_hook(env: &Env, settings: &Settings, stdin: &str, ports: &Ports<'_>) 
     let input: Value = serde_json::from_str(stdin).ok()?;
     let ws = workspace_of(env, &input)?;
 
-    if input.get("tool_name").and_then(Value::as_str).is_some_and(|tool| SELF_PROMPTING.contains(&tool)) {
+    if input
+        .get("tool_name")
+        .and_then(Value::as_str)
+        .is_some_and(|tool| SELF_PROMPTING.contains(&tool))
+    {
         return None;
     }
 
