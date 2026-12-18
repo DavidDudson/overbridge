@@ -570,6 +570,9 @@ const LANE_OF_CARD: Record<CardLane, Lane> = {
   [CardLane.Stopped]: Lane.Stopped,
 };
 
+/** The group its running or waiting checks put `e` in, if any. */
+const checksLane = (e: LaneFacts): Lane | undefined => (e.checks?.running ? Lane.Checking : e.checks?.waiting ? Lane.Waiting : undefined);
+
 /** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
 export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
@@ -587,9 +590,9 @@ export function laneOf(e: LaneFacts): Lane | undefined {
 
   if (wantsYou(e)) return Lane.NeedsYou;
 
-  if (e.checks?.running) return Lane.Checking;
+  const checkLane = checksLane(e);
 
-  if (e.checks?.waiting) return Lane.Waiting;
+  if (checkLane) return checkLane;
 
   if (e.section === Section.Watching) return Lane.Watching;
 
@@ -1462,14 +1465,14 @@ export function gather(readers: SidebarReaders, last: Model): Model {
     attempt("watch", () => readers.watch?.(state), undefined);
   }
 
-  const queue = attempt<QueueView | undefined>("check queue", readers.queue, undefined);
-  const listed = attempt("workspace list", () => readers.entries(order, state, queue), last.list);
+  const listed = attempt("workspace list", () => readers.entries(order, state, attempt<QueueView | undefined>("check queue", readers.queue, undefined)), last.list);
   const reaped = attempt("auto-remove", () => readers.reap(listed), NO_REAP);
 
   const stopped = listed.filter((e) => e.section !== Section.Orchestration && e.state === "done" && !e.fault).map((e) => e.tab);
   const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
 
   const cards = attempt("state cards", () => readers.cards?.() ?? new Map<string, StateCard>(), new Map<string, StateCard>());
+
   const list = listed.map((raw) => {
     const withCard = cards.get(raw.tab);
     const e = withFinish(withCard ? { ...raw, card: withCard } : raw, finished.get(raw.tab));
@@ -1490,6 +1493,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   if (decorated?.error) model.decorError = decorated.error;
 
   if (faults[0]) model.fault = faults[0];
+
   const errorHint = readers.errors ? attempt("errors", readers.errors, undefined) : undefined;
 
   if (errorHint) model.errorHint = errorHint;
