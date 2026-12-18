@@ -21,6 +21,29 @@ struct Target {
     work_tree: Option<String>,
 }
 
+/// Whether a `pull` short-flag cluster holds `-r`: it stops at a flag that takes a value (`-Xours` is a merge option, not `-r`).
+fn short_rebase(arg: &str) -> bool {
+    let Some(flags) = arg
+        .strip_prefix('-')
+        .filter(|flags| !flags.starts_with('-'))
+    else {
+        return false;
+    };
+
+    flags
+        .chars()
+        .take_while(|flag| !matches!(flag, 'X' | 's' | 'S' | 'j' | 'e'))
+        .any(|flag| flag == 'r')
+}
+
+/// Global options that take their value as the next word.
+const VALUED: [&str; 4] = [
+    "--namespace",
+    "--super-prefix",
+    "--config-env",
+    "--attr-source",
+];
+
 fn truthy(value: &str) -> bool {
     matches!(
         value.to_ascii_lowercase().as_str(),
@@ -31,18 +54,17 @@ fn truthy(value: &str) -> bool {
 /// Whether `git <sub> <rest>` rebases: `rebase`, or a `pull` that a flag (the last one wins) or `pull.rebase` turns into one.
 pub(crate) fn rebasing(sub: &str, rest: &[String], configured: Option<bool>) -> bool {
     match sub {
-        "rebase" => true,
+        "rebase" => !rest
+            .iter()
+            .any(|arg| matches!(arg.as_str(), "--abort" | "--quit")),
         "pull" => rest
             .iter()
             .filter_map(|arg| match arg.as_str() {
                 "--rebase" => Some(true),
                 "--no-rebase" => Some(false),
                 other => other.strip_prefix("--rebase=").map_or_else(
-                    || {
-                        (other.starts_with('-') && !other.starts_with("--") && other.contains('r'))
-                            .then_some(true)
-                    },
-                    |mode| Some(mode != "false"),
+                    || short_rebase(other).then_some(true),
+                    |mode| Some(!matches!(mode, "false" | "no" | "0" | "off")),
                 ),
             })
             .next_back()
@@ -70,13 +92,15 @@ fn rebase_target(call: &Invocation) -> Option<Target> {
                 at = at.saturating_add(2);
             }
             "-c" => {
-                if let Some(value) = next
-                    .as_deref()
-                    .and_then(|pair| pair.split_once('='))
-                    .filter(|(key, _)| key.eq_ignore_ascii_case("pull.rebase"))
-                    .map(|(_, value)| truthy(value))
-                {
-                    configured = Some(value);
+                let (key, value) =
+                    next.as_deref()
+                        .map_or(("", None), |pair| match pair.split_once('=') {
+                            Some((key, value)) => (key, Some(value)),
+                            None => (pair, None),
+                        });
+
+                if key.eq_ignore_ascii_case("pull.rebase") {
+                    configured = Some(value.is_none_or(truthy));
                 }
                 at = at.saturating_add(2);
             }
@@ -88,6 +112,7 @@ fn rebase_target(call: &Invocation) -> Option<Target> {
                 target.work_tree = next;
                 at = at.saturating_add(2);
             }
+            other if VALUED.contains(&other) => at = at.saturating_add(2),
             other => {
                 if let Some(value) = other.strip_prefix("--git-dir=") {
                     target.git_dir = Some(value.to_owned());
@@ -119,7 +144,8 @@ fn rebase_target(call: &Invocation) -> Option<Target> {
     Some(target)
 }
 
-/// The folders the command may run in: `cwd`, and where each `cd` in it may have moved (a `cd` that may have failed keeps both).
+/// The folders the command may run in when it rebases: `cwd`, and where each `cd` before the last piece that rebases or pulls may
+/// have moved (a `cd` that may have failed keeps both). A `cd` after it cannot change where the rebase ran.
 fn start_dirs(cmd: &str, expand: &dyn Fn(&Path, &str) -> PathBuf, cwd: &Path) -> Vec<PathBuf> {
     let mut dirs = vec![cwd.to_path_buf()];
     let view = shell_view(cmd)
@@ -127,7 +153,13 @@ fn start_dirs(cmd: &str, expand: &dyn Fn(&Path, &str) -> PathBuf, cwd: &Path) ->
         .replace("||", "\n")
         .replace(';', "\n");
 
-    for piece in view.lines() {
+    let pieces: Vec<&str> = view.lines().collect();
+    let last = pieces
+        .iter()
+        .rposition(|piece| piece.contains("rebase") || piece.contains("pull"))
+        .unwrap_or(pieces.len());
+
+    for piece in pieces.iter().take(last) {
         let Some(dest) = cd_target(piece) else {
             continue;
         };
@@ -158,6 +190,16 @@ pub(crate) fn rebase_reason(
 
     if targets.is_empty() {
         return None;
+    }
+
+    let dynamic = |part: &String| part.contains('$') || part.contains('`');
+
+    if targets.iter().any(|target| {
+        target.chain.iter().any(dynamic)
+            || target.git_dir.iter().any(dynamic)
+            || target.work_tree.iter().any(dynamic)
+    }) {
+        return Some(SHARED_REBASE.to_owned());
     }
 
     let dirs = start_dirs(cmd, expand, cwd);
@@ -204,6 +246,13 @@ mod tests {
     #[rstest]
     #[case::rebase("git rebase origin/main", true)]
     #[case::rebase_continue("git rebase --continue", true)]
+    #[case::rebase_abort("git rebase --abort", false)]
+    #[case::rebase_quit("git -C /w/.bare/a.git rebase --quit", false)]
+    #[case::pull_merge_option("git pull -Xours origin main", false)]
+    #[case::pull_value_flag_first("git pull -sXr", false)]
+    #[case::pull_rebase_no("git pull --rebase=no", false)]
+    #[case::pull_config_bare_key("git -c pull.rebase pull", true)]
+    #[case::valued_global_option("git --namespace n -C /w/.bare/a.git rebase main", true)]
     #[case::pull_rebase("git pull --rebase", true)]
     #[case::pull_rebase_mode("git pull --rebase=merges origin main", true)]
     #[case::pull_rebase_false("git pull --rebase=false", false)]
@@ -220,6 +269,28 @@ mod tests {
     #[case::commit_message("git commit -m 'git rebase'", false)]
     fn which_calls_rebase(#[case] cmd: &str, #[case] rebases: bool) {
         assert_eq!(target_of(cmd).is_some(), rebases, "{cmd}");
+    }
+
+    fn reason(cmd: &str) -> bool {
+        let expand = |dir: &Path, part: &str| dir.join(part);
+        let shared = |abs: &Path| abs.starts_with("/w/.bare") || abs.starts_with("/w/@explore");
+
+        rebase_reason(cmd, Path::new("/w/ws1/app"), &expand, &shared).is_some()
+    }
+
+    #[rstest]
+    #[case::worktree("git rebase main", false)]
+    #[case::bare_by_flag("git -C /w/.bare/a.git rebase main", true)]
+    #[case::bare_by_cd("cd /w/.bare/a.git && git pull --rebase", true)]
+    #[case::cd_after_the_rebase("git rebase main && cd /w/.bare/a.git && git fetch", false)]
+    #[case::cd_before_a_second_rebase("cd /w/.bare/a.git; git fetch; git rebase main", true)]
+    #[case::variable_target("git -C \"$BARE\" rebase main", true)]
+    #[case::merge_in_bare("git -C /w/.bare/a.git merge --ff-only origin/main", false)]
+    #[case::abort_in_bare("git -C /w/.bare/a.git rebase --abort", false)]
+    #[case::git_dir_bare("git --git-dir=/w/.bare/a.git pull -r", true)]
+    #[case::message_text("git commit -m 'x && git rebase' && cd /w/.bare/a.git", false)]
+    fn which_commands_are_refused(#[case] cmd: &str, #[case] refused: bool) {
+        assert_eq!(reason(cmd), refused, "{cmd}");
     }
 
     #[rstest]

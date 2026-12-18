@@ -26,7 +26,10 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
         } else if path
             .extension()
             .is_some_and(|ext| ext == "rs" || ext == "ts")
-            && !name.contains("test")
+            && !path.file_stem().is_some_and(|stem| {
+                let stem = stem.to_string_lossy();
+                stem.ends_with("test") || stem.ends_with("tests")
+            })
             && name != "corpus.rs"
         {
             found.push(path);
