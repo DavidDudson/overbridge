@@ -30,7 +30,7 @@ import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
