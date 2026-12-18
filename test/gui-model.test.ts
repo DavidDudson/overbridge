@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentModel, GUI_SCHEMA_VERSION, type GuiCompat, guiCompat, helloFrame, prsModel, requestsModel, reviewModel, sidebarModel, topModel, turnsModel, worklistModel } from "../src/gui-model";
+import { GUI_SCHEMA_VERSION, type GuiCompat, guiCompat, helloFrame, reviewModel } from "../src/gui-model";
 import type { JsonValue } from "../src/json";
 import { GUI_FIXTURES_DIR, guiFixtures } from "./helpers/gui-samples";
 import { validate } from "./gui-schema";
@@ -9,20 +9,13 @@ import { validate } from "./gui-schema";
 describe("GUI view-model fixtures", () => {
   const fixtures = guiFixtures();
 
-  // the frozen inputs in proto/fixtures/gui-input, built by the TypeScript model builders, give the frozen fixture back
+  // the frozen inputs in proto/fixtures/gui-input, built by the TypeScript builder that is left (`review`), give the frozen fixture back; `crates/ob-view/tests/golden.rs` does it for the views Rust builds
   // SAFETY: each input is the JSON of the builder's own parameters, keyed by their names
   const take = <A extends unknown[]>(input: JsonValue, keys: string[]): A => keys.map((k) => (input as Record<string, JsonValue>)[k]) as A;
 
   const json = <T extends object>(value: T): JsonValue => JSON.parse(JSON.stringify(value));
 
   const BUILD = {
-    "gui-sidebar": (i: JsonValue) => json(sidebarModel(...take<Parameters<typeof sidebarModel>>(i, ["state", "agents", "turns"]))),
-    "gui-agent": (i: JsonValue) => json(agentModel(...take<Parameters<typeof agentModel>>(i, ["ws", "agent", "turn"]))),
-    "gui-top": (i: JsonValue) => json(topModel(...take<Parameters<typeof topModel>>(i, ["ws", "cache"]))),
-    "gui-worklist": (i: JsonValue) => json(worklistModel(...take<Parameters<typeof worklistModel>>(i, ["cache"]))),
-    "gui-prs": (i: JsonValue) => json(prsModel(...take<Parameters<typeof prsModel>>(i, ["kind", "at", "rows"]))),
-    "gui-turns": (i: JsonValue) => json(turnsModel(...take<Parameters<typeof turnsModel>>(i, ["ws", "ring"]))),
-    "gui-requests": (i: JsonValue) => json(requestsModel(...take<Parameters<typeof requestsModel>>(i, ["rows"]))),
     "gui-review": (i: JsonValue) => json(reviewModel(...take<Parameters<typeof reviewModel>>(i, ["rows"]))),
   };
 
@@ -31,7 +24,7 @@ describe("GUI view-model fixtures", () => {
   const withInput = Object.keys(fixtures).filter((n) => builderOf(n));
 
   test("every builder is covered by at least one input", () => {
-    expect(withInput.length).toBeGreaterThanOrEqual(15);
+    expect(withInput.length).toBeGreaterThanOrEqual(2);
   });
 
   test.each(withInput)("%s is what the TypeScript builder makes of its input", (name) => {

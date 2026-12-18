@@ -23,6 +23,7 @@ mod diff;
 mod diff_open;
 mod diff_panel;
 mod diff_toggle;
+mod explore_sync;
 mod gh;
 mod git;
 mod item;
@@ -91,6 +92,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["repo"],
     &["scratch-tree"],
     &["prs", "act"],
+    &["explore", "sync"],
     &["sync-main"],
     &["view"],
 ];
@@ -209,6 +211,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             };
             pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
         }
+        ["explore", rest @ ..] => explore_sync::run(env, rest, io),
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
