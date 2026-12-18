@@ -1,13 +1,5 @@
-/**
- * `just browser-bench`: start the Chromium the browser panel would start (`--app`, a managed profile), against a tiny local
- * page, and report ready time, process count, PSS and idle CPU as JSON, then the budget table.
- *
- * Options: --headless (no display needed), --idle-seconds 10, --table, --check (exit 1 when a budget fails).
- * The page is served by this script, the profile is a temp dir that is removed, and the bench alone opens the debugging
- * port (`--remote-debugging-port=0`) to learn when the page has loaded; the panel itself opens none.
- */
+/** Start the browser panel's Chromium over a local page and report ready time, processes, PSS and idle CPU against the budgets. */
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUDGETS, cpuPercent, cpuTicks, evaluate, pssMb, renderTable, treeOf, type Report } from "./bench-browser-lib";
 
@@ -22,6 +14,8 @@ const option = (name: string, fallback: number): number => {
 
 const headless = flag("--headless");
 const idleSeconds = option("--idle-seconds", 10);
+
+if (!Number.isFinite(idleSeconds) || idleSeconds <= 0) throw new Error("--idle-seconds must be a positive number");
 
 const cmdlines = (): Map<number, string> => {
   const map = new Map<number, string>();
@@ -48,20 +42,14 @@ const sum = (pids: number[], read: (pid: number) => number): number =>
     }
   }, 0);
 
-const ticksOf = (pids: number[]): number => sum(pids, (pid) => cpuTicks(readFileSync(`/proc/${pid}/stat`, "utf8")));
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
+const ticksOf = (pid: number): number => cpuTicks(readFileSync(`/proc/${pid}/stat`, "utf8"));
 const server = Bun.serve({ port: 0, fetch: () => new Response("<title>bench</title><body style='margin:0;background:#123'>idle</body>", { headers: { "content-type": "text/html" } }) });
 const url = `http://127.0.0.1:${server.port}/`;
-const profile = mkdtempSync(join(tmpdir(), "ob-browser-bench-"));
+const profile = mkdtempSync(join("/tmp", "ob-browser-bench-"));
 
-const procsNoApp = treeOf(cmdlines(), profile).length;
+const procsNoApp = [...cmdlines().values()].filter((cmdline) => cmdline.includes("--class=overbridge-browser")).length;
+let child: { kill: () => void } | undefined;
 const started = performance.now();
-
-const child = Bun.spawn(
-  ["chromium", `--app=${url}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--class=overbridge-browser-bench", "--remote-debugging-port=0", ...(headless ? ["--headless=new"] : [])],
-  { env: { ...process.env, TMPDIR: "/tmp" }, stdout: "ignore", stderr: "ignore" },
-);
 
 async function readyMs(): Promise<number> {
   for (let attempt = 0; attempt < 400; attempt++) {
@@ -75,19 +63,27 @@ async function readyMs(): Promise<number> {
       // not up yet
     }
 
-    await sleep(25);
+    await Bun.sleep(25);
   }
 
   throw new Error("the page never loaded");
 }
 
 try {
+  child = Bun.spawn(
+    ["chromium", `--app=${url}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--class=overbridge-browser-bench", "--remote-debugging-port=0", ...(headless ? ["--headless=new"] : [])],
+    { env: { ...process.env, TMPDIR: "/tmp" }, stdout: "ignore", stderr: "ignore" },
+  );
   const ready = await readyMs();
-  await sleep(2000);
+  await Bun.sleep(2000);
   const pids = treeOf(cmdlines(), profile);
-  const before = ticksOf(pids);
-  await sleep(idleSeconds * 1000);
-  const after = ticksOf(treeOf(cmdlines(), profile));
+  const before = new Map(pids.map((pid) => [pid, ticksOf(pid)]));
+  await Bun.sleep(idleSeconds * 1000);
+  const afterPids = treeOf(cmdlines(), profile);
+
+  if (afterPids.length < pids.length) throw new Error(`the browser lost ${pids.length - afterPids.length} processes during the idle window`);
+
+  const ticks = sum(afterPids, (pid) => ticksOf(pid) - (before.get(pid) ?? 0));
   const version = await Bun.spawn(["chromium", "--version"], { stdout: "pipe" }).stdout.text();
 
   const report: Report = {
@@ -97,7 +93,7 @@ try {
     readyMs: Math.round(ready),
     procs: pids.length,
     pssMb: Math.round(sum(pids, (pid) => pssMb(readFileSync(`/proc/${pid}/smaps_rollup`, "utf8")))),
-    idleCpuPct: Math.round(cpuPercent(after - before, idleSeconds * 1000) * 100) / 100,
+    idleCpuPct: Math.round(cpuPercent(ticks, idleSeconds * 1000) * 100) / 100,
   };
 
   console.log(JSON.stringify(report));
@@ -115,7 +111,7 @@ try {
     }
   }
 
-  child.kill();
+  child?.kill();
   server.stop(true);
   rmSync(profile, { recursive: true, force: true });
 }

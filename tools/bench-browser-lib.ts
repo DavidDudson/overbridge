@@ -1,7 +1,4 @@
-/**
- * The pure parts of `just browser-bench`: reading /proc, the budgets of the browser panel and their evaluation.
- * The numbers are the budgets of the epic "browser panel that replaces the diff pane" (#681).
- */
+/** The pure parts of `just browser-bench`: reading /proc, the budgets of the browser panel and their evaluation. */
 
 export interface Report {
   /** Which backend and display the run used: a headed window or `--headless=new`. */
@@ -24,7 +21,7 @@ export interface Budget {
   note: string;
 }
 
-/** Budgets of the browser panel (epic #681); the swap and Claude-in-Chrome rows join with the layers that can measure them. */
+/** Budgets of the browser panel; the swap and Claude-in-Chrome rows join with the layers that can measure them. */
 export const BUDGETS: readonly Budget[] = [
   { metric: "procsNoApp", max: 0, note: "no app open: 0 browser processes" },
   { metric: "readyMs", max: 600, note: "ready to painted, warm" },

@@ -35,8 +35,14 @@ describe("reading /proc", () => {
 });
 
 describe("evaluate", () => {
-  test("the measured baseline passes every budget", () => {
+  test("a report within every budget passes", () => {
     expect(evaluate(report).every((row) => row.pass)).toBe(true);
+  });
+
+  test("a report exactly at every budget passes", () => {
+    const atBudget = { ...report, procsNoApp: 0, readyMs: 600, procs: 12, pssMb: 500, idleCpuPct: 0.5 };
+
+    expect(evaluate(atBudget).every((row) => row.pass)).toBe(true);
   });
 
   test.each([
