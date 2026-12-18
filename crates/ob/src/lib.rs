@@ -127,7 +127,7 @@ mod tests {
     #[case(CLIENTS, &["reviews", "refresh"], Route::Rust)]
     #[case(CLIENTS, &["prs", "act", "1"], Route::TypeScript)]
     #[case(WORK, &["prs", "act", "merge"], Route::Rust)]
-    #[case(CLIENTS, &["prs", "triage"], Route::TypeScript)]
+    #[case(WORK, &["prs", "triage", "--cached"], Route::Rust)]
     #[case(CLIENTS, &["prs"], Route::TypeScript)]
     #[case(CLIENTS, &["reviews"], Route::TypeScript)]
     fn check_is_a_client_not_a_text_command(

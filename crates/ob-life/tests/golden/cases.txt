@@ -59,6 +59,15 @@ keysbindings-lists-and-marks-conflicts | - | keys
 keysbadbindings-says-why-in-one-line | - | keys
 keysbadconfig-without-a-block-says-nothing | - | keys
 keysargs-ignores-positionals | - | keys extra
+press-no-key | w1 | top press
+press-empty-key | w1 | top press '' --ws t1
+press-not-a-button | w1 | top press q --ws t1
+press-two-chars | w1 | top press mm --ws t1
+press-no-tab | - | top press m
+press-bad-tab | - | top press m --ws ..
+press-slash-tab | - | top press m --ws a/b
+press-queued | - | top press m --ws t1
+press-extra-words | - | top press 3 ignored --ws t1
 add-new-repo | w1 | add lib
 add-two-repos | w5 | add lib docs
 add-cached-clone | w1 | add docs

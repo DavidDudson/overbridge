@@ -2658,6 +2658,7 @@ dependencies = [
  "ob-mux",
  "ob-proc",
  "ob-spawn",
+ "ob-stacks",
  "ob-turn",
  "ob-view",
  "ob-watch",

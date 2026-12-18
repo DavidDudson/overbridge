@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { metaDir } from "../src/paths";
 import { parseLeader, tmuxKey, tmuxLeaderLines } from "../src/leader";
 import { allBindings, PRESS_KEYS, RESERVED_KEYS } from "../src/keys";
-import { drainPresses, isPressKey, parsePresses, PRESS_MAX_AGE_MS, pressKey, topPress } from "../src/top-press";
+import { drainPresses, isPressKey, parsePresses, PRESS_MAX_AGE_MS } from "../src/top-press";
+
+/** A press as `overbridge top press` (the Rust CLI) queues it: one `<ms> <key>` line in the tab's file. */
+function pressKey(tab: string, key: string, now = Date.now()): void {
+  const dir = join(metaDir(), "top-press");
+
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(join(dir, tab), `${now} ${key}\n`);
+}
 
 describe("parsePresses", () => {
   test("keeps fresh valid keys in order and drops stale, unknown and malformed lines", () => {
@@ -41,19 +52,6 @@ describe("the press queue", () => {
     expect(drainPresses("tab-c")).toEqual([]);
   });
 
-  test("an unknown key is refused", () => {
-    expect(() => pressKey("tab-d", "q")).toThrow("not a button key");
-  });
-
-  test("topPress uses --ws, else the multiplexer's current tab, and refuses with neither", () => {
-    const mux = { currentTab: () => "tab-e" };
-    topPress("e", undefined, mux);
-    topPress("t", "tab-f", mux);
-    expect(drainPresses("tab-e")).toEqual(["e"]);
-    expect(drainPresses("tab-f")).toEqual(["t"]);
-    expect(() => topPress("e", undefined, { currentTab: () => undefined })).toThrow("not on a tab");
-    expect(() => topPress(undefined, undefined, mux)).toThrow("usage");
-  });
 });
 
 describe("leader", () => {

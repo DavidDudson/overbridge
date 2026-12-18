@@ -27,6 +27,7 @@ mod next;
 mod opening;
 mod order;
 mod pr_record;
+mod press;
 mod relaunch;
 mod release;
 mod send;
@@ -56,6 +57,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["keys"],
     &["pr"],
+    &["top", "press"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -121,6 +123,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["model", rest @ ..] => model::run(&mut ctx, rest),
         ["keys", ..] => keys::run(&mut ctx),
         ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
+        ["top", "press", rest @ ..] => press::run(&ctx, rest),
         _ => Err(Failure::Fallback),
     };
 

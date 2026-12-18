@@ -4,7 +4,7 @@
 
 mod facts;
 mod real;
-pub(crate) use self::real::shadowed;
+pub(crate) use self::real::{registered_slug, repo_by_slug, shadowed};
 #[cfg(test)]
 mod tests;
 
