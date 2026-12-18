@@ -1,0 +1,764 @@
+//! What a workspace wrote for the user besides code: plans, handoffs, review reports, PR bodies, check results and scratch notes.
+//!
+//! The twin of `src/artifacts.ts`. Nothing is stored for files the agent already writes somewhere (plan mode's folder,
+//! the handoff folder, the workspace's `TMPDIR`); a scan finds them. Content with no file of its own is registered into
+//! `<meta>/artifacts/<ws>/`.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde_json::Value;
+use sha1::{Digest as _, Sha1};
+
+use super::text::{after_marks, prefix16, strip_control, trim};
+
+/// The orchestrator's own artifacts.
+pub(super) const ORCHESTRATOR: &str = "@root";
+/// How many recent check runs show as artifacts.
+const CHECK_LIMIT: usize = 10;
+/// How far back a check run counts.
+const CHECK_WINDOW_MS: f64 = 7.0 * 24.0 * 3600.0 * 1000.0;
+/// Plan mode's folder under the folder the agent starts in.
+const PLANS_DIR: &str = ".overbridge-plans";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    Plan,
+    TestPlan,
+    Handoff,
+    Review,
+    PrBody,
+    Check,
+    Scratch,
+}
+
+impl Kind {
+    /// In the order the TypeScript table lists them.
+    pub(super) const ALL: [Self; 7] = [
+        Self::Plan,
+        Self::TestPlan,
+        Self::Handoff,
+        Self::Review,
+        Self::PrBody,
+        Self::Check,
+        Self::Scratch,
+    ];
+    /// The kinds `artifacts add` may register.
+    pub(super) const REGISTERABLE: [Self; 4] =
+        [Self::PrBody, Self::TestPlan, Self::Plan, Self::Scratch];
+
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::Plan => "plan",
+            Self::TestPlan => "test-plan",
+            Self::Handoff => "handoff",
+            Self::Review => "review",
+            Self::PrBody => "pr-body",
+            Self::Check => "check",
+            Self::Scratch => "scratch",
+        }
+    }
+
+    pub(super) fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Artifact {
+    pub id: String,
+    pub ws: String,
+    pub kind: Kind,
+    pub title: String,
+    /// Epoch ms of the file's last write, or of the check run's end.
+    pub at: f64,
+    pub source: &'static str,
+    pub path: Option<PathBuf>,
+    pub body: Option<String>,
+}
+
+/// Where a scan looks.
+pub(super) struct Dirs<'a> {
+    pub root: &'a Path,
+    /// The agent's home for transcripts: `CLAUDE_CONFIG_DIR`, else `~/.claude`.
+    pub claude: Option<PathBuf>,
+    pub now_ms: f64,
+}
+
+impl Dirs<'_> {
+    fn meta(&self) -> PathBuf {
+        self.root.join(".overbridge")
+    }
+
+    fn registered(&self, ws: &str) -> PathBuf {
+        self.meta().join("artifacts").join(ws)
+    }
+
+    fn tmp(&self, ws: &str) -> PathBuf {
+        self.meta().join("tmp").join(ws)
+    }
+
+    fn handoffs(&self, ws: &str) -> PathBuf {
+        self.root.join(ws).join(".overbridge").join("handoffs")
+    }
+
+    fn state(&self) -> Option<Value> {
+        let text = fs::read_to_string(self.meta().join("state.json")).ok()?;
+
+        serde_json::from_str(&text).ok()
+    }
+
+    fn has_transcript(&self, folder: &Path) -> bool {
+        let Some(base) = &self.claude else {
+            return false;
+        };
+        let name: String = folder
+            .to_string_lossy()
+            .chars()
+            .flat_map(|letter| {
+                let kept = letter.is_ascii_alphanumeric();
+                std::iter::repeat_n(
+                    if kept { letter } else { '-' },
+                    if kept { 1 } else { letter.len_utf16() },
+                )
+            })
+            .collect();
+
+        fs::read_dir(base.join("projects").join(name)).is_ok_and(|mut found| {
+            found.any(|entry| {
+                entry.is_ok_and(|file| file.file_name().to_string_lossy().ends_with(".jsonl"))
+            })
+        })
+    }
+
+    /// Folders holding plan-mode plans for `ws`.
+    fn plan_dirs(&self, ws: &str) -> Vec<PathBuf> {
+        if ws == ORCHESTRATOR {
+            return vec![self.meta().join("orchestration").join("plans")];
+        }
+        let record = self
+            .state()
+            .and_then(|state| state.get("workspaces")?.get(ws).cloned());
+        let repos: Vec<String> = record
+            .as_ref()
+            .and_then(|found| found.get("repos")?.as_object())
+            .map_or_default(|map| map.keys().cloned().collect());
+        let agy = record
+            .as_ref()
+            .and_then(|found| found.get("agent")?.as_str())
+            == Some("agy");
+        let home = self.root.join(ws);
+        let start = match repos.first() {
+            Some(first) if !agy => {
+                let repo = home.join(first);
+                if !self.has_transcript(&repo) && self.has_transcript(&home) {
+                    home.clone()
+                } else {
+                    repo
+                }
+            }
+            Some(_) | None => home.clone(),
+        };
+        let mut dirs = vec![start.join(PLANS_DIR)];
+
+        for repo in &repos {
+            let dir = home.join(repo).join(PLANS_DIR);
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+
+        dirs
+    }
+
+    /// Every live workspace in state, after the orchestrator.
+    fn workspaces(&self) -> Vec<String> {
+        let live = self
+            .state()
+            .and_then(|state| state.get("workspaces")?.as_object().cloned())
+            .map_or_default(|map| {
+                map.into_iter()
+                    .filter(|(_, record)| record.get("iceboxed").is_none())
+                    .map(|(name, _)| name)
+                    .collect::<Vec<_>>()
+            });
+
+        std::iter::once(ORCHESTRATOR.to_owned())
+            .chain(live)
+            .collect()
+    }
+
+    /// `ws`'s check records of the last week, as the history store reads them.
+    fn checks(&self, ws: &str) -> Vec<Value> {
+        let safe: String = ws
+            .chars()
+            .map(|letter| {
+                if letter.is_ascii_alphanumeric() || matches!(letter, '_' | '@' | '.' | '-') {
+                    letter
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let Ok(text) =
+            fs::read_to_string(self.meta().join("history").join(format!("{safe}.jsonl")))
+        else {
+            return Vec::new();
+        };
+        let since = self.now_ms - CHECK_WINDOW_MS;
+
+        text.split('\n')
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|record| record.get("kind").and_then(Value::as_str) == Some("check"))
+            .filter(|record| {
+                record
+                    .get("at")
+                    .and_then(Value::as_f64)
+                    .is_some_and(|at| at >= since)
+            })
+            .collect()
+    }
+}
+
+fn id_of(key: &str) -> String {
+    let digest = Sha1::digest(key.as_bytes());
+
+    let mut out = String::new();
+
+    for byte in digest.iter().take(4) {
+        write!(out, "{byte:02x}").unwrap_or_default();
+    }
+
+    out
+}
+
+/// The first heading, else the first non-blank line (cut to 80 columns), else `fallback`.
+pub(super) fn title_of(contents: &str, fallback: &str) -> String {
+    let lines: Vec<String> = contents
+        .split('\n')
+        .map(|line| trim(&strip_control(line)).to_owned())
+        .filter(|line| !line.is_empty())
+        .collect();
+    let is_heading = |line: &str| after_marks(line).is_some_and(|body| !body.is_empty());
+    let chosen = lines
+        .iter()
+        .find(|line| is_heading(line))
+        .or_else(|| {
+            lines
+                .iter()
+                .find(|line| !line.starts_with("```") && line.as_str() != "---")
+        })
+        .cloned()
+        .unwrap_or_default();
+    let unmarked = after_marks(&chosen).map_or_else(|| chosen.clone(), str::to_owned);
+    let plain: String = unmarked
+        .chars()
+        .filter(|letter| !matches!(letter, '*' | '_' | '`'))
+        .collect();
+
+    prefix16(if plain.is_empty() { fallback } else { &plain }, 80).to_owned()
+}
+
+/// A scratch file's kind from its name: a test plan, a handoff, a PR body, else scratch.
+fn kind_of_name(name: &str) -> Kind {
+    let lower = name.to_lowercase();
+    let separated = |first: &str, seconds: &[&str]| {
+        lower.match_indices(first).any(|(at, _)| {
+            let rest = lower
+                .get(at.saturating_add(first.len())..)
+                .unwrap_or_default();
+            let rest = rest.strip_prefix(['-', '_', ' ']).unwrap_or(rest);
+            seconds.iter().any(|second| rest.starts_with(second))
+        })
+    };
+
+    if separated("test", &["plan"]) {
+        Kind::TestPlan
+    } else if lower.contains("handoff") {
+        Kind::Handoff
+    } else if separated("pr", &["body", "description"]) {
+        Kind::PrBody
+    } else {
+        Kind::Scratch
+    }
+}
+
+/// The kind a registered file's name carries (`<ms>~<kind>-<slug>.md`); the longest kind name first so `test-plan` beats `plan`.
+fn kind_of_registered(file: &str) -> Kind {
+    let digits = file.chars().take_while(char::is_ascii_digit).count();
+    let rest = match file.get(digits..).and_then(|after| after.strip_prefix('~')) {
+        Some(after) if digits > 0 => after,
+        _ => file,
+    };
+    let mut kinds = Kind::ALL;
+    kinds.sort_by_key(|kind| std::cmp::Reverse(kind.name().len()));
+
+    kinds
+        .into_iter()
+        .find(|kind| rest.starts_with(&format!("{}-", kind.name())))
+        .unwrap_or(Kind::Scratch)
+}
+
+fn mtime_ms(meta: &fs::Metadata) -> f64 {
+    meta.modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0.0, |span| {
+            // seconds fit a u32 until 2106
+            f64::from(u32::try_from(span.as_secs()).unwrap_or(u32::MAX))
+                .mul_add(1e3, f64::from(span.subsec_nanos()) / 1e6)
+        })
+}
+
+fn entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir).map_or_default(|found| {
+        found
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
+    names.sort();
+
+    names
+}
+
+fn files_in(
+    ws: &str,
+    dir: &Path,
+    kind: &dyn Fn(&str) -> Kind,
+    source: &'static str,
+) -> Vec<Artifact> {
+    entries(dir)
+        .into_iter()
+        .filter(|name| {
+            matches!(
+                Path::new(name).extension().and_then(|ext| ext.to_str()),
+                Some("md" | "txt")
+            )
+        })
+        .filter_map(|name| {
+            let path = dir.join(&name);
+            let meta = fs::metadata(&path).ok().filter(fs::Metadata::is_file)?;
+            let contents = fs::read_to_string(&path).unwrap_or_default();
+
+            Some(Artifact {
+                id: id_of(&path.to_string_lossy()),
+                ws: ws.to_owned(),
+                kind: kind(&name),
+                title: title_of(&contents, &name),
+                at: mtime_ms(&meta),
+                source,
+                path: Some(path),
+                body: None,
+            })
+        })
+        .collect()
+}
+
+/// The parts of `aggregate.json` the viewer shows.
+struct Report {
+    table: String,
+    notes: Vec<String>,
+    findings: Vec<Value>,
+}
+
+fn json_string(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Number(count)) => js_number(count.as_f64().unwrap_or(0.0)),
+        _ => String::new(),
+    }
+}
+
+/// A number as JavaScript prints it: whole values with no fraction.
+pub(super) fn js_number(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1e21 {
+        format!("{value:.0}")
+    } else {
+        value.to_string()
+    }
+}
+
+fn parse_aggregate(raw: &str) -> Option<Report> {
+    let value: Value = serde_json::from_str(raw).ok()?;
+    let findings = value.get("findings")?.as_array()?;
+
+    Some(Report {
+        table: json_string(value.get("table")),
+        notes: value
+            .get("notes")
+            .and_then(Value::as_array)
+            .map_or_default(|notes| notes.iter().map(|note| json_string(Some(note))).collect()),
+        findings: findings
+            .iter()
+            .filter(|found| found.is_object())
+            .cloned()
+            .collect(),
+    })
+}
+
+fn review_in(ws: &str, dir: &Path) -> Option<Artifact> {
+    let path = dir.join("aggregate.json");
+    let at = fs::metadata(&path)
+        .map(|meta| mtime_ms(&meta))
+        .ok()
+        .filter(|at| *at != 0.0)?;
+    let found = parse_aggregate(&fs::read_to_string(&path).unwrap_or_default())
+        .map(|report| report.findings.len());
+    let count = found.map_or_else(String::new, |count| {
+        format!(" · {count} finding{}", if count == 1 { "" } else { "s" })
+    });
+
+    Some(Artifact {
+        id: id_of(&path.to_string_lossy()),
+        ws: ws.to_owned(),
+        kind: Kind::Review,
+        title: format!("mob-review report{count}"),
+        at,
+        source: "mob-review",
+        path: Some(path),
+        body: None,
+    })
+}
+
+/// `Number.prototype.toFixed(1)` of `milliseconds / 1000`, rounding a tie up as JavaScript does.
+fn seconds(milliseconds: f64) -> String {
+    let tenths = ((milliseconds + 50.0) / 100.0).floor();
+
+    format!("{}.{}", (tenths / 10.0).floor(), tenths.rem_euclid(10.0))
+}
+
+/// `Date.prototype.toISOString` of an epoch in milliseconds.
+fn iso(milliseconds: f64) -> String {
+    let total = milliseconds.floor();
+    let days = (total / 86_400_000.0).floor();
+    let within = days.mul_add(-86_400_000.0, total);
+    let shifted = days + 719_468.0;
+    let era = (shifted / 146_097.0).floor();
+    let day_of_era = era.mul_add(-146_097.0, shifted);
+    let year_of_era = ((day_of_era - (day_of_era / 1460.0).floor()
+        + (day_of_era / 36_524.0).floor()
+        - (day_of_era / 146_096.0).floor())
+        / 365.0)
+        .floor();
+    let years_in_days =
+        365.0_f64.mul_add(year_of_era, (year_of_era / 4.0).floor()) - (year_of_era / 100.0).floor();
+    let day_of_year = day_of_era - years_in_days;
+    let shifted_month = (5.0_f64.mul_add(day_of_year, 2.0) / 153.0).floor();
+    let day = day_of_year - (153.0_f64.mul_add(shifted_month, 2.0) / 5.0).floor() + 1.0;
+    let month = if shifted_month < 10.0 {
+        shifted_month + 3.0
+    } else {
+        shifted_month - 9.0
+    };
+    let year = era.mul_add(400.0, year_of_era) + if month <= 2.0 { 1.0 } else { 0.0 };
+
+    format!(
+        "{year:04.0}-{month:02.0}-{day:02.0}T{:02.0}:{:02.0}:{:02.0}.{:03.0}Z",
+        (within / 3_600_000.0).floor(),
+        (within / 60_000.0).floor() % 60.0,
+        (within / 1000.0).floor() % 60.0,
+        within % 1000.0,
+    )
+}
+
+fn render_check(record: &Value) -> String {
+    let text = |key: &str| json_string(record.get(key));
+    let number = |key: &str| record.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    let command = text("command");
+    let status = if record.get("killed").and_then(Value::as_bool) == Some(true) {
+        "stopped".to_owned()
+    } else if number("exit") == 0.0 {
+        "passed".to_owned()
+    } else {
+        format!("failed (exit {})", js_number(number("exit")))
+    };
+    let full = record
+        .get("full")
+        .and_then(Value::as_str)
+        .unwrap_or(&command)
+        .to_owned();
+
+    [
+        format!("# {command} · {status}"),
+        String::new(),
+        format!("- repo: {}", text("repo")),
+        format!("- command: `{full}`"),
+        format!(
+            "- ran: {}s, queued {}s",
+            seconds(number("runMs")),
+            seconds(number("queuedMs"))
+        ),
+        format!("- ended: {}", iso(number("at"))),
+    ]
+    .join("\n")
+}
+
+fn checks_of(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
+    let mut records = dirs.checks(ws);
+    let at = |record: &Value| record.get("at").and_then(Value::as_f64).unwrap_or(0.0);
+    records.sort_by(|left, right| at(right).total_cmp(&at(left)));
+
+    records
+        .iter()
+        .take(CHECK_LIMIT)
+        .map(|record| {
+            let body = render_check(record);
+            let command = json_string(record.get("command"));
+            let full = record
+                .get("full")
+                .and_then(Value::as_str)
+                .map_or_else(|| command.clone(), str::to_owned);
+            let key = format!("{} {full}", json_string(record.get("repo")));
+
+            Artifact {
+                id: format!(
+                    "check-{}-{}",
+                    js_number(at(record)),
+                    id_of(&key).chars().take(4).collect::<String>()
+                ),
+                ws: ws.to_owned(),
+                kind: Kind::Check,
+                title: title_of(&body, &command),
+                at: at(record),
+                source: "check",
+                path: None,
+                body: Some(body),
+            }
+        })
+        .collect()
+}
+
+fn newest_first(list: &mut [Artifact]) {
+    list.sort_by(|left, right| right.at.total_cmp(&left.at));
+}
+
+/// Every artifact of `ws`, newest first.
+pub(super) fn scan_workspace(dirs: &Dirs<'_>, ws: &str) -> Vec<Artifact> {
+    let tmp = dirs.tmp(ws);
+    let reviews = entries(&tmp)
+        .into_iter()
+        .filter(|name| tmp.join(name).join("plan.json").exists())
+        .filter_map(|name| review_in(ws, &tmp.join(name)));
+    let mut all: Vec<Artifact> = Vec::new();
+
+    all.extend(files_in(
+        ws,
+        &dirs.handoffs(ws),
+        &|_| Kind::Handoff,
+        "handoff",
+    ));
+    for dir in dirs.plan_dirs(ws) {
+        all.extend(files_in(ws, &dir, &|_| Kind::Plan, "plan mode"));
+    }
+    all.extend(files_in(
+        ws,
+        &dirs.registered(ws),
+        &kind_of_registered,
+        "registered",
+    ));
+    all.extend(files_in(ws, &tmp, &kind_of_name, "tmp"));
+    all.extend(reviews);
+    all.extend(checks_of(dirs, ws));
+    newest_first(&mut all);
+
+    all
+}
+
+/// Artifacts of `ws`, or of every workspace when it is none; newest first.
+pub(super) fn scan_artifacts(dirs: &Dirs<'_>, ws: Option<&str>) -> Vec<Artifact> {
+    let names = ws.map_or_else(|| dirs.workspaces(), |name| vec![name.to_owned()]);
+    let mut all: Vec<Artifact> = names
+        .iter()
+        .flat_map(|name| scan_workspace(dirs, name))
+        .collect();
+    newest_first(&mut all);
+
+    all
+}
+
+/// The text of an artifact: its file, with a review's JSON turned into its report.
+pub(super) fn artifact_text(artifact: &Artifact) -> String {
+    if let Some(body) = &artifact.body {
+        return body.clone();
+    }
+    let text = artifact
+        .path
+        .as_ref()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .unwrap_or_default();
+
+    if artifact.kind == Kind::Review
+        && let Some(report) = parse_aggregate(&text)
+    {
+        return render_review(&report);
+    }
+
+    text
+}
+
+fn render_review(report: &Report) -> String {
+    let mut out = vec![
+        "# mob-review report".to_owned(),
+        String::new(),
+        report.table.clone(),
+        String::new(),
+    ];
+    out.extend(report.notes.iter().map(|note| format!("- {note}")));
+
+    for found in &report.findings {
+        let field = |key: &str| json_string(found.get(key));
+        out.push(String::new());
+        out.push(format!("## [{}] {}", field("severity"), field("summary")));
+        out.push(format!(
+            "{}:{} · {} · {}",
+            field("file"),
+            field("line"),
+            field("persona"),
+            field("category")
+        ));
+        out.push(String::new());
+        out.push(field("detail"));
+        out.push(String::new());
+        if !field("suggestion").is_empty() {
+            out.push(format!("Suggestion: {}", field("suggestion")));
+        }
+    }
+
+    out.join("\n")
+}
+
+/// Find one artifact: `<ws>:<id>`, a listed artifact's path, or an id or id prefix that matches exactly one artifact.
+pub(super) fn find_artifact<'a>(reference: &str, all: &[&'a Artifact]) -> Option<&'a Artifact> {
+    let exact = all.iter().find(|artifact| {
+        format!("{}:{}", artifact.ws, artifact.id) == reference
+            || artifact
+                .path
+                .as_ref()
+                .is_some_and(|path| path.to_string_lossy() == reference)
+    });
+
+    if let Some(found) = exact {
+        return Some(found);
+    }
+    let bare: Vec<&&Artifact> = all
+        .iter()
+        .filter(|artifact| artifact.id.starts_with(reference))
+        .collect();
+
+    match bare.as_slice() {
+        [only] => Some(**only),
+        _ => None,
+    }
+}
+
+fn slug(text: &str) -> String {
+    let mut out = String::new();
+    for letter in text.to_lowercase().chars() {
+        if letter.is_ascii_lowercase() || letter.is_ascii_digit() {
+            out.push(letter);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let trimmed = out.trim_matches('-');
+    // the cut may end in a dash: TypeScript trims before it cuts
+    let cut: String = trimmed.chars().take(40).collect();
+
+    if cut.is_empty() {
+        "artifact".to_owned()
+    } else {
+        cut
+    }
+}
+
+/// What `register_artifact` writes: its kind, a title for the heading and file name, and the text.
+#[derive(Clone, Copy)]
+pub(super) struct Registration<'a> {
+    pub kind: Kind,
+    pub title: &'a str,
+    pub text: &'a str,
+    pub now_ms: u64,
+}
+
+/// Register content as an artifact of `ws` and return its file. A `title` with no heading in the text is added as one.
+pub(super) fn register_artifact(
+    dirs: &Dirs<'_>,
+    ws: &str,
+    content: &Registration<'_>,
+) -> std::io::Result<PathBuf> {
+    use std::io::Write as _;
+    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+
+    let Registration {
+        kind,
+        title,
+        text,
+        now_ms,
+    } = *content;
+
+    let dir = dirs.registered(ws);
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+    let has_heading = text
+        .char_indices()
+        .filter(|(at, letter)| *at == 0 || *letter == '\n')
+        .any(|(at, _)| {
+            let from = if at == 0 && !text.starts_with('\n') {
+                at
+            } else {
+                at.saturating_add(1)
+            };
+            text.get(from..)
+                .and_then(after_marks)
+                .is_some_and(|body| !body.is_empty())
+        });
+    let body = if has_heading || title.is_empty() {
+        text.to_owned()
+    } else {
+        format!("# {title}\n\n{text}")
+    };
+    let name = slug(&if title.is_empty() {
+        title_of(text, kind.name())
+    } else {
+        title.to_owned()
+    });
+    let file = dir.join(format!("{now_ms}~{}-{name}.md", kind.name()));
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&file)?;
+    out.write_all(body.as_bytes())?;
+    if !body.ends_with('\n') {
+        out.write_all(b"\n")?;
+    }
+
+    Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn dates_and_tenths_print_as_javascript_prints_them() {
+        assert_eq!(iso(1_700_000_000_123.0), "2023-11-14T22:13:20.123Z");
+        assert_eq!(iso(0.0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(seconds(250.0), "0.3");
+        assert_eq!(seconds(61_940.0), "61.9");
+    }
+
+    #[test]
+    fn registered_names_carry_the_longest_matching_kind() {
+        assert_eq!(kind_of_registered("17~test-plan-x.md"), Kind::TestPlan);
+        assert_eq!(kind_of_registered("17~plan-x.md"), Kind::Plan);
+        assert_eq!(kind_of_registered("17~other.md"), Kind::Scratch);
+    }
+}
