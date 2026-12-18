@@ -4609,6 +4609,7 @@ dependencies = [
  "ob-mcp",
  "ob-mods",
  "ob-proc",
+ "ob-propose",
  "ob-request-cmd",
  "ob-state",
  "ob-testkit",
@@ -5143,6 +5144,8 @@ version = "2.0.0"
 dependencies = [
  "ob-comments",
  "ob-fs",
+ "ob-recommend",
+ "ob-spawn",
  "pretty_assertions",
  "regex",
  "serde",

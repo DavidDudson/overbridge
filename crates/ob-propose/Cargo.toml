@@ -15,9 +15,12 @@ name = "ob_propose"
 [dependencies]
 ob-comments = { path = "../ob-comments" }
 ob-fs = { path = "../ob-fs" }
+ob-recommend = { path = "../ob-recommend" }
+ob-spawn = { path = "../ob-spawn" }
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

@@ -1,0 +1,363 @@
+//! `overbridge propose add|add-comments|update|status|clear`: how an agent submits rules, docs, markdown and comment changes for the
+//! user to approve (`src/change-proposal-cmd.ts`). JSON out; exit 1 on a refusal.
+
+use std::path::{Component, Path, PathBuf};
+
+use ob_recommend::{PatchError as CommentError, comment_patches};
+use serde::Serialize;
+use serde_json::json;
+
+use crate::apply::ApplyMode;
+use crate::classify::{Kind, classify, code_refusal, parse_patch};
+use crate::model::{Batch, NewProposal, Status, add, result_of, revise};
+use crate::store::{read_batch, update_batch};
+
+/// The words `ob` runs in Rust.
+pub const ROUTES: &[&[&str]] = &[
+    &["propose", "add"],
+    &["propose", "add-comments"],
+    &["propose", "update"],
+    &["propose", "status"],
+    &["propose", "clear"],
+];
+
+const USAGE: &str = "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]\n       overbridge propose add-comments <proposals.json>\n       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]\n       overbridge propose status | review [--timeout-seconds n] | open | clear";
+
+/// What the command prints and how it ends.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Reply {
+    pub code: i32,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Reply {
+    fn json(code: i32, value: &impl Serialize) -> Self {
+        let line = serde_json::to_string(value).unwrap_or_default();
+
+        Self { code, stdout: format!("{line}\n"), stderr: String::new() }
+    }
+
+    /// An `OverbridgeError` the TypeScript CLI prints after `overbridge: `.
+    fn thrown(message: &str) -> Self {
+        Self { code: 1, stdout: String::new(), stderr: format!("overbridge: {message}\n") }
+    }
+
+    fn refused(error: &str) -> Self {
+        Self::json(1, &json!({"ok": false, "error": error}))
+    }
+}
+
+impl std::fmt::Debug for Env<'_> {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Env").field("ws", &self.ws).field("cwd", &self.cwd).finish_non_exhaustive()
+    }
+}
+
+/// What the command needs from outside, so a test needs no git or real folders.
+pub struct Env<'env> {
+    pub meta: &'env Path,
+    pub ws: &'env str,
+    pub cwd: &'env Path,
+    /// The workspace's folder, when there is one. Inside it only rules, docs, markdown and comments are proposals.
+    pub ws_dir: Option<&'env Path>,
+    pub repo_root: &'env dyn Fn(&Path) -> Option<PathBuf>,
+    pub apply: &'env dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
+    pub read_file: &'env dyn Fn(&Path) -> Option<String>,
+}
+
+/// `path.resolve(base, target)`: lexical, no symlinks.
+fn resolve(base: &Path, target: &str) -> PathBuf {
+    let joined = if Path::new(target).is_absolute() { PathBuf::from(target) } else { base.join(target) };
+    let mut out = PathBuf::new();
+
+    for part in joined.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => out.push(part.as_os_str()),
+        }
+    }
+
+    out
+}
+
+fn inside(dir: &Path, parent: &Path) -> bool {
+    dir == parent || dir.starts_with(parent)
+}
+
+/// Why a diff or an argument list is not usable, worded for the user.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct Refusal(String);
+
+impl Refusal {
+    fn new(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+}
+
+struct Checked {
+    dir: PathBuf,
+    file: String,
+    kind: Kind,
+}
+
+/// The repo, file and kind of a diff, or why it is not a proposal. `applied` says the diff is already in the tree.
+fn check(env: &Env<'_>, diff: &str, applied: bool, target: Option<&str>) -> Result<Checked, Refusal> {
+    let parsed = parse_patch(diff).map_err(|error| Refusal::new(error.to_string()))?;
+    let file = parsed.file;
+    let base = target.map_or_else(|| env.cwd.to_path_buf(), |given| resolve(env.cwd, given));
+    let dir = (env.repo_root)(&base).unwrap_or(base);
+    let kinded = classify(&file, diff);
+    let in_workspace = env.ws_dir.is_some_and(|ws_dir| inside(&dir, ws_dir));
+
+    if kinded == Kind::Code && in_workspace {
+        return Err(Refusal::new(code_refusal(&file)));
+    }
+
+    let kind = if kinded == Kind::Code { Kind::Other } else { kinded };
+    let mode = if applied { ApplyMode::CheckRevert } else { ApplyMode::CheckApply };
+
+    if let Some(problem) = (env.apply)(&dir, diff, mode) {
+        let what = if applied { "the diff is not in the tree as given" } else { "the diff does not apply" };
+
+        return Err(Refusal::new(format!("{file}: {what} ({problem}). Read the file again and send a diff against what it holds now.")));
+    }
+
+    Ok(Checked { dir, file, kind })
+}
+
+/// What `parseArgs` read: the flags by name and the positional words.
+#[derive(Default)]
+struct Parsed {
+    values: Vec<(String, String)>,
+    flags: Vec<String>,
+    positionals: Vec<String>,
+}
+
+impl Parsed {
+    fn value(&self, name: &str) -> Option<&str> {
+        self.values.iter().find(|(key, _)| key == name).map(|(_, found)| found.as_str())
+    }
+
+    fn flag(&self, name: &str) -> bool {
+        self.flags.iter().any(|key| key == name)
+    }
+}
+
+/// The flags whose value may start with dashes: a unified diff begins `---`.
+const VALUE_FLAGS: [&str; 3] = ["--why", "--patch", "--diff"];
+
+/// `parseArgs` in strict mode over `strings` (flags that take a value) and `booleans`.
+fn parse(args: &[String], strings: &[&str], booleans: &[&str], positionals: bool) -> Result<Parsed, Refusal> {
+    let mut parsed = Parsed::default();
+    let mut rest = args.iter();
+
+    while let Some(arg) = rest.next() {
+        let (name, inline) = arg.split_once('=').map_or((arg.as_str(), None), |(head, tail)| (head, Some(tail)));
+
+        if strings.contains(&name) && arg.starts_with("--") {
+            let value = match inline {
+                Some(text) => text.to_owned(),
+                None => match rest.next() {
+                    Some(next) if VALUE_FLAGS.contains(&name) || !next.starts_with('-') => next.clone(),
+                    _ => return Err(Refusal::new(format!("Option '{name} <value>' argument missing"))),
+                },
+            };
+
+            parsed.values.push((name.to_owned(), value));
+        } else if booleans.contains(&name) && inline.is_none() {
+            parsed.flags.push(name.to_owned());
+        } else if arg.starts_with('-') && arg.len() > 1 {
+            return Err(Refusal::new(format!("Unknown option '{name}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', e.g. 'ob propose -- \"{arg}\"'")));
+        } else if positionals {
+            parsed.positionals.push(arg.clone());
+        } else {
+            return Err(Refusal::new(format!("Unexpected argument '{arg}'. This command does not take positional arguments")));
+        }
+    }
+
+    Ok(parsed)
+}
+
+fn diff_of(env: &Env<'_>, parsed: &Parsed) -> Result<String, Reply> {
+    let (diff, patch) = (parsed.value("--diff"), parsed.value("--patch"));
+
+    if diff.is_some() == patch.is_some() {
+        return Err(Reply::thrown(&format!("give the change as --diff or --patch, not both or neither\n{USAGE}")));
+    }
+
+    if let Some(text) = diff {
+        return Ok(text.to_owned());
+    }
+
+    let name = patch.unwrap_or_default();
+
+    (env.read_file)(&resolve(env.cwd, name)).ok_or_else(|| Reply::thrown(&format!("{name}: cannot read the patch file")))
+}
+
+fn pending(batch: &Batch) -> usize {
+    batch.proposals.iter().filter(|proposal| proposal.status == Status::Pending).count()
+}
+
+fn add_one(env: &Env<'_>, args: &[String]) -> Reply {
+    let parsed = match parse(args, &["--why", "--diff", "--patch", "--dir"], &["--applied"], false) {
+        Ok(parsed) => parsed,
+        Err(refusal) => return Reply::thrown(&refusal.to_string()),
+    };
+    let why = parsed.value("--why").map_or("", str::trim);
+
+    if why.is_empty() {
+        return Reply::thrown(&format!("--why is required: the user is shown it beside the diff\n{USAGE}"));
+    }
+
+    let diff = match diff_of(env, &parsed) {
+        Ok(diff) => diff,
+        Err(reply) => return reply,
+    };
+    let applied = parsed.flag("--applied");
+    let checked = match check(env, &diff, applied, parsed.value("--dir")) {
+        Ok(checked) => checked,
+        Err(refusal) => return Reply::refused(&refusal.to_string()),
+    };
+    let item = NewProposal { dir: checked.dir.to_string_lossy().into_owned(), file: checked.file, kind: checked.kind, why: why.to_owned(), diff, applied };
+    let stored = update_batch::<String>(env.meta, env.ws, |batch| Ok(add(&batch, vec![item]).0));
+
+    match stored {
+        Ok(next) => Reply::json(0, &json!({"ok": true, "id": next.next_id.saturating_sub(1), "kind": checked.kind, "pending": pending(&next)})),
+        Err(error) => Reply::thrown(&error.to_string()),
+    }
+}
+
+fn add_comments(env: &Env<'_>, args: &[String]) -> Reply {
+    let [file] = args else {
+        return Reply::thrown(USAGE);
+    };
+    let dir = (env.repo_root)(env.cwd).unwrap_or_else(|| env.cwd.to_path_buf());
+    let read = |name: &str| (env.read_file)(&dir.join(name));
+    let patches = match comment_patches(&resolve(env.cwd, file), &read) {
+        Ok(patches) => patches,
+        Err(CommentError::Unusable(problems)) => return Reply::json(1, &json!({"ok": false, "error": "unusable proposals", "problems": problems})),
+        Err(CommentError::Failed(message)) => return Reply::thrown(&message),
+    };
+    let target = dir.to_string_lossy().into_owned();
+    let mut items = Vec::new();
+
+    for patch in patches.patches {
+        match check(env, &patch.diff, false, Some(&target)) {
+            Ok(checked) => items.push(NewProposal { dir: checked.dir.to_string_lossy().into_owned(), file: checked.file, kind: checked.kind, why: patch.why, diff: patch.diff, applied: false }),
+            Err(refusal) => return Reply::thrown(&refusal.to_string()),
+        }
+    }
+
+    if items.is_empty() {
+        return Reply::json(0, &json!({"ok": true, "ids": Vec::<u64>::new(), "dropped": patches.dropped}));
+    }
+
+    let mut ids = Vec::new();
+    let stored = update_batch::<String>(env.meta, env.ws, |batch| {
+        let (next, added) = add(&batch, items);
+
+        ids = added;
+
+        Ok(next)
+    });
+
+    match stored {
+        Ok(_) => Reply::json(0, &json!({"ok": true, "ids": ids, "dropped": patches.dropped})),
+        Err(error) => Reply::thrown(&error.to_string()),
+    }
+}
+
+fn update(env: &Env<'_>, args: &[String]) -> Reply {
+    let parsed = match parse(args, &["--why", "--diff", "--patch"], &[], true) {
+        Ok(parsed) => parsed,
+        Err(refusal) => return Reply::thrown(&refusal.to_string()),
+    };
+    let id = match parsed.positionals.as_slice() {
+        [word] => word.parse::<u64>().ok(),
+        _ => None,
+    };
+    let Some(id) = id else {
+        return Reply::thrown(USAGE);
+    };
+    let Some(old) = read_batch(env.meta, env.ws).proposals.into_iter().find(|proposal| proposal.id == id) else {
+        return Reply::refused(&format!("no proposal {id}"));
+    };
+    let diff = match diff_of(env, &parsed) {
+        Ok(diff) => diff,
+        Err(reply) => return reply,
+    };
+
+    if let Ok(patch) = parse_patch(&diff).as_ref()
+        && patch.file != old.file
+    {
+        return Reply::refused(&format!("proposal {id} is for {}: submit a new proposal for {}", old.file, patch.file));
+    }
+
+    let checked = match check(env, &diff, old.applied, Some(&old.dir)) {
+        Ok(checked) => checked,
+        Err(refusal) => return Reply::refused(&refusal.to_string()),
+    };
+    let why = parsed.value("--why").map(str::trim).filter(|text| !text.is_empty());
+
+    match update_batch(env.meta, env.ws, |batch| revise(&batch, id, &diff, why)) {
+        Ok(_) => Reply::json(0, &json!({"ok": true, "id": id, "rev": old.rev.saturating_add(1), "kind": checked.kind})),
+        Err(error) => Reply::refused(&error.to_string()),
+    }
+}
+
+#[derive(Serialize)]
+struct Line {
+    id: u64,
+    status: Status,
+    kind: Kind,
+    file: String,
+    rev: u64,
+}
+
+#[derive(Serialize)]
+struct StatusReply {
+    #[serde(flatten)]
+    outcome: crate::model::Outcome,
+    proposals: Vec<Line>,
+}
+
+fn status(env: &Env<'_>) -> Reply {
+    let batch = read_batch(env.meta, env.ws);
+    let proposals = batch
+        .proposals
+        .iter()
+        .map(|proposal| Line { id: proposal.id, status: proposal.status, kind: proposal.kind, file: proposal.file.clone(), rev: proposal.rev })
+        .collect();
+
+    Reply::json(0, &StatusReply { outcome: result_of(&batch), proposals })
+}
+
+fn clear(env: &Env<'_>) -> Reply {
+    if !read_batch(env.meta, env.ws).is_done() {
+        return Reply::refused("proposals are still open: review them first");
+    }
+
+    drop(std::fs::remove_file(env.meta.join("propose").join(format!("{}.json", env.ws))));
+
+    Reply::json(0, &json!({"ok": true}))
+}
+
+/// Run `overbridge propose <argv>`; none for a word this crate does not serve yet.
+#[must_use]
+pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
+    let (word, rest) = argv.split_first()?;
+
+    match word.as_str() {
+        "add" => Some(add_one(env, rest)),
+        "add-comments" => Some(add_comments(env, rest)),
+        "update" => Some(update(env, rest)),
+        "status" => Some(status(env)),
+        "clear" => Some(clear(env)),
+        _ => None,
+    }
+}
