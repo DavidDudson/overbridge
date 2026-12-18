@@ -168,7 +168,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
         let is_new = name.starts_with("new");
-        let is_add = name.starts_with("add") || is_new;
+        let is_add = name.starts_with("add") || is_new || name.starts_with("thawdrop");
         let is_checkout = name.starts_with("checkout");
         let is_cleanup = name.starts_with("cleanup");
         let home = format!("{root}/home");

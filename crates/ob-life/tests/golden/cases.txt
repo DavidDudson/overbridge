@@ -193,3 +193,14 @@ block-missing-value | w1 | block w1 --on
 block-unknown-option | w1 | block w1 --nope
 icebox-short-option | w1 | icebox -z
 relaunch-unknown-option | w1 | relaunch --bogus
+# thaw restores the dropped worktrees, scaffolds again and runs the hooks
+thawdrop-restores-branch | - | thaw w3
+thawdrop-via-tab | - | tab w3
+thawdrop-prompt | - | thaw w3 --prompt 'go on'
+thawdropclaim-branch-from-claim | - | thaw w3
+thawdropbare-stays-detached | - | thaw w3
+thawdropempty-no-scaffold | - | thaw w3
+thawdrophook-post-add-and-checkout | - | thaw w3
+thawdropexists-folder-taken | - | thaw w3
+thawdropbad-branch-undone | - | thaw w3
+thawdropghost-unknown-repo-undone | - | thaw w3

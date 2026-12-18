@@ -4,7 +4,7 @@
 # ONLY records just the cases whose name starts with it (a command whose TypeScript is gone keeps its recorded goldens).
 # Each case runs over a fresh world.sh root; the golden is the exit code, stderr and state.json, with the root, commit ids and
 # ISO times replaced by @ROOT@, <sha> and <at>. What a case prints on stdout follows an "--- out" line, when it prints any.
-# The world variant is the case name up to its first "-"; tmux is pointed at a session that does not exist.
+# The world variant is the case name up to its first "-"; tmux is pointed at a session that does not exist, and the run is outside tmux.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$PWD"
@@ -32,8 +32,8 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
     [ -s "$work/out" ] && { echo "--- out"; cat "$work/out"; }
     echo "--- state"
     cat "$root/.overbridge/state.json"
-    # the add cases also keep the files the scaffold writes, in this order
-    case "$name" in add*|new*)
+    # the add, new and thawdrop cases also keep the files the scaffold writes, in this order
+    case "$name" in add*|new*|thawdrop*)
       for file in $(cd "$root" && LC_ALL=C ls -d */CLAUDE.md */AGENTS.md */.claude/settings.json */.agents/hooks.json .overbridge/workspaces/*.settings.json .overbridge/agent/*.zero-comments 2>/dev/null); do
         echo "--- file $file"
         cat "$root/$file"

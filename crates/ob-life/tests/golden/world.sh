@@ -254,3 +254,28 @@ case "${2:-}" in
       *) echo OPEN > "$root/bin/issue-12.state" ;;
     esac ;;
 esac
+
+# thawdrop variants: w3 is iceboxed with its worktree dropped (so thaw restores it from the bare clone, which tracks origin as `add` expects)
+case "${2:-}" in
+  thawdrop*)
+    git -C "$root/.bare/app.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    mkdir -p "$root/home"
+    case "${2:-}" in
+      thawdropclaim) dropped='[{"repo": "app"}]'; claim='{"branch": "feat/y"}' ;;
+      thawdropbare) dropped='[{"repo": "app"}]'; claim='{}' ;;
+      thawdropempty) dropped='[]'; claim='{}' ;;
+      thawdropbad) dropped='[{"repo": "app", "branch": "bad..name"}]'; claim='{}' ;;
+      thawdropghost) dropped='[{"repo": "app", "branch": "feat/y"}, {"repo": "nope"}]'; claim='{}' ;;
+      *) dropped='[{"repo": "app", "branch": "feat/y"}]'; claim='{"branch": "feat/y", "pr": 9}' ;;
+    esac
+    jq --argjson dropped "$dropped" --argjson claim "$claim" \
+      '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: $claim}, iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen", dropped: $dropped}}' \
+      "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+    ;;
+esac
+case "${2:-}" in
+  thawdropexists) mkdir -p "$root/w3/app" ;;
+  thawdrophook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "added $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n    post-checkout:\n      - '"'"'echo "checked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH pr=$OVERBRIDGE_PR" >&2'"'"'\n' > "$root/config.yml" ;;
+esac

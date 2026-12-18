@@ -399,7 +399,7 @@ describe("thaw --prompt", () => {
 
     const inTmux = (args: string[]) =>
       Bun.spawnSync({
-        cmd: [process.execPath, CLI, ...args],
+        cmd: [...cliCmd(), ...args],
         cwd: tmp,
         env: { ...env(), PATH: `${bin}:${process.env.PATH}`, TMUX: "/tmp/tmux-t,1,0", TMUX_PANE: "%1", LAYOUTS: layouts },
         stdout: "pipe",
@@ -409,7 +409,7 @@ describe("thaw --prompt", () => {
     const iced = inTmux(["icebox", "frz"]);
     expect(iced.exitCode, iced.stderr.toString()).toBe(0);
     const thawed = inTmux(["thaw", "frz", "--prompt", "/pickup #7"]);
-    expect(thawed.exitCode).toBe(0);
+    expect(thawed.exitCode, thawed.stderr.toString()).toBe(0);
     expect(readFileSync(layouts, "utf8")).toContain("/read-handoff --then /pickup #7");
   });
 });

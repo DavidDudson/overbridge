@@ -212,6 +212,39 @@ pub fn add_worktree(
     Ok(())
 }
 
+/// Remove the worktree at `path` (`removeWorktree` of `src/git.ts`): git forgets it, and so does the folder. A repo with no bare clone has nothing to remove.
+///
+/// # Errors
+/// The first git command that failed.
+pub fn remove_worktree(
+    root: &Path,
+    spec: &RepoSpec,
+    path: &Path,
+    force: bool,
+    limit: Duration,
+) -> Result<(), GitFailure> {
+    let bare = bare_path(root, &spec.name);
+
+    if !bare.exists() {
+        return Ok(());
+    }
+    let bare_text = bare.to_string_lossy().into_owned();
+    let path_text = path.to_string_lossy().into_owned();
+
+    if path.exists() {
+        let mut args = vec!["-C", bare_text.as_str(), "worktree", "remove"];
+
+        if force {
+            args.push("--force");
+        }
+        args.push(path_text.as_str());
+        must(None, &args, limit)?;
+    }
+    must(None, &["-C", &bare_text, "worktree", "prune"], limit)?;
+
+    Ok(())
+}
+
 /// Add `pattern` to the `info/exclude` every worktree of `wt`'s repo shares. Idempotent; nothing happens when `wt` is not the root of a git worktree.
 ///
 /// # Errors
