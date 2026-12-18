@@ -1,0 +1,208 @@
+//! `review status|show|toggle` against what the TypeScript CLI printed and wrote: `tests/golden/review.json`, 71 show/toggle runs and 16 panels.
+//!
+//! Where TypeScript fails, this port answers nothing (`Exit::Fallback`). It also answers nothing for an id JavaScript reads but plain digits do not
+//! (padding, exponent, hex, empty) and for two odd plans (a persona with no string name).
+
+use std::path::{Path, PathBuf};
+
+use ob_cli::Env;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
+
+use super::run;
+use crate::{Exit, Io};
+
+fn golden() -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/review.json");
+
+    serde_json::from_str(&std::fs::read_to_string(path).expect("golden")).expect("json")
+}
+
+fn words(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|word| word.as_str().expect("a word").to_owned())
+        .collect()
+}
+
+/// Run `review <args>`: the exit and what it printed.
+fn review(env: &Env, args: &[String]) -> (Exit, String) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let exit = run(
+        env,
+        &words,
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    (exit, String::from_utf8(out).expect("utf8"))
+}
+
+fn plain_digits(ids: &[String]) -> bool {
+    ids == ["all"]
+        || ids
+            .iter()
+            .all(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// The command line a recorded run was made with.
+fn args_of(case: &Value, ids: &[String]) -> Vec<String> {
+    let mut args = vec![case["kind"].as_str().expect("kind").to_owned()];
+
+    if case["kind"] == "toggle" {
+        args.extend(ids.iter().cloned());
+    }
+
+    if let Some(found) = case["ws"].as_str() {
+        args.extend(["--ws".to_owned(), found.to_owned()]);
+    }
+
+    match case["keep"].as_bool() {
+        Some(true) => args.push("--keep".to_owned()),
+        Some(false) => args.push("--drop".to_owned()),
+        None => {}
+    }
+
+    args
+}
+
+/// A fresh root holding the recorded state and, for `target`, the held file the run started from.
+fn world(state: &str, case: &Value, target: Option<&str>) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().canonicalize().expect("canonical");
+    let meta = root.join(".overbridge");
+
+    std::fs::create_dir_all(meta.join("review-held")).expect("meta");
+    std::fs::write(meta.join("state.json"), state).expect("state");
+
+    if let (Some(target), Some(held)) = (target, case["held"].as_str()) {
+        std::fs::write(
+            meta.join("review-held").join(format!("{target}.json")),
+            held,
+        )
+        .expect("held");
+    }
+
+    (dir, root)
+}
+
+fn run_case(state: &str, case: &Value) {
+    let name = case["name"].as_str().map(str::to_owned);
+    let target = case["ws"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| name.clone());
+    let (_dir, root) = world(state, case, target.as_deref());
+    let ids = words(&case["ids"]);
+    let args = args_of(case, &ids);
+    let toggling = case["kind"] == "toggle";
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name,
+    };
+    let (exit, printed) = review(&env, &args);
+
+    if case["ok"] != true || (toggling && !plain_digits(&ids)) {
+        assert_eq!((exit, printed.as_str()), (Exit::Fallback, ""), "{args:?}");
+
+        return;
+    }
+    assert_eq!(exit, Exit::Code(0), "{args:?}");
+    assert_eq!(
+        printed,
+        format!("{}\n", case["out"].as_str().expect("out")),
+        "{args:?}"
+    );
+
+    if let (true, Some(target)) = (toggling, &target) {
+        let after = std::fs::read_to_string(
+            env.meta()
+                .join("review-held")
+                .join(format!("{target}.json")),
+        )
+        .expect("held file");
+
+        assert_eq!(Some(after.as_str()), case["after"].as_str(), "{args:?}");
+    }
+}
+
+#[test]
+fn every_recorded_show_and_toggle_prints_and_writes_what_typescript_did() {
+    let golden = golden();
+    let state = golden["state"].to_string();
+
+    for case in golden["cases"].as_array().expect("cases") {
+        run_case(&state, case);
+    }
+}
+
+#[test]
+fn every_recorded_panel_prints_what_typescript_printed() {
+    let golden = golden();
+    let odd = ["noname", "numname"];
+
+    for panel in golden["panels"].as_array().expect("panels") {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().canonicalize().expect("canonical");
+        let name = panel["name"].as_str().expect("name");
+
+        for (file, body) in panel["files"].as_object().expect("files") {
+            std::fs::write(root.join(file), body.as_str().expect("body")).expect("file");
+        }
+        let env = Env {
+            cwd: root.clone(),
+            root: root.clone(),
+            name: None,
+        };
+        let (exit, printed) = review(
+            &env,
+            &["status".to_owned(), root.to_string_lossy().into_owned()],
+        );
+
+        if panel["ok"] != true || odd.contains(&name) {
+            assert_eq!((exit, printed.as_str()), (Exit::Fallback, ""), "{name}");
+
+            continue;
+        }
+
+        assert_eq!(exit, Exit::Code(0), "{name}");
+        assert_eq!(
+            printed,
+            format!("{}\n", panel["out"].as_str().expect("out")),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_flag_or_word_that_does_not_fit_is_left_to_typescript() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let root = dir.path().canonicalize().expect("canonical");
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: None,
+    };
+
+    for args in [
+        vec!["show", "--bogus"],
+        vec!["show", "extra"],
+        vec!["show", "--ws"],
+        vec!["toggle"],
+        vec!["toggle", "0", "--keep", "--drop"],
+        vec!["status"],
+        vec!["status", "--x"],
+        vec!["plan"],
+    ] {
+        let owned: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
+
+        assert_eq!(review(&env, &owned).0, Exit::Fallback, "{args:?}");
+    }
+}

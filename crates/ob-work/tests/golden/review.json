@@ -1,0 +1,1096 @@
+{
+ "state": {
+  "workspaces": {
+   "rv1": {
+    "review": {
+     "slug": "o/r",
+     "pr": 7,
+     "status": "ready"
+    }
+   },
+   "rv2": {
+    "review": {
+     "slug": "o/r",
+     "pr": 8,
+     "status": "ready"
+    }
+   },
+   "rv3": {
+    "review": {
+     "slug": "o/r",
+     "pr": 9,
+     "status": "ready"
+    }
+   },
+   "rv4": {
+    "review": {
+     "slug": "o/r",
+     "pr": 10,
+     "status": "ready"
+    }
+   },
+   "plain": {}
+  }
+ },
+ "cases": [
+  {
+   "kind": "show",
+   "ws": "rv1",
+   "name": null,
+   "ids": [],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "show",
+   "ws": "rv2",
+   "name": null,
+   "ids": [],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#8 (5/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[x] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "show",
+   "ws": "rv3",
+   "name": null,
+   "ids": [],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#9 (1/2 will be sent)\n[ ] 6 nit x.ts:0 only\n[x] 0 future :3 ",
+   "held": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}",
+   "after": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}"
+  },
+  {
+   "kind": "show",
+   "ws": "rv4",
+   "name": null,
+   "ids": [],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#10 (0/0 will be sent)",
+   "held": "{\"slug\":\"o/r\",\"pr\":10,\"head\":\"h\",\"at\":\"t\",\"summary\":\"\",\"findings\":[]}",
+   "after": "{\"slug\":\"o/r\",\"pr\":10,\"head\":\"h\",\"at\":\"t\",\"summary\":\"\",\"findings\":[]}"
+  },
+  {
+   "kind": "show",
+   "ws": "plain",
+   "name": null,
+   "ids": [],
+   "keep": null,
+   "ok": false,
+   "out": "name a review environment with --ws <name>",
+   "held": null,
+   "after": null
+  },
+  {
+   "kind": "show",
+   "ws": "ghost",
+   "name": null,
+   "ids": [],
+   "keep": null,
+   "ok": false,
+   "out": "name a review environment with --ws <name>",
+   "held": null,
+   "after": null
+  },
+  {
+   "kind": "show",
+   "ws": null,
+   "name": "rv1",
+   "ids": [],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "show",
+   "ws": null,
+   "name": null,
+   "ids": [],
+   "keep": null,
+   "ok": false,
+   "out": "name a review environment with --ws <name>",
+   "held": null,
+   "after": null
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (5/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[x] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (5/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[x] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (0/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[ ] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv2",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#8 (0/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[ ] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv2",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#8 (5/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[x] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv2",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#8 (0/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[ ] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 8,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv3",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#9 (2/2 will be sent)\n[x] 6 nit x.ts:0 only\n[x] 0 future :3 ",
+   "held": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 9,\n  \"head\": \"\",\n  \"at\": \"\",\n  \"summary\": \"\",\n  \"findings\": [\n    {\n      \"id\": 6,\n      \"severity\": \"nit\",\n      \"persona\": \"\",\n      \"file\": \"x.ts\",\n      \"line\": 0,\n      \"summary\": \"only\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 0,\n      \"severity\": \"future\",\n      \"persona\": \"\",\n      \"file\": \"\",\n      \"line\": 3,\n      \"summary\": \"\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv3",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#9 (2/2 will be sent)\n[x] 6 nit x.ts:0 only\n[x] 0 future :3 ",
+   "held": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 9,\n  \"head\": \"\",\n  \"at\": \"\",\n  \"summary\": \"\",\n  \"findings\": [\n    {\n      \"id\": 6,\n      \"severity\": \"nit\",\n      \"persona\": \"\",\n      \"file\": \"x.ts\",\n      \"line\": 0,\n      \"summary\": \"only\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 0,\n      \"severity\": \"future\",\n      \"persona\": \"\",\n      \"file\": \"\",\n      \"line\": 3,\n      \"summary\": \"\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv3",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#9 (0/2 will be sent)\n[ ] 6 nit x.ts:0 only\n[ ] 0 future :3 ",
+   "held": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 9,\n  \"head\": \"\",\n  \"at\": \"\",\n  \"summary\": \"\",\n  \"findings\": [\n    {\n      \"id\": 6,\n      \"severity\": \"nit\",\n      \"persona\": \"\",\n      \"file\": \"x.ts\",\n      \"line\": 0,\n      \"summary\": \"only\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 0,\n      \"severity\": \"future\",\n      \"persona\": \"\",\n      \"file\": \"\",\n      \"line\": 3,\n      \"summary\": \"\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv4",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#10 (0/0 will be sent)",
+   "held": "{\"slug\":\"o/r\",\"pr\":10,\"head\":\"h\",\"at\":\"t\",\"summary\":\"\",\"findings\":[]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 10,\n  \"head\": \"h\",\n  \"at\": \"t\",\n  \"summary\": \"\",\n  \"findings\": []\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv4",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#10 (0/0 will be sent)",
+   "held": "{\"slug\":\"o/r\",\"pr\":10,\"head\":\"h\",\"at\":\"t\",\"summary\":\"\",\"findings\":[]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 10,\n  \"head\": \"h\",\n  \"at\": \"t\",\n  \"summary\": \"\",\n  \"findings\": []\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv4",
+   "name": null,
+   "ids": [
+    "all"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#10 (0/0 will be sent)",
+   "held": "{\"slug\":\"o/r\",\"pr\":10,\"head\":\"h\",\"at\":\"t\",\"summary\":\"\",\"findings\":[]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 10,\n  \"head\": \"h\",\n  \"at\": \"t\",\n  \"summary\": \"\",\n  \"findings\": []\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1",
+    "2"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1",
+    "2"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (4/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1",
+    "2"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "2",
+    "2"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (4/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "2",
+    "2"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (4/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "2",
+    "2"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "01"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "01"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "01"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "4",
+    "0"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (1/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[ ] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "4",
+    "0"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "4",
+    "0"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (1/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[ ] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "99"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "unknown finding in 99",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "99"
+   ],
+   "keep": true,
+   "ok": false,
+   "out": "unknown finding in 99",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "99"
+   ],
+   "keep": false,
+   "ok": false,
+   "out": "unknown finding in 99",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0",
+    "all"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "unknown finding in 0 all",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0",
+    "all"
+   ],
+   "keep": true,
+   "ok": false,
+   "out": "unknown finding in 0 all",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0",
+    "all"
+   ],
+   "keep": false,
+   "ok": false,
+   "out": "unknown finding in 0 all",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "all",
+    "all"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "unknown finding in all all",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "all",
+    "all"
+   ],
+   "keep": true,
+   "ok": false,
+   "out": "unknown finding in all all",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "all",
+    "all"
+   ],
+   "keep": false,
+   "ok": false,
+   "out": "unknown finding in all all",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "abc"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "unknown finding in abc",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "abc"
+   ],
+   "keep": true,
+   "ok": false,
+   "out": "unknown finding in abc",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "abc"
+   ],
+   "keep": false,
+   "ok": false,
+   "out": "unknown finding in abc",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    ""
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    ""
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    ""
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[ ] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "-1"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "unknown finding in -1",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "-1"
+   ],
+   "keep": true,
+   "ok": false,
+   "out": "unknown finding in -1",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "-1"
+   ],
+   "keep": false,
+   "ok": false,
+   "out": "unknown finding in -1",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1.0"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1.0"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1.0"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1e0"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1e0"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "1e0"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    " 2"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (4/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    " 2"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (4/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[x] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    " 2"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0x1"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0x1"
+   ],
+   "keep": true,
+   "ok": true,
+   "out": "o/r#7 (3/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[x] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv1",
+   "name": null,
+   "ids": [
+    "0x1"
+   ],
+   "keep": false,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv3",
+   "name": null,
+   "ids": [
+    "6"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#9 (2/2 will be sent)\n[x] 6 nit x.ts:0 only\n[x] 0 future :3 ",
+   "held": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 9,\n  \"head\": \"\",\n  \"at\": \"\",\n  \"summary\": \"\",\n  \"findings\": [\n    {\n      \"id\": 6,\n      \"severity\": \"nit\",\n      \"persona\": \"\",\n      \"file\": \"x.ts\",\n      \"line\": 0,\n      \"summary\": \"only\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 0,\n      \"severity\": \"future\",\n      \"persona\": \"\",\n      \"file\": \"\",\n      \"line\": 3,\n      \"summary\": \"\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv3",
+   "name": null,
+   "ids": [
+    "0"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#9 (0/2 will be sent)\n[ ] 6 nit x.ts:0 only\n[ ] 0 future :3 ",
+   "held": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 9,\n  \"head\": \"\",\n  \"at\": \"\",\n  \"summary\": \"\",\n  \"findings\": [\n    {\n      \"id\": 6,\n      \"severity\": \"nit\",\n      \"persona\": \"\",\n      \"file\": \"x.ts\",\n      \"line\": 0,\n      \"summary\": \"only\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 0,\n      \"severity\": \"future\",\n      \"persona\": \"\",\n      \"file\": \"\",\n      \"line\": 3,\n      \"summary\": \"\",\n      \"detail\": \"\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": "rv3",
+   "name": null,
+   "ids": [
+    "5"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "unknown finding in 5",
+   "held": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}",
+   "after": "{\"slug\":\"o/r\",\"pr\":9,\"extra\":1,\"findings\":[{\"id\":5,\"severity\":\"bogus\",\"keep\":true},{\"id\":6,\"severity\":\"nit\",\"file\":\"x.ts\",\"keep\":\"yes\",\"summary\":\"only\"},\"str\",{\"severity\":\"future\",\"keep\":true,\"line\":3}]}"
+  },
+  {
+   "kind": "toggle",
+   "ws": "plain",
+   "name": null,
+   "ids": [
+    "0"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "name a review environment with --ws <name>",
+   "held": null,
+   "after": null
+  },
+  {
+   "kind": "toggle",
+   "ws": null,
+   "name": "rv1",
+   "ids": [
+    "1"
+   ],
+   "keep": null,
+   "ok": true,
+   "out": "o/r#7 (2/5 will be sent)\nOverall: fine é 😀\n[x] 0 change-requested src/a0.ts:10 sum 0\n[ ] 1 nit src/a1.ts:11 sum 1\n[ ] 2 future src/a2.ts:12 sum 2\n[ ] 3 nit src/a3.ts:13 sum 3\n[x] 4 change-requested src/a4.ts:14 line\nbreak",
+   "held": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": true\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n",
+   "after": "{\n  \"slug\": \"o/r\",\n  \"pr\": 7,\n  \"head\": \"abc123\",\n  \"at\": \"2026-01-01T00:00:00.000Z\",\n  \"summary\": \"Overall: fine é 😀\",\n  \"findings\": [\n    {\n      \"id\": 0,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p0\",\n      \"file\": \"src/a0.ts\",\n      \"line\": 10,\n      \"summary\": \"sum 0\",\n      \"detail\": \"detail 0\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    },\n    {\n      \"id\": 1,\n      \"severity\": \"nit\",\n      \"persona\": \"p1\",\n      \"file\": \"src/a1.ts\",\n      \"line\": 11,\n      \"summary\": \"sum 1\",\n      \"detail\": \"detail 1\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 2,\n      \"severity\": \"future\",\n      \"persona\": \"p2\",\n      \"file\": \"src/a2.ts\",\n      \"line\": 12,\n      \"summary\": \"sum 2\",\n      \"detail\": \"detail 2\",\n      \"suggestion\": \"\",\n      \"keep\": false\n    },\n    {\n      \"id\": 3,\n      \"severity\": \"nit\",\n      \"persona\": \"p3\",\n      \"file\": \"src/a3.ts\",\n      \"line\": 13,\n      \"summary\": \"sum 3\",\n      \"detail\": \"detail 3\",\n      \"suggestion\": \"do it\",\n      \"keep\": false\n    },\n    {\n      \"id\": 4,\n      \"severity\": \"change-requested\",\n      \"persona\": \"p4\",\n      \"file\": \"src/a4.ts\",\n      \"line\": 14,\n      \"summary\": \"line\\nbreak\",\n      \"detail\": \"detail 4\",\n      \"suggestion\": \"\",\n      \"keep\": true\n    }\n  ]\n}\n"
+  },
+  {
+   "kind": "toggle",
+   "ws": null,
+   "name": null,
+   "ids": [
+    "1"
+   ],
+   "keep": null,
+   "ok": false,
+   "out": "name a review environment with --ws <name>",
+   "held": null,
+   "after": null
+  }
+ ],
+ "panels": [
+  {
+   "name": "mixed",
+   "files": {
+    "plan.json": "{\"personas\":[{\"name\":\"a\"},{\"name\":\"b\"}],\"codeReview\":true,\"coderabbit\":true}",
+    "a.json": "x",
+    "b.json": "",
+    "code-review.json": "[]"
+   },
+   "ok": true,
+   "out": "{\"expected\":[\"a\",\"b\",\"code-review\",\"coderabbit-cli\"],\"done\":[\"a\",\"code-review\"],\"pending\":[\"b\",\"coderabbit-cli\"],\"complete\":false}"
+  },
+  {
+   "name": "done",
+   "files": {
+    "plan.json": "{\"personas\":[{\"name\":\"a\"}],\"codeReview\":true}",
+    "a.json": "x",
+    "code-review.json": "x"
+   },
+   "ok": true,
+   "out": "{\"expected\":[\"a\",\"code-review\"],\"done\":[\"a\",\"code-review\"],\"pending\":[],\"complete\":true}"
+  },
+  {
+   "name": "none",
+   "files": {
+    "plan.json": "{\"personas\":[{\"name\":\"a\"},{\"name\":\"b\"}]}"
+   },
+   "ok": true,
+   "out": "{\"expected\":[\"a\",\"b\"],\"done\":[],\"pending\":[\"a\",\"b\"],\"complete\":false}"
+  },
+  {
+   "name": "emptyplan",
+   "files": {
+    "plan.json": "{}"
+   },
+   "ok": true,
+   "out": "{\"expected\":[],\"done\":[],\"pending\":[],\"complete\":false}"
+  },
+  {
+   "name": "truthy",
+   "files": {
+    "plan.json": "{\"codeReview\":\"yes\",\"coderabbit\":1}",
+    "code-review.json": "x"
+   },
+   "ok": true,
+   "out": "{\"expected\":[\"code-review\",\"coderabbit-cli\"],\"done\":[\"code-review\"],\"pending\":[\"coderabbit-cli\"],\"complete\":false}"
+  },
+  {
+   "name": "falsy",
+   "files": {
+    "plan.json": "{\"codeReview\":0,\"coderabbit\":\"\",\"personas\":null}"
+   },
+   "ok": true,
+   "out": "{\"expected\":[],\"done\":[],\"pending\":[],\"complete\":false}"
+  },
+  {
+   "name": "noplan",
+   "files": {
+    "a.json": "x"
+   },
+   "ok": false,
+   "out": "no plan.json in <dir>: run `overbridge review plan --out <dir>` first"
+  },
+  {
+   "name": "badjson",
+   "files": {
+    "plan.json": "{nope"
+   },
+   "ok": false,
+   "out": "<dir>/plan.json is not valid JSON (JSON Parse error: Expected '}'): rerun `overbridge review plan --out <dir>`"
+  },
+  {
+   "name": "array",
+   "files": {
+    "plan.json": "[]"
+   },
+   "ok": false,
+   "out": "<dir>/plan.json is not a plan object: rerun `overbridge review plan --out <dir>`"
+  },
+  {
+   "name": "nullplan",
+   "files": {
+    "plan.json": "null"
+   },
+   "ok": false,
+   "out": "<dir>/plan.json is not a plan object: rerun `overbridge review plan --out <dir>`"
+  },
+  {
+   "name": "number",
+   "files": {
+    "plan.json": "5"
+   },
+   "ok": false,
+   "out": "<dir>/plan.json is not a plan object: rerun `overbridge review plan --out <dir>`"
+  },
+  {
+   "name": "personasstr",
+   "files": {
+    "plan.json": "{\"personas\":\"ab\"}"
+   },
+   "ok": false,
+   "out": "(plan.personas ?? []).map is not a function. (In '(plan.personas ?? []).map((p) => p.name)', '(plan.personas ?? []).map' is undefined)"
+  },
+  {
+   "name": "personasnull",
+   "files": {
+    "plan.json": "{\"personas\":[null]}"
+   },
+   "ok": false,
+   "out": "null is not an object (evaluating 'p.name')"
+  },
+  {
+   "name": "noname",
+   "files": {
+    "plan.json": "{\"personas\":[{}]}"
+   },
+   "ok": true,
+   "out": "{\"expected\":[null],\"done\":[],\"pending\":[null],\"complete\":false}"
+  },
+  {
+   "name": "numname",
+   "files": {
+    "plan.json": "{\"personas\":[{\"name\":5}]}"
+   },
+   "ok": true,
+   "out": "{\"expected\":[5],\"done\":[],\"pending\":[5],\"complete\":false}"
+  },
+  {
+   "name": "dup",
+   "files": {
+    "plan.json": "{\"personas\":[{\"name\":\"a\"},{\"name\":\"a\"}]}",
+    "a.json": "x"
+   },
+   "ok": true,
+   "out": "{\"expected\":[\"a\",\"a\"],\"done\":[\"a\",\"a\"],\"pending\":[],\"complete\":true}"
+  }
+ ]
+}
