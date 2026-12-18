@@ -8,6 +8,7 @@
 mod fetch;
 mod key;
 mod prs;
+mod requests;
 mod slot;
 mod top;
 mod turns;
@@ -16,6 +17,9 @@ mod worklist;
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use prs::{Section, Stage, sections, stage_of};
+pub use requests::{
+    Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
+};
 pub use slot::{Slot, compat_notice};
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
