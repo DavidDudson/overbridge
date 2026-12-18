@@ -111,7 +111,7 @@ export function createWorkspace(name: string, repos: string[], agent: AgentKind 
   for (const r of repos) addRepo(r, name);
 }
 
-export function addRepo(repo: string, wsOpt?: string) {
+function addRepo(repo: string, wsOpt?: string) {
   const ws = requireWs(wsOpt);
   const spec = getRepo(repo);
 

@@ -43,7 +43,9 @@ impl PluginSettings {
     }
 
     /// `self` with `add` laid over it: nothing changes when `add` names no marketplace.
-    fn merged(mut self, add: &Self) -> Self {
+    /// \`self\` with \`add\` laid over it.
+    #[must_use]
+    pub fn merged(mut self, add: &Self) -> Self {
         if add.marketplaces.is_empty() {
             return self;
         }
@@ -78,7 +80,9 @@ impl PluginSettings {
     }
 
     /// The plugin names this enables from the user's mods marketplace.
-    fn user_mod_names(&self) -> Vec<&str> {
+    /// The plugin names the user's mods marketplace holds.
+    #[must_use]
+    pub fn user_mod_names(&self) -> Vec<&str> {
         let suffix = format!("@{MODS_MARKETPLACE}");
 
         self.enabled

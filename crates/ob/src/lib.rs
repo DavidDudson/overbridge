@@ -160,6 +160,7 @@ mod tests {
     #[case(&["block", "w1", "--on", "w2"], Route::Rust)]
     #[case(&["relaunch", "w1"], Route::Rust)]
     #[case(&["model", "w1", "opus"], Route::Rust)]
+    #[case(&["add", "lib", "--ws", "w1"], Route::Rust)]
     #[case(&["pr"], Route::Rust)]
     #[case(&["pr", "app", "--ws", "w1"], Route::Rust)]
     #[case(&["tabs"], Route::TypeScript)]

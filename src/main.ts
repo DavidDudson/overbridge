@@ -685,16 +685,6 @@ async function runNew({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runAdd({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, ws);
-
-  if (positionals.length < 1) throw new OverbridgeError("usage: overbridge add <repo>... [--ws name]");
-
-  for (const r of positionals) cmd.addRepo(r, values.ws);
-
-  return 0;
-}
-
 async function runRm({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
 
@@ -1252,7 +1242,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["server", runServer],
   ["serve", runServe],
   ["new", runNew],
-  ["add", runAdd],
   ["rm", runRm],
   ["local-review-pane", runLocalReviewPane],
   ["cleanup", runCleanup],
