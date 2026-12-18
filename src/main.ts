@@ -946,12 +946,6 @@ async function runSyncMain({ rest }: Ctx): Promise<number> {
   return syncMainCommand(rest);
 }
 
-async function runStack({ rest }: Ctx): Promise<number> {
-  const { stackCommand } = await import("./ship-cmd");
-
-  return stackCommand(rest);
-}
-
 async function runRequest({ rest }: Ctx): Promise<number> {
   const { requestCommand } = await import("./request-cmd");
 
@@ -1443,7 +1437,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["propose-ui", runProposeUi],
   ["comment-recommend", runCommentRecommend],
   ["sync-main", runSyncMain],
-  ["stack", runStack],
   ["request", runRequest],
   ["findings", runFindings],
   ["review", runReview],
