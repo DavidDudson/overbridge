@@ -236,58 +236,6 @@ describe("sweepMerged", () => {
     expect(sweepMerged(recordingDeps().deps).m4).toBe(Verdict.MergedUnsaved);
   });
 
-  test.each(["busy", "bg", "waiting"] as const)("keeps a merged workspace whose agent is %p", (state) => {
-    const ws = `busy-${state}`;
-    cacheMerged(ws, mergedWorkspace(ws));
-    // a busy record goes stale after 10 minutes (the agent died mid-turn), so it is written a minute ago; the others last a day
-    setAgent(ws, state, state === "busy" ? 60_000 : 60 * 60_000);
-    const { deps, removed } = recordingDeps();
-    expect(sweepMerged(deps)[ws]).toBe(Verdict.Keep);
-    expect(removed).not.toContain(ws);
-  });
-
-  test("keeps a merged workspace whose idle agent wrote a minute ago, then removes it once the window has passed", () => {
-    cacheMerged("recent", mergedWorkspace("recent"));
-    setAgent("recent", "idle", 60_000);
-    const first = recordingDeps();
-    expect(sweepMerged(first.deps).recent).toBe(Verdict.Keep);
-    expect(first.removed).not.toContain("recent");
-    setAgent("recent", "idle", AGENT_ACTIVE_MS + 1000);
-    const second = recordingDeps();
-    expect(sweepMerged(second.deps).recent).toBe(Verdict.Remove);
-    expect(second.removed).toContain("recent");
-  });
-
-  test("a merged first layer survives while the stack's next layer has no PR, and goes once every layer merged", () => {
-    const head = mergedWorkspace("stk");
-    const stackFile = join(barePath("app"), "gh-stack");
-    const layer = (branch: string, pr?: number) => ({ branch, ...(pr === undefined ? {} : { pullRequest: { number: pr } }) });
-
-    const stack = (...layers: ReturnType<typeof layer>[]) =>
-      writeFileSync(stackFile, JSON.stringify({ schemaVersion: 1, stacks: [{ trunk: { branch: "main" }, branches: layers }] }));
-
-    const sweepWith = (state2: string) => {
-      const recorded = recordingDeps(Date.now() + MERGE_SWEEP_MS);
-      recorded.deps.refresh = (ws) => {
-        refreshTop(ws, { exec: (cmd) => (cmd[1] === "pr" ? JSON.stringify({ url: `https://h/o/r/pull/${cmd[3]}`, title: "t", state: cmd[3] === "2" ? state2 : "MERGED", headRefOid: head, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [] }) : undefined) });
-      };
-
-      return recorded;
-    };
-
-    stack(layer("feat/stk", 1), layer("feat/stk-2"));
-    const planned = sweepWith("MERGED");
-    expect(sweepMerged(planned.deps).stk).toBe(Verdict.Keep);
-    expect(planned.removed).not.toContain("stk");
-    stack(layer("feat/stk", 1), layer("feat/stk-2", 2));
-    const open = sweepWith("OPEN");
-    expect(sweepMerged(open.deps).stk).toBe(Verdict.Keep);
-    expect(open.removed).not.toContain("stk");
-    const done = sweepWith("MERGED");
-    expect(sweepMerged(done.deps).stk).toBe(Verdict.Remove);
-    expect(done.removed).toContain("stk");
-  });
-
   test("a stash on the claimed branch counts as unsaved work, even with a busy agent", () => {
     cacheMerged("m8", mergedWorkspace("m8"));
     setAgent("m8", "idle");
@@ -334,6 +282,60 @@ describe("sweepMerged", () => {
     const { deps, removed } = recordingDeps();
     expect(sweepMerged(deps).m7).toBe(Verdict.Keep);
     expect(removed).not.toContain("m7");
+  });
+});
+
+describe("sweepMerged keeps live agents and unfinished stacks", () => {
+  test.each(["busy", "bg", "waiting"] as const)("keeps a merged workspace whose agent is %p", (state) => {
+    const ws = `busy-${state}`;
+    cacheMerged(ws, mergedWorkspace(ws));
+    // a busy record goes stale after 10 minutes (the agent died mid-turn), so it is written a minute ago; the others last a day
+    setAgent(ws, state, state === "busy" ? 60_000 : 60 * 60_000);
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps)[ws]).toBe(Verdict.Keep);
+    expect(removed).not.toContain(ws);
+  });
+
+  test("keeps a merged workspace whose idle agent wrote a minute ago, then removes it once the window has passed", () => {
+    cacheMerged("recent", mergedWorkspace("recent"));
+    setAgent("recent", "idle", 60_000);
+    const first = recordingDeps();
+    expect(sweepMerged(first.deps).recent).toBe(Verdict.Keep);
+    expect(first.removed).not.toContain("recent");
+    setAgent("recent", "idle", AGENT_ACTIVE_MS + 1000);
+    const second = recordingDeps();
+    expect(sweepMerged(second.deps).recent).toBe(Verdict.Remove);
+    expect(second.removed).toContain("recent");
+  });
+
+  test("a merged first layer survives while the stack's next layer has no PR, and goes once every layer merged", () => {
+    const head = mergedWorkspace("stk");
+    const stackFile = join(barePath("app"), "gh-stack");
+    const layer = (branch: string, pr?: number) => (pr === undefined ? { branch } : { branch, pullRequest: { number: pr } });
+
+    const stack = (...layers: ReturnType<typeof layer>[]) =>
+      writeFileSync(stackFile, JSON.stringify({ schemaVersion: 1, stacks: [{ trunk: { branch: "main" }, branches: layers }] }));
+
+    const sweepWith = (state2: string) => {
+      const recorded = recordingDeps(Date.now() + MERGE_SWEEP_MS);
+      recorded.deps.refresh = (ws) => {
+        refreshTop(ws, { exec: (cmd) => (cmd[1] === "pr" ? JSON.stringify({ url: `https://h/o/r/pull/${cmd[3]}`, title: "t", state: cmd[3] === "2" ? state2 : "MERGED", headRefOid: head, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [] }) : undefined) });
+      };
+
+      return recorded;
+    };
+
+    stack(layer("feat/stk", 1), layer("feat/stk-2"));
+    const planned = sweepWith("MERGED");
+    expect(sweepMerged(planned.deps).stk).toBe(Verdict.Keep);
+    expect(planned.removed).not.toContain("stk");
+    stack(layer("feat/stk", 1), layer("feat/stk-2", 2));
+    const open = sweepWith("OPEN");
+    expect(sweepMerged(open.deps).stk).toBe(Verdict.Keep);
+    expect(open.removed).not.toContain("stk");
+    const done = sweepWith("MERGED");
+    expect(sweepMerged(done.deps).stk).toBe(Verdict.Remove);
+    expect(done.removed).toContain("stk");
   });
 });
 

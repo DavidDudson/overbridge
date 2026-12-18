@@ -656,7 +656,7 @@ describe("cleanable merged workspaces", () => {
   test("a stack with a layer still to ship is not merged, whichever layer the claim holds", () => {
     const head = headSha();
     const stackFile = join(tmp, ".bare", "r.git", "gh-stack");
-    const layer = (branch: string, pr?: number) => ({ branch, ...(pr === undefined ? {} : { pullRequest: { number: pr } }) });
+    const layer = (branch: string, pr?: number) => (pr === undefined ? { branch } : { branch, pullRequest: { number: pr } });
 
     const stack = (...layers: ReturnType<typeof layer>[]) => {
       mkdirSync(join(tmp, ".bare", "r.git"), { recursive: true });
