@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::config::Restart;
+use crate::config::{OnFull, Restart};
 
 /// A server is one language in one project root. Two worktrees of a repo are two keys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -95,11 +95,16 @@ pub enum Admission {
     Full,
 }
 
-/// Room for one more server, given the running ones and the cap.
+/// Room for one more server, given the running ones, the cap and what to do at it.
+///
+/// At the cap, `OnFull::Refuse` never touches a running server: the new one is turned away.
 #[must_use]
-pub fn admit(running: &[Candidate], max_servers: usize) -> Admission {
+pub fn admit(running: &[Candidate], max_servers: usize, on_full: OnFull) -> Admission {
     if running.len() < max_servers {
         return Admission::Admit;
+    }
+    if on_full == OnFull::Refuse {
+        return Admission::Full;
     }
 
     running
@@ -198,15 +203,18 @@ mod tests {
     }
 
     #[rstest]
-    #[case::room(vec![("a", 5, false)], 2, Admission::Admit)]
+    #[case::room(vec![("a", 5, false)], 2, OnFull::Refuse, Admission::Admit)]
+    #[case::refuse_turns_the_new_one_away(
+        vec![("a", 9, false), ("b", 3, false)], 2, OnFull::Refuse, Admission::Full)]
     #[case::evicts_the_least_recent_idle(
-        vec![("a", 9, false), ("b", 3, false), ("c", 5, false)], 3, Admission::Evict(key("b")))]
+        vec![("a", 9, false), ("b", 3, false), ("c", 5, false)], 3, OnFull::EvictIdle, Admission::Evict(key("b")))]
     #[case::never_evicts_busy(
-        vec![("a", 9, false), ("b", 3, true)], 2, Admission::Evict(key("a")))]
-    #[case::all_busy(vec![("a", 9, true), ("b", 3, true)], 2, Admission::Full)]
+        vec![("a", 9, false), ("b", 3, true)], 2, OnFull::EvictIdle, Admission::Evict(key("a")))]
+    #[case::all_busy(vec![("a", 9, true), ("b", 3, true)], 2, OnFull::EvictIdle, Admission::Full)]
     fn admission(
         #[case] running: Vec<(&str, u64, bool)>,
         #[case] max: usize,
+        #[case] on_full: OnFull,
         #[case] want: Admission,
     ) {
         let running: Vec<Candidate> = running
@@ -218,7 +226,7 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(admit(&running, max), want);
+        assert_eq!(admit(&running, max, on_full), want);
     }
 
     fn folder(ws: &str, bytes: u64, age: u64, in_use: bool) -> Folder {

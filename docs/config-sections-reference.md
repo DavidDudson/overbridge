@@ -57,10 +57,11 @@ Reload: restart. Set from: the root config.yml only.
 | key | type | default | description |
 |---|---|---|---|
 | `lsp.enabled` | boolean | `false` | Whether obd hosts language servers at all. Off by default. |
-| `lsp.max-servers` | integer | `3` | The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one. |
-| `lsp.idle-timeout` | string (such as 30s) | `"10m"` | How long a server may go without a query before obd stops it. |
+| `lsp.max-servers` | integer | `2` | The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that opted in (`overbridge lsp enable`); this caps how many of those run together. |
+| `lsp.on-full` | mapping | `"refuse"` | What a call that needs a new server does when `max-servers` are already running. |
+| `lsp.idle-timeout` | string (such as 30s) | `"3m"` | How long a server may go without a query before obd stops it and frees its memory. |
 | `lsp.max-target-size` | string (such as 64MiB) | `"12GiB"` | All servers' build folders together may take this much disk; the quietest workspace's folder goes first. |
-| `lsp.max-rss` | string (such as 64MiB) | `"3GiB"` | A server whose resident memory passes this is restarted, so a leak never grows without bound. |
+| `lsp.max-rss` | string (such as 64MiB) | `"4GiB"` | A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language. |
 | `lsp.start-wait` | string (such as 30s) | `"5s"` | How long a call that has to start a server waits for it to be ready before it answers "not ready". |
 | `lsp.query-timeout` | string (such as 30s) | `"30s"` | How long one query to a ready server may take. |
 | `lsp.restart.backoff` | string (such as 30s) | `"2s"` | The wait before the first restart; it doubles after each crash. |
@@ -68,7 +69,7 @@ Reload: restart. Set from: the root config.yml only.
 | `lsp.restart.give-up-after` | integer | `5` | Crashes inside `window` after which the server stays failed and calls answer "unavailable". |
 | `lsp.restart.window` | string (such as 30s) | `"10m"` | How far back a crash counts toward `give-up-after`. |
 | `lsp.polite` | boolean | `true` | Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine. |
-| `lsp.servers` | array | `[{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]` | The servers, one entry per language. A list in the user's file replaces this one. |
+| `lsp.servers` | array | `[{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"init-options":{"checkOnSave":false,"cargo":{"targetDir":"{target-dir}"},"files":{"watcher":"server"}},"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"init-options":{"tsserver":{"useSyntaxServer":"never"}},"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]` | The servers, one entry per language. A list in the user's file replaces this one. |
 
 ## state
 
@@ -79,3 +80,16 @@ Reload: hot. Set from: the root config.yml only.
 | key | type | default | description |
 |---|---|---|---|
 | `state.rows` | array | `[]` | One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused. |
+
+## gui-views
+
+How the GUI shell reads and refreshes the data views.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `gui-views.request-timeout` | string (such as 30s) | `"5s"` | How long one read or refresh request to the server may take before it is given up as failed. |
+| `gui-views.reconnect-delay` | string (such as 30s) | `"1s"` | How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`. |
+| `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
+| `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long `overbridge config show` may run when the shell reads the settings and a button's command. |

@@ -20,7 +20,9 @@ use ob_proto::state::State;
 use serde_json::{Value, json};
 
 use crate::handler::Reply;
-use crate::lsp_life::{is_gone, locate, plain_segment, project_root, refusal, target_dir};
+use crate::lsp_life::{
+    is_gone, is_unserved, locate, marker_plan, plain_segment, project_root, refusal, target_dir,
+};
 use crate::lsp_route::{Call, QueryBody, init_options, reply_of};
 use crate::pressure_state::read_pressure;
 
@@ -93,7 +95,7 @@ impl Spawner for NativeSpawner {
             });
         };
         let mut client = Client::spawn(program, &argv, &key.root)?;
-        let options = init_options(&key.lang, &target_dir(&self.meta, &workspace.ws));
+        let options = init_options(entry, &target_dir(&self.meta, &workspace.ws));
         if let Err(error) = client.initialize(&key.root, &options, INITIALIZE_DEADLINE) {
             client.kill();
             return Err(error);
@@ -182,6 +184,7 @@ impl LspHandle {
         let events = self.lock().sweep(now);
         self.stop_unserved(state.as_ref());
         self.delete_gone_folders(state.as_ref());
+        self.reconcile_markers(state.as_ref());
         self.sync_heads();
         if self
             .sweeps
@@ -209,11 +212,37 @@ impl LspHandle {
         if state.is_none() {
             return;
         }
-        let stopped = self.lock().stop_where(|key| {
-            locate(&self.root, &key.root).is_none_or(|found| refusal(&found.ws, state).is_some())
-        });
+        let stopped = self
+            .lock()
+            .stop_where(|key| is_unserved(&self.root, key, state));
         for key in stopped {
             tracing::info!(lang = %key.lang, root = %key.root.display(), "lsp server stopped with its workspace");
+        }
+    }
+
+    /// Make `<meta>/lsp-optin` list exactly the workspaces that may be served, so the hook's stat agrees with the state. An
+    /// unreadable state changes nothing.
+    fn reconcile_markers(&self, state: Option<&State>) {
+        let Some(state) = state else {
+            return;
+        };
+        let folder = self.meta.join("lsp-optin");
+        let existing: Vec<String> = std::fs::read_dir(&folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
+            .collect();
+        let (add, remove) = marker_plan(state, &existing);
+
+        if !add.is_empty() {
+            drop(std::fs::create_dir_all(&folder));
+        }
+        for ws in add {
+            drop(std::fs::write(folder.join(ws), b""));
+        }
+        for ws in remove.into_iter().filter(|ws| plain_segment(ws)) {
+            drop(std::fs::remove_file(folder.join(ws)));
         }
     }
 
@@ -434,7 +463,22 @@ fn status(handle: &LspHandle) -> Reply {
         })
         .collect();
 
-    Reply::json(200, &json!({"servers": rows}))
+    let opted_in: Vec<String> = read_state(&handle.meta)
+        .map(|state| {
+            state
+                .workspaces
+                .keys()
+                .filter(|ws| refusal(ws, Some(&state)).is_none())
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Reply::json(
+        200,
+        &json!({"servers": rows, "optedIn": opted_in, "maxServers": handle.section.max_servers,
+            "onFull": handle.section.on_full, "idleTimeoutSeconds": u64::from(handle.section.idle_timeout.millis()) / 1000}),
+    )
 }
 
 fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
@@ -542,7 +586,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join(".overbridge");
         std::fs::create_dir_all(&meta).unwrap();
-        for ws in ["live", "ice"] {
+        for ws in ["live", "ice", "plain"] {
             let repo = dir.path().join(ws).join("repo");
             std::fs::create_dir_all(repo.join("src")).unwrap();
             std::fs::write(repo.join("Cargo.toml"), "").unwrap();
@@ -550,7 +594,7 @@ mod tests {
         }
         std::fs::write(
             meta.join("state.json"),
-            r#"{"version":1,"workspaces":{"live":{"repos":{}},"ice":{"repos":{},"iceboxed":{"since":"x"}}}}"#,
+            r#"{"version":1,"workspaces":{"live":{"repos":{},"lsp":{"since":"x"}},"plain":{"repos":{}},"ice":{"repos":{},"lsp":{"since":"x"},"iceboxed":{"since":"x"}}}}"#,
         )
         .unwrap();
 
@@ -594,6 +638,7 @@ mod tests {
 
         assert_eq!(answer(&pool, Call::Query, outside).status, 403);
         assert_eq!(ask(&pool, dir.path(), "ice").status, 403);
+        assert_eq!(ask(&pool, dir.path(), "plain").status, 403);
         assert_eq!(ask(&pool, dir.path(), "nobody").status, 403);
     }
 
@@ -636,6 +681,36 @@ mod tests {
         assert!(meta.join("lsp/live/target").exists());
         assert!(meta.join("lsp/ice/target").exists());
         assert!(!meta.join("lsp/gone").exists());
+    }
+
+    #[test]
+    fn the_sweep_keeps_the_hook_markers_in_step_with_the_state() {
+        let (dir, meta) = world();
+        std::fs::create_dir_all(meta.join("lsp-optin")).unwrap();
+        for ws in ["ice", "plain"] {
+            std::fs::write(meta.join("lsp-optin").join(ws), b"").unwrap();
+        }
+        let pool = handle(LspSection::default(), dir.path(), &meta);
+
+        let _stopped = pool.sweep();
+
+        assert!(meta.join("lsp-optin/live").exists());
+        assert!(!meta.join("lsp-optin/ice").exists());
+        assert!(!meta.join("lsp-optin/plain").exists());
+    }
+
+    #[test]
+    fn status_lists_who_opted_in_and_the_bounds() {
+        let (dir, meta) = world();
+        let pool = handle(LspSection::default(), dir.path(), &meta);
+
+        let reply = answer(&pool, Call::Status, b"");
+
+        let body: Value = serde_json::from_str(&reply.body).unwrap();
+        assert_eq!(body["optedIn"], json!(["live"]));
+        assert_eq!(body["maxServers"], json!(2));
+        assert_eq!(body["onFull"], json!("refuse"));
+        assert_eq!(body["idleTimeoutSeconds"], json!(180));
     }
 
     #[test]

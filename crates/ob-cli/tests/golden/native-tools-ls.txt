@@ -79,6 +79,8 @@ mcp__overbridge__repo_add [any]                 overbridge repo add
 mcp__overbridge__review_hold [workspace]        overbridge review hold
 mcp__overbridge__gh_issues [any]                overbridge gh issues
 mcp__overbridge__lsp_status [workspace]         overbridge lsp status
+mcp__overbridge__lsp_enable [workspace]         overbridge lsp enable
+mcp__overbridge__lsp_disable [workspace]        overbridge lsp disable
 mcp__overbridge__lsp_definition [workspace]     overbridge lsp definition
 mcp__overbridge__lsp_references [workspace]     overbridge lsp references
 mcp__overbridge__lsp_hover [workspace]          overbridge lsp hover

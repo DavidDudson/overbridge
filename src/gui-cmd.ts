@@ -1,4 +1,6 @@
 import { guiDefault, guiEnabled, guiTheme } from "./config";
+import { root } from "./paths";
+import { socketPath } from "./server-net";
 
 type GuiLaunch = { kind: "disabled" } | { kind: "missing" } | { kind: "run"; bin: string };
 
@@ -38,7 +40,8 @@ export async function guiCommand(args: string[]): Promise<number> {
 
   // a window stays open as long as the user keeps it, so it has no time limit
   const theme = guiTheme();
-  const env = theme === undefined ? process.env : { ...process.env, OB_GUI_THEME: theme };
+  // the socket and root let the top pane read the server's views; unset, the pane says there is no server
+  const env = { ...process.env, OB_GUI_SOCKET: socketPath(), OB_GUI_ROOT: root(), ...(theme === undefined ? {} : { OB_GUI_THEME: theme }) };
   const child = Bun.spawn({ cmd: [launch.bin, ...args], env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
 
   return await child.exited;

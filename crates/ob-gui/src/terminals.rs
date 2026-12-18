@@ -1,6 +1,6 @@
 //! The terminal panes of the window: one `ptyd` session per opened workspace, started on first use.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
@@ -32,6 +32,18 @@ pub(crate) fn root_from(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
 /// The daemon's socket under `root`.
 fn socket(root: &Path) -> PathBuf {
     root.join(".overbridge").join("ptyd.sock")
+}
+
+/// The line that opens the agent's session in the real `claude` TUI, from the workspace's `origin.json`; none when the
+/// file names no session or an id with anything but letters, digits, `-` and `_`, which a shell must never see.
+fn resume_line(origin: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(origin).ok()?;
+    let session = value.get("session")?.as_str()?;
+    let plain = !session.is_empty()
+        && session
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_');
+    plain.then(|| format!("claude --resume {session}"))
 }
 
 /// The program a pane of `kind` runs.
@@ -71,7 +83,7 @@ fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
 pub(crate) struct Terminals {
     client: PtydClient,
     root: PathBuf,
-    slots: HashMap<String, Slot>,
+    slots: BTreeMap<String, Slot>,
 }
 
 impl Terminals {
@@ -79,7 +91,7 @@ impl Terminals {
         Self {
             client: PtydClient::new(socket(&root), ClientConfig::default()),
             root,
-            slots: HashMap::new(),
+            slots: BTreeMap::new(),
         }
     }
 
@@ -163,6 +175,24 @@ impl Terminals {
         self.slots.remove(id);
     }
 
+    /// Type the resume line for the workspace's agent session into its shell pane, without Enter, so the user sees it
+    /// first. Says why when there is no shell pane or no session on record.
+    pub(crate) fn resume_in_shell(&self, workspace: &str) -> Result<(), String> {
+        let Some(Slot::Live(pane)) = self.slots.get(&session_id(workspace, PaneKind::Shell)) else {
+            return Err("no shell pane".to_owned());
+        };
+        let origin = self
+            .root
+            .join(".overbridge")
+            .join("agent")
+            .join(format!("{workspace}.origin.json"));
+        let text = std::fs::read_to_string(&origin)
+            .map_err(|error| format!("{}: {error}", origin.display()))?;
+        let line = resume_line(&text).ok_or_else(|| "no session recorded yet".to_owned())?;
+        pane.paste(&line);
+        Ok(())
+    }
+
     /// The focus handle of the pane, when it is live.
     pub(crate) fn focus_handle(&self, id: &str, cx: &App) -> Option<FocusHandle> {
         match self.slots.get(id)? {
@@ -171,8 +201,14 @@ impl Terminals {
         }
     }
 
-    /// The pane's view, or the reason it has none.
+    /// The pane's view, or the reason it has none. The pane returned is the one on screen: every other pane is told it
+    /// is hidden, so it stops sending frames to the window.
     pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
+        for (other, slot) in &self.slots {
+            if let Slot::Live(pane) = slot {
+                pane.set_visible(other == id);
+            }
+        }
         match self.slots.get_mut(id) {
             Some(Slot::Live(pane)) => Ok(pane.view()),
             Some(Slot::Failed(message)) => Err(message.clone()),
@@ -186,6 +222,24 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn the_resume_line_needs_a_plain_session_id() {
+        let cases = [
+            (
+                r#"{"turn":"t","session":"3f2a-91_b"}"#,
+                Some("claude --resume 3f2a-91_b"),
+            ),
+            (r#"{"turn":"t"}"#, None),
+            (r#"{"session":""}"#, None),
+            (r#"{"session":"x; rm -rf ~"}"#, None),
+            (r#"{"session":7}"#, None),
+            ("not json", None),
+        ];
+        for (origin, expect) in cases {
+            assert_eq!(resume_line(origin).as_deref(), expect, "{origin}");
+        }
+    }
 
     #[test]
     fn the_root_is_the_variable_else_the_workspaces_folder_of_home() {

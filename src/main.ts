@@ -685,12 +685,6 @@ async function runReview({ rest }: Ctx): Promise<number> {
   return reviewCommand(rest);
 }
 
-async function runArtifacts({ rest }: Ctx): Promise<number> {
-  const { artifactsCommand } = await import("./artifacts-cmd");
-
-  return artifactsCommand(rest);
-}
-
 async function runGh({ rest }: Ctx): Promise<number> {
   const { ghMain } = await import("./gh-bulk-run");
 
@@ -928,7 +922,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["gui", runGui],
   ["request", runRequest],
   ["review", runReview],
-  ["artifacts", runArtifacts],
   ["gh", runGh],
   ["up", runUp],
   ["watch", runWatch],

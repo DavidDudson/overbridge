@@ -4603,6 +4603,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-guardprop",
+ "ob-gui-views",
  "ob-history-native",
  "ob-job",
  "ob-life",
@@ -4860,13 +4861,17 @@ dependencies = [
 name = "ob-gui"
 version = "2.0.0"
 dependencies = [
+ "async-channel",
  "gpui",
  "gpui_platform",
  "ob-gui-api",
+ "ob-gui-views",
  "ob-proto",
+ "ob-section",
  "ob-terminal",
  "ob-terminal-gpui",
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
 ]
@@ -4908,8 +4913,11 @@ version = "2.0.0"
 dependencies = [
  "ob-gui-api",
  "ob-proto",
+ "ob-section",
+ "ob-units",
  "pretty_assertions",
  "rstest",
+ "schemars",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -5453,8 +5461,10 @@ dependencies = [
  "regex",
  "regress",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
+ "sha1",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

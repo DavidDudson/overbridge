@@ -81,14 +81,16 @@ life:
 lsp:
   # Whether obd hosts language servers at all. Off by default.
   enabled: false
-  # The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one.
-  max-servers: 3
-  # How long a server may go without a query before obd stops it.
-  idle-timeout: "10m"
+  # The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that opted in (`overbridge lsp enable`); this caps how many of those run together.
+  max-servers: 2
+  # What a call that needs a new server does when `max-servers` are already running.
+  on-full: "refuse"
+  # How long a server may go without a query before obd stops it and frees its memory.
+  idle-timeout: "3m"
   # All servers' build folders together may take this much disk; the quietest workspace's folder goes first.
   max-target-size: "12GiB"
-  # A server whose resident memory passes this is restarted, so a leak never grows without bound.
-  max-rss: "3GiB"
+  # A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without bound. A server entry's own `max-rss` replaces it for that language.
+  max-rss: "4GiB"
   # How long a call that has to start a server waits for it to be ready before it answers "not ready".
   start-wait: "5s"
   # How long one query to a ready server may take.
@@ -106,9 +108,20 @@ lsp:
   # Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine.
   polite: true
   # The servers, one entry per language. A list in the user's file replaces this one.
-  servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]
+  servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"init-options":{"checkOnSave":false,"cargo":{"targetDir":"{target-dir}"},"files":{"watcher":"server"}},"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"init-options":{"tsserver":{"useSyntaxServer":"never"}},"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]
 
 # Overrides of the card rows, by key.
 state:
   # One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.
   rows: []
+
+# How the GUI shell reads and refreshes the data views.
+gui-views:
+  # How long one read or refresh request to the server may take before it is given up as failed.
+  request-timeout: "5s"
+  # How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`.
+  reconnect-delay: "1s"
+  # The longest wait between two attempts to open the change stream while the server is away.
+  reconnect-max: "30s"
+  # How long `overbridge config show` may run when the shell reads the settings and a button's command.
+  config-timeout: "10s"

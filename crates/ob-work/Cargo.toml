@@ -29,6 +29,8 @@ ob-turn = { path = "../ob-turn" }
 ob-watch = { path = "../ob-watch" }
 ob-ws = { path = "../ob-ws" }
 regex.workspace = true
+rustix.workspace = true
+sha1.workspace = true
 regress.workspace = true
 serde.workspace = true
 serde_json.workspace = true
