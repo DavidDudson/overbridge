@@ -259,8 +259,8 @@ fn each_line<Row: for<'de> Deserialize<'de>>(file: &Path, mut handle: impl FnMut
         return;
     };
 
-    for text in BufReader::new(open).lines().map_while(Result::ok) {
-        if let Ok(row) = serde_json::from_str::<Row>(&text) {
+    for bytes in BufReader::new(open).split(b'\n').map_while(Result::ok) {
+        if let Ok(row) = serde_json::from_slice::<Row>(&bytes) {
             handle(row);
         }
     }
@@ -464,14 +464,17 @@ pub fn report(
     let limits = Thresholds::default();
     let mut verdicts = BTreeMap::new();
 
-    for (rule, stats) in &folded.judged {
+    let rules = folded.judged.keys().chain(folded.shown.keys());
+
+    for rule in rules {
+        let stats = folded.judged.get(rule).copied().unwrap_or_default();
         let step = steps.get(rule).copied().unwrap_or(Step::Nudge);
         let evidence = Evidence {
             signed_off: signed.contains(rule),
             ..Evidence::default()
         };
 
-        verdicts.insert(rule.clone(), fold(step, stats, evidence, limits));
+        verdicts.insert(rule.clone(), fold(step, &stats, evidence, limits));
     }
 
     if ws.is_none() {
