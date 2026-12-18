@@ -85,8 +85,8 @@ pub use notif::{
     read_notif_state, watched_keys, write_notif_state,
 };
 pub use pr_batch::{
-    BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query, parse_batch,
-    settled, ttl_for, view_json,
+    BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
+    parse_batch, settled, ttl_for, view_json,
 };
 pub use prlist::{
     FULL_MAX_AGE_MS, FullRead, NOTIF_RETRY_MS, PRLIST_TTL_MS, PrListCache, PrListDeps, PrListKind,
