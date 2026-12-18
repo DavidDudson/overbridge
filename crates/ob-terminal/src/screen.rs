@@ -7,6 +7,9 @@ use std::time::Instant;
 
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::grid::Scroll;
+use alacritty_terminal::index::{Column, Line, Point, Side};
+use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{ClipboardType, Config, RenderableCursor, Term};
 use alacritty_terminal::vte::ansi::{
@@ -14,10 +17,15 @@ use alacritty_terminal::vte::ansi::{
 };
 
 use crate::modes::InputModes;
+use crate::selection::{
+    CellPoint, CellSide, Range, ScrollBy, Scrollback, SelectionKind, highlights,
+};
 use crate::snapshot::{Cursor, CursorShape, Intensity, Paint, Run, Snapshot, Style};
 
 /// Scrollback lines kept unless the caller says otherwise.
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
+/// The most lines one scroll request moves, so a huge delta cannot overflow the emulator's offset arithmetic.
+const MAX_SCROLL_LINES: i32 = 65_535;
 /// Notices kept for a pane nobody polls; the oldest go first.
 const MAX_PENDING_NOTICES: usize = 1024;
 
@@ -193,6 +201,10 @@ impl Screen {
     /// Runs output bytes through the emulator.
     pub fn feed(&mut self, bytes: &[u8]) {
         self.parser.advance(&mut self.term, bytes);
+        self.collect_notices();
+    }
+
+    fn collect_notices(&mut self) {
         self.notices
             .extend(self.events.try_iter().filter_map(notice_of));
         let excess = self.notices.len().saturating_sub(MAX_PENDING_NOTICES);
@@ -211,6 +223,7 @@ impl Screen {
         let due = self.sync_deadline().is_some_and(|deadline| deadline <= now);
         if due {
             self.parser.stop_sync(&mut self.term);
+            self.collect_notices();
         }
         due
     }
@@ -232,6 +245,94 @@ impl Screen {
     #[must_use]
     pub fn input_modes(&self) -> InputModes {
         InputModes::from_term(*self.term.mode())
+    }
+
+    /// Starts a selection at a viewport cell; the host moves it with [`Screen::update_selection`].
+    pub fn begin_selection(&mut self, kind: SelectionKind, point: CellPoint, side: CellSide) {
+        let kind = match kind {
+            SelectionKind::Simple => SelectionType::Simple,
+            SelectionKind::Word => SelectionType::Semantic,
+            SelectionKind::Line => SelectionType::Lines,
+            SelectionKind::Block => SelectionType::Block,
+        };
+        let grid_point = self.grid_point(point);
+        self.term.selection = Some(Selection::new(kind, grid_point, side_of(side)));
+    }
+
+    /// Moves the end of the selection to a viewport cell. Nothing happens without a selection.
+    pub fn update_selection(&mut self, point: CellPoint, side: CellSide) {
+        let grid_point = self.grid_point(point);
+        if let Some(selection) = self.term.selection.as_mut() {
+            selection.update(grid_point, side_of(side));
+        }
+    }
+
+    /// Drops the selection.
+    pub const fn clear_selection(&mut self) {
+        self.term.selection = None;
+    }
+
+    /// The selected text, or none when nothing is selected. Rows join with line feeds, a wrapped line does not
+    /// break, and trailing blanks are trimmed.
+    #[must_use]
+    pub fn selected_text(&self) -> Option<String> {
+        self.term
+            .selection_to_string()
+            .filter(|text| !text.is_empty())
+    }
+
+    /// Scrolls the viewport through the history. Output that arrives while scrolled back does not move it.
+    pub fn scroll(&mut self, by: ScrollBy) {
+        self.term.scroll_display(match by {
+            ScrollBy::Lines(lines) => {
+                Scroll::Delta(lines.clamp(-MAX_SCROLL_LINES, MAX_SCROLL_LINES))
+            }
+            ScrollBy::PageUp => Scroll::PageUp,
+            ScrollBy::PageDown => Scroll::PageDown,
+            ScrollBy::Top => Scroll::Top,
+            ScrollBy::Bottom => Scroll::Bottom,
+        });
+    }
+
+    /// Where the viewport sits in the history.
+    #[must_use]
+    pub fn scrollback(&self) -> Scrollback {
+        Scrollback {
+            offset: self.term.grid().display_offset(),
+            history: self.term.history_size(),
+        }
+    }
+
+    fn grid_point(&self, point: CellPoint) -> Point {
+        let row = point.row.min(self.rows.saturating_sub(1));
+        let column = point.column.min(self.columns.saturating_sub(1));
+        let line = i32::try_from(row)
+            .unwrap_or(0)
+            .saturating_sub(i32::try_from(self.term.grid().display_offset()).unwrap_or(0));
+        Point::new(Line(line), Column(column))
+    }
+
+    fn selection_highlights(&self, offset: usize) -> Vec<crate::selection::Highlight> {
+        let Some(range) = self
+            .term
+            .selection
+            .as_ref()
+            .and_then(|selection| selection.to_range(&self.term))
+        else {
+            return Vec::new();
+        };
+        highlights(
+            &Range {
+                start_line: range.start.line.0,
+                start_column: range.start.column.0,
+                end_line: range.end.line.0,
+                end_column: range.end.column.0,
+                block: range.is_block,
+            },
+            offset,
+            self.rows,
+            self.columns,
+        )
     }
 
     /// The visible grid.
@@ -261,6 +362,8 @@ impl Screen {
             rows: self.rows,
             lines: rows,
             cursor: cursor_of(&content.cursor, content.display_offset, self.rows),
+            selection: self.selection_highlights(content.display_offset),
+            scrollback: self.scrollback(),
         }
     }
 }
@@ -285,6 +388,13 @@ fn notice_of(event: Event) -> Option<Notice> {
         | Event::Wakeup
         | Event::Exit
         | Event::ChildExit(_) => None,
+    }
+}
+
+const fn side_of(side: CellSide) -> Side {
+    match side {
+        CellSide::Left => Side::Left,
+        CellSide::Right => Side::Right,
     }
 }
 

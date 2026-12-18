@@ -12,6 +12,7 @@ mod modes;
 mod mouse;
 mod paste;
 mod screen;
+mod selection;
 mod snapshot;
 
 pub use frame::{DEFAULT_MAX_PAYLOAD, Frame, FrameDecoder, FrameError, TAG_EXIT, TAG_OUTPUT};
@@ -22,4 +23,5 @@ pub use mouse::{
 };
 pub use paste::{encode_focus, encode_paste};
 pub use screen::{ClipboardTarget, ColorQuery, Notice, Screen, ScreenConfig};
+pub use selection::{CellPoint, CellSide, Highlight, ScrollBy, Scrollback, SelectionKind};
 pub use snapshot::{Cursor, CursorShape, Intensity, Paint, Run, Snapshot, Style};
