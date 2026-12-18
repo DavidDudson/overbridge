@@ -1,15 +1,15 @@
-//! Every input in `proto/fixtures/gui-input` (recorded from the TypeScript samples by `tools/gui-fixtures.ts`) goes through the
+//! Every input in `proto/fixtures/gui-input` (frozen from the TypeScript samples, now `test/helpers/gui-samples.ts`) goes through the
 //! Rust builder and must equal the model `src/gui-model.ts` built from it, `proto/fixtures/gui/<same name>.json`.
 
 use ob_proto::gui::{Agent, Prs, Requests, Review, Sidebar, Top, Turns, Worklist};
 use ob_testkit::{fixture, read_json};
-use ob_view::prs::{PrsInput, prs};
-use ob_view::requests::{RequestsInput, requests};
-use ob_view::review::{ReviewInput, review};
-use ob_view::sidebar::{AgentInput, SidebarInput, agent, sidebar};
-use ob_view::top::{TopInput, top};
-use ob_view::turns::{TurnsInput, turns};
-use ob_view::worklist::{WorklistInput, worklist};
+use ob_view::prs::{self, prs};
+use ob_view::requests::{self, requests};
+use ob_view::review::{self, review};
+use ob_view::sidebar::{self, AgentInput, agent, sidebar};
+use ob_view::top::{self, top};
+use ob_view::turns::{self, turns};
+use ob_view::worklist::{self, worklist};
 use pretty_assertions::assert_eq;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -21,20 +21,21 @@ fn build<In: DeserializeOwned, Out: Serialize>(
     name: &str,
     make: impl FnOnce(In) -> Out,
 ) -> Result<Value, String> {
-    let typed: In = serde_json::from_value(input.clone()).map_err(|e| format!("{name}: {e}"))?;
-    serde_json::to_value(make(typed)).map_err(|e| format!("{name}: {e}"))
+    let typed: In =
+        serde_json::from_value(input.clone()).map_err(|err| format!("{name}: {err}"))?;
+    serde_json::to_value(make(typed)).map_err(|err| format!("{name}: {err}"))
 }
 
 #[test]
 fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), String> {
     let mut names: Vec<String> = std::fs::read_dir(fixture("gui-input"))
-        .map_err(|e| e.to_string())?
+        .map_err(|err| err.to_string())?
         .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| {
-            std::path::Path::new(n)
+        .filter_map(|err| err.file_name().into_string().ok())
+        .filter(|count| {
+            std::path::Path::new(count)
                 .extension()
-                .is_some_and(|x| x == "json")
+                .is_some_and(|elem| elem == "json")
         })
         .collect();
     names.sort();
@@ -44,18 +45,24 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
         let input = read_json(&fixture("gui-input").join(&file))?;
         let want = read_json(&fixture("gui").join(&file))?;
         let got = match file.split('.').next().unwrap_or_default() {
-            "gui-sidebar" => build(&input, &file, |i: SidebarInput| -> Sidebar { sidebar(&i) }),
-            "gui-agent" => build(&input, &file, |i: AgentInput| -> Agent { agent(i) }),
-            "gui-top" => build(&input, &file, |i: TopInput| -> Top { top(i) }),
-            "gui-worklist" => build(&input, &file, |i: WorklistInput| -> Worklist {
-                worklist(i)
+            "gui-sidebar" => build(&input, &file, |index: sidebar::Input| -> Sidebar {
+                sidebar(&index)
             }),
-            "gui-prs" => build(&input, &file, |i: PrsInput| -> Prs { prs(i) }),
-            "gui-turns" => build(&input, &file, |i: TurnsInput| -> Turns { turns(i) }),
-            "gui-requests" => build(&input, &file, |i: RequestsInput| -> Requests {
-                requests(i)
+            "gui-agent" => build(&input, &file, |index: AgentInput| -> Agent { agent(index) }),
+            "gui-top" => build(&input, &file, |index: top::Input| -> Top { top(index) }),
+            "gui-worklist" => build(&input, &file, |index: worklist::Input| -> Worklist {
+                worklist(index)
             }),
-            "gui-review" => build(&input, &file, |i: ReviewInput| -> Review { review(i) }),
+            "gui-prs" => build(&input, &file, |index: prs::Input| -> Prs { prs(index) }),
+            "gui-turns" => build(&input, &file, |index: turns::Input| -> Turns {
+                turns(index)
+            }),
+            "gui-requests" => build(&input, &file, |index: requests::Input| -> Requests {
+                requests(index)
+            }),
+            "gui-review" => build(&input, &file, |index: review::Input| -> Review {
+                review(index)
+            }),
             other => Err(format!("{file}: no builder for {other}")),
         }?;
         assert_eq!(got, want, "{file}");
@@ -71,19 +78,19 @@ fn a_workspace_lists_in_file_order_not_sorted_order() -> Result<(), String> {
             "alpha": { "repos": {} }
         } }
     });
-    let got = build(&input, "order", |i: SidebarInput| sidebar(&i))?;
+    let got = build(&input, "order", |index: sidebar::Input| sidebar(&index))?;
     let order: Vec<&str> = got["workspaces"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|w| w["ws"].as_str())
+        .filter_map(|work| work["ws"].as_str())
         .collect();
     assert_eq!(order, ["zeta", "alpha"]);
     let repos: Vec<&str> = got["workspaces"][0]["repos"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|r| r["repo"].as_str())
+        .filter_map(|row| row["repo"].as_str())
         .collect();
     assert_eq!(repos, ["lib", "app"]);
     Ok(())
@@ -113,7 +120,7 @@ fn a_state_a_newer_hook_writes_survives_the_sidebar() -> Result<(), String> {
         "state": { "version": 1, "workspaces": { "w": { "repos": {}, "iceboxed": { "since": "t", "blocked": { "on": { "ws": "x" } } } } } },
         "agents": { "w": { "state": "snoozing" } }
     });
-    let got = build(&input, "state", |i: SidebarInput| sidebar(&i))?;
+    let got = build(&input, "state", |index: sidebar::Input| sidebar(&index))?;
     assert_eq!(
         got,
         serde_json::json!({ "workspaces": [
@@ -129,7 +136,7 @@ fn a_turn_with_no_files_lists_none_and_the_trees_stay_out() -> Result<(), String
         "ws": "w",
         "ring": [{ "at": 3, "start": { "app": "abc" }, "end": { "app": "def" }, "prompt": "go" }]
     });
-    let got = build(&input, "turns", |i: TurnsInput| turns(i))?;
+    let got = build(&input, "turns", |index: turns::Input| turns(index))?;
     assert_eq!(
         got,
         serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [] }] })

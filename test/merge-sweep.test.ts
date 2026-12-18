@@ -5,10 +5,12 @@ import { join } from "node:path";
 import type { AgentState } from "../src/agent-state";
 import { agentStateFile } from "../src/agent-state";
 import { everyClaimHasPr, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, type SweepDeps, sweepMerged, Verdict, type VerdictInput, verdictFor } from "../src/merge-sweep";
+import { barePath } from "../src/paths";
 import { entries, entryLines } from "../src/sidebar";
 import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/state";
 import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { refreshTop } from "../src/top";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -47,9 +49,16 @@ function cacheMerged(ws: string, head: string, at = Date.now()) {
   writeFileSync(join(root, ".overbridge", "top", `${ws}.json`), JSON.stringify({ links: [], merged: { app: head }, at }));
 }
 
-function setAgent(ws: string, state: AgentState) {
+/** Record `state` as the agent hook last wrote it `agoMs` ago. */
+/** Record that the agent's current turn made `edits` edits (`<meta>/agent/<ws>.turn.json`). */
+function setTurn(ws: string, edits: number) {
   mkdirSync(join(root, ".overbridge", "agent"), { recursive: true });
-  writeFileSync(agentStateFile(ws), JSON.stringify({ state, at: Date.now() }));
+  writeFileSync(join(root, ".overbridge", "agent", `${ws}.turn.json`), JSON.stringify({ startedAt: Date.now() - 60_000, edits }));
+}
+
+function setAgent(ws: string, state: AgentState, agoMs = 60 * 60_000) {
+  mkdirSync(join(root, ".overbridge", "agent"), { recursive: true });
+  writeFileSync(agentStateFile(ws), JSON.stringify({ state, at: Date.now() - agoMs }));
 }
 
 /** Sweep deps that record refreshes and removals instead of calling `gh` or tmux. */
@@ -93,8 +102,8 @@ beforeAll(() => {
   sh(["git", "init", "-q", "-b", "main", src], tmp);
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   sh(["git", "clone", "-q", "--bare", src, join(tmp, "remote.git")], tmp);
-  ob(["init"]);
-  ob(["repo", "add", "app", join(tmp, "remote.git")]);
+  initRoot(root);
+  registerRepo("app", join(tmp, "remote.git"), undefined, root);
 });
 
 afterAll(() => {
@@ -127,6 +136,12 @@ describe("verdictFor", () => {
   test("a released repo with no branch does not count as a second claim; no claim at all is kept", () => {
     expect(verdictFor(input({ workspace: workspace({ repos: { app: { branch: "feat/1", pr: 1 }, lib: {} } }) }))).toBe(Verdict.Remove);
     expect(verdictFor(input({ workspace: workspace({ repos: {} }) }))).toBe(Verdict.Keep);
+  });
+
+  test("keeps a merged, clean workspace whose agent is building something, and frees it otherwise", () => {
+    expect(verdictFor(input({ agent: { working: true } }))).toBe(Verdict.Keep);
+    expect(verdictFor(input({ agent: { working: false } }))).toBe(Verdict.Remove);
+    expect(verdictFor(input())).toBe(Verdict.Remove);
   });
 
   test("keeps a workspace that holds more than one claim", () => {
@@ -225,18 +240,9 @@ describe("sweepMerged", () => {
     expect(sweepMerged(recordingDeps().deps).m4).toBe(Verdict.MergedUnsaved);
   });
 
-  test.each(["busy", "bg", "waiting"] as const)("removes the workspace without waiting for an agent that is %p", (state) => {
-    const ws = `busy-${state}`;
-    cacheMerged(ws, mergedWorkspace(ws));
-    setAgent(ws, state);
-    const { deps, removed } = recordingDeps();
-    expect(sweepMerged(deps)[ws]).toBe(Verdict.Remove);
-    expect(removed).toContain(ws);
-  });
-
   test("a stash on the claimed branch counts as unsaved work, even with a busy agent", () => {
     cacheMerged("m8", mergedWorkspace("m8"));
-    setAgent("m8", "busy");
+    setAgent("m8", "idle");
     const wt = join(root, "m8", "app");
     writeFileSync(join(wt, "scratch.txt"), "x");
     sh(["git", "add", "scratch.txt"], wt);
@@ -280,6 +286,68 @@ describe("sweepMerged", () => {
     const { deps, removed } = recordingDeps();
     expect(sweepMerged(deps).m7).toBe(Verdict.Keep);
     expect(removed).not.toContain("m7");
+  });
+});
+
+describe("sweepMerged keeps live agents and unfinished stacks", () => {
+  test.each(["busy", "bg", "waiting"] as const)("keeps a merged workspace whose %p agent has edited files this turn", (state) => {
+    const ws = `busy-${state}`;
+    cacheMerged(ws, mergedWorkspace(ws));
+    // a busy record goes stale after 10 minutes (the agent died mid-turn), so it is written a minute ago; the others last a day
+    setAgent(ws, state, state === "busy" ? 60_000 : 60 * 60_000);
+    setTurn(ws, 3);
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps)[ws]).toBe(Verdict.Keep);
+    expect(removed).not.toContain(ws);
+  });
+
+  test.each(["busy", "bg", "waiting"] as const)("sweeps a merged workspace whose %p agent edited nothing this turn (watching, post-merge cleanup)", (state) => {
+    const ws = `watch-${state}`;
+    cacheMerged(ws, mergedWorkspace(ws));
+    setAgent(ws, state, 60_000);
+    setTurn(ws, 0);
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps)[ws]).toBe(Verdict.Remove);
+    expect(removed).toContain(ws);
+  });
+
+  test("sweeps a merged workspace whose finished turn made edits, once the agent is at rest", () => {
+    cacheMerged("rest", mergedWorkspace("rest"));
+    setAgent("rest", "done", 60_000);
+    setTurn("rest", 5);
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps).rest).toBe(Verdict.Remove);
+    expect(removed).toContain("rest");
+  });
+
+  test("a merged first layer survives while the stack's next layer has no PR, and goes once every layer merged", () => {
+    const head = mergedWorkspace("stk");
+    const stackFile = join(barePath("app"), "gh-stack");
+    const layer = (branch: string, pr?: number) => (pr === undefined ? { branch } : { branch, pullRequest: { number: pr } });
+
+    const stack = (...layers: ReturnType<typeof layer>[]) =>
+      writeFileSync(stackFile, JSON.stringify({ schemaVersion: 1, stacks: [{ trunk: { branch: "main" }, branches: layers }] }));
+
+    const sweepWith = (state2: string) => {
+      const recorded = recordingDeps(Date.now() + MERGE_SWEEP_MS);
+      recorded.deps.refresh = (ws) => {
+        refreshTop(ws, { exec: (cmd) => (cmd[1] === "pr" ? JSON.stringify({ url: `https://h/o/r/pull/${cmd[3]}`, title: "t", state: cmd[3] === "2" ? state2 : "MERGED", headRefOid: head, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [] }) : undefined) });
+      };
+
+      return recorded;
+    };
+
+    stack(layer("feat/stk", 1), layer("feat/stk-2"));
+    const planned = sweepWith("MERGED");
+    expect(sweepMerged(planned.deps).stk).toBe(Verdict.Keep);
+    expect(planned.removed).not.toContain("stk");
+    stack(layer("feat/stk", 1), layer("feat/stk-2", 2));
+    const open = sweepWith("OPEN");
+    expect(sweepMerged(open.deps).stk).toBe(Verdict.Keep);
+    expect(open.removed).not.toContain("stk");
+    const done = sweepWith("MERGED");
+    expect(sweepMerged(done.deps).stk).toBe(Verdict.Remove);
+    expect(done.removed).toContain("stk");
   });
 });
 

@@ -1,337 +1,386 @@
 //! Golden cases in `proto/fixtures/reclaim/cases.json` (the source of truth, edited by hand when the rule changes).
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "a malformed fixture should panic with its message"
-)]
-
-use ob_proc::usage::UsageGroup;
+use ob_proc::usage;
 use obd::pressure::{
-    Candidates, MachineConfig, PressureAction, PressureInput, PressureNote, Why, assess,
-    deprioritise_targets, describe_action, machine_line, plan_pressure, pressure_message,
-    rank_victims, victims_of,
+    self, Candidates, MachineConfig, Why, assess, deprioritise_targets, describe_action,
+    machine_line, rank_victims, victims_of,
 };
 use obd::pressure_state::{Paused, PressureState, Sleeper};
-use obd::reclaim::{
-    Machine, ReclaimConfig, ReclaimInput, ReclaimState, clip, heavy_roots, plan_reclaim,
-    program_of, reclaim_message,
-};
+use obd::reclaim::{self, Machine, clip, heavy_roots, program_of};
 use obd::usage_record::MachineSample;
+use std::collections::HashMap;
+
 use pretty_assertions::assert_eq;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-fn cases() -> Value {
-    let v: Value = serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))
-        .expect("cases.json parses");
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn cases() -> Res<Value> {
+    let value: Value =
+        serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))?;
     for key in [
         "program", "heavy", "reclaim", "assess", "victims", "pressure",
     ] {
         assert!(
-            !v[key].as_array().expect("list").is_empty(),
+            !value
+                .get(key)
+                .and_then(Value::as_array)
+                .ok_or("list")?
+                .is_empty(),
             "{key} has no cases"
         );
     }
-    v
+    Ok(value)
 }
 
 /// JSON as JS would print it: whole numbers are one kind, and an absent field is a missing one.
-fn norm(v: Value) -> Value {
-    match v {
-        Value::Number(n) => json!(n.as_f64().expect("a finite number")),
-        Value::Array(a) => Value::Array(a.into_iter().map(norm).collect()),
-        Value::Object(o) => Value::Object(
-            o.into_iter()
-                .filter(|(_, v)| !v.is_null())
-                .map(|(k, v)| (k, norm(v)))
-                .collect::<Map<_, _>>(),
+fn norm(value: Value) -> Res<Value> {
+    Ok(match value {
+        Value::Number(count) => json!(count.as_f64().ok_or("a finite number")?),
+        Value::Array(left) => Value::Array(left.into_iter().map(norm).collect::<Res<Vec<_>>>()?),
+        Value::Object(item) => Value::Object(
+            item.into_iter()
+                .filter(|(_, value)| !value.is_null())
+                .map(|(key, value)| -> Res<(String, Value)> { Ok((key, norm(value)?)) })
+                .collect::<Res<Map<_, _>>>()?,
         ),
-        other => other,
-    }
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
+    })
 }
 
-fn ser<T: Serialize>(v: &T) -> Value {
-    norm(serde_json::to_value(v).expect("serialises"))
+fn ser<Item: Serialize>(value: &Item) -> Res<Value> {
+    norm(serde_json::to_value(value)?)
 }
 
-fn de<T: DeserializeOwned>(v: &Value) -> T {
-    serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
+fn de<Item: DeserializeOwned>(value: &Value) -> Res<Item> {
+    Ok(serde_json::from_value(value.clone()).map_err(|err| format!("{err}: {value}"))?)
 }
 
-fn text(v: &Value) -> &str {
-    v.as_str().expect("a string")
+fn text(value: &Value) -> Res<&str> {
+    Ok(value.as_str().ok_or("a string")?)
 }
 
-fn num(v: &Value) -> f64 {
-    v.as_f64().expect("a number")
+fn num(value: &Value) -> Res<f64> {
+    Ok(value.as_f64().ok_or("a number")?)
 }
 
-fn machine(v: &Value) -> Machine {
-    Machine {
-        cores: u32::try_from(v["cores"].as_u64().expect("cores")).expect("fits"),
-        mem_kb: num(&v["memKb"]),
-    }
+fn machine(value: &Value) -> Res<Machine> {
+    Ok(Machine {
+        cores: u32::try_from(value["cores"].as_u64().ok_or("cores")?)?,
+        mem_kb: num(&value["memKb"])?,
+    })
 }
 
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array()
-        .expect("a list")
+fn strings(value: &Value) -> Res<Vec<String>> {
+    value
+        .as_array()
+        .ok_or("a list")?
         .iter()
-        .map(|s| text(s).to_owned())
+        .map(|stream| Ok(text(stream)?.to_owned()))
         .collect()
 }
 
-fn assessment(a: &obd::pressure::Assessment) -> Value {
-    json!({"cpuHot": a.cpu_hot, "memHot": a.mem_hot, "critical": a.critical, "calm": a.calm, "reasons": a.reasons})
+fn assessment(left: &pressure::Assessment) -> Value {
+    json!({"cpuHot": left.cpu_hot, "memHot": left.memory.hot, "critical": left.memory.critical, "calm": left.calm, "reasons": left.reasons})
 }
 
-fn action_of(v: &Value) -> PressureAction {
-    let why = |v: &Value| {
-        if text(&v["why"]) == "calm" {
+fn action_of(value: &Value) -> Res<pressure::Action> {
+    let why = |value: &Value| -> Res<Why> {
+        Ok(if text(&value["why"])? == "calm" {
             Why::Calm
         } else {
             Why::Expired
-        }
+        })
     };
-    match text(&v["type"]) {
-        "deprioritise" => PressureAction::Deprioritise {
-            victim: de(&v["victim"]),
+    Ok(match text(&value["type"])? {
+        "deprioritise" => pressure::Action::Deprioritise {
+            victim: de(&value["victim"])?,
         },
-        "pause" => PressureAction::Pause {
-            victim: de(&v["victim"]),
+        "pause" => pressure::Action::Pause {
+            victim: de(&value["victim"])?,
         },
-        "sleep" => PressureAction::Sleep {
-            victim: de(&v["victim"]),
+        "sleep" => pressure::Action::Sleep {
+            victim: de(&value["victim"])?,
         },
-        "kill" => PressureAction::Kill {
-            victim: de(&v["victim"]),
-            was_asleep: v["wasAsleep"].as_bool().expect("bool"),
+        "kill" => pressure::Action::Kill {
+            victim: de(&value["victim"])?,
+            was_asleep: value["wasAsleep"].as_bool().ok_or("bool")?,
         },
-        "resume" => PressureAction::Resume {
-            sleeper: de::<Sleeper>(&v["sleeper"]),
-            why: why(v),
+        "resume" => pressure::Action::Resume {
+            sleeper: de::<Sleeper>(&value["sleeper"])?,
+            why: why(value)?,
         },
-        "unpause" => PressureAction::Unpause {
-            paused: de::<Paused>(&v["paused"]),
-            why: why(v),
+        "unpause" => pressure::Action::Unpause {
+            paused: de::<Paused>(&value["paused"])?,
+            why: why(value)?,
         },
-        "remove" => PressureAction::Remove {
-            paused: de::<Paused>(&v["paused"]),
+        "remove" => pressure::Action::Remove {
+            paused: de::<Paused>(&value["paused"])?,
         },
-        other => panic!("unknown action {other}"),
-    }
+        other => return Err(format!("unknown action {other}").into()),
+    })
 }
 
-fn action_json(a: &PressureAction) -> Value {
-    let why = |w: Why| w.name();
-    let mut v = match a {
-        PressureAction::Deprioritise { victim }
-        | PressureAction::Pause { victim }
-        | PressureAction::Sleep { victim } => json!({"victim": ser(victim)}),
-        PressureAction::Kill { victim, was_asleep } => {
-            json!({"victim": ser(victim), "wasAsleep": was_asleep})
+fn action_json(left: &pressure::Action) -> Res<Value> {
+    let why = |item: Why| item.name();
+    let mut value = match left {
+        pressure::Action::Deprioritise { victim }
+        | pressure::Action::Pause { victim }
+        | pressure::Action::Sleep { victim } => json!({"victim": ser(victim)?}),
+        pressure::Action::Kill { victim, was_asleep } => {
+            json!({"victim": ser(victim)?, "wasAsleep": was_asleep})
         }
-        PressureAction::Resume { sleeper, why: w } => {
-            json!({"sleeper": ser(sleeper), "why": why(*w)})
+        pressure::Action::Resume { sleeper, why: item } => {
+            json!({"sleeper": ser(sleeper)?, "why": why(*item)})
         }
-        PressureAction::Unpause { paused, why: w } => {
-            json!({"paused": ser(paused), "why": why(*w)})
+        pressure::Action::Unpause { paused, why: item } => {
+            json!({"paused": ser(paused)?, "why": why(*item)})
         }
-        PressureAction::Remove { paused } => json!({"paused": ser(paused)}),
+        pressure::Action::Remove { paused } => json!({"paused": ser(paused)?}),
     };
-    v["type"] = json!(a.name());
-    norm(v)
+    value
+        .as_object_mut()
+        .ok_or("an object")?
+        .insert("type".to_owned(), json!(left.name()));
+    norm(value)
 }
 
-fn class_rank(classes: &Value) -> impl Fn(&str) -> usize + '_ {
-    move |ws| {
-        let r = classes["ranks"]
-            .get(ws)
-            .unwrap_or_else(|| &classes["fallback"]);
-        usize::try_from(r.as_u64().expect("rank")).expect("fits")
-    }
+fn rank_of(value: &Value) -> Res<usize> {
+    Ok(usize::try_from(value.as_u64().ok_or("rank")?)?)
 }
 
-fn count(classes: &Value) -> usize {
-    usize::try_from(classes["count"].as_u64().expect("count")).expect("fits")
+fn class_rank(classes: &Value) -> Res<impl Fn(&str) -> usize + use<>> {
+    let fallback = rank_of(&classes["fallback"])?;
+    let ranks = classes["ranks"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(ws, reply)| -> Res<(String, usize)> { Ok((ws.clone(), rank_of(reply)?)) })
+        .collect::<Res<HashMap<_, _>>>()?;
+    Ok(move |ws: &str| ranks.get(ws).copied().unwrap_or(fallback))
+}
+
+fn count(classes: &Value) -> Res<usize> {
+    Ok(usize::try_from(classes["count"].as_u64().ok_or("count")?)?)
 }
 
 #[test]
-fn programs_match_ts() {
-    for c in cases()["program"].as_array().expect("list") {
-        let got = program_of(text(&c["label"]));
-        assert_eq!(got.as_deref(), c["program"].as_str(), "{c}");
+fn programs_match_ts() -> Res<()> {
+    for item in cases()?["program"].as_array().ok_or("list")? {
+        let got = program_of(text(&item["label"])?);
+        assert_eq!(got.as_deref(), item["program"].as_str(), "{item}");
     }
+    Ok(())
 }
 
 #[test]
-fn heavy_roots_match_ts() {
-    for c in cases()["heavy"].as_array().expect("list") {
-        let group: UsageGroup = de(&c["group"]);
+fn heavy_roots_match_ts() -> Res<()> {
+    for item in cases()?["heavy"].as_array().ok_or("list")? {
+        let group: usage::Group = de(&item["group"])?;
         assert_eq!(
-            ser(&heavy_roots(&group)),
-            norm(c["roots"].clone()),
+            ser(&heavy_roots(&group))?,
+            norm(item["roots"].clone())?,
             "{}",
             group.name
         );
     }
+    Ok(())
 }
 
 #[test]
-fn reclaim_streaks_and_hogs_match_ts() {
-    for c in cases()["reclaim"].as_array().expect("list") {
-        let i = &c["input"];
-        let groups: Vec<UsageGroup> = de(&i["groups"]);
-        let config: ReclaimConfig = de(&i["config"]);
-        let state: ReclaimState = de(&i["state"]);
-        let plan = plan_reclaim(&ReclaimInput {
+fn reclaim_streaks_and_hogs_match_ts() -> Res<()> {
+    for item in cases()?["reclaim"].as_array().ok_or("list")? {
+        let index = &item["input"];
+        let groups: Vec<usage::Group> = de(&index["groups"])?;
+        let config: reclaim::Config = de(&index["config"])?;
+        let state: reclaim::State = de(&index["state"])?;
+        let plan = reclaim::plan(&reclaim::Input {
             groups: &groups,
-            machine: machine(&i["machine"]),
-            cpu_measured: i["cpuMeasured"].as_bool().expect("bool"),
+            machine: machine(&index["machine"])?,
+            cpu_measured: index["cpuMeasured"].as_bool().ok_or("bool")?,
             config: &config,
             state: &state,
-            now: num(&i["now"]),
+            now: num(&index["now"])?,
         });
-        let got = json!({"state": ser(&plan.state), "hogs": ser(&plan.hogs)});
-        assert_eq!(got, norm(c["plan"].clone()), "{}", c["name"]);
+        let got = json!({"state": ser(&plan.state)?, "hogs": ser(&plan.hogs)?});
+        assert_eq!(got, norm(item["plan"].clone())?, "{}", item["name"]);
     }
+    Ok(())
 }
 
 #[test]
-fn machine_readings_match_ts() {
-    for c in cases()["assess"].as_array().expect("list") {
-        let config: MachineConfig = de(&c["config"]);
-        let sample: MachineSample = de(&c["sample"]);
+fn machine_readings_match_ts() -> Res<()> {
+    for item in cases()?["assess"].as_array().ok_or("list")? {
+        let config: MachineConfig = de(&item["config"])?;
+        let sample: MachineSample = de(&item["sample"])?;
         assert_eq!(
             assessment(&assess(&sample, &config)),
-            norm(c["assessment"].clone()),
-            "{c}"
+            norm(item["assessment"].clone())?,
+            "{item}"
         );
-        assert_eq!(machine_line(&sample), text(&c["line"]), "{c}");
+        assert_eq!(machine_line(&sample), text(&item["line"])?, "{item}");
     }
+    Ok(())
 }
 
 #[test]
-fn victims_and_their_order_match_ts() {
-    for c in cases()["victims"].as_array().expect("list") {
-        let config: MachineConfig = de(&c["config"]);
-        let groups: Vec<UsageGroup> = de(&c["groups"]);
-        let m = machine(&json!({"cores": 4, "memKb": 16_000_000}));
-        let rank = class_rank(&c["classes"]);
+fn victims_and_their_order_match_ts() -> Res<()> {
+    for item in cases()?["victims"].as_array().ok_or("list")? {
+        let config: MachineConfig = de(&item["config"])?;
+        let groups: Vec<usage::Group> = de(&item["groups"])?;
+        let entry = machine(&json!({"cores": 4, "memKb": 16_000_000}))?;
+        let rank = class_rank(&item["classes"])?;
         let cand = Candidates {
             groups: &groups,
-            machine: m,
+            machine: entry,
             class_rank: &rank,
-            class_count: count(&c["classes"]),
+            class_count: count(&item["classes"])?,
             config: &config,
         };
         let mut all = Vec::new();
-        for (g, want) in groups.iter().zip(c["perGroup"].as_array().expect("list")) {
-            let v = victims_of(g, m, config.min_share);
-            assert_eq!(ser(&v), norm(want["victims"].clone()), "{}", g.name);
-            all.extend(v);
+        for (guard, want) in groups
+            .iter()
+            .zip(item["perGroup"].as_array().ok_or("list")?)
+        {
+            let value = victims_of(guard, entry, config.min_share);
+            assert_eq!(
+                ser(&value)?,
+                norm(want["victims"].clone())?,
+                "{}",
+                guard.name
+            );
+            all.extend(value);
         }
         assert_eq!(
-            ser(&rank_victims(&all, &cand, false)),
-            norm(c["ranked"]["cpu"].clone())
+            ser(&rank_victims(&all, &cand, false))?,
+            norm(item["ranked"]["cpu"].clone())?,
+            "cpu ranking of {}",
+            item["name"]
         );
         assert_eq!(
-            ser(&rank_victims(&all, &cand, true)),
-            norm(c["ranked"]["memory"].clone())
+            ser(&rank_victims(&all, &cand, true))?,
+            norm(item["ranked"]["memory"].clone())?,
+            "memory ranking of {}",
+            item["name"]
         );
         assert_eq!(
-            ser(&deprioritise_targets(&cand, &[], false)),
-            norm(c["deprioritise"]["none"].clone())
+            ser(&deprioritise_targets(&cand, &[], false))?,
+            norm(item["deprioritise"]["none"].clone())?,
+            "deprioritise with none of {}",
+            item["name"]
         );
         assert_eq!(
-            ser(&deprioritise_targets(&cand, &["mid".to_owned()], false)),
-            norm(c["deprioritise"]["after"].clone())
+            ser(&deprioritise_targets(&cand, &["mid".to_owned()], false))?,
+            norm(item["deprioritise"]["after"].clone())?,
+            "deprioritise after mid of {}",
+            item["name"]
         );
     }
+    Ok(())
 }
 
 #[test]
-fn every_rung_of_the_ladder_matches_ts() {
-    for c in cases()["pressure"].as_array().expect("list") {
-        let i = &c["input"];
-        let groups: Vec<UsageGroup> = de(&i["groups"]);
-        let config: MachineConfig = de(&i["config"]);
-        let sample: MachineSample = de(&i["sample"]);
-        let state: PressureState = de(&i["state"]);
-        let rank = class_rank(&i["classes"]);
-        let listed = |v: &Value| (!v.is_null()).then(|| strings(v));
-        let (pausable, idle) = (listed(&i["pausable"]), listed(&i["idle"]));
-        let can = |ws: &str| pausable.as_ref().is_some_and(|l| l.iter().any(|w| w == ws));
-        let is_idle = |ws: &str| idle.as_ref().is_some_and(|l| l.iter().any(|w| w == ws));
-        let plan = plan_pressure(&PressureInput {
+fn every_rung_of_the_ladder_matches_ts() -> Res<()> {
+    for item in cases()?["pressure"].as_array().ok_or("list")? {
+        let index = &item["input"];
+        let groups: Vec<usage::Group> = de(&index["groups"])?;
+        let config: MachineConfig = de(&index["config"])?;
+        let sample: MachineSample = de(&index["sample"])?;
+        let state: PressureState = de(&index["state"])?;
+        let rank = class_rank(&index["classes"])?;
+        let listed = |value: &Value| -> Res<Option<Vec<String>>> {
+            if value.is_null() {
+                Ok(None)
+            } else {
+                Ok(Some(strings(value)?))
+            }
+        };
+        let (pausable, idle) = (listed(&index["pausable"])?, listed(&index["idle"])?);
+        let can = |ws: &str| {
+            pausable
+                .as_ref()
+                .is_some_and(|line| line.iter().any(|entry| entry == ws))
+        };
+        let is_idle = |ws: &str| {
+            idle.as_ref()
+                .is_some_and(|line| line.iter().any(|entry| entry == ws))
+        };
+        let plan = pressure::plan(&pressure::Input {
             candidates: Candidates {
                 groups: &groups,
-                machine: machine(&i["machine"]),
+                machine: machine(&index["machine"])?,
                 class_rank: &rank,
-                class_count: count(&i["classes"]),
+                class_count: count(&index["classes"])?,
                 config: &config,
             },
             pausable: pausable.is_some().then_some(&can),
             idle: idle.is_some().then_some(&is_idle),
             sample: &sample,
             state: &state,
-            now: num(&i["now"]),
+            now: num(&index["now"])?,
         });
         let got = json!({
-            "state": ser(&plan.state),
-            "actions": plan.actions.iter().map(action_json).collect::<Vec<_>>(),
+            "state": ser(&plan.state)?,
+            "actions": plan.actions.iter().map(action_json).collect::<Res<Vec<_>>>()?,
             "assessment": assessment(&plan.assessment),
         });
-        assert_eq!(got, norm(c["plan"].clone()), "{}", c["name"]);
+        assert_eq!(got, norm(item["plan"].clone())?, "{}", item["name"]);
     }
+    Ok(())
 }
 
 #[test]
-fn messages_the_agent_reads_match_ts_to_the_byte() {
-    let m = &cases()["messages"];
-    let note = PressureNote {
-        machine: text(&m["note"]["machine"]).to_owned(),
-        reasons: strings(&m["note"]["reasons"]),
-        sleep_max_seconds: m["note"]["sleepMaxSeconds"].as_u64().expect("secs"),
+fn messages_the_agent_reads_match_ts_to_the_byte() -> Res<()> {
+    let all = cases()?;
+    let item = &all["messages"];
+    let note = pressure::Note {
+        machine: text(&item["note"]["machine"])?.to_owned(),
+        reasons: strings(&item["note"]["reasons"])?,
+        sleep_max_seconds: item["note"]["sleepMaxSeconds"].as_u64().ok_or("secs")?,
     };
-    for c in m["actions"].as_array().expect("list") {
-        let action = action_of(&c["action"]);
-        assert_eq!(describe_action(&action), text(&c["line"]), "{c}");
-        let want = c["message"].as_str();
+    for entry in item["actions"].as_array().ok_or("list")? {
+        let action = action_of(&entry["action"])?;
+        assert_eq!(describe_action(&action), text(&entry["line"])?, "{entry}");
+        let want = entry["message"].as_str();
         let got = action
             .victim()
-            .and_then(|_| pressure_message(&action, &note));
-        assert_eq!(got.as_deref(), want, "{}", c["line"]);
+            .and_then(|_| pressure::message(&action, &note));
+        assert_eq!(got.as_deref(), want, "{}", entry["line"]);
     }
-    for c in m["reclaim"].as_array().expect("list") {
-        let hog = obd::reclaim::Hog {
-            ws: text(&c["hog"]["ws"]).to_owned(),
-            reason: de(&c["hog"]["reason"]),
-            cpu_percent: num(&c["hog"]["cpuPercent"]),
-            mem_percent: num(&c["hog"]["memPercent"]),
+    for entry in item["reclaim"].as_array().ok_or("list")? {
+        let hog = reclaim::Hog {
+            ws: text(&entry["hog"]["ws"])?.to_owned(),
+            reason: de(&entry["hog"]["reason"])?,
+            cpu_percent: num(&entry["hog"]["cpuPercent"])?,
+            mem_percent: num(&entry["hog"]["memPercent"])?,
             roots: Vec::new(),
         };
-        let roots: Vec<obd::reclaim::HeavyRoot> = c["hog"]["roots"]
+        let roots = entry["hog"]["roots"]
             .as_array()
-            .expect("list")
+            .ok_or("list")?
             .iter()
-            .map(|r| obd::reclaim::HeavyRoot {
-                pid: de(&r["pid"]),
-                label: text(&r["label"]).to_owned(),
-                procs: de(&r["procs"]),
-                pids: de(&r["pids"]),
+            .map(|reply| -> Res<reclaim::HeavyRoot> {
+                Ok(reclaim::HeavyRoot {
+                    pid: de(&reply["pid"])?,
+                    label: text(&reply["label"])?.to_owned(),
+                    procs: de(&reply["procs"])?,
+                    pids: de(&reply["pids"])?,
+                })
             })
-            .collect();
-        let hog = obd::reclaim::Hog { roots, ..hog };
+            .collect::<Res<Vec<_>>>()?;
+        let hog = reclaim::Hog { roots, ..hog };
         assert_eq!(
-            reclaim_message(&hog, 3, 20),
-            text(&c["message"]),
+            reclaim::message(&hog, 3, 20),
+            text(&entry["message"])?,
             "{}",
             hog.ws
         );
     }
-    assert_eq!(clip("héllo 😀 world", 8), "héllo 😀");
+    assert_eq!(
+        clip("héllo 😀 world", 8),
+        "héllo 😀",
+        "clip on a char boundary"
+    );
+    Ok(())
 }

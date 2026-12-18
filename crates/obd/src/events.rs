@@ -1,4 +1,6 @@
-//! The push channel: `GET /events` is a Server-Sent Events stream of the cache keys that changed. Port of `src/server-events.ts`.
+//! The push channel: `GET /events` is a Server-Sent Events stream of the cache keys that changed.
+//!
+//! Port of `src/server-events.ts`.
 //! The cache stays in the TS server for now, so it posts each change to `POST /events/publish` and this hub fans it out.
 
 use std::pin::Pin;
@@ -19,6 +21,7 @@ pub const HEARTBEAT_FRAME: &str = ": ping\n\n";
 pub const CONNECTED_FRAME: &str = ": connected\n\n";
 
 /// The first frame of every stream: the GUI schema version, before any `changed`. Same text as `helloFrame()` in `src/gui-model.ts`.
+#[must_use]
 pub fn hello_frame() -> String {
     format!("event: hello\ndata: {{\"schemaVersion\":{SCHEMA_VERSION}}}\n\n")
 }
@@ -38,6 +41,23 @@ pub struct Events {
     subscribers: Mutex<Vec<mpsc::Sender<Bytes>>>,
 }
 
+/// Send a heartbeat frame every `heartbeat` until the subscriber is gone or full.
+async fn beat_heartbeats(beat: mpsc::WeakSender<Bytes>, heartbeat: Duration) {
+    let now = tokio::time::Instant::now();
+    let mut tick = interval_at(now.checked_add(heartbeat).unwrap_or(now), heartbeat);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        let Some(tx) = beat.upgrade() else { break };
+        if tx
+            .try_send(Bytes::from_static(HEARTBEAT_FRAME.as_bytes()))
+            .is_err()
+        {
+            break;
+        }
+    }
+}
+
 impl Events {
     /// Add a subscriber: its stream starts with the connected frame and carries a heartbeat every `heartbeat`.
     pub fn subscribe(&self, heartbeat: Duration) -> EventStream {
@@ -53,20 +73,7 @@ impl Events {
         }
         // weak, so the hub dropping its sender is what ends the stream, not this task
         let beat = tx.downgrade();
-        tokio::spawn(async move {
-            let mut tick = interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                let Some(tx) = beat.upgrade() else { break };
-                if tx
-                    .try_send(Bytes::from_static(HEARTBEAT_FRAME.as_bytes()))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        tokio::spawn(beat_heartbeats(beat, heartbeat));
         EventStream { rx }
     }
 
@@ -116,7 +123,9 @@ impl Body for EventStream {
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
-        self.rx.poll_recv(cx).map(|o| o.map(|b| Ok(Frame::data(b))))
+        self.rx
+            .poll_recv(cx)
+            .map(|item| item.map(|right| Ok(Frame::data(right))))
     }
 }
 
@@ -124,8 +133,8 @@ impl Body for EventStream {
 mod tests {
     use super::*;
 
-    async fn text(s: &mut EventStream) -> String {
-        String::from_utf8(s.next().await.unwrap().to_vec()).unwrap()
+    async fn text(stream: &mut EventStream) -> String {
+        String::from_utf8(stream.next().await.unwrap().to_vec()).unwrap()
     }
 
     #[test]
@@ -143,17 +152,17 @@ mod tests {
     #[tokio::test]
     async fn every_subscriber_hears_a_change_after_its_hello_and_connected_frames() {
         let ev = Events::default();
-        let (mut a, mut b) = (ev.subscribe(HEARTBEAT), ev.subscribe(HEARTBEAT));
+        let (mut left, mut right) = (ev.subscribe(HEARTBEAT), ev.subscribe(HEARTBEAT));
         assert_eq!(ev.count(), 2);
         ev.publish("perf");
-        for s in [&mut a, &mut b] {
+        for stream in [&mut left, &mut right] {
             assert_eq!(
-                text(s).await,
+                text(stream).await,
                 "event: hello\ndata: {\"schemaVersion\":1}\n\n"
             );
-            assert_eq!(text(s).await, CONNECTED_FRAME);
+            assert_eq!(text(stream).await, CONNECTED_FRAME);
             assert_eq!(
-                text(s).await,
+                text(stream).await,
                 "event: changed\ndata: {\"key\":\"perf\"}\n\n"
             );
         }
@@ -162,9 +171,9 @@ mod tests {
     #[tokio::test]
     async fn a_closed_stream_is_dropped_and_not_counted() {
         let ev = Events::default();
-        let a = ev.subscribe(HEARTBEAT);
+        let left = ev.subscribe(HEARTBEAT);
         let _b = ev.subscribe(HEARTBEAT);
-        drop(a);
+        drop(left);
         assert_eq!(ev.count(), 1);
         ev.publish("k");
         assert_eq!(ev.count(), 1);
@@ -174,8 +183,8 @@ mod tests {
     async fn a_client_too_far_behind_is_dropped() {
         let ev = Events::default();
         let _stuck = ev.subscribe(HEARTBEAT);
-        for i in 0..=BACKLOG {
-            ev.publish(&format!("k{i}"));
+        for index in 0..=BACKLOG {
+            ev.publish(&format!("k{index}"));
         }
         assert_eq!(ev.count(), 0);
     }
@@ -183,19 +192,19 @@ mod tests {
     #[tokio::test]
     async fn close_all_ends_the_streams() {
         let ev = Events::default();
-        let mut s = ev.subscribe(HEARTBEAT);
+        let mut stream = ev.subscribe(HEARTBEAT);
         ev.close_all();
-        assert_eq!(text(&mut s).await, hello_frame());
-        assert_eq!(text(&mut s).await, CONNECTED_FRAME);
-        assert!(s.next().await.is_none());
+        assert_eq!(text(&mut stream).await, hello_frame());
+        assert_eq!(text(&mut stream).await, CONNECTED_FRAME);
+        assert!(stream.next().await.is_none());
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_quiet_stream_gets_a_heartbeat() {
         let ev = Events::default();
-        let mut s = ev.subscribe(Duration::from_secs(15));
-        assert_eq!(text(&mut s).await, hello_frame());
-        assert_eq!(text(&mut s).await, CONNECTED_FRAME);
-        assert_eq!(text(&mut s).await, HEARTBEAT_FRAME);
+        let mut stream = ev.subscribe(Duration::from_secs(15));
+        assert_eq!(text(&mut stream).await, hello_frame());
+        assert_eq!(text(&mut stream).await, CONNECTED_FRAME);
+        assert_eq!(text(&mut stream).await, HEARTBEAT_FRAME);
     }
 }

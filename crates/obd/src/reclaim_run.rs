@@ -1,6 +1,7 @@
 //! The shell of the reclaim pass: real signals, renice, the detached SIGCONT watchdog, typing into the agent's pane,
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
+use crate::pass;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -11,7 +12,7 @@ use std::process::{Command, Stdio};
 use ob_mux::Mux as _;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
-use ob_proc::usage::{GroupKind, UsageSnapshot};
+use ob_proc::usage::{self, GroupKind};
 use ob_proto::history::{HistoryRecord, ReclaimRecord};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
@@ -21,10 +22,10 @@ use crate::mux_run::session_mux;
 use crate::pressure_state::{
     PressureState, read_pressure, read_reclaim, write_pressure, write_reclaim,
 };
-use crate::reclaim::{Machine, ReclaimConfig, ReclaimState};
+use crate::reclaim::{self, Machine};
 use crate::reclaim_pass::{
-    Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, ReclaimDeps, Sig, pressure_pass,
-    reclaim_pass,
+    Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, PressureReport, ReclaimDeps,
+    ReclaimReport, Sig, pressure_pass, reclaim_pass,
 };
 use crate::usage_pass::{COMPARABLE_MS, read_usage, sample, server_pid};
 use crate::usage_record::{append, read_machine};
@@ -49,8 +50,8 @@ impl Os for SystemOs {
             Sig::Cont => Signal::CONT,
         };
         // already gone is fine
-        if let Err(e) = kill_process(target, signal) {
-            tracing::debug!(pid, signal = sig.name(), error = %e, "signal not delivered");
+        if let Err(err) = kill_process(target, signal) {
+            tracing::debug!(pid, signal = sig.name(), error = %err, "signal not delivered");
         }
     }
 
@@ -82,7 +83,7 @@ impl Os for SystemOs {
                 crate::job_record::count_child();
                 std::thread::spawn(move || child.wait());
             }
-            Err(e) => tracing::warn!(error = %e, "could not start the SIGCONT watchdog"),
+            Err(err) => tracing::warn!(error = %err, "could not start the SIGCONT watchdog"),
         }
     }
 
@@ -99,42 +100,24 @@ pub struct SystemEffects<'a> {
     pub now_ms: f64,
 }
 
-/// `flatLine`: control characters become a space, then trim.
-fn flat_line(text: &str) -> String {
-    let mut out = String::new();
-    let mut gap = false;
-    for c in text.chars() {
-        if matches!(c as u32, 0..=0x1f | 0x7f) {
-            gap = true;
-        } else {
-            if gap {
-                out.push(' ');
-                gap = false;
-            }
-            out.push(c);
-        }
-    }
-    out.trim().to_owned()
-}
-
 impl Effects for SystemEffects<'_> {
     fn tell(&self, ws: &str, text: &str) -> bool {
         let Some(mux) = session_mux(self.meta) else {
             return false;
         };
         let title = format!("{ws} · claude");
-        let flat = flat_line(text);
+        let flat = crate::watch_host::flat_line(text);
         mux.list_panes()
             .into_iter()
-            .find(|p| !p.exited && p.tab == ws && p.title == title)
+            .find(|pred| !pred.exited && pred.tab == ws && pred.title == title)
             .is_some_and(|pane| !flat.is_empty() && mux.send_text(&pane.id, &flat))
     }
 
     fn record(&self, ws: &str, record: &ReclaimRecord) {
         let rec = HistoryRecord::Reclaim(Box::new(record.clone()));
         // history is best effort
-        if let Err(e) = append(&self.meta.join("history"), ws, &rec, HISTORY_MAX_BYTES) {
-            tracing::debug!(error = %e, "could not append a reclaim record");
+        if let Err(err) = append(&self.meta.join("history"), ws, &rec, HISTORY_MAX_BYTES) {
+            tracing::debug!(error = %err, "could not append a reclaim record");
         }
     }
 
@@ -144,9 +127,9 @@ impl Effects for SystemEffects<'_> {
             .create(true)
             .append(true)
             .open(self.meta.join("pressure.log"))
-            .and_then(|mut f| f.write_all(stamped.as_bytes()));
-        if let Err(e) = written {
-            tracing::debug!(error = %e, "could not write the pressure log");
+            .and_then(|mut file| file.write_all(stamped.as_bytes()));
+        if let Err(err) = written {
+            tracing::debug!(error = %err, "could not write the pressure log");
         }
     }
 }
@@ -158,15 +141,30 @@ pub fn iso(ms: f64) -> String {
     let (secs, millis) = (total / 1_000, total % 1_000);
     let (days, rem) = (secs / 86_400, secs % 86_400);
     // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + u64::from(month <= 2);
+    let third = days.saturating_add(719_468);
+    let era = third / 146_097;
+    let doe = third % 146_097;
+    let yoe = doe
+        .saturating_sub(doe / 1_460)
+        .saturating_add(doe / 36_524)
+        .saturating_sub(doe / 146_096)
+        / 365;
+    let year_days = yoe
+        .saturating_mul(365)
+        .saturating_add(yoe / 4)
+        .saturating_sub(yoe / 100);
+    let doy = doe.saturating_sub(year_days);
+    let mp = doy.saturating_mul(5).saturating_add(2) / 153;
+    let month_days = mp.saturating_mul(153).saturating_add(2) / 5;
+    let day = doy.saturating_sub(month_days).saturating_add(1);
+    let month = if mp < 10 {
+        mp.saturating_add(3)
+    } else {
+        mp.saturating_sub(9)
+    };
+    let year = yoe
+        .saturating_add(era.saturating_mul(400))
+        .saturating_add(u64::from(month <= 2));
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
         rem / 3_600,
@@ -176,51 +174,58 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-pub fn load_config(root: &Path) -> Result<ReclaimConfig, String> {
+fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
     let layers =
-        ob_config::load_root_layers(&root.join("config.yml")).map_err(|e| e.to_string())?;
+        ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
         .to_json()
         .get("reclaim")
         .cloned()
         .ok_or_else(|| "config has no reclaim block".to_owned())?;
-    serde_json::from_value(block).map_err(|e| format!("reclaim config: {e}"))
+    serde_json::from_value(block)
+        .map_err(|err| pass::Failure::from(format!("reclaim config: {err}")))
 }
 
 /// A workspace's priority class rank from the classes of the root config and its top cache.
 fn ranks(
     root: &Path,
     meta: &Path,
-    snapshot: &UsageSnapshot,
+    snapshot: &usage::Snapshot,
 ) -> (HashMap<String, usize>, usize, usize) {
     let classes: Vec<Value> = ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
-        .and_then(|l| l.check_classes().as_array().cloned())
+        .and_then(|left| left.check_classes().as_array().cloned())
         .unwrap_or_default();
-    let name_of = |c: &Value| c.get("name").and_then(Value::as_str).map(str::to_owned);
+    let name_of = |ch: &Value| ch.get("name").and_then(Value::as_str).map(str::to_owned);
     let default_name = classes
         .iter()
-        .find(|c| c.get("default").and_then(Value::as_bool) == Some(true))
+        .find(|ch| ch.get("default").and_then(Value::as_bool) == Some(true))
         .or_else(|| classes.first())
         .and_then(name_of)
         .unwrap_or_default();
     let position = |name: &str| {
         classes
             .iter()
-            .position(|c| name_of(c).as_deref() == Some(name))
+            .position(|ch| name_of(ch).as_deref() == Some(name))
     };
     let fallback = position(&default_name).unwrap_or(0);
     let by_ws = snapshot
         .groups
         .iter()
-        .filter(|g| g.kind == GroupKind::Workspace)
-        .map(|g| {
-            let priority = fs::read_to_string(meta.join("top").join(format!("{}.json", g.name)))
-                .ok()
-                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-                .and_then(|v| v.get("priority").and_then(Value::as_str).map(str::to_owned))
-                .unwrap_or_default();
-            (g.name.clone(), position(&priority).unwrap_or(fallback))
+        .filter(|group| group.kind == GroupKind::Workspace)
+        .map(|group| {
+            let priority =
+                fs::read_to_string(meta.join("top").join(format!("{}.json", group.name)))
+                    .ok()
+                    .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
+                    .and_then(|value| {
+                        value
+                            .get("priority")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_default();
+            (group.name.clone(), position(&priority).unwrap_or(fallback))
         })
         .collect();
     (by_ws, fallback, classes.len())
@@ -232,12 +237,12 @@ fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
         .trim()
         .parse()
         .ok()
-        .filter(|p| *p > 0)
+        .filter(|pred| *pred > 0)
 }
 
 /// Processes a pass never ends: obd, its parent and the TS server.
 fn protected_pids(meta: &Path) -> Vec<u32> {
-    let parent = rustix::process::getppid().and_then(|p| u32::try_from(p.as_raw_pid()).ok());
+    let parent = rustix::process::getppid().and_then(|pred| u32::try_from(pred.as_raw_pid()).ok());
     [
         Some(std::process::id()),
         parent,
@@ -252,72 +257,108 @@ fn protected_pids(meta: &Path) -> Vec<u32> {
 fn cores() -> u32 {
     std::thread::available_parallelism()
         .ok()
-        .and_then(|n| u32::try_from(n.get()).ok())
+        .and_then(|count| u32::try_from(count.get()).ok())
         .unwrap_or(1)
 }
 
 /// A usage sample taken by the usage pass of this tick, and whether it had an earlier one to measure CPU against.
 #[derive(Debug, Clone)]
 pub struct Taken {
-    pub snapshot: UsageSnapshot,
+    pub snapshot: usage::Snapshot,
     pub measured: bool,
 }
 
 /// Whether the stored sample is recent enough to measure a CPU share against.
 #[must_use]
 pub fn measured(meta: &Path, now: f64) -> bool {
-    read_usage(meta).is_some_and(|p| now - p.at < COMPARABLE_MS)
+    read_usage(meta).is_some_and(|pred| now - pred.at < COMPARABLE_MS)
+}
+
+/// What one reclaim pass did: the per-workspace reclaimer (`None` when it is off) and the machine loop (`None` when it did not reach
+/// the planner).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunReport {
+    pub reclaim: Option<ReclaimReport>,
+    pub machine: Option<PressureReport>,
+}
+
+/// What one reclaim pass reads: the process boundary, the environment and the clock, injected by the caller.
+#[derive(Debug, Clone, Copy)]
+pub struct Pass<'a> {
+    pub root: &'a Path,
+    pub meta: &'a Path,
+    pub rt: &'a Handle,
+    pub procs: &'a [ProcInfo],
+    /// The tick's own usage sample; without it the shared process list is sampled in the pass.
+    pub taken: Option<&'a Taken>,
+    pub now: f64,
+    pub dry_run: bool,
 }
 
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
 /// it the shared process list is sampled here.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
-pub fn run(
-    root: &Path,
-    meta: &Path,
-    rt: &Handle,
-    procs: &[ProcInfo],
-    taken: Option<&Taken>,
-    now: f64,
-    dry_run: bool,
-) -> Result<(), String> {
+/// The reclaim file of a disabled pass: only when it ran, so a stale one is never read as current.
+fn store_disabled(meta: &Path, now: f64) {
+    if let Err(err) = write_reclaim(
+        meta,
+        &reclaim::State {
+            at: now,
+            ..reclaim::State::default()
+        },
+    ) {
+        tracing::warn!(error = %err, "could not write reclaim.json");
+    }
+}
+
+/// One reclaim pass: the per-workspace reclaimer, then the machine loop.
+///
+/// # Errors
+///
+/// Returns `Err` when the reclaim config cannot be read or has no `reclaim` block; the sleepers are continued first.
+pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, pass::Failure> {
+    let Pass {
+        root,
+        meta,
+        rt,
+        procs,
+        taken,
+        now,
+        dry_run,
+    } = *pass;
     let config = match load_config(root) {
         Ok(config) => config,
-        Err(e) => {
+        Err(err) => {
             // a broken config must not leave trees stopped: the sleepers are continued, then the error is reported
             let resumed = resume_sleepers(meta, rt);
             tracing::warn!(workspaces = ?resumed, "reclaim config unreadable: continued what was held stopped");
-            return Err(e);
+            return Err(err);
         }
     };
-    let own;
-    let (snapshot, cpu_measured) = if let Some(t) = taken {
-        (&t.snapshot, t.measured)
-    } else {
-        let before = measured(meta, now);
-        own = sample(root, meta, procs, now);
-        (&own, before)
-    };
+    let mut own = None;
+    let ticket = taken.unwrap_or_else(|| {
+        own.insert(Taken {
+            measured: measured(meta, now),
+            snapshot: sample(root, meta, procs, now),
+        })
+    });
+    let (snapshot, cpu_measured) = (&ticket.snapshot, ticket.measured);
     let os = SystemOs { rt: rt.clone() };
     let fx = SystemEffects { meta, now_ms: now };
     let raw = read_machine(now);
     let machine = Machine {
         cores: cores(),
-        mem_kb: raw.as_ref().map_or(0.0, |r| r.mem_total_kb),
+        mem_kb: raw.as_ref().map_or(0.0, |result| result.mem_total_kb),
     };
 
-    if config.enabled {
+    let reclaim = if config.enabled {
         let state = read_reclaim(meta);
         let protected = protected_pids(meta);
-        let store = |s: &ReclaimState| {
-            if let Err(e) = write_reclaim(meta, s) {
-                tracing::warn!(error = %e, "could not write reclaim.json");
+        let store = |text_s: &reclaim::State| {
+            if let Err(err) = write_reclaim(meta, text_s) {
+                tracing::warn!(error = %err, "could not write reclaim.json");
             }
         };
-        reclaim_pass(
+        Some(reclaim_pass(
             &ReclaimDeps {
                 config: &config,
                 snapshot,
@@ -331,22 +372,17 @@ pub fn run(
             &fx,
             dry_run,
             &store,
-        );
-    } else if let Err(e) = write_reclaim(
-        meta,
-        &ReclaimState {
-            at: now,
-            ..ReclaimState::default()
-        },
-    ) {
-        tracing::warn!(error = %e, "could not write reclaim.json");
-    }
+        ))
+    } else {
+        store_disabled(meta, now);
+        None
+    };
 
     let (by_ws, fallback, class_count) = ranks(root, meta, snapshot);
     let class_rank = move |ws: &str| by_ws.get(ws).copied().unwrap_or(fallback);
-    let store_pressure = |s: &PressureState| {
-        if let Err(e) = write_pressure(meta, s) {
-            tracing::warn!(error = %e, "could not write pressure.json");
+    let store_pressure = |text_s: &PressureState| {
+        if let Err(err) = write_pressure(meta, text_s) {
+            tracing::warn!(error = %err, "could not write pressure.json");
         }
     };
     let outcome = pressure_pass(
@@ -365,15 +401,35 @@ pub fn run(
         dry_run,
         &store_pressure,
     );
+    Ok(RunReport {
+        reclaim,
+        machine: kept_pressure(outcome, dry_run, &store_pressure),
+    })
+}
+
+/// The machine loop's report, after the state it left is stored (a dry run stores none of its own).
+fn kept_pressure(
+    outcome: PressureOutcome,
+    dry_run: bool,
+    store: &dyn Fn(&PressureState),
+) -> Option<PressureReport> {
     match outcome {
-        PressureOutcome::Off(s) | PressureOutcome::NoSnapshot(s) => store_pressure(&s),
-        PressureOutcome::Ran(report) if !dry_run => store_pressure(&report.keep),
-        PressureOutcome::Ran(_) | PressureOutcome::NoMachine => {}
+        PressureOutcome::Off(text_s) | PressureOutcome::NoSnapshot(text_s) => {
+            store(&text_s);
+            None
+        }
+        PressureOutcome::Ran(report) => {
+            if !dry_run {
+                store(&report.keep);
+            }
+            Some(*report)
+        }
+        PressureOutcome::NoMachine => None,
     }
-    Ok(())
 }
 
 /// SIGCONT every recorded sleeper and forget them: obd's exit. Returns the workspaces resumed.
+#[must_use]
 pub fn resume_sleepers(meta: &Path, rt: &Handle) -> Vec<String> {
     let os = SystemOs { rt: rt.clone() };
     crate::pressure_state::resume_all(meta, &|pid| os.signal(pid, Sig::Cont)).unwrap_or_default()

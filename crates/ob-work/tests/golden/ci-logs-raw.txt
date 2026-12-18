@@ -1,0 +1,14 @@
+build	Test	﻿2026-03-01T10:00:00.123Z [31mfailing[0m test
+build	Test	2026-03-01T10:00:01Z ##[group]Run tests
+build	Test	2026-03-01T10:00:02Z same line
+build	Test	2026-03-01T10:00:03Z same line
+build	Test	2026-03-01T10:00:04Z same line
+build	Test	
+build	Test	
+build	Test	##[error]Process completed with exit code 1.   
+continuation without tabs
+build	Lint	##[warning]style nit	here with tab
+build	Lint	##[add-matcher]x.json
+deploy	UNKNOWN STEP	boom
+
+untabbed first

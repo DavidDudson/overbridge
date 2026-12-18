@@ -7,38 +7,39 @@ use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
 /// The entries of a JSON object in the order the file lists them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ordered<T>(Vec<(String, T)>);
+pub struct Ordered<Elem>(Vec<(String, Elem)>);
 
-impl<T> Default for Ordered<T> {
+impl<Elem> Default for Ordered<Elem> {
     fn default() -> Self {
         Self(Vec::new())
     }
 }
 
-impl<T> Ordered<T> {
+impl<Elem> Ordered<Elem> {
     /// The entries, first listed first.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Elem)> {
         self.0.iter().map(|(key, value)| (key.as_str(), value))
     }
 
     /// Whether the object had no keys.
-    pub fn is_empty(&self) -> bool {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 }
 
-struct EntryVisitor<T>(PhantomData<T>);
+struct EntryVisitor<Elem>(PhantomData<Elem>);
 
-impl<'de, T: Deserialize<'de>> Visitor<'de> for EntryVisitor<T> {
-    type Value = Ordered<T>;
+impl<'de, Elem: Deserialize<'de>> Visitor<'de> for EntryVisitor<Elem> {
+    type Value = Ordered<Elem>;
 
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("an object")
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an object")
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+    fn visit_map<Alpha: MapAccess<'de>>(self, mut map: Alpha) -> Result<Self::Value, Alpha::Error> {
         let mut entries = Vec::with_capacity(map.size_hint().unwrap_or(0));
-        while let Some((key, value)) = map.next_entry::<String, T>()? {
+        while let Some((key, value)) = map.next_entry::<String, Elem>()? {
             match entries.iter_mut().find(|(seen, _)| *seen == key) {
                 Some(slot) => slot.1 = value,
                 None => entries.push((key, value)),
@@ -48,8 +49,8 @@ impl<'de, T: Deserialize<'de>> Visitor<'de> for EntryVisitor<T> {
     }
 }
 
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Ordered<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+impl<'de, Elem: Deserialize<'de>> Deserialize<'de> for Ordered<Elem> {
+    fn deserialize<Data: Deserializer<'de>>(deserializer: Data) -> Result<Self, Data::Error> {
         deserializer.deserialize_map(EntryVisitor(PhantomData))
     }
 }

@@ -7,9 +7,9 @@ use crate::num::num;
 /// Upper bounds, in characters, of the length buckets; one more bucket holds everything longer.
 const BUCKET_LIMITS: [f64; 4] = [20.0, 100.0, 500.0, 2000.0];
 
-/// `HumanStats`: counts and lengths only, never the text.
+/// `Stats`: counts and lengths only, never the text.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct HumanStats {
+pub struct Stats {
     /// Prompts a person sent, apart from the ones the watch typed.
     pub prompts: f64,
     /// Prompts typed by automation.
@@ -44,7 +44,7 @@ fn bucket_of(chars: f64) -> usize {
         .unwrap_or(BUCKET_LIMITS.len())
 }
 
-impl HumanStats {
+impl Stats {
     /// `addPrompt`: count one prompt. `chars` is none for a record from before lengths were kept.
     pub fn add_prompt(&mut self, chars: Option<f64>, auto: bool) {
         if auto {
@@ -70,8 +70,8 @@ impl HumanStats {
         self.measured += from.measured;
         self.chars += from.chars;
         self.max_chars = self.max_chars.max(from.max_chars);
-        for (into, n) in self.buckets.iter_mut().zip(from.buckets) {
-            *into += n;
+        for (into, count) in self.buckets.iter_mut().zip(from.buckets) {
+            *into += count;
         }
         self.questions_asked += from.questions_asked;
         self.questions_answered += from.questions_answered;
@@ -84,7 +84,7 @@ impl HumanStats {
     /// As `JSON.stringify` writes it.
     #[must_use]
     pub fn to_json(&self) -> Value {
-        let mut m = serde_json::Map::new();
+        let mut meta = serde_json::Map::new();
         for (key, value) in [
             ("prompts", self.prompts),
             ("auto", self.auto),
@@ -92,11 +92,11 @@ impl HumanStats {
             ("chars", self.chars),
             ("maxChars", self.max_chars),
         ] {
-            m.insert(key.to_owned(), num(value));
+            meta.insert(key.to_owned(), num(value));
         }
-        m.insert(
+        meta.insert(
             "buckets".to_owned(),
-            Value::Array(self.buckets.iter().map(|n| num(*n)).collect()),
+            Value::Array(self.buckets.iter().map(|count| num(*count)).collect()),
         );
         for (key, value) in [
             ("questionsAsked", self.questions_asked),
@@ -106,9 +106,9 @@ impl HumanStats {
             ("permissionsAnswered", self.permissions_answered),
             ("permissionsDeclined", self.permissions_declined),
         ] {
-            m.insert(key.to_owned(), num(value));
+            meta.insert(key.to_owned(), num(value));
         }
-        Value::Object(m)
+        Value::Object(meta)
     }
 }
 
@@ -131,12 +131,12 @@ mod tests {
 
     #[test]
     fn an_automated_or_unmeasured_prompt_adds_no_length() {
-        let mut h = HumanStats::default();
-        h.add_prompt(Some(50.0), true);
-        h.add_prompt(None, false);
-        h.add_prompt(Some(150.0), false);
+        let mut hours = Stats::default();
+        hours.add_prompt(Some(50.0), true);
+        hours.add_prompt(None, false);
+        hours.add_prompt(Some(150.0), false);
         assert_eq!(
-            h.to_json().to_string(),
+            hours.to_json().to_string(),
             r#"{"prompts":2,"auto":1,"measured":1,"chars":150,"maxChars":150,"buckets":[0,0,1,0,0],"questionsAsked":0,"questionsAnswered":0,"questionsDeclined":0,"permissionsAsked":0,"permissionsAnswered":0,"permissionsDeclined":0}"#
         );
     }

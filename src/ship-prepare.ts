@@ -85,6 +85,27 @@ function readPr(r: RunResult, errors: string[]): PreparedShip["pr"] {
   }
 }
 
+/** The `sha<TAB>subject` lines of `git log` as commits. */
+function parseAhead(log: string): PreparedShip["ahead"] {
+  return log
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      const [sha = "", ...subject] = l.split("\t");
+
+      return { sha, subject: subject.join("\t") };
+    });
+}
+
+/** The item of a branch with its title and link, or null when the branch names none. */
+function itemOf(deps: PrepareDeps, branch: string | null): PreparedShip["item"] {
+  const id = branch ? deps.itemFromBranch(branch) : undefined;
+
+  return id === undefined ? null : { id, title: deps.itemTitle(id) ?? null, url: deps.itemLink(id) };
+}
+
+const isClaimed = (deps: PrepareDeps, branch: string | null): boolean => deps.repo !== undefined && branch !== null && deps.claimedBranch(deps.repo) === branch;
+
 export function prepareShip(deps: PrepareDeps): PreparedShip {
   const errors: string[] = [];
 
@@ -106,16 +127,7 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
   const permission = viewed.stdout;
 
   if (!viewed.ok) errors.push(`gh repo view failed, so ownership is unknown: ${viewed.stderr || `exit ${viewed.code}`}`);
-  const id = branch ? deps.itemFromBranch(branch) : undefined;
-
-  const ahead = git("log", "--format=%h%x09%s", `${base}..HEAD`)
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => {
-      const [sha = "", ...subject] = l.split("\t");
-
-      return { sha, subject: subject.join("\t") };
-    });
+  const ahead = parseAhead(git("log", "--format=%h%x09%s", `${base}..HEAD`));
 
   const preCommit = deps.preCommit(base);
   const pr = readPr(deps.gh(["pr", "view", "--json", "number,url,isDraft,baseRefName,author"]), errors);
@@ -126,12 +138,12 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
     detached: branch === null,
     onDefault: branch === deps.defaultBranch,
     defaultBranch: deps.defaultBranch,
-    claimed: deps.repo !== undefined && branch !== null && deps.claimedBranch(deps.repo) === branch,
+    claimed: isClaimed(deps, branch),
     stack,
     stackBase,
     permission,
     own: permission === "ADMIN",
-    item: id === undefined ? null : { id, title: deps.itemTitle(id) ?? null, url: deps.itemLink(id) },
+    item: itemOf(deps, branch),
     ahead,
     dirty: git("status", "--porcelain") !== "",
     pr,

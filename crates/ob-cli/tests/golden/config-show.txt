@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "boardColumns": {},
+  "apps": [],
+  "commands": {
+    "lint": "just lint",
+    "test": "just test"
+  },
+  "review": {
+    "exclude": [],
+    "localDir": ".overbridge/review",
+    "shipPr": true,
+    "maxParallel": 0,
+    "record": true,
+    "coderabbit": {
+      "enabled": "auto",
+      "flags": [],
+      "timeoutSeconds": 1200
+    }
+  },
+  "ci": {
+    "gates": []
+  },
+  "diff": {
+    "generated": [],
+    "context": 1,
+    "relaxedContext": 3
+  },
+  "checkQueue": {
+    "maxLoadPercent": 300,
+    "maxCpuPercent": 75,
+    "timeoutSeconds": 120,
+    "heavyTimeoutSeconds": 360,
+    "timeoutRules": [],
+    "timeoutHeadroom": 2,
+    "maxTimeoutSeconds": 480,
+    "stallSeconds": 60,
+    "waitSeconds": 900,
+    "skipQueueSeconds": 10,
+    "reuseRefChecks": true,
+    "binDirs": [
+      "node_modules/.bin"
+    ],
+    "threads": 2,
+    "heavyMaxParallel": 1,
+    "heavyThreads": 1,
+    "heavyMemoryMb": 4096,
+    "priorityRules": [],
+    "classes": [
+      {
+        "name": "high",
+        "icon": "󰜷"
+      },
+      {
+        "name": "normal",
+        "icon": "󰜋",
+        "default": true
+      },
+      {
+        "name": "low",
+        "icon": "󰜮",
+        "background": true
+      }
+    ]
+  },
+  "checkInputs": {},
+  "agent": {
+    "zeroComments": false
+  },
+  "checkChanged": {
+    "split": true,
+    "testArgs": [
+      "--changed",
+      "{base}"
+    ]
+  },
+  "checkScope": {
+    "mode": "enforce",
+    "maxProjects": 5
+  },
+  "checkAssertions": {
+    "mode": "warn",
+    "helpers": []
+  },
+  "icebox": {
+    "prune": []
+  },
+  "preCommit": {
+    "skip": true
+  },
+  "loop": {
+    "pr": true,
+    "approve": "ask"
+  },
+  "branch": {
+    "unique": "collision"
+  },
+  "buttons": [],
+  "mcpServers": []
+}

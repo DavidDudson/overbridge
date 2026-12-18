@@ -55,30 +55,66 @@ const line = (r: StatsRow, inner: number) => {
   return [r.key.slice(0, NAME).padEnd(NAME), String(r.findings).padStart(5), pc(actionedRate(r)).padStart(8), pc(noiseRate(r)).padStart(5), String(r.pending).padStart(5), pc(overlapRate(r)).padStart(7), pc(uniqueRate(r)).padStart(6), String(r.ignored).padStart(7), topReasons(r, 2)].join(" ").slice(0, Math.max(inner, 0));
 };
 
-/** The findings view as screen rows: the selected row's reasons, then the overlap of the sources. */
-export function renderFindings(view: FindingsView, mode: FindingsMode, list: readonly StatsRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: SortState | undefined, chrome: number, message = ""): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - chrome - 2);
-  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id, false);
-  const header = [mark("name", "name".padEnd(NAME), "key"), mark("found", "found".padStart(5), "found"), mark("actioned", "actioned".padStart(8), "actioned"), mark("noise", "noise".padStart(5), "noise"), mark("open", "open".padStart(5), "open"), mark("overlap", "overlap".padStart(7), "overlap"), mark("unique", "unique".padStart(6), "unique"), mark("ignored", "ignored".padStart(7), "ignored"), "top reasons"].join(" ");
-  const rows: string[] = [boxTop(`Review findings by ${mode} · ${windowLabel} · ${sortTitle(sort, FINDING_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
-  const visible = list.slice(offset, offset + body);
+/** Where and how the findings view is drawn. */
+export interface FindingsScreen {
+  selected: number;
+  offset: number;
+  height: number;
+  width: number;
+  windowLabel: string;
+  sort: SortState | undefined;
+  chrome: number;
+  message?: string;
+}
 
-  for (const [i, r] of visible.entries()) {
+const HEADER_CELLS: readonly { label: string; id: string; pad: (s: string) => string }[] = [
+  { label: "name", id: "key", pad: (s) => s.padEnd(NAME) },
+  { label: "found", id: "found", pad: (s) => s.padStart(5) },
+  { label: "actioned", id: "actioned", pad: (s) => s.padStart(8) },
+  { label: "noise", id: "noise", pad: (s) => s.padStart(5) },
+  { label: "open", id: "open", pad: (s) => s.padStart(5) },
+  { label: "overlap", id: "overlap", pad: (s) => s.padStart(7) },
+  { label: "unique", id: "unique", pad: (s) => s.padStart(6) },
+  { label: "ignored", id: "ignored", pad: (s) => s.padStart(7) },
+];
+
+const headerLine = (sort: SortState | undefined): string => [...HEADER_CELLS.map((c) => markCell(c.pad(c.label), c.label, sort, c.id, false)), "top reasons"].join(" ");
+
+/** The list rows, padded to `body` with the empty-state note when there is nothing. */
+function listRows(list: readonly StatsRow[], s: FindingsScreen, body: number): string[] {
+  const inner = s.width - 4;
+  const visible = list.slice(s.offset, s.offset + body);
+
+  const rows = visible.map((r, i) => {
     const text = fit(line(r, inner), inner);
-    rows.push(boxRow(offset + i === selected ? inverse(text) : text));
-  }
+
+    return boxRow(s.offset + i === s.selected ? inverse(text) : text);
+  });
 
   for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no findings recorded in this window", inner)) : fit("", inner)));
-  const { sources, cells } = view.stats.matrix;
-  const r = list[selected];
-
-  const matrix = sources.length > 1 ? "overlap " + sources.map((a, i) => `${a}: ${sources.map((b, j) => (i === j ? "" : `${b} ${percent(cells[i]?.[j] ?? 0, cells[i]?.[i] ?? 0)}%`)).filter(Boolean).join(", ")}`).join(" | ") : "overlap: only one source has findings";
-
-  rows.push(boxRow(fit(r ? `${r.key}: ${r.actioned} actioned, ${r.notActioned} not actioned (${topReasons(r, 6) || "no reasons"}), ${r.uniqueActioned} actioned that no one else raised` : "", inner)));
-  rows.push(boxRow(fit(matrix, inner)));
-  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfFindings, { [Action.Sort]: "order", [Action.Enter]: "source/reviewer/category", [Action.Refresh]: "reload" })}   w window`, inner))));
-  rows.push(boxBottom(width, `${view.stats.total} findings, ${view.stats.crossSource} raised by several sources`));
 
   return rows;
+}
+
+const matrixLine = ({ sources, cells }: FindingsStats["matrix"]): string =>
+  sources.length > 1 ? "overlap " + sources.map((a, i) => `${a}: ${sources.map((b, j) => (i === j ? "" : `${b} ${percent(cells[i]?.[j] ?? 0, cells[i]?.[i] ?? 0)}%`)).filter(Boolean).join(", ")}`).join(" | ") : "overlap: only one source has findings";
+
+const selectedLine = (r: StatsRow | undefined): string => (r ? `${r.key}: ${r.actioned} actioned, ${r.notActioned} not actioned (${topReasons(r, 6) || "no reasons"}), ${r.uniqueActioned} actioned that no one else raised` : "");
+
+/** The findings view as screen rows: the selected row's reasons, then the overlap of the sources. */
+export function renderFindings(view: FindingsView, mode: FindingsMode, list: readonly StatsRow[], s: FindingsScreen): string[] {
+  const inner = s.width - 4;
+  const message = s.message ?? "";
+  const title = `Review findings by ${mode} · ${s.windowLabel} · ${sortTitle(s.sort, FINDING_COLUMNS) || "default order"}`;
+  const hint = `${legendOf(Keyset.perfFindings, { [Action.Sort]: "order", [Action.Enter]: "source/reviewer/category", [Action.Refresh]: "reload" })}   w window`;
+
+  return [
+    boxTop(title, s.width),
+    boxRow(dim(fit(headerLine(s.sort), inner))),
+    ...listRows(list, s, Math.max(1, s.height - s.chrome - 2)),
+    boxRow(fit(selectedLine(list[s.selected]), inner)),
+    boxRow(fit(matrixLine(view.stats.matrix), inner)),
+    boxRow(message ? bold(fit(message, inner)) : dim(fit(hint, inner))),
+    boxBottom(s.width, `${view.stats.total} findings, ${view.stats.crossSource} raised by several sources`),
+  ];
 }

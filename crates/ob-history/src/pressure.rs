@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::num::num;
+use crate::num::{last_index, num, to_f64, to_i64};
 use crate::ordered::Ordered;
 use crate::record::{Record, WsRecords};
 
@@ -30,34 +30,38 @@ pub(crate) struct Span<'a> {
 }
 
 /// `totalWaitMs`: every known cause, summed in order.
-fn total_wait(w: &Ordered<f64>) -> f64 {
+fn total_wait(weight: &Ordered<f64>) -> f64 {
     CAUSES
         .iter()
-        .fold(0.0, |sum, c| sum + w.get(c).copied().unwrap_or(0.0))
+        .fold(0.0, |sum, ch| sum + weight.get(ch).copied().unwrap_or(0.0))
 }
 
 /// `addWaits(acc, w)`: a cause whose sum is not above zero is dropped.
-fn add_waits(acc: &mut Waits, w: Option<&Ordered<f64>>) {
+fn add_waits(acc: &mut Waits, weight: Option<&Ordered<f64>>) {
     for (slot, cause) in acc.iter_mut().zip(CAUSES) {
-        let ms = *slot + w.and_then(|w| w.get(cause).copied()).unwrap_or(0.0);
+        let ms = *slot
+            + weight
+                .and_then(|weight| weight.get(cause).copied())
+                .unwrap_or(0.0);
         *slot = if ms > 0.0 { ms } else { 0.0 };
     }
 }
 
-fn waits_json(w: &Waits) -> Value {
-    let mut m = Map::new();
-    for (ms, cause) in w.iter().zip(CAUSES) {
+fn waits_json(weight: &Waits) -> Value {
+    let mut meta = Map::new();
+    for (ms, cause) in weight.iter().zip(CAUSES) {
         if *ms > 0.0 {
-            m.insert(cause.to_owned(), num(*ms));
+            meta.insert(cause.to_owned(), num(*ms));
         }
     }
-    Value::Object(m)
+    Value::Object(meta)
 }
 
-#[expect(
-    clippy::suspicious_operation_groupings,
-    reason = "interval overlap compares the other run to this one by design"
-)]
+/// Whether `other` ran at some point during the wait of `run` (from its queueing to its start).
+fn overlaps_wait(other: &Span<'_>, run: &Span<'_>) -> bool {
+    run.start < other.end && other.start < run.run_start
+}
+
 /// `waitFacts`: queue depth and, with a cap, the cap/gate split of one run that waited.
 pub(crate) fn wait_facts(
     spans: &[Span<'_>],
@@ -70,35 +74,35 @@ pub(crate) fn wait_facts(
     let near: Vec<&Span<'_>> = spans
         .iter()
         .enumerate()
-        .filter(|(i, o)| *i != me && o.end > run.start && o.start < run.run_start)
-        .map(|(_, o)| o)
+        .filter(|(idx, opts)| *idx != me && overlaps_wait(opts, run))
+        .map(|(_, opts)| opts)
         .collect();
     let depth = near
         .iter()
-        .filter(|o| o.start <= run.start && run.start < o.end)
-        .fold(0.0, |n, _| n + 1.0);
+        .filter(|opts| (opts.start..opts.end).contains(&run.start))
+        .fold(0.0, |count, _| count + 1.0);
     let Some(cap) = max_parallel else {
         return (depth, waited, None);
     };
     let mut points = vec![run.start, run.run_start];
-    for o in &near {
-        for t in [o.run_start, o.end] {
-            if t > run.start && t < run.run_start {
-                points.push(t);
+    for opts in &near {
+        for item in [opts.run_start, opts.end] {
+            if item > run.start && item < run.run_start {
+                points.push(item);
             }
         }
     }
     points.sort_by(f64::total_cmp);
     points.dedup();
     let mut cap_ms = 0.0;
-    for w in points.windows(2) {
-        if let [a, b] = w {
+    for weight in points.windows(2) {
+        if let [first, second] = weight {
             let running = near
                 .iter()
-                .filter(|o| o.run_start <= *a && *a < o.end)
-                .fold(0.0, |n, _| n + 1.0);
+                .filter(|opts| opts.run_start <= *first && *first < opts.end)
+                .fold(0.0, |count, _| count + 1.0);
             if running >= cap {
-                cap_ms += b - a;
+                cap_ms += second - first;
             }
         }
     }
@@ -123,11 +127,7 @@ struct Tally {
 
 /// The local hour of day of `ms` in the zone `offset_minutes` east of UTC.
 fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "epoch ms is far below 2^63"
-    )]
-    let local = offset_minutes.mul_add(60_000.0, ms).floor() as i64;
+    let local = to_i64(offset_minutes.mul_add(60_000.0, ms).floor());
     local.div_euclid(3_600_000).rem_euclid(24)
 }
 
@@ -140,65 +140,66 @@ pub fn compute(
 ) -> Value {
     let spans: Vec<Span<'_>> = within
         .iter()
-        .flat_map(|w| w.records.iter())
-        .filter_map(|r| match r {
-            Record::Check(c) => {
-                let run_start = c.at - c.run_ms;
-                Some(Span {
-                    start: run_start - c.queued_ms,
-                    run_start,
-                    end: c.at,
-                    waits: c.waits_ms.as_ref(),
-                })
-            }
-            _ => None,
+        .flat_map(|weight| weight.records.iter())
+        .filter_map(|row| {
+            let Record::Check(ch) = row else {
+                return None;
+            };
+            let run_start = ch.at - ch.run_ms;
+            Some(Span {
+                start: run_start - ch.queued_ms,
+                run_start,
+                end: ch.at,
+                waits: ch.waits_ms.as_ref(),
+            })
         })
         .collect();
 
     let mut hours: Vec<(i64, Tally)> = Vec::new();
     let mut total = Tally::default();
-    for (i, run) in spans.iter().enumerate() {
+    for (idx, run) in spans.iter().enumerate() {
         let hour = hour_of(run.start, hour_offset_minutes);
-        let slot = if let Some(p) = hours.iter().position(|(h, _)| *h == hour) {
-            p
-        } else {
-            hours.push((hour, Tally::default()));
-            hours.len() - 1
-        };
-        let Some((_, h)) = hours.get_mut(slot) else {
+        let slot = hours
+            .iter()
+            .position(|(head, _)| *head == hour)
+            .unwrap_or_else(|| {
+                hours.push((hour, Tally::default()));
+                last_index(&hours)
+            });
+        let Some((_, head)) = hours.get_mut(slot) else {
             continue;
         };
-        h.runs += 1.0;
+        head.runs += 1.0;
         total.runs += 1.0;
         if run.run_start > run.start {
-            let (depth, waited, cap) = wait_facts(&spans, i, run, max_parallel);
+            let (depth, waited, cap) = wait_facts(&spans, idx, run, max_parallel);
             let cap_ms = cap.unwrap_or(0.0);
-            let gate_ms = cap.map_or(0.0, |c| (waited - c).max(0.0));
+            let gate_ms = cap.map_or(0.0, |ch| (waited - ch).max(0.0));
             let rest = (waited - run.waits.map_or(0.0, total_wait)).max(0.0);
             let (unattributed, untracked) = if run.waits.is_some() {
                 (rest, 0.0)
             } else {
                 (0.0, rest)
             };
-            for t in [&mut *h, &mut total] {
-                t.waited += 1.0;
-                t.queued_ms += waited;
-                t.max_depth = t.max_depth.max(depth);
-                t.cap_ms += cap_ms;
-                t.gate_ms += gate_ms;
-                add_waits(&mut t.waits, run.waits);
-                t.unattributed_ms += unattributed;
-                t.untracked_ms += untracked;
+            for item in [&mut *head, &mut total] {
+                item.waited += 1.0;
+                item.queued_ms += waited;
+                item.max_depth = item.max_depth.max(depth);
+                item.cap_ms += cap_ms;
+                item.gate_ms += gate_ms;
+                add_waits(&mut item.waits, run.waits);
+                item.unattributed_ms += unattributed;
+                item.untracked_ms += untracked;
             }
-            h.max_queued_ms = h.max_queued_ms.max(waited);
-            h.depth_sum += depth;
+            head.max_queued_ms = head.max_queued_ms.max(waited);
+            head.depth_sum += depth;
         }
     }
-    hours.sort_by_key(|(h, _)| *h);
+    hours.sort_by_key(|(head, _)| *head);
 
     let mut out = Map::new();
-    let mut put = |k: &str, v: Value| {
-        out.insert(k.to_owned(), v);
+    let mut put = |key: &str, value: Value| {
+        out.insert(key.to_owned(), value);
     };
     put("runs", num(total.runs));
     put("waited", num(total.waited));
@@ -214,22 +215,21 @@ pub fn compute(
         Value::Array(
             hours
                 .iter()
-                .map(|(hour, h)| {
-                    let mut m = Map::new();
-                    #[expect(clippy::cast_precision_loss, reason = "an hour of the day is 0-23")]
-                    m.insert("hour".to_owned(), num(*hour as f64));
-                    m.insert("runs".to_owned(), num(h.runs));
-                    m.insert("waited".to_owned(), num(h.waited));
-                    m.insert("queuedMs".to_owned(), num(h.queued_ms));
-                    m.insert("maxQueuedMs".to_owned(), num(h.max_queued_ms));
-                    m.insert("depthSum".to_owned(), num(h.depth_sum));
-                    m.insert("maxDepth".to_owned(), num(h.max_depth));
-                    m.insert("capMs".to_owned(), num(h.cap_ms));
-                    m.insert("gateMs".to_owned(), num(h.gate_ms));
-                    m.insert("waitsMs".to_owned(), waits_json(&h.waits));
-                    m.insert("unattributedMs".to_owned(), num(h.unattributed_ms));
-                    m.insert("untrackedMs".to_owned(), num(h.untracked_ms));
-                    Value::Object(m)
+                .map(|(hour, head)| {
+                    let mut meta = Map::new();
+                    meta.insert("hour".to_owned(), num(to_f64(*hour)));
+                    meta.insert("runs".to_owned(), num(head.runs));
+                    meta.insert("waited".to_owned(), num(head.waited));
+                    meta.insert("queuedMs".to_owned(), num(head.queued_ms));
+                    meta.insert("maxQueuedMs".to_owned(), num(head.max_queued_ms));
+                    meta.insert("depthSum".to_owned(), num(head.depth_sum));
+                    meta.insert("maxDepth".to_owned(), num(head.max_depth));
+                    meta.insert("capMs".to_owned(), num(head.cap_ms));
+                    meta.insert("gateMs".to_owned(), num(head.gate_ms));
+                    meta.insert("waitsMs".to_owned(), waits_json(&head.waits));
+                    meta.insert("unattributedMs".to_owned(), num(head.unattributed_ms));
+                    meta.insert("untrackedMs".to_owned(), num(head.untracked_ms));
+                    Value::Object(meta)
                 })
                 .collect(),
         ),
@@ -245,22 +245,23 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn recs(v: &[Value]) -> Vec<Record> {
-        v.iter()
-            .map(|x| serde_json::from_value(x.clone()).unwrap())
+    fn recs(value: &[Value]) -> Vec<Record> {
+        value
+            .iter()
+            .map(|elem| serde_json::from_value(elem.clone()).unwrap())
             .collect()
     }
 
     fn run(at: f64, queued: f64, run_ms: f64, waits: Option<Value>) -> Value {
-        let mut v = json!({"kind":"check","at":at,"repo":"r","command":"c","cls":"test","queuedMs":queued,"runMs":run_ms,"exit":0});
-        if let Some(w) = waits {
-            v["waitsMs"] = w;
+        let mut value = json!({"kind":"check","at":at,"repo":"r","command":"c","cls":"test","queuedMs":queued,"runMs":run_ms,"exit":0});
+        if let Some(weight) = waits {
+            value["waitsMs"] = weight;
         }
-        v
+        value
     }
 
-    fn pressure(v: &[Value], cap: Option<f64>, offset: f64) -> Value {
-        let owned = recs(v);
+    fn pressure(value: &[Value], cap: Option<f64>, offset: f64) -> Value {
+        let owned = recs(value);
         let refs: Vec<&Record> = owned.iter().collect();
         compute(
             &[WsRecords {

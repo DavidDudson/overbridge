@@ -1,0 +1,2 @@
+cloning <SRC> → <ROOT>/.bare/beta.git
+registered beta (default branch main)

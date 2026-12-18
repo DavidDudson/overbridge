@@ -1,11 +1,13 @@
-//! `overbridge history --by reviews`: what each mob-review reviewer found over the window (`statsReport` of `src/review-metrics.ts`
+//! `overbridge history --by reviews`: what each mob-review reviewer found over the window.
+//!
+//! This is `statsReport` of `src/review-metrics.ts`
 //! and `reviewStats` of `src/review-stats.ts`), over the panels `reviews::panels_since` enriches.
 
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::num::{js_str, num, round_js, to_fixed};
+use crate::num::{js_str, num, rank_of, round_js, to_f64, to_fixed};
 use crate::report::{field, pad_end, pad_start};
 use crate::repos::locale_compare;
 
@@ -15,28 +17,29 @@ const NEVER_MIN_RUNS: f64 = 5.0;
 /// The outcomes of findings the aggregate dropped.
 const DROPPED: [&str; 3] = ["duplicate", "copilot-duplicate", "style-dropped"];
 
-fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str)
+fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(Value::as_str)
 }
 
-fn items<'a>(v: &'a Value, key: &str) -> &'a [Value] {
-    v.get(key)
+fn items<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value
+        .get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
 /// `changeRequested + nit + future` of the counts at `key`.
-fn counts(v: &Value, key: &str) -> (f64, f64, f64) {
-    let c = v.get(key).unwrap_or(&Value::Null);
+fn counts(value: &Value, key: &str) -> (f64, f64, f64) {
+    let ch = value.get(key).unwrap_or(&Value::Null);
     (
-        field(c, "changeRequested"),
-        field(c, "nit"),
-        field(c, "future"),
+        field(ch, "changeRequested"),
+        field(ch, "nit"),
+        field(ch, "future"),
     )
 }
 
-fn total((a, b, c): (f64, f64, f64)) -> f64 {
-    a + b + c
+fn total((first, second, ch): (f64, f64, f64)) -> f64 {
+    first + second + ch
 }
 
 /// A panel that actually reviewed the tree: a reused mark or a skipped run says nothing about the reviewers.
@@ -48,24 +51,26 @@ fn ran_panel(record: &Value) -> bool {
 fn latest(panels: &[(String, Value)]) -> Vec<&Value> {
     let mut kept: Vec<&Value> = panels
         .iter()
-        .map(|p| &p.1)
-        .filter(|r| ran_panel(r))
+        .map(|path| &path.1)
+        .filter(|row| ran_panel(row))
         .collect();
-    kept.sort_by(|a, b| field(a, "at").total_cmp(&field(b, "at")));
+    kept.sort_by(|first, second| field(first, "at").total_cmp(&field(second, "at")));
     let mut position: HashMap<String, usize> = HashMap::new();
     let mut slots: Vec<&Value> = Vec::new();
-    for (i, r) in kept.into_iter().enumerate() {
-        let key = match text(r, "tree").filter(|t| !t.is_empty()) {
-            Some(tree) => format!("{}:{tree}", text(r, "repo").unwrap_or("")),
-            None => format!("#{i}"),
-        };
-        if let Some(p) = position.get(&key) {
-            if let Some(slot) = slots.get_mut(*p) {
-                *slot = r;
+    for (idx, row) in kept.into_iter().enumerate() {
+        let key = text(row, "tree")
+            .filter(|item| !item.is_empty())
+            .map_or_else(
+                || format!("#{idx}"),
+                |tree| format!("{}:{tree}", text(row, "repo").unwrap_or("")),
+            );
+        if let Some(path) = position.get(&key) {
+            if let Some(slot) = slots.get_mut(*path) {
+                *slot = row;
             }
         } else {
             position.insert(key, slots.len());
-            slots.push(r);
+            slots.push(row);
         }
     }
     slots
@@ -84,54 +89,51 @@ struct Acc {
     cost: Option<f64>,
 }
 
-fn add_tally(a: &mut Acc, t: &Value) {
-    let status = text(t, "status");
+fn add_tally(first: &mut Acc, item: &Value) {
+    let status = text(item, "status");
     if matches!(status, Some("failed" | "timed-out")) {
-        a.failed += 1.0;
+        first.failed += 1.0;
         return;
     }
-    if status == Some("skipped") || t.get("inScope").and_then(Value::as_bool) != Some(true) {
-        a.skipped += 1.0;
+    if status == Some("skipped") || item.get("inScope").and_then(Value::as_bool) != Some(true) {
+        first.skipped += 1.0;
         return;
     }
-    a.runs += 1.0;
-    let found = counts(t, "found");
-    a.found = (
-        a.found.0 + found.0,
-        a.found.1 + found.1,
-        a.found.2 + found.2,
+    first.runs += 1.0;
+    let found = counts(item, "found");
+    first.found = (
+        first.found.0 + found.0,
+        first.found.1 + found.1,
+        first.found.2 + found.2,
     );
-    a.kept += total(counts(t, "kept"));
+    first.kept += total(counts(item, "kept"));
     if total(found) > 0.0 {
-        a.hits += 1.0;
+        first.hits += 1.0;
     }
-    if let Some(ms) = t.get("ms").and_then(Value::as_f64) {
-        a.durations.push(ms);
+    if let Some(ms) = item.get("ms").and_then(Value::as_f64) {
+        first.durations.push(ms);
     }
-    if let Some(cost) = t.get("costUsd").and_then(Value::as_f64) {
-        a.cost = Some(a.cost.unwrap_or(0.0) + cost);
+    if let Some(cost) = item.get("costUsd").and_then(Value::as_f64) {
+        first.cost = Some(first.cost.unwrap_or(0.0) + cost);
     }
-    for f in items(t, "findings") {
-        a.outcomes
-            .push(text(f, "outcome").unwrap_or_default().to_owned());
+    for file in items(item, "findings") {
+        first
+            .outcomes
+            .push(text(file, "outcome").unwrap_or_default().to_owned());
     }
 }
 
 /// Nearest-rank percentile of `values` (any order); none with none.
-fn percentile(values: &[f64], p: f64) -> Option<f64> {
+fn percentile(values: &[f64], path: f64) -> Option<f64> {
     if values.is_empty() {
         return None;
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[expect(
-        clippy::cast_precision_loss,
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a run count is small and the rank is clamped into the list"
-    )]
-    let rank = ((p / 100.0 * sorted.len() as f64).ceil() - 1.0).max(0.0) as usize;
-    sorted.get(rank.min(sorted.len() - 1)).copied()
+    let rank = rank_of(path / 100.0, sorted.len());
+    sorted
+        .get(rank.min(crate::num::last_index(&sorted)))
+        .copied()
 }
 
 struct Metrics {
@@ -157,77 +159,84 @@ struct Metrics {
     verdict: Option<&'static str>,
 }
 
-fn metrics(name: &str, a: &Acc) -> Metrics {
-    let known = a.outcomes.len();
-    let count = |keep: &dyn Fn(&str) -> bool| -> f64 {
-        a.outcomes
+/// `part / whole`, zero when there is no whole.
+fn ratio(part: f64, whole: f64) -> f64 {
+    if whole > 0.0 { part / whole } else { 0.0 }
+}
+
+/// A reviewer that has run enough but found nothing, or found only what was dropped as a duplicate.
+fn verdict_of(first: &Acc, found_total: f64) -> Option<&'static str> {
+    if first.runs < NEVER_MIN_RUNS {
+        return None;
+    }
+    if found_total == 0.0 {
+        return Some("never-finds");
+    }
+    let only_duplicates = !first.outcomes.is_empty()
+        && first
+            .outcomes
             .iter()
-            .filter(|o| keep(o))
-            .fold(0.0, |n, _| n + 1.0)
+            .all(|opts| DROPPED.contains(&opts.as_str()));
+    only_duplicates.then_some("only-duplicates")
+}
+
+fn metrics(name: &str, first: &Acc) -> Metrics {
+    let known = first.outcomes.len();
+    let count = |keep: &dyn Fn(&str) -> bool| -> f64 {
+        first
+            .outcomes
+            .iter()
+            .filter(|opts| keep(opts))
+            .fold(0.0, |size, _| size + 1.0)
     };
-    let dropped_n = count(&|o| DROPPED.contains(&o));
-    let fixed = count(&|o| o == "fixed");
+    let dropped_n = count(&|opts| DROPPED.contains(&opts));
+    let fixed = count(&|opts| opts == "fixed");
     let useful = if known > 0 {
-        count(&|o| !DROPPED.contains(&o) && o != "skipped" && o != "contradicted")
+        count(&|opts| !DROPPED.contains(&opts) && opts != "skipped" && opts != "contradicted")
     } else {
-        a.kept
+        first.kept
     };
-    #[expect(clippy::cast_precision_loss, reason = "a finding count is small")]
-    let known_f = known as f64;
-    let total_ms = a.durations.iter().fold(0.0, |x, y| x + y);
-    let found_total = total(a.found);
-    let offered = a.runs + a.failed + a.skipped;
-    let mut m = Metrics {
+    let known_f = to_f64(known);
+    let total_ms = first.durations.iter().fold(0.0, |elem, other| elem + other);
+    let found_total = total(first.found);
+    let offered = first.runs + first.failed + first.skipped;
+    Metrics {
         name: name.to_owned(),
-        runs: a.runs,
-        failed: a.failed,
-        skipped: a.skipped,
-        skipped_rate: if offered > 0.0 {
-            a.skipped / offered
-        } else {
-            0.0
-        },
+        runs: first.runs,
+        failed: first.failed,
+        skipped: first.skipped,
+        skipped_rate: ratio(first.skipped, offered),
         total_ms,
-        found: a.found,
+        found: first.found,
         found_total,
-        per_run: if a.runs > 0.0 {
-            found_total / a.runs
-        } else {
-            0.0
-        },
-        hit_rate: if a.runs > 0.0 { a.hits / a.runs } else { 0.0 },
-        kept: a.kept,
+        per_run: ratio(found_total, first.runs),
+        hit_rate: ratio(first.hits, first.runs),
+        kept: first.kept,
         useful,
-        median: percentile(&a.durations, 50.0),
-        p95: percentile(&a.durations, 95.0),
-        fixed_rate: None,
-        duplicate_rate: None,
-        useful_per_min: None,
-        cost: None,
-        useful_per_usd: None,
-        verdict: None,
-    };
-    if known > 0 {
-        m.fixed_rate = Some(fixed / known_f);
-        m.duplicate_rate = Some(dropped_n / known_f);
+        median: percentile(&first.durations, 50.0),
+        p95: percentile(&first.durations, 95.0),
+        fixed_rate: (known > 0).then(|| fixed / known_f),
+        duplicate_rate: (known > 0).then(|| dropped_n / known_f),
+        useful_per_min: (total_ms > 0.0).then(|| useful / (total_ms / 60_000.0)),
+        cost: first.cost,
+        useful_per_usd: first
+            .cost
+            .filter(|cost| *cost > 0.0)
+            .map(|cost| useful / cost),
+        verdict: verdict_of(first, found_total),
     }
-    if total_ms > 0.0 {
-        m.useful_per_min = Some(useful / (total_ms / 60_000.0));
+}
+
+/// The reviewer's tally, noting the order reviewers first appear in.
+fn reviewer_acc<'m>(
+    by: &'m mut HashMap<String, Acc>,
+    order: &mut Vec<String>,
+    name: &str,
+) -> &'m mut Acc {
+    if !by.contains_key(name) {
+        order.push(name.to_owned());
     }
-    if let Some(cost) = a.cost {
-        m.cost = Some(cost);
-        if cost > 0.0 {
-            m.useful_per_usd = Some(useful / cost);
-        }
-    }
-    if a.runs >= NEVER_MIN_RUNS {
-        if found_total == 0.0 {
-            m.verdict = Some("never-finds");
-        } else if known > 0 && a.outcomes.iter().all(|o| DROPPED.contains(&o.as_str())) {
-            m.verdict = Some("only-duplicates");
-        }
-    }
-    m
+    by.entry(name.to_owned()).or_default()
 }
 
 /// One row per reviewer, most useful findings per minute first (those with no time last), then by name.
@@ -237,44 +246,40 @@ fn reviewer_metrics(panels: &[&Value]) -> Vec<Metrics> {
     for record in panels {
         let tallied: Vec<&str> = items(record, "reviewers")
             .iter()
-            .filter_map(|t| text(t, "name"))
+            .filter_map(|item| text(item, "name"))
             .collect();
-        for t in items(record, "reviewers") {
-            let name = text(t, "name").unwrap_or_default();
-            if !by.contains_key(name) {
-                order.push(name.to_owned());
-            }
-            add_tally(by.entry(name.to_owned()).or_default(), t);
+        for item in items(record, "reviewers") {
+            let name = text(item, "name").unwrap_or_default();
+            add_tally(reviewer_acc(&mut by, &mut order, name), item);
         }
-        for name in items(record, "skipped").iter().filter_map(Value::as_str) {
-            if !tallied.contains(&name) {
-                if !by.contains_key(name) {
-                    order.push(name.to_owned());
-                }
-                by.entry(name.to_owned()).or_default().skipped += 1.0;
-            }
+        let skipped = items(record, "skipped")
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|name| !tallied.contains(name));
+        for name in skipped {
+            reviewer_acc(&mut by, &mut order, name).skipped += 1.0;
         }
     }
     let mut rows: Vec<Metrics> = order
         .iter()
-        .filter_map(|n| by.get(n).map(|a| metrics(n, a)))
+        .filter_map(|size| by.get(size).map(|first| metrics(size, first)))
         .collect();
-    rows.sort_by(|a, b| {
-        let d = b.useful_per_min.unwrap_or(-1.0) - a.useful_per_min.unwrap_or(-1.0);
-        if d < 0.0 {
+    rows.sort_by(|first, second| {
+        let data = second.useful_per_min.unwrap_or(-1.0) - first.useful_per_min.unwrap_or(-1.0);
+        if data < 0.0 {
             return std::cmp::Ordering::Less;
         }
-        if d > 0.0 {
+        if data > 0.0 {
             return std::cmp::Ordering::Greater;
         }
-        let runs = b.runs - a.runs;
+        let runs = second.runs - first.runs;
         if runs < 0.0 {
             return std::cmp::Ordering::Less;
         }
         if runs > 0.0 {
             return std::cmp::Ordering::Greater;
         }
-        locale_compare(&a.name, &b.name)
+        locale_compare(&first.name, &second.name)
     });
     rows
 }
@@ -287,30 +292,30 @@ pub(crate) fn reviewer_rows(panels: &[(String, Value)]) -> Vec<Value> {
         .collect()
 }
 
-fn counts_json(c: (f64, f64, f64)) -> Value {
-    let mut m = Map::new();
-    m.insert("changeRequested".to_owned(), num(c.0));
-    m.insert("nit".to_owned(), num(c.1));
-    m.insert("future".to_owned(), num(c.2));
-    Value::Object(m)
+fn counts_json(ch: (f64, f64, f64)) -> Value {
+    let mut meta = Map::new();
+    meta.insert("changeRequested".to_owned(), num(ch.0));
+    meta.insert("nit".to_owned(), num(ch.1));
+    meta.insert("future".to_owned(), num(ch.2));
+    Value::Object(meta)
 }
 
 impl Metrics {
     fn to_json(&self) -> Value {
-        let mut m = Map::new();
-        m.insert("name".to_owned(), Value::String(self.name.clone()));
-        m.insert("runs".to_owned(), num(self.runs));
-        m.insert("failed".to_owned(), num(self.failed));
-        m.insert("skipped".to_owned(), num(self.skipped));
-        m.insert("skippedRate".to_owned(), num(self.skipped_rate));
-        m.insert("totalMs".to_owned(), num(self.total_ms));
-        m.insert("found".to_owned(), counts_json(self.found));
-        m.insert("foundTotal".to_owned(), num(self.found_total));
-        m.insert("perRun".to_owned(), num(self.per_run));
-        m.insert("hitRate".to_owned(), num(self.hit_rate));
-        m.insert("kept".to_owned(), num(self.kept));
-        m.insert("useful".to_owned(), num(self.useful));
-        for (key, v) in [
+        let mut meta = Map::new();
+        meta.insert("name".to_owned(), Value::String(self.name.clone()));
+        meta.insert("runs".to_owned(), num(self.runs));
+        meta.insert("failed".to_owned(), num(self.failed));
+        meta.insert("skipped".to_owned(), num(self.skipped));
+        meta.insert("skippedRate".to_owned(), num(self.skipped_rate));
+        meta.insert("totalMs".to_owned(), num(self.total_ms));
+        meta.insert("found".to_owned(), counts_json(self.found));
+        meta.insert("foundTotal".to_owned(), num(self.found_total));
+        meta.insert("perRun".to_owned(), num(self.per_run));
+        meta.insert("hitRate".to_owned(), num(self.hit_rate));
+        meta.insert("kept".to_owned(), num(self.kept));
+        meta.insert("useful".to_owned(), num(self.useful));
+        for (key, value) in [
             ("medianMs", self.median),
             ("p95Ms", self.p95),
             ("fixedRate", self.fixed_rate),
@@ -319,21 +324,21 @@ impl Metrics {
             ("costUsd", self.cost),
             ("usefulPerUsd", self.useful_per_usd),
         ] {
-            if let Some(v) = v {
-                m.insert(key.to_owned(), num(v));
+            if let Some(value) = value {
+                meta.insert(key.to_owned(), num(value));
             }
         }
-        if let Some(v) = self.verdict {
-            m.insert("verdict".to_owned(), Value::String(v.to_owned()));
+        if let Some(value) = self.verdict {
+            meta.insert("verdict".to_owned(), Value::String(value.to_owned()));
         }
-        Value::Object(m)
+        Value::Object(meta)
     }
 }
 
-fn pct(x: Option<f64>) -> String {
-    x.map_or_else(
+fn pct(elem: Option<f64>) -> String {
+    elem.map_or_else(
         || "—".to_owned(),
-        |x| format!("{}%", js_str(round_js(100.0 * x))),
+        |elem| format!("{}%", js_str(round_js(100.0 * elem))),
     )
 }
 
@@ -350,8 +355,8 @@ fn dur(ms: Option<f64>) -> String {
     )
 }
 
-fn digits(x: Option<f64>) -> String {
-    x.map_or_else(|| "—".to_owned(), |x| to_fixed(x, 1))
+fn digits(elem: Option<f64>) -> String {
+    elem.map_or_else(|| "—".to_owned(), |elem| to_fixed(elem, 1))
 }
 
 /// The rows as a text table, then the reviewers worth dropping.
@@ -377,66 +382,66 @@ fn render_metrics(rows: &[Metrics]) -> Vec<String> {
     ];
     let body: Vec<Vec<String>> = rows
         .iter()
-        .map(|r| {
+        .map(|row| {
             vec![
-                r.name.clone(),
-                js_str(r.runs),
-                js_str(r.failed),
-                pct(Some(r.skipped_rate)),
-                js_str(r.found_total),
-                digits(Some(r.per_run)),
-                js_str(r.found.0),
-                js_str(r.found.1),
-                js_str(r.found.2),
-                pct(r.fixed_rate),
-                pct(r.duplicate_rate),
-                dur(r.median),
-                dur(r.p95),
-                dur(Some(r.total_ms)),
-                digits(r.useful_per_min),
-                digits(r.useful_per_usd),
-                r.cost
-                    .map_or_else(|| "—".to_owned(), |c| format!("${}", to_fixed(c, 2))),
+                row.name.clone(),
+                js_str(row.runs),
+                js_str(row.failed),
+                pct(Some(row.skipped_rate)),
+                js_str(row.found_total),
+                digits(Some(row.per_run)),
+                js_str(row.found.0),
+                js_str(row.found.1),
+                js_str(row.found.2),
+                pct(row.fixed_rate),
+                pct(row.duplicate_rate),
+                dur(row.median),
+                dur(row.p95),
+                dur(Some(row.total_ms)),
+                digits(row.useful_per_min),
+                digits(row.useful_per_usd),
+                row.cost
+                    .map_or_else(|| "—".to_owned(), |ch| format!("${}", to_fixed(ch, 2))),
             ]
         })
         .collect();
     let widths: Vec<usize> = head
         .iter()
         .enumerate()
-        .map(|(i, h)| {
+        .map(|(idx, hours)| {
             body.iter()
-                .map(|r| r.get(i).map_or(0, |c| c.chars().count()))
-                .fold(h.chars().count(), usize::max)
+                .map(|row| row.get(idx).map_or(0, |ch| ch.chars().count()))
+                .fold(hours.chars().count(), usize::max)
         })
         .collect();
     let line = |cells: &[String]| {
         cells
             .iter()
             .enumerate()
-            .map(|(i, c)| {
-                let w = widths.get(i).copied().unwrap_or(0);
-                if i == 0 {
-                    pad_end(c, w)
+            .map(|(idx, ch)| {
+                let weight = widths.get(idx).copied().unwrap_or(0);
+                if idx == 0 {
+                    pad_end(ch, weight)
                 } else {
-                    pad_start(c, w)
+                    pad_start(ch, weight)
                 }
             })
             .collect::<Vec<_>>()
             .join("  ")
     };
     let mut out = vec![line(&head.map(str::to_owned))];
-    out.extend(body.iter().map(|r| line(r)));
-    let drop: Vec<&Metrics> = rows.iter().filter(|r| r.verdict.is_some()).collect();
+    out.extend(body.iter().map(|row| line(row)));
+    let drop: Vec<&Metrics> = rows.iter().filter(|row| row.verdict.is_some()).collect();
     if !drop.is_empty() {
         out.push(String::new());
         out.push("Candidates to drop (review.exclude):".to_owned());
-        for r in drop {
-            let why = if r.verdict == Some("never-finds") {
-                format!("found nothing in {} runs", js_str(r.runs))
+        for row in drop {
+            let why = if row.verdict == Some("never-finds") {
+                format!("found nothing in {} runs", js_str(row.runs))
             } else {
-                format!("only duplicates in {} runs", js_str(r.runs))
+                format!("only duplicates in {} runs", js_str(row.runs))
             };
-            out.push(format!("  {}: {why}", r.name));
+            out.push(format!("  {}: {why}", row.name));
         }
     }
     out
@@ -448,46 +453,41 @@ pub fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
     let latest = latest(panels);
     let reused = panels
         .iter()
-        .filter(|p| text(&p.1, "status") == Some("mark-reused"))
-        .fold(0.0, |n, _| n + 1.0);
+        .filter(|path| text(&path.1, "status") == Some("mark-reused"))
+        .fold(0.0, |size, _| size + 1.0);
     let rows = reviewer_metrics(&latest);
-    #[expect(clippy::cast_precision_loss, reason = "a panel count is small")]
-    let count = latest.len() as f64;
+    let count = to_f64(latest.len());
     let failed = latest
         .iter()
-        .filter(|r| matches!(text(r, "status"), Some("failed" | "timed-out")))
-        .fold(0.0, |n, _| n + 1.0);
+        .filter(|row| matches!(text(row, "status"), Some("failed" | "timed-out")))
+        .fold(0.0, |size, _| size + 1.0);
     let sizes: Vec<f64> = latest
         .iter()
-        .map(|r| {
-            #[expect(clippy::cast_precision_loss, reason = "a reviewer count is small")]
-            let n = items(r, "reviewers").len() as f64;
-            n
-        })
+        .map(|row| to_f64(items(row, "reviewers").len()))
         .collect();
     let mean = if sizes.is_empty() {
         0.0
     } else {
-        sizes.iter().fold(0.0, |a, b| a + b) / count
+        sizes.iter().fold(0.0, |first, second| first + second) / count
     };
     let drop: Vec<Value> = rows
         .iter()
-        .filter(|r| r.verdict.is_some())
-        .map(|r| Value::String(r.name.clone()))
+        .filter(|row| row.verdict.is_some())
+        .map(|row| Value::String(row.name.clone()))
         .collect();
     if json {
-        let mut m = Map::new();
-        m.insert("days".to_owned(), num(days));
-        m.insert("panels".to_owned(), num(count));
-        m.insert("reused".to_owned(), num(reused));
-        m.insert("failedPanels".to_owned(), num(failed));
-        m.insert("meanPanelSize".to_owned(), num(mean));
-        m.insert(
+        let mut meta = Map::new();
+        meta.insert("days".to_owned(), num(days));
+        meta.insert("panels".to_owned(), num(count));
+        meta.insert("reused".to_owned(), num(reused));
+        meta.insert("failedPanels".to_owned(), num(failed));
+        meta.insert("meanPanelSize".to_owned(), num(mean));
+        meta.insert(
             "reviewers".to_owned(),
             Value::Array(rows.iter().map(Metrics::to_json).collect()),
         );
-        m.insert("drop".to_owned(), Value::Array(drop));
-        return serde_json::to_string_pretty(&Value::Object(m)).unwrap_or_default();
+        meta.insert("drop".to_owned(), Value::Array(drop));
+        return serde_json::to_string_pretty(&Value::Object(meta)).unwrap_or_default();
     }
     if latest.is_empty() {
         return format!(

@@ -31,19 +31,19 @@ pub struct TokenTotals {
 }
 
 impl TokenTotals {
-    fn add(&mut self, t: &Self) {
-        self.input += t.input;
-        self.output += t.output;
-        self.cache_create += t.cache_create;
-        self.cache_create_1h += t.cache_create_1h;
-        self.cache_read += t.cache_read;
-        self.thinking += t.thinking;
-        self.calls += t.calls;
-        self.web_search += t.web_search;
-        self.web_fetch += t.web_fetch;
+    fn add(&mut self, text: &Self) {
+        self.input += text.input;
+        self.output += text.output;
+        self.cache_create += text.cache_create;
+        self.cache_create_1h += text.cache_create_1h;
+        self.cache_read += text.cache_read;
+        self.thinking += text.thinking;
+        self.calls += text.calls;
+        self.web_search += text.web_search;
+        self.web_fetch += text.web_fetch;
     }
 
-    fn put(&self, o: &mut Map<String, Value>) {
+    fn put(&self, opts: &mut Map<String, Value>) {
         for (key, value) in [
             ("input", self.input),
             ("output", self.output),
@@ -55,15 +55,16 @@ impl TokenTotals {
             ("webSearch", self.web_search),
             ("webFetch", self.web_fetch),
         ] {
-            o.insert(key.to_owned(), num(value));
+            opts.insert(key.to_owned(), num(value));
         }
     }
 
+    #[must_use]
     pub fn to_json(&self) -> Value {
-        let mut o = Map::new();
-        self.put(&mut o);
+        let mut opts = Map::new();
+        self.put(&mut opts);
 
-        Value::Object(o)
+        Value::Object(opts)
     }
 }
 
@@ -77,7 +78,7 @@ pub struct CompactionNote {
 
 /// What one turn's new transcript lines add up to.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct TurnUsage {
+pub struct Usage {
     pub totals: TokenTotals,
     /// Calls by model name, in the order the models first appear.
     pub models: Vec<(String, f64)>,
@@ -89,58 +90,60 @@ pub struct TurnUsage {
     pub session: Option<String>,
 }
 
-impl TurnUsage {
+fn compaction_json(note: &CompactionNote) -> Value {
+    let mut name = Map::new();
+
+    if let Some(text) = &note.trigger {
+        name.insert("trigger".to_owned(), Value::from(text.as_str()));
+    }
+
+    for (key, value) in [("before", note.before), ("after", note.after)] {
+        if let Some(value) = value {
+            name.insert(key.to_owned(), num(value));
+        }
+    }
+
+    Value::Object(name)
+}
+
+impl Usage {
     pub fn to_json(&self) -> Value {
-        let mut o = Map::new();
-        self.totals.put(&mut o);
-        o.insert(
+        let mut opts = Map::new();
+        self.totals.put(&mut opts);
+        opts.insert(
             "models".to_owned(),
             Value::Object(
                 self.models
                     .iter()
-                    .map(|(m, n)| (m.clone(), num(*n)))
+                    .map(|(found, name)| (found.clone(), num(*name)))
                     .collect(),
             ),
         );
-        o.insert("lastContext".to_owned(), num(self.last_context));
-        o.insert("peakContext".to_owned(), num(self.peak_context));
-        o.insert("sidechainCalls".to_owned(), num(self.sidechain_calls));
+        opts.insert("lastContext".to_owned(), num(self.last_context));
+        opts.insert("peakContext".to_owned(), num(self.peak_context));
+        opts.insert("sidechainCalls".to_owned(), num(self.sidechain_calls));
 
         if !self.compactions.is_empty() {
-            let notes = self
-                .compactions
-                .iter()
-                .map(|c| {
-                    let mut n = Map::new();
-
-                    if let Some(t) = &c.trigger {
-                        n.insert("trigger".to_owned(), Value::from(t.as_str()));
-                    }
-
-                    for (key, v) in [("before", c.before), ("after", c.after)] {
-                        if let Some(v) = v {
-                            n.insert(key.to_owned(), num(v));
-                        }
-                    }
-
-                    Value::Object(n)
-                })
-                .collect();
-            o.insert("compactions".to_owned(), Value::Array(notes));
+            let notes = self.compactions.iter().map(compaction_json).collect();
+            opts.insert("compactions".to_owned(), Value::Array(notes));
         }
 
-        if let Some(s) = &self.session {
-            o.insert("session".to_owned(), Value::from(s.as_str()));
+        if let Some(str_val) = &self.session {
+            opts.insert("session".to_owned(), Value::from(str_val.as_str()));
         }
 
         if let Some(by) = &self.by_model {
-            o.insert(
+            opts.insert(
                 "byModel".to_owned(),
-                Value::Object(by.iter().map(|(m, t)| (m.clone(), t.to_json())).collect()),
+                Value::Object(
+                    by.iter()
+                        .map(|(found, text)| (found.clone(), text.to_json()))
+                        .collect(),
+                ),
             );
         }
 
-        Value::Object(o)
+        Value::Object(opts)
     }
 }
 
@@ -153,12 +156,13 @@ struct Call {
 }
 
 fn call_of(usage: &Map<String, Value>, model: &str, side: bool, session: Option<&str>) -> Call {
-    let count = |k: &str| num_field(usage, k).unwrap_or(0.0);
+    let count = |key: &str| num_field(usage, key).unwrap_or(0.0);
     let creation = obj_field(usage, "cache_creation");
     let details = obj_field(usage, "output_tokens_details");
     let server = obj_field(usage, "server_tool_use");
-    let of =
-        |o: Option<&Map<String, Value>>, k: &str| o.and_then(|o| num_field(o, k)).unwrap_or(0.0);
+    let of = |opts: Option<&Map<String, Value>>, key: &str| {
+        opts.and_then(|opts| num_field(opts, key)).unwrap_or(0.0)
+    };
 
     Call {
         totals: TokenTotals {
@@ -178,124 +182,166 @@ fn call_of(usage: &Map<String, Value>, model: &str, side: bool, session: Option<
     }
 }
 
-/// Fold transcript text (JSONL) into usage. A streamed message is written several times with the same id, so the last
-/// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
-/// in `text` carries usage.
-pub fn parse_usage(text: &str) -> Option<TurnUsage> {
-    let mut calls: Vec<Call> = Vec::new();
-    let mut index: HashMap<String, usize> = HashMap::new();
-    let mut compactions: Vec<CompactionNote> = Vec::new();
-    let mut waiting: Option<usize> = None;
-    let mut anonymous = 0_usize;
+/// Calls and compactions folded from transcript lines so far.
+#[derive(Default)]
+struct UsageFold {
+    calls: Vec<Call>,
+    index: HashMap<String, usize>,
+    compactions: Vec<CompactionNote>,
+    waiting: Option<usize>,
+    anonymous: usize,
+}
 
-    for line in text.split('\n') {
+impl UsageFold {
+    fn fold_line(&mut self, line: &str) {
         let boundary = line.contains("compact_boundary");
 
         if !boundary && !line.contains("\"usage\"") {
-            continue;
+            return;
         }
 
         let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(line) else {
-            continue;
+            return;
         };
 
         if boundary && str_field(&raw, "subtype") == Some("compact_boundary") {
-            let meta = obj_field(&raw, "compactMetadata");
-
-            compactions.push(CompactionNote {
-                trigger: meta
-                    .and_then(|m| str_field(m, "trigger"))
-                    .map(str::to_owned),
-                before: meta.and_then(|m| num_field(m, "preTokens")),
-                after: None,
-            });
-            waiting = Some(compactions.len() - 1);
-            continue;
+            self.compaction(&raw);
+        } else if str_field(&raw, "type") == Some("assistant") {
+            self.call(&raw);
         }
+    }
 
-        if str_field(&raw, "type") != Some("assistant") {
-            continue;
-        }
+    fn compaction(&mut self, raw: &Map<String, Value>) {
+        let meta = obj_field(raw, "compactMetadata");
 
-        let Some(message) = obj_field(&raw, "message") else {
-            continue;
+        self.compactions.push(CompactionNote {
+            trigger: meta
+                .and_then(|obj| str_field(obj, "trigger"))
+                .map(str::to_owned),
+            before: meta.and_then(|obj| num_field(obj, "preTokens")),
+            after: None,
+        });
+        self.waiting = Some(self.compactions.len().saturating_sub(1));
+    }
+
+    fn call(&mut self, raw: &Map<String, Value>) {
+        let Some(message) = obj_field(raw, "message") else {
+            return;
         };
         let (Some(usage), Some(model)) = (obj_field(message, "usage"), str_field(message, "model"))
         else {
-            continue;
+            return;
         };
 
         if model == "<synthetic>" {
-            continue;
+            return;
         }
 
-        let id = str_field(message, "id").map_or_else(
-            || {
-                anonymous += 1;
-                format!("#{}", anonymous - 1)
-            },
-            str::to_owned,
-        );
+        let id = self.id_of(message);
         let call = call_of(
             usage,
             model,
             raw.get("isSidechain") == Some(&Value::Bool(true)),
-            str_field(&raw, "sessionId"),
+            str_field(raw, "sessionId"),
         );
 
-        // the first main-thread call after a compaction shows how small it made the context
-        if let (Some(w), false) = (waiting, call.side) {
-            if let Some(note) = compactions.get_mut(w) {
-                note.after =
-                    Some(call.totals.input + call.totals.cache_create + call.totals.cache_read);
-            }
-            waiting = None;
-        }
+        self.note_context_after_compaction(&call);
+        self.record(id, call);
+    }
 
-        if let Some(&at) = index.get(&id) {
-            if let Some(slot) = calls.get_mut(at) {
+    /// The message id, or a fresh one for a message that has none.
+    fn id_of(&mut self, message: &Map<String, Value>) -> String {
+        str_field(message, "id").map_or_else(
+            || {
+                self.anonymous = self.anonymous.saturating_add(1);
+                format!("#{}", self.anonymous.saturating_sub(1))
+            },
+            str::to_owned,
+        )
+    }
+
+    /// The first main-thread call after a compaction shows how small it made the context.
+    fn note_context_after_compaction(&mut self, call: &Call) {
+        let (Some(word), false) = (self.waiting, call.side) else {
+            return;
+        };
+
+        if let Some(note) = self.compactions.get_mut(word) {
+            note.after =
+                Some(call.totals.input + call.totals.cache_create + call.totals.cache_read);
+        }
+        self.waiting = None;
+    }
+
+    /// The last line per id counts once.
+    fn record(&mut self, id: String, call: Call) {
+        if let Some(&at) = self.index.get(&id) {
+            if let Some(slot) = self.calls.get_mut(at) {
                 *slot = call;
             }
         } else {
-            index.insert(id, calls.len());
-            calls.push(call);
+            self.index.insert(id, self.calls.len());
+            self.calls.push(call);
         }
     }
+}
+
+/// Add one call to the running totals and the per-model tallies.
+fn tally_call(total: &mut Usage, by_model: &mut Vec<(String, TokenTotals)>, call: &Call) {
+    total.totals.add(&call.totals);
+
+    match by_model.iter_mut().find(|(model, _)| *model == call.model) {
+        Some((_, tail)) => tail.add(&call.totals),
+        None => by_model.push((call.model.clone(), call.totals)),
+    }
+
+    match total.models.iter_mut().find(|(key, _)| *key == call.model) {
+        Some((_, name)) => *name += 1.0,
+        None => total.models.push((call.model.clone(), 1.0)),
+    }
+
+    if call.session.is_some() {
+        total.session.clone_from(&call.session);
+    }
+
+    if call.side {
+        total.sidechain_calls += 1.0;
+        return;
+    }
+
+    total.last_context = call.totals.input + call.totals.cache_create + call.totals.cache_read;
+    total.peak_context = total.peak_context.max(total.last_context);
+}
+
+/// Fold transcript text (JSONL) into usage.
+///
+/// A streamed message is written several times with the same id, so the last
+/// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
+/// in `text` carries usage.
+#[must_use]
+pub fn parse(text: &str) -> Option<Usage> {
+    let mut fold = UsageFold::default();
+
+    for line in text.split('\n') {
+        fold.fold_line(line);
+    }
+
+    let UsageFold {
+        calls, compactions, ..
+    } = fold;
 
     if calls.is_empty() && compactions.is_empty() {
         return None;
     }
 
-    let mut total = TurnUsage {
+    let mut total = Usage {
         compactions,
-        ..TurnUsage::default()
+        ..Usage::default()
     };
     let mut by_model: Vec<(String, TokenTotals)> = Vec::new();
 
     for call in &calls {
-        total.totals.add(&call.totals);
-
-        match by_model.iter_mut().find(|(m, _)| *m == call.model) {
-            Some((_, t)) => t.add(&call.totals),
-            None => by_model.push((call.model.clone(), call.totals)),
-        }
-
-        match total.models.iter_mut().find(|(m, _)| *m == call.model) {
-            Some((_, n)) => *n += 1.0,
-            None => total.models.push((call.model.clone(), 1.0)),
-        }
-
-        if call.session.is_some() {
-            total.session.clone_from(&call.session);
-        }
-
-        if call.side {
-            total.sidechain_calls += 1.0;
-            continue;
-        }
-
-        total.last_context = call.totals.input + call.totals.cache_create + call.totals.cache_read;
-        total.peak_context = total.peak_context.max(total.last_context);
+        tally_call(&mut total, &mut by_model, call);
     }
 
     if !calls.is_empty() {
@@ -306,12 +352,13 @@ pub fn parse_usage(text: &str) -> Option<TurnUsage> {
 }
 
 /// Where the hook remembers how far into a transcript it has read.
+#[must_use]
 pub fn offset_file(meta: &Path, ws: &str) -> PathBuf {
     let name: String = ws
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '@' | '.' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
+                ch
             } else {
                 '_'
             }
@@ -329,39 +376,45 @@ pub struct Taken {
 }
 
 fn read_range(path: &Path, from: u64, to: u64) -> io::Result<Vec<u8>> {
-    let mut f = fs::File::open(path)?;
-    f.seek(SeekFrom::Start(from))?;
+    let mut file = fs::File::open(path)?;
+    file.seek(SeekFrom::Start(from))?;
     let mut buf = Vec::new();
-    f.take(to.saturating_sub(from)).read_to_end(&mut buf)?;
+    file.take(to.saturating_sub(from)).read_to_end(&mut buf)?;
 
     Ok(buf)
 }
 
 fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
     match serde_json::from_slice(&fs::read(file).ok()?).ok()? {
-        Value::Object(o) => Some(o),
-        _ => None,
+        Value::Object(opts) => Some(opts),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            None
+        }
     }
 }
 
-/// The transcript lines appended since the last call for `ws`, and the offset moves past them. A transcript that is new to `ws`
+/// The transcript lines appended since the last call for `ws`; the offset moves past them.
+///
+/// A transcript that is new to `ws`
 /// (another session) or shorter than the offset (rewritten) is read from the start only when it is small (a fresh session);
 /// a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
 /// `MAX_READ_BYTES`, the newest part. Only whole lines are read. `Ok(None)` when there is nothing, or the transcript is unreadable.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a saved offset is a non-negative byte count"
-)]
+///
+/// # Errors
+///
+/// The I/O error when the transcript range cannot be read or the offset file cannot be written.
 pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Taken>> {
     let file = offset_file(meta, ws);
-    let saved = saved_offset(&file).filter(|s| str_field(s, "path") == Some(transcript));
+    let saved =
+        saved_offset(&file).filter(|str_val| str_field(str_val, "path") == Some(transcript));
     let mut offset = saved
         .as_ref()
-        .map_or(0, |s| num_field(s, "offset").unwrap_or(0.0).max(0.0) as u64);
-    let mut carry = saved.as_ref().and_then(|s| num_field(s, "ctx"));
+        .and_then(|str_val| str_val.get("offset"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let mut carry = saved.as_ref().and_then(|str_val| num_field(str_val, "ctx"));
 
-    let Ok(size) = fs::metadata(transcript).map(|m| m.len()) else {
+    let Ok(size) = fs::metadata(transcript).map(|found| found.len()) else {
         return Ok(None);
     };
     let mut seen = true;
@@ -382,11 +435,17 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
     let chunk = read_range(Path::new(transcript), from, size)?;
     // a read that starts inside a line drops that partial line
     let start = if from > offset {
-        chunk.iter().position(|&b| b == b'\n').map_or(0, |i| i + 1)
+        chunk
+            .iter()
+            .position(|&right| right == b'\n')
+            .map_or(0, |idx| idx.saturating_add(1))
     } else {
         0
     };
-    let whole = chunk.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let whole = chunk
+        .iter()
+        .rposition(|&right| right == b'\n')
+        .map_or(0, |idx| idx.saturating_add(1));
 
     if whole == 0 && !skipped {
         return Ok(None);
@@ -395,11 +454,14 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
     fs::create_dir_all(meta.join("usage"))?;
     let mut kept = Map::new();
     kept.insert("path".to_owned(), Value::from(transcript));
-    kept.insert("offset".to_owned(), Value::from(from + whole as u64));
+    kept.insert(
+        "offset".to_owned(),
+        Value::from(from.saturating_add(u64::try_from(whole).unwrap_or(u64::MAX))),
+    );
 
     // a skipped transcript is earlier history: its end context says nothing about the turn after it
-    if let (Some(c), false) = (carry, skipped) {
-        kept.insert("ctx".to_owned(), num(c));
+    if let (Some(ch), false) = (carry, skipped) {
+        kept.insert("ctx".to_owned(), num(ch));
     }
 
     write_atomic(&file, Value::Object(kept).to_string().as_bytes(), None)?;
@@ -417,15 +479,24 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
 }
 
 /// The usage in the lines `take_transcript` returns.
-pub fn take_usage(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<TurnUsage>> {
-    Ok(take_transcript(meta, ws, transcript)?.and_then(|t| parse_usage(&t.text)))
+///
+/// # Errors
+///
+/// The errors of [`take_transcript`].
+pub fn take(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Usage>> {
+    Ok(take_transcript(meta, ws, transcript)?.and_then(|tail| parse(&tail.text)))
 }
 
 /// Remember the context size a turn ended on, which the next `take_transcript` returns as `carry`. A no-op before the first read of a transcript.
+///
+/// # Errors
+///
+/// The I/O error when the offset file cannot be written.
 pub fn remember_context(meta: &Path, ws: &str, transcript: &str, end: f64) -> io::Result<()> {
     let file = offset_file(meta, ws);
 
-    let Some(mut saved) = saved_offset(&file).filter(|s| str_field(s, "path") == Some(transcript))
+    let Some(mut saved) =
+        saved_offset(&file).filter(|text| str_field(text, "path") == Some(transcript))
     else {
         return Ok(());
     };

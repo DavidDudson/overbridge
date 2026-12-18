@@ -33,19 +33,19 @@ impl Backends {
     pub const ALL_CLI: Self = Self::all(Backend::Cli);
     pub const ALL_GIX: Self = Self::all(Backend::Gix);
 
-    const fn all(b: Backend) -> Self {
+    const fn all(backend: Backend) -> Self {
         Self {
-            current_branch: b,
-            head: b,
-            head_sha: b,
-            head_time_ms: b,
-            is_dirty: b,
-            changed_files: b,
-            contained_in_pr_head: b,
-            has_stash: b,
-            has_unpushed: b,
-            commits_past: b,
-            merge_base: b,
+            current_branch: backend,
+            head: backend,
+            head_sha: backend,
+            head_time_ms: backend,
+            is_dirty: backend,
+            changed_files: backend,
+            contained_in_pr_head: backend,
+            has_stash: backend,
+            has_unpushed: backend,
+            commits_past: backend,
+            merge_base: backend,
         }
     }
 
@@ -76,18 +76,15 @@ impl Default for Backends {
 
 /// Reads per `Backends`, writes always on the CLI.
 #[derive(Debug, Clone, Copy, Default)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "the backend choice is public; the clients are not"
-)]
 pub struct Git {
-    pub backends: Backends,
+    backends: Backends,
     cli: CliGit,
     gix: GixGit,
 }
 
 impl Git {
-    pub fn new(backends: Backends, cli: CliGit) -> Self {
+    #[must_use]
+    pub const fn new(backends: Backends, cli: CliGit) -> Self {
         Self {
             backends,
             cli,
@@ -104,9 +101,9 @@ impl GitRead for Git {
     fn current_branch(&self, wt: &Path) -> Option<String> {
         if self.backends.current_branch == Backend::Gix
             && exists(wt)
-            && let Some(b) = self.gix.current_branch(wt)
+            && let Some(branch) = self.gix.current_branch(wt)
         {
-            return b;
+            return branch;
         }
 
         self.cli.current_branch(wt)
@@ -115,9 +112,9 @@ impl GitRead for Git {
     fn head(&self, wt: &Path) -> String {
         if self.backends.head == Backend::Gix
             && exists(wt)
-            && let Some(b) = self.gix.current_branch(wt)
+            && let Some(branch) = self.gix.current_branch(wt)
         {
-            return b.unwrap_or_else(|| {
+            return branch.unwrap_or_else(|| {
                 format!("detached@{}", self.gix.short_head(wt).unwrap_or_default())
             });
         }
@@ -128,9 +125,9 @@ impl GitRead for Git {
     fn head_sha(&self, wt: &Path) -> Option<String> {
         if self.backends.head_sha == Backend::Gix
             && exists(wt)
-            && let Some(s) = self.gix.head_sha(wt)
+            && let Some(sha) = self.gix.head_sha(wt)
         {
-            return Some(s);
+            return Some(sha);
         }
 
         self.cli.head_sha(wt)
@@ -139,9 +136,9 @@ impl GitRead for Git {
     fn head_time_ms(&self, wt: &Path) -> Option<i64> {
         if self.backends.head_time_ms == Backend::Gix
             && exists(wt)
-            && let Some(t) = self.gix.head_time_ms(wt)
+            && let Some(time_ms) = self.gix.head_time_ms(wt)
         {
-            return Some(t);
+            return Some(time_ms);
         }
 
         self.cli.head_time_ms(wt)
@@ -158,9 +155,9 @@ impl GitRead for Git {
     fn contained_in_pr_head(&self, wt: &Path, pr_head: &str) -> bool {
         if self.backends.contained_in_pr_head == Backend::Gix
             && exists(wt)
-            && let Some(b) = self.gix.contained_in_pr_head(wt, pr_head)
+            && let Some(contained) = self.gix.contained_in_pr_head(wt, pr_head)
         {
-            return b;
+            return contained;
         }
 
         self.cli.contained_in_pr_head(wt, pr_head)
@@ -173,12 +170,12 @@ impl GitRead for Git {
                 .iter()
                 .flatten()
                 .copied()
-                .filter(|b| !b.is_empty())
+                .filter(|branch| !branch.is_empty())
                 .collect();
             names.push(current.as_deref().unwrap_or("(no branch)"));
 
-            if let Some(b) = self.gix.has_stash(wt, &names) {
-                return b;
+            if let Some(branch) = self.gix.has_stash(wt, &names) {
+                return branch;
             }
         }
 
@@ -188,9 +185,9 @@ impl GitRead for Git {
     fn has_unpushed(&self, wt: &Path) -> bool {
         if self.backends.has_unpushed == Backend::Gix
             && exists(wt)
-            && let Some(b) = self.gix.has_unpushed(wt)
+            && let Some(unpushed) = self.gix.has_unpushed(wt)
         {
-            return b;
+            return unpushed;
         }
 
         self.cli.has_unpushed(wt)
@@ -199,23 +196,23 @@ impl GitRead for Git {
     fn commits_past(&self, wt: &Path, reference: &str) -> Option<u32> {
         if self.backends.commits_past == Backend::Gix
             && exists(wt)
-            && let Some(n) = self.gix.commits_past(wt, reference)
+            && let Some(count) = self.gix.commits_past(wt, reference)
         {
-            return Some(n);
+            return Some(count);
         }
 
         self.cli.commits_past(wt, reference)
     }
 
-    fn merge_base(&self, wt: &Path, a: &str, b: &str) -> Option<String> {
+    fn merge_base(&self, wt: &Path, left: &str, right: &str) -> Option<String> {
         if self.backends.merge_base == Backend::Gix
             && exists(wt)
-            && let Some(m) = self.gix.merge_base(wt, a, b)
+            && let Some(base) = self.gix.merge_base(wt, left, right)
         {
-            return Some(m);
+            return Some(base);
         }
 
-        self.cli.merge_base(wt, a, b)
+        self.cli.merge_base(wt, left, right)
     }
 
     /// CLI only: `git diff -M` rename detection and unified output are what `ob-diff` parses, and the in-process

@@ -16,22 +16,17 @@ pub struct Env {
 impl Env {
     /// The context from variable lookups `get` and the working folder `cwd`.
     ///
-    /// None when TypeScript must judge: a pre-rename `WS_*` variable is in use (it prints a deprecation line),
-    /// or a value is empty.
+    /// An empty root is the working folder and an empty name is no name, as `path.resolve` and `||` read them. None only
+    /// when there is no `HOME` to default the root from.
     pub fn from_vars(get: impl Fn(&str) -> Option<String>, cwd: PathBuf) -> Option<Self> {
-        let legacy_only = |new: &str, old: &str| get(new).is_none() && get(old).is_some();
-
-        if legacy_only("OVERBRIDGE_ROOT", "WS_ROOT") || legacy_only("OVERBRIDGE_NAME", "WS_NAME") {
-            return None;
-        }
         let root = match get("OVERBRIDGE_ROOT") {
-            Some(r) if r.is_empty() => return None,
-            Some(r) => absolute(&cwd, Path::new(&r)),
+            Some(row) => absolute(&cwd, Path::new(&row)),
             None => Path::new(&get("HOME")?).join("workspaces"),
         };
         let root = std::fs::canonicalize(&root).unwrap_or(root);
+
         let name = match get("OVERBRIDGE_NAME") {
-            Some(n) if !n.is_empty() => Some(n),
+            Some(count) if !count.is_empty() => Some(count),
             _ => workspace_of(&root, &cwd),
         };
 
@@ -39,27 +34,43 @@ impl Env {
     }
 
     /// The context of this process.
+    #[must_use]
     pub fn from_process() -> Option<Self> {
-        Self::from_vars(|k| std::env::var(k).ok(), std::env::current_dir().ok()?)
+        Self::from_vars(|key| std::env::var(key).ok(), std::env::current_dir().ok()?)
     }
 
     /// `<root>/.overbridge`.
+    #[must_use]
     pub fn meta(&self) -> PathBuf {
         self.root.join(".overbridge")
     }
 }
 
+/// Variables 2.0 stopped reading, as the suffix of the removed `WS_*` name and of its `OVERBRIDGE_*` replacement.
+const REMOVED: [&str; 4] = ["ROOT", "NAME", "SELF", "SESSION"];
+
+/// The startup error for a removed `WS_*` variable that is set while its `OVERBRIDGE_*` replacement is not: left alone it would be ignored silently.
+#[must_use]
+pub fn removed_var_error(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    REMOVED.into_iter().find_map(|key| {
+        (get(&format!("WS_{key}")).is_some() && get(&format!("OVERBRIDGE_{key}")).is_none())
+            .then(|| format!("overbridge: WS_{key} was removed in 2.0, use OVERBRIDGE_{key}"))
+    })
+}
+
 /// `p` made absolute against `cwd` and normalised without touching the disk, as `path.resolve` does.
-pub(crate) fn absolute(cwd: &Path, p: &Path) -> PathBuf {
+pub(crate) fn absolute(cwd: &Path, part: &Path) -> PathBuf {
     let mut out = PathBuf::new();
 
-    for c in cwd.join(p).components() {
-        match c {
+    for ch in cwd.join(part).components() {
+        match ch {
             Component::ParentDir => {
                 out.pop();
             }
             Component::CurDir => {}
-            other => out.push(other),
+            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
+                out.push(other);
+            }
         }
     }
 
@@ -78,14 +89,15 @@ fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
 }
 
 /// The repo of the worktree containing `dir` (`<root>/<ws>/<repo>/…`).
-pub(crate) fn repo_of(root: &Path, dir: &Path) -> Option<String> {
+#[must_use]
+pub fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     let rel = absolute(Path::new("/"), dir)
         .strip_prefix(root)
         .ok()?
         .to_path_buf();
     let mut parts = rel
         .components()
-        .map(|c| c.as_os_str().to_str().map(str::to_owned));
+        .map(|ch| ch.as_os_str().to_str().map(str::to_owned));
     let ws = parts.next()??;
     let repo = parts.next()??;
 
@@ -100,10 +112,14 @@ mod tests {
     fn env_of(vars: &[(&str, &str)], cwd: &str) -> Option<Env> {
         let vars: Vec<(String, String)> = vars
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
         Env::from_vars(
-            |k| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()),
+            |key| {
+                vars.iter()
+                    .find(|(count, _)| count == key)
+                    .map(|(_, value)| value.clone())
+            },
             PathBuf::from(cwd),
         )
     }
@@ -118,7 +134,7 @@ mod tests {
             "/nonexistent/ws/other/repo",
         );
 
-        assert_eq!(env.and_then(|e| e.name), Some("bound".to_owned()));
+        assert_eq!(env.and_then(|err| err.name), Some("bound".to_owned()));
     }
 
     #[test]
@@ -128,7 +144,7 @@ mod tests {
             "/nonexistent/ws/ENG-1/app/src",
         );
 
-        assert_eq!(env.and_then(|e| e.name), Some("ENG-1".to_owned()));
+        assert_eq!(env.and_then(|err| err.name), Some("ENG-1".to_owned()));
     }
 
     #[test]
@@ -140,18 +156,45 @@ mod tests {
         let outside = env_of(&[("OVERBRIDGE_ROOT", "/nonexistent/ws")], "/elsewhere");
 
         assert_eq!(
-            (hidden.and_then(|e| e.name), outside.and_then(|e| e.name)),
+            (
+                hidden.and_then(|err| err.name),
+                outside.and_then(|err| err.name)
+            ),
             (None, None)
         );
     }
 
     #[test]
-    fn a_legacy_variable_alone_leaves_the_command_to_typescript() {
-        assert_eq!(env_of(&[("WS_ROOT", "/x")], "/x"), None);
-        assert_eq!(
-            env_of(&[("OVERBRIDGE_ROOT", "/x"), ("WS_NAME", "a")], "/x"),
-            None
+    fn an_empty_root_is_the_working_folder_and_an_empty_name_is_none() {
+        let env = env_of(
+            &[("OVERBRIDGE_ROOT", ""), ("OVERBRIDGE_NAME", "")],
+            "/nonexistent/ws/ENG-2",
         );
+
+        assert_eq!(
+            env.map(|env| (env.root, env.name)),
+            Some((PathBuf::from("/nonexistent/ws/ENG-2"), None))
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::nothing(&[], None)]
+    #[case::new_only(&[("OVERBRIDGE_ROOT", "/x"), ("OVERBRIDGE_NAME", "b")], None)]
+    #[case::name(&[("WS_NAME", "a")], Some("overbridge: WS_NAME was removed in 2.0, use OVERBRIDGE_NAME"))]
+    #[case::root(&[("WS_ROOT", "/x")], Some("overbridge: WS_ROOT was removed in 2.0, use OVERBRIDGE_ROOT"))]
+    #[case::session(&[("WS_SESSION", "s")], Some("overbridge: WS_SESSION was removed in 2.0, use OVERBRIDGE_SESSION"))]
+    #[case::new_wins(&[("WS_NAME", "a"), ("OVERBRIDGE_NAME", "b")], None)]
+    fn a_removed_variable_with_no_replacement_is_an_error(
+        #[case] vars: &[(&str, &str)],
+        #[case] want: Option<&str>,
+    ) {
+        let got = removed_var_error(|key| {
+            vars.iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| (*value).to_owned())
+        });
+
+        assert_eq!(got.as_deref(), want);
     }
 
     #[test]

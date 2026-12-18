@@ -10,8 +10,7 @@ import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
-import { NATIVE_MODES, type NativeMode } from "./native-tools";
-import { repoOf, root, worktreePath } from "./paths";
+import { repoOf, root } from "./paths";
 import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
 import { programVerdict } from "./request-policy";
 import type { ModelPrice, PriceTable } from "./prices";
@@ -24,9 +23,13 @@ import { IDES, type IdeConfig } from "./ide";
 import { type ClockSpan, parseClock, type Weekday, WEEKDAYS, type WorkingHours } from "./working-hours";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
+const NATIVE_MODES = ["off", "nudge", "ban"] as const;
+
+type NativeMode = (typeof NATIVE_MODES)[number];
+
 /** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
 export const CONFIG_FILE = "overbridge.yml";
-export const CONFIG_VERSION = 1;
+const CONFIG_VERSION = 1;
 
 export const PM_NAMES = ["github", "jira"] as const;
 
@@ -61,11 +64,11 @@ export interface ProjectManagement {
   worklistStatuses?: string[];
 }
 
-export const BRANCH_PLACEHOLDERS = ["id", "number", "slug", "type"] as const;
-export const WORKSPACE_PLACEHOLDERS = ["id", "number", "repo"] as const;
+const BRANCH_PLACEHOLDERS = ["id", "number", "slug", "type"] as const;
+const WORKSPACE_PLACEHOLDERS = ["id", "number", "repo"] as const;
 
 /** Problems with a name template: unknown placeholders, and a missing `{id}`/`{number}` when one is required. */
-export function templateProblems(template: string, allowed: readonly string[], needsId: boolean): string[] {
+function templateProblems(template: string, allowed: readonly string[], needsId: boolean): string[] {
   const used = [...template.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]!);
   const problems = used.flatMap((p) => (allowed.includes(p) ? [] : [`unknown placeholder {${p}} (allowed: ${allowed.map((a) => `{${a}}`).join(", ")})`]));
 
@@ -74,12 +77,12 @@ export function templateProblems(template: string, allowed: readonly string[], n
   return problems;
 }
 
-export const APP_WHEN = ["always", "feature-branch"] as const;
+const APP_WHEN = ["always", "feature-branch"] as const;
 
-export type AppWhen = (typeof APP_WHEN)[number];
+type AppWhen = (typeof APP_WHEN)[number];
 
 /** How to tell an app is up. A tcp `port` of undefined means the port allocated at start. */
-export type Ready = { kind: "http"; url: string } | { kind: "tcp"; port?: number };
+type Ready = { kind: "http"; url: string } | { kind: "tcp"; port?: number };
 
 /** One launchable app. `{port}` in `start`, `stop`, `prepare` and the ready url is the allocated port. */
 export interface AppSpec {
@@ -101,21 +104,21 @@ export interface AppSpec {
 }
 
 /** Shell commands skills run to check a change. Each is optional; a missing one means the repo has none. */
-export const COMMAND_NAMES = ["lint", "typecheck", "test", "build", "format"] as const;
+const COMMAND_NAMES = ["lint", "typecheck", "test", "build", "format"] as const;
 
-export type CommandName = (typeof COMMAND_NAMES)[number];
+type CommandName = (typeof COMMAND_NAMES)[number];
 
-export type Commands = Partial<Record<CommandName, string>>;
+type Commands = Partial<Record<CommandName, string>>;
 
 /**
  * Shell commands overbridge runs at points in a worktree's life. Read only from the root `config.yml`: a hook
  * in a repo's own file would run whatever a checked-out branch says.
  */
-export const HOOK_NAMES = ["post-add", "post-checkout", "post-pr", "pre-remove"] as const;
+const HOOK_NAMES = ["post-add", "post-checkout", "post-pr", "pre-remove"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
-export type Hooks = Partial<Record<HookName, string[]>>;
+type Hooks = Partial<Record<HookName, string[]>>;
 
 /**
  * How to enter a repo's dev shell. `enter` is a command prefix (the command to run is appended). With `env`
@@ -181,7 +184,7 @@ export interface CheckChangedConfig {
   testArgs: string[];
 }
 
-export const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
+const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
 export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
@@ -207,9 +210,9 @@ export interface CheckAssertions {
 const CHECK_ASSERTIONS_MODES: readonly GateMode[] = Object.values(GateMode);
 
 /** Warn first: the scan is a text heuristic, so a repo opts into `fail` once its false-positive rate is known. */
-export const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
+const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
 
-export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
+const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
 export const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
@@ -232,7 +235,7 @@ export const defaultCheckQueue = (): CheckQueue => ({
   classes: DEFAULT_CLASSES,
 });
 
-export const DEFAULT_PERSONA_DIR = ".overbridge/personas";
+const DEFAULT_PERSONA_DIR = ".overbridge/personas";
 
 /** Subagents the harness runs at once. */
 export const HARNESS_SUBAGENT_CAP = 20;
@@ -255,7 +258,7 @@ export interface ReviewConfig {
 }
 
 /** How `overbridge pr status` reads a PR's checks. */
-export interface CiConfig {
+interface CiConfig {
   /** Case-insensitive regexes of check names that wait for a person (a policy or approval bot): `pr status` reports them apart from the rest. */
   gates: string[];
 }
@@ -270,37 +273,37 @@ export interface DiffConfig {
   relaxedContext: number;
 }
 
-export const WORK_STATUSES = ["todo", "in-progress", "blocked", "done"] as const satisfies readonly WorkStatus[];
+const WORK_STATUSES = ["todo", "in-progress", "blocked", "done"] as const satisfies readonly WorkStatus[];
 
 /** What `overbridge icebox` may delete with `--prune` (repo-relative paths git ignores, such as `node_modules`), and when the sidebar suggests it. */
-export interface IceboxConfig {
+interface IceboxConfig {
   prune: string[];
   /** Suggest iceboxing a workspace whose PRs are all drafts and idle this many days; unset turns the suggestion off. */
   idleDays?: number;
 }
 
 /** `agent` in `overbridge.yml` (and the root `defaults`): how the agent behaves in the repo. */
-export interface AgentSettings {
+interface AgentSettings {
   /** `agent.zero-comments`: agents add no code comments and make no README or docs edits (`src/zero-comments.ts`). A workspace's own setting wins. */
   zeroComments: boolean;
 }
 
 /** `loop-item` settings. */
-export interface LoopConfig {
+interface LoopConfig {
   /** Whether `loop-item` opens the PR after self-review (default true); false stops with a committed branch, like `--no-pr`. */
   pr: boolean;
   /** `ask` (default): `loop-item` stops for the user to approve its plan and scope. `auto`: it treats them as approved and carries on; a scope `SPLIT` or `CLARIFY` still stops it. */
   approve: LoopApprove;
 }
 
-export type LoopApprove = "ask" | "auto";
+type LoopApprove = "ask" | "auto";
 
 const LOOP_APPROVE: readonly LoopApprove[] = ["ask", "auto"];
 
 const isLoopApprove = (v: string): v is LoopApprove => LOOP_APPROVE.some((a) => a === v);
 
 /** `branch` settings. */
-export interface BranchConfig {
+interface BranchConfig {
   /** When a proposed branch name gets a time stamp: `collision` (default; only when the name is taken by a branch that is not live), `always` or `never`. */
   unique: UniqueMode;
 }
@@ -417,7 +420,7 @@ export function suggest(key: string, allowed: readonly string[]): string | undef
 }
 
 /** `x-<name>` keys are left for extensions: overbridge keeps them as written and never reads them. */
-export const isExtensionKey = (key: string) => /^x-[A-Za-z0-9]/.test(key);
+const isExtensionKey = (key: string) => /^x-[A-Za-z0-9]/.test(key);
 
 class Problems {
   readonly list: string[] = [];
@@ -559,64 +562,144 @@ function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
 const APP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const portOk = (n: unknown): n is number => isNumber(n) && Number.isInteger(n) && n >= 1 && n <= 65535;
 
-function validateApp(entry: JsonObject, path: string, p: Problems): AppSpec | undefined {
-  p.unknownKeys(entry, APP_KEYS, path);
-  const id = p.string(entry, "id", path, true);
+const isAbsent = <T>(value: T | undefined | null): value is undefined | null => value === undefined || value === null;
 
+/** Report `obj[key]` when it is set to something other than a boolean; `path` is the block it sits in. */
+function expectBool(p: Problems, obj: JsonObject, key: string, path: string): void {
+  if (obj[key] !== undefined && !isBoolean(obj[key])) p.add(path ? `${path}.${key}` : key, "expected true or false");
+}
+
+/** A boolean switch that is on unless set to false; anything else but a boolean is reported. */
+function enabledFlag(p: Problems, obj: JsonObject, key: string, path = ""): boolean {
+  expectBool(p, obj, key, path);
+
+  return obj[key] !== false;
+}
+
+/** `obj[key]` as a boolean, or `fallback` when unset; anything else is reported. */
+function boolOr(p: Problems, obj: JsonObject, key: string, at: string, fallback: boolean): boolean {
+  const value = obj[key];
+
+  if (isAbsent(value)) return fallback;
+
+  if (isBoolean(value)) return value;
+  p.add(at, "expected true or false");
+
+  return fallback;
+}
+
+/** Report a `version` this overbridge does not read. */
+function checkVersion(p: Problems, raw: JsonObject): void {
+  if (raw.version !== undefined && raw.version !== CONFIG_VERSION) {
+    p.add("version", `unsupported version ${JSON.stringify(raw.version)} (this overbridge reads version ${CONFIG_VERSION})`);
+  }
+}
+
+/** `value` as a mapping with only the `allowed` keys; undefined when unset or not a mapping (`expected` is reported for the latter). */
+function mapping(p: Problems, value: Json | undefined, key: string, expected: string, allowed: readonly string[]): JsonObject | undefined {
+  if (isAbsent(value)) return undefined;
+
+  if (!isRecord(value)) {
+    p.add(key, expected);
+
+    return undefined;
+  }
+
+  p.unknownKeys(value, allowed, key);
+
+  return value;
+}
+
+const checkAppId = (p: Problems, id: string | undefined, at: string): void => {
   // the id names the app's record and log files, so it must not be able to leave their directory
-  if (id !== undefined && !APP_ID_RE.test(id)) p.add(`${path}.id`, `'${id}' must start with a letter or digit and use only letters, digits, '.', '_' and '-'`);
-  const start = p.string(entry, "start", path, true);
-  const label = p.string(entry, "label", path, false);
-  const dir = p.string(entry, "dir", path, false);
-  const prepare = p.string(entry, "prepare", path, false);
+  if (id !== undefined && !APP_ID_RE.test(id)) p.add(at, `'${id}' must start with a letter or digit and use only letters, digits, '.', '_' and '-'`);
+};
 
-  // `stop: ~` (or absent) means kill the process group
-  let stop: string | undefined;
+/** `apps[i].ports`: a list of distinct ports, or empty (a problem is recorded for anything else). */
+function parseAppPorts(p: Problems, entry: JsonObject, path: string): number[] {
+  const ports = entry.ports;
 
-  if (entry.stop !== undefined && entry.stop !== null) stop = p.string(entry, "stop", path, false);
+  if (ports === undefined) return [];
 
-  let ports: number[] = [];
+  if (!Array.isArray(ports) || !ports.every(portOk)) p.add(`${path}.ports`, "expected a list of ports (1-65535)");
+  else if (new Set(ports).size !== ports.length) p.add(`${path}.ports`, "duplicate port");
+  else return ports;
 
-  if (entry.ports !== undefined) {
-    if (!Array.isArray(entry.ports) || !entry.ports.every(portOk)) p.add(`${path}.ports`, "expected a list of ports (1-65535)");
-    else if (new Set(entry.ports).size !== entry.ports.length) p.add(`${path}.ports`, "duplicate port");
-    else ports = entry.ports;
+  return [];
+}
+
+/** `apps[i].ready`: an http url or a tcp port to wait for, or undefined when unset or unusable. */
+function parseAppReady(p: Problems, entry: JsonObject, path: string): Ready | undefined {
+  const r = entry.ready;
+  const at = `${path}.ready`;
+
+  if (isAbsent(r)) return undefined;
+
+  if (!isRecord(r)) {
+    p.add(at, "expected a mapping with http or tcp");
+
+    return undefined;
   }
 
-  let ready: Ready | undefined;
+  p.unknownKeys(r, ["http", "tcp"], at);
 
-  if (entry.ready !== undefined && entry.ready !== null) {
-    const r = entry.ready;
+  if ((r.http === undefined) === (r.tcp === undefined)) {
+    p.add(at, "set exactly one of http or tcp");
 
-    if (!isRecord(r)) p.add(`${path}.ready`, "expected a mapping with http or tcp");
-    else {
-      p.unknownKeys(r, ["http", "tcp"], `${path}.ready`);
-
-      if ((r.http === undefined) === (r.tcp === undefined)) p.add(`${path}.ready`, "set exactly one of http or tcp");
-      else if (r.http !== undefined) {
-        const url = p.string(r, "http", `${path}.ready`, true);
-
-        if (url) ready = { kind: "http", url };
-      } else if (r.tcp === "{port}" || r.tcp === true) ready = { kind: "tcp" };
-      else if (portOk(r.tcp)) ready = { kind: "tcp", port: r.tcp };
-      else p.add(`${path}.ready.tcp`, 'expected a port number or "{port}"');
-    }
+    return undefined;
   }
 
-  let open = false;
+  if (r.http !== undefined) {
+    const url = p.string(r, "http", at, true);
 
-  if (entry.open !== undefined) {
-    if (!isBoolean(entry.open)) p.add(`${path}.open`, "expected true or false");
-    else open = entry.open;
+    return url ? { kind: "http", url } : undefined;
   }
 
-  const when = p.oneOf(p.string(entry, "when", path, false), APP_WHEN, `${path}.when`) ?? "always";
+  if (r.tcp === "{port}" || r.tcp === true) return { kind: "tcp" };
 
-  const usesPort = [start, stop, prepare, ready?.kind === "http" ? ready.url : undefined].some((s) => s?.includes("{port}"));
+  if (portOk(r.tcp)) return { kind: "tcp", port: r.tcp };
+  p.add(`${at}.tcp`, 'expected a port number or "{port}"');
+
+  return undefined;
+}
+
+/** `apps[i].open`: whether to open the app when it is ready. */
+function parseAppOpen(p: Problems, entry: JsonObject, path: string): boolean {
+  if (entry.open === undefined) return false;
+
+  if (!isBoolean(entry.open)) {
+    p.add(`${path}.open`, "expected true or false");
+
+    return false;
+  }
+
+  return entry.open;
+}
+
+/** A `{port}` placeholder needs `ports` to fill it. */
+function checkPortPlaceholders(p: Problems, path: string, commands: (string | undefined)[], ready: Ready | undefined, ports: number[]): void {
+  const usesPort = [...commands, ready?.kind === "http" ? ready.url : undefined].some((s) => s?.includes("{port}"));
 
   if (usesPort && ports.length === 0) p.add(`${path}.ports`, "required when a command or ready url uses {port}");
 
   if (ready?.kind === "tcp" && ready.port === undefined && ports.length === 0) p.add(`${path}.ready.tcp`, "{port} needs ports");
+}
+
+function validateApp(entry: JsonObject, path: string, p: Problems): AppSpec | undefined {
+  p.unknownKeys(entry, APP_KEYS, path);
+  const id = p.string(entry, "id", path, true);
+  checkAppId(p, id, `${path}.id`);
+  const start = p.string(entry, "start", path, true);
+  const label = p.string(entry, "label", path, false);
+  const dir = p.string(entry, "dir", path, false);
+  const prepare = p.string(entry, "prepare", path, false);
+  // `stop: ~` (or absent) means kill the process group
+  const stop = p.string(entry, "stop", path, false);
+  const ports = parseAppPorts(p, entry, path);
+  const ready = parseAppReady(p, entry, path);
+  const open = parseAppOpen(p, entry, path);
+  const when = p.oneOf(p.string(entry, "when", path, false), APP_WHEN, `${path}.when`) ?? "always";
+  checkPortPlaceholders(p, path, [start, stop, prepare], ready, ports);
 
   if (!id || !start) return;
 
@@ -652,10 +735,576 @@ const BUTTON_KEYS = ["id", "label", "status", "run", "url", "side"];
 export const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
 
 /** A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files. */
-export function isPrunablePath(path: string): boolean {
+function isPrunablePath(path: string): boolean {
   const parts = normalizePrunePath(path).split("/");
 
   return !path.startsWith("/") && !parts.includes("") && !parts.includes("..") && !parts.includes(".") && ![".git", ".claude"].includes(parts[0]!) && !/[*?[\\:]/.test(path);
+}
+
+/** What every section of `validateConfig` reads and fills: one layer's YAML, the problems found so far and the config being built. */
+interface ConfigCtx {
+  raw: JsonObject;
+  p: Problems;
+  config: ProjectConfig;
+  root: boolean;
+  partial: boolean;
+}
+
+const PM = "project-management";
+
+/** A name template (`branch` or `workspace`) of `project-management`, with its placeholder problems reported. */
+function pmTemplate(p: Problems, pm: JsonObject, key: string, placeholders: readonly string[]): string | undefined {
+  const value = p.string(pm, key, PM, false);
+
+  if (value) for (const problem of templateProblems(value, placeholders, true)) p.add(`${PM}.${key}`, problem);
+
+  return value;
+}
+
+/** `project-management.branch-types`: item type to branch type; undefined when unset or not a mapping. */
+function parseBranchTypes(p: Problems, pm: JsonObject): Record<string, string> | undefined {
+  const types = pm["branch-types"];
+
+  if (isAbsent(types)) return undefined;
+
+  if (!isRecord(types)) {
+    p.add(`${PM}.branch-types`, "expected a mapping of item type to branch type");
+
+    return undefined;
+  }
+
+  const branchTypes: Record<string, string> = {};
+
+  for (const type of Object.keys(types)) {
+    const value = p.string(types, type, `${PM}.branch-types`, true);
+
+    if (value) branchTypes[type] = value;
+  }
+
+  return branchTypes;
+}
+
+/** The optional keys of `project-management` that are set (`worklist-jql` may be empty; the rest must be non-empty). */
+function parsePmOptional(p: Problems, pm: JsonObject): Partial<ProjectManagement> {
+  const url = p.string(pm, "url", PM, false);
+  const techDebt = p.string(pm, "tech-debt", PM, false);
+  const branch = pmTemplate(p, pm, "branch", BRANCH_PLACEHOLDERS);
+  const workspace = pmTemplate(p, pm, "workspace", WORKSPACE_PLACEHOLDERS);
+  const issueType = p.string(pm, "issue-type", PM, false);
+  const worklistJql = pm["worklist-jql"] === "" ? "" : p.string(pm, "worklist-jql", PM, false);
+  const worklistScope = p.oneOf(p.string(pm, "worklist-scope", PM, false), WORKLIST_SCOPES, `${PM}.worklist-scope`);
+  const worklistProject = p.string(pm, "worklist-project", PM, false);
+
+  if (worklistProject && !/^(?:[\w.-]+\/)?\d+$/.test(worklistProject)) p.add(`${PM}.worklist-project`, "expected <owner>/<number> or a project number, e.g. DavidDudson/2");
+  const worklistStatuses = p.stringList(pm, "worklist-statuses", PM);
+  const branchTypes = parseBranchTypes(p, pm);
+  const set = { url, techDebt, branch, workspace, branchTypes, issueType, worklistJql, worklistScope, worklistProject, worklistStatuses };
+  const out: Partial<ProjectManagement> = {};
+
+  for (const [key, value] of Object.entries(set)) {
+    if (key === "worklistJql" ? value !== undefined : Boolean(value)) Object.assign(out, { [key]: value });
+  }
+
+  return out;
+}
+
+function readProjectManagement({ raw, p, config }: ConfigCtx): void {
+  const pm = mapping(p, raw[PM], PM, "expected a mapping with name and project", PM_KEYS);
+
+  if (!pm) return;
+  const name = p.oneOf(p.string(pm, "name", PM, true), PM_NAMES, `${PM}.name`);
+  const project = p.string(pm, "project", PM, true);
+  const optional = parsePmOptional(p, pm);
+
+  if (name && project) config.projectManagement = { name, project, ...optional };
+}
+
+function readBoard({ raw, p, config }: ConfigCtx): void {
+  const board = mapping(p, raw.board, "board", "expected a mapping with columns", BOARD_KEYS);
+  const columns = board?.columns;
+
+  if (isAbsent(columns)) return;
+
+  if (!isRecord(columns)) {
+    p.add("board.columns", `expected a mapping of column name to ${WORK_STATUSES.join(", ")}`);
+
+    return;
+  }
+
+  for (const name of Object.keys(columns)) {
+    const status = p.oneOf(p.string(columns, name, "board.columns", true), WORK_STATUSES, `board.columns.${name}`);
+
+    if (status) config.boardColumns[name.trim().toLowerCase()] = status;
+  }
+}
+
+function readApps({ raw, p, config }: ConfigCtx): void {
+  const apps = raw.apps;
+
+  if (isAbsent(apps)) return;
+
+  if (!Array.isArray(apps)) {
+    p.add("apps", "expected a list");
+
+    return;
+  }
+
+  const seen = new Set<string>();
+  apps.forEach((entry, i) => {
+    const path = `apps[${i}]`;
+
+    if (!isRecord(entry)) return p.add(path, "expected a mapping");
+    const before = p.list.length;
+    const app = validateApp(entry, path, p);
+
+    if (app && seen.has(app.id)) p.add(`${path}.id`, `duplicate app id '${app.id}'`);
+
+    if (app) seen.add(app.id);
+
+    if (app && p.list.length === before) config.apps.push(app);
+  });
+}
+
+/** `hooks.<name>`: a command or a list of commands; undefined when unset or unusable. */
+function hookCommands(p: Problems, hooks: JsonObject, name: string): string[] | undefined {
+  const value = hooks[name];
+
+  if (isAbsent(value)) return undefined;
+  const list = isString(value) ? (value ? [value] : undefined) : p.stringList(hooks, name, "hooks");
+
+  if (list === undefined && isString(value)) p.add(`hooks.${name}`, "expected a non-empty string");
+
+  return list;
+}
+
+function readHooks({ raw, p, config, root }: ConfigCtx): void {
+  const hooks = raw.hooks;
+
+  if (isAbsent(hooks)) return;
+
+  if (!root) {
+    p.add("hooks", ROOT_ONLY);
+
+    return;
+  }
+
+  if (!isRecord(hooks)) {
+    p.add("hooks", "expected a mapping of hook name to a command or a list of commands");
+
+    return;
+  }
+
+  p.unknownKeys(hooks, HOOK_NAMES, "hooks");
+  const out: Hooks = {};
+
+  for (const name of HOOK_NAMES) {
+    const list = hookCommands(p, hooks, name);
+
+    if (list?.length) out[name] = list;
+  }
+
+  if (Object.keys(out).length) config.hooks = out;
+}
+
+/**
+ * A root-only block of a layer: its value, or undefined when it is unset. In a repo file any value (even `null`, which would
+ * drop a root layer's block in the overlay) is refused with `why`.
+ */
+function rootOnly({ raw, p, root }: ConfigCtx, key: string, why: string): Json | undefined {
+  const value = raw[key];
+
+  if (!root && value !== undefined) {
+    p.add(key, why);
+
+    return undefined;
+  }
+
+  return isAbsent(value) ? undefined : value;
+}
+
+function readCheckScope(c: ConfigCtx): void {
+  const { p, config } = c;
+  const block = mapping(p, rootOnly(c, "check-scope", "only allowed in the root config.yml, so a checked-out branch can't loosen it"), "check-scope", `expected a mapping with ${CHECK_SCOPE_KEYS.join(", ")}`, CHECK_SCOPE_KEYS);
+
+  if (!block) return;
+  // YAML reads a bare `off` as false
+  const mode = block.mode === false ? CheckScopeMode.Off : p.oneOf(p.string(block, "mode", "check-scope", false), CHECK_SCOPE_MODES, "check-scope.mode");
+  const maxProjects = p.positiveInt(block, "max-projects", "check-scope");
+
+  config.checkScope = { mode: mode ?? config.checkScope.mode, maxProjects: maxProjects ?? config.checkScope.maxProjects };
+}
+
+function readCheckChanged({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw["check-changed"], "check-changed", `expected a mapping with ${CHECK_CHANGED_KEYS.join(", ")}`, CHECK_CHANGED_KEYS);
+
+  if (!block) return;
+  const split = p.bool(block, "split", "check-changed");
+  const testArgs = p.stringList(block, "test-args", "check-changed");
+
+  config.checkChanged = { split: split ?? config.checkChanged.split, testArgs: testArgs ?? config.checkChanged.testArgs };
+}
+
+// root-only like check-scope: a branch must not switch off the gate that judges its own tests
+function readCheckAssertions(c: ConfigCtx): void {
+  const { p, config } = c;
+  const block = mapping(p, rootOnly(c, "check-assertions", "only allowed in the root config.yml, so a checked-out branch can't loosen it"), "check-assertions", `expected a mapping with ${CHECK_ASSERTIONS_KEYS.join(", ")}`, CHECK_ASSERTIONS_KEYS);
+
+  if (!block) return;
+  // YAML reads a bare `off` as false
+  const mode = block.mode === false ? GateMode.Off : p.oneOf(p.string(block, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
+  const helpers = p.stringList(block, "helpers", "check-assertions");
+
+  config.checkAssertions = { mode: mode ?? config.checkAssertions.mode, helpers: helpers ?? config.checkAssertions.helpers };
+}
+
+function readDiff(c: ConfigCtx): void {
+  const { p, config } = c;
+  const block = mapping(p, rootOnly(c, "diff", "only allowed in the root config.yml, so a checked-out branch can't hide its own files from a reviewer"), "diff", `expected a mapping with ${DIFF_KEYS.join(", ")}`, DIFF_KEYS);
+
+  if (!block) return;
+  config.diff.generated = p.stringList(block, "generated", "diff") ?? [];
+  config.diff.context = p.positiveInt(block, "context", "diff") ?? config.diff.context;
+  config.diff.relaxedContext = p.positiveInt(block, "relaxed-context", "diff") ?? config.diff.relaxedContext;
+}
+
+function readAgent({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw.agent, "agent", `expected a mapping with ${AGENT_SETTING_KEYS.join(", ")}`, AGENT_SETTING_KEYS);
+  const zeroComments = block?.["zero-comments"];
+
+  if (isAbsent(zeroComments)) return;
+
+  if (isBoolean(zeroComments)) config.agent.zeroComments = zeroComments;
+  else p.add("agent.zero-comments", "expected true or false");
+}
+
+function readCheckInputs({ raw, p, config }: ConfigCtx): void {
+  const checkInputs = raw["check-inputs"];
+
+  if (isAbsent(checkInputs)) return;
+
+  if (!isRecord(checkInputs)) {
+    p.add("check-inputs", "expected a mapping of check command to a list of globs");
+
+    return;
+  }
+
+  for (const command of Object.keys(checkInputs)) {
+    const globs = p.stringList(checkInputs, command, "check-inputs");
+
+    if (globs && globs.length === 0) p.add(`check-inputs.${command}`, "expected at least one glob");
+    else if (globs) config.checkInputs[command] = globs;
+  }
+}
+
+function readMcpServers({ raw, p, config, root }: ConfigCtx): void {
+  if (isAbsent(raw["mcp-servers"])) return;
+
+  if (root) config.mcpServers = p.stringList(raw, "mcp-servers", "") ?? [];
+  else p.add("mcp-servers", ROOT_ONLY);
+}
+
+/** A button id must be a safe name and unique among the buttons so far. */
+function claimButtonId(p: Problems, seen: Set<string>, id: string | undefined, at: string): void {
+  if (id === undefined) return;
+  checkAppId(p, id, `${at}.id`);
+
+  if (seen.has(id)) p.add(`${at}.id`, `duplicate button id '${id}'`);
+  seen.add(id);
+}
+
+/** One `buttons` entry, or undefined when it is not usable (a problem is recorded for it). */
+function parseButton(p: Problems, entry: Json, at: string, seen: Set<string>, partial: boolean): ButtonSpec | undefined {
+  if (!isRecord(entry)) {
+    p.add(at, "expected a mapping");
+
+    return undefined;
+  }
+
+  p.unknownKeys(entry, BUTTON_KEYS, at);
+  const id = p.string(entry, "id", at, true);
+  claimButtonId(p, seen, id, at);
+  const label = p.string(entry, "label", at, true);
+  const status = p.string(entry, "status", at, false);
+  const runCmd = p.string(entry, "run", at, false);
+  const url = p.string(entry, "url", at, false);
+
+  if (runCmd && url) p.add(at, "set run or url, not both");
+
+  if (!runCmd && !url && !status && !partial) p.add(at, "set run, url or status");
+  const side = p.oneOf(p.string(entry, "side", at, false), ["left", "right"] as const, `${at}.side`) ?? "right";
+
+  if (!id || !label) return undefined;
+
+  const button: ButtonSpec = { id, label, side };
+
+  if (status) button.status = status;
+
+  if (runCmd) button.run = runCmd;
+
+  if (url) button.url = url;
+
+  return button;
+}
+
+function readButtons({ raw, p, config, root, partial }: ConfigCtx): void {
+  const buttons = raw.buttons;
+
+  if (isAbsent(buttons)) return;
+
+  if (!root) {
+    p.add("buttons", ROOT_ONLY);
+
+    return;
+  }
+
+  if (!Array.isArray(buttons)) {
+    p.add("buttons", "expected a list");
+
+    return;
+  }
+
+  const seen = new Set<string>();
+
+  buttons.forEach((entry, i) => {
+    const button = parseButton(p, entry, `buttons[${i}]`, seen, partial);
+
+    if (button) config.buttons.push(button);
+  });
+}
+
+function readCommands({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw.commands, "commands", "expected a mapping of command name to shell command", COMMAND_NAMES);
+
+  if (!block) return;
+
+  for (const name of COMMAND_NAMES) {
+    const command = p.string(block, name, "commands", false);
+
+    if (command) config.commands[name] = command;
+  }
+}
+
+function readReview({ raw, p, config }: ConfigCtx): void {
+  const review = mapping(p, raw.review, "review", "expected a mapping", REVIEW_KEYS);
+
+  if (!review) return;
+  const personas = p.stringList(review, "personas", "review");
+
+  if (personas) config.review.personas = personas;
+  config.review.exclude = p.stringList(review, "exclude", "review") ?? [];
+  config.review.localDir = p.string(review, "local-dir", "review", false) ?? DEFAULT_PERSONA_DIR;
+  config.review.shipPr = boolOr(p, review, "ship-pr", "review.ship-pr", true);
+  config.review.maxParallel = p.positiveInt(review, "max-parallel", "review", HARNESS_SUBAGENT_CAP) ?? 0;
+  config.review.record = boolOr(p, review, "record", "review.record", true);
+  config.review.coderabbit = parseCodeRabbit(p, review.coderabbit);
+}
+
+function readCi(c: ConfigCtx): void {
+  const { p, config } = c;
+  const block = mapping(p, rootOnly(c, "ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks"), "ci", "expected a mapping with gates", CI_KEYS);
+
+  if (!block) return;
+  config.ci.gates = p.stringList(block, "gates", "ci") ?? [];
+
+  for (const gate of config.ci.gates) {
+    try {
+      new RegExp(gate, "i");
+    } catch {
+      p.add("ci.gates", `'${gate}' is not a valid regular expression`);
+    }
+  }
+}
+
+function readLoop({ raw, p, config }: ConfigCtx): void {
+  const loop = mapping(p, raw.loop, "loop", "expected a mapping with pr, approve", ["pr", "approve"]);
+
+  if (!loop) return;
+  const approve = loop.approve;
+
+  if (isAbsent(approve)) config.loop.approve = "ask";
+  else if (!isString(approve) || !isLoopApprove(approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
+  else config.loop.approve = approve;
+  config.loop.pr = boolOr(p, loop, "pr", "loop.pr", true);
+}
+
+function readBranch({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw.branch, "branch", "expected a mapping with unique", ["unique"]);
+
+  if (!block) return;
+  const unique = block.unique;
+
+  if (isAbsent(unique)) config.branch.unique = "collision";
+  else if (!isString(unique) || !isUniqueMode(unique)) p.add("branch.unique", `expected ${UNIQUE_MODES.join(", ")}`);
+  else config.branch.unique = unique;
+}
+
+function readIcebox({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw.icebox, "icebox", "expected a mapping with prune, idle-days", ICEBOX_KEYS);
+
+  if (!block) return;
+  const prune = p.stringList(block, "prune", "icebox") ?? [];
+
+  for (const path of prune) {
+    if (!isPrunablePath(path)) p.add("icebox.prune", `'${path}' must be a path inside the repo, such as node_modules or target`);
+  }
+
+  config.icebox.prune = prune;
+  const idleDays = p.positiveInt(block, "idle-days", "icebox");
+
+  if (idleDays !== undefined) config.icebox.idleDays = idleDays;
+}
+
+function readPreCommit({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw["pre-commit"], "pre-commit", "expected a mapping with skip, run", PRE_COMMIT_KEYS);
+
+  if (!block) return;
+  const skip = block.skip;
+
+  if (!isAbsent(skip) && !isBoolean(skip)) {
+    p.add("pre-commit.skip", `expected true or false (got ${JSON.stringify(skip)})`);
+  }
+
+  const run = p.string(block, "run", "pre-commit", false);
+  const skips = isBoolean(skip) ? skip : true;
+  config.preCommit = run === undefined ? { skip: skips } : { skip: skips, run };
+}
+
+function readIde({ raw, p, config }: ConfigCtx): void {
+  const ide = parseIde(p, raw.ide);
+
+  if (ide) config.ide = ide;
+}
+
+function readShell({ raw, p, config }: ConfigCtx): void {
+  const shell = raw.shell;
+
+  if (isAbsent(shell)) return;
+
+  if (isString(shell)) {
+    if (shell === "") p.add("shell", "expected a non-empty string or a mapping");
+    else config.shell = { enter: shell, key: [] };
+
+    return;
+  }
+
+  if (!isRecord(shell)) {
+    p.add("shell", "expected a command prefix or a mapping with enter, env, key");
+
+    return;
+  }
+
+  p.unknownKeys(shell, SHELL_KEYS, "shell");
+  const enter = p.string(shell, "enter", "shell", true);
+  const env = p.string(shell, "env", "shell", false);
+  const key = p.stringList(shell, "key", "shell") ?? [];
+
+  if (key.length && !env) p.add("shell.key", "needs shell.env: the key only invalidates a cached env");
+
+  if (!enter) return;
+  const spec: ShellSpec = { enter, key };
+
+  if (env) spec.env = env;
+  config.shell = spec;
+}
+
+/** Where a `check-queue` number applies: every layer, or the root only (`read` still checks it in other layers; `skip` ignores it there). */
+type QueueScope = "any" | "read" | "skip";
+
+type QueueNumberSpec = readonly [key: string, field: keyof CheckQueue, whole: boolean, max: number | undefined, scope: QueueScope];
+
+/** The numeric `check-queue` keys in the order they are read. Root-only ones are read (and checked) in every layer but only kept from the root. */
+const QUEUE_NUMBERS: readonly QueueNumberSpec[] = [
+  ["max-load-percent", "maxLoadPercent", false, undefined, "any"],
+  ["max-cpu-percent", "maxCpuPercent", false, undefined, "any"],
+  ["max-parallel", "maxParallel", false, undefined, "any"],
+  ["timeout-seconds", "timeoutSeconds", false, undefined, "read"],
+  ["threads", "threads", true, undefined, "read"],
+  ["heavy-max-parallel", "heavyMaxParallel", true, undefined, "skip"],
+  ["heavy-threads", "heavyThreads", true, undefined, "skip"],
+  ["heavy-memory-mb", "heavyMemoryMb", true, undefined, "skip"],
+  ["heavy-timeout-seconds", "heavyTimeoutSeconds", false, 3600, "skip"],
+  ["timeout-headroom", "timeoutHeadroom", true, undefined, "skip"],
+  ["max-timeout-seconds", "maxTimeoutSeconds", false, 3600, "skip"],
+  ["stall-seconds", "stallSeconds", false, undefined, "any"],
+  ["wait-seconds", "waitSeconds", false, undefined, "any"],
+  ["skip-queue-seconds", "skipQueueSeconds", true, undefined, "any"],
+];
+
+/** Merge `patch` into the config's check queue. */
+function mergeQueue(config: ProjectConfig, patch: Partial<CheckQueue>): void {
+  config.checkQueue = { ...config.checkQueue, ...patch };
+}
+
+/** The numeric `check-queue` keys, set where one is given. */
+function readQueueNumbers(p: Problems, queue: JsonObject, config: ProjectConfig, root: boolean): void {
+  for (const [key, field, whole, max, scope] of QUEUE_NUMBERS) {
+    if (scope === "skip" && !root) continue;
+    const value = whole ? p.wholeInt(queue, key, "check-queue") : p.positiveInt(queue, key, "check-queue", max);
+
+    if (value !== undefined && (root || scope === "any")) mergeQueue(config, { [field]: value });
+  }
+}
+
+/** The non-numeric `check-queue` keys. `timeout-rules` is root-only. */
+function readQueueRules(p: Problems, queue: JsonObject, config: ProjectConfig, root: boolean): void {
+  const timeoutRules = root ? parseTimeoutRules(p, queue) : undefined;
+  const reuseRef = p.bool(queue, "reuse-ref-checks", "check-queue");
+  const binDirs = p.stringList(queue, "bin-dirs", "check-queue");
+  const priority = p.string(queue, "priority", "check-queue", false);
+  const priorityRules = parsePriorityRules(p, queue);
+
+  if (timeoutRules) mergeQueue(config, { timeoutRules });
+
+  if (reuseRef !== undefined) mergeQueue(config, { reuseRefChecks: reuseRef });
+
+  if (binDirs) mergeQueue(config, { binDirs });
+
+  if (priority) mergeQueue(config, { priority });
+
+  if (priorityRules) mergeQueue(config, { priorityRules });
+}
+
+function readCheckQueue({ raw, p, config, root }: ConfigCtx): void {
+  const queue = mapping(p, raw["check-queue"], "check-queue", `expected a mapping with ${CHECK_QUEUE_KEYS.join(", ")}`, CHECK_QUEUE_KEYS);
+
+  if (!queue) return;
+  readQueueNumbers(p, queue, config, root);
+  readQueueRules(p, queue, config, root);
+}
+
+/** The top-level keys of a layer, in the order they are validated. */
+const CONFIG_SECTIONS: readonly ((c: ConfigCtx) => void)[] = [
+  readProjectManagement,
+  readBoard,
+  readApps,
+  readHooks,
+  readCheckScope,
+  readCheckChanged,
+  readCheckAssertions,
+  readDiff,
+  readAgent,
+  readCheckInputs,
+  readMcpServers,
+  readButtons,
+  readCommands,
+  readReview,
+  readCi,
+  readLoop,
+  readBranch,
+  readIcebox,
+  readPreCommit,
+  readIde,
+  readShell,
+  readCheckQueue,
+];
+
+/** Unknown keys (extension keys are kept) and the config version. */
+function readTopLevel({ raw, p, config }: ConfigCtx): void {
+  p.unknownKeys(raw, TOP_KEYS, "", true);
+  const extensions = Object.entries(raw).filter(([key]) => isExtensionKey(key));
+
+  if (extensions.length) config.extensions = Object.fromEntries(extensions);
+  checkVersion(p, raw);
 }
 
 /**
@@ -670,514 +1319,10 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
 
   if (!isRecord(raw)) fail(`${file}: expected a mapping at the top level`);
 
-  p.unknownKeys(raw, TOP_KEYS, "", true);
-  const extensions = Object.entries(raw).filter(([key]) => isExtensionKey(key));
+  const ctx: ConfigCtx = { raw, p, config, root, partial };
+  readTopLevel(ctx);
 
-  if (extensions.length) config.extensions = Object.fromEntries(extensions);
-
-  if (raw.version !== undefined && raw.version !== CONFIG_VERSION) {
-    p.add("version", `unsupported version ${JSON.stringify(raw.version)} (this overbridge reads version ${CONFIG_VERSION})`);
-  }
-
-  const pm = raw["project-management"];
-
-  if (pm !== undefined && pm !== null) {
-    if (!isRecord(pm)) p.add("project-management", "expected a mapping with name and project");
-    else {
-      p.unknownKeys(pm, PM_KEYS, "project-management");
-      const name = p.oneOf(p.string(pm, "name", "project-management", true), PM_NAMES, "project-management.name");
-      const project = p.string(pm, "project", "project-management", true);
-      const url = p.string(pm, "url", "project-management", false);
-      const techDebt = p.string(pm, "tech-debt", "project-management", false);
-      const branch = p.string(pm, "branch", "project-management", false);
-
-      if (branch) for (const problem of templateProblems(branch, BRANCH_PLACEHOLDERS, true)) p.add("project-management.branch", problem);
-      const workspace = p.string(pm, "workspace", "project-management", false);
-
-      if (workspace) for (const problem of templateProblems(workspace, WORKSPACE_PLACEHOLDERS, true)) p.add("project-management.workspace", problem);
-      const issueType = p.string(pm, "issue-type", "project-management", false);
-      const worklistJql = pm["worklist-jql"] === "" ? "" : p.string(pm, "worklist-jql", "project-management", false);
-      const worklistScope = p.oneOf(p.string(pm, "worklist-scope", "project-management", false), WORKLIST_SCOPES, "project-management.worklist-scope");
-      const worklistProject = p.string(pm, "worklist-project", "project-management", false);
-
-      if (worklistProject && !/^(?:[\w.-]+\/)?\d+$/.test(worklistProject)) p.add("project-management.worklist-project", "expected <owner>/<number> or a project number, e.g. DavidDudson/2");
-      const worklistStatuses = p.stringList(pm, "worklist-statuses", "project-management");
-      let branchTypes: Record<string, string> | undefined;
-      const types = pm["branch-types"];
-
-      if (types !== undefined && types !== null) {
-        if (!isRecord(types)) p.add("project-management.branch-types", "expected a mapping of item type to branch type");
-        else {
-          branchTypes = {};
-
-          for (const type of Object.keys(types)) {
-            const value = p.string(types, type, "project-management.branch-types", true);
-
-            if (value) branchTypes[type] = value;
-          }
-        }
-      }
-
-      if (name && project) {
-        const management: ProjectManagement = { name, project };
-
-        if (url) management.url = url;
-
-        if (techDebt) management.techDebt = techDebt;
-
-        if (branch) management.branch = branch;
-
-        if (workspace) management.workspace = workspace;
-
-        if (branchTypes) management.branchTypes = branchTypes;
-
-        if (issueType) management.issueType = issueType;
-
-        if (worklistJql !== undefined) management.worklistJql = worklistJql;
-
-        if (worklistScope) management.worklistScope = worklistScope;
-
-        if (worklistProject) management.worklistProject = worklistProject;
-
-        if (worklistStatuses) management.worklistStatuses = worklistStatuses;
-        config.projectManagement = management;
-      }
-    }
-  }
-
-  const board = raw.board;
-
-  if (board !== undefined && board !== null) {
-    if (!isRecord(board)) p.add("board", "expected a mapping with columns");
-    else {
-      p.unknownKeys(board, BOARD_KEYS, "board");
-      const columns = board.columns;
-
-      if (columns !== undefined && columns !== null) {
-        if (!isRecord(columns)) p.add("board.columns", `expected a mapping of column name to ${WORK_STATUSES.join(", ")}`);
-        else {
-          for (const name of Object.keys(columns)) {
-            const status = p.oneOf(p.string(columns, name, "board.columns", true), WORK_STATUSES, `board.columns.${name}`);
-
-            if (status) config.boardColumns[name.trim().toLowerCase()] = status;
-          }
-        }
-      }
-    }
-  }
-
-  const apps = raw.apps;
-
-  if (apps !== undefined && apps !== null) {
-    if (!Array.isArray(apps)) p.add("apps", "expected a list");
-    else {
-      const seen = new Set<string>();
-      apps.forEach((entry, i) => {
-        const path = `apps[${i}]`;
-
-        if (!isRecord(entry)) return p.add(path, "expected a mapping");
-        const before = p.list.length;
-        const app = validateApp(entry, path, p);
-
-        if (app && seen.has(app.id)) p.add(`${path}.id`, `duplicate app id '${app.id}'`);
-
-        if (app) seen.add(app.id);
-
-        if (app && p.list.length === before) config.apps.push(app);
-      });
-    }
-  }
-
-  const hooks = raw.hooks;
-
-  if (hooks !== undefined && hooks !== null) {
-    if (!root) p.add("hooks", ROOT_ONLY);
-    else if (!isRecord(hooks)) p.add("hooks", "expected a mapping of hook name to a command or a list of commands");
-    else {
-      p.unknownKeys(hooks, HOOK_NAMES, "hooks");
-      const out: Hooks = {};
-
-      for (const name of HOOK_NAMES) {
-        const value = hooks[name];
-
-        if (value === undefined || value === null) continue;
-        const list = isString(value) ? (value ? [value] : undefined) : p.stringList(hooks, name, "hooks");
-
-        if (list === undefined && isString(value)) p.add(`hooks.${name}`, "expected a non-empty string");
-
-        if (list?.length) out[name] = list;
-      }
-
-      if (Object.keys(out).length) config.hooks = out;
-    }
-  }
-
-  const checkScope = raw["check-scope"];
-
-  // a repo file's `check-scope: null` would drop a root layer's check-scope in the overlay, so it is refused too
-  if (!root && checkScope !== undefined) {
-    p.add("check-scope", "only allowed in the root config.yml, so a checked-out branch can't loosen it");
-  } else if (checkScope !== undefined && checkScope !== null) {
-    if (!isRecord(checkScope)) {
-      p.add("check-scope", `expected a mapping with ${CHECK_SCOPE_KEYS.join(", ")}`);
-    } else {
-      p.unknownKeys(checkScope, CHECK_SCOPE_KEYS, "check-scope");
-      // YAML reads a bare `off` as false
-      const mode = checkScope.mode === false ? CheckScopeMode.Off : p.oneOf(p.string(checkScope, "mode", "check-scope", false), CHECK_SCOPE_MODES, "check-scope.mode");
-      const maxProjects = p.positiveInt(checkScope, "max-projects", "check-scope");
-
-      config.checkScope = { mode: mode ?? config.checkScope.mode, maxProjects: maxProjects ?? config.checkScope.maxProjects };
-    }
-  }
-
-  const checkChanged = raw["check-changed"];
-
-  if (checkChanged !== undefined && checkChanged !== null) {
-    if (!isRecord(checkChanged)) {
-      p.add("check-changed", `expected a mapping with ${CHECK_CHANGED_KEYS.join(", ")}`);
-    } else {
-      p.unknownKeys(checkChanged, CHECK_CHANGED_KEYS, "check-changed");
-      const split = p.bool(checkChanged, "split", "check-changed");
-      const testArgs = p.stringList(checkChanged, "test-args", "check-changed");
-
-      config.checkChanged = { split: split ?? config.checkChanged.split, testArgs: testArgs ?? config.checkChanged.testArgs };
-    }
-  }
-
-  const checkAssertions = raw["check-assertions"];
-
-  // root-only like check-scope: a branch must not switch off the gate that judges its own tests
-  if (!root && checkAssertions !== undefined) {
-    p.add("check-assertions", "only allowed in the root config.yml, so a checked-out branch can't loosen it");
-  } else if (checkAssertions !== undefined && checkAssertions !== null) {
-    if (!isRecord(checkAssertions)) {
-      p.add("check-assertions", `expected a mapping with ${CHECK_ASSERTIONS_KEYS.join(", ")}`);
-    } else {
-      p.unknownKeys(checkAssertions, CHECK_ASSERTIONS_KEYS, "check-assertions");
-      // YAML reads a bare `off` as false
-      const mode = checkAssertions.mode === false ? GateMode.Off : p.oneOf(p.string(checkAssertions, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
-      const helpers = p.stringList(checkAssertions, "helpers", "check-assertions");
-
-      config.checkAssertions = { mode: mode ?? config.checkAssertions.mode, helpers: helpers ?? config.checkAssertions.helpers };
-    }
-  }
-
-  const diffConfig = raw.diff;
-
-  // a repo file's `diff: null` would drop a root layer's globs in the overlay, so it is refused too
-  if (!root && diffConfig !== undefined) {
-    p.add("diff", "only allowed in the root config.yml, so a checked-out branch can't hide its own files from a reviewer");
-  } else if (diffConfig !== undefined && diffConfig !== null) {
-    if (!isRecord(diffConfig)) {
-      p.add("diff", `expected a mapping with ${DIFF_KEYS.join(", ")}`);
-    } else {
-      p.unknownKeys(diffConfig, DIFF_KEYS, "diff");
-      config.diff.generated = p.stringList(diffConfig, "generated", "diff") ?? [];
-      config.diff.context = p.positiveInt(diffConfig, "context", "diff") ?? config.diff.context;
-      config.diff.relaxedContext = p.positiveInt(diffConfig, "relaxed-context", "diff") ?? config.diff.relaxedContext;
-    }
-  }
-
-  const agentSettings = raw.agent;
-
-  if (agentSettings !== undefined && agentSettings !== null) {
-    if (!isRecord(agentSettings)) {
-      p.add("agent", `expected a mapping with ${AGENT_SETTING_KEYS.join(", ")}`);
-    } else {
-      p.unknownKeys(agentSettings, AGENT_SETTING_KEYS, "agent");
-      const zeroComments = agentSettings["zero-comments"];
-
-      if (zeroComments !== undefined && zeroComments !== null) {
-        if (isBoolean(zeroComments)) config.agent.zeroComments = zeroComments;
-        else p.add("agent.zero-comments", "expected true or false");
-      }
-    }
-  }
-
-  const checkInputs = raw["check-inputs"];
-
-  if (checkInputs !== undefined && checkInputs !== null) {
-    if (!isRecord(checkInputs)) {
-      p.add("check-inputs", "expected a mapping of check command to a list of globs");
-    } else {
-      for (const command of Object.keys(checkInputs)) {
-        const globs = p.stringList(checkInputs, command, "check-inputs");
-
-        if (globs && globs.length === 0) p.add(`check-inputs.${command}`, "expected at least one glob");
-        else if (globs) config.checkInputs[command] = globs;
-      }
-    }
-  }
-
-  const mcpServers = raw["mcp-servers"];
-
-  if (mcpServers !== undefined && mcpServers !== null) {
-    if (!root) {
-      p.add("mcp-servers", ROOT_ONLY);
-    } else {
-      config.mcpServers = p.stringList(raw, "mcp-servers", "") ?? [];
-    }
-  }
-
-  const buttons = raw.buttons;
-
-  if (buttons !== undefined && buttons !== null) {
-    if (!root) p.add("buttons", ROOT_ONLY);
-    else if (!Array.isArray(buttons)) p.add("buttons", "expected a list");
-    else {
-      const seen = new Set<string>();
-      buttons.forEach((entry, i) => {
-        const at = `buttons[${i}]`;
-
-        if (!isRecord(entry)) return p.add(at, "expected a mapping");
-        p.unknownKeys(entry, BUTTON_KEYS, at);
-        const id = p.string(entry, "id", at, true);
-
-        if (id !== undefined && !APP_ID_RE.test(id)) p.add(`${at}.id`, `'${id}' must start with a letter or digit and use only letters, digits, '.', '_' and '-'`);
-
-        if (id && seen.has(id)) p.add(`${at}.id`, `duplicate button id '${id}'`);
-
-        if (id) seen.add(id);
-        const label = p.string(entry, "label", at, true);
-        const status = p.string(entry, "status", at, false);
-        const runCmd = p.string(entry, "run", at, false);
-        const url = p.string(entry, "url", at, false);
-
-        if (runCmd && url) p.add(at, "set run or url, not both");
-
-        if (!runCmd && !url && !status && !partial) p.add(at, "set run, url or status");
-        const side = p.oneOf(p.string(entry, "side", at, false), ["left", "right"] as const, `${at}.side`) ?? "right";
-
-
-        if (id && label) {
-          const button: ButtonSpec = { id, label, side };
-
-          if (status) button.status = status;
-
-          if (runCmd) button.run = runCmd;
-
-          if (url) button.url = url;
-          config.buttons.push(button);
-        }
-      });
-    }
-  }
-
-  const commands = raw.commands;
-
-  if (commands !== undefined && commands !== null) {
-    if (!isRecord(commands)) p.add("commands", "expected a mapping of command name to shell command");
-    else {
-      p.unknownKeys(commands, COMMAND_NAMES, "commands");
-
-      for (const name of COMMAND_NAMES) {
-        const command = p.string(commands, name, "commands", false);
-
-        if (command) config.commands[name] = command;
-      }
-    }
-  }
-
-  const review = raw.review;
-
-  if (review !== undefined && review !== null) {
-    if (!isRecord(review)) p.add("review", "expected a mapping");
-    else {
-      p.unknownKeys(review, REVIEW_KEYS, "review");
-      const personas = p.stringList(review, "personas", "review");
-
-      if (personas) config.review.personas = personas;
-      config.review.exclude = p.stringList(review, "exclude", "review") ?? [];
-      config.review.localDir = p.string(review, "local-dir", "review", false) ?? DEFAULT_PERSONA_DIR;
-      const shipPr = review["ship-pr"];
-
-      if (shipPr === undefined || shipPr === null) config.review.shipPr = true;
-      else if (!isBoolean(shipPr)) p.add("review.ship-pr", "expected true or false");
-      else config.review.shipPr = shipPr;
-      config.review.maxParallel = p.positiveInt(review, "max-parallel", "review", HARNESS_SUBAGENT_CAP) ?? 0;
-      const record = review.record;
-
-      if (record === undefined || record === null) config.review.record = true;
-      else if (!isBoolean(record)) p.add("review.record", "expected true or false");
-      else config.review.record = record;
-      config.review.coderabbit = parseCodeRabbit(p, review.coderabbit);
-    }
-  }
-
-  const ci = raw.ci;
-
-  // a repo file's `ci: null` would drop a root layer's gates in the overlay, so it is refused too
-  if (!root && ci !== undefined) {
-    p.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks");
-  } else if (ci !== undefined && ci !== null) {
-    if (!isRecord(ci)) p.add("ci", "expected a mapping with gates");
-    else {
-      p.unknownKeys(ci, CI_KEYS, "ci");
-      config.ci.gates = p.stringList(ci, "gates", "ci") ?? [];
-
-      for (const gate of config.ci.gates) {
-        try {
-          new RegExp(gate, "i");
-        } catch {
-          p.add("ci.gates", `'${gate}' is not a valid regular expression`);
-        }
-      }
-    }
-  }
-
-  const loop = raw.loop;
-
-  if (loop !== undefined && loop !== null) {
-    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr, approve");
-    else {
-      p.unknownKeys(loop, ["pr", "approve"], "loop");
-      const approve = loop.approve;
-
-      if (approve === undefined || approve === null) config.loop.approve = "ask";
-      else if (!isString(approve) || !isLoopApprove(approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
-      else config.loop.approve = approve;
-      const pr = loop.pr;
-
-      if (pr === undefined || pr === null) config.loop.pr = true;
-      else if (!isBoolean(pr)) p.add("loop.pr", "expected true or false");
-      else config.loop.pr = pr;
-    }
-  }
-
-  const branch = raw.branch;
-
-  if (branch !== undefined && branch !== null) {
-    if (!isRecord(branch)) p.add("branch", "expected a mapping with unique");
-    else {
-      p.unknownKeys(branch, ["unique"], "branch");
-      const unique = branch.unique;
-
-      if (unique === undefined || unique === null) config.branch.unique = "collision";
-      else if (!isString(unique) || !isUniqueMode(unique)) p.add("branch.unique", `expected ${UNIQUE_MODES.join(", ")}`);
-      else config.branch.unique = unique;
-    }
-  }
-
-  const icebox = raw.icebox;
-
-  if (icebox !== undefined && icebox !== null) {
-    if (!isRecord(icebox)) p.add("icebox", "expected a mapping with prune, idle-days");
-    else {
-      p.unknownKeys(icebox, ICEBOX_KEYS, "icebox");
-      const prune = p.stringList(icebox, "prune", "icebox") ?? [];
-
-      for (const path of prune) {
-        if (!isPrunablePath(path)) p.add("icebox.prune", `'${path}' must be a path inside the repo, such as node_modules or target`);
-      }
-
-      config.icebox.prune = prune;
-      const idleDays = p.positiveInt(icebox, "idle-days", "icebox");
-
-      if (idleDays !== undefined) config.icebox.idleDays = idleDays;
-    }
-  }
-
-  const preCommit = raw["pre-commit"];
-
-  if (preCommit !== undefined && preCommit !== null) {
-    if (!isRecord(preCommit)) {
-      p.add("pre-commit", "expected a mapping with skip, run");
-    } else {
-      p.unknownKeys(preCommit, PRE_COMMIT_KEYS, "pre-commit");
-      const skip = preCommit.skip;
-
-      if (skip !== undefined && skip !== null && !isBoolean(skip)) {
-        p.add("pre-commit.skip", `expected true or false (got ${JSON.stringify(skip)})`);
-      }
-
-      const run = p.string(preCommit, "run", "pre-commit", false);
-      const skips = isBoolean(skip) ? skip : true;
-      config.preCommit = run === undefined ? { skip: skips } : { skip: skips, run };
-    }
-  }
-
-  const ide = parseIde(p, raw.ide);
-
-  if (ide) {
-    config.ide = ide;
-  }
-
-  const shell = raw.shell;
-
-  if (shell !== undefined && shell !== null) {
-    if (isString(shell)) {
-      if (shell === "") p.add("shell", "expected a non-empty string or a mapping");
-      else config.shell = { enter: shell, key: [] };
-    } else if (!isRecord(shell)) p.add("shell", "expected a command prefix or a mapping with enter, env, key");
-    else {
-      p.unknownKeys(shell, SHELL_KEYS, "shell");
-      const enter = p.string(shell, "enter", "shell", true);
-      const env = p.string(shell, "env", "shell", false);
-      const key = p.stringList(shell, "key", "shell") ?? [];
-
-      if (key.length && !env) p.add("shell.key", "needs shell.env: the key only invalidates a cached env");
-
-      if (enter) {
-        const spec: ShellSpec = { enter, key };
-
-        if (env) spec.env = env;
-        config.shell = spec;
-      }
-    }
-  }
-
-  const checkQueue = raw["check-queue"];
-
-  if (checkQueue !== undefined && checkQueue !== null) {
-    if (!isRecord(checkQueue)) p.add("check-queue", `expected a mapping with ${CHECK_QUEUE_KEYS.join(", ")}`);
-    else {
-      p.unknownKeys(checkQueue, CHECK_QUEUE_KEYS, "check-queue");
-
-      const set = (value: number | undefined, field: keyof CheckQueue) => {
-        if (value !== undefined) config.checkQueue = { ...config.checkQueue, [field]: value };
-      };
-
-      set(p.positiveInt(checkQueue, "max-load-percent", "check-queue"), "maxLoadPercent");
-      set(p.positiveInt(checkQueue, "max-cpu-percent", "check-queue"), "maxCpuPercent");
-      set(p.positiveInt(checkQueue, "max-parallel", "check-queue"), "maxParallel");
-      const timeoutSeconds = p.positiveInt(checkQueue, "timeout-seconds", "check-queue");
-
-      if (root) {
-        set(timeoutSeconds, "timeoutSeconds");
-      }
-
-      const threads = p.wholeInt(checkQueue, "threads", "check-queue");
-
-      if (root) {
-        set(threads, "threads");
-        set(p.wholeInt(checkQueue, "heavy-max-parallel", "check-queue"), "heavyMaxParallel");
-        set(p.wholeInt(checkQueue, "heavy-threads", "check-queue"), "heavyThreads");
-        set(p.wholeInt(checkQueue, "heavy-memory-mb", "check-queue"), "heavyMemoryMb");
-        set(p.positiveInt(checkQueue, "heavy-timeout-seconds", "check-queue", 3600), "heavyTimeoutSeconds");
-        set(p.wholeInt(checkQueue, "timeout-headroom", "check-queue"), "timeoutHeadroom");
-        set(p.positiveInt(checkQueue, "max-timeout-seconds", "check-queue", 3600), "maxTimeoutSeconds");
-        const timeoutRules = parseTimeoutRules(p, checkQueue);
-
-        if (timeoutRules) config.checkQueue = { ...config.checkQueue, timeoutRules };
-      }
-
-      set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
-      set(p.positiveInt(checkQueue, "wait-seconds", "check-queue"), "waitSeconds");
-      set(p.wholeInt(checkQueue, "skip-queue-seconds", "check-queue"), "skipQueueSeconds");
-      const reuseRef = p.bool(checkQueue, "reuse-ref-checks", "check-queue");
-
-      if (reuseRef !== undefined) config.checkQueue = { ...config.checkQueue, reuseRefChecks: reuseRef };
-      const binDirs = p.stringList(checkQueue, "bin-dirs", "check-queue");
-
-      if (binDirs) config.checkQueue = { ...config.checkQueue, binDirs };
-      const priority = p.string(checkQueue, "priority", "check-queue", false);
-      const rules = parsePriorityRules(p, checkQueue);
-
-      if (priority) config.checkQueue = { ...config.checkQueue, priority };
-
-      if (rules) config.checkQueue = { ...config.checkQueue, priorityRules: rules };
-    }
-  }
+  for (const section of CONFIG_SECTIONS) section(ctx);
 
   if (p.list.length) fail(`${file}:\n${p.list.map((line) => `  ${line}`).join("\n")}`);
 
@@ -1336,6 +1481,46 @@ export function checkClassNames(queue: Pick<CheckQueue, "priority" | "priorityRu
   return [...fallback, ...rules];
 }
 
+/** `priority-classes[i].nice`: a whole number in the workspace range, or undefined (a problem is recorded for any other value). */
+function classNice(p: Problems, entry: JsonObject, at: string): number | undefined {
+  const nice = entry.nice;
+  const niceOk = isNumber(nice) && Number.isInteger(nice) && nice >= MIN_WORKSPACE_NICE && nice <= MAX_NICE;
+
+  if (nice !== undefined && !niceOk) {
+    p.add(`${at}.nice`, `expected a whole number from ${MIN_WORKSPACE_NICE} to ${MAX_NICE} (0 belongs to the multiplexer and the sidebars), got ${JSON.stringify(nice)}`);
+  }
+
+  return niceOk ? nice : undefined;
+}
+
+/** One `priority-classes` entry, or undefined when it is not usable (a problem is recorded for it). */
+function parsePriorityClass(p: Problems, entry: Json, at: string): PriorityClass | undefined {
+  if (!isRecord(entry)) {
+    p.add(at, "expected a mapping with name and icon");
+
+    return undefined;
+  }
+
+  p.unknownKeys(entry, ["name", "icon", "default", "nice", "background"], at);
+  const name = p.string(entry, "name", at, true);
+  const icon = p.string(entry, "icon", at, true);
+  expectBool(p, entry, "default", at);
+  expectBool(p, entry, "background", at);
+  const nice = classNice(p, entry, at);
+
+  if (!name || !icon) return undefined;
+
+  const cls: PriorityClass = { name, icon };
+
+  if (entry.default === true) cls.default = true;
+
+  if (nice !== undefined) cls.nice = nice;
+
+  if (entry.background === true) cls.background = true;
+
+  return cls;
+}
+
 /** The root `priority-classes`: a list of `{ name, icon, default?, nice?, background? }`, highest first. */
 function parseClasses(p: Problems, raw: JsonObject): PriorityClass[] | undefined {
   const list = raw["priority-classes"];
@@ -1349,39 +1534,9 @@ function parseClasses(p: Problems, raw: JsonObject): PriorityClass[] | undefined
   }
 
   const classes = list.flatMap((entry, i): PriorityClass[] => {
-    const at = `priority-classes[${i}]`;
+    const cls = parsePriorityClass(p, entry, `priority-classes[${i}]`);
 
-    if (!isRecord(entry)) {
-      p.add(at, "expected a mapping with name and icon");
-
-      return [];
-    }
-
-    p.unknownKeys(entry, ["name", "icon", "default", "nice", "background"], at);
-    const name = p.string(entry, "name", at, true);
-    const icon = p.string(entry, "icon", at, true);
-
-    if (entry.default !== undefined && !isBoolean(entry.default)) p.add(`${at}.default`, "expected true or false");
-
-    if (entry.background !== undefined && !isBoolean(entry.background)) p.add(`${at}.background`, "expected true or false");
-    const nice = entry.nice;
-    const niceOk = isNumber(nice) && Number.isInteger(nice) && nice >= MIN_WORKSPACE_NICE && nice <= MAX_NICE;
-
-    if (nice !== undefined && !niceOk) {
-      p.add(`${at}.nice`, `expected a whole number from ${MIN_WORKSPACE_NICE} to ${MAX_NICE} (0 belongs to the multiplexer and the sidebars), got ${JSON.stringify(nice)}`);
-    }
-
-    if (!name || !icon) return [];
-
-    const cls: PriorityClass = { name, icon };
-
-    if (entry.default === true) cls.default = true;
-
-    if (niceOk) cls.nice = nice;
-
-    if (entry.background === true) cls.background = true;
-
-    return [cls];
+    return cls ? [cls] : [];
   });
 
   const names = classes.map((c) => c.name);
@@ -1407,12 +1562,12 @@ export function parseConfig(text: string, file = CONFIG_FILE): ProjectConfig {
   return validateConfig(parseYaml(text, file), file);
 }
 
-export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
+const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "decorators", "bindings"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1499,7 +1654,7 @@ function parseLogs(p: Problems, raw: Json | undefined): LogConfig {
 const PERF_KEYS = ["idle-days", "live-export", "usage-interval-seconds"];
 
 /** The `@perf` tab's settings from the root `config.yml`. */
-export interface PerfConfig {
+interface PerfConfig {
   /** A claim with no turn in this many days is listed as an icebox candidate. */
   idleDays: number;
   /** Whether `overbridge serve` keeps the stats export current. */
@@ -1508,7 +1663,7 @@ export interface PerfConfig {
   usageIntervalSeconds: number;
 }
 
-export const DEFAULT_IDLE_DAYS = 7;
+const DEFAULT_IDLE_DAYS = 7;
 
 /** Seconds between usage samples. */
 export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
@@ -1516,13 +1671,13 @@ export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 const WATCH_KEYS = ["enabled", "idle-minutes", "local-review", "local-review-idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes", "webhooks"];
 
 /** The GitHub webhook events the receiver acts on. */
-export const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
+const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
 
 const WEBHOOK_EVENT_SET = new Set<string>(WEBHOOK_EVENTS);
 
-export const DEFAULT_WEBHOOK_PORT = 47821;
-export const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
-export const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
+const DEFAULT_WEBHOOK_PORT = 47821;
+const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
+const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
 
 /** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
 export interface WebhookConfig {
@@ -1572,13 +1727,13 @@ export interface WatchConfig {
   webhooks: WebhookConfig;
 }
 
-export const DEFAULT_WATCH_IDLE_MINUTES = 10;
-export const DEFAULT_LOCAL_REVIEW_IDLE_MINUTES = 30;
-export const DEFAULT_DRAFT_HOLD_HOURS = 24;
-export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
-export const DEFAULT_NUDGE_MAX = 3;
-export const DEFAULT_RECONCILE_MINUTES = 5;
-export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
+const DEFAULT_WATCH_IDLE_MINUTES = 10;
+const DEFAULT_LOCAL_REVIEW_IDLE_MINUTES = 30;
+const DEFAULT_DRAFT_HOLD_HOURS = 24;
+const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
+const DEFAULT_NUDGE_MAX = 3;
+const DEFAULT_RECONCILE_MINUTES = 5;
+const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
   enabled: true,
@@ -1633,13 +1788,29 @@ export const defaultGhBulkConfig = (): GhBulkConfig => ({
 
 const GH_BULK_KEYS = ["enabled", "meta-ttl-seconds", "meta-stale-seconds", "state-ttl-seconds", "state-settled-ttl-seconds", "search-ttl-seconds", "missing-ttl-seconds", "immutable-ttl-seconds", "low-remaining", "max-entries", "nudge", "window-seconds"];
 
+type GhBulkNumber = Exclude<keyof GhBulkConfig, "enabled" | "nudge">;
+
+/** The numeric `gh-bulk` keys in the order they are read: a config field, its YAML key and whether it must be above zero. */
+const GH_BULK_NUMBERS: readonly (readonly [field: GhBulkNumber, key: string, positive: boolean])[] = [
+  ["metaTtlSeconds", "meta-ttl-seconds", true],
+  ["metaStaleSeconds", "meta-stale-seconds", false],
+  ["stateTtlSeconds", "state-ttl-seconds", false],
+  ["stateSettledTtlSeconds", "state-settled-ttl-seconds", false],
+  ["searchTtlSeconds", "search-ttl-seconds", false],
+  ["missingTtlSeconds", "missing-ttl-seconds", false],
+  ["immutableTtlSeconds", "immutable-ttl-seconds", false],
+  ["lowRemaining", "low-remaining", false],
+  ["maxEntries", "max-entries", true],
+  ["windowSeconds", "window-seconds", true],
+];
+
 /** `gh-bulk`: false, or a mapping of `GH_BULK_KEYS`; unset keys take the defaults. */
 function parseGhBulk(p: Problems, raw: Json | undefined): GhBulkConfig {
   const d = defaultGhBulkConfig();
 
   if (raw === false) return { ...d, enabled: false, nudge: false };
 
-  if (raw === undefined || raw === null) return d;
+  if (isAbsent(raw)) return d;
 
   if (!isRecord(raw)) {
     p.add("gh-bulk", `expected false or a mapping with ${GH_BULK_KEYS.join(", ")}`);
@@ -1649,28 +1820,36 @@ function parseGhBulk(p: Problems, raw: Json | undefined): GhBulkConfig {
 
   p.unknownKeys(raw, GH_BULK_KEYS, "gh-bulk");
 
-  for (const key of ["enabled", "nudge"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`gh-bulk.${key}`, "expected true or false");
+  for (const key of ["enabled", "nudge"]) expectBool(p, raw, key, "gh-bulk");
 
-  return {
-    enabled: raw.enabled !== false,
-    metaTtlSeconds: p.positiveInt(raw, "meta-ttl-seconds", "gh-bulk") ?? d.metaTtlSeconds,
-    metaStaleSeconds: p.wholeInt(raw, "meta-stale-seconds", "gh-bulk") ?? d.metaStaleSeconds,
-    stateTtlSeconds: p.wholeInt(raw, "state-ttl-seconds", "gh-bulk") ?? d.stateTtlSeconds,
-    stateSettledTtlSeconds: p.wholeInt(raw, "state-settled-ttl-seconds", "gh-bulk") ?? d.stateSettledTtlSeconds,
-    searchTtlSeconds: p.wholeInt(raw, "search-ttl-seconds", "gh-bulk") ?? d.searchTtlSeconds,
-    missingTtlSeconds: p.wholeInt(raw, "missing-ttl-seconds", "gh-bulk") ?? d.missingTtlSeconds,
-    immutableTtlSeconds: p.wholeInt(raw, "immutable-ttl-seconds", "gh-bulk") ?? d.immutableTtlSeconds,
-    lowRemaining: p.wholeInt(raw, "low-remaining", "gh-bulk") ?? d.lowRemaining,
-    maxEntries: p.positiveInt(raw, "max-entries", "gh-bulk") ?? d.maxEntries,
-    nudge: raw.nudge !== false,
-    windowSeconds: p.positiveInt(raw, "window-seconds", "gh-bulk") ?? d.windowSeconds,
-  };
+  const out: GhBulkConfig = { ...d, enabled: raw.enabled !== false, nudge: raw.nudge !== false };
+
+  for (const [field, key, positive] of GH_BULK_NUMBERS) {
+    out[field] = (positive ? p.positiveInt(raw, key, "gh-bulk") : p.wholeInt(raw, key, "gh-bulk")) ?? d[field];
+  }
+
+  return out;
+}
+
+const WATCH_FLAG_KEYS = ["enabled", "nudge", "nudge-thaw", "conditional-poll", "local-review"];
+
+/** `watch.bots`: the sources that compile, case-insensitively; each that does not is a problem. */
+function compileBots(p: Problems, bots: string[] | undefined): RegExp[] {
+  return (bots ?? []).flatMap((source, i) => {
+    try {
+      return [new RegExp(source, "i")];
+    } catch (e) {
+      p.add(`watch.bots[${i}]`, `not a valid regular expression: ${errorMessage(e)}`);
+
+      return [];
+    }
+  });
 }
 
 function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   const config = defaultWatchConfig();
 
-  if (raw === undefined || raw === null) return config;
+  if (isAbsent(raw)) return config;
 
   if (!isRecord(raw)) {
     p.add("watch", `expected a mapping with ${WATCH_KEYS.join(", ")}`);
@@ -1680,23 +1859,10 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
 
   p.unknownKeys(raw, WATCH_KEYS, "watch");
 
-  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
-
-  for (const key of ["nudge", "nudge-thaw", "conditional-poll", "local-review"]) {
-    if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`watch.${key}`, "expected true or false");
-  }
+  for (const key of WATCH_FLAG_KEYS) expectBool(p, raw, key, "watch");
 
   const bots = p.stringList(raw, "bots", "watch");
-
-  const compiled = (bots ?? []).flatMap((source, i) => {
-    try {
-      return [new RegExp(source, "i")];
-    } catch (e) {
-      p.add(`watch.bots[${i}]`, `not a valid regular expression: ${errorMessage(e)}`);
-
-      return [];
-    }
-  });
+  const compiled = compileBots(p, bots);
 
   return {
     enabled: raw.enabled !== false,
@@ -1718,10 +1884,41 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
 
 const WEBHOOK_KEYS = ["enabled", "port", "secret-env", "secret-command", "max-body-kb", "events"];
 
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** `watch.webhooks.port`: a whole number from 1024 to 65535, or undefined. */
+function webhookPort(p: Problems, raw: JsonObject): number | undefined {
+  const port = p.positiveInt(raw, "port", "watch.webhooks", 65535);
+
+  if (port !== undefined && port < 1024) p.add("watch.webhooks.port", "expected a port from 1024 to 65535");
+
+  return port;
+}
+
+/** `watch.webhooks.secret-env`: the NAME of an environment variable, or undefined. */
+function webhookSecretEnv(p: Problems, raw: JsonObject): string | undefined {
+  const env = raw["secret-env"];
+
+  if (env !== undefined && !(isString(env) && ENV_NAME_RE.test(env))) p.add("watch.webhooks.secret-env", "expected the NAME of an environment variable, never the secret itself");
+
+  return isString(env) ? env : undefined;
+}
+
+/** `watch.webhooks.events`: the listed events, each of which must be known. */
+function webhookEvents(p: Problems, raw: JsonObject): string[] | undefined {
+  const events = p.stringList(raw, "events", "watch.webhooks");
+
+  for (const e of events ?? []) {
+    if (!WEBHOOK_EVENT_SET.has(e)) p.add("watch.webhooks.events", `unknown event ${e}; expected ${WEBHOOK_EVENTS.join(", ")}`);
+  }
+
+  return events;
+}
+
 function parseWebhooks(p: Problems, raw: Json | undefined): WebhookConfig {
   const config = defaultWebhookConfig();
 
-  if (raw === undefined || raw === null) return config;
+  if (isAbsent(raw)) return config;
 
   if (!isRecord(raw)) {
     p.add("watch.webhooks", `expected a mapping with ${WEBHOOK_KEYS.join(", ")}`);
@@ -1730,28 +1927,16 @@ function parseWebhooks(p: Problems, raw: Json | undefined): WebhookConfig {
   }
 
   p.unknownKeys(raw, WEBHOOK_KEYS, "watch.webhooks");
-
-  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.webhooks.enabled", "expected true or false");
-
-  const port = p.positiveInt(raw, "port", "watch.webhooks", 65535);
-
-  if (port !== undefined && port < 1024) p.add("watch.webhooks.port", "expected a port from 1024 to 65535");
-
-  const env = raw["secret-env"];
-
-  if (env !== undefined && !(isString(env) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(env))) p.add("watch.webhooks.secret-env", "expected the NAME of an environment variable, never the secret itself");
-
+  expectBool(p, raw, "enabled", "watch.webhooks");
+  const port = webhookPort(p, raw);
+  const env = webhookSecretEnv(p, raw);
   const command = p.stringList(raw, "secret-command", "watch.webhooks");
-  const events = p.stringList(raw, "events", "watch.webhooks");
-
-  for (const e of events ?? []) {
-    if (!WEBHOOK_EVENT_SET.has(e)) p.add("watch.webhooks.events", `unknown event ${e}; expected ${WEBHOOK_EVENTS.join(", ")}`);
-  }
+  const events = webhookEvents(p, raw);
 
   return {
     enabled: raw.enabled === true,
     port: port !== undefined && port >= 1024 ? port : config.port,
-    secretEnv: isString(env) ? env : config.secretEnv,
+    secretEnv: env ?? config.secretEnv,
     secretCommand: command ?? [],
     maxBodyKb: p.positiveInt(raw, "max-body-kb", "watch.webhooks", 1024) ?? config.maxBodyKb,
     events: events ?? config.events,
@@ -1788,10 +1973,33 @@ export interface RequestConfig {
 
 export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12, prompts: false, promptTimeoutSeconds: 300 });
 
+/** `request.allow`: the argv lists that may run with no click; each must be a list of strings that could ever be requested. */
+function parseRequestAllow(p: Problems, allowRaw: Json | undefined): string[][] {
+  const allow: string[][] = [];
+
+  if (isAbsent(allowRaw)) return allow;
+
+  if (!Array.isArray(allowRaw)) {
+    p.add("request.allow", "expected a list of argv lists");
+
+    return allow;
+  }
+
+  allowRaw.forEach((entry, i) => {
+    if (!Array.isArray(entry) || !entry.every(isString)) return p.add(`request.allow[${i}]`, "expected a list of strings: the exact argv");
+    const verdict = programVerdict(entry);
+
+    if (verdict.kind !== "ok") return p.add(`request.allow[${i}]`, `can never be requested: ${verdict.reason}`);
+    allow.push(entry);
+  });
+
+  return allow;
+}
+
 function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   const config = defaultRequestConfig();
 
-  if (raw === undefined || raw === null) return config;
+  if (isAbsent(raw)) return config;
 
   if (!isRecord(raw)) {
     p.add("request", `expected a mapping with ${REQUEST_KEYS.join(", ")}`);
@@ -1800,34 +2008,9 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   }
 
   p.unknownKeys(raw, REQUEST_KEYS, "request");
-  let enabled = config.enabled;
-
-  if (raw.enabled !== undefined && raw.enabled !== null) {
-    if (isBoolean(raw.enabled)) enabled = raw.enabled;
-    else p.add("request.enabled", "expected true or false");
-  }
-
-  let prompts = config.prompts;
-
-  if (raw.prompts !== undefined && raw.prompts !== null) {
-    if (isBoolean(raw.prompts)) prompts = raw.prompts;
-    else p.add("request.prompts", "expected true or false");
-  }
-
-  const allow: string[][] = [];
-
-  if (raw.allow !== undefined && raw.allow !== null) {
-    if (!Array.isArray(raw.allow)) p.add("request.allow", "expected a list of argv lists");
-    else {
-      raw.allow.forEach((entry, i) => {
-        if (!Array.isArray(entry) || !entry.every(isString)) return p.add(`request.allow[${i}]`, "expected a list of strings: the exact argv");
-        const verdict = programVerdict(entry);
-
-        if (verdict.kind !== "ok") return p.add(`request.allow[${i}]`, `can never be requested: ${verdict.reason}`);
-        allow.push(entry);
-      });
-    }
-  }
+  const enabled = boolOr(p, raw, "enabled", "request.enabled", config.enabled);
+  const prompts = boolOr(p, raw, "prompts", "request.prompts", config.prompts);
+  const allow = parseRequestAllow(p, raw.allow);
 
   return {
     enabled,
@@ -1985,7 +2168,7 @@ export interface ReviewEnvConfig {
   includeTeams: boolean;
 }
 
-export const DEFAULT_REVIEW_ENV_MAX_ACTIVE = 3;
+const DEFAULT_REVIEW_ENV_MAX_ACTIVE = 3;
 
 export const defaultReviewEnvConfig = (): ReviewEnvConfig => ({ enabled: false, maxActive: DEFAULT_REVIEW_ENV_MAX_ACTIVE, includeTeams: false });
 
@@ -2025,7 +2208,7 @@ export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test"
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart
  * from `readPaths`, which lets a workspace read (never write) the given paths under the root.
  */
-export interface GuardConfig {
+interface GuardConfig {
   /** Paths, absolute or `~/`-relative, that a workspace may read even though they are under the root. */
   readPaths: string[];
   /** Whether a workspace agent may Read the root config.yml (never in a review environment), to write a proposal's diff against it. */
@@ -2090,8 +2273,6 @@ export interface RootLayers {
   /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
   nativeTools: NativeToolsConfig;
   request: RequestConfig;
-  /** The root `rust` block: which surfaces the Rust port answers. Every surface `off` is the TypeScript-only rollback. */
-  rust: RustConfig;
   workingHours?: WorkingHours;
   /** The root `decorators`: commands that add badges, a sort and groups to the sidebar's workspace cards. Unset when none are configured. */
   decorators?: DecoratorSpec[];
@@ -2121,11 +2302,11 @@ export type DecoratorList = (typeof DECORATOR_LISTS)[number];
 
 export const isDecoratorList = (v: string): v is DecoratorList => DECORATOR_LISTS.some((l) => l === v);
 
-export const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups", "lists"];
+const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups", "lists"];
 export const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-export const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
-export const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
-export const DEFAULT_DECORATOR_REFRESH_SECONDS = 60;
+const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
+const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
+const DEFAULT_DECORATOR_REFRESH_SECONDS = 60;
 
 /** The root `decorators` list; ids must be unique. An entry with a problem is left out (and the problem reported). */
 function parseDecorators(p: Problems, raw: Json | undefined): DecoratorSpec[] {
@@ -2224,43 +2405,23 @@ function clockField(p: Problems, obj: JsonObject, key: string, path: string): nu
   return minutes;
 }
 
-function parseWorkingHours(p: Problems, raw: Json | undefined): WorkingHours | undefined {
-  if (raw === undefined || raw === null) {
-    return undefined;
-  }
-
-  if (!isRecord(raw)) {
-    p.add("working-hours", `expected a mapping with ${WORKING_HOURS_KEYS.join(", ")}`);
-
-    return undefined;
-  }
-
-  p.unknownKeys(raw, WORKING_HOURS_KEYS, "working-hours");
+/** `working-hours.days`: the listed weekdays; unknown names and an empty list are problems. */
+function parseWorkingDays(p: Problems, raw: JsonObject): Weekday[] {
   const names = p.stringList(raw, "days", "working-hours") ?? [];
   const days = names.filter((d): d is Weekday => WEEKDAYS.some((w) => w === d));
 
   names.filter((d) => !WEEKDAYS.some((w) => w === d)).forEach((d) => p.add("working-hours.days", `expected days from ${WEEKDAYS.join(", ")} (got "${d}")`));
 
-  if (raw.days === undefined || raw.days === null || names.length === 0) {
+  if (isAbsent(raw.days) || names.length === 0) {
     p.add("working-hours.days", `required, a non-empty list such as [mon, tue, wed, thu, fri]`);
   }
 
-  const startMin = clockField(p, raw, "start", "working-hours");
-  const endMin = clockField(p, raw, "end", "working-hours");
+  return days;
+}
 
-  if (startMin !== undefined && endMin !== undefined && startMin >= endMin) {
-    p.add("working-hours.end", "expected a time after start");
-  }
-
-  const rawBreaks = raw.breaks ?? [];
-
-  if (!Array.isArray(rawBreaks)) {
-    p.add("working-hours.breaks", 'expected a list of { start, end }, such as [{ start: "12:00", end: "13:00" }]');
-
-    return undefined;
-  }
-
-  const breaks = rawBreaks.flatMap((b, i): ClockSpan[] => {
+/** `working-hours.breaks`: the usable spans, each inside `startMin` to `endMin` when both are known. */
+function parseBreaks(p: Problems, rawBreaks: Json[], startMin: number | undefined, endMin: number | undefined): ClockSpan[] {
+  return rawBreaks.flatMap((b, i): ClockSpan[] => {
     const at = `working-hours.breaks[${i}]`;
 
     if (!isRecord(b)) {
@@ -2289,6 +2450,37 @@ function parseWorkingHours(p: Problems, raw: Json | undefined): WorkingHours | u
 
     return [{ startMin: s, endMin: e }];
   });
+}
+
+function parseWorkingHours(p: Problems, raw: Json | undefined): WorkingHours | undefined {
+  if (isAbsent(raw)) {
+    return undefined;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("working-hours", `expected a mapping with ${WORKING_HOURS_KEYS.join(", ")}`);
+
+    return undefined;
+  }
+
+  p.unknownKeys(raw, WORKING_HOURS_KEYS, "working-hours");
+  const days = parseWorkingDays(p, raw);
+  const startMin = clockField(p, raw, "start", "working-hours");
+  const endMin = clockField(p, raw, "end", "working-hours");
+
+  if (startMin !== undefined && endMin !== undefined && startMin >= endMin) {
+    p.add("working-hours.end", "expected a time after start");
+  }
+
+  const rawBreaks = raw.breaks ?? [];
+
+  if (!Array.isArray(rawBreaks)) {
+    p.add("working-hours.breaks", 'expected a list of { start, end }, such as [{ start: "12:00", end: "13:00" }]');
+
+    return undefined;
+  }
+
+  const breaks = parseBreaks(p, rawBreaks, startMin, endMin);
 
   if (startMin === undefined || endMin === undefined || days.length === 0 || startMin >= endMin) {
     return undefined;
@@ -2323,39 +2515,6 @@ function parseNativeTools(p: Problems, raw: Json | undefined): NativeToolsConfig
   p.unknownKeys(raw, NATIVE_TOOLS_KEYS, "native-tools");
 
   return { mode: p.oneOf(p.string(raw, "mode", "native-tools", false), NATIVE_MODES, "native-tools.mode") ?? d.mode, allow: p.stringList(raw, "allow", "native-tools") ?? d.allow };
-}
-
-export const RUST_MODES = ["off", "shadow", "on"] as const;
-
-export type RustMode = (typeof RUST_MODES)[number];
-
-/** The parts of overbridge that can run in Rust: the hook binary, the MCP server, the CLI commands and the server. */
-export const RUST_SURFACES = ["hook", "mcp", "cli", "server"] as const;
-
-export type RustSurface = (typeof RUST_SURFACES)[number];
-
-/** The root `rust` block: per surface, `off` (TypeScript only), `shadow` (both run, Rust's answer is compared and dropped) or `on` (Rust answers). */
-export type RustConfig = Record<RustSurface, RustMode>;
-
-export const defaultRustConfig = (): RustConfig => ({ hook: "on", mcp: "on", cli: "on", server: "on" });
-
-/** `rust` (root-only): a mapping of `RUST_SURFACES` to `RUST_MODES`; an unset surface takes its default (all four are `on`). */
-function parseRust(p: Problems, raw: Json | undefined): RustConfig {
-  const out = defaultRustConfig();
-
-  if (raw === undefined || raw === null) return out;
-
-  if (!isRecord(raw)) {
-    p.add("rust", `expected a mapping with ${RUST_SURFACES.join(", ")}`);
-
-    return out;
-  }
-
-  p.unknownKeys(raw, [...RUST_SURFACES], "rust");
-
-  for (const surface of RUST_SURFACES) out[surface] = p.oneOf(p.string(raw, surface, "rust", false), RUST_MODES, `rust.${surface}`) ?? out[surface];
-
-  return out;
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -2577,7 +2736,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 }
 
 /** How long `cachedRootLayers` trusts its last read, so a caller in a loop or a poll never re-parses the file. */
-export const ROOT_LAYERS_CACHE_MS = 30_000;
+const ROOT_LAYERS_CACHE_MS = 30_000;
 
 let rootLayersCache: { at: number; layers: RootLayers | undefined } | undefined;
 
@@ -2607,21 +2766,17 @@ export function resetRootLayersCache(): void {
   rootLayersCache = undefined;
 }
 
-/** One binding at `here`: `{ label, run | send, prompt?, to? }`. Undefined when it is not usable (a problem is recorded for it). */
-function parseBinding(p: Problems, spec: JsonObject, here: string): Binding | undefined {
-  p.unknownKeys(spec, BINDING_FIELDS, here);
-  const label = p.string(spec, "label", here, true);
-  const run = p.string(spec, "run", here, false);
-  const send = p.string(spec, "send", here, false);
-  const prompt = p.string(spec, "prompt", here, false);
-  const to = p.string(spec, "to", here, false);
-
+/** The run/send half of a binding: exactly one of the two must be set. */
+function checkRunOrSend(p: Problems, spec: JsonObject, here: string, run: string | undefined, send: string | undefined): void {
   if (run !== undefined && send !== undefined) {
     p.add(here, "set run or send, not both");
-  } else if ((spec.run === undefined || spec.run === null) && (spec.send === undefined || spec.send === null)) {
+  } else if (isAbsent(spec.run) && isAbsent(spec.send)) {
     p.add(here, "needs run or send");
   }
+}
 
+/** The `send` half of a binding: no leading `!`, and a `to` target only with `send`. */
+function checkSendTarget(p: Problems, here: string, send: string | undefined, to: string | undefined): void {
   // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
   if (send?.startsWith("!")) {
     p.add(`${here}.send`, "may not start with '!': it would run a shell command outside the guard");
@@ -2632,6 +2787,18 @@ function parseBinding(p: Problems, spec: JsonObject, here: string): Binding | un
   } else if (to !== undefined && !to.startsWith("@")) {
     p.add(`${here}.to`, "expected an orchestration tab such as @root");
   }
+}
+
+/** One binding at `here`: `{ label, run | send, prompt?, to? }`. Undefined when it is not usable (a problem is recorded for it). */
+function parseBinding(p: Problems, spec: JsonObject, here: string): Binding | undefined {
+  p.unknownKeys(spec, BINDING_FIELDS, here);
+  const label = p.string(spec, "label", here, true);
+  const run = p.string(spec, "run", here, false);
+  const send = p.string(spec, "send", here, false);
+  const prompt = p.string(spec, "prompt", here, false);
+  const to = p.string(spec, "to", here, false);
+  checkRunOrSend(p, spec, here, run, send);
+  checkSendTarget(p, here, send, to);
 
   if (label === undefined || (run === undefined) === (send === undefined)) {
     return undefined;
@@ -2650,13 +2817,37 @@ function parseBinding(p: Problems, spec: JsonObject, here: string): Binding | un
   return binding;
 }
 
+/** The bindings of one pane: each key of `keys` that is a printable character mapped to a usable binding. */
+type PaneBindings = NonNullable<Bindings[keyof Bindings]>;
+
+function parsePaneBindings(p: Problems, keys: JsonObject, at: string): PaneBindings {
+  const table: PaneBindings = {};
+
+  for (const key of Object.keys(keys)) {
+    const here = `${at}.${key}`;
+    const spec = keys[key];
+
+    if (!isBindingKey(key)) {
+      p.add(here, "a key is one printable character, such as N");
+    } else if (!isRecord(spec)) {
+      p.add(here, "expected a mapping with label and run or send");
+    } else {
+      const binding = parseBinding(p, spec, here);
+
+      if (binding) table[key] = binding;
+    }
+  }
+
+  return table;
+}
+
 /**
  * `bindings`: per pane (`BINDING_PANES`), a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
  * Only the shape is checked here; whether a key clashes with one the pane already binds is `bindingConflicts` in
  * `src/bindings.ts`, which knows the panes' key tables. Undefined when the block is absent or binds nothing.
  */
 function parseBindings(p: Problems, raw: Json | undefined): Bindings | undefined {
-  if (raw === undefined || raw === null) {
+  if (isAbsent(raw)) {
     return undefined;
   }
 
@@ -2672,7 +2863,7 @@ function parseBindings(p: Problems, raw: Json | undefined): Bindings | undefined
   for (const pane of BINDING_PANES) {
     const keys = raw[pane];
 
-    if (keys === undefined || keys === null) {
+    if (isAbsent(keys)) {
       continue;
     }
 
@@ -2683,28 +2874,7 @@ function parseBindings(p: Problems, raw: Json | undefined): Bindings | undefined
       continue;
     }
 
-    const table: Record<string, Binding> = {};
-
-    for (const key of Object.keys(keys)) {
-      const here = `${at}.${key}`;
-      const spec = keys[key];
-
-      if (!isBindingKey(key)) {
-        p.add(here, "a key is one printable character, such as N");
-        continue;
-      }
-
-      if (!isRecord(spec)) {
-        p.add(here, "expected a mapping with label and run or send");
-        continue;
-      }
-
-      const binding = parseBinding(p, spec, here);
-
-      if (binding) {
-        table[key] = binding;
-      }
-    }
+    const table = parsePaneBindings(p, keys, at);
 
     if (Object.keys(table).length) {
       out[pane] = table;
@@ -2714,67 +2884,48 @@ function parseBindings(p: Problems, raw: Json | undefined): Bindings | undefined
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
-export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig(), rust: defaultRustConfig() };
+/** The root layers before any file is read: every key at its default. */
+function emptyRootLayers(file: string): RootLayers {
+  return { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
+}
 
-  if (raw === null || raw === undefined) return layers;
+const LAYER_NOUNS = { owners: "GitHub owner", repos: "repo name" } as const;
 
-  if (!isRecord(raw)) fail(`${file}: expected a mapping at the top level`);
+/** Collect the per-owner or per-repo layers of one root block into `store`; owner names are lowercased. */
+function collectLayers(p: Problems, value: Json | undefined, key: keyof typeof LAYER_NOUNS, store: Record<string, JsonObject>): void {
+  if (isAbsent(value)) return;
 
-  const p = new Problems();
-  p.unknownKeys(raw, ROOT_KEYS, "");
+  if (!isRecord(value)) {
+    p.add(key, `expected a mapping of ${LAYER_NOUNS[key]} to settings`);
 
-  if (raw.version !== undefined && raw.version !== CONFIG_VERSION) {
-    p.add("version", `unsupported version ${JSON.stringify(raw.version)} (this overbridge reads version ${CONFIG_VERSION})`);
+    return;
   }
 
-  if (raw.defaults !== undefined && raw.defaults !== null) {
-    if (isRecord(raw.defaults)) layers.defaults = raw.defaults;
-    else p.add("defaults", "expected a mapping in overbridge.yml's format");
+  for (const [name, layer] of Object.entries(value)) {
+    if (isRecord(layer)) store[key === "owners" ? name.toLowerCase() : name] = layer;
+    else if (layer !== null) p.add(`${key}.${name}`, "expected a mapping in overbridge.yml's format");
   }
+}
 
-  if (raw.owners !== undefined && raw.owners !== null) {
-    if (!isRecord(raw.owners)) p.add("owners", "expected a mapping of GitHub owner to settings");
-    else
-      for (const [owner, layer] of Object.entries(raw.owners)) {
-        if (isRecord(layer)) layers.owners[owner.toLowerCase()] = layer;
-        else if (layer !== null) p.add(`owners.${owner}`, "expected a mapping in overbridge.yml's format");
-      }
-  }
-
-  if (raw.repos !== undefined && raw.repos !== null) {
-    if (!isRecord(raw.repos)) p.add("repos", "expected a mapping of repo name to settings");
-    else
-      for (const [name, layer] of Object.entries(raw.repos)) {
-        if (isRecord(layer)) layers.repos[name] = layer;
-        else if (layer !== null) p.add(`repos.${name}`, "expected a mapping in overbridge.yml's format");
-      }
-  }
-
+/** The shared lists, classes, agent and boolean switches of the root config. */
+function readRootBasics(p: Problems, raw: JsonObject, layers: RootLayers): void {
   layers.skillExtensions = p.stringList(raw, "skill-extensions", "") ?? [];
   layers.personaDirs = p.stringList(raw, "persona-dirs", "") ?? [];
   layers.githubOrgs = p.stringList(raw, "github-orgs", "") ?? [];
   const classes = parseClasses(p, raw);
   layers.agent = p.oneOf(p.string(raw, "agent", "", false), AGENT_KINDS, "agent") ?? AgentKind.Claude;
   layers.agentRules = parseAgentRules(p, raw["agent-rules"]);
+  layers.cpuPriority = enabledFlag(p, raw, "cpu-priority");
+  layers.reap = enabledFlag(p, raw, "reap");
 
-  if (raw["cpu-priority"] !== undefined && !isBoolean(raw["cpu-priority"])) {
-    p.add("cpu-priority", "expected true or false");
-  }
+  if (classes?.length) layers.checkClasses = classes;
+}
 
-  layers.cpuPriority = raw["cpu-priority"] !== false;
-
-  if (raw.reap !== undefined && !isBoolean(raw.reap)) {
-    p.add("reap", "expected true or false");
-  }
-
-  layers.reap = raw.reap !== false;
+/** The blocks of the root config that each have their own parser. */
+function readRootBlocks(p: Problems, raw: JsonObject, layers: RootLayers): void {
   layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
   layers.checkWake = parseCheckWake(p, raw["check-wake"]);
   layers.nativeTools = parseNativeTools(p, raw["native-tools"]);
-  layers.rust = parseRust(p, raw.rust);
-
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);
 
@@ -2782,12 +2933,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   const tmuxConf = p.string(raw, "tmux-conf", "", false);
 
   if (tmuxConf) layers.tmuxConf = tmuxConf;
-
-  if (raw["bundled-mods"] !== undefined && !isBoolean(raw["bundled-mods"])) {
-    p.add("bundled-mods", "expected true or false");
-  }
-
-  layers.bundledMods = raw["bundled-mods"] !== false;
+  layers.bundledMods = enabledFlag(p, raw, "bundled-mods");
   layers.prices = parsePrices(p, raw.prices);
   layers.timeouts = parseTimeouts(p, raw.timeouts);
   layers.watch = parseWatch(p, raw.watch);
@@ -2796,74 +2942,102 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
   layers.request = parseRequest(p, raw.request);
   layers.logs = parseLogs(p, raw.logs);
+}
+
+/** `perf`: the idle window, the live export switch and the usage interval. */
+function readPerf(p: Problems, perf: Json | undefined, out: RootLayers["perf"]): void {
+  if (isAbsent(perf)) return;
+
+  if (!isRecord(perf)) {
+    p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);
+
+    return;
+  }
+
+  p.unknownKeys(perf, PERF_KEYS, "perf");
+  out.idleDays = p.positiveInt(perf, "idle-days", "perf") ?? DEFAULT_IDLE_DAYS;
+  out.liveExport = perf["live-export"] !== false;
+  out.usageIntervalSeconds = p.positiveInt(perf, "usage-interval-seconds", "perf") ?? DEFAULT_USAGE_INTERVAL_SECONDS;
+}
+
+/** `guard.deny`: a list of `{ pattern, reason }` whose patterns compile. */
+function readGuardDeny(p: Problems, deny: Json | undefined, out: RootLayers["guard"]["deny"]): void {
+  if (isAbsent(deny)) return;
+
+  if (!Array.isArray(deny)) {
+    p.add("guard.deny", "expected a list of { pattern, reason }");
+
+    return;
+  }
+
+  deny.forEach((rule, i) => {
+    const at = `guard.deny[${i}]`;
+
+    if (!isRecord(rule)) return p.add(at, "expected a mapping with pattern and reason");
+    p.unknownKeys(rule, ["pattern", "reason"], at);
+    const source = p.string(rule, "pattern", at, true);
+    const reason = p.string(rule, "reason", at, true);
+
+    if (!source || !reason) return;
+
+    try {
+      out.push({ pattern: new RegExp(source), reason });
+    } catch (e) {
+      p.add(`${at}.pattern`, `not a valid regular expression: ${errorMessage(e)}`);
+    }
+  });
+}
+
+/** `guard`: the paths agents may read, whether the root config is one of them, the deny rules and the checks that must run. */
+function readGuard(p: Problems, guard: Json | undefined, out: RootLayers["guard"]): void {
+  if (isAbsent(guard)) return;
+
+  if (!isRecord(guard)) {
+    p.add("guard", "expected a mapping with read-paths and deny");
+
+    return;
+  }
+
+  p.unknownKeys(guard, GUARD_KEYS, "guard");
+  out.readPaths = p.stringList(guard, "read-paths", "guard") ?? [];
+  out.readRootConfig = enabledFlag(p, guard, "read-root-config", "guard");
+  out.requireCheck = p.stringList(guard, "require-check", "guard") ?? DEFAULT_REQUIRE_CHECK;
+  out.requireCheckScripts = p.stringList(guard, "require-check-scripts", "guard") ?? DEFAULT_REQUIRE_CHECK_SCRIPTS;
+  readGuardDeny(p, guard.deny, out.deny);
+}
+
+/** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
+export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
+  const layers = emptyRootLayers(file);
+
+  if (raw === null || raw === undefined) return layers;
+
+  if (!isRecord(raw)) fail(`${file}: expected a mapping at the top level`);
+
+  const p = new Problems();
+  p.unknownKeys(raw, ROOT_KEYS, "");
+  checkVersion(p, raw);
+
+  if (!isAbsent(raw.defaults)) {
+    if (isRecord(raw.defaults)) layers.defaults = raw.defaults;
+    else p.add("defaults", "expected a mapping in overbridge.yml's format");
+  }
+
+  collectLayers(p, raw.owners, "owners", layers.owners);
+  collectLayers(p, raw.repos, "repos", layers.repos);
+  readRootBasics(p, raw, layers);
+  readRootBlocks(p, raw, layers);
   const workingHours = parseWorkingHours(p, raw["working-hours"]);
 
-  if (workingHours) {
-    layers.workingHours = workingHours;
-  }
-
+  if (workingHours) layers.workingHours = workingHours;
   const decorators = parseDecorators(p, raw.decorators);
 
-  if (decorators.length) {
-    layers.decorators = decorators;
-  }
-
+  if (decorators.length) layers.decorators = decorators;
   const bindings = parseBindings(p, raw.bindings);
 
-  if (bindings) {
-    layers.bindings = bindings;
-  }
-
-  if (raw.perf !== undefined && raw.perf !== null) {
-    if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);
-    else {
-      p.unknownKeys(raw.perf, PERF_KEYS, "perf");
-      layers.perf.idleDays = p.positiveInt(raw.perf, "idle-days", "perf") ?? DEFAULT_IDLE_DAYS;
-      layers.perf.liveExport = raw.perf["live-export"] !== false;
-      layers.perf.usageIntervalSeconds = p.positiveInt(raw.perf, "usage-interval-seconds", "perf") ?? DEFAULT_USAGE_INTERVAL_SECONDS;
-    }
-  }
-
-  if (classes?.length) layers.checkClasses = classes;
-
-  if (raw.guard !== undefined && raw.guard !== null) {
-    if (!isRecord(raw.guard)) p.add("guard", "expected a mapping with read-paths and deny");
-    else {
-      p.unknownKeys(raw.guard, GUARD_KEYS, "guard");
-      layers.guard.readPaths = p.stringList(raw.guard, "read-paths", "guard") ?? [];
-      const readRoot = raw.guard["read-root-config"];
-
-      if (readRoot !== undefined && !isBoolean(readRoot)) {
-        p.add("guard.read-root-config", "expected true or false");
-      }
-
-      layers.guard.readRootConfig = readRoot !== false;
-      layers.guard.requireCheck = p.stringList(raw.guard, "require-check", "guard") ?? DEFAULT_REQUIRE_CHECK;
-      layers.guard.requireCheckScripts = p.stringList(raw.guard, "require-check-scripts", "guard") ?? DEFAULT_REQUIRE_CHECK_SCRIPTS;
-      const deny = raw.guard.deny;
-
-      if (deny !== undefined && deny !== null) {
-        if (!Array.isArray(deny)) p.add("guard.deny", "expected a list of { pattern, reason }");
-        else
-          deny.forEach((rule, i) => {
-            const at = `guard.deny[${i}]`;
-
-            if (!isRecord(rule)) return p.add(at, "expected a mapping with pattern and reason");
-            p.unknownKeys(rule, ["pattern", "reason"], at);
-            const source = p.string(rule, "pattern", at, true);
-            const reason = p.string(rule, "reason", at, true);
-
-            if (!source || !reason) return;
-
-            try {
-              layers.guard.deny.push({ pattern: new RegExp(source), reason });
-            } catch (e) {
-              p.add(`${at}.pattern`, `not a valid regular expression: ${errorMessage(e)}`);
-            }
-          });
-      }
-    }
-  }
+  if (bindings) layers.bindings = bindings;
+  readPerf(p, raw.perf, layers.perf);
+  readGuard(p, raw.guard, layers.guard);
 
   if (p.list.length) fail(`${file}:\n${p.list.map((line) => `  ${line}`).join("\n")}`);
 
@@ -2975,14 +3149,6 @@ export function resolveConfig(
   return { ...config, checkQueue: { ...config.checkQueue, classes: layers.checkClasses } };
 }
 
-/**
- * A layer whose `ide` names an editor, written as a name or a mapping with `name` and no `link`, gets
- * `{ name, link: null }`. A plain name then layers under a mapping that sets only `github`, and naming a
- * different editor drops a lower layer's `link` for the other editor.
- */
-/** Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it. */
-export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
-
 /** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
 const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
 
@@ -3001,6 +3167,11 @@ function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
   return { ...raw, "check-queue": checkQueue };
 }
 
+/**
+ * A layer whose `ide` names an editor, written as a name or a mapping with `name` and no `link`, gets
+ * `{ name, link: null }`. A plain name then layers under a mapping that sets only `github`, and naming a
+ * different editor drops a lower layer's `link` for the other editor.
+ */
 function ideAsMapping(layer: Json | undefined): Json | undefined {
   if (!isRecord(layer)) {
     return layer;
@@ -3020,7 +3191,7 @@ function ideAsMapping(layer: Json | undefined): Json | undefined {
 }
 
 /** Load a config file for `repo` with the root layers applied. A missing file means the root layers alone. */
-export function loadConfigFile(file: string, repo: string | undefined): ProjectConfig {
+function loadConfigFile(file: string, repo: string | undefined): ProjectConfig {
   const raw = existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : undefined;
 
   return resolveConfig(raw, repo, file);
@@ -3032,11 +3203,6 @@ export function loadConfigFile(file: string, repo: string | undefined): ProjectC
  */
 export function loadRepoConfig(repoDir: string, repo = repoOf(repoDir)): ProjectConfig {
   return loadConfigFile(configPath(repoDir), repo);
-}
-
-/** Config for every repo checked out in `workspace`, keyed by repo name. */
-export function loadWorkspaceConfigs(workspace: string, repos: string[]): Record<string, ProjectConfig> {
-  return Object.fromEntries(repos.map((repo) => [repo, loadRepoConfig(worktreePath(workspace, repo), repo)]));
 }
 
 const camel = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());

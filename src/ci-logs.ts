@@ -15,10 +15,10 @@ import { isNumber, isRecord, isString, type Json } from "./util";
 export const DEFAULT_TAIL = 40;
 
 /** Lines kept per step in the cache, so a later --tail up to this still has them. */
-export const KEPT_LINES = 400;
+const KEPT_LINES = 400;
 
 /** Steps shown in one reply, and logs kept in the store. */
-export const MAX_SECTIONS = 6;
+const MAX_SECTIONS = 6;
 const KEPT_FILES = 300;
 
 export interface Section {
@@ -217,66 +217,73 @@ function served(sections: Section[], cached: boolean, live: boolean, conclusion:
   return conclusion ? { ...reply, conclusion } : reply;
 }
 
+/** What to fetch and under which cache key, and the cached log when there is one. */
+interface FetchPlan {
+  key: string;
+  complete: boolean;
+  conclusion: string | undefined;
+  hit: Section[] | undefined;
+}
+
+/** A failed gh call as a reply; a rate limit also pauses the gate. */
+function limited(r: GhResult, deps: LogsDeps): LogsReply {
+  if (isRateLimited(r.stderr + r.stdout)) deps.onLimited(r.stderr + r.stdout);
+
+  return failed(r);
+}
+
+function planJob(job: string, slug: string, deps: LogsDeps): FetchPlan {
+  const key = "job-" + job;
+
+  return { key, complete: true, conclusion: undefined, hit: deps.store.read(slug + "/" + key) };
+}
+
+async function planRun(run: string, slug: string, deps: LogsDeps): Promise<FetchPlan | LogsReply> {
+  const paused = deps.paused();
+
+  // the attempt number is part of the key, and only GitHub knows it
+  if (paused) return { ok: false, reason: paused, paused: true };
+  const meta = await deps.gh(["run", "view", run, "-R", slug, "--json", "status,conclusion,attempt"]);
+
+  if (!meta.ok) return limited(meta, deps);
+
+  let parsed: { status?: string; conclusion?: string; attempt?: number };
+
+  try {
+    parsed = JSON.parse(meta.stdout);
+  } catch {
+    return { ok: false, reason: "gh run view printed something that is not JSON" };
+  }
+
+  const complete = parsed.status === "completed";
+  const key = "run-" + run + "-" + (parsed.attempt ?? 1);
+
+  return { key, complete, conclusion: parsed.conclusion || undefined, hit: complete ? deps.store.read(slug + "/" + key) : undefined };
+}
+
 /** A failed job's trimmed log (cached forever) or a run's (cached once complete); live and uncached while it runs. */
 export async function fetchLogs(req: LogsRequest, deps: LogsDeps): Promise<LogsReply> {
   if (req.job === undefined && req.run === undefined) return { ok: false, reason: "name a job or a run" };
-  const slugArgs = ["-R", req.slug];
-  let key: string;
-  let complete = true;
-  let conclusion: string | undefined;
+  const plan = req.job !== undefined ? planJob(req.job, req.slug, deps) : await planRun(req.run!, req.slug, deps);
 
-  if (req.job !== undefined) {
-    key = "job-" + req.job;
-    const hit = deps.store.read(req.slug + "/" + key);
+  if ("ok" in plan) return plan;
 
-    if (hit) return served(hit, true, false, undefined);
-  } else {
-    const paused = deps.paused();
-
-    // the attempt number is part of the key, and only GitHub knows it
-    if (paused) return { ok: false, reason: paused, paused: true };
-    const meta = await deps.gh(["run", "view", req.run!, ...slugArgs, "--json", "status,conclusion,attempt"]);
-
-    if (!meta.ok) {
-      if (isRateLimited(meta.stderr + meta.stdout)) deps.onLimited(meta.stderr + meta.stdout);
-
-      return failed(meta);
-    }
-
-    let parsed: { status?: string; conclusion?: string; attempt?: number };
-
-    try {
-      parsed = JSON.parse(meta.stdout);
-    } catch {
-      return { ok: false, reason: "gh run view printed something that is not JSON" };
-    }
-
-    complete = parsed.status === "completed";
-    conclusion = parsed.conclusion || undefined;
-    key = "run-" + req.run + "-" + (parsed.attempt ?? 1);
-    const hit = complete ? deps.store.read(req.slug + "/" + key) : undefined;
-
-    if (hit) return served(hit, true, false, conclusion);
-  }
+  if (plan.hit) return served(plan.hit, true, false, plan.conclusion);
 
   const paused = deps.paused();
 
   if (paused) return { ok: false, reason: paused, paused: true };
 
-  const out = await deps.gh(["run", "view", ...(req.job !== undefined ? ["--job", req.job] : [req.run!]), ...slugArgs, "--log-failed"]);
+  const out = await deps.gh(["run", "view", ...(req.job !== undefined ? ["--job", req.job] : [req.run!]), "-R", req.slug, "--log-failed"]);
 
-  if (!out.ok) {
-    if (isRateLimited(out.stderr + out.stdout)) deps.onLimited(out.stderr + out.stdout);
-
-    return failed(out);
-  }
+  if (!out.ok) return limited(out, deps);
 
   const sections = parseFailedLog(out.stdout);
 
   // an empty parse can be a log GitHub has not finished writing: read it again next time
-  if (complete && sections.length > 0) deps.store.write(req.slug + "/" + key, sections);
+  if (plan.complete && sections.length > 0) deps.store.write(req.slug + "/" + plan.key, sections);
 
-  return served(sections, false, !complete, conclusion);
+  return served(sections, false, !plan.complete, plan.conclusion);
 }
 
 /** A stored section, or nothing for one that does not have the shape (a hand-edited file reads as a shorter log). */

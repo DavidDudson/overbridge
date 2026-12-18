@@ -1,7 +1,7 @@
 import { type IdeConfig, IdeName } from "./ide";
 
 /** Placeholders an `ide.link` template may use. */
-export const LINK_PLACEHOLDERS = ["path", "line", "relpath", "owner", "repo", "sha"] as const;
+const LINK_PLACEHOLDERS = ["path", "line", "relpath", "owner", "repo", "sha"] as const;
 
 export type LinkPlaceholder = (typeof LINK_PLACEHOLDERS)[number];
 

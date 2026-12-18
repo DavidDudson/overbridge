@@ -10,12 +10,28 @@ pub const GIT_RECHECK_MS: u64 = 10_000;
 /// What the reaper asks of the world, one workspace at a time. A failed answer is that workspace's fault; the others go on.
 pub trait ReapPort {
     /// Whether the user ended the workspace's session on purpose.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the session record cannot be read.
     fn ended_for_good(&self, ws: &str) -> Result<bool, PortError>;
     /// Whether git holds no unsaved work.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when git cannot be read.
     fn git_clean(&self, ws: &str) -> Result<bool, PortError>;
     /// Start removing `ws`; the refusal, or none once it is under way.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the removal cannot be started.
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError>;
     /// Proposals still waiting on the user.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the proposals cannot be counted.
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
 }
 
@@ -64,16 +80,18 @@ pub struct Reaper {
 }
 
 impl Reaper {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    fn fresh(memo: &Memo, now: u64) -> bool {
+    const fn fresh(memo: &Memo, now: u64) -> bool {
         now.saturating_sub(memo.at()) < GIT_RECHECK_MS
     }
 
     fn is_clean(&mut self, ws: &str, now: u64, port: &impl ReapPort) -> Result<bool, PortError> {
-        if let Some(Memo::Clean { clean, .. }) = self.memos.get(ws).filter(|m| Self::fresh(m, now))
+        if let Some(Memo::Clean { clean, .. }) =
+            self.memos.get(ws).filter(|memo| Self::fresh(memo, now))
         {
             return Ok(*clean);
         }
@@ -113,38 +131,40 @@ impl Reaper {
         let mut unsaved = Vec::new();
         let mut faults = BTreeMap::new();
         let mut seen = BTreeSet::new();
-        for c in candidates {
-            if is_orchestration_tab(&c.tab)
-                || c.admin
-                || c.parked
-                || c.error.is_some()
-                || c.fault.is_some()
+        for cand in candidates {
+            if is_orchestration_tab(&cand.tab)
+                || cand.admin
+                || cand.parked
+                || cand.error.is_some()
+                || cand.fault.is_some()
             {
                 continue;
             }
-            if let Some(Memo::Fault { message, .. }) =
-                self.memos.get(&c.tab).filter(|m| Self::fresh(m, now))
+            if let Some(Memo::Fault { message, .. }) = self
+                .memos
+                .get(&cand.tab)
+                .filter(|memo| Self::fresh(memo, now))
             {
-                seen.insert(c.tab.clone());
-                faults.insert(c.tab.clone(), message.clone());
+                seen.insert(cand.tab.clone());
+                faults.insert(cand.tab.clone(), message.clone());
                 continue;
             }
-            match self.look(&c.tab, now, port, &mut unsaved) {
+            match self.look(&cand.tab, now, port, &mut unsaved) {
                 Ok(true) => {
-                    seen.insert(c.tab.clone());
+                    seen.insert(cand.tab.clone());
                 }
                 Ok(false) => {}
-                Err(e) => {
-                    let message = e.to_string();
-                    seen.insert(c.tab.clone());
+                Err(err) => {
+                    let message = err.to_string();
+                    seen.insert(cand.tab.clone());
                     self.memos.insert(
-                        c.tab.clone(),
+                        cand.tab.clone(),
                         Memo::Fault {
                             at: now,
                             message: message.clone(),
                         },
                     );
-                    faults.insert(c.tab.clone(), message);
+                    faults.insert(cand.tab.clone(), message);
                 }
             }
         }
@@ -183,7 +203,7 @@ mod tests {
                 .broken
                 .borrow()
                 .iter()
-                .find(|(w, k)| **w == ws && **k == what)
+                .find(|(held_ws, held_what)| **held_ws == ws && **held_what == what)
             {
                 Some(_) => Err(PortError::new(format!("{what} failed for {ws}"))),
                 None => Ok(()),
@@ -224,26 +244,26 @@ mod tests {
 
     #[test]
     fn a_workspace_with_proposals_waiting_is_kept() {
-        let mut f = Fake::ended(&["a", "b"]);
-        f.proposals.insert("a", 1);
-        let r = Reaper::new().reap(&[tab("a"), tab("b")], 1_000_000, &f);
-        assert_eq!(names(&f.removed), vec!["b"]);
-        assert_eq!(r.unsaved, Vec::<String>::new());
+        let mut fake = Fake::ended(&["a", "b"]);
+        fake.proposals.insert("a", 1);
+        let report = Reaper::new().reap(&[tab("a"), tab("b")], 1_000_000, &fake);
+        assert_eq!(names(&fake.removed), vec!["b"]);
+        assert_eq!(report.unsaved, Vec::<String>::new());
     }
 
     #[test]
     fn clean_ended_workspaces_go_and_dirty_ones_are_unsaved() {
-        let f = Fake::ended(&["a", "b"]);
-        f.dirty.borrow_mut().insert("b");
-        let r = Reaper::new().reap(&[tab("a"), tab("b"), tab("c")], 1_000_000, &f);
-        assert_eq!(names(&f.removed), vec!["a"]);
-        assert_eq!(r.unsaved, vec!["b"]);
-        assert_eq!(names(&f.git_checks), vec!["a", "b"]);
+        let fake = Fake::ended(&["a", "b"]);
+        fake.dirty.borrow_mut().insert("b");
+        let report = Reaper::new().reap(&[tab("a"), tab("b"), tab("c")], 1_000_000, &fake);
+        assert_eq!(names(&fake.removed), vec!["a"]);
+        assert_eq!(report.unsaved, vec!["b"]);
+        assert_eq!(names(&fake.git_checks), vec!["a", "b"]);
     }
 
     #[test]
     fn nothing_that_must_stay_is_touched() {
-        let f = Fake::ended(&["@root", "a", "adm", "frozen", "b"]);
+        let fake = Fake::ended(&["@root", "a", "adm", "frozen", "b"]);
         let candidates = [
             tab("@root"),
             ReapCandidate {
@@ -263,80 +283,83 @@ mod tests {
                 ..tab("b")
             },
         ];
-        let r = Reaper::new().reap(&candidates, 1_000_000, &f);
-        assert_eq!(names(&f.removed), Vec::<String>::new());
-        assert_eq!(names(&f.git_checks), Vec::<String>::new());
-        assert_eq!(r, ReapResult::default());
+        let report = Reaper::new().reap(&candidates, 1_000_000, &fake);
+        assert_eq!(names(&fake.removed), Vec::<String>::new());
+        assert_eq!(names(&fake.git_checks), Vec::<String>::new());
+        assert_eq!(report, ReapResult::default());
     }
 
     #[test]
     fn git_is_checked_once_per_window_then_removed_once_pushed() {
-        let f = Fake::ended(&["b"]);
-        f.dirty.borrow_mut().insert("b");
+        let fake = Fake::ended(&["b"]);
+        fake.dirty.borrow_mut().insert("b");
         let mut reaper = Reaper::new();
-        reaper.reap(&[tab("b")], 1_000_000, &f);
-        f.dirty.borrow_mut().clear();
-        assert_eq!(reaper.reap(&[tab("b")], 1_000_000, &f).unsaved, vec!["b"]);
-        assert_eq!(names(&f.git_checks), vec!["b"]);
+        reaper.reap(&[tab("b")], 1_000_000, &fake);
+        fake.dirty.borrow_mut().clear();
+        assert_eq!(
+            reaper.reap(&[tab("b")], 1_000_000, &fake).unsaved,
+            vec!["b"]
+        );
+        assert_eq!(names(&fake.git_checks), vec!["b"]);
         assert_eq!(
             reaper
-                .reap(&[tab("b")], 1_000_000 + GIT_RECHECK_MS - 1, &f)
+                .reap(&[tab("b")], 1_000_000 + GIT_RECHECK_MS - 1, &fake)
                 .unsaved,
             vec!["b"]
         );
         assert_eq!(
             reaper
-                .reap(&[tab("b")], 1_000_000 + GIT_RECHECK_MS, &f)
+                .reap(&[tab("b")], 1_000_000 + GIT_RECHECK_MS, &fake)
                 .unsaved,
             Vec::<String>::new()
         );
-        assert_eq!(names(&f.removed), vec!["b"]);
+        assert_eq!(names(&fake.removed), vec!["b"]);
     }
 
     #[test]
     fn one_workspaces_failure_marks_it_alone() {
         for (what, ws) in [("git", "a"), ("ended", "a"), ("remove", "a")] {
-            let f = Fake::ended(&["a", "b"]);
-            f.broken.borrow_mut().insert(ws, what);
-            let r = Reaper::new().reap(&[tab("a"), tab("b")], 1_000_000, &f);
+            let fake = Fake::ended(&["a", "b"]);
+            fake.broken.borrow_mut().insert(ws, what);
+            let report = Reaper::new().reap(&[tab("a"), tab("b")], 1_000_000, &fake);
             assert_eq!(
-                r.faults.get("a").map(String::as_str),
+                report.faults.get("a").map(String::as_str),
                 Some(format!("{what} failed for a").as_str()),
                 "{what}"
             );
-            assert_eq!(r.faults.len(), 1, "{what}");
-            assert_eq!(names(&f.removed), vec!["b"], "{what}");
+            assert_eq!(report.faults.len(), 1, "{what}");
+            assert_eq!(names(&fake.removed), vec!["b"], "{what}");
         }
     }
 
     #[test]
     fn a_fault_is_held_for_the_window_then_retried() {
-        let f = Fake::ended(&["a"]);
-        f.broken.borrow_mut().insert("a", "remove");
+        let fake = Fake::ended(&["a"]);
+        fake.broken.borrow_mut().insert("a", "remove");
         let mut reaper = Reaper::new();
-        assert_eq!(reaper.reap(&[tab("a")], 1_000_000, &f).faults.len(), 1);
-        f.broken.borrow_mut().clear();
-        assert_eq!(reaper.reap(&[tab("a")], 1_000_001, &f).faults.len(), 1);
-        assert_eq!(names(&f.removed), Vec::<String>::new());
+        assert_eq!(reaper.reap(&[tab("a")], 1_000_000, &fake).faults.len(), 1);
+        fake.broken.borrow_mut().clear();
+        assert_eq!(reaper.reap(&[tab("a")], 1_000_001, &fake).faults.len(), 1);
+        assert_eq!(names(&fake.removed), Vec::<String>::new());
         assert_eq!(
             reaper
-                .reap(&[tab("a")], 1_000_000 + GIT_RECHECK_MS, &f)
+                .reap(&[tab("a")], 1_000_000 + GIT_RECHECK_MS, &fake)
                 .faults
                 .len(),
             0
         );
-        assert_eq!(names(&f.removed), vec!["a"]);
+        assert_eq!(names(&fake.removed), vec!["a"]);
     }
 
     #[test]
     fn a_fault_is_forgotten_once_the_workspace_leaves_the_list() {
-        let f = Fake::ended(&["a"]);
-        f.broken.borrow_mut().insert("a", "remove");
+        let fake = Fake::ended(&["a"]);
+        fake.broken.borrow_mut().insert("a", "remove");
         let mut reaper = Reaper::new();
-        reaper.reap(&[tab("a")], 1_000_000, &f);
-        assert_eq!(reaper.reap(&[], 1_000_001, &f).faults.len(), 0);
-        f.broken.borrow_mut().clear();
-        assert_eq!(reaper.reap(&[tab("a")], 1_000_002, &f).faults.len(), 0);
-        assert_eq!(names(&f.removed), vec!["a"]);
+        reaper.reap(&[tab("a")], 1_000_000, &fake);
+        assert_eq!(reaper.reap(&[], 1_000_001, &fake).faults.len(), 0);
+        fake.broken.borrow_mut().clear();
+        assert_eq!(reaper.reap(&[tab("a")], 1_000_002, &fake).faults.len(), 0);
+        assert_eq!(names(&fake.removed), vec!["a"]);
     }
 }

@@ -7,10 +7,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::ticket::{Ticket, ticket_name};
+use crate::num::{ms_f64, whole_u64};
+use crate::ticket::{Ticket, file_name};
 
-/// Recent run times (ms, oldest first) per key from [`estimate_key`].
-pub type EstimateStore = BTreeMap<String, Vec<f64>>;
+/// Recent run times (ms, oldest first) per key from [`store_key`].
+pub type Store = BTreeMap<String, Vec<f64>>;
 
 /// Run times kept per key: enough for a stable median, few enough to follow a repo that got faster.
 pub const KEPT_RUNS: usize = 20;
@@ -25,12 +26,14 @@ pub struct Estimate {
     pub runs: usize,
 }
 
+#[must_use]
 pub fn estimates_file(dir: &Path) -> PathBuf {
     dir.join("check-estimates.json")
 }
 
 /// The store key of a repo's exact (redacted) command.
-pub fn estimate_key(repo: &str, redacted_command: &str) -> String {
+#[must_use]
+pub fn store_key(repo: &str, redacted_command: &str) -> String {
     format!("cmd {repo} {redacted_command}")
 }
 
@@ -38,7 +41,7 @@ fn median(values: &[f64]) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     let mid = sorted.len() / 2;
-    let at = |i: usize| sorted.get(i).copied().unwrap_or(0.0);
+    let at = |idx: usize| sorted.get(idx).copied().unwrap_or(0.0);
 
     if sorted.len() % 2 == 1 {
         at(mid)
@@ -48,19 +51,13 @@ fn median(values: &[f64]) -> f64 {
 }
 
 /// `store` with `run_ms` appended under the run's key.
-pub fn with_run(
-    mut store: EstimateStore,
-    repo: &str,
-    redacted_command: &str,
-    run_ms: f64,
-) -> EstimateStore {
-    let runs = store
-        .entry(estimate_key(repo, redacted_command))
-        .or_default();
+#[must_use]
+pub fn with_run(mut store: Store, repo: &str, redacted_command: &str, run_ms: f64) -> Store {
+    let runs = store.entry(store_key(repo, redacted_command)).or_default();
     runs.push(run_ms);
 
     if runs.len() > KEPT_RUNS {
-        runs.drain(..runs.len() - KEPT_RUNS);
+        runs.drain(..runs.len().saturating_sub(KEPT_RUNS));
     }
 
     store
@@ -68,12 +65,13 @@ pub fn with_run(
 
 /// The usual run time of exactly this command in `repo`; none before its first run, and for a command too long for its
 /// key to tell it from another that starts the same way.
-pub fn estimate_for(store: &EstimateStore, repo: &str, redacted_command: &str) -> Option<Estimate> {
+#[must_use]
+pub fn recorded_for(store: &Store, repo: &str, redacted_command: &str) -> Option<Estimate> {
     if redacted_command.chars().count() >= REDACTED_MAX_CHARS {
         return None;
     }
 
-    let runs = store.get(&estimate_key(repo, redacted_command))?;
+    let runs = store.get(&store_key(repo, redacted_command))?;
 
     (!runs.is_empty()).then(|| Estimate {
         run_ms: median(runs),
@@ -83,13 +81,14 @@ pub fn estimate_for(store: &EstimateStore, repo: &str, redacted_command: &str) -
 
 /// The store in `dir`; empty when it is missing or unreadable, since estimates are only a hint. Keys with a value that
 /// is not a list of non-negative numbers are dropped.
-pub fn read_estimates(dir: &Path) -> EstimateStore {
+#[must_use]
+pub fn read_estimates(dir: &Path) -> Store {
     let parsed = std::fs::read_to_string(estimates_file(dir))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
 
     let Some(serde_json::Value::Object(map)) = parsed else {
-        return EstimateStore::new();
+        return Store::new();
     };
 
     map.into_iter()
@@ -97,14 +96,14 @@ pub fn read_estimates(dir: &Path) -> EstimateStore {
             let runs = value
                 .as_array()?
                 .iter()
-                .map(|n| n.as_f64().filter(|n| n.is_finite() && *n >= 0.0))
+                .map(|num| num.as_f64().filter(|num| num.is_finite() && *num >= 0.0))
                 .collect::<Option<Vec<_>>>()?;
             Some((key, runs))
         })
         .collect()
 }
 
-fn write_store(dir: &Path, store: &EstimateStore) -> std::io::Result<()> {
+fn write_store(dir: &Path, store: &Store) -> std::io::Result<()> {
     let file = estimates_file(dir);
     let text = serde_json::to_string(store).map_err(std::io::Error::other)?;
 
@@ -127,11 +126,9 @@ pub fn seed_estimates(dir: &Path, runs: &[(String, String, f64)]) {
         return;
     }
 
-    let store = runs
-        .iter()
-        .fold(EstimateStore::new(), |acc, (repo, command, ms)| {
-            with_run(acc, repo, command, *ms)
-        });
+    let store = runs.iter().fold(Store::new(), |acc, (repo, command, ms)| {
+        with_run(acc, repo, command, *ms)
+    });
     // estimates are best effort: a failed write only loses the seed
     write_store(dir, &store).unwrap_or(());
 }
@@ -146,46 +143,48 @@ pub struct Eta {
 
 type Lane = Option<f64>;
 
-fn plus(a: Option<f64>, b: Option<f64>) -> Option<f64> {
-    Some(a? + b?)
+fn plus(left: Option<f64>, right: Option<f64>) -> Option<f64> {
+    Some(left? + right?)
 }
 
 /// Known lanes first, earliest first, so the next check takes the lane that frees first.
 fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
-    lanes.sort_by(|a, b| {
-        a.unwrap_or(f64::INFINITY)
-            .total_cmp(&b.unwrap_or(f64::INFINITY))
+    lanes.sort_by(|left, right| {
+        left.unwrap_or(f64::INFINITY)
+            .total_cmp(&right.unwrap_or(f64::INFINITY))
     });
     lanes
 }
 
-/// The ETA of every live ticket (keyed by [`ticket_name`]) from a queue in queue order. Runs share `slots` lanes: a
+/// The ETA of every live ticket (keyed by [`file_name`]) from a queue in queue order.
+///
+/// Runs share `slots` lanes: a
 /// waiting check starts when the first lane frees up. A check with no `run_ms` has no `done_ms`, and while it holds
 /// a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` is `redactCommand`.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "millisecond timestamps fit f64 exactly"
-)]
 pub fn queue_etas(
-    running: &[Ticket],
-    waiting: &[Ticket],
-    store: &EstimateStore,
+    live: &[Ticket],
+    store: &Store,
     slots: usize,
     now_ms: i64,
     redact: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Eta> {
-    let run_of = |t: &Ticket| estimate_for(store, &t.repo, &redact(&t.command)).map(|e| e.run_ms);
+    let (running, waiting): (Vec<&Ticket>, Vec<&Ticket>) =
+        live.iter().partition(|item| item.is_running());
+    let run_of = |item: &Ticket| {
+        recorded_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
+    };
 
     let running_etas: Vec<(String, Eta)> = running
         .iter()
-        .map(|t| {
-            let run_ms = run_of(t);
-            let elapsed = (now_ms - t.running_since_ms.unwrap_or(now_ms)) as f64;
+        .copied()
+        .map(|item| {
+            let run_ms = run_of(item);
+            let elapsed = ms_f64(now_ms.saturating_sub(item.running_since_ms.unwrap_or(now_ms)));
             (
-                ticket_name(t),
+                file_name(item),
                 Eta {
                     start_ms: Some(0.0),
-                    done_ms: run_ms.map(|r| (r - elapsed).max(0.0)),
+                    done_ms: run_ms.map(|res| (res - elapsed).max(0.0)),
                     run_ms,
                 },
             )
@@ -196,13 +195,13 @@ pub fn queue_etas(
     let mut lanes = sort_lanes(
         running_etas
             .iter()
-            .map(|(_, e)| e.done_ms)
+            .map(|(_, err)| err.done_ms)
             .chain(std::iter::repeat_n(Some(0.0), free))
             .collect(),
     );
     let mut etas = running_etas;
 
-    for t in waiting {
+    for item in waiting {
         let first = if lanes.is_empty() {
             None
         } else {
@@ -213,11 +212,11 @@ pub fn queue_etas(
         } else {
             Some(first.flatten().unwrap_or(0.0))
         };
-        let run_ms = run_of(t);
+        let run_ms = run_of(item);
         let done_ms = plus(start_ms, run_ms);
 
         etas.push((
-            ticket_name(t),
+            file_name(item),
             Eta {
                 start_ms,
                 done_ms,
@@ -232,11 +231,13 @@ pub fn queue_etas(
 }
 
 /// How many checks run at once in the estimate: what runs now, at least one, at most `max_parallel`.
+#[must_use]
 pub fn eta_slots(running_count: usize, max_parallel: Option<usize>) -> usize {
     max_parallel.unwrap_or(usize::MAX).min(running_count.max(1))
 }
 
 /// When the last of `done_ms_list` finishes, or none when any of them is unknown.
+#[must_use]
 pub fn last_done_ms(done_ms_list: &[Option<f64>]) -> Option<f64> {
     done_ms_list
         .iter()
@@ -246,14 +247,15 @@ pub fn last_done_ms(done_ms_list: &[Option<f64>]) -> Option<f64> {
 }
 
 /// `; estimated start in ~2m, run ~3m10s`, with each part only when it is known, or empty when neither is.
+#[must_use]
 pub fn eta_summary(eta: Option<&Eta>) -> String {
     let parts: Vec<String> = eta
         .into_iter()
-        .flat_map(|e| {
+        .flat_map(|err| {
             [
-                e.start_ms
+                err.start_ms
                     .map(|ms| format!("estimated start in ~{}", format_duration(ms))),
-                e.run_ms.map(|ms| format!("run ~{}", format_duration(ms))),
+                err.run_ms.map(|ms| format!("run ~{}", format_duration(ms))),
             ]
         })
         .flatten()
@@ -267,13 +269,9 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
 }
 
 /// A duration as `42s`, `3m05s` or `2h07m`.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "rounded and clamped to a non-negative whole number of seconds first"
-)]
+#[must_use]
 pub fn format_duration(ms: f64) -> String {
-    let secs = (ms / 1000.0).round().max(0.0) as u64;
+    let secs = whole_u64((ms / 1000.0).round());
 
     if secs < 60 {
         return format!("{secs}s");
@@ -294,8 +292,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    fn store(runs: &[f64]) -> EstimateStore {
-        EstimateStore::from([("cmd r build".to_owned(), runs.to_vec())])
+    fn store(runs: &[f64]) -> Store {
+        Store::from([("cmd r build".to_owned(), runs.to_vec())])
     }
 
     fn ticket(pid: i64, command: &str, running_since: Option<i64>) -> Ticket {
@@ -318,18 +316,19 @@ mod tests {
     fn etas(
         running: &[Ticket],
         waiting: &[Ticket],
-        store: &EstimateStore,
+        store: &Store,
         slots: usize,
         now: i64,
     ) -> Vec<(i64, Eta)> {
-        let by_name = queue_etas(running, waiting, store, slots, now, &|c| c.to_owned());
+        let live: Vec<Ticket> = running.iter().chain(waiting).cloned().collect();
+        let by_name = queue_etas(&live, store, slots, now, &|ch| ch.to_owned());
         running
             .iter()
             .chain(waiting)
-            .map(|t| {
+            .map(|item| {
                 (
-                    t.pid,
-                    by_name.get(&ticket_name(t)).copied().unwrap_or_default(),
+                    item.pid,
+                    by_name.get(&file_name(item)).copied().unwrap_or_default(),
                 )
             })
             .collect()
@@ -341,7 +340,7 @@ mod tests {
     #[case::one(&[7.0], 7.0)]
     fn median_of_runs(#[case] runs: &[f64], #[case] expected: f64) {
         assert_eq!(
-            estimate_for(&store(runs), "r", "build"),
+            recorded_for(&store(runs), "r", "build"),
             Some(Estimate {
                 run_ms: expected,
                 runs: runs.len()
@@ -351,19 +350,19 @@ mod tests {
 
     #[test]
     fn no_estimate_before_a_run_or_for_a_long_command() {
-        assert_eq!(estimate_for(&store(&[]), "r", "build"), None);
-        assert_eq!(estimate_for(&store(&[1.0]), "r", "other"), None);
+        assert_eq!(recorded_for(&store(&[]), "r", "build"), None);
+        assert_eq!(recorded_for(&store(&[1.0]), "r", "other"), None);
         let long = "x".repeat(REDACTED_MAX_CHARS);
-        let s = EstimateStore::from([(estimate_key("r", &long), vec![1.0])]);
-        assert_eq!(estimate_for(&s, "r", &long), None);
+        let string = Store::from([(store_key("r", &long), vec![1.0])]);
+        assert_eq!(recorded_for(&string, "r", &long), None);
     }
 
     #[test]
     fn keeps_the_last_twenty_runs() {
-        let s = (1..=25).fold(EstimateStore::new(), |acc, i| {
-            with_run(acc, "r", "build", f64::from(i))
+        let string = (1..=25).fold(Store::new(), |acc, idx| {
+            with_run(acc, "r", "build", f64::from(idx))
         });
-        let runs = s.get("cmd r build").cloned().unwrap_or_default();
+        let runs = string.get("cmd r build").cloned().unwrap_or_default();
         assert_eq!(
             (runs.len(), runs.first().copied(), runs.last().copied()),
             (20, Some(6.0), Some(25.0))
@@ -387,7 +386,7 @@ mod tests {
     #[test]
     fn a_missing_or_torn_store_is_empty_and_seeding_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(read_estimates(dir.path()), EstimateStore::new());
+        assert_eq!(read_estimates(dir.path()), Store::new());
 
         seed_estimates(
             dir.path(),
@@ -404,13 +403,13 @@ mod tests {
 
     #[test]
     fn waiting_checks_take_the_first_free_lane() {
-        let s = store(&[10_000.0]);
+        let string = store(&[10_000.0]);
         let run = [ticket(1, "build", Some(0))];
         let wait = [ticket(2, "build", None), ticket(3, "build", None)];
 
-        let one_lane = etas(&run, &wait, &s, 1, 4_000);
+        let one_lane = etas(&run, &wait, &string, 1, 4_000);
         assert_eq!(
-            one_lane.first().map(|e| e.1),
+            one_lane.first().map(|err| err.1),
             Some(Eta {
                 start_ms: Some(0.0),
                 done_ms: Some(6_000.0),
@@ -418,7 +417,7 @@ mod tests {
             })
         );
         assert_eq!(
-            one_lane.get(1).map(|e| e.1),
+            one_lane.get(1).map(|err| err.1),
             Some(Eta {
                 start_ms: Some(6_000.0),
                 done_ms: Some(16_000.0),
@@ -426,7 +425,7 @@ mod tests {
             })
         );
         assert_eq!(
-            one_lane.get(2).map(|e| e.1),
+            one_lane.get(2).map(|err| err.1),
             Some(Eta {
                 start_ms: Some(16_000.0),
                 done_ms: Some(26_000.0),
@@ -434,20 +433,23 @@ mod tests {
             })
         );
 
-        let two_lanes = etas(&run, &wait, &s, 2, 4_000);
-        assert_eq!(two_lanes.get(1).and_then(|e| e.1.start_ms), Some(0.0));
-        assert_eq!(two_lanes.get(2).and_then(|e| e.1.start_ms), Some(6_000.0));
+        let two_lanes = etas(&run, &wait, &string, 2, 4_000);
+        assert_eq!(two_lanes.get(1).and_then(|err| err.1.start_ms), Some(0.0));
+        assert_eq!(
+            two_lanes.get(2).and_then(|err| err.1.start_ms),
+            Some(6_000.0)
+        );
     }
 
     #[test]
     fn an_unknown_run_blocks_every_later_start() {
-        let s = store(&[10_000.0]);
+        let string = store(&[10_000.0]);
         let run = [ticket(1, "unknown", Some(0))];
         let wait = [ticket(2, "build", None)];
-        let e = etas(&run, &wait, &s, 1, 1_000);
+        let err = etas(&run, &wait, &string, 1, 1_000);
 
         assert_eq!(
-            e.first().map(|e| e.1),
+            err.first().map(|err| err.1),
             Some(Eta {
                 start_ms: Some(0.0),
                 done_ms: None,
@@ -455,7 +457,7 @@ mod tests {
             })
         );
         assert_eq!(
-            e.get(1).map(|e| e.1),
+            err.get(1).map(|err| err.1),
             Some(Eta {
                 start_ms: None,
                 done_ms: None,

@@ -1,12 +1,11 @@
 //! Model build cost: the p50 of parse, build and serialize over a fixed input, for a sidebar of 25 workspaces, a
 //! list of 50 PRs and a ring of 50 turns. The TypeScript figures for the same inputs come from `bun tools/bench-gui-model.ts`.
-#![allow(clippy::print_stdout, reason = "a command-line example")]
-
+use std::io::Write as _;
 use std::time::Instant;
 
-use ob_view::prs::{PrsInput, prs};
-use ob_view::sidebar::{SidebarInput, sidebar};
-use ob_view::turns::{TurnsInput, turns};
+use ob_view::prs::{self, prs};
+use ob_view::sidebar::{self, sidebar};
+use ob_view::turns::{self, turns};
 use serde::{Serialize, de::DeserializeOwned};
 
 const WORKSPACES: usize = 25;
@@ -15,15 +14,15 @@ const ROWS: usize = 50;
 
 fn object(entry: impl Fn(usize) -> String) -> String {
     let body: Vec<String> = (0..WORKSPACES)
-        .map(|n| format!(r#""ws{n}":{}"#, entry(n)))
+        .map(|name| format!(r#""ws{name}":{}"#, entry(name)))
         .collect();
     format!("{{{}}}", body.join(","))
 }
 
 fn input_text() -> String {
-    let state = object(|n| {
+    let state = object(|name| {
         format!(
-            r#"{{"created":"2026-01-01T00:00:00.000Z","repos":{{"app":{{"branch":"feat/{n}-x","pr":{n}}},"lib":{{}}}}}}"#
+            r#"{{"created":"2026-01-01T00:00:00.000Z","repos":{{"app":{{"branch":"feat/{name}-x","pr":{name}}},"lib":{{}}}}}}"#
         )
     });
     let agents = object(|_| {
@@ -37,9 +36,9 @@ fn input_text() -> String {
 
 fn prs_text() -> String {
     let rows: Vec<String> = (0..ROWS)
-        .map(|n| {
+        .map(|name| {
             format!(
-                r#"{{"repo":"app","number":{n},"title":"feat: x {n}","url":"https://example.test/app/pull/{n}","author":"dev","draft":false,"updatedAt":"2026-01-04T00:00:00Z","mergeable":"MERGEABLE","humanThreads":1,"branch":"feat/b","base":"main","ci":"success","decision":"APPROVED"}}"#
+                r#"{{"repo":"app","number":{name},"title":"feat: x {name}","url":"https://example.test/app/pull/{name}","author":"dev","draft":false,"updatedAt":"2026-01-04T00:00:00Z","mergeable":"MERGEABLE","humanThreads":1,"branch":"feat/b","base":"main","ci":"success","decision":"APPROVED"}}"#
             )
         })
         .collect();
@@ -52,9 +51,9 @@ fn prs_text() -> String {
 fn turns_text() -> String {
     let files = r#"[{"repo":"app","path":"src/a.ts","added":3,"deleted":1},{"repo":"app","path":"src/b.ts","added":9,"deleted":2},{"repo":"lib","path":"x.ts","added":1,"deleted":0},{"repo":"lib","path":"y.ts","added":4,"deleted":4},{"repo":"app","path":"z.ts","added":2,"deleted":2}]"#;
     let ring: Vec<String> = (0..ROWS)
-        .map(|n| {
+        .map(|name| {
             format!(
-                r#"{{"at":{n},"start":{{"app":"abc","lib":"def"}},"end":{{"app":"123","lib":"456"}},"prompt":"fix the bug {n}","endedAt":{n},"files":{files}}}"#
+                r#"{{"at":{name},"start":{{"app":"abc","lib":"def"}},"end":{{"app":"123","lib":"456"}},"prompt":"fix the bug {name}","endedAt":{name},"files":{files}}}"#
             )
         })
         .collect();
@@ -73,7 +72,7 @@ fn measure<In: DeserializeOwned, Out: Serialize>(
         let out =
             serde_json::from_str::<In>(text).map(|input| serde_json::to_string(&build(input)));
         micros.push(start.elapsed().as_micros());
-        bytes = out.map_or(0, |text| text.map_or(0, |s| s.len()));
+        bytes = out.map_or(0, |text| text.map_or(0, |string| string.len()));
     }
     micros.sort_unstable();
     (
@@ -83,24 +82,29 @@ fn measure<In: DeserializeOwned, Out: Serialize>(
     )
 }
 
-fn main() {
+fn main() -> std::io::Result<()> {
     let rows = [
         (
             "sidebar, 25 workspaces",
-            measure(&input_text(), |i: SidebarInput| sidebar(&i)),
+            measure(&input_text(), |index: sidebar::Input| sidebar(&index)),
         ),
         ("prs, 50 rows", measure(&prs_text(), prs_of)),
         ("turns, 50 turns", measure(&turns_text(), turns_of)),
     ];
+    let mut out = std::io::stdout().lock();
     for (label, (p50, p95, bytes)) in rows {
-        println!("{label}: p50 {p50} us, p95 {p95} us, {bytes} bytes out");
+        writeln!(
+            out,
+            "{label}: p50 {p50} us, p95 {p95} us, {bytes} bytes out"
+        )?;
     }
+    Ok(())
 }
 
-fn prs_of(input: PrsInput) -> ob_proto::gui::Prs {
+fn prs_of(input: prs::Input) -> ob_proto::gui::Prs {
     prs(input)
 }
 
-fn turns_of(input: TurnsInput) -> ob_proto::gui::Turns {
+fn turns_of(input: turns::Input) -> ob_proto::gui::Turns {
     turns(input)
 }

@@ -5,7 +5,7 @@ default: check
 check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
-config_tests := "test/config-corpus.test.ts test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
+config_tests := "test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
 
 # Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
 macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/check-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts"
@@ -20,9 +20,10 @@ test *args:
 
 lint:
     bun run lint
+    bun run dead-exports
 
 lint-skills:
-    bun src/cli.ts skills lint plugin plugin-review
+    cargo run --locked -q -p ob -- skills lint plugin plugin-review
 
 lint-config:
     cargo build --locked -p ob-hook
@@ -38,7 +39,7 @@ build:
     bun .build-check/cli.js help > /dev/null
     rm -rf .build-check
 
-# The check-queue e2e suite against the Rust `ob` binary: `ob` runs `check` itself (OVERBRIDGE_RUST_CLI=on) and execs the TypeScript CLI for the rest.
+# The check-queue e2e suite against the Rust `ob` binary: `ob` runs `check` itself and execs the TypeScript CLI for the rest.
 rust-e2e-check:
     cargo build --release --locked -p ob
     OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-queue.test.ts
@@ -55,8 +56,10 @@ test-unit-all: (test-unit "1") (test-unit "2")
 test-e2e-check:
     bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
 
+# Drives the Rust `ob` binary: it runs the lifecycle commands it ported and execs the TypeScript CLI for the rest.
 test-e2e-workspace:
-    bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts
 
 test-e2e-misc:
     bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts test/e2e-shell.test.ts
@@ -104,30 +107,8 @@ rs-arch:
 rs-fixture:
     bash xtask/fixtures/run.sh
 
-# Old names, kept while sibling branches still use them; drop once they have merged.
-alias rust-test := rs-test
-alias rust-fmt := rs-fmt
-alias rust-lint := rs-clippy
-alias rust-deny := rs-deny
-
-# Differential run of crates/ob-shellview against the TypeScript shell-view and bash-pattern: zero mismatches expected (not in CI; the committed corpus is).
-rust-shellview-diff count="1000000" seed="1":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cargo build --release --locked -p ob-shellview --example diff
-    bun tools/shellview-corpus.ts --seed {{seed}} --count {{count}} | target/release/examples/diff
-
-# Re-record the committed corpus from the TypeScript implementation (after a deliberate change to shell-view.ts or bash-pattern.ts, with the Rust port in step).
-rust-shellview-corpus:
-    bun tools/shellview-corpus.ts --cases proto/fixtures/shellview/pinned.jsonl --seed 1 --count 1200 > proto/fixtures/shellview/corpus.jsonl
-
-# Re-record crates/ob-turn's corpus from the TypeScript turn, usage and context code (after a deliberate change to it, with the Rust port in step).
-rust-turn-corpus:
-    bun tools/turn-corpus.ts
-
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture
-alias rust-check := rs-check
 
 # Time the hook commands over the synthetic corpus, A/B alternating, cold and warm; JSON on stdout.
 # Options: --n 500 --a "<cmd>" --b "<cmd>" --only pre-bash,stop --temps cold,warm --wrapper <overbridge> --table
@@ -137,16 +118,6 @@ bench-hooks *args:
 # `status` wall time, TypeScript against the `ob` binary (`cargo build --release -p ob` first)
 bench-status *args:
     bun tools/bench-status.ts {{args}}
-
-# TypeScript computeViews against `ob-history perf` over seeded history (needs `cargo build --release -p ob-history`).
-bench-perf *args:
-    TZ=UTC bun tools/bench-perf-views.ts {{args}}
-
-# Re-record proto/fixtures from the TypeScript implementation and regenerate proto/schemas from ob-proto; review the diff.
-proto-record:
-    bun tools/record-fixtures.ts
-    bun tools/gui-fixtures.ts
-    OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto
 
 # Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
 mcp-rss:

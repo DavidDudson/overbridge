@@ -55,7 +55,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         (
             // a loop keyword in command position, a `do` and a `sleep` somewhere (a poll, not a plain loop over items), and a gh read or run after it
             concat!(cmd!(), r"(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b").to_owned(),
-            "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr-checks` reads the checks once".to_owned(),
+            "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr checks` reads the checks once".to_owned(),
         ),
         (
             concat!(gh_stack!(), r"checkout\b").to_owned(),
@@ -100,7 +100,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
 
     rules
         .into_iter()
-        .map(|(p, reason)| (re(&p, ""), reason))
+        .map(|(path, reason)| (re(&path, ""), reason))
         .collect()
 });
 
@@ -152,7 +152,7 @@ mod tests {
     fn blocked(cmd: &str) -> bool {
         let view = ob_shellview::shell_view(cmd);
 
-        BASH_RULES.iter().any(|(r, _)| is_match(r, &view))
+        BASH_RULES.iter().any(|(rule, _)| is_match(rule, &view))
     }
 
     #[rstest]

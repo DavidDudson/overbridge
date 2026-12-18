@@ -80,6 +80,31 @@ function closeOf(text: string, from: number): number {
   return text.length;
 }
 
+/** What `walk` multiplies by and looks fragments up in. */
+interface WalkCtx {
+  mult: number;
+  ids: number;
+  fragments: ReadonlyMap<string, string>;
+}
+
+/** The cost of one field: a fragment spread costs its fragment, a paged or id-keyed field costs its page and what is inside it. */
+function fieldCost(head: string, args: string, inner: string, ctx: WalkCtx): number {
+  const { mult, ids, fragments } = ctx;
+
+  if (head.startsWith("...") && !/^\.\.\.\s*on\s/.test(head)) {
+    const spread = /^\.\.\.\s*(\w+)$/.exec(head)?.[1];
+
+    return spread && fragments.has(spread) ? walk(fragments.get(spread)!, mult, ids, fragments) : 0;
+  }
+
+  const count = /\b(?:first|last):\s*(\d+)/.exec(args)?.[1];
+  const byIds = /\bids:\s*\$/.test(args);
+
+  if (count || byIds) return mult + walk(inner, mult * (byIds ? ids : Number(count)), ids, fragments);
+
+  return inner ? walk(inner, mult, ids, fragments) : 0;
+}
+
 function walk(text: string, mult: number, ids: number, fragments: ReadonlyMap<string, string>): number {
   const trimmed = text.trim();
   const body = trimmed.startsWith("{") ? trimmed.slice(1, trimmed.endsWith("}") ? -1 : undefined) : trimmed;
@@ -88,13 +113,8 @@ function walk(text: string, mult: number, ids: number, fragments: ReadonlyMap<st
   let i = 0;
 
   while (i < body.length) {
-    if (/[\s}]/.test(body[i]!)) {
-      i++;
-      continue;
-    }
-
     re.lastIndex = i;
-    const m = re.exec(body);
+    const m = /[\s}]/.test(body[i]!) ? null : re.exec(body);
 
     if (!m) {
       i++;
@@ -113,22 +133,7 @@ function walk(text: string, mult: number, ids: number, fragments: ReadonlyMap<st
       i = Math.min(end + 1, body.length);
     }
 
-    const spread = /^\.\.\.\s*(\w+)$/.exec(head)?.[1];
-
-    if (head.startsWith("...") && !/^\.\.\.\s*on\s/.test(head)) {
-      if (spread && fragments.has(spread)) total += walk(fragments.get(spread)!, mult, ids, fragments);
-
-      continue;
-    }
-
-    const count = /\b(?:first|last):\s*(\d+)/.exec(args)?.[1];
-    const byIds = /\bids:\s*\$/.test(args);
-
-    if (count || byIds) {
-      total += mult + walk(inner, mult * (byIds ? ids : Number(count)), ids, fragments);
-    } else if (inner) {
-      total += walk(inner, mult, ids, fragments);
-    }
+    total += fieldCost(head, args, inner, { mult, ids, fragments });
   }
 
   return total;
@@ -181,23 +186,27 @@ class World {
     const at = this.script.startMs + e.at;
     const node = e.pr === undefined ? undefined : this.nodes[e.pr];
 
-    if (node && e.updatedAt) node.updatedAt = e.updatedAt;
-
-    if (node && e.rollup) {
-      const commit = node.commits.nodes[0]!.commit;
-      commit.statusCheckRollup = { ...commit.statusCheckRollup, state: e.rollup };
-    }
-
-    if (node && e.notify) this.feed.push({ updated_at: e.updatedAt ?? "", repo: "o/r", number: node.number });
-
-    if (node && e.hint) {
-      mkdirSync(this.hintDir, { recursive: true });
-      writeFileSync(join(this.hintDir, "watch-hints.jsonl"), JSON.stringify({ repo: "o/r", at, numbers: [node.number], event: "pull_request", delivery: `d${this.next}` }) + "\n", { flag: "a" });
-    }
+    if (node) this.applyToNode(node, e, at);
 
     for (let i = 0; i < (e.burst ?? 0); i++) this.feed.push({ updated_at: e.burstAt ?? "", repo: "x/y", number: 100 + i });
 
     if (e.notify || e.burst) this.version++;
+  }
+
+  private applyToNode(node: PrNode, e: DayEvent, at: number): void {
+    if (e.updatedAt) node.updatedAt = e.updatedAt;
+
+    if (e.rollup) {
+      const commit = node.commits.nodes[0]!.commit;
+      commit.statusCheckRollup = { ...commit.statusCheckRollup, state: e.rollup };
+    }
+
+    if (e.notify) this.feed.push({ updated_at: e.updatedAt ?? "", repo: "o/r", number: node.number });
+
+    if (e.hint) {
+      mkdirSync(this.hintDir, { recursive: true });
+      writeFileSync(join(this.hintDir, "watch-hints.jsonl"), JSON.stringify({ repo: "o/r", at, numbers: [node.number], event: "pull_request", delivery: `d${this.next}` }) + "\n", { flag: "a" });
+    }
   }
 
   hintDir = "";

@@ -10,16 +10,13 @@ on:
   # Rerun a release by hand from main after a failed run.
   workflow_dispatch:
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
+# No workflow-level concurrency: a group there queues one pending run and cancels the older ones,
+# so every merged commit but the last showed "cancelled". CI runs per commit, in full. Only the
+# publish job below is serialised; semantic-release releases every commit since the last tag, so a
+# superseded publish loses nothing.
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
-    with:
-      # PRs keep the macOS leg. A macOS runner shortage must not block a release.
-      macos: false
 
   release:
     needs: ci
@@ -27,6 +24,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: release
+      cancel-in-progress: false
     permissions:
       contents: write # tag + GitHub release
       packages: write # npm publish to GitHub Packages

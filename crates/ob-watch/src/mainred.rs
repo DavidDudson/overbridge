@@ -25,10 +25,11 @@ pub enum MainRedError {
 }
 
 fn is_slug(text: &str) -> bool {
-    let part = |p: &str| {
-        !p.is_empty()
-            && p.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    let part = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
     };
     text.split_once('/')
         .is_some_and(|(owner, name)| part(owner) && part(name))
@@ -40,25 +41,26 @@ fn wanted(slugs: &[String]) -> Vec<&str> {
     slugs
         .iter()
         .map(String::as_str)
-        .filter(|s| is_slug(s) && seen.insert(*s))
+        .filter(|slug| is_slug(slug) && seen.insert(*slug))
         .collect()
 }
 
-fn alias(i: usize) -> String {
-    format!("r{i}")
+fn alias(index: usize) -> String {
+    format!("r{index}")
 }
 
 /// The query for the default branch's latest checks of each of `slugs`; a slug that is not `owner/name` is left out.
+#[must_use]
 pub fn main_red_query(slugs: &[String]) -> String {
     let repos = slugs
         .iter()
-        .filter(|s| is_slug(s))
+        .filter(|slug| is_slug(slug))
         .enumerate()
-        .map(|(i, slug)| {
+        .map(|(index, slug)| {
             let (owner, name) = slug.split_once('/').unwrap_or_default();
             format!(
                 "{}{BEFORE_OWNER}{owner}{BEFORE_NAME}{name}{AFTER_NAME}",
-                alias(i)
+                alias(index)
             )
         })
         .collect::<Vec<_>>()
@@ -71,6 +73,9 @@ fn text(node: &Value, key: &str) -> Option<String> {
 }
 
 /// The red checks of each repo in a reply; a repo the reply does not show (no access, no default branch) is absent.
+///
+/// # Errors
+/// [`MainRedError::NotJson`] when `out` is not JSON, [`MainRedError::NoData`] when the reply has no `data` object.
 pub fn parse_main_red(
     out: &str,
     slugs: &[String],
@@ -80,32 +85,32 @@ pub fn parse_main_red(
         .ok_or(MainRedError::NotJson)?;
     let data = body
         .get("data")
-        .filter(|d| d.is_object())
+        .filter(|node| node.is_object())
         .ok_or(MainRedError::NoData)?;
     Ok(slugs
         .iter()
-        .filter(|s| is_slug(s))
+        .filter(|slug| is_slug(slug))
         .enumerate()
-        .filter_map(|(i, slug)| {
-            let reference = data.get(alias(i))?.get("defaultBranchRef")?;
-            let branch = text(reference, "name").filter(|b| !b.is_empty())?;
+        .filter_map(|(index, slug)| {
+            let reference = data.get(alias(index))?.get("defaultBranchRef")?;
+            let branch = text(reference, "name").filter(|branch| !branch.is_empty())?;
             let rollup = reference
                 .get("target")?
                 .get("statusCheckRollup")
-                .filter(|r| r.is_object())?;
+                .filter(|reference| reference.is_object())?;
             let contexts: Vec<CheckContext> = rollup
                 .get("contexts")
-                .and_then(|c| c.get("nodes"))
+                .and_then(|ctx| ctx.get("nodes"))
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter(|n| n.is_object())
-                .map(|n| CheckContext {
-                    name: text(n, "name"),
-                    context: text(n, "context"),
-                    status: text(n, "status"),
-                    conclusion: text(n, "conclusion"),
-                    state: text(n, "state"),
+                .filter(|node| node.is_object())
+                .map(|node| CheckContext {
+                    name: text(node, "name"),
+                    context: text(node, "context"),
+                    status: text(node, "status"),
+                    conclusion: text(node, "conclusion"),
+                    state: text(node, "state"),
                 })
                 .collect();
             Some((
@@ -119,7 +124,9 @@ pub fn parse_main_red(
         .collect())
 }
 
-/// The red checks of each of `slugs`' default branches; empty when GitHub could not be read, so nothing is claimed red.
+/// The red checks of each of `slugs`' default branches.
+///
+/// Empty when GitHub could not be read, so nothing is claimed red.
 /// `run` sends one query through `gh api graphql` and returns what it printed (it prints the other repos even when one errors).
 pub fn read_main_red(
     slugs: &[String],
@@ -140,7 +147,7 @@ mod tests {
     use serde_json::json;
 
     fn slugs(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| (*s).to_owned()).collect()
+        list.iter().map(|slug| (*slug).to_owned()).collect()
     }
 
     #[test]
@@ -214,8 +221,8 @@ mod tests {
             BTreeMap::new()
         );
         let mut asked = Vec::new();
-        let got = read_main_red(&slugs(&["o/a", "o/a"]), |q| {
-            asked.push(q.to_owned());
+        let got = read_main_red(&slugs(&["o/a", "o/a"]), |query| {
+            asked.push(query.to_owned());
             "error: HTTP 502".to_owned()
         });
         assert_eq!(got, BTreeMap::new());

@@ -104,23 +104,24 @@ mod parity {
             + "\n"
     }
 
-    fn refresh(env: &Env, vars: &[(&str, &str)], args: &[&str]) -> (Exit, Vec<String>) {
+    fn refresh(env: &Env, vars: &[(&str, &str)]) -> (Exit, Vec<String>) {
         let vars: Vec<(String, String)> = vars
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
-        let mut log = Vec::new();
-        let exit = run_with(
+        let (exit, line) = run_with(
             env,
             &Committed,
             &Scripts,
-            &|k| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()),
+            &|key| {
+                vars.iter()
+                    .find(|(count, _)| count == key)
+                    .map(|(_, value)| value.clone())
+            },
             &|| 1_800_000_000_000,
-            args,
-            &mut |line| log.push(line.to_owned()),
         );
 
-        (exit, log)
+        (exit, line.into_iter().collect())
     }
 
     fn expected(name: &str) -> String {
@@ -131,9 +132,9 @@ mod parity {
     fn the_cache_the_values_and_the_log_are_what_typescript_writes() {
         let (dir, env) = root();
         let config = dir.path().join("gh");
-        let (exit, log) = refresh(&env, &[("GH_CONFIG_DIR", config.to_str().unwrap())], &[]);
+        let (exit, log) = refresh(&env, &[("GH_CONFIG_DIR", config.to_str().unwrap())]);
         let meta = env.meta();
-        let read = |f: &str| unclocked(&std::fs::read_to_string(meta.join(f)).unwrap());
+        let read = |file: &str| unclocked(&std::fs::read_to_string(meta.join(file)).unwrap());
 
         assert_eq!(exit, Exit::Code(0));
         assert_eq!(format!("{}\n", log.join("\n")), expected("stderr.txt"));
@@ -142,19 +143,28 @@ mod parity {
     }
 
     #[test]
-    fn a_gh_token_or_a_stray_argument_is_left_to_typescript_with_nothing_written() {
-        let (_dir, env) = root();
-        let before = std::fs::read_to_string(env.meta().join("worklist.json")).unwrap();
+    fn a_gh_token_names_the_account_by_bun_hash() {
+        let (dir, env) = root();
+        let config = dir.path().join("gh");
+        let (exit, log) = refresh(
+            &env,
+            &[
+                ("GH_CONFIG_DIR", config.to_str().unwrap()),
+                ("GH_TOKEN", "t"),
+            ],
+        );
+        let meta = env.meta();
+        let read = |file: &str| unclocked(&std::fs::read_to_string(meta.join(file)).unwrap());
+        let expected_token = |name: &str| {
+            std::fs::read_to_string(fixture().join("expected-token").join(name)).unwrap()
+        };
 
+        assert_eq!(exit, Exit::Code(0));
         assert_eq!(
-            refresh(&env, &[("GH_TOKEN", "t")], &[]),
-            (Exit::Fallback, vec![])
+            format!("{}\n", log.join("\n")),
+            expected_token("stderr.txt")
         );
-        assert_eq!(refresh(&env, &[], &["--force"]), (Exit::Fallback, vec![]));
-        assert_eq!(
-            std::fs::read_to_string(env.meta().join("worklist.json")).unwrap(),
-            before
-        );
-        assert_eq!(env.meta().join("values.json").exists(), false);
+        assert_eq!(read("worklist.json"), expected_token("worklist.json"));
+        assert_eq!(read("values.json"), expected_token("values.json"));
     }
 }

@@ -47,7 +47,7 @@ impl State {
             Self::End,
         ]
         .into_iter()
-        .find(|s| s.as_str() == text)
+        .find(|known| known.as_str() == text)
     }
 
     /// A recorded state older than this is dropped (`STALE_MS`); `end` never goes stale.
@@ -55,7 +55,7 @@ impl State {
         match self {
             Self::Busy => Some(10 * 60_000),
             Self::End => None,
-            _ => Some(24 * 3_600_000),
+            Self::Empty | Self::Idle | Self::Done | Self::Waiting => Some(24 * 3_600_000),
         }
     }
 }
@@ -79,10 +79,10 @@ pub(crate) fn agent_file(meta: &Path, ws: &str) -> PathBuf {
 
 /// Whether a notification means Claude is blocked on the user; a Claude too old to send a type is judged by its message.
 pub(crate) fn is_blocking(kind: Option<&str>, message: Option<&str>) -> bool {
-    match kind {
-        Some(kind) => BLOCKING.contains(&kind),
-        None => !message.is_some_and(|m| test(&IDLE_MESSAGE, m)),
-    }
+    kind.map_or_else(
+        || !message.is_some_and(|text| test(&IDLE_MESSAGE, text)),
+        |kind| BLOCKING.contains(&kind),
+    )
 }
 
 /// The state `event` records given the session's current state; `None` leaves the file alone.
@@ -117,13 +117,13 @@ pub(crate) fn waiting_tool(input: &Value) -> Option<String> {
     let message = str_field(input, "message").unwrap_or("");
     let named = PERMISSION_TOOL
         .find(message)
-        .and_then(|m| group(&m, message, 1))
+        .and_then(|found| group(&found, message, 1))
         .map(str::to_owned);
 
     [str_field(input, "tool_name").map(str::to_owned), named]
         .into_iter()
         .flatten()
-        .find(|t| is_tool_name(t))
+        .find(|tool| is_tool_name(tool))
 }
 
 /// What a write changes about the card besides its state.
@@ -133,6 +133,10 @@ pub(crate) struct Activity<'a> {
     pub action: Option<&'a Call>,
     /// Background shells of the session (a finished turn only).
     pub bg: &'a [u32],
+    /// Why the session ended (an `End` only).
+    pub end_reason: Option<&'a str>,
+    /// The tool the card is waiting on.
+    pub tool: Option<&'a str>,
 }
 
 /// What a hook event does to the card's goal: a prompt sets the one it states or clears it.
@@ -168,8 +172,8 @@ pub(crate) fn activity_action(event: &str, input: &Value) -> Option<Call> {
     }
 }
 
-fn number(v: &Value, key: &str) -> Option<u64> {
-    v.get(key).and_then(Value::as_u64)
+fn number(value: &Value, key: &str) -> Option<u64> {
+    value.get(key).and_then(Value::as_u64)
 }
 
 fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
@@ -178,13 +182,14 @@ fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
         return false;
     };
 
-    entries.flatten().any(|e| {
-        e.metadata()
-            .and_then(|m| m.modified())
+    entries.flatten().any(|entry| {
+        entry
+            .metadata()
+            .and_then(|modified_meta| modified_meta.modified())
             .ok()
-            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .and_then(|d| u64::try_from(d.as_millis()).ok())
-            .is_some_and(|m| now.saturating_sub(m) < SUBAGENT_MAX_MS)
+            .and_then(|modified_at| modified_at.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+            .is_some_and(|modified_meta| now.saturating_sub(modified_meta) < SUBAGENT_MAX_MS)
     })
 }
 
@@ -209,92 +214,121 @@ struct Kept {
     action_since: Option<u64>,
 }
 
+/// What the agent file held before a write: its goal and call, and whether it already recorded the state being written.
+struct Prior {
+    same_state: bool,
+    at: u64,
+    since: Option<u64>,
+    bg: bool,
+    goal: Option<String>,
+    action: Option<String>,
+    action_since: Option<u64>,
+}
+
+impl Prior {
+    fn read(file: &Path, state: State) -> Self {
+        let old: Option<Value> = fs::read(file)
+            .ok()
+            .and_then(|block| serde_json::from_slice(&block).ok())
+            .filter(Value::is_object);
+        let same = old
+            .as_ref()
+            .filter(|old| old.get("state").and_then(Value::as_str) == Some(state.as_str()));
+        let at = same.and_then(|old| number(old, "at")).unwrap_or(0);
+
+        Self {
+            same_state: same.is_some(),
+            at,
+            since: same.map(|old| number(old, "since").unwrap_or(at)),
+            bg: same.is_some_and(|old| {
+                old.get("bg")
+                    .and_then(Value::as_array)
+                    .is_some_and(|background| !background.is_empty())
+            }),
+            goal: old
+                .as_ref()
+                .and_then(|old| str_field(old, "goal"))
+                .map(str::to_owned),
+            action: old
+                .as_ref()
+                .and_then(|old| str_field(old, "action"))
+                .map(str::to_owned),
+            action_since: old.as_ref().and_then(|old| number(old, "actionSince")),
+        }
+    }
+
+    /// Whether writing `kept` and `activity` would repeat what the file holds, moments after it was written.
+    fn repeats(&self, kept: &Kept, activity: &Activity<'_>, now: u64) -> bool {
+        let new_call = matches!(activity.action, Some(Call::Set(_)));
+
+        self.same_state
+            && !self.bg
+            && activity.bg.is_empty()
+            && !new_call
+            && now.saturating_sub(self.at) < REWRITE_MS
+            && kept.goal == self.goal
+            && kept.action == self.action
+    }
+}
+
+/// The goal and call to write: a new one, none, or the old one when `keeps` (a busy or waiting state).
+fn kept_activity(activity: &Activity<'_>, keeps: bool, prior: &Prior, now: u64) -> Kept {
+    Kept {
+        goal: match activity.goal {
+            None => prior.goal.clone().filter(|_| keeps),
+            Some(Goal::Set(set)) => Some(set.clone()),
+            Some(Goal::Clear) => None,
+        },
+        action: match activity.action {
+            None => prior.action.clone().filter(|_| keeps),
+            Some(Call::Set(set)) => Some(set.clone()),
+            Some(Call::Clear) => None,
+        },
+        action_since: match activity.action {
+            None => prior
+                .action_since
+                .filter(|_| keeps && prior.action.is_some()),
+            Some(Call::Set(_)) => Some(now),
+            Some(Call::Clear) => None,
+        },
+    }
+}
+
+/// Records the goal and call of `kept`, each only when it is not empty.
+fn insert_kept(record: &mut Map<String, Value>, kept: Kept) {
+    if let Some(goal) = kept.goal.filter(|goal| !goal.is_empty()) {
+        record.insert("goal".into(), goal.into());
+    }
+
+    if let Some(action) = kept.action.filter(|action| !action.is_empty()) {
+        record.insert("action".into(), action.into());
+
+        if let Some(since) = kept.action_since {
+            record.insert("actionSince".into(), since.into());
+        }
+    }
+}
+
 /// Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 pub(crate) fn record_state(
     meta: &Path,
     ws: &str,
     state: State,
     now: u64,
-    end_reason: Option<&str>,
-    tool: Option<&str>,
     activity: &Activity<'_>,
 ) -> std::io::Result<()> {
-    let (goal, action, bg) = (activity.goal, activity.action, activity.bg);
+    let Activity {
+        bg,
+        end_reason,
+        tool,
+        ..
+    } = *activity;
     let file = agent_file(meta, ws);
-    let old: Option<Value> = fs::read(&file)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .filter(Value::is_object);
-    let same = old
-        .as_ref()
-        .filter(|o| o.get("state").and_then(Value::as_str) == Some(state.as_str()));
-    let old_at = same.and_then(|o| number(o, "at")).unwrap_or(0);
-    let since = same.map_or(now, |o| number(o, "since").unwrap_or(old_at));
-    let old_bg = same.is_some_and(|o| {
-        o.get("bg")
-            .and_then(Value::as_array)
-            .is_some_and(|b| !b.is_empty())
-    });
-    let old_goal = old
-        .as_ref()
-        .and_then(|o| str_field(o, "goal"))
-        .map(str::to_owned);
-    let old_action = old
-        .as_ref()
-        .and_then(|o| str_field(o, "action"))
-        .map(str::to_owned);
-    let old_action_since = old.as_ref().and_then(|o| number(o, "actionSince"));
-
+    let prior = Prior::read(&file, state);
     let keeps = matches!(state, State::Busy | State::Waiting);
-    let kept = Kept {
-        goal: match goal {
-            None => {
-                if keeps {
-                    old_goal.clone()
-                } else {
-                    None
-                }
-            }
-            Some(Goal::Set(set)) => Some(set.clone()),
-            Some(Goal::Clear) => None,
-        },
-        action: match action {
-            None => {
-                if keeps {
-                    old_action.clone()
-                } else {
-                    None
-                }
-            }
-            Some(Call::Set(set)) => Some(set.clone()),
-            Some(Call::Clear) => None,
-        },
-        action_since: match action {
-            None => {
-                if keeps && old_action.is_some() {
-                    old_action_since
-                } else {
-                    None
-                }
-            }
-            Some(Call::Set(_)) => Some(now),
-            Some(Call::Clear) => None,
-        },
-    };
-    let new_call = matches!(action, Some(Call::Set(_)));
+    let kept = kept_activity(activity, keeps, &prior, now);
 
-    if same.is_some()
-        && !old_bg
-        && bg.is_empty()
-        && !new_call
-        && now.saturating_sub(old_at) < REWRITE_MS
-        && kept.goal == old_goal
-        && kept.action == old_action
-    {
+    if prior.repeats(&kept, activity, now) {
         return Ok(());
     }
 
@@ -306,23 +340,13 @@ pub(crate) fn record_state(
 
     record.insert("state".into(), state.as_str().into());
     record.insert("at".into(), now.into());
-    record.insert("since".into(), since.into());
+    record.insert("since".into(), prior.since.unwrap_or(now).into());
 
     if let Some(tool) = tool {
         record.insert("tool".into(), tool.into());
     }
 
-    if let Some(goal) = kept.goal.filter(|g| !g.is_empty()) {
-        record.insert("goal".into(), goal.into());
-    }
-
-    if let Some(action) = kept.action.filter(|a| !a.is_empty()) {
-        record.insert("action".into(), action.into());
-
-        if let Some(since) = kept.action_since {
-            record.insert("actionSince".into(), since.into());
-        }
-    }
+    insert_kept(&mut record, kept);
 
     if !bg.is_empty() {
         record.insert("bg".into(), bg.iter().copied().collect());
@@ -382,8 +406,6 @@ mod tests {
             "w",
             State::Busy,
             now,
-            None,
-            None,
             &Activity {
                 action,
                 ..Activity::default()

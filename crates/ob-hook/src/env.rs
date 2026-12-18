@@ -4,9 +4,6 @@ use std::path::{Path, PathBuf};
 
 use ob_guard::Agent;
 
-/// The environment variable that forces TypeScript whatever the config says.
-pub const KILL_SWITCH: &str = "OVERBRIDGE_NO_RUST";
-
 /// The environment variable naming the TypeScript CLI to run: a program and its leading arguments, split on spaces.
 const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
 
@@ -69,37 +66,35 @@ pub struct Env {
 }
 
 fn flag(get: &dyn Fn(&str) -> Option<String>, name: &str) -> bool {
-    get(name).is_some_and(|v| !v.is_empty())
-}
-
-fn legacy(get: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
-    get(&format!("OVERBRIDGE_{name}")).or_else(|| get(&format!("WS_{name}")))
+    get(name).is_some_and(|value| !value.is_empty())
 }
 
 impl Env {
     /// Read the environment through `get`; `home` is the user's home folder.
     pub fn from_vars(get: &dyn Fn(&str) -> Option<String>, home: &Path) -> Self {
-        let dir = legacy(get, "ROOT").map_or_else(|| home.join("workspaces"), PathBuf::from);
+        let dir = get("OVERBRIDGE_ROOT").map_or_else(|| home.join("workspaces"), PathBuf::from);
         let ts_cli: Vec<String> = get(TS_CLI_VAR)
-            .filter(|v| !v.is_empty())
+            .filter(|value| !value.is_empty())
             .unwrap_or_else(|| DEFAULT_TS_CLI.to_owned())
             .split(' ')
             .map(str::to_owned)
             .collect();
-        let self_cmd = legacy(get, "SELF").filter(|v| !v.is_empty()).map_or_else(
-            || ts_cli.clone(),
-            |v| v.split(' ').map(str::to_owned).collect(),
-        );
+        let self_cmd = get("OVERBRIDGE_SELF")
+            .filter(|value| !value.is_empty())
+            .map_or_else(
+                || ts_cli.clone(),
+                |value| value.split(' ').map(str::to_owned).collect(),
+            );
 
         Self {
             root: std::fs::canonicalize(&dir).unwrap_or(dir),
-            name: legacy(get, "NAME").filter(|v| !v.is_empty()),
-            tab: get("OVERBRIDGE_TAB").filter(|v| !v.is_empty()),
-            timing: get("OVERBRIDGE_NO_HOOK_TIMING").is_none_or(|v| v.is_empty()),
+            name: get("OVERBRIDGE_NAME").filter(|value| !value.is_empty()),
+            tab: get("OVERBRIDGE_TAB").filter(|value| !value.is_empty()),
+            timing: get("OVERBRIDGE_NO_HOOK_TIMING").is_none_or(|value| value.is_empty()),
             off: Nudge::ALL
                 .iter()
                 .copied()
-                .filter(|n| flag(get, n.switch()))
+                .filter(|number| flag(get, number.switch()))
                 .collect(),
             home: home.to_path_buf(),
             bg_parent: get("OVERBRIDGE_BG_SESSION").as_deref() == Some("parent"),
@@ -124,11 +119,13 @@ impl Env {
     }
 
     /// The workspace or orchestration tab this hook records for.
+    #[must_use]
     pub fn ws(&self) -> Option<&str> {
         self.name.as_deref().or(self.tab.as_deref())
     }
 
     /// `<root>/.overbridge`.
+    #[must_use]
     pub fn meta(&self) -> PathBuf {
         self.root.join(".overbridge")
     }

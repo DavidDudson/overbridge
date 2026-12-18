@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ob_gh::parse_utc;
-use ob_proto::state::{CleanupCause, RemovalBlock, State, WorkspaceState};
+use ob_proto::state::{CleanupCause, RemovalBlock, State, Workspace};
 use ob_watch::is_due;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,16 @@ pub const MERGE_SWEEP_MS: u64 = 60_000;
 /// How long the first failed removal holds the sweep off; each further failure doubles it, up to [`REMOVE_RETRY_MAX_MS`].
 pub const REMOVE_RETRY_MS: u64 = 30 * 60_000;
 pub const REMOVE_RETRY_MAX_MS: u64 = 24 * 60 * 60_000;
+
+/// What the sweep knows of a workspace's agent session.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFacts {
+    /// The agent is mid-turn (or waiting on the user, or has tasks running) and has edited files this turn: it is building something,
+    /// such as the next layer of a stack. An agent that is watching, or tidying up after the merge, has edited nothing.
+    #[serde(default)]
+    pub working: bool,
+}
 
 /// What the merged-PR sweep does with one workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,61 +40,76 @@ pub enum Verdict {
 }
 
 /// Whether a recorded removal failure still holds the sweep off; an error with no time (an older build's) never does.
-pub fn error_holds(w: &WorkspaceState, now: u64) -> bool {
-    let (Some(_), Some(at)) = (&w.remove_error, &w.remove_error_at) else {
+#[must_use]
+pub fn error_holds(workspace: &Workspace, now: u64) -> bool {
+    let (Some(_), Some(at)) = (&workspace.remove_error, &workspace.remove_error_at) else {
         return false;
     };
-    let doublings = w.remove_failures.unwrap_or(1).saturating_sub(1);
+    let doublings = workspace.remove_failures.unwrap_or(1).saturating_sub(1);
     let hold = REMOVE_RETRY_MS
         .saturating_mul(2_u64.saturating_pow(u32::try_from(doublings).unwrap_or(u32::MAX)))
         .min(REMOVE_RETRY_MAX_MS);
-    parse_utc(at).is_some_and(|at| i128::from(now) - i128::from(at) < i128::from(hold))
+    parse_utc(at).is_some_and(|at| now.saturating_sub(at) < hold)
 }
 
-fn claims(w: &WorkspaceState) -> impl Iterator<Item = &ob_proto::state::Claim> {
-    w.repos
-        .values()
-        .filter(|c| c.branch.as_deref().is_some_and(|b| !b.is_empty()))
+fn claims(workspace: &Workspace) -> impl Iterator<Item = &ob_proto::state::Claim> {
+    workspace.repos.values().filter(|claim| {
+        claim
+            .branch
+            .as_deref()
+            .is_some_and(|branch| !branch.is_empty())
+    })
 }
 
 /// The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user.
-pub fn single_claim(w: &WorkspaceState) -> bool {
-    claims(w).count() == 1
+#[must_use]
+pub fn single_claim(workspace: &Workspace) -> bool {
+    claims(workspace).count() == 1
 }
 
 /// Every claimed branch has a PR, so the network check is worth making.
-pub fn every_claim_has_pr(w: &WorkspaceState) -> bool {
-    let mut claimed = claims(w).peekable();
-    claimed.peek().is_some() && claimed.all(|c| c.pr.is_some())
+#[must_use]
+pub fn every_claim_has_pr(workspace: &Workspace) -> bool {
+    let mut claimed = claims(workspace).peekable();
+    claimed.peek().is_some() && claimed.all(|claim| claim.pr.is_some())
 }
 
 /// What `verdict_for` reads of one workspace.
 #[derive(Debug, Clone, Copy)]
 pub struct VerdictInput<'a> {
     pub ws: &'a str,
-    pub workspace: &'a WorkspaceState,
+    pub workspace: &'a Workspace,
     /// Whether every claimed PR merged (`TopCache.merged` is set).
     pub merged: bool,
     pub now: u64,
     pub open_proposals: u64,
+    /// The agent session; a workspace whose agent is active is kept.
+    pub agent: AgentFacts,
 }
 
-/// Decide one workspace. Orchestration tabs, multi-claim workspaces, iceboxed ones, ones being removed and ones whose last removal
-/// failed within its backoff are kept. A busy agent does not hold a merged workspace back: removal closes its tab and stops it,
-/// once git holds nothing unsaved. `clean` is asked only once every PR has merged.
+/// Decide one workspace.
+///
+/// Orchestration tabs, multi-claim workspaces, iceboxed ones, ones being removed and ones whose last removal
+/// failed within its backoff are kept, and so is one whose agent is building something (mid-turn with edits this turn): a stack's next
+/// layer may be under way. An agent that is only watching or tidying up after the merge does not hold it back. `clean` is asked only once every PR has merged.
+///
+/// # Errors
+///
+/// Returns the [`PortError`] of `clean` when git cannot be read.
 pub fn verdict_for(
     input: &VerdictInput<'_>,
     alive: impl FnOnce(u64) -> bool,
     clean: impl FnOnce() -> Result<bool, PortError>,
 ) -> Result<Verdict, PortError> {
-    let w = input.workspace;
+    let workspace = input.workspace;
     let kept = is_orchestration_tab(input.ws)
-        || w.iceboxed.is_some()
-        || is_removing(w, input.now, alive)
-        || error_holds(w, input.now)
-        || !single_claim(w)
+        || workspace.iceboxed.is_some()
+        || is_removing(workspace, input.now, alive)
+        || error_holds(workspace, input.now)
+        || !single_claim(workspace)
         || !input.merged
-        || input.open_proposals > 0;
+        || input.open_proposals > 0
+        || input.agent.working;
     if kept {
         return Ok(Verdict::Keep);
     }
@@ -96,12 +121,12 @@ pub fn verdict_for(
 }
 
 /// A workspace no sweep may touch: an orchestration tab, a review environment, an admin or iceboxed workspace, one being removed.
-fn off_limits(ws: &str, w: &WorkspaceState, now: u64, alive: &impl Fn(u64) -> bool) -> bool {
+fn off_limits(ws: &str, workspace: &Workspace, now: u64, alive: &impl Fn(u64) -> bool) -> bool {
     is_orchestration_tab(ws)
-        || w.review.is_some()
-        || w.admin.is_some()
-        || w.iceboxed.is_some()
-        || is_removing(w, now, alive)
+        || workspace.review.is_some()
+        || workspace.admin.is_some()
+        || workspace.iceboxed.is_some()
+        || is_removing(workspace, now, alive)
 }
 
 /// The workspaces a sweep checks: one claim, with a PR, and none is being removed.
@@ -109,22 +134,28 @@ pub fn sweep_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -
     state
         .workspaces
         .iter()
-        .filter(|(ws, w)| {
-            !off_limits(ws, w, now, alive) && single_claim(w) && every_claim_has_pr(w)
+        .filter(|(ws, workspace)| {
+            !off_limits(ws, workspace, now, alive)
+                && single_claim(workspace)
+                && every_claim_has_pr(workspace)
         })
         .map(|(ws, _)| ws.clone())
         .collect()
 }
 
-/// Workspaces with no PR to read whose agent marked them ready for cleanup (`overbridge cleanup mark`): a task that filed tickets,
+/// Workspaces with no PR to read whose agent marked them ready for cleanup (`overbridge cleanup mark`).
+///
+/// A task that filed tickets,
 /// a spike that came to nothing. They have no merge to wait for, so the mark is what finishes them. A workspace whose claims all
 /// have PRs is the PR check's.
 pub fn marked_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -> Vec<String> {
     state
         .workspaces
         .iter()
-        .filter(|(ws, w)| {
-            w.cleanup.is_some() && !off_limits(ws, w, now, alive) && !every_claim_has_pr(w)
+        .filter(|(ws, workspace)| {
+            workspace.cleanup.is_some()
+                && !off_limits(ws, workspace, now, alive)
+                && !every_claim_has_pr(workspace)
         })
         .map(|(ws, _)| ws.clone())
         .collect()
@@ -144,17 +175,47 @@ pub fn stale_candidates(
 }
 
 /// What the sweep reads of the world, one workspace at a time. A failed read keeps that workspace.
-pub trait SweepFacts {
+pub trait SweepFacts: AgentSource {
     /// When the workspace's top cache was written.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the cache cannot be read.
     fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError>;
     /// Whether every claimed PR has merged (the cache, after any refresh).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the cache cannot be read.
     fn merged(&self, ws: &str) -> Result<bool, PortError>;
     /// Whether git holds no unsaved work: nothing uncommitted, no stash, each HEAD its PR's head.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when git cannot be read.
     fn clean(&self, ws: &str) -> Result<bool, PortError>;
     /// Whether a marked workspace may go: the mark is live and git holds nothing unsaved.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the mark or git cannot be read.
     fn rm_ok(&self, ws: &str) -> Result<bool, PortError>;
     /// Proposals still waiting on the user.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the proposals cannot be counted.
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
+}
+
+/// Where the sweep reads a workspace's agent session.
+pub trait AgentSource {
+    /// The workspace's agent session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the agent record cannot be read.
+    fn agent(&self, ws: &str) -> Result<AgentFacts, PortError>;
 }
 
 /// Refreshes a workspace's top cache (GraphQL, or REST when it is limited).
@@ -185,25 +246,32 @@ pub struct SweepOutcome {
 
 impl SweepOutcome {
     /// Every checked workspace's verdict.
+    #[must_use]
     pub fn all(&self) -> BTreeMap<String, Verdict> {
         self.verdicts
             .iter()
             .chain(&self.marked)
-            .map(|(ws, v)| (ws.clone(), *v))
+            .map(|(ws, verdict)| (ws.clone(), *verdict))
             .collect()
     }
 }
 
-fn check_one(
+/// What a merged-PR check reads and refreshes through.
+struct Probe<'a, F, R> {
+    facts: &'a F,
+    refresher: &'a mut R,
+}
+
+fn check_one<F: SweepFacts, R: Refresh>(
     ws: &str,
     state: &State,
     now: u64,
     alive: &impl Fn(u64) -> bool,
-    facts: &impl SweepFacts,
-    refresher: &mut impl Refresh,
+    probe: &mut Probe<'_, F, R>,
 ) -> Result<Verdict, PortError> {
+    let facts = probe.facts;
     if is_due(facts.cache_at(ws)?, now, MERGE_SWEEP_MS) {
-        refresher.refresh(ws);
+        probe.refresher.refresh(ws);
     }
     let Some(workspace) = state.workspaces.get(ws) else {
         return Ok(Verdict::Keep);
@@ -214,6 +282,7 @@ fn check_one(
         merged: facts.merged(ws)?,
         now,
         open_proposals: facts.open_proposals(ws)?,
+        agent: facts.agent(ws)?,
     };
     verdict_for(&input, alive, || facts.clean(ws))
 }
@@ -238,7 +307,9 @@ fn check_marked(
     })
 }
 
-/// `overbridge top sweep`: refresh every single-claim workspace with a PR whose cache is old, decide each workspace, and list the
+/// `overbridge top sweep`.
+///
+/// Refresh every single-claim workspace with a PR whose cache is old, decide each workspace, and list the
 /// removals. A check that fails keeps its workspace, so one bad read never removes anything.
 pub fn sweep_merged(
     state: &State,
@@ -248,24 +319,25 @@ pub fn sweep_merged(
     refresher: &mut impl Refresh,
 ) -> SweepOutcome {
     let mut faults = Vec::new();
+    let mut probe = Probe { facts, refresher };
     let verdicts: BTreeMap<String, Verdict> = sweep_candidates(state, now, alive)
         .into_iter()
         .map(|ws| {
-            let v = check_one(&ws, state, now, alive, facts, refresher).unwrap_or_else(|e| {
-                faults.push(format!("{ws}: merged-PR check failed: {e}"));
+            let verdict = check_one(&ws, state, now, alive, &mut probe).unwrap_or_else(|err| {
+                faults.push(format!("{ws}: merged-PR check failed: {err}"));
                 Verdict::Keep
             });
-            (ws, v)
+            (ws, verdict)
         })
         .collect();
     let marked: BTreeMap<String, Verdict> = marked_candidates(state, now, alive)
         .into_iter()
         .map(|ws| {
-            let v = check_marked(&ws, state, now, facts).unwrap_or_else(|e| {
-                faults.push(format!("{ws}: cleanup-mark check failed: {e}"));
+            let verdict = check_marked(&ws, state, now, facts).unwrap_or_else(|err| {
+                faults.push(format!("{ws}: cleanup-mark check failed: {err}"));
                 Verdict::Keep
             });
-            (ws, v)
+            (ws, verdict)
         })
         .collect();
     let removals = removal_list(&marked, CleanupCause::Cleanup)
@@ -285,7 +357,7 @@ fn removal_list(
 ) -> impl Iterator<Item = Removal> + '_ {
     verdicts
         .iter()
-        .filter(|(_, v)| **v == Verdict::Remove)
+        .filter(|(_, verdict)| **verdict == Verdict::Remove)
         .map(move |(ws, _)| Removal {
             ws: ws.clone(),
             cause: cause.clone(),
@@ -299,10 +371,10 @@ pub fn record_blocks(state: &mut State, verdicts: &BTreeMap<String, Verdict>) ->
         (verdicts.get(ws) == Some(&Verdict::MergedUnsaved)).then_some(RemovalBlock::MergedUnsaved)
     };
     let mut changed = false;
-    for (ws, w) in &mut state.workspaces {
+    for (ws, workspace) in &mut state.workspaces {
         let want = wanted(ws);
-        if w.removal_blocked != want {
-            w.removal_blocked = want;
+        if workspace.removal_blocked != want {
+            workspace.removal_blocked = want;
             changed = true;
         }
     }
@@ -320,15 +392,15 @@ pub fn claim_sweep(state: &mut State, now: u64, interval_ms: u64) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests_support {
-    use ob_proto::state::{Claim, WorkspaceState};
+    use ob_proto::state::{Claim, Workspace};
     use serde_json::json;
     use std::collections::BTreeMap;
 
-    pub(crate) fn workspace(repos: BTreeMap<String, Claim>) -> WorkspaceState {
-        let mut w: WorkspaceState =
+    pub(crate) fn workspace(repos: BTreeMap<String, Claim>) -> Workspace {
+        let mut workspace: Workspace =
             serde_json::from_value(json!({ "created": "now", "repos": {} })).expect("a workspace");
-        w.repos = repos;
-        w
+        workspace.repos = repos;
+        workspace
     }
 }
 
@@ -341,11 +413,11 @@ mod tests {
 
     const NOW: u64 = 1_800_000_000_000;
 
-    fn ws(v: Value) -> WorkspaceState {
+    fn ws(value: Value) -> Workspace {
         let mut base =
             json!({ "created": "now", "repos": { "app": { "branch": "feat/1", "pr": 1 } } });
-        if let (Some(b), Value::Object(o)) = (base.as_object_mut(), v) {
-            b.extend(o);
+        if let (Some(base), Value::Object(extra)) = (base.as_object_mut(), value) {
+            base.extend(extra);
         }
         serde_json::from_value(base).expect("a workspace")
     }
@@ -354,58 +426,71 @@ mod tests {
         let secs = at_ms / 1000;
         let (days, rem) = (secs / 86_400, secs % 86_400);
         let (hour, minute, second, millis) = (rem / 3600, rem % 3600 / 60, rem % 60, at_ms % 1000);
-        let shifted = i64::try_from(days).expect("days") + 719_468;
+        let shifted = i64::try_from(days).expect("days").saturating_add(719_468);
         let era = shifted.div_euclid(146_097);
         let day_of_era = shifted.rem_euclid(146_097);
-        let year_of_era =
-            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-        let month_index = (5 * day_of_year + 2) / 153;
-        let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+        let year_of_era = day_of_era
+            .saturating_sub(day_of_era / 1460)
+            .saturating_add(day_of_era / 36_524)
+            .saturating_sub(day_of_era / 146_096)
+            / 365;
+        let year_days = year_of_era
+            .saturating_mul(365)
+            .saturating_add(year_of_era / 4)
+            .saturating_sub(year_of_era / 100);
+        let day_of_year = day_of_era.saturating_sub(year_days);
+        let month_index = day_of_year.saturating_mul(5).saturating_add(2) / 153;
+        let month_days = month_index.saturating_mul(153).saturating_add(2) / 5;
+        let day = day_of_year.saturating_sub(month_days).saturating_add(1);
         let month = if month_index < 10 {
-            month_index + 3
+            month_index.saturating_add(3)
         } else {
-            month_index - 9
+            month_index.saturating_sub(9)
         };
-        let year = year_of_era + era * 400 + i64::from(month <= 2);
+        let year = year_of_era
+            .saturating_add(era.saturating_mul(400))
+            .saturating_add(i64::from(month <= 2));
         format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
     }
 
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "a test builder: each flag is one independent fact"
-    )]
-    fn verdict(
-        w: &WorkspaceState,
-        name: &str,
-        merged: bool,
-        clean: bool,
-        proposals: u64,
-    ) -> Verdict {
+    fn run_verdict(input: &VerdictInput<'_>, clean: bool) -> Verdict {
+        verdict_for(input, |_| false, || Ok(clean)).expect("a verdict")
+    }
+
+    /// The verdict for a workspace whose tree is clean.
+    fn verdict(workspace: &Workspace, name: &str, merged: bool, proposals: u64) -> Verdict {
         let input = VerdictInput {
             ws: name,
-            workspace: w,
+            workspace,
             merged,
             now: NOW,
             open_proposals: proposals,
+            agent: AgentFacts::default(),
         };
-        verdict_for(&input, |_| false, || Ok(clean)).expect("a verdict")
+        run_verdict(&input, true)
+    }
+
+    /// The verdict for a merged workspace whose tree holds unsaved work.
+    fn dirty_verdict(workspace: &Workspace, name: &str) -> Verdict {
+        let input = VerdictInput {
+            ws: name,
+            workspace,
+            merged: true,
+            now: NOW,
+            open_proposals: 0,
+            agent: AgentFacts::default(),
+        };
+        run_verdict(&input, false)
     }
 
     #[test]
     fn a_merged_clean_workspace_goes() {
-        assert_eq!(
-            verdict(&ws(json!({})), "w1", true, true, 0),
-            Verdict::Remove
-        );
+        assert_eq!(verdict(&ws(json!({})), "w1", true, 0), Verdict::Remove);
     }
 
     #[test]
     fn unsaved_work_is_marked_not_removed() {
-        assert_eq!(
-            verdict(&ws(json!({})), "w1", true, false, 0),
-            Verdict::MergedUnsaved
-        );
+        assert_eq!(dirty_verdict(&ws(json!({})), "w1"), Verdict::MergedUnsaved);
     }
 
     #[rstest]
@@ -414,7 +499,7 @@ mod tests {
     #[case::orchestration_tab("@root", true, 0)]
     fn kept(#[case] name: &str, #[case] merged: bool, #[case] proposals: u64) {
         assert_eq!(
-            verdict(&ws(json!({})), name, merged, true, proposals),
+            verdict(&ws(json!({})), name, merged, proposals),
             Verdict::Keep
         );
     }
@@ -425,23 +510,21 @@ mod tests {
     #[case::no_claim(json!({}), Verdict::Keep)]
     #[case::two_claims(json!({ "app": { "branch": "feat/1", "pr": 1 }, "lib": { "branch": "feat/2", "pr": 2 } }), Verdict::Keep)]
     fn claims_counted(#[case] repos: Value, #[case] want: Verdict) {
-        assert_eq!(
-            verdict(&ws(json!({ "repos": repos })), "w1", true, true, 0),
-            want
-        );
+        assert_eq!(verdict(&ws(json!({ "repos": repos })), "w1", true, 0), want);
     }
 
     #[rstest]
     #[case::iceboxed(json!({ "iceboxed": { "since": "x" } }))]
     #[case::removing(json!({ "removing": { "since": "2027-01-15T08:00:00Z", "pid": 9 } }))]
     fn skipped_workspaces_are_kept(#[case] over: Value) {
-        let w = ws(over);
+        let workspace = ws(over);
         let input = VerdictInput {
             ws: "w1",
-            workspace: &w,
+            workspace: &workspace,
             merged: true,
             now: NOW,
             open_proposals: 0,
+            agent: AgentFacts::default(),
         };
         assert_eq!(
             verdict_for(&input, |_| true, || Ok(true)).expect("a verdict"),
@@ -459,29 +542,53 @@ mod tests {
     #[case::capped_at(REMOVE_RETRY_MAX_MS, Some(50), Verdict::Remove)]
     #[case::huge_count_does_not_overflow(REMOVE_RETRY_MAX_MS - 1, Some(u64::MAX), Verdict::Keep)]
     fn removal_backoff(#[case] ago: u64, #[case] failures: Option<u64>, #[case] want: Verdict) {
-        let w = ws(
-            json!({ "removeError": "boom", "removeErrorAt": iso(NOW - ago), "removeFailures": failures }),
+        let workspace = ws(
+            json!({ "removeError": "boom", "removeErrorAt": iso(NOW.saturating_sub(ago)), "removeFailures": failures }),
         );
-        assert_eq!(verdict(&w, "w1", true, true, 0), want);
+        assert_eq!(verdict(&workspace, "w1", true, 0), want);
     }
 
     #[test]
     fn an_error_with_no_time_never_holds() {
         assert_eq!(
-            verdict(&ws(json!({ "removeError": "boom" })), "w1", true, true, 0),
+            verdict(&ws(json!({ "removeError": "boom" })), "w1", true, 0),
             Verdict::Remove
+        );
+    }
+
+    #[rstest]
+    #[case::building(AgentFacts { working: true }, true)]
+    #[case::watching_or_tidying(AgentFacts { working: false }, false)]
+    fn only_an_agent_building_something_keeps_a_merged_clean_workspace(
+        #[case] agent: AgentFacts,
+        #[case] kept: bool,
+    ) {
+        let workspace = ws(json!({}));
+        let input = VerdictInput {
+            ws: "w1",
+            workspace: &workspace,
+            merged: true,
+            now: NOW,
+            open_proposals: 0,
+            agent,
+        };
+        let want = if kept { Verdict::Keep } else { Verdict::Remove };
+        assert_eq!(
+            verdict_for(&input, |_| false, || Ok(true)).expect("a verdict"),
+            want
         );
     }
 
     #[test]
     fn a_failed_clean_check_is_an_error_not_a_removal() {
-        let w = ws(json!({}));
+        let workspace = ws(json!({}));
         let input = VerdictInput {
             ws: "w1",
-            workspace: &w,
+            workspace: &workspace,
             merged: true,
             now: NOW,
             open_proposals: 0,
+            agent: AgentFacts::default(),
         };
         assert_eq!(
             verdict_for(&input, |_| false, || Err(PortError::new("git failed"))),
@@ -504,50 +611,51 @@ mod tests {
     }
 
     fn workspaces() -> Value {
-        let w = |extra: Value| {
-            let mut v = json!({ "created": "now", "repos": { "app": { "branch": "b", "pr": 1 } } });
-            if let (Some(b), Some(o)) = (v.as_object_mut(), extra.as_object()) {
-                b.extend(o.clone());
+        let workspace = |extra: Value| {
+            let mut value =
+                json!({ "created": "now", "repos": { "app": { "branch": "b", "pr": 1 } } });
+            if let (Some(base), Some(extra)) = (value.as_object_mut(), extra.as_object()) {
+                base.extend(extra.clone());
             }
-            v
+            value
         };
         json!({
-            "@root": w(json!({})),
-            "admin": w(json!({ "admin": { "since": "x" } })),
-            "frozen": w(json!({ "iceboxed": { "since": "x" } })),
-            "review-app-1": w(json!({ "review": { "slug": "o/r", "pr": 1, "status": "ready", "since": "x" } })),
-            "going": w(json!({ "removing": { "since": "2027-01-15T08:00:00Z", "pid": 9 } })),
-            "two": w(json!({ "repos": { "a": { "branch": "b", "pr": 1 }, "b": { "branch": "c", "pr": 2 } } })),
-            "plain": w(json!({})),
-            "task": w(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} } })),
-            "task-admin": w(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} }, "admin": { "since": "x" } })),
-            "task-frozen": w(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} }, "iceboxed": { "since": "x" } })),
-            "task-review": w(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} }, "review": { "slug": "o/r", "pr": 1, "status": "ready", "since": "x" } })),
-            "pr-marked": w(json!({ "cleanup": { "reason": "r", "at": "x", "heads": {} } })),
+            "@root": workspace(json!({})),
+            "admin": workspace(json!({ "admin": { "since": "x" } })),
+            "frozen": workspace(json!({ "iceboxed": { "since": "x" } })),
+            "review-app-1": workspace(json!({ "review": { "slug": "o/r", "pr": 1, "status": "ready", "since": "x" } })),
+            "going": workspace(json!({ "removing": { "since": "2027-01-15T08:00:00Z", "pid": 9 } })),
+            "two": workspace(json!({ "repos": { "a": { "branch": "b", "pr": 1 }, "b": { "branch": "c", "pr": 2 } } })),
+            "plain": workspace(json!({})),
+            "task": workspace(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} } })),
+            "task-admin": workspace(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} }, "admin": { "since": "x" } })),
+            "task-frozen": workspace(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} }, "iceboxed": { "since": "x" } })),
+            "task-review": workspace(json!({ "repos": { "app": { "branch": "task/x" } }, "cleanup": { "reason": "r", "at": "x", "heads": {} }, "review": { "slug": "o/r", "pr": 1, "status": "ready", "since": "x" } })),
+            "pr-marked": workspace(json!({ "cleanup": { "reason": "r", "at": "x", "heads": {} } })),
         })
     }
 
     #[test]
     fn candidates_skip_every_workspace_a_sweep_must_not_touch() {
-        let s = state(&workspaces());
+        let snap = state(&workspaces());
         let alive = |_: u64| true;
         assert_eq!(
-            sweep_candidates(&s, NOW, &alive),
+            sweep_candidates(&snap, NOW, &alive),
             vec!["plain", "pr-marked"]
         );
-        assert_eq!(marked_candidates(&s, NOW, &alive), vec!["task"]);
+        assert_eq!(marked_candidates(&snap, NOW, &alive), vec!["task"]);
     }
 
     #[test]
     fn stale_candidates_are_those_with_an_old_cache() {
-        let s = state(&workspaces());
+        let snap = state(&workspaces());
         let at = |ws: &str| (ws == "plain").then_some(NOW - MERGE_SWEEP_MS);
         assert_eq!(
-            stale_candidates(&s, NOW, &|_| true, at),
+            stale_candidates(&snap, NOW, &|_| true, at),
             vec!["plain", "pr-marked"]
         );
         assert_eq!(
-            stale_candidates(&s, NOW, &|_| true, |_| Some(NOW)),
+            stale_candidates(&snap, NOW, &|_| true, |_| Some(NOW)),
             Vec::<String>::new()
         );
     }
@@ -556,6 +664,12 @@ mod tests {
         merged: bool,
         clean: bool,
         rm_ok: bool,
+    }
+
+    impl AgentSource for Fixed {
+        fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
+            Ok(AgentFacts::default())
+        }
     }
 
     impl SweepFacts for Fixed {
@@ -577,6 +691,12 @@ mod tests {
     }
 
     struct Failing;
+
+    impl AgentSource for Failing {
+        fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
+            Ok(AgentFacts::default())
+        }
+    }
 
     impl SweepFacts for Failing {
         fn cache_at(&self, _: &str) -> Result<Option<u64>, PortError> {
@@ -607,9 +727,9 @@ mod tests {
 
     #[test]
     fn marked_workspaces_go_first_then_merged_ones() {
-        let s = state(&workspaces());
+        let snap = state(&workspaces());
         let out = sweep_merged(
-            &s,
+            &snap,
             NOW,
             &|_| true,
             &Fixed {
@@ -622,7 +742,7 @@ mod tests {
         let removals: Vec<_> = out
             .removals
             .iter()
-            .map(|r| (r.ws.as_str(), r.cause.as_str()))
+            .map(|refreshed| (refreshed.ws.as_str(), refreshed.cause.as_str()))
             .collect();
         assert_eq!(
             removals,
@@ -636,9 +756,9 @@ mod tests {
 
     #[test]
     fn unsaved_work_removes_nothing_and_is_marked() {
-        let s = state(&workspaces());
+        let snap = state(&workspaces());
         let out = sweep_merged(
-            &s,
+            &snap,
             NOW,
             &|_| true,
             &Fixed {
@@ -655,8 +775,8 @@ mod tests {
 
     #[test]
     fn a_failed_read_keeps_every_workspace() {
-        let s = state(&workspaces());
-        let out = sweep_merged(&s, NOW, &|_| true, &Failing, &mut Refreshed::default());
+        let snap = state(&workspaces());
+        let out = sweep_merged(&snap, NOW, &|_| true, &Failing, &mut Refreshed::default());
         assert_eq!(
             out.all().values().copied().collect::<Vec<_>>(),
             vec![Verdict::Keep; 3]
@@ -672,38 +792,45 @@ mod tests {
         );
     }
 
+    struct Old;
+    impl AgentSource for Old {
+        fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
+            Ok(AgentFacts::default())
+        }
+    }
+
+    impl SweepFacts for Old {
+        fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError> {
+            Ok(Some(if ws == "plain" {
+                NOW - MERGE_SWEEP_MS
+            } else {
+                NOW
+            }))
+        }
+        fn merged(&self, _: &str) -> Result<bool, PortError> {
+            Ok(false)
+        }
+        fn clean(&self, _: &str) -> Result<bool, PortError> {
+            Ok(true)
+        }
+        fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
+            Ok(false)
+        }
+        fn open_proposals(&self, _: &str) -> Result<u64, PortError> {
+            Ok(0)
+        }
+    }
+
     #[test]
     fn only_an_old_cache_is_refreshed() {
-        struct Old;
-        impl SweepFacts for Old {
-            fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError> {
-                Ok(Some(if ws == "plain" {
-                    NOW - MERGE_SWEEP_MS
-                } else {
-                    NOW
-                }))
-            }
-            fn merged(&self, _: &str) -> Result<bool, PortError> {
-                Ok(false)
-            }
-            fn clean(&self, _: &str) -> Result<bool, PortError> {
-                Ok(true)
-            }
-            fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
-                Ok(false)
-            }
-            fn open_proposals(&self, _: &str) -> Result<u64, PortError> {
-                Ok(0)
-            }
-        }
-        let mut r = Refreshed::default();
-        sweep_merged(&state(&workspaces()), NOW, &|_| true, &Old, &mut r);
-        assert_eq!(r.0, vec!["plain"]);
+        let mut refreshed = Refreshed::default();
+        sweep_merged(&state(&workspaces()), NOW, &|_| true, &Old, &mut refreshed);
+        assert_eq!(refreshed.0, vec!["plain"]);
     }
 
     #[test]
     fn blocks_are_set_cleared_and_reported_only_on_change() {
-        let mut s = state(&json!({
+        let mut snap = state(&json!({
             "a": { "created": "n", "repos": {} },
             "b": { "created": "n", "repos": {}, "removalBlocked": "merged-unsaved" },
             "c": { "created": "n", "repos": {}, "removalBlocked": "merged-unsaved" },
@@ -713,36 +840,40 @@ mod tests {
             ("b".to_owned(), Verdict::Remove),
             ("c".to_owned(), Verdict::MergedUnsaved),
         ]);
-        assert!(record_blocks(&mut s, &verdicts));
-        let marks: Vec<_> = s
+        assert!(record_blocks(&mut snap, &verdicts));
+        let marks: Vec<_> = snap
             .workspaces
             .values()
-            .map(|w| w.removal_blocked.is_some())
+            .map(|workspace| workspace.removal_blocked.is_some())
             .collect();
         assert_eq!(marks, vec![true, false, true]);
-        assert!(!record_blocks(&mut s, &verdicts));
+        assert!(!record_blocks(&mut snap, &verdicts));
     }
 
     #[test]
     fn one_sidebar_takes_each_sweep_interval() {
-        let mut s = state(&json!({}));
+        let mut snap = state(&json!({}));
         let start = 4_000_000_000_000;
-        assert!(claim_sweep(&mut s, start, MERGE_SWEEP_MS));
-        assert!(!claim_sweep(&mut s, start + 1, MERGE_SWEEP_MS));
+        assert!(claim_sweep(&mut snap, start, MERGE_SWEEP_MS));
+        assert!(!claim_sweep(&mut snap, start + 1, MERGE_SWEEP_MS));
         assert!(!claim_sweep(
-            &mut s,
+            &mut snap,
             start + MERGE_SWEEP_MS - 1,
             MERGE_SWEEP_MS
         ));
-        assert!(claim_sweep(&mut s, start + MERGE_SWEEP_MS, MERGE_SWEEP_MS));
+        assert!(claim_sweep(
+            &mut snap,
+            start + MERGE_SWEEP_MS,
+            MERGE_SWEEP_MS
+        ));
     }
 
     #[test]
     fn a_stamp_from_a_clock_that_ran_ahead_expires() {
-        let mut s = state(&json!({}));
-        s.merge_sweep_at = Some(NOW + 9 * 3_600_000);
-        assert!(claim_sweep(&mut s, NOW, MERGE_SWEEP_MS));
-        assert_eq!(s.merge_sweep_at, Some(NOW));
-        assert!(!claim_sweep(&mut s, NOW + 1, MERGE_SWEEP_MS));
+        let mut snap = state(&json!({}));
+        snap.merge_sweep_at = Some(NOW + 9 * 3_600_000);
+        assert!(claim_sweep(&mut snap, NOW, MERGE_SWEEP_MS));
+        assert_eq!(snap.merge_sweep_at, Some(NOW));
+        assert!(!claim_sweep(&mut snap, NOW + 1, MERGE_SWEEP_MS));
     }
 }

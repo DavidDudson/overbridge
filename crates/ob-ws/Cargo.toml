@@ -1,0 +1,27 @@
+[package]
+name = "ob-ws"
+description = "Building blocks the workspace lifecycle commands share: the handoff file, the repo hooks and the work item id of a branch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-config = { path = "../ob-config" }
+ob-gh = { path = "../ob-gh" }
+ob-mux = { path = "../ob-mux" }
+ob-proto = { path = "../ob-proto" }
+ob-shellview = { path = "../ob-shellview" }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

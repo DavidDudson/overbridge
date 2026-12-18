@@ -137,19 +137,21 @@ const through = (enter: string, dir: string, cwd: string, inner: string[]): Shel
   env: {},
 });
 
+/** Where the command runs (default: the repo's folder) and what the shell lookup reads. */
+export interface ShellInvocationOptions {
+  cwd?: string;
+  deps?: ShellDeps;
+}
+
 /**
  * How to run `argv` in `cwd` inside the repo's dev shell. With a cached env the command runs directly with
  * it; otherwise it goes through the `enter` prefix. No `shell` means the command runs as it is, and so does a
  * shell whose program (nix, direnv, ...) is not on PATH, with a warning: the repo's tools may still be there.
  */
-export function shellInvocation(
-  repo: string,
-  dir: string,
-  spec: ShellSpec | undefined,
-  argv: string[],
-  cwd = dir,
-  deps: ShellDeps = defaultDeps(),
-): ShellInvocation {
+export function shellInvocation(repo: string, dir: string, spec: ShellSpec | undefined, argv: string[], opts: ShellInvocationOptions = {}): ShellInvocation {
+  const cwd = opts.cwd ?? dir;
+  const deps = opts.deps ?? defaultDeps();
+
   if (!spec) return { cmd: argv, cwd, env: {} };
   const program = leadingProgram(spec.env ?? spec.enter);
 

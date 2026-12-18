@@ -125,7 +125,7 @@ export function addCost(into: CostTotals, usd: number | undefined): void {
 }
 
 /** The total, or undefined when nothing was priced. */
-export const costOf = (c: CostTotals | undefined): number | undefined => (c && c.priced > 0 ? c.usd : undefined);
+const costOf = (c: CostTotals | undefined): number | undefined => (c && c.priced > 0 ? c.usd : undefined);
 
 /** `$1.23` plus a note when some turns had no price: `$1.23 (+3 unpriced)`. */
 export function costLabel(c: CostTotals | undefined): string {

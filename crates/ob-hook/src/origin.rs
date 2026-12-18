@@ -33,39 +33,42 @@ fn path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.origin.json"))
 }
 
-struct Origin {
-    turn: String,
-    session: Option<String>,
-    taint: Vec<String>,
+pub(crate) struct Origin {
+    pub(crate) turn: String,
+    pub(crate) session: Option<String>,
+    pub(crate) taint: Vec<String>,
     started_at: u64,
 }
 
 impl Origin {
     fn json(&self) -> String {
-        let mut m = Map::new();
+        let mut fields = Map::new();
 
-        m.insert("turn".into(), self.turn.as_str().into());
-        m.insert(
+        fields.insert("turn".into(), self.turn.as_str().into());
+        fields.insert(
             "taint".into(),
-            self.taint.iter().map(|t| Value::from(t.as_str())).collect(),
+            self.taint
+                .iter()
+                .map(|taint| Value::from(taint.as_str()))
+                .collect(),
         );
-        m.insert("startedAt".into(), self.started_at.into());
+        fields.insert("startedAt".into(), self.started_at.into());
 
         if let Some(session) = &self.session {
-            m.insert("session".into(), session.as_str().into());
+            fields.insert("session".into(), session.as_str().into());
         }
 
-        Value::Object(m).to_string()
+        Value::Object(fields).to_string()
     }
 }
 
-fn read(meta: &Path, ws: &str) -> Option<Origin> {
+pub(crate) fn read(meta: &Path, ws: &str) -> Option<Origin> {
     let raw: Value = serde_json::from_slice(&fs::read(path(meta, ws)).ok()?).ok()?;
     let taint = raw
         .get("taint")?
         .as_array()?
         .iter()
-        .map(|t| t.as_str().map(str::to_owned))
+        .map(|item| item.as_str().map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
 
     Some(Origin {
@@ -96,7 +99,7 @@ fn prompt_taint(prompt: Option<&str>) -> Vec<String> {
         taint.push("the turn began with a task the watch typed from PR feedback".to_owned());
     }
 
-    if prompt.is_some_and(|p| MESSAGE_MARKERS.iter().any(|m| p.contains(m))) {
+    if prompt.is_some_and(|text| MESSAGE_MARKERS.iter().any(|marker| text.contains(marker))) {
         taint.push("the turn began with a message from another session".to_owned());
     }
 
@@ -104,7 +107,7 @@ fn prompt_taint(prompt: Option<&str>) -> Vec<String> {
 }
 
 fn tool_taint(tool: Option<&str>, command: Option<&str>) -> Option<String> {
-    if let Some(tool) = tool.filter(|t| test(&EXTERNAL_TOOL, t)) {
+    if let Some(tool) = tool.filter(|tool| test(&EXTERNAL_TOOL, tool)) {
         let via = if tool.starts_with("mcp__") {
             "an MCP tool"
         } else {
@@ -114,34 +117,35 @@ fn tool_taint(tool: Option<&str>, command: Option<&str>) -> Option<String> {
         return Some(format!("this turn read text through {via}"));
     }
 
-    (tool == Some("Bash") && command.is_some_and(|c| test(&EXTERNAL_BASH, c)))
+    (tool == Some("Bash") && command.is_some_and(|text| test(&EXTERNAL_BASH, text)))
         .then(|| "this turn read GitHub or web text through a shell command".to_owned())
 }
 
 /// A fresh random v4 UUID from the kernel.
 fn uuid() -> String {
-    let mut b = [0_u8; 16];
+    let mut bytes = [0_u8; 16];
 
     drop(
-        fs::File::open("/dev/urandom").and_then(|mut f| std::io::Read::read_exact(&mut f, &mut b)),
+        fs::File::open("/dev/urandom")
+            .and_then(|mut fmt| std::io::Read::read_exact(&mut fmt, &mut bytes)),
     );
 
-    if let Some(v) = b.get_mut(6) {
-        *v = (*v & 0x0f) | 0x40;
+    if let Some(value) = bytes.get_mut(6) {
+        *value = (*value & 0x0f) | 0x40;
     }
 
-    if let Some(v) = b.get_mut(8) {
-        *v = (*v & 0x3f) | 0x80;
+    if let Some(value) = bytes.get_mut(8) {
+        *value = (*value & 0x3f) | 0x80;
     }
 
     let mut out = String::with_capacity(36);
 
-    for (i, x) in b.iter().enumerate() {
-        if matches!(i, 4 | 6 | 8 | 10) {
+    for (index, byte) in bytes.iter().enumerate() {
+        if matches!(index, 4 | 6 | 8 | 10) {
             out.push('-');
         }
 
-        let _written = write!(out, "{x:02x}").is_ok();
+        let _written = write!(out, "{byte:02x}").is_ok();
     }
 
     out
@@ -166,7 +170,7 @@ pub(crate) fn record(
     }
 
     let session = str_field(input, "session_id")
-        .filter(|s| !s.is_empty())
+        .filter(|text| !text.is_empty())
         .map(str::to_owned);
 
     if event == "UserPromptSubmit" {
@@ -210,23 +214,30 @@ pub(crate) fn record(
     for _ in 0..TRIES {
         let current = read(meta, ws);
 
-        if current.as_ref().is_some_and(|c| c.taint.contains(&reason)) {
+        if current
+            .as_ref()
+            .is_some_and(|state| state.taint.contains(&reason))
+        {
             return Ok(());
         }
 
-        let mut taint = current.as_ref().map_or_else(Vec::new, |c| c.taint.clone());
+        let mut taint = current
+            .as_ref()
+            .map_or_else(Vec::new, |state| state.taint.clone());
 
         taint.push(reason.clone());
         write_or_forget(
             meta,
             ws,
             &Origin {
-                turn: current.as_ref().map_or_else(uuid, |c| c.turn.clone()),
+                turn: current
+                    .as_ref()
+                    .map_or_else(uuid, |state| state.turn.clone()),
                 session: session
                     .clone()
-                    .or_else(|| current.as_ref().and_then(|c| c.session.clone())),
+                    .or_else(|| current.as_ref().and_then(|state| state.session.clone())),
                 taint,
-                started_at: current.as_ref().map_or(now, |c| c.started_at),
+                started_at: current.as_ref().map_or(now, |state| state.started_at),
             },
         )?;
     }

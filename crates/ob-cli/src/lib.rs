@@ -4,14 +4,21 @@
 //! TypeScript derives more from than this reads (an odd file shape, a record it labels, a name whose sort order is
 //! not known here) is "cannot": the output of a native answer is the output TypeScript prints, byte for byte.
 
+pub mod bun_hash;
+mod config_cmd;
 pub mod config_get;
 pub mod env;
 pub mod ext;
 pub mod git;
+pub mod help;
+mod js_text;
 pub mod logs;
+pub mod native_tools;
 pub mod natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
+#[cfg(test)]
+mod prlist_rows_tests;
 pub mod prlist_status;
 pub mod refresh;
 pub mod repos;
@@ -26,18 +33,23 @@ pub mod worklist_jira;
 pub mod worklist_refresh;
 pub mod worklist_values;
 
-pub use env::Env;
-pub use git::{Git, GitCli};
+pub use env::{Env, removed_var_error};
+pub use ob_config::load_root_layers;
+pub use git::{Cli as GitCli, Git};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[
     &["status"],
-    &["config", "get"],
-    &["repo", "ls"],
-    &["repo", "list"],
+    &["config"],
     &["ext"],
     &["worklist", "show"],
     &["logs"],
+    &["help"],
+    &["-h"],
+    &["--help"],
+    &["native-tools"],
+    // a bare `ob` prints the help: an empty row matches no words
+    &[],
 ];
 
 /// What a command produced.
@@ -45,8 +57,12 @@ pub const PORTED: &[&[&str]] = &[
 pub enum Outcome {
     /// The text to print to stdout; the command succeeded.
     Done(String),
+    /// The text to print to stdout and to stderr; the command succeeded.
+    Logged { stdout: String, stderr: String },
     /// Not answered natively: run the TypeScript CLI with the same arguments.
     Fallback,
+    /// The command failed: print `overbridge: <message>` to stderr and exit 1.
+    Failed(String),
 }
 
 /// Run `args` (the words after the program name).
@@ -54,13 +70,22 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
         ["status", rest @ ..] => {
-            status::parse_flags(rest).and_then(|f| status::render(env, git, f))
+            status::parse_flags(rest).and_then(|file| status::render(env, git, file))
         }
-        ["config", "get", rest @ ..] => config_get::get(env, git, rest),
+        ["config", rest @ ..] => return config_cmd::run(env, git, rest),
         ["repo", "ls" | "list"] => repos::list(env),
-        ["ext", rest @ ..] => ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest),
-        ["worklist", "show", rest @ ..] => worklist::show(env, git, rest),
+        ["ext", rest @ ..] => {
+            return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)
+                .map_or_else(Outcome::Failed, Outcome::Done);
+        }
+        ["worklist", "show", ..] => worklist::show(env, git),
         ["logs", rest @ ..] => logs::run(env, rest),
+        ["help" | "-h" | "--help"] | [] => {
+            Some(help::text(&std::env::var("PATH").unwrap_or_default()))
+        }
+        ["native-tools", rest @ ..] => {
+            return native_tools::run(rest).map_or_else(Outcome::Failed, Outcome::Done);
+        }
         _ => None,
     };
 

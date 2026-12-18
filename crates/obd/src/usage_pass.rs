@@ -6,9 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ob_proc::model::ProcInfo;
-use ob_proc::subagents::list_subagents;
+use ob_proc::subagents;
 use ob_proc::tree::{LiveHostInput, live_host_of};
-use ob_proc::usage::{UsageInput, UsageSnapshot, usage_snapshot};
+use ob_proc::usage;
 
 /// A snapshot older than this (twice `USAGE_MAX_AGE_MS` in TS) is not compared against.
 pub const COMPARABLE_MS: f64 = 60_000.0;
@@ -21,7 +21,7 @@ pub fn usage_path(meta: &Path) -> PathBuf {
 
 /// The last sample; `None` when the file is missing or not a snapshot.
 #[must_use]
-pub fn read_usage(meta: &Path) -> Option<UsageSnapshot> {
+pub fn read_usage(meta: &Path) -> Option<usage::Snapshot> {
     serde_json::from_str(&fs::read_to_string(usage_path(meta)).ok()?).ok()
 }
 
@@ -30,11 +30,12 @@ pub fn read_usage(meta: &Path) -> Option<UsageSnapshot> {
 pub fn known_workspaces(meta: &Path) -> HashSet<String> {
     fs::read_to_string(meta.join("state.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|v| {
-            v.get("workspaces")?
+        .and_then(|time| serde_json::from_str::<serde_json::Value>(&time).ok())
+        .and_then(|value| {
+            value
+                .get("workspaces")?
                 .as_object()
-                .map(|m| m.keys().cloned().collect())
+                .map(|item| item.keys().cloned().collect())
         })
         .unwrap_or_default()
 }
@@ -56,13 +57,13 @@ pub fn server_pid(meta: &Path) -> Option<u32> {
         .trim()
         .parse()
         .ok()
-        .filter(|p| *p > 0)
+        .filter(|item| *item > 0)
 }
 
 /// Sample `procs` now, measured against the last stored sample when it is recent enough to average over.
 #[must_use]
-pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> UsageSnapshot {
-    let previous = read_usage(meta).filter(|p| now_ms - p.at < COMPARABLE_MS);
+pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> usage::Snapshot {
+    let previous = read_usage(meta).filter(|item| now_ms - item.at < COMPARABLE_MS);
     let root_text = root.to_string_lossy();
     let live_host = live_session(meta).and_then(|session| {
         live_host_of(&LiveHostInput {
@@ -70,13 +71,13 @@ pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> Usag
             root: &root_text,
             session: &session,
         })
-        .map(|h| h.pid)
+        .map(|headers| headers.pid)
     });
     let known = known_workspaces(meta);
     let subagents =
-        |ws: &str| list_subagents(&meta.join("agent").join(format!("{ws}.sub")), now_ms);
+        |ws: &str| subagents::list(&meta.join("agent").join(format!("{ws}.sub")), now_ms);
 
-    usage_snapshot(&UsageInput {
+    usage::snapshot(&usage::Input {
         procs,
         root: &root_text,
         server_pid: server_pid(meta),
@@ -89,7 +90,11 @@ pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> Usag
 }
 
 /// Write `usage.json` 0600 (it holds every workspace process's command line), atomically.
-pub fn write_usage(meta: &Path, snapshot: &UsageSnapshot) -> std::io::Result<()> {
+///
+/// # Errors
+///
+/// Returns `Err` when the snapshot cannot be serialised or the file cannot be written.
+pub fn write_usage(meta: &Path, snapshot: &usage::Snapshot) -> std::io::Result<()> {
     let file = usage_path(meta);
     let text = format!("{}\n", serde_json::to_string(snapshot)?);
     ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).map_err(Into::into)

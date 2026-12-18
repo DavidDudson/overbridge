@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use xtask::config::{ArchConfig, ExpectBudget};
+use xtask::config::{Arch, ExpectBudget};
 use xtask::rules::layers::{self, CrateInfo};
 use xtask::rules::ratchet::{self, Counted};
 use xtask::rules::{budget, constructors, errors, manifest, primitives, shape};
-use xtask::source::SourceFile;
+use xtask::source;
 use xtask::workspace::parse_metadata;
 use xtask::{Violation, run_arch};
 
@@ -20,15 +20,18 @@ fn fixture(rel: &str) -> PathBuf {
 }
 
 fn text(rel: &str) -> Result<String, String> {
-    fs::read_to_string(fixture(rel)).map_err(|e| format!("{rel}: {e}"))
+    fs::read_to_string(fixture(rel)).map_err(|err| format!("{rel}: {err}"))
 }
 
-fn source(rel: &str) -> Result<SourceFile, String> {
-    SourceFile::parse(rel, &text(rel)?).map_err(|v| v.to_string())
+fn source(rel: &str) -> Result<source::File, String> {
+    source::File::parse(rel, &text(rel)?).map_err(|violation| violation.to_string())
 }
 
 fn show(found: impl IntoIterator<Item = Violation>) -> Vec<String> {
-    found.into_iter().map(|v| v.to_string()).collect()
+    found
+        .into_iter()
+        .map(|violation| violation.to_string())
+        .collect()
 }
 
 #[test]
@@ -134,8 +137,8 @@ fn shape_rules() -> Result<(), String> {
 fn expect_budget() -> Result<(), String> {
     let file = source("ok/expects.rs")?;
     assert_eq!(budget::count(&file), 3, "two #[expect] plus one arch-allow");
-    let budgets = |n: usize| ExpectBudget {
-        budget: BTreeMap::from([("demo".to_owned(), n)]),
+    let budgets = |count: usize| ExpectBudget {
+        budget: BTreeMap::from([("demo".to_owned(), count)]),
     };
     assert_eq!(
         budget::check("demo", "demo/Cargo.toml", 3, &budgets(3)),
@@ -149,7 +152,7 @@ fn expect_budget() -> Result<(), String> {
     );
     assert_eq!(
         budget::check("demo", "demo/Cargo.toml", 4, &budgets(3))
-            .map(|v| v.to_string())
+            .map(|violation| violation.to_string())
             .as_deref(),
         Some(
             "demo/Cargo.toml:1 expect-budget demo has 4 #[expect] or arch-allow escapes, budget 3; remove one, or raise the budget in arch/expect-budget.toml in this diff"
@@ -158,7 +161,7 @@ fn expect_budget() -> Result<(), String> {
     );
     assert_eq!(
         budget::check("other", "other/Cargo.toml", 1, &budgets(3))
-            .map(|v| v.to_string())
+            .map(|violation| violation.to_string())
             .as_deref(),
         Some(
             "other/Cargo.toml:1 expect-budget other has 1 #[expect] or arch-allow escapes, budget 0; remove one, or raise the budget in arch/expect-budget.toml in this diff"
@@ -214,11 +217,11 @@ fn error_shape_rules() -> Result<(), String> {
         ],
         "assert-in-src bad"
     );
-    let main = SourceFile::parse(
+    let main = source::File::parse(
         "demo/src/main.rs",
         "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n",
     )
-    .map_err(|v| v.to_string())?;
+    .map_err(|val| val.to_string())?;
     assert_eq!(
         show((errors::FAMILIES[2].check)(&main)),
         Vec::<String>::new(),
@@ -229,27 +232,27 @@ fn error_shape_rules() -> Result<(), String> {
 
 #[test]
 fn error_ceilings_ratchet() -> Result<(), String> {
-    let config = ArchConfig::parse(
+    let config = Arch::parse(
         "arch/arch.toml",
         "[layers]\n[core]\ncrates = []\n[stringly-error]\ndefault = 0\n[stringly-error.crates]\ndemo = 3\n",
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|entry| entry.to_string())?;
     let sites = (errors::FAMILIES[1].check)(&source("bad/errors.rs")?);
-    let counted = |n: usize| {
+    let counted = |num: usize| {
         [Counted {
             krate: "demo",
             manifest: "demo/Cargo.toml",
-            actual: n,
-            detail: errors::detail(&sites[..n.min(sites.len())]),
+            actual: num,
+            detail: errors::detail(&sites[..num.min(sites.len())]),
         }]
     };
     let family = errors::FAMILIES[1];
-    let run = |n: usize, ceilings: &xtask::config::Ceilings| {
+    let run = |num: usize, ceilings: &xtask::config::Ceilings| {
         show(ratchet::check(
             (family.rule, family.stale),
             family.what,
             family.table,
-            &counted(n),
+            &counted(num),
             ceilings,
         ))
     };
@@ -278,13 +281,13 @@ fn error_ceilings_ratchet() -> Result<(), String> {
 
 #[test]
 fn cfg_test_module_files_are_test_code() -> Result<(), String> {
-    let lib = SourceFile::parse(
+    let lib = source::File::parse(
         "demo/src/lib.rs",
         "#[cfg(test)]\nmod corpus_tests;\nmod real;\n",
     )
-    .map_err(|v| v.to_string())?;
-    let nested = SourceFile::parse("demo/src/real.rs", "#[cfg(test)]\nmod fixtures;\n")
-        .map_err(|v| v.to_string())?;
+    .map_err(|val| val.to_string())?;
+    let nested = source::File::parse("demo/src/real.rs", "#[cfg(test)]\nmod fixtures;\n")
+        .map_err(|val| val.to_string())?;
     let test_only = errors::test_only_modules(&[lib, nested]);
     for (path, expected) in [
         ("demo/src/corpus_tests.rs", true),
@@ -331,7 +334,7 @@ fn crates_opt_into_workspace_lints() -> Result<(), String> {
     );
     assert_eq!(
         manifest::lints_workspace("bad/Cargo.toml", &text("bad/Cargo.lints.toml")?)
-            .map(|v| v.to_string())
+            .map(|violation| violation.to_string())
             .as_deref(),
         Some(
             "bad/Cargo.toml:1 lints-workspace add `[lints]` with `workspace = true`; per-crate lint levels are not allowed"
@@ -350,7 +353,7 @@ fn core_clippy_matches_the_template() {
     );
     assert_eq!(
         manifest::core_clippy("c/clippy.toml", "a = 1\n", Some("a = 2\n"))
-            .map(|v| v.to_string())
+            .map(|violation| violation.to_string())
             .as_deref(),
         Some(
             "c/clippy.toml:1 core-clippy differs from clippy.core.toml; copy the template over it"
@@ -359,7 +362,7 @@ fn core_clippy_matches_the_template() {
     );
     assert_eq!(
         manifest::core_clippy("c/clippy.toml", "a = 1\n", None)
-            .map(|v| v.to_string())
+            .map(|violation| violation.to_string())
             .as_deref(),
         Some(
             "c/clippy.toml:1 core-clippy core crate has no clippy.toml; copy clippy.core.toml here"
@@ -369,16 +372,16 @@ fn core_clippy_matches_the_template() {
 }
 
 fn layer_run(dir: &str, manifests: &[(&str, &str)]) -> Result<Vec<String>, String> {
-    let config = ArchConfig::parse("arch.toml", &text(&format!("{dir}/layers/arch.toml"))?)
-        .map_err(|e| e.to_string())?;
+    let config = Arch::parse("arch.toml", &text(&format!("{dir}/layers/arch.toml"))?)
+        .map_err(|err| err.to_string())?;
     let crates: Vec<CrateInfo> = parse_metadata(
         &text(&format!("{dir}/layers/metadata.json"))?,
         Path::new("/r"),
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|err| err.to_string())?;
     let texts = manifests
         .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
         .collect();
     Ok(show(layers::check(&crates, &config, &texts)))
 }
@@ -406,9 +409,9 @@ fn layers_point_downward() -> Result<(), String> {
 #[test]
 fn syntax_errors_are_reported_not_skipped() {
     assert_eq!(
-        SourceFile::parse("x.rs", "fn 1() {}")
+        source::File::parse("x.rs", "fn 1() {}")
             .err()
-            .map(|v| v.to_string())
+            .map(|violation| violation.to_string())
             .as_deref(),
         Some("x.rs:1 parse-error expected identifier"),
         "parse error"
@@ -421,7 +424,7 @@ fn the_workspace_passes_its_own_rules() -> Result<(), String> {
         .parent()
         .ok_or("no parent")?;
     assert_eq!(
-        show(run_arch(root).map_err(|e| e.to_string())?),
+        show(run_arch(root).map_err(|err| err.to_string())?),
         Vec::<String>::new(),
         "workspace is clean"
     );

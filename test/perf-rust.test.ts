@@ -1,98 +1,34 @@
 import { describe, expect, test } from "bun:test";
 import type { PerfViews } from "../src/perf-cache";
-import { firstDiff, perfDepsFile, perfRustMode, refreshWithRust } from "../src/perf-rust";
+import { perfDepsFile, refreshWithRust } from "../src/perf-rust";
 
 const views: PerfViews = { at: 5, windows: {}, idle: [], idleDays: 7 };
 
-function setup(mode: "off" | "shadow" | "on", rust: (file: string) => boolean, shadowText: string | Error = JSON.stringify(views)) {
+function setup(rust: boolean) {
   const calls: string[] = [];
-  const logs: object[] = [];
-  let ticks = 0;
 
   const at = refreshWithRust({
-    mode,
     now: 9,
     ts: () => (calls.push("ts"), views),
-    rust: (f) => (calls.push(`rust:${f}`), rust(f)),
+    rust: (f) => (calls.push(`rust:${f}`), rust),
     file: "/meta/perf.json",
-    shadowFile: "/meta/perf.json.shadow",
     write: () => calls.push("write"),
-    readText: () => {
-      if (shadowText instanceof Error) throw shadowText;
-
-      return shadowText;
-    },
-    remove: (f) => calls.push(`remove:${f}`),
-    log: (l) => logs.push(l),
-    clock: () => (ticks += 10),
   });
 
-  return { calls, logs, at };
+  return { calls, at };
 }
 
 describe("refreshWithRust", () => {
-  test("off asks no one but TypeScript", () => {
-    const r = setup("off", () => true);
-    expect(r.calls).toEqual(["ts", "write"]);
-    expect(r.at).toBe(5);
-  });
-
-  test("on lets Rust write the cache file and skips TypeScript", () => {
-    const r = setup("on", () => true);
+  test("Rust writes the cache file and TypeScript is skipped", () => {
+    const r = setup(true);
     expect(r.calls).toEqual(["rust:/meta/perf.json"]);
     expect(r.at).toBe(9);
   });
 
-  test("on falls back to TypeScript when Rust cannot", () => {
-    const r = setup("on", () => false);
+  test("TypeScript computes and writes the file when Rust cannot", () => {
+    const r = setup(false);
     expect(r.calls).toEqual(["rust:/meta/perf.json", "ts", "write"]);
-    expect(r.logs).toEqual([{ at: 9, ok: false, fallback: true }]);
     expect(r.at).toBe(5);
-  });
-
-  test("shadow keeps TypeScript's file and logs equal bytes with both timings", () => {
-    const r = setup("shadow", () => true);
-    expect(r.calls).toEqual(["ts", "write", "rust:/meta/perf.json.shadow", "remove:/meta/perf.json.shadow"]);
-    expect(r.logs).toEqual([{ at: 9, ok: true, equal: true, tsMs: 10, rustMs: 10 }]);
-  });
-
-  test("shadow logs the first differing path and no value", () => {
-    const other = JSON.stringify({ ...views, idleDays: 8 });
-    const r = setup("shadow", () => true, other);
-    expect(r.logs).toEqual([{ at: 9, ok: true, equal: false, tsMs: 10, rustMs: 10, diff: "$.idleDays" }]);
-  });
-
-  test("shadow whose file cannot be read is logged, cleaned up and does not fail the refresh", () => {
-    const r = setup("shadow", () => true, new Error("ENOENT"));
-    expect(r.logs).toEqual([{ at: 9, ok: false, tsMs: 10, rustMs: 10, unreadable: true }]);
-    expect(r.calls.at(-1)).toBe("remove:/meta/perf.json.shadow");
-    expect(r.at).toBe(5);
-  });
-
-  test("shadow logs a Rust run that failed", () => {
-    expect(setup("shadow", () => false).logs).toEqual([{ at: 9, ok: false, tsMs: 10, rustMs: 10 }]);
-  });
-});
-
-describe("perfRustMode", () => {
-  test.each([
-    ["on", {}, "on"],
-    ["on", { OVERBRIDGE_NO_RUST: "1" }, "off"],
-    ["shadow", { OVERBRIDGE_NO_RUST: "0" }, "shadow"],
-  ] as const)("%s with %o is %s", (mode, env, want) => {
-    expect(perfRustMode(mode, env)).toBe(want);
-  });
-});
-
-describe("firstDiff", () => {
-  test.each([
-    [{ a: [1, { b: 2 }] }, { a: [1, { b: 3 }] }, "$.a[1].b"],
-    [{ a: 1 }, { a: 1, b: 2 }, "$.b"],
-    [[1, 2], [1], "$[1]"],
-    [{ a: 1, b: 2 }, { b: 2, a: 1 }, "$ (key order)"],
-    [{ a: 1 }, { a: 1 }, undefined],
-  ])("%j vs %j", (a, b, want) => {
-    expect(firstDiff(a, b)).toBe(want);
   });
 });
 

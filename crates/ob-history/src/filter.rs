@@ -21,7 +21,7 @@ pub struct Criteria {
 impl Criteria {
     /// `isEmptyCriteria`.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.slower_than_ms.is_none()
             && !self.failed
             && !self.retried
@@ -31,32 +31,32 @@ impl Criteria {
 
 /// A number with an optional one-letter or one-word unit, as the filter flags take them.
 fn split_number<'a>(text: &'a str, units: &[&'a str]) -> Option<(f64, &'a str)> {
-    let t = text.trim();
-    let end = t
+    let item = text.trim();
+    let end = item
         .char_indices()
-        .find(|(i, c)| !(c.is_ascii_digit() || (*c == '.' && *i > 0)))
-        .map_or(t.len(), |(i, _)| i);
-    let (digits, unit) = t.split_at(end);
+        .find(|(idx, ch)| !(ch.is_ascii_digit() || (*ch == '.' && *idx > 0)))
+        .map_or(item.len(), |(idx, _)| idx);
+    let (digits, unit) = item.split_at(end);
     let well_formed =
         !digits.is_empty() && !digits.ends_with('.') && digits.matches('.').count() <= 1;
     let known = unit.is_empty() || units.contains(&unit);
     (well_formed && known)
         .then(|| digits.parse::<f64>().ok())
         .flatten()
-        .map(|n| (n, unit))
+        .map(|total| (total, unit))
 }
 
 /// `30s`, `1m`, `1.5h`, `500ms` or bare seconds as milliseconds; none when it is none of those.
 #[must_use]
 pub fn parse_duration(text: &str) -> Option<f64> {
-    let (n, unit) = split_number(text, &["ms", "s", "m", "h"])?;
+    let (total, unit) = split_number(text, &["ms", "s", "m", "h"])?;
     let per = match unit {
         "ms" => 1.0,
         "m" => 60_000.0,
         "h" => 3_600_000.0,
         _ => 1000.0,
     };
-    let ms = round_js(n * per);
+    let ms = round_js(total * per);
     (ms > 0.0).then_some(ms)
 }
 
@@ -64,26 +64,26 @@ pub fn parse_duration(text: &str) -> Option<f64> {
 #[must_use]
 pub fn parse_size(text: &str) -> Option<f64> {
     let lower = text.to_lowercase();
-    let (n, unit) = split_number(&lower, &["k", "m"])?;
+    let (total, unit) = split_number(&lower, &["k", "m"])?;
     let per = match unit {
         "k" => 1000.0,
         "m" => 1_000_000.0,
         _ => 1.0,
     };
-    let chars = round_js(n * per);
+    let chars = round_js(total * per);
     (chars > 0.0).then_some(chars)
 }
 
 /// `filterCommands`: slow is the worst run, failed is any failed run. Retried and large need single calls, so they keep nothing.
 #[must_use]
-pub fn filter_commands(rows: &[Value], c: &Criteria) -> Vec<Value> {
-    if c.retried || c.larger_than_chars.is_some() {
+pub fn commands(rows: &[Value], ch: &Criteria) -> Vec<Value> {
+    if ch.retried || ch.larger_than_chars.is_some() {
         return Vec::new();
     }
     rows.iter()
-        .filter(|r| {
-            c.slower_than_ms.is_none_or(|ms| field(r, "maxMs") > ms)
-                && (!c.failed || field(r, "failed") > 0.0)
+        .filter(|row| {
+            ch.slower_than_ms.is_none_or(|ms| field(row, "maxMs") > ms)
+                && (!ch.failed || field(row, "failed") > 0.0)
         })
         .cloned()
         .collect()

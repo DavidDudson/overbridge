@@ -61,17 +61,19 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     ]
 });
 
-fn expand(to: &str, m: &Match, text: &str) -> String {
+fn expand(to: &str, found: &Match, text: &str) -> String {
     let mut out = String::with_capacity(to.len());
     let mut chars = to.chars().peekable();
 
-    while let Some(c) = chars.next() {
-        match (c, chars.peek().and_then(|d| d.to_digit(10))) {
-            ('$', Some(i)) => {
+    while let Some(ch) = chars.next() {
+        match (ch, chars.peek().and_then(|duration| duration.to_digit(10))) {
+            ('$', Some(group_index)) => {
                 chars.next();
-                out.push_str(group(m, text, i as usize).unwrap_or(""));
+                out.push_str(
+                    group(found, text, usize::try_from(group_index).unwrap_or(0)).unwrap_or(""),
+                );
             }
-            _ => out.push(c),
+            _ => out.push(ch),
         }
     }
 
@@ -88,7 +90,7 @@ pub(crate) fn redact_output(text: &str) -> String {
     );
 
     RULES.iter().fold(plain, |out, rule| {
-        replace_with(&rule.re, &out, true, |m| expand(rule.to, m, &out))
+        replace_with(&rule.re, &out, true, |found| expand(rule.to, found, &out))
     })
 }
 

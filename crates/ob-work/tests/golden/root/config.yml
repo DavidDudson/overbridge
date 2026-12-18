@@ -1,3 +1,11 @@
 version: 1
 skill-extensions:
   - ext
+decorators:
+  - id: lint
+    run: ./lint.sh
+  - id: board
+    run: ./board.sh
+    lists: [tickets, prs]
+  - id: ci
+    run: ./ci.sh

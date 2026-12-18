@@ -11,13 +11,9 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
 /// What the arguments after `check` ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "built once per run and matched at once; boxing the variant adds an allocation for nothing"
-)]
 pub enum Parse {
     /// A plain `check [repo] -- <cmd>`.
-    Run(Parsed),
+    Run(Box<Parsed>),
     /// A flag or shape TypeScript owns: run the TypeScript CLI.
     Fallback,
     /// TypeScript fails with this text (exit 1).
@@ -86,7 +82,7 @@ fn read_flags(args: &[String]) -> Option<Flags> {
             continue;
         };
         let (name, inline) = match long.split_once('=') {
-            Some((n, v)) => (n, Some(v.to_owned())),
+            Some((total, val)) => (total, Some(val.to_owned())),
             None => (long, None),
         };
 
@@ -99,8 +95,8 @@ fn read_flags(args: &[String]) -> Option<Flags> {
             }
         } else if STRINGS.contains(&name) {
             let value = match inline {
-                Some(v) => v,
-                None => iter.next().filter(|v| !is_option_like(v))?.clone(),
+                Some(val) => val,
+                None => iter.next().filter(|val| !is_option_like(val))?.clone(),
             };
             let slot = match name {
                 "ws" => &mut flags.ws,
@@ -134,9 +130,9 @@ enum Num {
 }
 
 fn js_number(text: &str) -> Num {
-    let t = ob_shellview::js::trim(text);
+    let item = ob_shellview::js::trim(text);
 
-    if t.is_empty() {
+    if item.is_empty() {
         return Num::Int(0);
     }
 
@@ -148,39 +144,42 @@ fn js_number(text: &str) -> Num {
         ("0b", 2),
         ("0B", 2),
     ] {
-        if let Some(digits) = t.strip_prefix(prefix) {
+        if let Some(digits) = item.strip_prefix(prefix) {
             return match u64::from_str_radix(digits, radix) {
-                Ok(n) => i64::try_from(n).map_or(Num::Huge, Num::Int),
-                Err(e) if matches!(e.kind(), std::num::IntErrorKind::PosOverflow) => Num::Huge,
+                Ok(total) => i64::try_from(total).map_or(Num::Huge, Num::Int),
+                Err(error) if matches!(error.kind(), std::num::IntErrorKind::PosOverflow) => {
+                    Num::Huge
+                }
                 Err(_) => Num::NotInt,
             };
         }
     }
 
-    if !is_decimal_literal(t) {
+    if !is_decimal_literal(item) {
         return Num::NotInt;
     }
-    let Ok(f) = t.parse::<f64>() else {
+    let Ok(func) = item.parse::<f64>() else {
         return Num::NotInt;
     };
 
-    if !f.is_finite() || f.fract() != 0.0 {
+    if !func.is_finite() || func.fract() != 0.0 {
         Num::NotInt
-    } else if f.abs() > 9e15 {
+    } else if func.abs() > 9e15 {
         Num::Huge
     } else {
-        f.to_string().parse().map_or(Num::NotInt, Num::Int)
+        func.to_string().parse().map_or(Num::NotInt, Num::Int)
     }
 }
 
 /// `StrDecimalLiteral` without `Infinity`: an optional sign, digits with an optional fraction, an optional exponent.
-fn is_decimal_literal(t: &str) -> bool {
-    let body = t.strip_prefix(['+', '-']).unwrap_or(t);
+fn is_decimal_literal(item: &str) -> bool {
+    let body = item.strip_prefix(['+', '-']).unwrap_or(item);
     let (mantissa, exponent) = match body.split_once(['e', 'E']) {
-        Some((m, e)) => (m, Some(e)),
+        Some((map_m, error)) => (map_m, Some(error)),
         None => (body, None),
     };
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let digits =
+        |string: &str| !string.is_empty() && string.bytes().all(|right| right.is_ascii_digit());
     let mantissa_ok = match mantissa.split_once('.') {
         Some((int, frac)) => {
             (digits(int) || int.is_empty())
@@ -189,7 +188,8 @@ fn is_decimal_literal(t: &str) -> bool {
         }
         None => digits(mantissa),
     };
-    let exponent_ok = exponent.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)));
+    let exponent_ok =
+        exponent.is_none_or(|error| digits(error.strip_prefix(['+', '-']).unwrap_or(error)));
 
     mantissa_ok && exponent_ok
 }
@@ -197,7 +197,7 @@ fn is_decimal_literal(t: &str) -> bool {
 /// A whole number above zero, as `--tail` and `--timeout-seconds` take.
 fn positive(text: &str) -> Result<Option<u64>, ()> {
     match js_number(text) {
-        Num::Int(n) if n >= 1 => Ok(u64::try_from(n).ok()),
+        Num::Int(total) if total >= 1 => Ok(u64::try_from(total).ok()),
         Num::Huge => Ok(None),
         Num::Int(_) | Num::NotInt => Err(()),
     }
@@ -205,15 +205,15 @@ fn positive(text: &str) -> Result<Option<u64>, ()> {
 
 /// Parse the arguments after `check`.
 pub fn parse(args: &[String]) -> Parse {
-    let cut = args.iter().position(|a| a == "--");
-    let before = cut.map_or(args, |c| args.get(..c).unwrap_or(args));
+    let cut = args.iter().position(|left| left == "--");
+    let before = cut.map_or(args, |ch| args.get(..ch).unwrap_or(args));
     let Some(flags) = read_flags(before) else {
         return Parse::Fallback;
     };
 
     let tail = match flags.tail.as_deref().map(positive) {
         None => None,
-        Some(Ok(Some(n))) => Some(n),
+        Some(Ok(Some(total))) => Some(total),
         Some(Ok(None)) => return Parse::Fallback,
         Some(Err(())) => {
             let got = flags.tail.as_deref().unwrap_or_default();
@@ -229,14 +229,16 @@ pub fn parse(args: &[String]) -> Parse {
     {
         return Parse::Refuse(text);
     }
-    let command = cut.and_then(|c| args.get(c + 1..)).unwrap_or_default();
+    let command = cut
+        .and_then(|ch| args.get(ch.saturating_add(1)..))
+        .unwrap_or_default();
 
     if flags.positionals.len() > 1 || cut.is_none() || command.is_empty() {
         return Parse::Refuse(USAGE.to_owned());
     }
     let timeout_seconds = match flags.timeout.as_deref().map(positive) {
         None => None,
-        Some(Ok(Some(n))) => Some(n),
+        Some(Ok(Some(total))) => Some(total),
         Some(Ok(None)) => return Parse::Fallback,
         Some(Err(())) => {
             let got = flags.timeout.as_deref().unwrap_or_default();
@@ -247,7 +249,7 @@ pub fn parse(args: &[String]) -> Parse {
         }
     };
 
-    Parse::Run(Parsed {
+    Parse::Run(Box::new(Parsed {
         repo: flags.positionals.into_iter().next(),
         ws: flags.ws,
         dir: flags.dir,
@@ -258,7 +260,7 @@ pub fn parse(args: &[String]) -> Parse {
         tail,
         grep: flags.grep,
         command: command.to_vec(),
-    })
+    }))
 }
 
 /// Why a command stops before it runs.
@@ -270,21 +272,23 @@ pub enum Stop {
     Refuse(String),
 }
 
-fn refuse<T>(text: impl Into<String>) -> Result<T, Stop> {
+fn refuse<Elem>(text: impl Into<String>) -> Result<Elem, Stop> {
     Err(Stop::Refuse(text.into()))
 }
 
 /// `path.resolve(base, p)` for an absolute `base`, without touching the disk.
-fn resolve(base: &Path, p: &Path) -> PathBuf {
+fn resolve(base: &Path, pred: &Path) -> PathBuf {
     let mut out = PathBuf::new();
 
-    for c in base.join(p).components() {
-        match c {
+    for ch in base.join(pred).components() {
+        match ch {
             Component::ParentDir => {
                 out.pop();
             }
             Component::CurDir => {}
-            other => out.push(other),
+            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
+                out.push(other);
+            }
         }
     }
 
@@ -292,20 +296,24 @@ fn resolve(base: &Path, p: &Path) -> PathBuf {
 }
 
 /// `path.join(a, b)`: unlike `Path::join`, an absolute `b` is appended.
-fn js_join(a: &Path, b: &str) -> PathBuf {
-    resolve(a, Path::new(b.trim_start_matches('/')))
+fn js_join(left: &Path, right: &str) -> PathBuf {
+    resolve(left, Path::new(right.trim_start_matches('/')))
 }
 
 /// `path.relative(from, to)` for absolute, normalised paths.
 pub(crate) fn js_relative(from: &Path, to: &Path) -> String {
     let from: Vec<_> = from.components().collect();
     let to: Vec<_> = to.components().collect();
-    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let common = from
+        .iter()
+        .zip(&to)
+        .take_while(|(left, right)| left == right)
+        .count();
     let ups = std::iter::repeat_n("..".to_owned(), from.len().saturating_sub(common));
     let down = to
         .iter()
         .skip(common)
-        .map(|c| c.as_os_str().to_string_lossy().into_owned());
+        .map(|ch| ch.as_os_str().to_string_lossy().into_owned());
 
     ups.chain(down).collect::<Vec<_>>().join("/")
 }
@@ -347,11 +355,11 @@ const OBJECT_PROTOTYPE: [&str; 12] = [
 ];
 
 /// A key JavaScript treats as an array index, so it moves ahead of the others in an object.
-fn is_index(k: &str) -> bool {
-    !k.is_empty()
-        && k.bytes().all(|b| b.is_ascii_digit())
-        && (k == "0" || !k.starts_with('0'))
-        && k.parse::<u32>().is_ok_and(|n| n != u32::MAX)
+fn is_index(key_k: &str) -> bool {
+    !key_k.is_empty()
+        && key_k.bytes().all(|right| right.is_ascii_digit())
+        && (key_k == "0" || !key_k.starts_with('0'))
+        && key_k.parse::<u32>().is_ok_and(|total| total != u32::MAX)
 }
 
 /// The workspace `ws` of the state file and the repos it holds, in the order TypeScript lists them.
@@ -359,7 +367,7 @@ fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
     let meta = env.meta();
     let state: Json = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => serde_json::from_str(&text).ok().ok_or(Stop::Fallback)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
             serde_json::json!({ "version": 1, "workspaces": {} })
         }
         Err(_) => return Err(Stop::Fallback),
@@ -380,7 +388,7 @@ fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
         .and_then(Json::as_object)
         .ok_or(Stop::Fallback)?;
 
-    if repos.keys().any(|k| is_index(k)) {
+    if repos.keys().any(|key_k| is_index(key_k)) {
         return Err(Stop::Fallback);
     }
 
@@ -411,7 +419,7 @@ pub fn locate(env: &Env, parsed: &Parsed) -> Result<Located, Stop> {
         .ws
         .clone()
         .or_else(|| env.name.clone())
-        .filter(|w| !w.is_empty());
+        .filter(|writer| !writer.is_empty());
     let Some(ws) = ws else {
         return refuse("not inside a workspace; cd into one or pass --ws <name>");
     };
@@ -424,7 +432,7 @@ pub fn locate(env: &Env, parsed: &Parsed) -> Result<Located, Stop> {
     let repo = parsed
         .repo
         .clone()
-        .or_else(|| here.filter(|h| repos.contains(h)))
+        .or_else(|| here.filter(|handle| repos.contains(handle)))
         .or_else(|| (repos.len() == 1).then(|| repos.first().cloned()).flatten());
     let Some(repo) = repo else {
         let held = if repos.is_empty() {
@@ -453,28 +461,28 @@ fn enter_dir(
     repo_arg: Option<&str>,
     dir: &str,
 ) -> Result<PathBuf, Stop> {
-    if let Some(r) = repo_arg
-        && !repos.iter().any(|x| x == r)
+    if let Some(res) = repo_arg
+        && !repos.iter().any(|elem| elem == res)
     {
-        return refuse(format!("{r} is not in {ws}"));
+        return refuse(format!("{res} is not in {ws}"));
     }
     let repo = repo_arg
         .map(str::to_owned)
         .or_else(|| {
             repos
                 .iter()
-                .find(|r| is_inside(&env.cwd, &worktree(env, ws, r)))
+                .find(|res| is_inside(&env.cwd, &worktree(env, ws, res)))
                 .cloned()
         })
         .or_else(|| (repos.len() == 1).then(|| repos.first().cloned()).flatten());
     let base = repo
         .as_ref()
-        .map_or_else(|| env.cwd.clone(), |r| worktree(env, ws, r));
+        .map_or_else(|| env.cwd.clone(), |res| worktree(env, ws, res));
     let target = resolve(&base, Path::new(dir));
     let owner = repos
         .iter()
-        .find(|r| is_inside(&target, &worktree(env, ws, r)));
-    let outside = owner.is_none_or(|o| repo.as_ref().is_some_and(|r| r != o));
+        .find(|res| is_inside(&target, &worktree(env, ws, res)));
+    let outside = owner.is_none_or(|opt| repo.as_ref().is_some_and(|res| res != opt));
 
     if outside {
         let whose = repo.unwrap_or_else(|| format!("every repo of {ws}"));
@@ -510,8 +518,9 @@ pub struct Target {
 
 impl Target {
     /// The `shell` block of the config, when the repo declares one.
-    pub fn shell_spec(&self) -> Option<shell::ShellSpec> {
-        shell::ShellSpec::from_config(&self.config)
+    #[must_use]
+    pub fn shell_spec(&self) -> Option<shell::Spec> {
+        shell::Spec::from_config(&self.config)
     }
 }
 
@@ -559,7 +568,7 @@ fn repo_config(env: &Env, dir: &Path, repo: &str) -> Result<Json, Stop> {
         .to_json()
         .get("owners")
         .and_then(Json::as_object)
-        .is_none_or(|o| !o.is_empty())
+        .is_none_or(|opt| !opt.is_empty())
     {
         return Err(Stop::Fallback);
     }
@@ -567,8 +576,8 @@ fn repo_config(env: &Env, dir: &Path, repo: &str) -> Result<Json, Stop> {
     load_config_file(&dir.join("overbridge.yml"), Some(repo), &layers, None).map_err(config_stop)
 }
 
-fn config_stop(e: ConfigError) -> Stop {
-    match e {
+fn config_stop(error: ConfigError) -> Stop {
+    match error {
         ConfigError::Rejected(text) => Stop::Refuse(text),
         ConfigError::Yaml(_) | ConfigError::Io(_) | ConfigError::Defer(_) => Stop::Fallback,
     }
@@ -590,7 +599,7 @@ pub mod shell {
 
     /// How to enter a repo's dev shell: the `shell` block of its config.
     #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct ShellSpec {
+    pub struct Spec {
         /// A command prefix; the command to run is appended.
         pub enter: String,
         /// A command printing the dev env as `env -0` does; the env is cached and the command runs directly with it.
@@ -599,11 +608,11 @@ pub mod shell {
         pub key: Vec<String>,
     }
 
-    impl ShellSpec {
+    impl Spec {
         /// The spec in a resolved config, if it has one.
         pub fn from_config(config: &Json) -> Option<Self> {
             let spec = config.get("shell")?.as_object()?;
-            let text = |k: &str| spec.get(k).and_then(Value::as_str).map(str::to_owned);
+            let text = |key_k: &str| spec.get(key_k).and_then(Value::as_str).map(str::to_owned);
 
             Some(Self {
                 enter: text("enter")?,
@@ -625,7 +634,7 @@ pub mod shell {
 
     /// A command ready to spawn: where, with what env.
     #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct ShellInvocation {
+    pub struct Invocation {
         pub cmd: Vec<String>,
         pub cwd: PathBuf,
         /// Overlaid on the caller's env.
@@ -635,11 +644,19 @@ pub mod shell {
     }
 
     /// What the shell lookup touches, injected so tests need no shell, disk or `PATH`.
-    pub trait ShellDeps {
+    pub trait Deps {
         /// Run the spec's `env` command in `dir`; its stdout, or the text TypeScript fails with.
+        ///
+        /// # Errors
+        ///
+        /// Returns the text TypeScript fails with when the command cannot run or exits unsuccessfully.
         fn capture(&self, command: &str, dir: &Path) -> Result<String, String>;
         fn read(&self, file: &Path) -> Option<String>;
         /// Write `text` to `file` through a temp file and a rename, creating its folder.
+        ///
+        /// # Errors
+        ///
+        /// Returns the I/O error when the folder, the temp file or the rename fails.
         fn store(&self, file: &Path, text: &str) -> std::io::Result<()>;
         fn cache_dir(&self) -> PathBuf;
         /// The env a capture is diffed against.
@@ -650,11 +667,12 @@ pub mod shell {
     }
 
     /// Parse NUL-separated `KEY=VALUE` pairs, as `env -0` prints them. Entries without a key are dropped.
+    #[must_use]
     pub fn parse_env0(text: &str) -> EnvVars {
         js_order(text.split('\0').filter_map(|entry| {
-            let (k, v) = entry.split_once('=')?;
+            let (key_k, val) = entry.split_once('=')?;
 
-            (!k.is_empty()).then(|| (k.to_owned(), v.to_owned()))
+            (!key_k.is_empty()).then(|| (key_k.to_owned(), val.to_owned()))
         }))
     }
 
@@ -662,15 +680,16 @@ pub mod shell {
     fn js_order(entries: impl IntoIterator<Item = (String, String)>) -> EnvVars {
         let mut out: EnvVars = Vec::new();
 
-        for (k, v) in entries {
-            match out.iter_mut().find(|(n, _)| *n == k) {
-                Some(slot) => slot.1 = v,
-                None => out.push((k, v)),
+        for (key_k, val) in entries {
+            match out.iter_mut().find(|(total, _)| *total == key_k) {
+                Some(slot) => slot.1 = val,
+                None => out.push((key_k, val)),
             }
         }
-        let (mut indexed, named): (EnvVars, EnvVars) =
-            out.into_iter().partition(|(k, _)| super::is_index(k));
-        indexed.sort_by_key(|(k, _)| k.parse::<u32>().unwrap_or(0));
+        let (mut indexed, named): (EnvVars, EnvVars) = out
+            .into_iter()
+            .partition(|(key_k, _)| super::is_index(key_k));
+        indexed.sort_by_key(|(key_k, _)| key_k.parse::<u32>().unwrap_or(0));
         indexed.extend(named);
 
         indexed
@@ -682,7 +701,7 @@ pub mod shell {
         let entries: Option<EnvVars> = parsed
             .as_object()?
             .iter()
-            .map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+            .map(|(key_k, val)| Some((key_k.clone(), val.as_str()?.to_owned())))
             .collect();
 
         entries.map(js_order)
@@ -692,35 +711,34 @@ pub mod shell {
     const SESSION_VARS: [&str; 4] = ["PWD", "OLDPWD", "SHLVL", "_"];
 
     /// The variables of `after` that are new or changed against `before`, minus the capturing shell's own.
-    pub fn env_diff<S: BuildHasher>(
-        before: &HashMap<String, String, S>,
+    pub fn env_diff<Source: BuildHasher>(
+        before: &HashMap<String, String, Source>,
         after: EnvVars,
     ) -> EnvVars {
         after
             .into_iter()
-            .filter(|(k, v)| before.get(k) != Some(v) && !SESSION_VARS.contains(&k.as_str()))
+            .filter(|(key_k, val)| {
+                before.get(key_k) != Some(val) && !SESSION_VARS.contains(&key_k.as_str())
+            })
             .collect()
     }
 
     /// The cache key for a repo's resolved env: the worktree, the shell config and the contents of every `key`
     /// file (a missing file hashes as absent, so creating it invalidates too).
-    pub fn cache_key(
-        dir: &Path,
-        spec: &ShellSpec,
-        read: &dyn Fn(&Path) -> Option<String>,
-    ) -> String {
-        let mut h = Sha256::new();
+    pub fn cache_key(dir: &Path, spec: &Spec, read: &dyn Fn(&Path) -> Option<String>) -> String {
+        let mut handle = Sha256::new();
         let head = serde_json::json!([dir.to_string_lossy(), spec.enter, spec.env]);
-        h.update(head.to_string().as_bytes());
+        handle.update(head.to_string().as_bytes());
 
         for file in &spec.key {
             let body = read(&js_join(dir, file)).unwrap_or_else(|| "\0missing".to_owned());
-            h.update(format!("\0{file}\0{body}").as_bytes());
+            handle.update(format!("\0{file}\0{body}").as_bytes());
         }
-        h.finalize()
+        handle
+            .finalize()
             .iter()
-            .flat_map(|b| [b >> 4, b & 15])
-            .filter_map(|n| char::from_digit(u32::from(n), 16))
+            .flat_map(|right| [right >> 4, right & 15])
+            .filter_map(|total| char::from_digit(u32::from(total), 16))
             .take(16)
             .collect()
     }
@@ -733,13 +751,13 @@ pub mod shell {
     pub fn resolve_env(
         repo: &str,
         dir: &Path,
-        spec: &ShellSpec,
-        deps: &dyn ShellDeps,
+        spec: &Spec,
+        deps: &dyn Deps,
     ) -> Result<EnvVars, Stop> {
-        let Some(command) = spec.env.as_deref().filter(|e| !e.is_empty()) else {
+        let Some(command) = spec.env.as_deref().filter(|error| !error.is_empty()) else {
             return Ok(Vec::new());
         };
-        let key = cache_key(dir, spec, &|f| deps.read(f));
+        let key = cache_key(dir, spec, &|func| deps.read(func));
         let file = deps.cache_dir().join(format!("{repo}-{key}.json"));
 
         if let Some(cached) = deps.read(&file).as_deref().and_then(parse_cached_env) {
@@ -749,7 +767,7 @@ pub mod shell {
         let env = env_diff(&deps.base(), parse_env0(&captured));
         let json: Map<String, Value> = env
             .iter()
-            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+            .map(|(key_k, val)| (key_k.clone(), Value::String(val.clone())))
             .collect();
         deps.store(&file, &Value::Object(json).to_string())
             .ok()
@@ -766,8 +784,9 @@ pub mod shell {
 
     /// The program a shell command starts, skipping leading `VAR=value` assignments; None when it starts with
     /// a shell keyword or builtin, or is empty.
+    #[must_use]
     pub fn leading_program(command: &str) -> Option<&str> {
-        let word = js::words(command).find(|w| !is_assignment(w))?;
+        let word = js::words(command).find(|writer| !is_assignment(writer))?;
 
         (!SHELL_WORDS.contains(&word)).then_some(word)
     }
@@ -780,12 +799,12 @@ pub mod shell {
 
         chars
             .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+            && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
     }
 
     /// Run `inner` through `enter`, in `cwd`: the prefix runs where the repo's config lives, then the command moves to `cwd`.
-    fn through(enter: &str, dir: &Path, cwd: &Path, inner: &[String]) -> ShellInvocation {
+    fn through(enter: &str, dir: &Path, cwd: &Path, inner: &[String]) -> Invocation {
         let script = format!("{enter} sh -c 'cd \"$1\" && shift && exec \"$@\"' sh \"$@\"");
         let cmd = [
             "sh".to_owned(),
@@ -798,7 +817,7 @@ pub mod shell {
         .chain(inner.iter().cloned())
         .collect();
 
-        ShellInvocation {
+        Invocation {
             cmd,
             cwd: dir.to_path_buf(),
             env: Vec::new(),
@@ -806,36 +825,28 @@ pub mod shell {
         }
     }
 
-    fn direct(argv: &[String], cwd: &Path, env: EnvVars) -> ShellInvocation {
-        ShellInvocation {
-            cmd: argv.to_vec(),
-            cwd: cwd.to_path_buf(),
-            env,
-            stdout: None,
-        }
-    }
-
-    /// How to run `argv` in `cwd` inside the repo's dev shell. With a cached env the command runs directly with
+    /// How to run `plain`, the command as it runs with no dev shell, inside the repo's dev shell.
+    ///
+    /// With a cached env the command runs directly with
     /// it; otherwise it goes through the `enter` prefix. No spec means the command runs as it is, and so does a
     /// shell whose program (nix, direnv, ...) is not on `PATH`, with a warning: the repo's tools may still be there.
     ///
     /// # Errors
     /// As [`resolve_env`].
-    pub fn shell_invocation(
+    pub fn invocation(
         repo: &str,
         dir: &Path,
-        spec: Option<&ShellSpec>,
-        argv: &[String],
-        cwd: &Path,
-        deps: &dyn ShellDeps,
-    ) -> Result<ShellInvocation, Stop> {
+        spec: Option<&Spec>,
+        plain: Invocation,
+        deps: &dyn Deps,
+    ) -> Result<Invocation, Stop> {
         let Some(spec) = spec else {
-            return Ok(direct(argv, cwd, Vec::new()));
+            return Ok(plain);
         };
         let driver = spec
             .env
             .as_deref()
-            .filter(|e| !e.is_empty())
+            .filter(|error| !error.is_empty())
             .unwrap_or(&spec.enter);
 
         if let Some(program) = leading_program(driver)
@@ -845,23 +856,26 @@ pub mod shell {
                 "{program} not on PATH; running without {repo}'s dev shell"
             ));
 
-            return Ok(direct(argv, cwd, Vec::new()));
+            return Ok(plain);
         }
 
-        if spec.env.as_deref().is_some_and(|e| !e.is_empty()) {
-            return Ok(direct(argv, cwd, resolve_env(repo, dir, spec, deps)?));
+        if spec.env.as_deref().is_some_and(|error| !error.is_empty()) {
+            return Ok(Invocation {
+                env: resolve_env(repo, dir, spec, deps)?,
+                ..plain
+            });
         }
 
-        Ok(through(&spec.enter, dir, cwd, argv))
+        Ok(through(&spec.enter, dir, &plain.cwd, &plain.cmd))
     }
 
     /// The real shell, disk and `PATH`; `warn` is where a warning goes.
     #[derive(Debug, Clone, Copy)]
-    pub struct SystemShell {
+    pub struct System {
         pub warn: fn(&str),
     }
 
-    impl ShellDeps for SystemShell {
+    impl Deps for System {
         fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
             let failed =
                 |why: &str| format!("shell.env `{command}` failed in {}:\n{why}", dir.display());
@@ -870,7 +884,7 @@ pub mod shell {
                 .current_dir(dir)
                 .stdin(Stdio::null())
                 .output()
-                .map_err(|e| failed(&e.to_string()))?;
+                .map_err(|error| failed(&error.to_string()))?;
 
             if !out.status.success() {
                 return Err(failed(js::trim(&String::from_utf8_lossy(&out.stderr))));
@@ -882,7 +896,7 @@ pub mod shell {
         fn read(&self, file: &Path) -> Option<String> {
             std::fs::read(file)
                 .ok()
-                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .map(|right| String::from_utf8_lossy(&right).into_owned())
         }
 
         fn store(&self, file: &Path, text: &str) -> std::io::Result<()> {
@@ -893,10 +907,10 @@ pub mod shell {
         }
 
         fn cache_dir(&self) -> PathBuf {
-            let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+            let var = |key_k: &str| std::env::var(key_k).ok().filter(|val| !val.is_empty());
             let base = var("XDG_CACHE_HOME")
                 .map(PathBuf::from)
-                .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".cache")))
+                .or_else(|| var("HOME").map(|handle| PathBuf::from(handle).join(".cache")))
                 .unwrap_or_default();
 
             base.join("overbridge").join("shell")
@@ -909,9 +923,9 @@ pub mod shell {
         fn has(&self, command: &str) -> bool {
             use std::os::unix::fs::PermissionsExt as _;
 
-            let runnable = |p: &Path| {
-                p.metadata()
-                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            let runnable = |pred: &Path| {
+                pred.metadata()
+                    .is_ok_and(|map_m| map_m.is_file() && map_m.permissions().mode() & 0o111 != 0)
             };
 
             if command.contains('/') {
@@ -919,7 +933,7 @@ pub mod shell {
             }
 
             std::env::var_os("PATH").is_some_and(|path| {
-                std::env::split_paths(&path).any(|d| runnable(&d.join(command)))
+                std::env::split_paths(&path).any(|data| runnable(&data.join(command)))
             })
         }
 
@@ -930,862 +944,5 @@ pub mod shell {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-
-    use pretty_assertions::assert_eq;
-    use serde_json::{Map, Value};
-
-    use super::shell::{
-        EnvVars, ShellDeps, ShellInvocation, ShellSpec, cache_key, env_diff, leading_program,
-        parse_env0, shell_invocation,
-    };
-    use super::*;
-
-    fn argv(words: &[&str]) -> Vec<String> {
-        words.iter().map(|w| (*w).to_owned()).collect()
-    }
-
-    fn refused(text: &str) -> Parse {
-        Parse::Refuse(text.to_owned())
-    }
-
-    fn usage_after(first: &str) -> Parse {
-        Parse::Refuse(format!("{first}\n{USAGE}"))
-    }
-
-    #[test]
-    fn usage_is_the_five_lines_of_the_cli() {
-        let lines: Vec<&str> = USAGE.lines().collect();
-
-        assert_eq!(lines.len(), 5);
-        assert_eq!(
-            lines.first().copied(),
-            Some(
-                "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>..."
-            )
-        );
-        assert_eq!(
-            lines.last().copied(),
-            Some("       overbridge check [repo] --pre-commit [--base ref] [--force]")
-        );
-    }
-
-    #[test]
-    fn a_plain_check_reads_every_flag() {
-        let got = parse(&argv(&[
-            "app",
-            "--ws",
-            "w1",
-            "--dir=libs/ui",
-            "--timeout-seconds",
-            "90",
-            "--force",
-            "--fresh",
-            "--quiet",
-            "--tail",
-            "20",
-            "--grep",
-            "err(or)?",
-            "--",
-            "nx",
-            "test",
-            "--",
-            "-x",
-        ]));
-
-        assert_eq!(
-            got,
-            Parse::Run(Parsed {
-                repo: Some("app".to_owned()),
-                ws: Some("w1".to_owned()),
-                dir: Some("libs/ui".to_owned()),
-                timeout_seconds: Some(90),
-                force: true,
-                fresh: true,
-                quiet: true,
-                tail: Some(20),
-                grep: Some("err(or)?".to_owned()),
-                command: argv(&["nx", "test", "--", "-x"]),
-            })
-        );
-    }
-
-    #[test]
-    fn a_bare_command_has_no_repo_and_no_flags() {
-        let got = parse(&argv(&["--", "just", "lint"]));
-
-        assert_eq!(
-            got,
-            Parse::Run(Parsed {
-                repo: None,
-                ws: None,
-                dir: None,
-                timeout_seconds: None,
-                force: false,
-                fresh: false,
-                quiet: false,
-                tail: None,
-                grep: None,
-                command: argv(&["just", "lint"]),
-            })
-        );
-    }
-
-    #[test]
-    fn numbers_read_as_javascript_reads_them() {
-        let cases = [
-            ("2.0", 2),
-            ("1e1", 10),
-            (" 5 ", 5),
-            ("0x10", 16),
-            (".5e1", 5),
-            ("5.", 5),
-            ("0b11", 3),
-            ("+3", 3),
-            ("7", 7),
-        ];
-
-        for (text, want) in cases {
-            let got = parse(&argv(&[
-                "--tail",
-                text,
-                "--timeout-seconds",
-                text,
-                "--",
-                "x",
-            ]));
-            let tail = match got {
-                Parse::Run(p) => (p.tail, p.timeout_seconds),
-                other => panic!("{text}: {other:?}"),
-            };
-
-            assert_eq!(tail, (Some(want), Some(want)), "{text}");
-        }
-    }
-
-    #[test]
-    fn refusals_carry_the_text_of_the_cli() {
-        let cases = [
-            (
-                vec!["--tail", "0", "--", "x"],
-                usage_after("--tail expects a whole number of lines above 0 (got '0')"),
-            ),
-            (
-                vec!["--tail", "abc", "--", "x"],
-                usage_after("--tail expects a whole number of lines above 0 (got 'abc')"),
-            ),
-            (
-                vec!["--tail", "", "--", "x"],
-                usage_after("--tail expects a whole number of lines above 0 (got '')"),
-            ),
-            (
-                vec!["--tail=-3", "--", "x"],
-                usage_after("--tail expects a whole number of lines above 0 (got '-3')"),
-            ),
-            (
-                vec!["--tail", "2.5", "--", "x"],
-                usage_after("--tail expects a whole number of lines above 0 (got '2.5')"),
-            ),
-            (
-                vec!["--tail", "Infinity", "--", "x"],
-                usage_after("--tail expects a whole number of lines above 0 (got 'Infinity')"),
-            ),
-            (
-                vec!["--tail", "1_0", "--", "x"],
-                usage_after("--tail expects a whole number of lines above 0 (got '1_0')"),
-            ),
-            (
-                vec!["--grep", "(", "--", "x"],
-                usage_after("--grep expects a regular expression (got '(')"),
-            ),
-            (
-                vec!["--grep", "a(b", "--", "x"],
-                usage_after("--grep expects a regular expression (got 'a(b')"),
-            ),
-            (
-                vec!["--grep=[", "--", "x"],
-                usage_after("--grep expects a regular expression (got '[')"),
-            ),
-            (
-                vec!["--timeout-seconds", "0", "--", "x"],
-                usage_after(
-                    "--timeout-seconds expects a whole number of seconds above 0 (got '0')",
-                ),
-            ),
-            (
-                vec!["--timeout-seconds", "1.5", "--", "x"],
-                usage_after(
-                    "--timeout-seconds expects a whole number of seconds above 0 (got '1.5')",
-                ),
-            ),
-            (
-                vec!["--timeout-seconds", "abc", "--", "x"],
-                usage_after(
-                    "--timeout-seconds expects a whole number of seconds above 0 (got 'abc')",
-                ),
-            ),
-        ];
-
-        for (args, want) in cases {
-            assert_eq!(parse(&argv(&args)), want, "{args:?}");
-        }
-    }
-
-    #[test]
-    fn a_missing_command_or_a_second_repo_is_the_usage() {
-        let cases: [Vec<&str>; 6] = [
-            vec![],
-            vec!["app"],
-            vec!["app", "--"],
-            vec!["--force", "--"],
-            vec!["a", "b", "--", "x"],
-            vec!["--timeout-seconds", "5"],
-        ];
-
-        for args in cases {
-            assert_eq!(parse(&argv(&args)), refused(USAGE), "{args:?}");
-        }
-    }
-
-    #[test]
-    fn the_first_bad_value_wins_in_the_order_of_the_cli() {
-        let all_bad = parse(&argv(&[
-            "--tail",
-            "0",
-            "--grep",
-            "(",
-            "--timeout-seconds",
-            "0",
-            "a",
-            "b",
-            "--",
-            "x",
-        ]));
-        let grep_first = parse(&argv(&["--grep", "(", "--timeout-seconds", "0", "--", "x"]));
-        let usage_first = parse(&argv(&["a", "b", "--timeout-seconds", "0", "--", "x"]));
-        let tail_alone = parse(&argv(&["--tail", "0"]));
-
-        assert_eq!(
-            all_bad,
-            usage_after("--tail expects a whole number of lines above 0 (got '0')")
-        );
-        assert_eq!(
-            grep_first,
-            usage_after("--grep expects a regular expression (got '(')")
-        );
-        assert_eq!(usage_first, refused(USAGE));
-        assert_eq!(
-            tail_alone,
-            usage_after("--tail expects a whole number of lines above 0 (got '0')")
-        );
-    }
-
-    #[test]
-    fn what_typescript_judges_is_left_to_it() {
-        let cases: [Vec<&str>; 15] = [
-            vec!["--tail", "-3", "--", "x"],
-            vec!["--ws"],
-            vec!["--ws", "--", "x"],
-            vec!["--ws", "-x", "--", "y"],
-            vec!["--force=1", "--", "y"],
-            vec!["--bogus", "--", "x"],
-            vec!["-x", "--", "y"],
-            vec!["--changed"],
-            vec!["--pre-commit"],
-            vec!["--assertions", "--base", "main"],
-            vec!["--graph-build", "test", "-p", "a,b"],
-            vec!["--only", "--", "x"],
-            vec!["--targets", "lint", "--", "x"],
-            vec!["--tail", "1e300", "--", "x"],
-            vec!["--timeout-seconds", "0xffffffffffffffffff", "--", "x"],
-        ];
-
-        for args in cases {
-            assert_eq!(parse(&argv(&args)), Parse::Fallback, "{args:?}");
-        }
-    }
-
-    #[test]
-    fn a_lone_dash_and_an_inline_dash_value_are_taken() {
-        let lone = parse(&argv(&["-", "--", "x"]));
-        let inline = parse(&argv(&["--ws=-x", "--", "y"]));
-
-        assert_eq!(
-            lone,
-            Parse::Run(Parsed {
-                repo: Some("-".to_owned()),
-                ws: None,
-                dir: None,
-                timeout_seconds: None,
-                force: false,
-                fresh: false,
-                quiet: false,
-                tail: None,
-                grep: None,
-                command: argv(&["x"])
-            })
-        );
-        assert_eq!(
-            inline,
-            Parse::Run(Parsed {
-                repo: None,
-                ws: Some("-x".to_owned()),
-                dir: None,
-                timeout_seconds: None,
-                force: false,
-                fresh: false,
-                quiet: false,
-                tail: None,
-                grep: None,
-                command: argv(&["y"])
-            })
-        );
-    }
-
-    #[test]
-    fn grep_takes_what_javascript_takes() {
-        let ok = ["ok", "(?<=a)b", r"\d+", "^(a|b)$"];
-
-        for source in ok {
-            assert_eq!(compile_grep(source).is_ok(), true, "{source}");
-        }
-        assert_eq!(
-            compile_grep("(").err(),
-            Some(format!(
-                "--grep expects a regular expression (got '(')\n{USAGE}"
-            ))
-        );
-    }
-
-    struct Fake {
-        files: RefCell<HashMap<PathBuf, String>>,
-        has: bool,
-        captured: RefCell<Vec<String>>,
-        warned: RefCell<Vec<String>>,
-        output: String,
-    }
-
-    impl Fake {
-        fn new(has: bool) -> Self {
-            Self {
-                files: RefCell::new(HashMap::new()),
-                has,
-                captured: RefCell::new(Vec::new()),
-                warned: RefCell::new(Vec::new()),
-                output: "A=1\0NEW=2\0PWD=/z\0".to_owned(),
-            }
-        }
-
-        fn file(self, path: &str, text: &str) -> Self {
-            self.files
-                .borrow_mut()
-                .insert(PathBuf::from(path), text.to_owned());
-            self
-        }
-    }
-
-    impl ShellDeps for Fake {
-        fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
-            self.captured
-                .borrow_mut()
-                .push(format!("{command}@{}", dir.display()));
-            Ok(self.output.clone())
-        }
-
-        fn read(&self, file: &Path) -> Option<String> {
-            self.files.borrow().get(file).cloned()
-        }
-
-        fn store(&self, file: &Path, text: &str) -> std::io::Result<()> {
-            self.files
-                .borrow_mut()
-                .insert(file.to_path_buf(), text.to_owned());
-            Ok(())
-        }
-
-        fn cache_dir(&self) -> PathBuf {
-            PathBuf::from("/cache")
-        }
-
-        fn base(&self) -> HashMap<String, String> {
-            HashMap::from([("A".to_owned(), "1".to_owned())])
-        }
-
-        fn has(&self, _command: &str) -> bool {
-            self.has
-        }
-
-        fn warn(&self, msg: &str) {
-            self.warned.borrow_mut().push(msg.to_owned());
-        }
-    }
-
-    fn spec(enter: &str, env: Option<&str>, key: &[&str]) -> ShellSpec {
-        ShellSpec {
-            enter: enter.to_owned(),
-            env: env.map(str::to_owned),
-            key: key.iter().map(|k| (*k).to_owned()).collect(),
-        }
-    }
-
-    fn json_of(env: &EnvVars) -> String {
-        let map: Map<String, Value> = env
-            .iter()
-            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
-            .collect();
-
-        Value::Object(map).to_string()
-    }
-
-    #[test]
-    fn cache_keys_match_the_typescript_hash() {
-        let fake = Fake::new(true)
-            .file("/wt/flake.lock", "lock-body")
-            .file("/wt/a/b.txt", "café\n");
-        let read = |f: &Path| fake.read(f);
-        let cases = [
-            ("/wt", spec("nix develop -c", None, &[]), "763e4e50b6edaf4f"),
-            (
-                "/wt",
-                spec("nix develop -c", Some("nix print-dev-env"), &["flake.lock"]),
-                "84675317e4cd1862",
-            ),
-            (
-                "/wt",
-                spec(
-                    "direnv exec .",
-                    Some("direnv export"),
-                    &["flake.lock", "missing.txt", "a/../a/b.txt", "/a/b.txt"],
-                ),
-                "a0258e40401a6d1b",
-            ),
-            (
-                "/wt/ü",
-                spec("x \"q\"", Some(r"e\n"), &["./flake.lock"]),
-                "fb59157b1dd74b74",
-            ),
-        ];
-
-        for (dir, spec, want) in cases {
-            assert_eq!(
-                cache_key(Path::new(dir), &spec, &read),
-                want,
-                "{dir} {spec:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn env0_lists_as_a_javascript_object_does() {
-        let dup = parse_env0("A=1\0B=two=2\0=bad\0noeq\0A=3\0\0");
-        let indexed = parse_env0("z=1\x08=a\x02=b\0a=2\x007=x\x01=q\0");
-
-        assert_eq!(json_of(&dup), r#"{"A":"3","B":"two=2"}"#);
-        assert_eq!(
-            json_of(&indexed),
-            r#"{"7":"x\u0001=q","z":"1\b=a\u0002=b","a":"2"}"#
-        );
-    }
-
-    #[test]
-    fn a_capture_keeps_only_what_the_dev_shell_changed() {
-        let before = HashMap::from([
-            ("A".to_owned(), "1".to_owned()),
-            ("B".to_owned(), "2".to_owned()),
-            ("HOME".to_owned(), "/h".to_owned()),
-        ]);
-        let after = parse_env0(
-            "A=1\0B=3\0C=4\0PWD=/x\0OLDPWD=/y\0SHLVL=2\0_=/bin/env\0HOME=/h\0q=\"\\\x01\t\0",
-        );
-
-        assert_eq!(
-            json_of(&env_diff(&before, after)),
-            r#"{"B":"3","C":"4","q":"\"\\\u0001\t"}"#
-        );
-    }
-
-    #[test]
-    fn the_leading_program_skips_assignments_and_builtins() {
-        let cases = [
-            ("FOO=1 BAR=2 nix develop -c", Some("nix")),
-            ("  direnv exec . ", Some("direnv")),
-            ("env FOO=1 x", None),
-            ("[ -f x ]", None),
-            ("", None),
-            ("   ", None),
-            ("_a1=b cargo", Some("cargo")),
-            ("1A=b cargo", Some("1A=b")),
-            ("if true", None),
-            ("nix-shell --run", Some("nix-shell")),
-        ];
-
-        for (command, want) in cases {
-            assert_eq!(leading_program(command), want, "{command:?}");
-        }
-    }
-
-    fn run(fake: &Fake, spec: Option<&ShellSpec>, words: &[&str], cwd: &str) -> ShellInvocation {
-        shell_invocation(
-            "app",
-            Path::new("/wt"),
-            spec,
-            &argv(words),
-            Path::new(cwd),
-            fake,
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn no_shell_runs_the_command_as_it_is() {
-        let got = run(&Fake::new(true), None, &["echo", "hi"], "/wt/sub");
-
-        assert_eq!(
-            got,
-            ShellInvocation {
-                cmd: argv(&["echo", "hi"]),
-                cwd: PathBuf::from("/wt/sub"),
-                env: vec![],
-                stdout: None
-            }
-        );
-    }
-
-    #[test]
-    fn an_enter_prefix_wraps_the_command_and_moves_it_to_the_cwd() {
-        let got = run(
-            &Fake::new(true),
-            Some(&spec("nix develop -c", None, &[])),
-            &["cargo", "test", "a b"],
-            "/wt/sub",
-        );
-
-        assert_eq!(
-            got,
-            ShellInvocation {
-                cmd: argv(&[
-                    "sh",
-                    "-c",
-                    r#"nix develop -c sh -c 'cd "$1" && shift && exec "$@"' sh "$@""#,
-                    "overbridge-shell",
-                    "/wt/sub",
-                    "cargo",
-                    "test",
-                    "a b",
-                ]),
-                cwd: PathBuf::from("/wt"),
-                env: vec![],
-                stdout: None,
-            }
-        );
-    }
-
-    #[test]
-    fn a_shell_that_is_not_on_path_runs_bare_with_a_warning() {
-        let fake = Fake::new(false);
-        let prefix = run(
-            &fake,
-            Some(&spec("nix develop -c", None, &[])),
-            &["cargo", "test"],
-            "/wt",
-        );
-        let env = run(
-            &fake,
-            Some(&spec("direnv exec .", None, &[])),
-            &["ls"],
-            "/wt",
-        );
-
-        assert_eq!(prefix.cmd, argv(&["cargo", "test"]));
-        assert_eq!(env.cmd, argv(&["ls"]));
-        assert_eq!(
-            fake.warned.borrow().clone(),
-            vec![
-                "nix not on PATH; running without app's dev shell".to_owned(),
-                "direnv not on PATH; running without app's dev shell".to_owned(),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_captured_env_is_cached_and_reused() {
-        let fake = Fake::new(true);
-        let shell = spec("x", Some("nix print-dev-env"), &["k"]);
-        let first = run(&fake, Some(&shell), &["cargo", "test"], "/wt/sub");
-        let second = run(&fake, Some(&shell), &["cargo", "test"], "/wt/sub");
-        let want = ShellInvocation {
-            cmd: argv(&["cargo", "test"]),
-            cwd: PathBuf::from("/wt/sub"),
-            env: vec![("NEW".to_owned(), "2".to_owned())],
-            stdout: None,
-        };
-
-        assert_eq!((first, second), (want.clone(), want));
-        assert_eq!(
-            fake.captured.borrow().clone(),
-            vec!["nix print-dev-env@/wt".to_owned()]
-        );
-        assert_eq!(
-            fake.files
-                .borrow()
-                .get(Path::new("/cache/app-1bb33de93336235a.json"))
-                .cloned(),
-            Some(r#"{"NEW":"2"}"#.to_owned())
-        );
-    }
-
-    #[test]
-    fn a_torn_cache_is_captured_again() {
-        let fake = Fake::new(true).file("/cache/app-1bb33de93336235a.json", "{\"NEW\":2}");
-        let shell = spec("x", Some("nix print-dev-env"), &["k"]);
-        let got = run(&fake, Some(&shell), &["ls"], "/wt");
-
-        assert_eq!(got.env, vec![("NEW".to_owned(), "2".to_owned())]);
-        assert_eq!(fake.captured.borrow().len(), 1);
-    }
-
-    struct Ws {
-        _dir: tempfile::TempDir,
-        env: Env,
-    }
-
-    fn workspace(repos: &[&str], config: Option<&str>) -> Ws {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
-        let held: Map<String, Value> = repos
-            .iter()
-            .map(|r| ((*r).to_owned(), serde_json::json!({})))
-            .collect();
-        let state = serde_json::json!({ "version": 1, "workspaces": { "w1": { "repos": held } } });
-        std::fs::create_dir_all(root.join(".overbridge")).unwrap();
-        std::fs::write(root.join(".overbridge/state.json"), state.to_string()).unwrap();
-
-        for r in repos {
-            std::fs::create_dir_all(root.join("w1").join(r).join("libs/ui")).unwrap();
-        }
-
-        if let (Some(text), Some(first)) = (config, repos.first()) {
-            std::fs::write(root.join("w1").join(first).join("overbridge.yml"), text).unwrap();
-        }
-        let env = Env {
-            cwd: root.clone(),
-            root,
-            name: Some("w1".to_owned()),
-        };
-
-        Ws { _dir: dir, env }
-    }
-
-    fn plain(repo: Option<&str>) -> Parsed {
-        Parsed {
-            repo: repo.map(str::to_owned),
-            ws: None,
-            dir: None,
-            timeout_seconds: None,
-            force: false,
-            fresh: false,
-            quiet: false,
-            tail: None,
-            grep: None,
-            command: argv(&["x"]),
-        }
-    }
-
-    fn at(ws: &Ws, rel: &str) -> Env {
-        Env {
-            cwd: ws.env.root.join(rel),
-            ..ws.env.clone()
-        }
-    }
-
-    fn stop(text: &str) -> Stop {
-        Stop::Refuse(text.to_owned())
-    }
-
-    #[test]
-    fn the_workspace_comes_from_the_flag_then_the_binding() {
-        let ws = workspace(&["app"], None);
-        let unbound = Env {
-            name: None,
-            ..ws.env.clone()
-        };
-        let named = Parsed {
-            ws: Some("w1".to_owned()),
-            ..plain(None)
-        };
-        let missing = Parsed {
-            ws: Some("w9".to_owned()),
-            ..plain(None)
-        };
-        let empty = Parsed {
-            ws: Some(String::new()),
-            ..plain(None)
-        };
-        let proto = Parsed {
-            ws: Some("constructor".to_owned()),
-            ..plain(None)
-        };
-
-        assert_eq!(
-            locate(&unbound, &plain(None)).unwrap_err(),
-            stop("not inside a workspace; cd into one or pass --ws <name>")
-        );
-        assert_eq!(locate(&unbound, &named).unwrap().ws, "w1");
-        assert_eq!(
-            locate(&ws.env, &missing).unwrap_err(),
-            stop("no workspace 'w9'")
-        );
-        assert_eq!(
-            locate(&ws.env, &empty).unwrap_err(),
-            stop("not inside a workspace; cd into one or pass --ws <name>")
-        );
-        assert_eq!(locate(&ws.env, &proto).unwrap_err(), Stop::Fallback);
-    }
-
-    #[test]
-    fn the_repo_is_the_one_named_then_the_cwds_then_the_only_one() {
-        let two = workspace(&["app", "lib"], None);
-        let one = workspace(&["app"], None);
-        let none = workspace(&[], None);
-
-        assert_eq!(locate(&two.env, &plain(Some("lib"))).unwrap().repo, "lib");
-        assert_eq!(
-            locate(&at(&two, "w1/lib/libs"), &plain(None)).unwrap().repo,
-            "lib"
-        );
-        assert_eq!(locate(&one.env, &plain(None)).unwrap().repo, "app");
-        assert_eq!(
-            locate(&two.env, &plain(None)).unwrap_err(),
-            stop("name the repo to check in: overbridge check <repo> -- <cmd> (w1 holds app, lib)")
-        );
-        assert_eq!(
-            locate(&none.env, &plain(None)).unwrap_err(),
-            stop("name the repo to check in: overbridge check <repo> -- <cmd> (w1 holds no repos)")
-        );
-    }
-
-    #[test]
-    fn dir_moves_the_working_folder_inside_the_repo() {
-        let ws = workspace(&["app", "lib"], None);
-        let root = ws.env.root.display().to_string();
-        let ui = Parsed {
-            dir: Some("libs/ui".to_owned()),
-            ..plain(Some("app"))
-        };
-        let from_inside = Parsed {
-            dir: Some("libs".to_owned()),
-            ..plain(None)
-        };
-        let up = Parsed {
-            dir: Some("..".to_owned()),
-            ..plain(Some("app"))
-        };
-        let other = Parsed {
-            dir: Some("../../lib".to_owned()),
-            ..plain(Some("app"))
-        };
-        let gone = Parsed {
-            dir: Some("nope".to_owned()),
-            ..plain(Some("app"))
-        };
-        let stranger = Parsed {
-            dir: Some("libs".to_owned()),
-            ..plain(Some("web"))
-        };
-        let no_repo = Parsed {
-            dir: Some("w1".to_owned()),
-            ..plain(None)
-        };
-
-        assert_eq!(
-            locate(&ws.env, &ui).unwrap().cwd,
-            ws.env.root.join("w1/app/libs/ui")
-        );
-        assert_eq!(
-            locate(&at(&ws, "w1/lib"), &from_inside).unwrap().cwd,
-            ws.env.root.join("w1/lib/libs")
-        );
-        assert_eq!(
-            locate(&ws.env, &up).unwrap_err(),
-            stop(&format!(
-                "--dir .. resolves to {root}/w1, outside app: give a folder inside the repo, relative to its worktree (--dir libs/ui)"
-            ))
-        );
-        assert_eq!(
-            locate(&ws.env, &other).unwrap_err(),
-            stop(&format!(
-                "--dir ../../lib resolves to {root}/lib, outside app: give a folder inside the repo, relative to its worktree (--dir libs/ui)"
-            ))
-        );
-        assert_eq!(
-            locate(&ws.env, &gone).unwrap_err(),
-            stop(&format!(
-                "--dir nope: no folder at {root}/w1/app/nope; give a folder relative to the repo's worktree (--dir libs/ui)"
-            ))
-        );
-        assert_eq!(
-            locate(&ws.env, &stranger).unwrap_err(),
-            stop("web is not in w1")
-        );
-        assert_eq!(
-            locate(&ws.env, &no_repo).unwrap_err(),
-            stop(&format!(
-                "--dir w1 resolves to {root}/w1, outside every repo of w1: give a folder inside the repo, relative to its worktree (--dir libs/ui)"
-            ))
-        );
-    }
-
-    #[test]
-    fn load_reads_the_repo_config_and_picks_the_cwd() {
-        let ws = workspace(
-            &["app", "lib"],
-            Some("version: 1\nshell: nix develop -c\ncheck-inputs:\n  just lint:\n    - src/**\n"),
-        );
-        let inside = at(&ws, "w1/app/libs/ui");
-        let found = locate(&inside, &plain(None)).unwrap();
-        let target = load(&inside, &found).unwrap();
-        let outside = load(&ws.env, &locate(&ws.env, &plain(Some("app"))).unwrap()).unwrap();
-
-        assert_eq!(target.cwd, ws.env.root.join("w1/app/libs/ui"));
-        assert_eq!(outside.cwd, ws.env.root.join("w1/app"));
-        assert_eq!(target.dir, ws.env.root.join("w1/app"));
-        assert_eq!(
-            target.config["checkInputs"],
-            serde_json::json!({ "just lint": ["src/**"] })
-        );
-        assert_eq!(target.shell_spec(), Some(spec("nix develop -c", None, &[])));
-    }
-
-    #[test]
-    fn load_refuses_a_repo_the_workspace_does_not_hold() {
-        let ws = workspace(&["app"], None);
-        let located = Located {
-            ws: "w1".to_owned(),
-            repo: "web".to_owned(),
-            repos: vec!["app".to_owned()],
-            cwd: ws.env.cwd.clone(),
-        };
-
-        assert_eq!(
-            load(&ws.env, &located).unwrap_err(),
-            stop("web is not in w1")
-        );
-    }
-
-    #[test]
-    fn an_invalid_repo_config_is_refused_with_its_text() {
-        let ws = workspace(&["app"], Some("version: 1\nshell: 5\n"));
-        let found = locate(&ws.env, &plain(None)).unwrap();
-        let file = ws.env.root.join("w1/app/overbridge.yml");
-
-        assert_eq!(
-            load(&ws.env, &found).unwrap_err(),
-            stop(&format!(
-                "{}:\n  shell: expected a command prefix or a mapping with enter, env, key",
-                file.display()
-            ))
-        );
-    }
-}
+#[path = "args_tests.rs"]
+mod tests;

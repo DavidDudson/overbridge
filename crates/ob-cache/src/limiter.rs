@@ -54,18 +54,21 @@ impl Limiter {
         let next = {
             let mut state = lock(&self.state);
 
-            if let Some(slot) = state.waiting.pop_front() {
-                slot.granted.store(true, Ordering::SeqCst);
+            state.waiting.pop_front().map_or_else(
+                || {
+                    state.active = state.active.saturating_sub(1);
 
-                Some(slot)
-            } else {
-                state.active -= 1;
+                    None
+                },
+                |slot| {
+                    slot.granted.store(true, Ordering::SeqCst);
 
-                None
-            }
+                    Some(slot)
+                },
+            )
         };
 
-        if let Some(waker) = next.and_then(|s| lock(&s.waker).take()) {
+        if let Some(waker) = next.and_then(|candidate| lock(&candidate.waker).take()) {
             waker.wake();
         }
     }
@@ -94,18 +97,24 @@ impl Future for Acquire {
         let mut state = lock(&limiter.state);
 
         if let Some(slot) = self.slot.clone() {
-            if slot.granted.load(Ordering::SeqCst) {
+            // the waker is stored under the state lock, so a grant cannot slip between the check and the store
+            let granted = slot.granted.load(Ordering::SeqCst);
+            if !granted {
+                *lock(&slot.waker) = Some(cx.waker().clone());
+            }
+            drop(state);
+            if granted {
                 self.done = true;
 
-                return Poll::Ready(Permit(Arc::clone(&limiter)));
+                return Poll::Ready(Permit(limiter));
             }
-            *lock(&slot.waker) = Some(cx.waker().clone());
 
             return Poll::Pending;
         }
 
         if state.active < limiter.max {
-            state.active += 1;
+            state.active = state.active.saturating_add(1);
+            drop(state);
             self.done = true;
 
             return Poll::Ready(Permit(Arc::clone(&limiter)));
@@ -115,6 +124,7 @@ impl Future for Acquire {
             waker: Mutex::new(Some(cx.waker().clone())),
         });
         state.waiting.push_back(Arc::clone(&slot));
+        drop(state);
         self.slot = Some(slot);
 
         Poll::Pending
@@ -126,12 +136,10 @@ impl Drop for Acquire {
         let Some(slot) = self.slot.take().filter(|_| !self.done) else {
             return;
         };
-        let granted = {
-            let mut state = lock(&self.limiter.state);
-            state.waiting.retain(|s| !Arc::ptr_eq(s, &slot));
-
-            slot.granted.load(Ordering::SeqCst)
-        };
+        let mut state = lock(&self.limiter.state);
+        state.waiting.retain(|waiting| !Arc::ptr_eq(waiting, &slot));
+        drop(state);
+        let granted = slot.granted.load(Ordering::SeqCst);
 
         // granted but never taken: pass the slot on
         if granted {

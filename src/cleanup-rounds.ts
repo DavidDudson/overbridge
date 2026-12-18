@@ -6,13 +6,13 @@ import { errorMessage, type RunResult } from "./util";
 
 export type Exec = (cmd: string[], cwd: string) => RunResult;
 
-export type ExecAsync = (cmd: string[], cwd: string) => Promise<RunResult>;
+type ExecAsync = (cmd: string[], cwd: string) => Promise<RunResult>;
 
 /** How many `gh` reads run at once: well under GitHub's secondary limit, enough to hide the round trip of 25+ workspaces. */
-export const READ_CONCURRENCY = 24;
+const READ_CONCURRENCY = 24;
 
 /** A scan reads a PR, then the PRs searched for its item, then each hit; more passes than that stop the scan. */
-export const MAX_ROUNDS = 6;
+const MAX_ROUNDS = 6;
 
 const PENDING: RunResult = { ok: false, code: 1, stdout: "", stderr: "read pending" };
 

@@ -6,7 +6,7 @@ import { metaDir } from "./paths";
 import { writeJsonAtomic } from "./progress-facts";
 
 /** `<meta>/notif-probe.json`: the conditional-read validators and poll times. A file that cannot be read starts over. */
-export const notifStatePath = () => join(metaDir(), "notif-probe.json");
+const notifStatePath = () => join(metaDir(), "notif-probe.json");
 
 const seenOf = (o: JsonObject | undefined): Record<string, string> =>
   Object.fromEntries(Object.entries(o ?? {}).flatMap(([k, v]) => (isJsonString(v) ? [[k, v]] : [])));

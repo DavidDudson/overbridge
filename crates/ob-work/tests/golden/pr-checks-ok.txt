@@ -1,0 +1,5 @@
+exit 0
+gh 
+--- out
+[{"name":"build","state":"SUCCESS","bucket":"pass","link":"https://ci/build"},{"name":"test","state":"IN_PROGRESS","bucket":"pending","link":"https://ci/test"},{"name":"policy-bot","state":"PENDING","bucket":"pending","link":"https://policy"}]
+--- err

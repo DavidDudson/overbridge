@@ -1,31 +1,9 @@
 # How many `#[expect(...)]` attributes and `// arch-allow(rule): reason` comments each crate may hold,
 # counted over src, tests, examples and benches. The count may go down; raising a number is a reviewed diff.
 [budget]
-ob-check = 13         # queue.rs wait_for_start: one poll loop, split only by scattering its state
-ob-checkq = 13        # scope.rs: a long table test; run.rs pause: the supervisor's one real sleep
-ob-cli = 6
-ob-config = 7
-ob-diff = 19
-ob-fs = 1             # SystemPace::pause: the one real sleep, waiting on the wall clock like withState
-ob-gh = 9
-ob-git = 4
-ob-guard = 3
-ob-history = 39
-ob-history-native = 2
-ob-hook = 6
-ob-mcp = 3
-ob-mux = 4
-ob-proc = 2
-ob-proto = 5
-ob-pty = 3
+ob-checkq = 1    # pass.rs: serde serialize_with fixes the by-reference signature
+ob-hook = 1
+ob-proto = 4
 ob-shellview = 1
-ob-turn = 7
-ob-spawn = 1          # pause: the one real sleep of the bounded child wait
-ob-units = 2          # Ratio::of: the one audited u64 to f64 cast
-ob-watch = 2
-ob-work = 1
-obd = 20
 obd-client = 2
-ob-ids = 1
-ob-sweep = 1
 xtask = 1

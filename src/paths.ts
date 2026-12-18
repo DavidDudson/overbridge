@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, realpathSync, renameSync } from "node:fs";
+import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,28 +8,8 @@ export const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** The installed overbridge package: the folder holding `src/`, `plugin/` and `.claude-plugin/`. */
 export const packageRoot = () => fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 
-let quietLegacy = false;
-const warned = new Set<string>();
-
-/** Silence legacy-env warnings, for the guard hook that runs on every tool call. */
-export const silenceLegacyWarnings = () => {
-  quietLegacy = true;
-};
-
-/** `OVERBRIDGE_<name>`, falling back to the pre-rename `WS_<name>` with a one-time warning. */
-export function envVar(name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | undefined {
-  const current = process.env[`OVERBRIDGE_${name}`];
-
-  if (current !== undefined) return current;
-  const legacy = process.env[`WS_${name}`];
-
-  if (legacy !== undefined && !quietLegacy && !warned.has(name)) {
-    warned.add(name);
-    console.error(`overbridge: WS_${name} is deprecated, use OVERBRIDGE_${name}`);
-  }
-
-  return legacy;
-}
+/** `OVERBRIDGE_<name>`. */
+export const envVar = (name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | undefined => process.env[`OVERBRIDGE_${name}`];
 
 /** The multiplexer session `up` creates and `go` targets from outside it: `$OVERBRIDGE_SESSION`, else `workspaces`. */
 export const sessionName = () => envVar("SESSION") ?? "workspaces";
@@ -52,15 +32,8 @@ export function root(): string {
 /** A directory from the root config: absolute, `~/`-relative, or relative to the root. */
 export const expandRootDir = (d: string, home = homedir()): string => (d === "~" || d.startsWith("~/") ? join(home, d.slice(1)) : isAbsolute(d) ? d : resolve(root(), d));
 
-/** State dir. Renames the pre-rename `.ws` dir in place the first time it is seen. */
-export function metaDir(): string {
-  const dir = join(root(), ".overbridge");
-  const legacy = join(root(), ".ws");
-
-  if (!existsSync(dir) && existsSync(legacy)) renameSync(legacy, dir);
-
-  return dir;
-}
+/** State dir. */
+export const metaDir = (): string => join(root(), ".overbridge");
 
 /** Workspace `ws`'s scratch folder in the meta dir: the agent's `TMPDIR`, which the guard lets it read and write. */
 export const wsTmpPath = (ws: string): string => join(root(), ".overbridge", "tmp", ws);

@@ -138,7 +138,8 @@ pub struct ConflictFacts {
 #[serde(rename_all = "camelCase")]
 pub struct PrContext {
     /// Layout version, [`CONTEXT_VERSION`].
-    pub v: u64,
+    #[serde(rename = "v")]
+    pub version: u64,
     /// `owner/name`.
     pub slug: String,
     /// PR number.
@@ -240,24 +241,25 @@ rateLimit{{cost remaining resetAt}} }}"
     )
 }
 
-fn has_more(v: Option<&Value>, flag: &str) -> bool {
-    v.and_then(|x| obj_of(x, "pageInfo"))
-        .and_then(|p| p.get(flag))
+fn has_more(value: Option<&Value>, flag: &str) -> bool {
+    value
+        .and_then(|node| obj_of(node, "pageInfo"))
+        .and_then(|part| part.get(flag))
         .and_then(Value::as_bool)
         == Some(true)
 }
 
-fn text(v: &Value, key: &str) -> String {
-    str_of(v, key).unwrap_or_default().to_owned()
+fn text(value: &Value, key: &str) -> String {
+    str_of(value, key).unwrap_or_default().to_owned()
 }
 
 fn author_of(node: &Value) -> (String, bool) {
-    let a = obj_of(node, "author");
-    let login = a
-        .and_then(|a| str_of(a, "login"))
-        .filter(|l| !l.is_empty())
+    let arg = obj_of(node, "author");
+    let login = arg
+        .and_then(|author| str_of(author, "login"))
+        .filter(|line| !line.is_empty())
         .unwrap_or("ghost");
-    let bot = a.is_some_and(|a| str_of(a, "__typename") == Some("Bot"));
+    let bot = arg.is_some_and(|author| str_of(author, "__typename") == Some("Bot"));
     (login.to_owned(), bot)
 }
 
@@ -276,9 +278,9 @@ fn comment_of(node: &Value) -> ContextComment {
 fn check_rows(pull: &Value, truncated: &mut Vec<String>) -> Vec<CheckRow> {
     let commit = nodes_of(pull.get("commits"))
         .first()
-        .and_then(|c| obj_of(c, "commit"));
-    let rollup = commit.and_then(|c| obj_of(c, "statusCheckRollup"));
-    let contexts = rollup.and_then(|r| r.get("contexts"));
+        .and_then(|node| obj_of(node, "commit"));
+    let rollup = commit.and_then(|node| obj_of(node, "statusCheckRollup"));
+    let contexts = rollup.and_then(|node| node.get("contexts"));
     if has_more(contexts, "hasNextPage") {
         truncated.push("checks".into());
     }
@@ -296,10 +298,13 @@ pub fn rollup_of(rows: &[CheckRow]) -> &'static str {
         "NONE"
     } else if rows
         .iter()
-        .any(|r| matches!(r.bucket, CheckBucket::Fail | CheckBucket::Cancel))
+        .any(|check| matches!(check.bucket, CheckBucket::Fail | CheckBucket::Cancel))
     {
         "FAILURE"
-    } else if rows.iter().any(|r| r.bucket == CheckBucket::Pending) {
+    } else if rows
+        .iter()
+        .any(|check| check.bucket == CheckBucket::Pending)
+    {
         "PENDING"
     } else {
         "SUCCESS"
@@ -315,57 +320,59 @@ pub fn context_key_of(
 ) -> String {
     let newest = threads
         .iter()
-        .flat_map(|t| t.comments.iter().map(|c| c.updated_at.as_str()))
-        .chain(reviews.iter().map(|r| r.submitted_at.as_str()))
-        .fold("", |a, b| if a > b { a } else { b });
+        .flat_map(|text| text.comments.iter().map(|check| check.updated_at.as_str()))
+        .chain(reviews.iter().map(|review| review.submitted_at.as_str()))
+        .fold("", |arg, byte| if arg > byte { arg } else { byte });
     format!("{head_sha}:{newest}")
 }
 
-fn thread_of(t: &Value, truncated: &mut Vec<String>) -> Option<ContextThread> {
-    if t.get("isResolved").and_then(Value::as_bool) == Some(true) {
+fn thread_of(thread: &Value, truncated: &mut Vec<String>) -> Option<ContextThread> {
+    if thread.get("isResolved").and_then(Value::as_bool) == Some(true) {
         return None;
     }
-    if has_more(t.get("comments"), "hasNextPage") && !truncated.iter().any(|s| s == "comments") {
+    if has_more(thread.get("comments"), "hasNextPage")
+        && !truncated.iter().any(|text| text == "comments")
+    {
         truncated.push("comments".into());
     }
-    let comments = nodes_of(t.get("comments"));
+    let comments = nodes_of(thread.get("comments"));
     let first = comments.first().copied();
     let (author, bot) = first.map_or_else(|| ("ghost".to_owned(), false), author_of);
-    let line = t
+    let line = thread
         .get("line")
         .and_then(Value::as_u64)
-        .or_else(|| t.get("originalLine").and_then(Value::as_u64));
+        .or_else(|| thread.get("originalLine").and_then(Value::as_u64));
     Some(ContextThread {
-        id: text(t, "id"),
-        path: text(t, "path"),
+        id: text(thread, "id"),
+        path: text(thread, "path"),
         line,
-        outdated: t.get("isOutdated").and_then(Value::as_bool) == Some(true),
-        hunk: first.map_or_default(|f| text(f, "diffHunk")),
+        outdated: thread.get("isOutdated").and_then(Value::as_bool) == Some(true),
+        hunk: first.map_or_default(|field| text(field, "diffHunk")),
         author,
         bot,
         comments: comments.into_iter().map(comment_of).collect(),
     })
 }
 
-fn review_of(r: &Value) -> Option<ContextReview> {
-    let state = text(r, "state");
+fn review_of(row: &Value) -> Option<ContextReview> {
+    let state = text(row, "state");
     // a pending review is the user's own unsent draft
     if state == "PENDING" {
         return None;
     }
-    let (author, bot) = author_of(r);
+    let (author, bot) = author_of(row);
     Some(ContextReview {
-        id: text(r, "id"),
+        id: text(row, "id"),
         author,
         bot,
         state,
-        body: text(r, "body"),
-        submitted_at: text(r, "submittedAt"),
+        body: text(row, "body"),
+        submitted_at: text(row, "submittedAt"),
     })
 }
 
-fn reviewer_of(n: &Value) -> Option<ContextReviewer> {
-    let who = obj_of(n, "requestedReviewer")?;
+fn reviewer_of(number: &Value) -> Option<ContextReviewer> {
+    let who = obj_of(number, "requestedReviewer")?;
     let login = str_of(who, "login").or_else(|| str_of(who, "name"))?;
     (!login.is_empty()).then(|| ContextReviewer {
         login: login.to_owned(),
@@ -380,15 +387,15 @@ fn reviewer_of(n: &Value) -> Option<ContextReviewer> {
 pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
     let data = obj_of(reply, "data");
     let pull = data
-        .and_then(|d| obj_of(d, "repository"))
-        .and_then(|r| obj_of(r, "pullRequest"));
+        .and_then(|data| obj_of(data, "repository"))
+        .and_then(|node| obj_of(node, "pullRequest"));
     let (Some(data), Some(pull)) = (data, pull) else {
         let message = reply
             .get("errors")
             .and_then(Value::as_array)
-            .and_then(|e| e.iter().find(|e| e.is_object()))
-            .and_then(|e| str_of(e, "message"))
-            .filter(|m| !m.is_empty());
+            .and_then(|error| error.iter().find(|error| error.is_object()))
+            .and_then(|error| str_of(error, "message"))
+            .filter(|matched| !matched.is_empty());
         return Err(message.map_or_else(|| format!("GitHub has no PR {slug}#{pr}"), str::to_owned));
     };
     let mut truncated: Vec<String> = Vec::new();
@@ -400,7 +407,7 @@ pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawCon
     }
     let threads = nodes_of(pull.get("reviewThreads"))
         .into_iter()
-        .filter_map(|t| thread_of(t, &mut truncated))
+        .filter_map(|text| thread_of(text, &mut truncated))
         .collect();
     let reviews = nodes_of(pull.get("reviews"))
         .into_iter()
@@ -437,7 +444,7 @@ pub fn parse_context(reply: &Value, slug: &str, pr: u64) -> Result<Parsed<RawCon
 #[must_use]
 pub fn failing_rows(rows: &[CheckRow]) -> Vec<&CheckRow> {
     rows.iter()
-        .filter(|r| matches!(r.bucket, CheckBucket::Fail | CheckBucket::Cancel))
+        .filter(|check| matches!(check.bucket, CheckBucket::Fail | CheckBucket::Cancel))
         .collect()
 }
 
@@ -474,8 +481,11 @@ pub trait Git {
     fn run(&self, args: &[&str]) -> impl Future<Output = GitResult> + Send;
 }
 
-fn is_sha(s: &str) -> bool {
-    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+fn is_sha(text: &str) -> bool {
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn unknown(reason: String) -> ConflictFacts {
@@ -486,9 +496,15 @@ fn unknown(reason: String) -> ConflictFacts {
     }
 }
 
-/// Behind and ahead of the base, and the files a merge of the base into the head would conflict in. Measured by commit id on the
+/// Behind and ahead of the base, and the files a merge of the base into the head would conflict in.
+///
+/// Measured by commit id on the
 /// clone's own objects, so no ref has to be current and no worktree is touched; commits missing from the clone say so.
-pub async fn conflict_of<G: Git + Sync>(git: &G, base_sha: &str, head_sha: &str) -> ConflictFacts {
+pub async fn conflict_of<Gql: Git + Sync>(
+    git: &Gql,
+    base_sha: &str,
+    head_sha: &str,
+) -> ConflictFacts {
     if !is_sha(base_sha) || !is_sha(head_sha) {
         return unknown("GitHub gave no commit ids".into());
     }
@@ -541,7 +557,7 @@ pub async fn conflict_of<G: Git + Sync>(git: &G, base_sha: &str, head_sha: &str)
         .stdout
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty())
+        .filter(|line| !line.is_empty())
         .skip(1)
         .map(str::to_owned)
         .collect();
@@ -584,11 +600,13 @@ pub struct ContextProbe {
 /// How long a bundle is served when the store knows nothing of the PR to compare with.
 pub const UNPROBED_TTL_MS: u64 = 120_000;
 
-fn older(at: u64, now: u64, max: u64) -> bool {
+const fn older(at: u64, now: u64, max: u64) -> bool {
     now.saturating_sub(at) > max || at.saturating_sub(now) > max
 }
 
-/// Whether `bundle` still answers (`dirty`: a write the server knows of since it was read). A write drops it and a finished PR never
+/// Whether `bundle` still answers (`dirty`: a write the server knows of since it was read).
+///
+/// A write drops it and a finished PR never
 /// expires. Otherwise it is served for [`UNPROBED_TTL_MS`], and past that only while the store, having looked at the PR since the
 /// bundle was read, still sees the same head, update time and check state.
 #[must_use]
@@ -596,21 +614,25 @@ pub fn is_fresh(bundle: &PrContext, probe: Option<&ContextProbe>, dirty: bool, n
     if dirty {
         return false;
     }
-    if bundle.state != "OPEN" && probe.is_none_or(|p| p.immutable) {
+    if bundle.state != "OPEN" && probe.is_none_or(|part| part.immutable) {
         return true;
     }
     if !older(bundle.built_at, now, UNPROBED_TTL_MS) {
         return true;
     }
-    let Some(p) = probe else { return false };
-    let (Some(at), Some(head), Some(updated)) = (p.at, &p.head_sha, &p.updated_at) else {
+    let Some(part) = probe else { return false };
+    let (Some(at), Some(head), Some(updated)) = (part.at, &part.head_sha, &part.updated_at) else {
         return false;
     };
     at > bundle.built_at
         && *head == bundle.head_sha
         && *updated == bundle.updated_at
-        && p.checks.as_ref().is_none_or(|c| *c == bundle.checks)
-        && p.merge_state_status
+        && part
+            .checks
             .as_ref()
-            .is_none_or(|m| *m == bundle.merge_state_status)
+            .is_none_or(|check| *check == bundle.checks)
+        && part
+            .merge_state_status
+            .as_ref()
+            .is_none_or(|matched| *matched == bundle.merge_state_status)
 }

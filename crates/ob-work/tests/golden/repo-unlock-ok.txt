@@ -1,0 +1,2 @@
+code: 0
+removed <ROOT>/.bare/app.git/worktrees/u1/index.lock (Ns old, no git running in <ROOT>/u1/app)

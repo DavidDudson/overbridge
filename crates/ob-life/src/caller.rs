@@ -1,0 +1,90 @@
+//! Who runs the command: the workspace whose supervisor is above this process, else `$OVERBRIDGE_NAME`, and whether it is an agent
+//! (`currentCaller` in `src/relaunch.ts`).
+
+use std::io::IsTerminal as _;
+use std::path::Path;
+
+use serde_json::Value;
+
+use ob_pty::supervise::read_launcher;
+
+use crate::Ctx;
+use crate::failure::Failure;
+use crate::layout::ORCHESTRATION;
+use crate::order::pid_alive;
+use crate::state::read_state_value;
+
+const MAX_ANCESTORS: usize = 64;
+
+/// The caller of a command.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Caller {
+    pub(crate) ws: Option<String>,
+    pub(crate) agent: bool,
+    /// Whether stdin is a terminal: an agent's shell has none, and unsetting variables cannot give it one.
+    pub(crate) interactive: bool,
+}
+
+impl Caller {
+    /// Whether the caller is an orchestration tab, which may act on any workspace.
+    pub(crate) fn is_orchestrator(&self) -> bool {
+        self.ws
+            .as_deref()
+            .is_some_and(|ws| ORCHESTRATION.iter().any(|(tab, _pane)| *tab == ws))
+    }
+}
+
+/// The parent of `pid` from `/proc`; none when it has none, or the system has no `/proc`.
+fn parent_of(pid: u32) -> Option<u32> {
+    let text =
+        std::fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("stat")).ok()?;
+    let (_, rest) = text.rsplit_once(')')?;
+
+    rest.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// `pid` and its ancestors, nearest first, stopping at pid 1, a loop, or after 64 steps.
+fn ancestry(pid: u32) -> Vec<u32> {
+    let mut chain = Vec::new();
+    let mut at = Some(pid);
+
+    while let Some(each) = at {
+        if each <= 1 || chain.contains(&each) || chain.len() >= MAX_ANCESTORS {
+            break;
+        }
+        chain.push(each);
+        at = parent_of(each);
+    }
+
+    chain
+}
+
+/// The caller, as `currentCaller` finds it. A system without `/proc` is TypeScript's.
+pub(crate) fn current_caller(ctx: &Ctx<'_>) -> Result<Caller, Failure> {
+    if !Path::new("/proc/self").exists() {
+        return Err(Failure::Fallback);
+    }
+    let state = read_state_value(ctx)?;
+    let names: Vec<String> = state
+        .as_ref()
+        .and_then(|root| root.get("workspaces"))
+        .and_then(Value::as_object)
+        .map_or_default(|all| all.keys().cloned().collect());
+    let meta = ctx.env.meta();
+    let chain = ancestry(std::process::id());
+    let above = names.into_iter().find(|name| {
+        read_launcher(&meta, name).is_some_and(|launcher| {
+            pid_alive(launcher.pid.into())
+                && pid_alive(launcher.child.into())
+                && chain.contains(&launcher.pid)
+        })
+    });
+    let from_env = (ctx.var)("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
+    let agent = above.is_some() || (ctx.var)("CLAUDECODE").as_deref() == Some("1");
+
+    Ok(Caller {
+        ws: above.or(from_env),
+        agent,
+        interactive: std::io::stdin().is_terminal(),
+    })
+}

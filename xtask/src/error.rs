@@ -4,7 +4,7 @@ use thiserror::Error;
 
 /// A failure to read or parse the inputs of the check.
 #[derive(Debug, Error)]
-pub enum XtaskError {
+pub enum Failure {
     /// A file or directory could not be read.
     #[error("{path}: {source}")]
     Io {

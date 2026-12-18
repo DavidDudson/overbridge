@@ -20,9 +20,9 @@ pub fn path(meta: &Path) -> PathBuf {
     meta.join("job-history").join("server.jsonl")
 }
 
-/// The record of one finished run of `job` that took `ms`, at epoch ms `at`, with the process exit code when it has one.
+/// The record of one finished run of `job` that took `ms`, at epoch ms `at`. It carries no exit code; set `exit` on the row when the run has one.
 #[must_use]
-pub fn record(job: &str, ms: u64, ok: bool, exit: Option<i64>, at: u64, used: JobUse) -> JobRecord {
+pub fn record(job: &str, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
     JobRecord {
         at,
         job: job.to_owned(),
@@ -32,7 +32,7 @@ pub fn record(job: &str, ms: u64, ok: bool, exit: Option<i64>, at: u64, used: Jo
         } else {
             JobOutcome::Error
         },
-        exit,
+        exit: None,
         cpu_ms: Some(Number::from(used.cpu_ms)),
         children: Some(used.children),
         gh: Some(used.gh),
@@ -43,6 +43,9 @@ pub fn record(job: &str, ms: u64, ok: bool, exit: Option<i64>, at: u64, used: Jo
 
 /// Append `record` as one line (a single `write`, so a concurrent TypeScript writer never interleaves). Past `max_bytes` the older
 /// half is dropped, as `fileStore` does.
+///
+/// # Errors
+/// Returns the I/O error when the directory cannot be created, the record cannot be serialised or written, or the trimmed file cannot be rewritten.
 pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> {
     let file = path(meta);
     if let Some(dir) = file.parent() {
@@ -62,7 +65,7 @@ pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> 
 
     if fs::metadata(&file)?.len() > max_bytes {
         let text = fs::read_to_string(&file)?;
-        let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+        let lines: Vec<&str> = text.lines().filter(|left| !left.is_empty()).collect();
         let kept = lines.get(lines.len() / 2..).unwrap_or_default();
         let mut out = kept.join("\n");
         out.push('\n');
@@ -71,7 +74,9 @@ pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> 
     Ok(())
 }
 
-/// Run `run` and record its time, cost (cpu, children, `gh` calls) and outcome under `job`, as `timedPass` does: a non-zero exit
+/// Run `run` and record its time, cost (cpu, children, `gh` calls) and outcome under `job`.
+///
+/// As `timedPass` does: a non-zero exit
 /// or a `mark_failed` call is an `error` row even when the exit is 0. `now` is the epoch ms clock. `run` returns `None` when it
 /// handed the command to another implementation (the TypeScript CLI records its own row): nothing is written then. A failed
 /// append is reported through `warn` and never changes the exit code.
@@ -88,17 +93,19 @@ pub fn timed(
     let code = run()?;
     let used = JobUse::now().since(before);
     let end = now();
-    let row = record(
-        job,
-        end.saturating_sub(start),
-        code == 0 && !failed(),
-        Some(i64::from(code)),
-        end,
-        used,
-    );
+    let row = JobRecord {
+        exit: Some(i64::from(code)),
+        ..record(
+            job,
+            end.saturating_sub(start),
+            code == 0 && !failed(),
+            end,
+            used,
+        )
+    };
 
-    if let Err(e) = append(meta, row, JOB_HISTORY_MAX_BYTES) {
-        warn(&e);
+    if let Err(err) = append(meta, row, JOB_HISTORY_MAX_BYTES) {
+        warn(&err);
     }
 
     Some(code)
@@ -124,7 +131,7 @@ mod tests {
         fs::read_to_string(path(meta))
             .unwrap()
             .lines()
-            .map(|l| serde_json::from_str(l).unwrap())
+            .map(|left| serde_json::from_str(left).unwrap())
             .collect()
     }
 
@@ -138,17 +145,18 @@ mod tests {
         #[case] exit: Option<i64>,
         #[case] expected: &str,
     ) {
-        let line = serde_json::to_string(&HistoryRecord::Job(Box::new(record(
-            job, ms, ok, exit, 99, USED,
-        ))))
-        .unwrap();
+        let row = JobRecord {
+            exit,
+            ..record(job, ms, ok, 99, USED)
+        };
+        let line = serde_json::to_string(&HistoryRecord::Job(Box::new(row.clone()))).unwrap();
         let written: serde_json::Value = serde_json::from_str(&line).unwrap();
         let want: serde_json::Value = serde_json::from_str(expected).unwrap();
 
         assert_eq!(written, want);
         assert_eq!(
             serde_json::from_str::<HistoryRecord>(&line).unwrap(),
-            HistoryRecord::Job(Box::new(record(job, ms, ok, exit, 99, USED)))
+            HistoryRecord::Job(Box::new(row))
         );
     }
 
@@ -159,7 +167,7 @@ mod tests {
         for at in [1, 2] {
             append(
                 dir.path(),
-                record("usage", 1, true, None, at, USED),
+                record("usage", 1, true, at, USED),
                 JOB_HISTORY_MAX_BYTES,
             )
             .unwrap();
@@ -173,11 +181,11 @@ mod tests {
     fn over_the_cap_the_older_half_goes() {
         let dir = tempfile::tempdir().unwrap();
         for at in 1..=4 {
-            append(dir.path(), record("usage", 1, true, None, at, USED), 400).unwrap();
+            append(dir.path(), record("usage", 1, true, at, USED), 400).unwrap();
         }
         let ats: Vec<u64> = rows(dir.path())
             .iter()
-            .map(|r| r["at"].as_u64().unwrap())
+            .map(|result| result["at"].as_u64().unwrap())
             .collect();
         assert_eq!(ats, [3, 4]);
     }
@@ -212,12 +220,12 @@ mod tests {
 
         let got: Vec<(String, String, i64, u64)> = rows(dir.path())
             .iter()
-            .map(|r| {
+            .map(|result| {
                 (
-                    r["job"].as_str().unwrap().to_owned(),
-                    r["outcome"].as_str().unwrap().to_owned(),
-                    r["exit"].as_i64().unwrap(),
-                    r["ms"].as_u64().unwrap(),
+                    result["job"].as_str().unwrap().to_owned(),
+                    result["outcome"].as_str().unwrap().to_owned(),
+                    result["exit"].as_i64().unwrap(),
+                    result["ms"].as_u64().unwrap(),
                 )
             })
             .collect();

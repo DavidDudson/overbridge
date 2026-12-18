@@ -366,9 +366,9 @@ export function installMod(source: string, name: string | undefined, deps: ModsD
 }
 
 /** The outcome of updating one mod. `Kept` failed but stays on the version that passed (a failed pull, or a reset); `Failed` no longer loads. */
-export const UpdateOutcome = { Updated: "updated", Skipped: "skipped", Kept: "kept", Failed: "failed" } as const;
+const UpdateOutcome = { Updated: "updated", Skipped: "skipped", Kept: "kept", Failed: "failed" } as const;
 
-export type UpdateOutcome = (typeof UpdateOutcome)[keyof typeof UpdateOutcome];
+type UpdateOutcome = (typeof UpdateOutcome)[keyof typeof UpdateOutcome];
 
 /** What updating one mod did, and the line that explains it. */
 interface UpdateResult {

@@ -20,12 +20,12 @@ import { isWatchPrompt } from "./watch-turn";
  */
 
 /** Claude Code hook events that are recorded. */
-export const CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop"] as const;
+const CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop"] as const;
 
 export type ClaudeEvent = (typeof CLAUDE_EVENTS)[number];
 
 /** A coarse class for a command, so history never needs to keep a Claude Bash call's text. */
-export const COMMAND_CLASSES = ["test", "lint", "build", "typecheck", "format", "git", "other"] as const;
+const COMMAND_CLASSES = ["test", "lint", "build", "typecheck", "format", "git", "other"] as const;
 
 export type CommandClass = (typeof COMMAND_CLASSES)[number];
 
@@ -293,7 +293,7 @@ export interface UsageRecord extends TurnUsage {
  * before and after the turn, each tool call's before and after (keyed by the call's `id`, as in `ClaudeRecord`) and the
  * context loads (nested CLAUDE.md, rules, the skill list) with their source. Written right after the turn's `usage` record.
  */
-export interface ContextRecord extends TurnContext {
+interface ContextRecord extends TurnContext {
   kind: "context";
   /** Epoch ms: the `Stop` it belongs to. */
   at: number;
@@ -366,7 +366,7 @@ export const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
 export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
 
 /** How a panel or one of its reviewers ended. `skipped`: its guard or its own `inScope:false` left it out; `mark-reused`: the tree was already marked reviewed, so no panel ran. */
-export const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
+const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
 
 export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
 
@@ -374,7 +374,7 @@ export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
  * What became of a finding. `open` is what the aggregate kept; `duplicate`, `copilot-duplicate` and `style-dropped` are the aggregate's own
  * drops; `fixed` and `skipped` are what the apply step did with it; `confirmed` and `contradicted` are what CI or a human review later said.
  */
-export const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
+const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
 
 export type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
 
@@ -511,7 +511,7 @@ export interface ReclaimRecord {
 }
 
 /** Who refused a tool call. */
-export const DENIAL_SOURCES = ["guard", "classifier", "permission", "user"] as const;
+const DENIAL_SOURCES = ["guard", "classifier", "permission", "user"] as const;
 
 export type DenialSource = (typeof DENIAL_SOURCES)[number];
 
@@ -576,17 +576,17 @@ export interface RequestHistoryRecord {
 }
 
 /** The hooks whose runs are timed (`src/hook-timing.ts`). */
-export const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
+const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
 /** How a hook run ended: allowed or recorded, blocked a call, failed inside the hook, or hit its own deadline. */
-export const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
+const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
 
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
-/** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary (see `rust.hook` in the root config). */
-export const HOOK_IMPLS = ["ts", "rust"] as const;
+/** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary. */
+const HOOK_IMPLS = ["ts", "rust"] as const;
 
 export type HookImpl = (typeof HOOK_IMPLS)[number];
 
@@ -614,7 +614,7 @@ export interface HookRecord {
 }
 
 /** How a periodic server pass ended: exit 0, a failure, its time limit, or a tick skipped because the last pass was still running. */
-export const JOB_OUTCOMES = ["ok", "error", "timeout", "skipped"] as const;
+const JOB_OUTCOMES = ["ok", "error", "timeout", "skipped"] as const;
 
 export type JobOutcome = (typeof JOB_OUTCOMES)[number];
 
@@ -679,13 +679,14 @@ export interface HistoryStore {
 }
 
 /** A history file is cut to its newest half once it passes this size. */
-export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
-const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "limit-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "context" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error" || raw.kind === "job");
+const HISTORY_KINDS: ReadonlySet<JsonValue | undefined> = new Set(["usage-sample", "machine-sample", "limit-sample", "claude", "check", "usage", "context", "subagent", "review", "review-outcome", "stage", "reclaim", "audit", "denial", "request", "hook", "engine-error", "job"]);
+
+const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord => isJsonObject(raw) && numberField(raw, "at") !== undefined && HISTORY_KINDS.has(raw.kind);
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -771,18 +772,16 @@ export interface HookPayload {
   is_interrupt?: boolean;
 }
 
-/** The record for a Claude hook payload, or undefined for an event that is not recorded. */
-export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord | undefined {
-  const event = CLAUDE_EVENTS.find((e) => e === input.hook_event_name);
+const TOOL_EVENTS: readonly ClaudeEvent[] = ["PreToolUse", "PostToolUse", "PostToolUseFailure"];
+const SESSION_EVENTS: readonly ClaudeEvent[] = ["SessionStart", "UserPromptSubmit", "Stop"];
 
-  if (!event) return undefined;
-  const tool = event === "PreToolUse" || event === "PostToolUse" || event === "PostToolUseFailure" ? input.tool_name : undefined;
+/** The tool, its Bash class and its label, as the record keeps them. */
+function toolFields(record: ClaudeRecord, input: HookPayload, tool: string | undefined): void {
   const text = input.tool_input?.command;
   const command = tool === "Bash" && isJsonString(text) ? text : undefined;
   const skillName = input.tool_input?.skill;
   const skill = tool === "Skill" && isJsonString(skillName) ? skillName.slice(0, 80) : undefined;
   const label = command === undefined ? skill : bashLabel(command) || undefined;
-  const record: ClaudeRecord = { kind: "claude", at, event };
 
   if (tool) record.tool = tool;
 
@@ -791,14 +790,27 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
   if (command !== undefined) record.cls = bashClass(command);
 
   if (label) record.label = label;
+}
 
-  if ((event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop") && input.session_id) record.session = input.session_id;
+function promptFields(record: ClaudeRecord, input: HookPayload): void {
+  if (!input.prompt) return;
+  record.chars = input.prompt.length;
 
-  if (event === "UserPromptSubmit" && input.prompt) {
-    record.chars = input.prompt.length;
+  if (isWatchPrompt(input.prompt)) record.auto = true;
+}
 
-    if (isWatchPrompt(input.prompt)) record.auto = true;
-  }
+function agentFields(record: ClaudeRecord, input: HookPayload): void {
+  if (!input.agent_id) return;
+  record.agent = input.agent_id.slice(0, 80);
+
+  if (input.agent_type) record.atype = input.agent_type.slice(0, 80);
+}
+
+/** The fields only some events carry. */
+function eventFields(record: ClaudeRecord, event: ClaudeEvent, input: HookPayload): void {
+  if (SESSION_EVENTS.includes(event) && input.session_id) record.session = input.session_id;
+
+  if (event === "UserPromptSubmit") promptFields(record, input);
 
   if (event === "Notification" && input.notification_type) record.ntype = input.notification_type;
 
@@ -806,11 +818,17 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
 
   if ((event === "PreCompact" || event === "PostCompact") && input.trigger) record.trigger = input.trigger.slice(0, 20);
 
-  if ((event === "SubagentStart" || event === "SubagentStop") && input.agent_id) {
-    record.agent = input.agent_id.slice(0, 80);
+  if (event === "SubagentStart" || event === "SubagentStop") agentFields(record, input);
+}
 
-    if (input.agent_type) record.atype = input.agent_type.slice(0, 80);
-  }
+/** The record for a Claude hook payload, or undefined for an event that is not recorded. */
+export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord | undefined {
+  const event = CLAUDE_EVENTS.find((e) => e === input.hook_event_name);
+
+  if (!event) return undefined;
+  const record: ClaudeRecord = { kind: "claude", at, event };
+  toolFields(record, input, TOOL_EVENTS.includes(event) ? input.tool_name : undefined);
+  eventFields(record, event, input);
 
   return record;
 }
@@ -853,18 +871,18 @@ export interface GroupTally extends Tally {
 export const checkFailed = (r: Pick<CheckRecord, "exit" | "killed">) => r.exit !== 0 && !r.killed;
 
 /** Add a check run to `groups`. */
-export function addCheck(groups: Record<string, GroupTally>, r: CheckRecord): void {
+function addCheck(groups: Record<string, GroupTally>, r: CheckRecord): void {
   const key = r.group ?? r.command;
-  const prev = groups[key];
+  const prev: GroupTally = groups[key] ?? { count: 0, ms: 0, failed: 0, queuedMs: 0, cls: r.cls, maxMs: 0, fulls: [] };
   const full = r.full ?? r.command;
   groups[key] = {
-    count: (prev?.count ?? 0) + 1,
-    ms: (prev?.ms ?? 0) + r.runMs,
-    failed: (prev?.failed ?? 0) + (checkFailed(r) ? 1 : 0),
-    queuedMs: (prev?.queuedMs ?? 0) + r.queuedMs,
+    count: prev.count + 1,
+    ms: prev.ms + r.runMs,
+    failed: prev.failed + (checkFailed(r) ? 1 : 0),
+    queuedMs: prev.queuedMs + r.queuedMs,
     cls: r.cls,
-    maxMs: Math.max(prev?.maxMs ?? 0, r.runMs),
-    fulls: [full, ...(prev?.fulls ?? []).filter((f) => f !== full)].slice(0, 3),
+    maxMs: Math.max(prev.maxMs, r.runMs),
+    fulls: [full, ...prev.fulls.filter((f) => f !== full)].slice(0, 3),
   };
 }
 
@@ -898,7 +916,7 @@ export function summarizeRepos(records: readonly HistoryRecord[]): RepoSummary[]
 }
 
 /** Claude Bash calls of one command label: what it was (`cls`), how often, how long. */
-export interface CommandTally extends Tally {
+interface CommandTally extends Tally {
   /** Context the calls added (`context` records), summed over the `ctxN` calls that were measured. */
   ctx: number;
   ctxN: number;
@@ -935,10 +953,10 @@ export interface CompactionStats {
   gaps: number;
 }
 
-export const emptyCompaction = (): CompactionStats => ({ count: 0, auto: 0, manual: 0, beforeSum: 0, afterSum: 0, measured: 0, gapTurns: 0, gaps: 0 });
+const emptyCompaction = (): CompactionStats => ({ count: 0, auto: 0, manual: 0, beforeSum: 0, afterSum: 0, measured: 0, gapTurns: 0, gaps: 0 });
 
 /** Subagents of one type: runs, time, tokens read and written, and cost. */
-export interface SubagentTally extends Tally {
+interface SubagentTally extends Tally {
   /** Input (with cache) plus output tokens of the runs that kept their transcript. */
   tokens: number;
   usd: number;
@@ -955,10 +973,10 @@ export interface SubagentStats extends Tally {
   types: Record<string, SubagentTally>;
 }
 
-export const emptySubagents = (): SubagentStats => ({ count: 0, ms: 0, measured: 0, tokens: emptyTokens(), cost: emptyCost(), types: {} });
+const emptySubagents = (): SubagentStats => ({ count: 0, ms: 0, measured: 0, tokens: emptyTokens(), cost: emptyCost(), types: {} });
 
 /** What the turns that invoked a skill spent: each turn's tokens and cost split equally between the skills it invoked. */
-export interface SkillCost {
+interface SkillCost {
   turns: number;
   /** Input (with cache) plus output tokens. */
   tokens: number;
@@ -968,7 +986,7 @@ export interface SkillCost {
   priced: number;
 }
 
-export const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
+const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
 
 /** Notification types that ask the user for something: a permission prompt or an elicitation dialog. */
 const BLOCKING_NOTICES = ["permission_prompt", "elicitation_dialog"];
@@ -1088,58 +1106,67 @@ function addSubagents(into: SubagentStats, s: SubagentStats | undefined) {
   for (const [k, t] of Object.entries(s.types)) addTally(into.types, k, t, (a, b) => ({ count: a.count + b.count, ms: a.ms + b.ms, tokens: a.tokens + b.tokens, usd: a.usd + b.usd, priced: a.priced + b.priced }));
 }
 
+/** Add the counters of `s` into `out`. */
+function mergeCounters(out: Summary, s: Summary): void {
+out.sessions += s.sessions;
+out.turns += s.turns;
+out.turnMs += s.turnMs;
+out.modelMs += s.modelMs;
+out.toolMs += s.toolMs;
+out.permissionMs += s.permissionMs;
+out.permissions += s.permissions ?? 0;
+out.questionMs += s.questionMs ?? 0;
+out.questions += s.questions ?? 0;
+addHuman(out.human, s.human);
+out.blockedMs += s.blockedMs ?? 0;
+out.idleMs += s.idleMs ?? s.userMs;
+out.userMs += s.userMs;
+out.awayMs += s.awayMs;
+out.toolCalls += s.toolCalls ?? 0;
+out.maxCallsPerTurn = Math.max(out.maxCallsPerTurn, s.maxCallsPerTurn ?? 0);
+out.toolFailures += s.toolFailures ?? 0;
+out.interrupted += s.interrupted ?? 0;
+addSummaryTokens(out.tokens, s.tokens);
+addCostTotals(out.cost, s.cost);
+addCompaction(out.compaction, s.compaction);
+addSubagents(out.subagents, s.subagents);
+}
+
+/** Add the keyed tallies of `s` into `out`. */
+function mergeTallies(out: Summary, s: Summary): void {
+for (const [k, t] of Object.entries(s.skillTokens ?? {})) addTally(out.skillTokens, k, t, (a, b) => ({ turns: a.turns + b.turns, tokens: a.tokens + b.tokens, output: a.output + b.output, usd: a.usd + b.usd, priced: a.priced + b.priced }));
+
+for (const [k, t] of Object.entries(s.tools)) addTally(out.tools, k, t, plus);
+
+for (const [k, t] of Object.entries(s.skills)) addTally(out.skills, k, t, plus);
+
+for (const [k, t] of Object.entries(s.bash)) addTally(out.bash, k, t, plus);
+
+for (const [k, t] of Object.entries(s.commands)) addTally(out.commands, k, t, (a, b): CommandTally => ({ ...plus(a, b), cls: a.cls, failed: a.failed + b.failed, maxMs: Math.max(a.maxMs, b.maxMs), ctx: (a.ctx ?? 0) + (b.ctx ?? 0), ctxN: (a.ctxN ?? 0) + (b.ctxN ?? 0) }));
+
+for (const [k, t] of Object.entries(s.checks)) {
+  if (t) addTally(out.checks, k, t, (a, b) => ({ ...plus(a, b), failed: a.failed + b.failed, queuedMs: a.queuedMs + b.queuedMs }));
+}
+
+for (const [k, g] of Object.entries(s.groups)) {
+  addTally(out.groups, k, g, (a, b): GroupTally => ({ ...plus(a, b), failed: a.failed + b.failed, queuedMs: a.queuedMs + b.queuedMs, cls: a.cls, maxMs: Math.max(a.maxMs ?? 0, b.maxMs ?? 0), fulls: [...new Set([...a.fulls, ...b.fulls])].slice(0, 3) }));
+}
+}
+
 /** Sum summaries into one: the dashboard over every workspace. Tool time adds across workspaces, which run side by side. */
 export function mergeSummaries(list: readonly Summary[]): Summary {
   const out = emptySummary();
 
   for (const s of list) {
-    out.sessions += s.sessions;
-    out.turns += s.turns;
-    out.turnMs += s.turnMs;
-    out.modelMs += s.modelMs;
-    out.toolMs += s.toolMs;
-    out.permissionMs += s.permissionMs;
-    out.permissions += s.permissions ?? 0;
-    out.questionMs += s.questionMs ?? 0;
-    out.questions += s.questions ?? 0;
-    addHuman(out.human, s.human);
-    out.blockedMs += s.blockedMs ?? 0;
-    out.idleMs += s.idleMs ?? s.userMs;
-    out.userMs += s.userMs;
-    out.awayMs += s.awayMs;
-    out.toolCalls += s.toolCalls ?? 0;
-    out.maxCallsPerTurn = Math.max(out.maxCallsPerTurn, s.maxCallsPerTurn ?? 0);
-    out.toolFailures += s.toolFailures ?? 0;
-    out.interrupted += s.interrupted ?? 0;
-    addSummaryTokens(out.tokens, s.tokens);
-    addCostTotals(out.cost, s.cost);
-    addCompaction(out.compaction, s.compaction);
-    addSubagents(out.subagents, s.subagents);
-
-    for (const [k, t] of Object.entries(s.skillTokens ?? {})) addTally(out.skillTokens, k, t, (a, b) => ({ turns: a.turns + b.turns, tokens: a.tokens + b.tokens, output: a.output + b.output, usd: a.usd + b.usd, priced: a.priced + b.priced }));
-
-    for (const [k, t] of Object.entries(s.tools)) addTally(out.tools, k, t, plus);
-
-    for (const [k, t] of Object.entries(s.skills)) addTally(out.skills, k, t, plus);
-
-    for (const [k, t] of Object.entries(s.bash)) addTally(out.bash, k, t, plus);
-
-    for (const [k, t] of Object.entries(s.commands)) addTally(out.commands, k, t, (a, b): CommandTally => ({ ...plus(a, b), cls: a.cls, failed: a.failed + b.failed, maxMs: Math.max(a.maxMs, b.maxMs), ctx: (a.ctx ?? 0) + (b.ctx ?? 0), ctxN: (a.ctxN ?? 0) + (b.ctxN ?? 0) }));
-
-    for (const [k, t] of Object.entries(s.checks)) {
-      if (t) addTally(out.checks, k, t, (a, b) => ({ ...plus(a, b), failed: a.failed + b.failed, queuedMs: a.queuedMs + b.queuedMs }));
-    }
-
-    for (const [k, g] of Object.entries(s.groups)) {
-      addTally(out.groups, k, g, (a, b): GroupTally => ({ ...plus(a, b), failed: a.failed + b.failed, queuedMs: a.queuedMs + b.queuedMs, cls: a.cls, maxMs: Math.max(a.maxMs ?? 0, b.maxMs ?? 0), fulls: [...new Set([...a.fulls, ...b.fulls])].slice(0, 3) }));
-    }
+    mergeCounters(out, s);
+    mergeTallies(out, s);
   }
 
   return out;
 }
 
 /** A gap between turns longer than this counts as away, not waiting. */
-export const AWAY_AFTER_MS = 30 * 60_000;
+const AWAY_AFTER_MS = 30 * 60_000;
 
 const bump = (t: Tally | undefined, ms: number): Tally => ({ count: (t?.count ?? 0) + 1, ms: (t?.ms ?? 0) + ms });
 
@@ -1163,7 +1190,7 @@ export const WaitKind = { Permission: "permission", Question: "question", Idle: 
 export type WaitKind = (typeof WaitKind)[keyof typeof WaitKind];
 
 /** An interval with nothing running for want of the user: `permission` and `question` block a turn; `idle` and `away` are the gap before it. */
-export interface WaitSpan {
+interface WaitSpan {
   kind: WaitKind;
   start: number;
   end: number;
@@ -1172,7 +1199,7 @@ export interface WaitSpan {
 }
 
 /** One tool call in a turn. */
-export interface ToolSpan {
+interface ToolSpan {
   tool: string;
   start: number;
   end: number;
@@ -1214,7 +1241,7 @@ export interface TurnRow {
 }
 
 /** One compaction: when, why, and what it did to the context. */
-export interface CompactionRow {
+interface CompactionRow {
   at: number;
   session?: string;
   trigger?: string;
@@ -1257,360 +1284,444 @@ export interface Folded {
   subagents: SubagentRow[];
 }
 
-/** A workspace's records folded into time totals and its turns. Records need not be sorted. */
-export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS, prices?: PriceTable): Folded {
-  const s = emptySummary();
-  const turns: TurnRow[] = [];
-  const compactions: CompactionRow[] = [];
-  const subagents: SubagentRow[] = [];
-  const started = new Map<string, { at: number; type?: string }>();
-  // finished turns since the conversation's last compaction; undefined before its first
-  let sinceCompact: number | undefined;
-  let measuredFrom = 0;
-  let turnStart: number | undefined;
-  let lastStop: number | undefined;
-  let notifiedAt: number | undefined;
-  let session: string | undefined;
-  let before: WaitSpan | undefined;
-  let cur = freshTurn();
-  const open = new Map<string, OpenCall>();
-  // parallel tool calls overlap, so tool time is the union of the intervals, not their sum
-  const spans: [number, number][] = [];
-  // what each call added to the context: written after its turn's Stop, so read ahead
+/** Everything one fold of a workspace's records has gathered so far. */
+interface FoldState {
+  s: Summary;
+  turns: TurnRow[];
+  compactions: CompactionRow[];
+  subagents: SubagentRow[];
+  started: Map<string, { at: number; type?: string }>;
+  /** Finished turns since the conversation's last compaction; undefined before its first. */
+  sinceCompact: number | undefined;
+  measuredFrom: number;
+  turnStart: number | undefined;
+  lastStop: number | undefined;
+  notifiedAt: number | undefined;
+  session: string | undefined;
+  before: WaitSpan | undefined;
+  cur: TurnAcc;
+  open: Map<string, OpenCall>;
+  /** Parallel tool calls overlap, so tool time is the union of the intervals, not their sum. */
+  spans: [number, number][];
+  /** What each call added to the context: written after its turn's Stop, so read ahead. */
+  added: Map<string, number>;
+  awayAfterMs: number;
+  prices: PriceTable | undefined;
+}
+
+type EventFold = (st: FoldState, r: ClaudeRecord) => void;
+
+function newFoldState(records: readonly HistoryRecord[], awayAfterMs: number, prices: PriceTable | undefined): FoldState {
   const added = new Map<string, number>();
 
   for (const r of records) if (r.kind === "context") for (const c of r.calls) if (c.added !== undefined) added.set(c.id, c.added);
 
-  for (const r of [...records].sort((a, b) => a.at - b.at)) {
-    if (r.kind === "check") {
-      const prev = s.checks[r.cls];
-      s.checks[r.cls] = { ...bump(prev, r.runMs), failed: (prev?.failed ?? 0) + (checkFailed(r) ? 1 : 0), queuedMs: (prev?.queuedMs ?? 0) + r.queuedMs };
-      addCheck(s.groups, r);
-      continue;
-    }
-
-    if (r.kind === "subagent") {
-      const row = subagents.find((x) => x.agent === r.agent) ?? addSubagentRow(subagents, r.agent, r.at, r.atype);
-      const cost = usageCost(r.usage, prices);
-      row.usage = r.usage;
-
-      if (cost !== undefined) row.costUsd = cost;
-      const type = row.type ?? r.atype ?? "unknown";
-      const t = (s.subagents.types[type] ??= { count: 0, ms: 0, tokens: 0, usd: 0, priced: 0 });
-      s.subagents.measured++;
-      addTokens(s.subagents.tokens, r.usage);
-      addCost(s.subagents.cost, cost);
-      t.tokens += contextOf(r.usage) + r.usage.output;
-
-      if (cost !== undefined) {
-        t.usd += cost;
-        t.priced++;
-      }
-
-      continue;
-    }
-
-    if (r.kind === "usage") {
-      const last = turns[turns.length - 1];
-      const cost = usageCost(r, prices);
-      const hasCalls = r.calls > 0;
-
-      // a chunk of transcript with only a compaction boundary has no calls: it is no turn and no cost
-      if (hasCalls) addCost(s.cost, cost);
-
-      // written right after the Stop it belongs to
-      if (hasCalls && last && !last.usage && r.at >= last.end) {
-        last.usage = r;
-
-        if (cost !== undefined) last.costUsd = cost;
-        const skills = [...new Set(last.calls.flatMap((c) => (c.tool === "Skill" && c.label ? [c.label] : [])))];
-
-        for (const name of skills) {
-          const k = (s.skillTokens[name] ??= { turns: 0, tokens: 0, output: 0, usd: 0, priced: 0 });
-          k.turns++;
-          k.tokens += (contextOf(r) + r.output) / skills.length;
-          k.output += r.output / skills.length;
-
-          if (cost !== undefined) {
-            k.usd += cost / skills.length;
-            k.priced++;
-          }
-        }
-      }
-
-      // the compactions this turn's transcript lines recorded fill in the PreCompact rows, oldest first
-      for (const note of r.compactions ?? []) {
-        const row = compactions.slice(measuredFrom).find((c) => c.before === undefined && c.after === undefined);
-        measuredFrom = row ? compactions.indexOf(row) + 1 : measuredFrom;
-
-        if (row) {
-          if (note.before !== undefined) row.before = note.before;
-
-          if (note.after !== undefined) row.after = note.after;
-
-          if (!row.trigger && note.trigger) row.trigger = note.trigger;
-        }
-
-        if (note.before !== undefined && note.after !== undefined) {
-          s.compaction.beforeSum += note.before;
-          s.compaction.afterSum += note.after;
-          s.compaction.measured++;
-        }
-      }
-
-      if (hasCalls) {
-        const t = s.tokens;
-        addTokens(t, r);
-        t.turns++;
-        t.contextSum += r.lastContext;
-        t.peakContext = Math.max(t.peakContext, r.peakContext);
-        t.sidechainCalls += r.sidechainCalls;
-
-        for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
-      }
-
-      continue;
-    }
-
-    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "limit-sample" || r.kind === "context" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error" || r.kind === "job") {
-      continue;
-    }
-
-    switch (r.event) {
-      case "PreCompact": {
-        const row: CompactionRow = { at: r.at };
-        const trigger = r.trigger;
-
-        if (session) row.session = session;
-
-        if (trigger) row.trigger = trigger;
-
-        if (sinceCompact !== undefined) {
-          row.turnsSincePrevious = sinceCompact;
-          s.compaction.gapTurns += sinceCompact;
-          s.compaction.gaps++;
-        }
-
-        s.compaction.count++;
-
-        if (trigger === "auto") s.compaction.auto++;
-        else if (trigger === "manual") s.compaction.manual++;
-        compactions.push(row);
-        sinceCompact = 0;
-        break;
-      }
-
-      case "PostCompact":
-        break;
-      case "SubagentStart":
-        if (r.agent) started.set(r.agent, r.atype ? { at: r.at, type: r.atype } : { at: r.at });
-        break;
-      case "SubagentStop": {
-        if (!r.agent) break;
-        const begun = started.get(r.agent);
-        started.delete(r.agent);
-        // the subagent's usage record can sort before its stop when both share a timestamp
-        const type0 = r.atype ?? begun?.type;
-        const row = subagents.find((x) => x.agent === r.agent) ?? addSubagentRow(subagents, r.agent, r.at, type0);
-
-        if (!row.type && type0) row.type = type0;
-
-        if (begun) {
-          row.start = begun.at;
-          row.durationMs = Math.max(0, r.at - begun.at);
-        }
-
-        const type = row.type ?? "unknown";
-        const t = (s.subagents.types[type] ??= { count: 0, ms: 0, tokens: 0, usd: 0, priced: 0 });
-        s.subagents.count++;
-        t.count++;
-
-        if (row.durationMs !== undefined) {
-          s.subagents.ms += row.durationMs;
-          t.ms += row.durationMs;
-        }
-
-        break;
-      }
-
-      case "SessionStart":
-      case "SessionEnd":
-        if (r.event === "SessionStart") s.sessions++;
-
-        // a new conversation starts its compaction count over; a resume or a compaction continues it
-        if (r.event === "SessionStart" && (r.source === "startup" || r.source === "clear")) sinceCompact = undefined;
-        turnStart = lastStop = notifiedAt = before = undefined;
-        session = r.session ?? session;
-        open.clear();
-        break;
-      case "UserPromptSubmit": {
-        before = undefined;
-        const interrupted = turnStart !== undefined;
-
-        if (interrupted) {
-          s.interrupted++;
-        }
-
-        if (lastStop !== undefined) {
-          const gap = r.at - lastStop;
-
-          if (gap <= awayAfterMs) s.idleMs += gap;
-          else s.awayMs += gap;
-          before = { kind: gap <= awayAfterMs ? WaitKind.Idle : WaitKind.Away, start: lastStop, end: r.at };
-        }
-
-        addPrompt(s.human, r.chars, r.auto === true);
-        turnStart = r.at;
-        session = r.session ?? session;
-        lastStop = notifiedAt = undefined;
-        cur = { ...freshTurn(), interruptedBefore: interrupted };
-        open.clear();
-
-        break;
-      }
-
-      case "PreToolUse":
-        if (turnStart !== undefined && r.id) open.set(r.id, openCall(r));
-
-        if (turnStart !== undefined && r.tool !== undefined && QUESTION_TOOLS.includes(r.tool)) s.human.questionsAsked++;
-        break;
-      case "Notification":
-        // only a prompt for the user is a wait (an idle or auth notice is not), and none after the turn ended
-        if (turnStart !== undefined && notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) {
-          notifiedAt = r.at;
-          s.human.permissionsAsked++;
-        }
-
-        break;
-      case "PostToolUse":
-      case "PostToolUseFailure": {
-        const started = r.id ? open.get(r.id) : undefined;
-
-        if (!started || r.id === undefined) break;
-        open.delete(r.id);
-        const failed = r.event === "PostToolUseFailure";
-        const call: ToolSpan = { tool: started.tool, start: started.at, end: r.at, failed };
-
-        if (started.cls) call.cls = started.cls;
-
-        if (started.label) call.label = started.label;
-
-        // the hook measures a failure's error text as out; it is not what the call returned
-        if (!failed && r.out !== undefined) {
-          call.outChars = r.out;
-        }
-
-        if (!failed && r.err !== undefined) {
-          call.errChars = r.err;
-        }
-
-        if (!failed && r.lines !== undefined) {
-          call.outLines = r.lines;
-        }
-
-        if (r.fail !== undefined) {
-          call.fail = r.fail;
-        }
-
-        cur.calls.push(call);
-
-        if (QUESTION_TOOLS.includes(started.tool)) {
-          // the whole call is the user answering; a prompt raised inside it is the same wait, and not a permission asked
-          const ms = Math.max(0, r.at - started.at);
-
-          if (notifiedAt !== undefined && notifiedAt >= started.at) s.human.permissionsAsked--;
-          notifiedAt = undefined;
-          s.questionMs += ms;
-          s.questions++;
-
-          if (failed) s.human.questionsDeclined++;
-          else s.human.questionsAnswered++;
-          cur.questionMs += ms;
-          cur.waits.push({ kind: WaitKind.Question, start: started.at, end: r.at, tool: started.tool });
-          s.tools[started.tool] = bump(s.tools[started.tool], 0);
-          break;
-        }
-
-        // a permission prompt raised during this call is time waiting on the user, not in the tool
-        const raised = notifiedAt !== undefined && notifiedAt >= started.at;
-        const wait = raised ? r.at - notifiedAt! : 0;
-
-        if (raised) {
-          s.permissions++;
-
-          if (failed) s.human.permissionsDeclined++;
-          else s.human.permissionsAnswered++;
-          s.permissionMs += wait;
-          cur.permissionMs += wait;
-          cur.waits.push({ kind: WaitKind.Permission, start: notifiedAt!, end: r.at, tool: started.tool });
-        }
-
-        notifiedAt = undefined;
-        const ms = Math.max(0, r.at - started.at - wait);
-        spans.push([started.at, started.at + ms]);
-        cur.spans.push([started.at, started.at + ms]);
-        s.tools[started.tool] = bump(s.tools[started.tool], ms);
-
-        if (started.cls) {
-          s.bash[started.cls] = bump(s.bash[started.cls], ms);
-          const key = started.label ?? `(${started.cls})`;
-          const prev = s.commands[key];
-          const grew = added.get(r.id);
-
-          s.commands[key] = { ...bump(prev, ms), cls: started.cls, failed: (prev?.failed ?? 0) + (failed ? 1 : 0), maxMs: Math.max(prev?.maxMs ?? 0, ms), ctx: (prev?.ctx ?? 0) + (grew ?? 0), ctxN: (prev?.ctxN ?? 0) + (grew === undefined ? 0 : 1) };
-        }
-
-        if (started.tool === "Skill" && started.label) s.skills[started.label] = bump(s.skills[started.label], ms);
-        break;
-      }
-
-      case "Stop":
-        if (turnStart !== undefined) {
-          const durationMs = r.at - turnStart;
-          const toolMs = unionMs(cur.spans);
-          s.turns++;
-          s.turnMs += durationMs;
-          lastStop = r.at;
-
-          if (sinceCompact !== undefined) sinceCompact++;
-          s.toolCalls += cur.calls.length;
-          s.maxCallsPerTurn = Math.max(s.maxCallsPerTurn, cur.calls.length);
-          s.toolFailures += cur.calls.filter((c) => c.failed).length;
-
-          const row: TurnRow = {
-            index: turns.length + 1,
-            start: turnStart,
-            end: r.at,
-            durationMs,
-            toolMs,
-            permissionMs: cur.permissionMs,
-            questionMs: cur.questionMs,
-            workingMs: Math.max(0, durationMs - toolMs - cur.permissionMs - cur.questionMs),
-            calls: cur.calls,
-            waits: cur.waits,
-            interruptedBefore: cur.interruptedBefore,
-          };
-
-          const sid = r.session ?? session;
-
-          if (sid) row.session = sid;
-
-          if (before) row.before = before;
-          turns.push(row);
-        }
-
-        turnStart = notifiedAt = before = undefined;
-        open.clear();
-        break;
+  return {
+    s: emptySummary(),
+    turns: [],
+    compactions: [],
+    subagents: [],
+    started: new Map(),
+    sinceCompact: undefined,
+    measuredFrom: 0,
+    turnStart: undefined,
+    lastStop: undefined,
+    notifiedAt: undefined,
+    session: undefined,
+    before: undefined,
+    cur: freshTurn(),
+    open: new Map(),
+    spans: [],
+    added,
+    awayAfterMs,
+    prices,
+  };
+}
+
+function foldCheck(st: FoldState, r: CheckRecord): void {
+  const { s } = st;
+  const prev = s.checks[r.cls];
+  s.checks[r.cls] = { ...bump(prev, r.runMs), failed: (prev?.failed ?? 0) + (checkFailed(r) ? 1 : 0), queuedMs: (prev?.queuedMs ?? 0) + r.queuedMs };
+  addCheck(s.groups, r);
+}
+
+const subagentTally = (s: Summary, type: string): SubagentTally => (s.subagents.types[type] ??= { count: 0, ms: 0, tokens: 0, usd: 0, priced: 0 });
+
+function foldSubagentUsage(st: FoldState, r: SubagentRecord): void {
+  const { s } = st;
+  const row = st.subagents.find((x) => x.agent === r.agent) ?? addSubagentRow(st.subagents, r.agent, r.at, r.atype);
+  const cost = usageCost(r.usage, st.prices);
+  row.usage = r.usage;
+
+  if (cost !== undefined) row.costUsd = cost;
+  const t = subagentTally(s, row.type ?? r.atype ?? "unknown");
+  s.subagents.measured++;
+  addTokens(s.subagents.tokens, r.usage);
+  addCost(s.subagents.cost, cost);
+  t.tokens += contextOf(r.usage) + r.usage.output;
+
+  if (cost !== undefined) {
+    t.usd += cost;
+    t.priced++;
+  }
+}
+
+/** Split a turn's cost equally between the skills it invoked. */
+function addSkillCosts(s: Summary, turn: TurnRow, r: UsageRecord, cost: number | undefined): void {
+  const skills = [...new Set(turn.calls.flatMap((c) => (c.tool === "Skill" && c.label ? [c.label] : [])))];
+
+  for (const name of skills) {
+    const k = (s.skillTokens[name] ??= { turns: 0, tokens: 0, output: 0, usd: 0, priced: 0 });
+    k.turns++;
+    k.tokens += (contextOf(r) + r.output) / skills.length;
+    k.output += r.output / skills.length;
+
+    if (cost !== undefined) {
+      k.usd += cost / skills.length;
+      k.priced++;
     }
   }
+}
 
-  s.toolMs = unionMs(spans);
+/** The compactions this turn's transcript lines recorded fill in the PreCompact rows, oldest first. */
+function foldCompactionNotes(st: FoldState, notes: NonNullable<UsageRecord["compactions"]>): void {
+  const { s } = st;
+
+  for (const note of notes) {
+    const row = st.compactions.slice(st.measuredFrom).find((c) => c.before === undefined && c.after === undefined);
+    st.measuredFrom = row ? st.compactions.indexOf(row) + 1 : st.measuredFrom;
+
+    if (row) {
+      if (note.before !== undefined) row.before = note.before;
+
+      if (note.after !== undefined) row.after = note.after;
+
+      if (!row.trigger && note.trigger) row.trigger = note.trigger;
+    }
+
+    if (note.before !== undefined && note.after !== undefined) {
+      s.compaction.beforeSum += note.before;
+      s.compaction.afterSum += note.after;
+      s.compaction.measured++;
+    }
+  }
+}
+
+function addTurnTokens(t: SummaryTokens, r: UsageRecord): void {
+  addTokens(t, r);
+  t.turns++;
+  t.contextSum += r.lastContext;
+  t.peakContext = Math.max(t.peakContext, r.peakContext);
+  t.sidechainCalls += r.sidechainCalls;
+
+  for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
+}
+
+function foldUsage(st: FoldState, r: UsageRecord): void {
+  const { s } = st;
+  const last = st.turns[st.turns.length - 1];
+  const cost = usageCost(r, st.prices);
+  const hasCalls = r.calls > 0;
+
+  // a chunk of transcript with only a compaction boundary has no calls: it is no turn and no cost
+  if (hasCalls) addCost(s.cost, cost);
+
+  // written right after the Stop it belongs to
+  if (hasCalls && last && !last.usage && r.at >= last.end) {
+    last.usage = r;
+
+    if (cost !== undefined) last.costUsd = cost;
+    addSkillCosts(s, last, r, cost);
+  }
+
+  foldCompactionNotes(st, r.compactions ?? []);
+
+  if (hasCalls) addTurnTokens(s.tokens, r);
+}
+
+function foldPreCompact(st: FoldState, r: ClaudeRecord): void {
+  const { s } = st;
+  const row: CompactionRow = { at: r.at };
+  const trigger = r.trigger;
+
+  if (st.session) row.session = st.session;
+
+  if (trigger) row.trigger = trigger;
+
+  if (st.sinceCompact !== undefined) {
+    row.turnsSincePrevious = st.sinceCompact;
+    s.compaction.gapTurns += st.sinceCompact;
+    s.compaction.gaps++;
+  }
+
+  s.compaction.count++;
+
+  if (trigger === "auto") s.compaction.auto++;
+  else if (trigger === "manual") s.compaction.manual++;
+  st.compactions.push(row);
+  st.sinceCompact = 0;
+}
+
+function foldSubagentStart(st: FoldState, r: ClaudeRecord): void {
+  if (r.agent) st.started.set(r.agent, r.atype ? { at: r.at, type: r.atype } : { at: r.at });
+}
+
+function foldSubagentStop(st: FoldState, r: ClaudeRecord): void {
+  if (!r.agent) return;
+  const { s } = st;
+  const begun = st.started.get(r.agent);
+  st.started.delete(r.agent);
+  // the subagent's usage record can sort before its stop when both share a timestamp
+  const type0 = r.atype ?? begun?.type;
+  const row = st.subagents.find((x) => x.agent === r.agent) ?? addSubagentRow(st.subagents, r.agent, r.at, type0);
+
+  if (!row.type && type0) row.type = type0;
+
+  if (begun) {
+    row.start = begun.at;
+    row.durationMs = Math.max(0, r.at - begun.at);
+  }
+
+  const t = subagentTally(s, row.type ?? "unknown");
+  s.subagents.count++;
+  t.count++;
+
+  if (row.durationMs !== undefined) {
+    s.subagents.ms += row.durationMs;
+    t.ms += row.durationMs;
+  }
+}
+
+function foldSession(st: FoldState, r: ClaudeRecord): void {
+  if (r.event === "SessionStart") st.s.sessions++;
+
+  // a new conversation starts its compaction count over; a resume or a compaction continues it
+  if (r.event === "SessionStart" && (r.source === "startup" || r.source === "clear")) st.sinceCompact = undefined;
+  st.turnStart = st.lastStop = st.notifiedAt = st.before = undefined;
+  st.session = r.session ?? st.session;
+  st.open.clear();
+}
+
+function foldPrompt(st: FoldState, r: ClaudeRecord): void {
+  const { s } = st;
+  st.before = undefined;
+  const interrupted = st.turnStart !== undefined;
+
+  if (interrupted) s.interrupted++;
+
+  if (st.lastStop !== undefined) {
+    const gap = r.at - st.lastStop;
+    const kind = gap <= st.awayAfterMs ? WaitKind.Idle : WaitKind.Away;
+
+    if (kind === WaitKind.Idle) s.idleMs += gap;
+    else s.awayMs += gap;
+    st.before = { kind, start: st.lastStop, end: r.at };
+  }
+
+  addPrompt(s.human, r.chars, r.auto === true);
+  st.turnStart = r.at;
+  st.session = r.session ?? st.session;
+  st.lastStop = st.notifiedAt = undefined;
+  st.cur = { ...freshTurn(), interruptedBefore: interrupted };
+  st.open.clear();
+}
+
+function foldPreTool(st: FoldState, r: ClaudeRecord): void {
+  if (st.turnStart === undefined) return;
+
+  if (r.id) st.open.set(r.id, openCall(r));
+
+  if (r.tool !== undefined && QUESTION_TOOLS.includes(r.tool)) st.s.human.questionsAsked++;
+}
+
+function foldNotification(st: FoldState, r: ClaudeRecord): void {
+  // only a prompt for the user is a wait (an idle or auth notice is not), and none after the turn ended
+  if (st.turnStart !== undefined && st.notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) {
+    st.notifiedAt = r.at;
+    st.s.human.permissionsAsked++;
+  }
+}
+
+function toolSpan(begun: OpenCall, r: ClaudeRecord, failed: boolean): ToolSpan {
+  const call: ToolSpan = { tool: begun.tool, start: begun.at, end: r.at, failed };
+
+  if (begun.cls) call.cls = begun.cls;
+
+  if (begun.label) call.label = begun.label;
+
+  // the hook measures a failure's error text as out; it is not what the call returned
+  if (!failed && r.out !== undefined) call.outChars = r.out;
+
+  if (!failed && r.err !== undefined) call.errChars = r.err;
+
+  if (!failed && r.lines !== undefined) call.outLines = r.lines;
+
+  if (r.fail !== undefined) call.fail = r.fail;
+
+  return call;
+}
+
+/** The whole call is the user answering; a prompt raised inside it is the same wait, and not a permission asked. */
+function foldQuestionEnd(st: FoldState, begun: OpenCall, r: ClaudeRecord, failed: boolean): void {
+  const { s } = st;
+  const ms = Math.max(0, r.at - begun.at);
+
+  if (st.notifiedAt !== undefined && st.notifiedAt >= begun.at) s.human.permissionsAsked--;
+  st.notifiedAt = undefined;
+  s.questionMs += ms;
+  s.questions++;
+
+  if (failed) s.human.questionsDeclined++;
+  else s.human.questionsAnswered++;
+  st.cur.questionMs += ms;
+  st.cur.waits.push({ kind: WaitKind.Question, start: begun.at, end: r.at, tool: begun.tool });
+  s.tools[begun.tool] = bump(s.tools[begun.tool], 0);
+}
+
+/** A permission prompt raised during this call is time waiting on the user, not in the tool: returns that wait. */
+function foldPermissionWait(st: FoldState, begun: OpenCall, r: ClaudeRecord, failed: boolean): number {
+  const raisedAt = st.notifiedAt;
+
+  if (raisedAt === undefined || raisedAt < begun.at) return 0;
+  const { s } = st;
+  const wait = r.at - raisedAt;
+  s.permissions++;
+
+  if (failed) s.human.permissionsDeclined++;
+  else s.human.permissionsAnswered++;
+  s.permissionMs += wait;
+  st.cur.permissionMs += wait;
+  st.cur.waits.push({ kind: WaitKind.Permission, start: raisedAt, end: r.at, tool: begun.tool });
+
+  return wait;
+}
+
+function foldBashCommand(st: FoldState, begun: OpenCall & { cls: CommandClass }, id: string, ms: number, failed: boolean): void {
+  const { s } = st;
+  s.bash[begun.cls] = bump(s.bash[begun.cls], ms);
+  const key = begun.label ?? `(${begun.cls})`;
+  const prev = s.commands[key];
+  const grew = st.added.get(id);
+
+  s.commands[key] = { ...bump(prev, ms), cls: begun.cls, failed: (prev?.failed ?? 0) + (failed ? 1 : 0), maxMs: Math.max(prev?.maxMs ?? 0, ms), ctx: (prev?.ctx ?? 0) + (grew ?? 0), ctxN: (prev?.ctxN ?? 0) + (grew === undefined ? 0 : 1) };
+}
+
+function foldToolEnd(st: FoldState, r: ClaudeRecord): void {
+  const begun = r.id ? st.open.get(r.id) : undefined;
+
+  if (!begun || r.id === undefined) return;
+  const { s } = st;
+  st.open.delete(r.id);
+  const failed = r.event === "PostToolUseFailure";
+  st.cur.calls.push(toolSpan(begun, r, failed));
+
+  if (QUESTION_TOOLS.includes(begun.tool)) {
+    foldQuestionEnd(st, begun, r, failed);
+
+    return;
+  }
+
+  const wait = foldPermissionWait(st, begun, r, failed);
+  st.notifiedAt = undefined;
+  const ms = Math.max(0, r.at - begun.at - wait);
+  st.spans.push([begun.at, begun.at + ms]);
+  st.cur.spans.push([begun.at, begun.at + ms]);
+  s.tools[begun.tool] = bump(s.tools[begun.tool], ms);
+
+  if (begun.cls) foldBashCommand(st, { ...begun, cls: begun.cls }, r.id, ms, failed);
+
+  if (begun.tool === "Skill" && begun.label) s.skills[begun.label] = bump(s.skills[begun.label], ms);
+}
+
+function foldStop(st: FoldState, r: ClaudeRecord): void {
+  if (st.turnStart !== undefined) {
+    const { s, cur } = st;
+    const durationMs = r.at - st.turnStart;
+    const toolMs = unionMs(cur.spans);
+    s.turns++;
+    s.turnMs += durationMs;
+    st.lastStop = r.at;
+
+    if (st.sinceCompact !== undefined) st.sinceCompact++;
+    s.toolCalls += cur.calls.length;
+    s.maxCallsPerTurn = Math.max(s.maxCallsPerTurn, cur.calls.length);
+    s.toolFailures += cur.calls.filter((c) => c.failed).length;
+
+    const row: TurnRow = {
+      index: st.turns.length + 1,
+      start: st.turnStart,
+      end: r.at,
+      durationMs,
+      toolMs,
+      permissionMs: cur.permissionMs,
+      questionMs: cur.questionMs,
+      workingMs: Math.max(0, durationMs - toolMs - cur.permissionMs - cur.questionMs),
+      calls: cur.calls,
+      waits: cur.waits,
+      interruptedBefore: cur.interruptedBefore,
+    };
+
+    const sid = r.session ?? st.session;
+
+    if (sid) row.session = sid;
+
+    if (st.before) row.before = st.before;
+    st.turns.push(row);
+  }
+
+  st.turnStart = st.notifiedAt = st.before = undefined;
+  st.open.clear();
+}
+
+const noFold: EventFold = () => undefined;
+
+const EVENT_FOLDS: Record<ClaudeEvent, EventFold> = {
+  PreCompact: foldPreCompact,
+  PostCompact: noFold,
+  SubagentStart: foldSubagentStart,
+  SubagentStop: foldSubagentStop,
+  SessionStart: foldSession,
+  SessionEnd: foldSession,
+  UserPromptSubmit: foldPrompt,
+  PreToolUse: foldPreTool,
+  Notification: foldNotification,
+  PostToolUse: foldToolEnd,
+  PostToolUseFailure: foldToolEnd,
+  Stop: foldStop,
+};
+
+function foldRecord(st: FoldState, r: HistoryRecord): void {
+  switch (r.kind) {
+    case "check":
+      foldCheck(st, r);
+      break;
+    case "subagent":
+      foldSubagentUsage(st, r);
+      break;
+    case "usage":
+      foldUsage(st, r);
+      break;
+    case "claude":
+      EVENT_FOLDS[r.event](st, r);
+      break;
+    default:
+      break;
+  }
+}
+
+/** A workspace's records folded into time totals and its turns. Records need not be sorted. */
+export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS, prices?: PriceTable): Folded {
+  const st = newFoldState(records, awayAfterMs, prices);
+
+  for (const r of [...records].sort((a, b) => a.at - b.at)) foldRecord(st, r);
+
+  const { s } = st;
+  s.toolMs = unionMs(st.spans);
   s.blockedMs = s.permissionMs + s.questionMs;
   s.userMs = s.idleMs;
   s.modelMs = Math.max(0, s.turnMs - s.toolMs - s.blockedMs);
 
-  return { summary: s, turns, compactions, subagents };
+  return { summary: s, turns: st.turns, compactions: st.compactions, subagents: st.subagents };
 }
 
 /** Add a subagent's row; a stop seen after its tokens (or tokens with no stop) still has one row per agent. */

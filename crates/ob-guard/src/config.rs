@@ -1,4 +1,6 @@
-//! The guard's view of the root config: the `guard-config.json` cache the removed TypeScript guard kept (`src/guard-config.ts`),
+//! The guard's view of the root config.
+//!
+//! It is the `guard-config.json` cache the removed TypeScript guard kept (`src/guard-config.ts`),
 //! read under its key when one still matches, and `ob-config` when it does not (nothing writes the cache now).
 
 use std::os::unix::fs::MetadataExt as _;
@@ -18,7 +20,7 @@ pub struct Deny {
 
 /// What the guard reads of the `guard` block.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct GuardConfig {
+pub struct Config {
     pub read_paths: Vec<String>,
     /// `None` when the config does not say; only `false` turns the exception off.
     pub read_root_config: Option<bool>,
@@ -59,19 +61,20 @@ const MS_SLACK: f64 = 0.002;
 ///
 /// # Errors
 /// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
-pub fn load(src: &Sources<'_>) -> Result<GuardConfig, String> {
+pub fn load(src: &Sources<'_>) -> Result<Config, String> {
     if let Some(hit) = read_cache(src) {
         return Ok(hit);
     }
 
-    let layers = ob_config::load_root_layers(src.config).map_err(|e| e.to_string())?;
+    let layers = ob_config::load_root_layers(src.config).map_err(|err| err.to_string())?;
 
     decode_layers(Some(layers.to_json()))
         .ok_or_else(|| "the root config has no readable guard block".to_owned())
 }
 
 /// The cached config when the file's key is the one for `src.config` right now.
-pub fn read_cache(src: &Sources<'_>) -> Option<GuardConfig> {
+#[must_use]
+pub fn read_cache(src: &Sources<'_>) -> Option<Config> {
     if src.no_cache || src.version.is_empty() || src.version == "dev" {
         return None;
     }
@@ -87,7 +90,10 @@ pub fn read_cache(src: &Sources<'_>) -> Option<GuardConfig> {
 
 /// Whether `key` is `<version>|absent` for a missing file, or `<version>|<mtimeMs>|<ctimeMs>|<size>` for `config`.
 fn key_matches(key: &str, config: &Path, version: &str) -> bool {
-    let Some(rest) = key.strip_prefix(version).and_then(|r| r.strip_prefix('|')) else {
+    let Some(rest) = key
+        .strip_prefix(version)
+        .and_then(|rule| rule.strip_prefix('|'))
+    else {
         return false;
     };
 
@@ -96,32 +102,38 @@ fn key_matches(key: &str, config: &Path, version: &str) -> bool {
     };
 
     let mut parts = rest.split('|');
-    let (Some(m), Some(c), Some(s), None) =
+    let (Some(found), Some(ch), Some(text), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
     else {
         return false;
     };
-    let (Ok(m), Ok(c), Ok(s)) = (m.parse::<f64>(), c.parse::<f64>(), s.parse::<u64>()) else {
+    let (Ok(found), Ok(ch), Ok(text)) =
+        (found.parse::<f64>(), ch.parse::<f64>(), text.parse::<u64>())
+    else {
         return false;
     };
 
-    s == meta.size()
-        && close(m, meta.mtime(), meta.mtime_nsec())
-        && close(c, meta.ctime(), meta.ctime_nsec())
+    text == meta.size()
+        && close(found, meta.mtime(), meta.mtime_nsec())
+        && close(ch, meta.ctime(), meta.ctime_nsec())
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a timestamp in ms fits a double's 53 bits, as it does in JavaScript"
-)]
+/// A timestamp part as a double, as JavaScript reads it: two exact 32-bit halves, rounded once.
+fn float(value: i64) -> f64 {
+    let high = i32::try_from(value >> 32).unwrap_or(i32::MAX);
+    let low = u32::try_from(value & i64::from(u32::MAX)).unwrap_or(u32::MAX);
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
+}
+
 fn close(cached_ms: f64, secs: i64, nanos: i64) -> bool {
-    (cached_ms - (secs as f64).mul_add(1000.0, nanos as f64 / 1e6)).abs() <= MS_SLACK
+    (cached_ms - float(secs).mul_add(1000.0, float(nanos) / 1e6)).abs() <= MS_SLACK
 }
 
-fn strings(v: &Value) -> Option<Vec<String>> {
-    v.as_array()?
+fn strings(value: &Value) -> Option<Vec<String>> {
+    value
+        .as_array()?
         .iter()
-        .map(|s| s.as_str().map(str::to_owned))
+        .map(|text| text.as_str().map(str::to_owned))
         .collect()
 }
 
@@ -134,43 +146,78 @@ fn optional_strings(guard: &serde_json::Map<String, Value>, key: &str) -> Option
     guard.get(key).map_or_else(|| Some(Vec::new()), strings)
 }
 
+/// The native-tools mode; an unknown mode is `None`.
+fn native_mode(layers: &Value) -> Option<NativeMode> {
+    match layers.get("nativeTools")?.get("mode")?.as_str()? {
+        "off" => Some(NativeMode::Off),
+        "nudge" => Some(NativeMode::Nudge),
+        "ban" => Some(NativeMode::Ban),
+        _ => None,
+    }
+}
+
+/// A flag value that is not a bool.
+struct NotBool;
+
+/// The optional `readRootConfig` flag: absent or null is `Ok(None)`, a non-bool is an error.
+fn optional_flag(
+    guard: &serde_json::Map<String, Value>,
+    key: &str,
+) -> Result<Option<bool>, NotBool> {
+    match guard.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value.as_bool().map(Some).ok_or(NotBool),
+    }
+}
+
+/// The window of the `gh` bulk nudge, in milliseconds.
+fn gh_window_ms(layers: &Value) -> Option<u64> {
+    Some(
+        layers
+            .get("ghBulk")?
+            .get("windowSeconds")?
+            .as_u64()?
+            .saturating_mul(1000),
+    )
+}
+
+/// The native tools the config allows.
+fn native_allow(layers: &Value) -> Option<Vec<String>> {
+    optional_strings(layers.get("nativeTools")?.as_object()?, "allow")
+}
+
+/// The deny rules; any entry of the wrong shape makes the whole list `None`.
+fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
+    guard
+        .get("deny")?
+        .as_array()?
+        .iter()
+        .map(|dir| {
+            let pattern = dir.get("pattern")?;
+
+            Some(Deny {
+                regex: pattern.get("regex")?.as_str()?.to_owned(),
+                flags: pattern.get("flags")?.as_str()?.to_owned(),
+                reason: dir.get("reason")?.as_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
 /// The layers the guard reads, field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
-pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
+#[must_use]
+pub fn decode_layers(layers: Option<&Value>) -> Option<Config> {
     let layers = layers?;
     let guard = layers.get("guard")?.as_object()?;
-    let native = match layers.get("nativeTools")?.get("mode")?.as_str()? {
-        "off" => NativeMode::Off,
-        "nudge" => NativeMode::Nudge,
-        "ban" => NativeMode::Ban,
-        _ => return None,
-    };
+    let native = native_mode(layers)?;
     let check_wake = flag(layers, "checkWake", "enabled")?;
     let gh_nudge = flag(layers, "ghBulk", "nudge")?;
     let local_review = flag(layers, "watch", "localReview")?;
-    let gh_window_ms = layers
-        .get("ghBulk")?
-        .get("windowSeconds")?
-        .as_u64()?
-        .saturating_mul(1000);
-    let native_allow = optional_strings(layers.get("nativeTools")?.as_object()?, "allow")?;
     let read_paths = strings(guard.get("readPaths")?)?;
-    let read_root_config = match guard.get("readRootConfig") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(v.as_bool()?),
-    };
-    let mut deny = Vec::new();
+    let read_root_config = optional_flag(guard, "readRootConfig").ok()?;
+    let deny = deny_rules(guard)?;
 
-    for d in guard.get("deny")?.as_array()? {
-        let pattern = d.get("pattern")?;
-
-        deny.push(Deny {
-            regex: pattern.get("regex")?.as_str()?.to_owned(),
-            flags: pattern.get("flags")?.as_str()?.to_owned(),
-            reason: d.get("reason")?.as_str()?.to_owned(),
-        });
-    }
-
-    Some(GuardConfig {
+    Some(Config {
         read_paths,
         read_root_config,
         deny,
@@ -179,8 +226,8 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
         check_wake,
         gh_nudge,
         native,
-        native_allow,
-        gh_window_ms,
+        native_allow: native_allow(layers)?,
+        gh_window_ms: gh_window_ms(layers)?,
         local_review,
     })
 }
@@ -204,21 +251,20 @@ mod tests {
     }
 
     fn key_of(config: &Path, version: &str) -> String {
-        let m = std::fs::metadata(config).unwrap();
+        let found = std::fs::metadata(config).unwrap();
 
-        #[expect(clippy::cast_precision_loss, reason = "test timestamps fit a double")]
-        let ms = |s: i64, n: i64| (s as f64).mul_add(1000.0, n as f64 / 1e6);
+        let ms = |text: i64, name: i64| float(text).mul_add(1000.0, float(name) / 1e6);
 
         format!(
             "{version}|{}|{}|{}",
-            ms(m.mtime(), m.mtime_nsec()),
-            ms(m.ctime(), m.ctime_nsec()),
-            m.size()
+            ms(found.mtime(), found.mtime_nsec()),
+            ms(found.ctime(), found.ctime_nsec()),
+            found.size()
         )
     }
 
-    fn expected() -> GuardConfig {
-        GuardConfig {
+    fn expected() -> Config {
+        Config {
             read_paths: vec!["/shared".into()],
             read_root_config: Some(false),
             deny: vec![Deny {
@@ -324,7 +370,7 @@ mod tests {
 
         assert_eq!(
             load(&src),
-            Ok(GuardConfig {
+            Ok(Config {
                 native_allow: vec![],
                 ..expected()
             })

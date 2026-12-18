@@ -195,7 +195,7 @@ describe("pane toggles", () => {
     const f = fake([pane(1, "claude"), pane(5, "terminal")]);
     togglePane("w1", "diff", f.deps);
     const open = f.calls.find((c) => c[0] === "display-popup")!;
-    expect(open.at(-1)).toBe("ob diff-viewer --ws w1");
+    expect(open.at(-1)).toBe("ob diff viewer --ws w1");
     expect(f.calls.some((c) => c[0] === "kill-pane")).toBe(false);
   });
 
@@ -212,7 +212,7 @@ describe("pane toggles", () => {
     expect(openDiffOverlay("w1", f.deps)).toBeUndefined();
     const open = f.calls.find((c) => c[0] === "display-popup")!;
     expect(open).not.toContain("split-window");
-    expect(open.at(-1)).toBe("ob diff-viewer --ws w1");
+    expect(open.at(-1)).toBe("ob diff viewer --ws w1");
   });
 
   test("the overlay reports a pane the multiplexer would not open", () => {
@@ -293,12 +293,12 @@ describe("renderDiff", () => {
   });
 
   test("a clean tree renders nothing", () => {
-    expect(renderDiff("w1", 80, "git")).toBe("");
+    expect(renderDiff("w1", 80, { tool: "git" })).toBe("");
   });
 
   test("a changed file shows, with a header per repo when there are several", () => {
     writeFileSync(join(tmp, "w1", "r", "a.txt"), "two\n");
-    const out = renderDiff("w1", 80, "git");
+    const out = renderDiff("w1", 80, { tool: "git" });
     expect(out).toContain("── r ──");
     expect(out).toContain("two");
     expect(out).not.toContain("── q ──");
@@ -307,6 +307,6 @@ describe("renderDiff", () => {
   test("difftastic missing falls back to the plain diff instead of reading as no changes", () => {
     writeFileSync(join(tmp, "w1", "r", "a.txt"), "two\n");
     // git runs, but `difft` is not found, so diff.external fails
-    expect(renderDiff("w1", 80, "difft")).toContain("two");
+    expect(renderDiff("w1", 80, { tool: "difft" })).toContain("two");
   });
 });

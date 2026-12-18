@@ -1,110 +1,115 @@
 //! Golden cases in `proto/fixtures/priority/cases.json` (the source of truth, edited by hand when the rule changes).
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "a malformed fixture should panic with its message"
-)]
-
 use std::collections::HashSet;
 
 use ob_proc::model::EnvProc;
 use obd::priority::{
-    BackgroundPolicy, PriorityClass, PriorityConfig, PriorityEffects, PriorityProcs,
-    PriorityReport, apply_priority, class_target, class_targets, protected_pids, workspace_of,
+    self, BackgroundPolicy, class_target, class_targets, protected_pids, workspace_of,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
 
-fn cases() -> Value {
-    let v: Value =
-        serde_json::from_str(include_str!("../../../proto/fixtures/priority/cases.json"))
-            .expect("cases.json parses");
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn cases() -> Res<Value> {
+    let value: Value =
+        serde_json::from_str(include_str!("../../../proto/fixtures/priority/cases.json"))?;
     for key in ["classes", "protected", "owners", "apply"] {
         assert!(
-            !v[key].as_array().expect("list").is_empty(),
+            !value
+                .get(key)
+                .and_then(Value::as_array)
+                .ok_or("list")?
+                .is_empty(),
             "{key} has no cases"
         );
     }
-    v
+    Ok(value)
 }
 
-fn procs(v: &Value) -> Vec<EnvProc> {
-    serde_json::from_value(v.clone()).expect("procs")
+fn procs(value: &Value) -> Res<Vec<EnvProc>> {
+    Ok(serde_json::from_value(value.clone())?)
 }
 
-fn pids(v: &Value) -> Vec<u32> {
-    v.as_array()
-        .expect("list")
+fn pids(value: &Value) -> Res<Vec<u32>> {
+    value
+        .as_array()
+        .ok_or("list")?
         .iter()
-        .map(|p| u32::try_from(p.as_u64().expect("pid")).expect("fits"))
+        .map(|item| -> Res<u32> { Ok(u32::try_from(item.as_u64().ok_or("pid")?)?) })
         .collect()
 }
 
 #[test]
-fn class_targets_match_ts() {
-    for c in cases()["classes"].as_array().expect("list") {
-        let classes = PriorityClass::from_config(&c["classes"]);
+fn class_targets_match_ts() -> Res<()> {
+    for item in cases()?["classes"].as_array().ok_or("list")? {
+        let classes = priority::Class::from_config(&item["classes"]);
         assert_eq!(
-            serde_json::to_value(class_targets(&classes)).expect("serialises"),
-            c["targets"],
+            serde_json::to_value(class_targets(&classes))?,
+            item["targets"],
             "{}",
-            c["name"]
+            item["name"]
         );
-        for n in c["byName"].as_array().expect("list") {
-            let name = n["name"].as_str().expect("name");
+        for count in item["byName"].as_array().ok_or("list")? {
+            let name = count["name"].as_str().ok_or("name")?;
             assert_eq!(
-                serde_json::to_value(class_target(&classes, name)).expect("serialises"),
-                n["target"],
+                serde_json::to_value(class_target(&classes, name))?,
+                count["target"],
                 "{} / {name:?}",
-                c["name"]
+                item["name"]
             );
         }
     }
+    Ok(())
 }
 
 #[test]
-fn protected_processes_match_ts() {
-    let all = cases();
-    let list = procs(&all["procs"]);
-    for c in all["protected"].as_array().expect("list") {
-        let mut got: Vec<u32> = protected_pids(&list, &pids(&c["extra"]))
+fn protected_processes_match_ts() -> Res<()> {
+    let all = cases()?;
+    let list = procs(&all["procs"])?;
+    for item in all["protected"].as_array().ok_or("list")? {
+        let mut got: Vec<u32> = protected_pids(&list, &pids(&item["extra"])?)
             .into_iter()
             .collect();
         got.sort_unstable();
-        assert_eq!(got, pids(&c["protected"]), "extra {}", c["extra"]);
+        assert_eq!(got, pids(&item["protected"])?, "extra {}", item["extra"]);
     }
+    Ok(())
 }
 
 #[test]
-fn workspace_owners_match_ts() {
-    let all = cases();
-    let list = procs(&all["procs"]);
-    for c in all["owners"].as_array().expect("list") {
-        let protected: HashSet<u32> = protected_pids(&list, &pids(&c["extra"]));
+fn workspace_owners_match_ts() -> Res<()> {
+    let all = cases()?;
+    let list = procs(&all["procs"])?;
+    for item in all["owners"].as_array().ok_or("list")? {
+        let protected: HashSet<u32> = protected_pids(&list, &pids(&item["extra"])?);
         let got: Map<String, Value> = workspace_of(&list, &protected)
             .into_iter()
             .map(|(pid, ws)| (pid.to_string(), json!(ws)))
             .collect();
-        assert_eq!(Value::Object(got), c["owners"], "extra {}", c["extra"]);
+        assert_eq!(
+            Value::Object(got),
+            item["owners"],
+            "extra {}",
+            item["extra"]
+        );
     }
+    Ok(())
 }
 
 struct Fake {
     enabled: bool,
     procs: Option<Vec<EnvProc>>,
     classes: Vec<(String, String)>,
-    priority_classes: Vec<PriorityClass>,
+    priority_classes: Vec<priority::Class>,
     extra: Vec<u32>,
-    previous: PriorityReport,
+    previous: priority::Report,
     policy: BackgroundPolicy,
     now: u64,
     commands: Vec<Vec<String>>,
-    written: Vec<PriorityReport>,
+    written: Vec<priority::Report>,
 }
 
-impl PriorityConfig for Fake {
+impl priority::Config for Fake {
     fn enabled(&self) -> bool {
         self.enabled
     }
@@ -113,7 +118,7 @@ impl PriorityConfig for Fake {
         self.classes.clone()
     }
 
-    fn priority_classes(&self) -> Vec<PriorityClass> {
+    fn priority_classes(&self) -> Vec<priority::Class> {
         self.priority_classes.clone()
     }
 
@@ -126,7 +131,7 @@ impl PriorityConfig for Fake {
     }
 }
 
-impl PriorityProcs for Fake {
+impl priority::Procs for Fake {
     fn procs(&self) -> Option<Vec<EnvProc>> {
         self.procs.clone()
     }
@@ -135,12 +140,12 @@ impl PriorityProcs for Fake {
         self.extra.clone()
     }
 
-    fn previous(&self) -> PriorityReport {
+    fn previous(&self) -> priority::Report {
         self.previous.clone()
     }
 }
 
-impl PriorityEffects for Fake {
+impl priority::Effects for Fake {
     fn renice(&mut self, nice: i32, pids: &[u32]) {
         let mut cmd = vec!["renice".to_owned(), nice.to_string(), "-p".to_owned()];
         cmd.extend(pids.iter().map(u32::to_string));
@@ -158,47 +163,50 @@ impl PriorityEffects for Fake {
         );
     }
 
-    fn write(&mut self, report: &PriorityReport) {
+    fn write(&mut self, report: &priority::Report) {
         self.written.push(report.clone());
     }
 }
 
 #[test]
-fn whole_passes_match_ts() {
-    let all = cases();
-    let defaults = PriorityClass::from_config(&all["classes"][0]["classes"]);
-    for c in all["apply"].as_array().expect("list") {
-        let i = &c["input"];
+fn whole_passes_match_ts() -> Res<()> {
+    let all = cases()?;
+    let defaults = priority::Class::from_config(&all["classes"][0]["classes"]);
+    for item in all["apply"].as_array().ok_or("list")? {
+        let index = &item["input"];
         let mut fake = Fake {
-            enabled: i["enabled"].as_bool().expect("bool"),
-            procs: i["procs"].as_array().map(|_| procs(&i["procs"])),
-            classes: i["classes"]
+            enabled: index["enabled"].as_bool().ok_or("bool")?,
+            procs: index["procs"]
                 .as_array()
-                .expect("list")
+                .map(|_| procs(&index["procs"]))
+                .transpose()?,
+            classes: index["classes"]
+                .as_array()
+                .ok_or("list")?
                 .iter()
-                .map(|p| {
-                    (
-                        p[0].as_str().expect("ws").to_owned(),
-                        p[1].as_str().expect("class").to_owned(),
-                    )
+                .map(|entry| -> Res<(String, String)> {
+                    Ok((
+                        entry[0].as_str().ok_or("ws")?.to_owned(),
+                        entry[1].as_str().ok_or("class")?.to_owned(),
+                    ))
                 })
-                .collect(),
+                .collect::<Res<Vec<_>>>()?,
             priority_classes: defaults.clone(),
-            extra: pids(&i["extra"]),
-            previous: serde_json::from_value(i["previous"].clone()).expect("previous"),
-            policy: if i["policy"] == "darwin" {
+            extra: pids(&index["extra"])?,
+            previous: serde_json::from_value(index["previous"].clone())?,
+            policy: if index["policy"] == "darwin" {
                 BackgroundPolicy::Darwin
             } else {
                 BackgroundPolicy::None
             },
-            now: i["now"].as_u64().expect("now"),
+            now: index["now"].as_u64().ok_or("now")?,
             commands: Vec::new(),
             written: Vec::new(),
         };
-        let result = apply_priority(&mut fake);
+        let result = priority::apply(&mut fake);
         let got = json!({"result": result, "commands": fake.commands, "written": fake.written});
-        let want =
-            json!({"result": c["result"], "commands": c["commands"], "written": c["written"]});
-        assert_eq!(got, want, "{}", c["name"]);
+        let want = json!({"result": item["result"], "commands": item["commands"], "written": item["written"]});
+        assert_eq!(got, want, "{}", item["name"]);
     }
+    Ok(())
 }

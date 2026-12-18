@@ -157,7 +157,9 @@ describe("PrContextStore", () => {
     await s.get("o/r", 7, true);
     expect(r.calls.logs.length).toBe(1);
   });
+});
 
+describe("PrContextStore when GitHub is slow or failing", () => {
   test("a rate-limit pause serves the held bundle as stale and never calls GitHub", async () => {
     const r = rig();
     const s = new PrContextStore(r.deps);
@@ -198,6 +200,9 @@ describe("PrContextStore", () => {
     expect(out.ok && out.bundle.failing[0]!.logTail).toBeUndefined();
   });
 
+});
+
+describe("PrContextStore log reads and sharing", () => {
   test("a check with no Actions link has no log to read", async () => {
     const r = rig();
     r.reply.raw = raw({ rows: [{ name: "ci/legacy", state: "FAILURE", bucket: "fail", link: "https://ci.example.com/1" }] });

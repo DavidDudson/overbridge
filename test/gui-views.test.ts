@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { viewOf, type ViewReaders } from "../src/gui-views";
-import { guiFixtures, GUI_SAMPLES as S } from "../tools/gui-fixtures";
 import { validate } from "./gui-schema";
+import { guiFixtures, GUI_SAMPLES as S } from "./helpers/gui-samples";
 
 const readers: ViewReaders = {
   state: () => S.state,
@@ -19,7 +19,7 @@ const readers: ViewReaders = {
 
 const fixtures = guiFixtures();
 
-// the same inputs that recorded the fixture, served through the route's function, give that fixture back
+// the same inputs that built the frozen fixture, served through the route's function, give that fixture back
 const SERVED: [string, string][] = [
   ["sidebar", "gui-sidebar.full"],
   ["top/ws1", "gui-top.full"],

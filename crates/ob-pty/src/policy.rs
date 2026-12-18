@@ -33,7 +33,7 @@ pub fn restart_after(elapsed: Duration, streak: u32) -> RestartPlan {
             delay: Duration::ZERO,
         };
     }
-    let exp = (next - QUICK_EXITS_BEFORE_BACKOFF).min(16);
+    let exp = next.saturating_sub(QUICK_EXITS_BEFORE_BACKOFF).min(16);
     let delay = Duration::from_secs(1_u64 << exp).min(MAX_BACKOFF);
 
     RestartPlan {
@@ -64,15 +64,16 @@ pub enum AfterExit {
 
 /// An agent that exits on its own resumes (`--continue`), backing off when it keeps exiting quickly; a second quick exit starts fresh.
 #[must_use]
-pub fn after_agent_exit(f: &ExitFacts) -> AfterExit {
-    if f.ended_for_good
-        || f.signal
+pub fn after_agent_exit(facts: &ExitFacts) -> AfterExit {
+    if facts.ended_for_good
+        || facts
+            .signal
             .as_deref()
-            .is_some_and(|s| STOP_SIGNALS.contains(&s))
+            .is_some_and(|signal| STOP_SIGNALS.contains(&signal))
     {
         return AfterExit::Stop;
     }
-    let next = restart_after(f.elapsed, f.streak);
+    let next = restart_after(facts.elapsed, facts.streak);
 
     AfterExit::Restart {
         streak: next.streak,
@@ -88,25 +89,30 @@ pub fn after_agent_exit(f: &ExitFacts) -> AfterExit {
 /// `args` without the resume flag: only the ones before the `--` that starts the prompt are flags.
 #[must_use]
 pub fn without_continue(args: &[String]) -> Vec<String> {
-    let split = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    let split = args
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(args.len());
     let (flags, tail) = args.split_at(split);
 
     flags
         .iter()
-        .filter(|a| *a != CONTINUE_FLAG)
+        .filter(|arg| *arg != CONTINUE_FLAG)
         .chain(tail)
         .cloned()
         .collect()
 }
 
-/// The argv for the next start. `--continue` fails at once when there is no conversation, so without one it is
+/// The argv for the next start.
+///
+/// `--continue` fails at once when there is no conversation, so without one it is
 /// dropped and the agent starts fresh; a restart after a failed first launch repeats that launch's own arguments.
 #[must_use]
 pub fn launch_args(args: &[String], can_resume: bool, first_args: &[String]) -> Vec<String> {
-    if can_resume || !args.iter().any(|a| a == CONTINUE_FLAG) {
+    if can_resume || !args.iter().any(|arg| arg == CONTINUE_FLAG) {
         return args.to_vec();
     }
-    if args.iter().all(|a| a == CONTINUE_FLAG) {
+    if args.iter().all(|arg| arg == CONTINUE_FLAG) {
         without_continue(first_args)
     } else {
         without_continue(args)
@@ -123,8 +129,8 @@ mod tests {
         AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after, without_continue,
     };
 
-    fn strs(a: &[&str]) -> Vec<String> {
-        a.iter().map(|s| (*s).to_owned()).collect()
+    fn strs(items: &[&str]) -> Vec<String> {
+        items.iter().map(|text| (*text).to_owned()).collect()
     }
 
     #[rstest]
@@ -167,8 +173,8 @@ mod tests {
     #[case::first_quick_exit_resumes(facts(0, false, None), AfterExit::Restart { streak: 1, delay: Duration::ZERO, args: strs(&["--continue"]) })]
     #[case::other_signal_resumes(facts(0, false, Some("SIGSEGV")), AfterExit::Restart { streak: 1, delay: Duration::ZERO, args: strs(&["--continue"]) })]
     #[case::second_quick_exit_starts_fresh(facts(1, false, None), AfterExit::Restart { streak: 2, delay: Duration::ZERO, args: Vec::new() })]
-    fn after_exit(#[case] f: ExitFacts, #[case] want: AfterExit) {
-        assert_eq!(after_agent_exit(&f), want);
+    fn after_exit(#[case] facts: ExitFacts, #[case] want: AfterExit) {
+        assert_eq!(after_agent_exit(&facts), want);
     }
 
     #[rstest]

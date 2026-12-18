@@ -17,24 +17,26 @@ pub const NATIVE_VAR: &str = "OVERBRIDGE_MCP_NATIVE";
 pub const DEFAULT_NATIVE: &str = "history,status,config,repo";
 
 /// The commands the variable names (or the default when unset).
+#[must_use]
 pub fn enabled(var: Option<&str>) -> Vec<String> {
     var.unwrap_or(DEFAULT_NATIVE)
         .split(',')
-        .map(|s| String::from(js::trim(s)))
-        .filter(|s| !s.is_empty())
+        .map(|string| String::from(js::trim(string)))
+        .filter(|string| !string.is_empty())
         .collect()
 }
 
 /// Serves the ported commands from this process and hands the rest to the fallback.
 #[derive(Debug)]
-pub struct NativeExec {
+pub struct InProcess {
     meta: Option<PathBuf>,
     commands: Vec<String>,
     fallback: Box<dyn Exec>,
     env: Option<Env>,
 }
 
-impl NativeExec {
+impl InProcess {
+    #[must_use]
     pub fn new(meta: Option<PathBuf>, commands: Vec<String>, fallback: Box<dyn Exec>) -> Self {
         Self {
             meta,
@@ -59,12 +61,22 @@ impl NativeExec {
                 stdout,
                 stderr: String::new(),
             }),
+            Outcome::Logged { stdout, stderr } => Some(Ran {
+                code: 0,
+                stdout,
+                stderr,
+            }),
+            Outcome::Failed(message) => Some(Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: format!("overbridge: {message}\n"),
+            }),
             Outcome::Fallback => None,
         }
     }
 
     fn on(&self, command: &str) -> bool {
-        self.commands.iter().any(|c| c == command)
+        self.commands.iter().any(|ch| ch == command)
     }
 
     fn served(
@@ -89,7 +101,7 @@ impl NativeExec {
     }
 }
 
-impl Exec for NativeExec {
+impl Exec for InProcess {
     fn run(&self, argv: &[String]) -> Ran {
         let served = match argv.first().map(String::as_str) {
             Some("history") if self.on("history") => {
@@ -136,13 +148,13 @@ mod tests {
         .unwrap()
     }
 
-    fn native(commands: &str) -> NativeExec {
+    fn native(commands: &str) -> InProcess {
         let meta = PathBuf::from(format!(
             "{}/../ob-history/tests/golden/meta",
             env!("CARGO_MANIFEST_DIR")
         ));
 
-        NativeExec::new(Some(meta), enabled(Some(commands)), Box::new(Child))
+        InProcess::new(Some(meta), enabled(Some(commands)), Box::new(Child))
     }
 
     #[rstest]
@@ -211,7 +223,7 @@ mod tests {
 
         let root = dir.path().to_str().unwrap().to_owned();
         let env = Env::from_vars(
-            |k| (k == "OVERBRIDGE_ROOT").then(|| root.clone()),
+            |key| (key == "OVERBRIDGE_ROOT").then(|| root.clone()),
             dir.path().to_path_buf(),
         );
 
@@ -233,7 +245,6 @@ mod tests {
     #[rstest]
     #[case("repo", "repo add x y")]
     #[case("repo", "config get")]
-    #[case("config", "config set a b")]
     #[case("status", "status --bogus")]
     fn what_ob_cli_cannot_judge_is_the_childs(#[case] listed: &str, #[case] argv: &str) {
         let (_dir, env) = root_with("");
@@ -277,7 +288,7 @@ mod tests {
             "{}/../ob-history/tests/golden/meta",
             env!("CARGO_MANIFEST_DIR")
         ));
-        let exec = NativeExec::new(
+        let exec = InProcess::new(
             Some(meta),
             enabled(Some("history")),
             Box::new(Counting(std::sync::Arc::clone(&calls))),

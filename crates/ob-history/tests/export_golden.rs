@@ -22,75 +22,69 @@ fn perf_dir() -> PathBuf {
 /// The path of the first difference between two values, with both sides there.
 fn first_diff(path: &str, got: &Value, want: &Value) -> Option<String> {
     match (got, want) {
-        (Value::Object(g), Value::Object(w)) => {
-            for (k, wv) in w {
-                match g.get(k) {
-                    Some(gv) => {
-                        if let Some(d) = first_diff(&format!("{path}.{k}"), gv, wv) {
-                            return Some(d);
-                        }
-                    }
-                    None => return Some(format!("{path}.{k}: missing, want {wv}")),
+        (Value::Object(group), Value::Object(weight)) => {
+            for (key, wv) in weight {
+                let Some(gv) = group.get(key) else {
+                    return Some(format!("{path}.{key}: missing, want {wv}"));
+                };
+                if let Some(data) = first_diff(&format!("{path}.{key}"), gv, wv) {
+                    return Some(data);
                 }
             }
-            if g.keys().ne(w.keys()) {
+            if group.keys().ne(weight.keys()) {
                 return Some(format!(
                     "{path}: keys {:?}, want {:?}",
-                    g.keys().collect::<Vec<_>>(),
-                    w.keys().collect::<Vec<_>>()
+                    group.keys().collect::<Vec<_>>(),
+                    weight.keys().collect::<Vec<_>>()
                 ));
             }
             None
         }
-        (Value::Array(g), Value::Array(w)) => {
-            for (i, (gv, wv)) in g.iter().zip(w).enumerate() {
-                if let Some(d) = first_diff(&format!("{path}[{i}]"), gv, wv) {
-                    return Some(d);
+        (Value::Array(group), Value::Array(weight)) => {
+            for (idx, (gv, wv)) in group.iter().zip(weight).enumerate() {
+                if let Some(data) = first_diff(&format!("{path}[{idx}]"), gv, wv) {
+                    return Some(data);
                 }
             }
-            (g.len() != w.len()).then(|| format!("{path}: {} items, want {}", g.len(), w.len()))
+            (group.len() != weight.len())
+                .then(|| format!("{path}: {} items, want {}", group.len(), weight.len()))
         }
         _ => (got != want).then(|| format!("{path}: got {got}, want {want}")),
     }
 }
 
-#[expect(
-    clippy::fn_params_excessive_bools,
-    reason = "mirrors the export flags one for one"
-)]
 fn export_text(
     ws: Option<&str>,
     hours: Option<f64>,
     full_commands: bool,
-    offline: bool,
 ) -> anyhow::Result<String> {
     let dir = perf_dir();
     let meta = dir.join("meta");
     let deps: Deps = serde_json::from_str(&fs::read_to_string(dir.join("deps.json"))?)?;
     let history = meta.join("history");
     let known = store::workspaces(&history);
-    let names: Vec<String> = ws.map_or_else(|| known.clone(), |w| vec![w.to_owned()]);
+    let names: Vec<String> = ws.map_or_else(|| known.clone(), |weight| vec![weight.to_owned()]);
     let all: Vec<Vec<ob_history::record::Record>> = names
         .iter()
-        .map(|n| store::read_records(&history, n, 0.0))
+        .map(|num| store::read_records(&history, num, 0.0))
         .collect();
     let series = series::read(&meta.join("usage-history"));
     let errors = store::read_records(&meta.join("engine-errors"), "@engine", 0.0);
-    let since = hours.map(|h| h.mul_add(-3_600_000.0, NOW));
-    let linked = |n: &str| if offline { None } else { deps.links.get(n) };
+    let since = hours.map(|head| head.mul_add(-3_600_000.0, NOW));
+    let linked = |num: &str| deps.links.get(num);
     let workspaces: Vec<Workspace<'_>> = names
         .iter()
         .zip(&all)
-        .map(|(n, a)| Workspace {
-            ws: n,
-            all: a,
-            links: linked(n),
+        .map(|(num, first)| Workspace {
+            ws: num,
+            all: first,
+            links: linked(num),
             idle: export::idle_of(
-                a,
-                linked(n),
+                first,
+                linked(num),
                 NOW,
                 deps.idle_days,
-                deps.claims.iter().any(|c| &c.ws == n),
+                deps.claims.iter().any(|ch| &ch.ws == num),
             ),
         })
         .collect();
@@ -105,8 +99,8 @@ fn export_text(
         usage: Some((&series, deps.usage_gap_ms)),
         errors: Some(&errors),
     });
-    Ok(lines.iter().fold(String::new(), |mut text, l| {
-        text.push_str(&l.to_string());
+    Ok(lines.iter().fold(String::new(), |mut text, line| {
+        text.push_str(&line.to_string());
         text.push('\n');
         text
     }))
@@ -123,7 +117,7 @@ fn the_export_matches_typescript(
     #[case] hours: Option<f64>,
     #[case] full: bool,
 ) -> anyhow::Result<()> {
-    let got = export_text(ws, hours, full, false)?;
+    let got = export_text(ws, hours, full)?;
     let want = fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests")
@@ -131,12 +125,16 @@ fn the_export_matches_typescript(
             .join("export")
             .join(format!("{name}.jsonl")),
     )?;
-    for (i, (g, w)) in got.lines().zip(want.lines()).enumerate() {
-        if g != w {
-            let diff = first_diff("", &serde_json::from_str(g)?, &serde_json::from_str(w)?);
+    for (idx, (group, weight)) in got.lines().zip(want.lines()).enumerate() {
+        if group != weight {
+            let diff = first_diff(
+                "",
+                &serde_json::from_str(group)?,
+                &serde_json::from_str(weight)?,
+            );
             panic!(
                 "{name} line {}: {}",
-                i + 1,
+                idx.saturating_add(1),
                 diff.unwrap_or_else(|| "same value, different text".to_owned())
             );
         }

@@ -7,66 +7,70 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::human::HumanStats;
+use crate::human;
 use crate::num::{js_str, round_js, to_fixed};
 use crate::prices::CostTotals;
 use crate::summary::{GroupTally, Summary};
 
 /// Reads a number field of a JSON row; a missing one is 0.
 #[must_use]
-pub fn field(row: &Value, key: &str) -> f64 {
+pub(crate) fn field(row: &Value, key: &str) -> f64 {
     row.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
 /// Reads a string field of a JSON row; a missing one is empty.
 #[must_use]
-pub fn text<'a>(row: &'a Value, key: &str) -> &'a str {
+pub(crate) fn text<'a>(row: &'a Value, key: &str) -> &'a str {
     row.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
 /// `s.padStart(width)`.
 #[must_use]
-pub fn pad_start(s: &str, width: usize) -> String {
-    let n = s.chars().count();
-    format!("{}{s}", " ".repeat(width.saturating_sub(n)))
+pub(crate) fn pad_start(string: &str, width: usize) -> String {
+    let size = string.chars().count();
+    format!("{}{string}", " ".repeat(width.saturating_sub(size)))
 }
 
 /// `s.padEnd(width)`.
 #[must_use]
-pub fn pad_end(s: &str, width: usize) -> String {
-    let n = s.chars().count();
-    format!("{s}{}", " ".repeat(width.saturating_sub(n)))
+pub(crate) fn pad_end(string: &str, width: usize) -> String {
+    let size = string.chars().count();
+    format!("{string}{}", " ".repeat(width.saturating_sub(size)))
 }
 
 /// `s.slice(0, n)`.
 #[must_use]
-pub fn cut(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
+pub(crate) fn cut(string: &str, size: usize) -> String {
+    string.chars().take(size).collect()
 }
 
 /// `1h05m`, `4m12s`, `3.4s`, `120ms`: the shortest honest form of a duration.
 #[must_use]
-pub fn duration(ms: f64) -> String {
+pub(crate) fn duration(ms: f64) -> String {
     if ms < 1000.0 {
         return format!("{}ms", js_str(round_js(ms)));
     }
     if ms < 10_000.0 {
         return format!("{}s", to_fixed(ms / 1000.0, 1));
     }
-    let s = round_js(ms / 1000.0);
-    if s < 60.0 {
-        return format!("{}s", js_str(s));
+    let string = round_js(ms / 1000.0);
+    if string < 60.0 {
+        return format!("{}s", js_str(string));
     }
-    let m = (s / 60.0).floor();
-    if m < 60.0 {
-        return format!("{}m{:0>2}s", js_str(m), js_str(s % 60.0));
+    let meta = (string / 60.0).floor();
+    if meta < 60.0 {
+        return format!("{}m{:0>2}s", js_str(meta), js_str(string % 60.0));
     }
-    format!("{}h{:0>2}m", js_str((m / 60.0).floor()), js_str(m % 60.0))
+    format!(
+        "{}h{:0>2}m",
+        js_str((meta / 60.0).floor()),
+        js_str(meta % 60.0)
+    )
 }
 
 /// `formatDuration` of the check estimates: `45s`, `4m12s`, `1h05m`.
 #[must_use]
-pub fn clock(ms: f64) -> String {
+pub(crate) fn clock(ms: f64) -> String {
     let secs = round_js((ms / 1000.0).max(0.0));
     if secs < 60.0 {
         return format!("{}s", js_str(secs));
@@ -85,18 +89,18 @@ pub fn clock(ms: f64) -> String {
 
 /// `tokenText`: tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
 #[must_use]
-pub fn token_text(n: Option<f64>) -> String {
-    let Some(n) = n else {
+pub(crate) fn token_text(size: Option<f64>) -> String {
+    let Some(size) = size else {
         return "-".to_owned();
     };
-    let sign = if n < 0.0 { "-" } else { "" };
-    let abs = n.abs();
+    let sign = if size < 0.0 { "-" } else { "" };
+    let abs = size.abs();
     if abs < 1000.0 {
-        js_str(n)
+        js_str(size)
     } else if abs < 10_000.0 {
         format!("{sign}{}k", to_fixed(abs / 1000.0, 1))
     } else if abs < 1_000_000.0 {
-        format!("{}k", js_str(round_js(n / 1000.0)))
+        format!("{}k", js_str(round_js(size / 1000.0)))
     } else {
         format!("{sign}{}M", to_fixed(abs / 1_000_000.0, 1))
     }
@@ -104,26 +108,29 @@ pub fn token_text(n: Option<f64>) -> String {
 
 /// `addedText`: what a call added, signed (`+3.4k`), for a column; `-` when unknown.
 #[must_use]
-pub fn added_text(added: Option<f64>) -> String {
-    added.map_or_else(|| "-".to_owned(), |a| format!("+{}", token_text(Some(a))))
+pub(crate) fn added_text(added: Option<f64>) -> String {
+    added.map_or_else(
+        || "-".to_owned(),
+        |lhs| format!("+{}", token_text(Some(lhs))),
+    )
 }
 
 /// `5m`, `3h`, `2d`: how long ago, for a table.
 #[must_use]
-pub fn ago(ms: f64) -> String {
-    let m = (ms / 60_000.0).floor().max(0.0);
-    if m < 60.0 {
-        format!("{}m", js_str(m))
-    } else if m < 1440.0 {
-        format!("{}h", js_str((m / 60.0).floor()))
+pub(crate) fn ago(ms: f64) -> String {
+    let meta = (ms / 60_000.0).floor().max(0.0);
+    if meta < 60.0 {
+        format!("{}m", js_str(meta))
+    } else if meta < 1440.0 {
+        format!("{}h", js_str((meta / 60.0).floor()))
     } else {
-        format!("{}d", js_str((m / 1440.0).floor()))
+        format!("{}d", js_str((meta / 1440.0).floor()))
     }
 }
 
 /// The share of `part` in `whole`, in percent to one decimal.
 #[must_use]
-pub fn percent(part: f64, whole: f64) -> f64 {
+pub(crate) fn percent(part: f64, whole: f64) -> f64 {
     if whole > 0.0 {
         round_js(part / whole * 1000.0) / 10.0
     } else {
@@ -133,54 +140,54 @@ pub fn percent(part: f64, whole: f64) -> f64 {
 
 /// `12.4%`.
 #[must_use]
-pub fn pct(part: f64, whole: f64) -> String {
+pub(crate) fn pct(part: f64, whole: f64) -> String {
     format!("{}%", to_fixed(percent(part, whole), 1))
 }
 
 /// `1.2M`, `34.5k`, `812`: a token count.
 #[must_use]
-pub fn format_tokens(n: f64) -> String {
-    if n >= 1e6 {
-        format!("{}M", to_fixed(n / 1e6, 1))
-    } else if n >= 1e4 {
-        format!("{}k", to_fixed(n / 1e3, 1))
+pub(crate) fn format_tokens(size: f64) -> String {
+    if size >= 1e6 {
+        format!("{}M", to_fixed(size / 1e6, 1))
+    } else if size >= 1e4 {
+        format!("{}k", to_fixed(size / 1e3, 1))
     } else {
-        js_str(round_js(n))
+        js_str(round_js(size))
     }
 }
 
 /// `formatUsd`: `$1.23`, `<$0.01`, or `n/a`.
 #[must_use]
-pub fn format_usd(usd: Option<f64>) -> String {
+pub(crate) fn format_usd(usd: Option<f64>) -> String {
     match usd {
         None => "n/a".to_owned(),
-        Some(u) if u > 0.0 && u < 0.01 => "<$0.01".to_owned(),
-        Some(u) => format!("${}", to_fixed(u, 2)),
+        Some(usage) if usage > 0.0 && usage < 0.01 => "<$0.01".to_owned(),
+        Some(usage) => format!("${}", to_fixed(usage, 2)),
     }
 }
 
 /// `$1.23` plus a note when some turns had no price.
 #[must_use]
-pub fn cost_label(c: &CostTotals) -> String {
-    if c.priced <= 0.0 {
+pub(crate) fn cost_label(ch: &CostTotals) -> String {
+    if ch.priced <= 0.0 {
         return "n/a".to_owned();
     }
-    if c.unpriced > 0.0 {
+    if ch.unpriced > 0.0 {
         format!(
             "{} (+{} unpriced)",
-            format_usd(Some(c.usd)),
-            js_str(c.unpriced)
+            format_usd(Some(ch.usd)),
+            js_str(ch.unpriced)
         )
     } else {
-        format_usd(Some(c.usd))
+        format_usd(Some(ch.usd))
     }
 }
 
-fn plural(n: f64, word: &str) -> String {
+fn plural(size: f64, word: &str) -> String {
     format!(
         "{} {word}{}",
-        js_str(n),
-        if (n - 1.0).abs() < f64::EPSILON {
+        js_str(size),
+        if (size - 1.0).abs() < f64::EPSILON {
             ""
         } else {
             "s"
@@ -189,8 +196,8 @@ fn plural(n: f64, word: &str) -> String {
 }
 
 /// `s` when `n` is not 1.
-fn s_of(n: f64) -> &'static str {
-    if (n - 1.0).abs() < f64::EPSILON {
+fn s_of(size: f64) -> &'static str {
+    if (size - 1.0).abs() < f64::EPSILON {
         ""
     } else {
         "s"
@@ -199,7 +206,7 @@ fn s_of(n: f64) -> &'static str {
 
 /// A stage's words, such as `CI fixes`; a stage this build does not know shows as recorded.
 #[must_use]
-pub fn stage_label(stage: &str) -> &str {
+pub(crate) fn stage_label(stage: &str) -> &str {
     match stage {
         "check" => "local check",
         "check-fix" => "check fixes",
@@ -219,17 +226,17 @@ pub fn stage_label(stage: &str) -> &str {
 
 /// One line per stage: entries, wall time and its share, turns, tokens, cost, checks and the time spent waiting on others.
 #[must_use]
-pub fn stage_table_lines(stages: &[Value]) -> Vec<String> {
-    let wall: f64 = stages.iter().map(|s| field(s, "wallMs")).sum();
+pub(crate) fn stage_table_lines(stages: &[Value]) -> Vec<String> {
+    let wall: f64 = stages.iter().map(|string| field(string, "wallMs")).sum();
     stages
         .iter()
-        .map(|s| {
-            let cost = field(s, "costUsd") + field(s, "subagentCostUsd");
-            let checks = field(s, "checks");
+        .map(|string| {
+            let cost = field(string, "costUsd") + field(string, "subagentCostUsd");
+            let checks = field(string, "checks");
             let checks = if checks == 0.0 {
                 String::new()
             } else {
-                let failed = field(s, "checkFailures");
+                let failed = field(string, "checkFailures");
                 format!(
                     "  {} check{}{}",
                     js_str(checks),
@@ -241,22 +248,23 @@ pub fn stage_table_lines(stages: &[Value]) -> Vec<String> {
                     }
                 )
             };
-            let reentries = field(s, "reentries");
-            let tokens =
-                field(s, "inputTokens") + field(s, "outputTokens") + field(s, "subagentTokens");
+            let reentries = field(string, "reentries");
+            let tokens = field(string, "inputTokens")
+                + field(string, "outputTokens")
+                + field(string, "subagentTokens");
             format!(
                 "{} {}{} {} {}  {} turns {}  {} tok{}{}  wait {}",
-                pad_end(stage_label(text(s, "stage")), 13),
-                pad_start(&format!("{}×", js_str(field(s, "entries"))), 4),
+                pad_end(stage_label(text(string, "stage")), 13),
+                pad_start(&format!("{}×", js_str(field(string, "entries"))), 4),
                 if reentries == 0.0 {
                     "     ".to_owned()
                 } else {
                     format!(" (+{})", js_str(reentries))
                 },
-                pad_start(&duration(field(s, "wallMs")), 7),
-                pad_start(&pct(field(s, "wallMs"), wall), 5),
-                pad_start(&js_str(field(s, "turns")), 4),
-                pad_start(&duration(field(s, "turnMs")), 7),
+                pad_start(&duration(field(string, "wallMs")), 7),
+                pad_start(&pct(field(string, "wallMs"), wall), 5),
+                pad_start(&js_str(field(string, "turns")), 4),
+                pad_start(&duration(field(string, "turnMs")), 7),
                 pad_start(&format_tokens(tokens), 6),
                 if cost > 0.0 {
                     format!("  {}", format_usd(Some(cost)))
@@ -264,7 +272,7 @@ pub fn stage_table_lines(stages: &[Value]) -> Vec<String> {
                     String::new()
                 },
                 checks,
-                duration(field(s, "externalWaitMs")),
+                duration(field(string, "externalWaitMs")),
             )
         })
         .collect()
@@ -272,117 +280,118 @@ pub fn stage_table_lines(stages: &[Value]) -> Vec<String> {
 
 /// One line per case: source, rule, count, workspaces hit and when it was last seen.
 #[must_use]
-pub fn denial_table_lines(rows: &[Value], now: f64) -> Vec<String> {
+pub(crate) fn denial_table_lines(rows: &[Value], now: f64) -> Vec<String> {
     rows.iter()
-        .map(|r| {
-            let spaces = r
+        .map(|rec| {
+            let spaces = rec
                 .get("workspaces")
                 .and_then(Value::as_array)
                 .map_or(0, Vec::len);
             format!(
                 "{} {} {}  {}  last {}",
-                pad_end(text(r, "source"), 10),
-                pad_end(&cut(text(r, "rule"), 56), 56),
-                pad_start(&format!("{}×", js_str(field(r, "count"))), 6),
+                pad_end(text(rec, "source"), 10),
+                pad_end(&cut(text(rec, "rule"), 56), 56),
+                pad_start(&format!("{}×", js_str(field(rec, "count"))), 6),
                 pad_start(&format!("{spaces} ws"), 6),
-                ago(now - field(r, "lastAt")),
+                ago(now - field(rec, "lastAt")),
             )
         })
         .collect()
 }
 
 /// Check groups, slowest first, then by name.
-fn top_groups(s: &Summary) -> Vec<(&str, &GroupTally)> {
-    let mut groups: Vec<(&str, &GroupTally)> = s.groups.iter().collect();
-    groups.sort_by(|(ka, a), (kb, b)| {
-        b.tally
+fn top_groups(string: &Summary) -> Vec<(&str, &GroupTally)> {
+    let mut groups: Vec<(&str, &GroupTally)> = string.groups.iter().collect();
+    groups.sort_by(|(ka, lhs), (kb, second)| {
+        second
+            .tally
             .ms
-            .total_cmp(&a.tally.ms)
+            .total_cmp(&lhs.tally.ms)
             .then_with(|| crate::repos::locale_compare(ka, kb))
     });
     groups
 }
 
 /// The involvement lines of a summary, or none when there was none.
-fn human_lines(h: &HumanStats) -> Vec<String> {
-    if h.prompts == 0.0 && h.questions_asked == 0.0 && h.permissions_asked == 0.0 {
+fn human_lines(hours: &human::Stats) -> Vec<String> {
+    if hours.prompts == 0.0 && hours.questions_asked == 0.0 && hours.permissions_asked == 0.0 {
         return Vec::new();
     }
-    let measured = if h.measured > 0.0 {
-        let mean = round_js(h.chars / h.measured);
+    let measured = if hours.measured > 0.0 {
+        let mean = round_js(hours.chars / hours.measured);
         format!(
             ", {} chars, mean {}, longest {}",
-            js_str(h.chars),
+            js_str(hours.chars),
             js_str(mean),
-            js_str(h.max_chars)
+            js_str(hours.max_chars)
         )
     } else {
         String::new()
     };
     let mut lines = vec![format!(
         "human    {}{}{measured}",
-        plural(h.prompts, "prompt"),
-        if h.auto > 0.0 {
-            format!(" (+{} automated)", js_str(h.auto))
+        plural(hours.prompts, "prompt"),
+        if hours.auto > 0.0 {
+            format!(" (+{} automated)", js_str(hours.auto))
         } else {
             String::new()
         }
     )];
-    if h.measured > 0.0 {
+    if hours.measured > 0.0 {
         let labels = ["≤20", "≤100", "≤500", "≤2000", ">2000"];
         let parts: Vec<String> = labels
             .iter()
-            .zip(h.buckets.iter())
-            .map(|(l, n)| format!("{l} {}", js_str(*n)))
+            .zip(hours.buckets.iter())
+            .map(|(line, size)| format!("{line} {}", js_str(*size)))
             .collect();
         lines.push(format!("lengths  {}", parts.join("  ")));
     }
     lines.push(format!(
         "asked    questions {} ({} answered, {} declined)  permissions {} ({} allowed, {} declined)",
-        js_str(h.questions_asked),
-        js_str(h.questions_answered),
-        js_str(h.questions_declined),
-        js_str(h.permissions_asked),
-        js_str(h.permissions_answered),
-        js_str(h.permissions_declined),
+        js_str(hours.questions_asked),
+        js_str(hours.questions_answered),
+        js_str(hours.questions_declined),
+        js_str(hours.permissions_asked),
+        js_str(hours.permissions_answered),
+        js_str(hours.permissions_declined),
     ));
     lines
 }
 
 /// Plain-text token lines: input, output, cache and context sizes.
-fn token_lines(s: &Summary) -> Vec<String> {
-    let t = &s.tokens;
-    let a = &t.totals;
-    let all = a.input + a.cache_create + a.cache_read;
+fn token_lines(string: &Summary) -> Vec<String> {
+    let item = &string.tokens;
+    let lhs = &item.totals;
+    let all = lhs.input + lhs.cache_create + lhs.cache_read;
     let hit = if all > 0.0 {
-        format!("{}%", to_fixed(a.cache_read / all * 100.0, 1))
+        format!("{}%", to_fixed(lhs.cache_read / all * 100.0, 1))
     } else {
         "n/a".to_owned()
     };
-    let mean = if t.turns > 0.0 {
-        t.context_sum / t.turns
+    let mean = if item.turns > 0.0 {
+        item.context_sum / item.turns
     } else {
         0.0
     };
     vec![
         format!(
             "  tokens   in {}  out {} (thinking {})  cache write {}  cache read {}  hit rate {hit}",
-            format_tokens(a.input),
-            format_tokens(a.output),
-            format_tokens(a.thinking),
-            format_tokens(a.cache_create),
-            format_tokens(a.cache_read),
+            format_tokens(lhs.input),
+            format_tokens(lhs.output),
+            format_tokens(lhs.thinking),
+            format_tokens(lhs.cache_create),
+            format_tokens(lhs.cache_read),
         ),
         format!(
             "  context  mean {} per turn, peak {}; {} API call{} in {} turn{}{}",
             format_tokens(mean),
-            format_tokens(t.peak_context),
-            js_str(a.calls),
-            s_of(a.calls),
-            js_str(t.turns),
-            s_of(t.turns),
-            if t.sidechain_calls > 0.0 {
-                format!(", {} by subagents", js_str(t.sidechain_calls))
+            format_tokens(item.peak_context),
+            js_str(lhs.calls),
+            s_of(lhs.calls),
+            js_str(item.turns),
+            s_of(item.turns),
+            if item.sidechain_calls > 0.0 {
+                format!(", {} by subagents", js_str(item.sidechain_calls))
             } else {
                 String::new()
             },
@@ -450,7 +459,7 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
 
 /// Plain-text lines for one workspace: the Claude split, then the check runs by class.
 #[must_use]
-pub fn summary_lines(
+pub(crate) fn summary_lines(
     ws: &str,
     sum: &Summary,
     stages: &[Value],
@@ -458,7 +467,7 @@ pub fn summary_lines(
     now: f64,
 ) -> Vec<String> {
     let active = sum.model_ms + sum.tool_ms + sum.blocked_ms + sum.idle_ms;
-    let check_ms: f64 = sum.checks.iter().map(|(_, c)| c.tally.ms).sum();
+    let check_ms: f64 = sum.checks.iter().map(|(_, ch)| ch.tally.ms).sum();
     let mut lines = vec![
         format!(
             "{ws}: {}, {} in turns",
@@ -509,7 +518,7 @@ pub fn summary_lines(
     lines.extend(
         human_lines(&sum.human)
             .into_iter()
-            .map(|l| format!("  {l}")),
+            .map(|line| format!("  {line}")),
     );
     if sum.tokens.totals.calls > 0.0 {
         lines.extend(token_lines(sum));
@@ -522,7 +531,7 @@ pub fn summary_lines(
         let parts: Vec<String> = tools
             .iter()
             .take(5)
-            .map(|(t, v)| format!("{t} {}× {}", js_str(v.count), duration(v.ms)))
+            .map(|(item, value)| format!("{item} {}× {}", js_str(value.count), duration(value.ms)))
             .collect();
         lines.push(format!("  tools    {}", parts.join("  ")));
     }
@@ -543,96 +552,96 @@ pub fn summary_lines(
     lines.extend(
         stage_table_lines(stages)
             .into_iter()
-            .map(|l| format!("  stage    {l}")),
+            .map(|line| format!("  stage    {line}")),
     );
     lines.extend(
         denial_table_lines(denials, now)
             .into_iter()
-            .map(|l| format!("  denied   {l}")),
+            .map(|line| format!("  denied   {line}")),
     );
     lines
 }
 
 /// One plain-text line for a command row (`commandRows`).
 #[must_use]
-pub fn command_line(c: &Value) -> String {
-    let count = field(c, "count");
-    let failed = field(c, "failed");
-    let full = c
+pub(crate) fn command_line(ch: &Value) -> String {
+    let count = field(ch, "count");
+    let failed = field(ch, "failed");
+    let full = ch
         .get("fulls")
         .and_then(Value::as_array)
-        .and_then(|f| f.first())
+        .and_then(|file| file.first())
         .and_then(Value::as_str)
-        .filter(|f| !f.is_empty());
+        .filter(|file| !file.is_empty());
     format!(
         "{} {} {} {}× total {} mean {} worst {}{}{}",
-        pad_end(text(c, "label"), 28),
-        pad_end(text(c, "source"), 5),
-        pad_end(text(c, "cls"), 9),
+        pad_end(text(ch, "label"), 28),
+        pad_end(text(ch, "source"), 5),
+        pad_end(text(ch, "cls"), 9),
         pad_start(&js_str(count), 5),
-        duration(field(c, "ms")),
+        duration(field(ch, "ms")),
         duration(if count > 0.0 {
-            field(c, "ms") / count
+            field(ch, "ms") / count
         } else {
             0.0
         }),
-        duration(field(c, "maxMs")),
+        duration(field(ch, "maxMs")),
         if failed > 0.0 {
             format!(" {} failed", js_str(failed))
         } else {
             String::new()
         },
-        full.map_or_else(String::new, |f| format!("  {f}")),
+        full.map_or_else(String::new, |file| format!("  {file}")),
     )
 }
 
 /// Plain-text lines for one repo: its check time by group, with each group's share.
 #[must_use]
-pub fn repo_lines(r: &Value) -> Vec<String> {
-    let count = field(r, "count");
-    let failed = field(r, "failed");
+pub(crate) fn repo_lines(rec: &Value) -> Vec<String> {
+    let count = field(rec, "count");
+    let failed = field(rec, "failed");
     let mut lines = vec![format!(
         "{}: {} check run{}, {} running, {} queued{}",
-        text(r, "repo"),
+        text(rec, "repo"),
         js_str(count),
         s_of(count),
-        duration(field(r, "ms")),
-        duration(field(r, "queuedMs")),
+        duration(field(rec, "ms")),
+        duration(field(rec, "queuedMs")),
         if failed > 0.0 {
             format!(", {} failed", js_str(failed))
         } else {
             String::new()
         },
     )];
-    let mut groups: Vec<(&String, &Value)> = r
+    let mut groups: Vec<(&String, &Value)> = rec
         .get("groups")
         .and_then(Value::as_object)
-        .map_or_default(|g| g.iter().collect());
-    groups.sort_by(|(ka, a), (kb, b)| {
-        field(b, "ms")
-            .total_cmp(&field(a, "ms"))
+        .map_or_default(|grp| grp.iter().collect());
+    groups.sort_by(|(ka, lhs), (kb, second)| {
+        field(second, "ms")
+            .total_cmp(&field(lhs, "ms"))
             .then_with(|| crate::repos::locale_compare(ka, kb))
     });
-    for (group, g) in groups {
-        let first = g
+    for (group, grp) in groups {
+        let first = grp
             .get("fulls")
             .and_then(Value::as_array)
-            .and_then(|f| f.first())
+            .and_then(|file| file.first())
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let gfailed = field(g, "failed");
+        let gfailed = field(grp, "failed");
         lines.push(format!(
             "  {} {}× {} ({}){}  queued {}  {first}",
             pad_end(group, 14),
-            js_str(field(g, "count")),
-            duration(field(g, "ms")),
-            pct(field(g, "ms"), field(r, "ms")),
+            js_str(field(grp, "count")),
+            duration(field(grp, "ms")),
+            pct(field(grp, "ms"), field(rec, "ms")),
             if gfailed > 0.0 {
                 format!(" {} failed", js_str(gfailed))
             } else {
                 String::new()
             },
-            duration(field(g, "queuedMs")),
+            duration(field(grp, "queuedMs")),
         ));
     }
     lines
@@ -640,7 +649,7 @@ pub fn repo_lines(r: &Value) -> Vec<String> {
 
 /// `mergeDenialRows`: per-workspace rows added into one list, most refused first.
 #[must_use]
-pub fn merge_denials(lists: &[Vec<Value>]) -> Vec<Value> {
+pub(crate) fn merge_denials(lists: &[Vec<Value>]) -> Vec<Value> {
     struct Case {
         source: String,
         rule: String,
@@ -658,13 +667,13 @@ pub fn merge_denials(lists: &[Vec<Value>]) -> Vec<Value> {
             .flatten()
             .filter_map(Value::as_str)
             .map(str::to_owned);
-        if let Some(c) = cases
+        if let Some(ch) = cases
             .iter_mut()
-            .find(|c| c.source == source && c.rule == rule)
+            .find(|ch| ch.source == source && ch.rule == rule)
         {
-            c.count += field(row, "count");
-            c.last_at = c.last_at.max(field(row, "lastAt"));
-            c.workspaces.extend(workspaces);
+            ch.count += field(row, "count");
+            ch.last_at = ch.last_at.max(field(row, "lastAt"));
+            ch.workspaces.extend(workspaces);
         } else {
             cases.push(Case {
                 source: source.to_owned(),
@@ -675,21 +684,22 @@ pub fn merge_denials(lists: &[Vec<Value>]) -> Vec<Value> {
             });
         }
     }
-    cases.sort_by(|a, b| -> Ordering {
-        b.count
-            .total_cmp(&a.count)
-            .then_with(|| b.last_at.total_cmp(&a.last_at))
-            .then_with(|| crate::reclaims::locale_cmp(&a.rule, &b.rule))
+    cases.sort_by(|lhs, second| -> Ordering {
+        second
+            .count
+            .total_cmp(&lhs.count)
+            .then_with(|| second.last_at.total_cmp(&lhs.last_at))
+            .then_with(|| crate::reclaims::locale_cmp(&lhs.rule, &second.rule))
     });
     cases
         .into_iter()
-        .map(|c| {
+        .map(|ch| {
             serde_json::json!({
-                "source": c.source,
-                "rule": c.rule,
-                "count": crate::num::num(c.count),
-                "workspaces": c.workspaces.into_iter().collect::<Vec<_>>(),
-                "lastAt": crate::num::num(c.last_at),
+                "source": ch.source,
+                "rule": ch.rule,
+                "count": crate::num::num(ch.count),
+                "workspaces": ch.workspaces.into_iter().collect::<Vec<_>>(),
+                "lastAt": crate::num::num(ch.last_at),
             })
         })
         .collect()

@@ -6,6 +6,12 @@ export interface RestClaim {
   pr?: number;
 }
 
+/** The other layers of a claim's gh-stack: their PRs, and whether any has none yet. */
+export interface StackPeers {
+  prs: number[];
+  unpushed: boolean;
+}
+
 /** Read one PR through REST (`gh` fills `{owner}/{repo}` from the worktree), which spends the core budget, not GraphQL's. */
 export const restPrCommand = (prNumber: number): string[] => ["gh", "api", `repos/{owner}/{repo}/pulls/${prNumber}`, "--jq", "{merged_at, head: .head.sha}"];
 
@@ -31,7 +37,12 @@ export function mergedHead(out: string | undefined): string | undefined {
 }
 
 /** Each claimed repo's merged PR head, as `TopCache.merged`; undefined unless every claimed PR merged and every read worked. */
-export function restMergedHeads(claims: Readonly<Record<string, RestClaim>>, dirOf: (repo: string) => string, exec: (cmd: string[], cwd: string) => string | undefined): Record<string, string> | undefined {
+export function restMergedHeads(
+  claims: Readonly<Record<string, RestClaim>>,
+  dirOf: (repo: string) => string,
+  exec: (cmd: string[], cwd: string) => string | undefined,
+  peersOf: (repo: string, claim: RestClaim) => StackPeers = () => ({ prs: [], unpushed: false }),
+): Record<string, string> | undefined {
   const claimed = Object.entries(claims).filter(([, c]) => c.branch);
 
   if (!claimed.length || claimed.some(([, c]) => c.pr === undefined)) {
@@ -45,6 +56,13 @@ export function restMergedHeads(claims: Readonly<Record<string, RestClaim>>, dir
     const head = c.pr === undefined ? undefined : mergedHead(exec(restPrCommand(c.pr), dirOf(repo)));
 
     if (!head) {
+      return undefined;
+    }
+
+    const peers = peersOf(repo, c);
+
+    // a stack is done only when every other layer has a PR and that PR merged too
+    if (peers.unpushed || peers.prs.some((n) => !mergedHead(exec(restPrCommand(n), dirOf(repo))))) {
       return undefined;
     }
 

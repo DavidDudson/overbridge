@@ -16,12 +16,12 @@ import { itemIdOf, providerFor, refreshLineage, refreshTitle, TITLE_TTL_MS } fro
 import type { Provider } from "./pm/provider";
 import { type AppSpec, type ButtonSpec, loadRepoConfig, type ProjectManagement } from "./project-config";
 import { type IdeConfig, IdeName } from "./ide";
-import { getWorkspace, isTaskClaim, readState } from "./state";
+import { type Claim, getWorkspace, isTaskClaim, readState } from "./state";
 import { boxBottom, boxRow, boxTop, type Color, colorize, fit, inverse, isColor, stripControl, textWidth } from "./term";
 import type { Decision } from "./pr-look";
 import { parseThreads, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView, reviewerLabel, reviewerStatuses, threadsCommand } from "./reviewers";
 import { displayStacks, stackOf } from "./stack";
-import { restMergedHeads } from "./merge-rest";
+import { restMergedHeads, type StackPeers } from "./merge-rest";
 import { describeValue, errorMessage, run } from "./util";
 import { usageTitle } from "./proc-usage";
 import { freshUsage, readUsageCached } from "./usage-file";
@@ -104,7 +104,7 @@ export function itemLabel(item: TopItem): string {
   return `${id}${status ? ` (${status})` : ""}${title ? `: ${title}` : ""}`;
 }
 
-export const PR_STATUSES = ["merged", "mergeable", "failing", "conflict", "pending", "blocked", "closed", "unknown"] as const;
+const PR_STATUSES = ["merged", "mergeable", "failing", "conflict", "pending", "blocked", "closed", "unknown"] as const;
 
 export type PrStatus = (typeof PR_STATUSES)[number];
 
@@ -195,10 +195,10 @@ export interface TopCache {
 }
 
 /** The `TopCache.buttons` key of one repo's button. */
-export const buttonKey = (repo: string, id: string) => `${repo}/${id}`;
+const buttonKey = (repo: string, id: string) => `${repo}/${id}`;
 
 /** When a repo's button `status` commands last ran, and the fingerprint of what they saw. */
-export interface ButtonRun {
+interface ButtonRun {
   key: string;
   at: number;
 }
@@ -216,7 +216,7 @@ export const buttonRunKey = (claim: { branch?: string; pr?: number }, view: PrVi
     .digest("hex");
 
 /** Whether a repo's buttons can keep their last output: same fingerprint, run less than `BUTTON_MAX_AGE_MS` ago. */
-export const reuseButtons = (last: ButtonRun | undefined, key: string, now: number): boolean => last !== undefined && last.key === key && now - last.at < BUTTON_MAX_AGE_MS;
+const reuseButtons = (last: ButtonRun | undefined, key: string, now: number): boolean => last !== undefined && last.key === key && now - last.at < BUTTON_MAX_AGE_MS;
 
 /**
  * Where `refreshTop` writes PR `pr`'s view for `repo`'s buttons (`OVERBRIDGE_PR_JSON`); the number keeps a re-bound claim
@@ -437,6 +437,23 @@ const cacheFile = (ws: string) => join(metaDir(), "top", `${ws}.json`);
 
 const EMPTY_CACHE: TopCache = { links: [], at: 0 };
 
+/** The optional `TopCache` fields and the check each one passes when present. */
+const OPTIONAL_FIELDS: readonly (readonly [string, (v: JsonValue | undefined) => boolean])[] = [
+  ["headline", isJsonString],
+  ["title", isJsonString],
+  ["message", isJsonString],
+  ["prsOpen", isJsonBoolean],
+  ["draftOnly", isJsonBoolean],
+  ["prActiveAt", isJsonNumber],
+  ["merged", isJsonObject],
+  ["restCheckedAt", isJsonNumber],
+  ["branches", isJsonObject],
+  ["buttons", isJsonObject],
+  ["priority", isJsonString],
+  ["priorityIcon", isJsonString],
+  ["buttonRuns", isJsonObject],
+];
+
 /**
  * Why a parsed cache file is not a `TopCache`, or undefined when every field the panes read has the right type:
  * the optional fields when present, and `links` and `at` always (the sweep's age check needs a real `at`).
@@ -446,30 +463,16 @@ export function topCacheFault(raw: JsonValue | undefined): string | undefined {
   const wrong = (field: string, ok: boolean) => (ok ? undefined : `${field} is ${describeValue(raw[field])}`);
   const optional = (field: string, ok: boolean) => (raw[field] === undefined ? undefined : wrong(field, ok));
 
-  return (
-    optional("headline", isJsonString(raw.headline)) ??
-    optional("title", isJsonString(raw.title)) ??
-    optional("message", isJsonString(raw.message)) ??
-    optional("prsOpen", isJsonBoolean(raw.prsOpen)) ??
-    optional("draftOnly", isJsonBoolean(raw.draftOnly)) ??
-    optional("prActiveAt", isJsonNumber(raw.prActiveAt)) ??
-    optional("merged", isJsonObject(raw.merged)) ??
-    optional("restCheckedAt", isJsonNumber(raw.restCheckedAt)) ??
-    optional("branches", isJsonObject(raw.branches)) ??
-    optional("buttons", isJsonObject(raw.buttons)) ??
-    optional("priority", isJsonString(raw.priority)) ??
-    optional("priorityIcon", isJsonString(raw.priorityIcon)) ??
-    optional("buttonRuns", isJsonObject(raw.buttonRuns)) ??
-    wrong("links", Array.isArray(raw.links)) ??
-    wrong("at", isJsonNumber(raw.at))
-  );
+  const bad = OPTIONAL_FIELDS.map(([field, ok]) => optional(field, ok(raw[field]))).find((fault) => fault !== undefined);
+
+  return bad ?? wrong("links", Array.isArray(raw.links)) ?? wrong("at", isJsonNumber(raw.at));
 }
 
 /**
  * Whether `raw` passes `topCacheFault`. That checks every scalar field `TopCache` declares, `links` and `at`, and that `merged`, `branches`
  * and `buttons` are mappings; the entries inside those are written only by `refreshTop`.
  */
-export const isTopCache = (raw: JsonValue | undefined): raw is JsonObject & TopCache => topCacheFault(raw) === undefined;
+const isTopCache = (raw: JsonValue | undefined): raw is JsonObject & TopCache => topCacheFault(raw) === undefined;
 
 /** The cache file, checked: a missing file is the empty cache; an unreadable or misshapen one is the empty cache plus why, for that workspace's card. */
 export function readTopCacheChecked(ws: string) {
@@ -494,11 +497,10 @@ export const readTopCache = (ws: string): TopCache => readTopCacheChecked(ws).ca
 /**
  * `readTopCache` without what a moved claim invalidates. `merged` and `prsOpen` describe the branches the cache was
  * built for; once a claim moves (a re-bind onto a follow-up item, a layer change) they say nothing about the new
- * branch, so the workspace must not be removed or offered Cleanup on the strength of the old PR. A cache from before
- * `branches` was recorded is trusted until the next refresh.
+ * branch, so the workspace must not be removed or offered Cleanup on the strength of the old PR.
  */
 export function claimedCache(ws: string, cache: TopCache = readTopCache(ws)): TopCache {
-  if (!cache.branches || (!cache.merged && !cache.prsOpen)) return cache;
+  if (!cache.merged && !cache.prsOpen) return cache;
   const moved = Object.entries(getWorkspace(readState(), ws).repos).some(([repo, c]) => c.branch !== undefined && cache.branches?.[repo] !== c.branch);
 
   if (!moved) return cache;
@@ -654,247 +656,378 @@ function refreshButtons(o: ButtonRefresh): ButtonRefreshed {
   return { states, run: { key, at: o.now } };
 }
 
-/**
- * Rebuild the cache for `ws`: the work item its branches name (headline and link) and a
- * link per claimed PR. Problems land in `message` rather than throwing, so a flaky
- * network leaves the panel up with the old values.
- */
-export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
-  const provider = deps.provider ?? providerFor;
+/** What one refresh learns from each claim before it builds the cache. */
+interface Gathered {
+  links: TopLink[];
+  keptLinks: TopLink[];
+  problems: string[];
+  openPrs: number;
+  mergedPrs: number;
+  draftPrs: number;
+  prActiveAt: number | undefined;
+  mergedHeads: Record<string, string>;
+  /** Other stack layers of a claim that have no PR yet, or whose PR is not merged (or could not be read). */
+  stackUnmerged: number;
+  unreadRepos: Set<string>;
+  headline: string | undefined;
+  itemTitle: string | undefined;
+  itemLinks: TopLink[];
+  buttonStates: Record<string, ButtonState>;
+  claimContexts: ClaimContext[];
+  buttonRuns: Record<string, ButtonRun>;
+}
 
-  const exec =
-    deps.exec ??
-    ((cmd: string[], cwd: string) => {
-      const r = run(cmd, { cwd });
+const newGathered = (): Gathered => ({
+  links: [],
+  keptLinks: [],
+  problems: [],
+  openPrs: 0,
+  mergedPrs: 0,
+  draftPrs: 0,
+  prActiveAt: undefined,
+  mergedHeads: {},
+  stackUnmerged: 0,
+  unreadRepos: new Set(),
+  headline: undefined,
+  itemTitle: undefined,
+  itemLinks: [],
+  buttonStates: {},
+  claimContexts: [],
+  buttonRuns: {},
+});
 
-      if (!r.ok) deps.onFailure?.(cmd, r.stderr);
+/** What every claim's read of one refresh shares. */
+interface RefreshRun {
+  ws: string;
+  deps: RefreshDeps;
+  provider: (pm: ProjectManagement, dir: string) => Provider;
+  exec: (cmd: string[], cwd: string) => string | undefined;
+  old: TopCache;
+  claims: [string, Claim][];
+  now: number;
+}
 
-      return r.ok && r.stdout ? r.stdout : undefined;
-    });
+/** One claimed repo of the workspace. */
+interface ClaimAt {
+  repo: string;
+  dir: string;
+  claim: Claim;
+}
 
-  const old = readTopCache(ws);
-  const claims = Object.entries(getWorkspace(readState(), ws).repos);
-  const links: TopLink[] = [];
-  const keptLinks: TopLink[] = [];
-  const problems: string[] = [];
-  const claimed = claims.filter(([, c]) => c.branch).length;
-  let openPrs = 0;
-  let mergedPrs = 0;
-  let draftPrs = 0;
-  let prActiveAt: number | undefined;
-  const mergedHeads: Record<string, string> = {};
-  const unreadRepos = new Set<string>();
-  let headline: string | undefined;
-  let itemTitle: string | undefined;
-  let itemLinks: TopLink[] = [];
-  const buttonStates: Record<string, ButtonState> = {};
-  const claimContexts: ClaimContext[] = [];
-  const buttonRuns: Record<string, ButtonRun> = {};
-  const now = (deps.now ?? Date.now)();
+const defaultExec =
+  (deps: RefreshDeps) =>
+  (cmd: string[], cwd: string): string | undefined => {
+    const r = run(cmd, { cwd });
 
-  for (const [repo, claim] of claims) {
-    const dir = worktreePath(ws, repo);
-    let config;
+    if (!r.ok) deps.onFailure?.(cmd, r.stderr);
 
-    try {
-      config = loadRepoConfig(dir, repo);
-    } catch (e) {
-      problems.push(`${repo}: ${errorMessage(e)}`);
-      continue;
-    }
+    return r.ok && r.stdout ? r.stdout : undefined;
+  };
 
-    const pm = config.projectManagement;
-    claimContexts.push({ config, dir, branch: claim.branch, repo });
+/** The work item the claim's branch names: the headline and the hierarchy links. */
+function readItem(run: RefreshRun, g: Gathered, at: ClaimAt, pm: ProjectManagement | undefined): void {
+  const { repo, dir, claim } = at;
 
-    if (pm && claim.branch && !itemLinks.length) {
-      try {
-        const p = provider(pm, dir);
-        const id = p.idFromBranch(claim.branch);
+  if (!pm || !claim.branch || g.itemLinks.length) return;
 
-        if (id) {
-          const title = refreshTitle(p, pm.project, id, { ttlMs: TITLE_TTL_MS });
-          headline = title ? `${id} ${title}` : id;
-          itemTitle = title || undefined;
-          // a forced refresh (`r`) rereads the hierarchy, so a status change shows at once
-          const nodes = refreshLineage(p, pm.project, id, deps.force ? {} : { ttlMs: TITLE_TTL_MS });
-          itemLinks = nodes.length
-            ? nodes.map((n): TopLink => ({ label: n.id, url: n.url || p.link(n.id), item: { id: n.id, title: n.title, status: n.status } }))
-            : [{ label: id, url: p.link(id), item: { id, title: title ?? "", status: "" } }];
-        }
-      } catch (e) {
-        problems.push(`${repo}: ${errorMessage(e)}`);
-      }
-    }
+  try {
+    const p = run.provider(pm, dir);
+    const id = p.idFromBranch(claim.branch);
 
-    const batched = deps.prefetched?.[repo];
+    if (!id) return;
+    const title = refreshTitle(p, pm.project, id, { ttlMs: TITLE_TTL_MS });
+    g.headline = title ? `${id} ${title}` : id;
+    g.itemTitle = title || undefined;
+    // a forced refresh (`r`) rereads the hierarchy, so a status change shows at once
+    const nodes = refreshLineage(p, pm.project, id, run.deps.force ? {} : { ttlMs: TITLE_TTL_MS });
+    g.itemLinks = nodes.length
+      ? nodes.map((n): TopLink => ({ label: n.id, url: n.url || p.link(n.id), item: { id: n.id, title: n.title, status: n.status } }))
+      : [{ label: id, url: p.link(id), item: { id, title: title ?? "", status: "" } }];
+  } catch (e) {
+    g.problems.push(`${repo}: ${errorMessage(e)}`);
+  }
+}
 
-    const viewOf = (n: number): PrView | undefined => {
-      if (!batched) return parsePrView(exec(prViewCommand(n), dir));
-      // null is GitHub saying the PR is gone. A PR the reply lacks (claimed after the prefetch read the state, cut short,
-      // or the whole call failed) is read directly, so a batch fault never leaves the panel worse off than before
-      const got = "prs" in batched ? batched.prs[n] : undefined;
+type PrefetchedRepo = PrefetchedPrs[string];
 
-      return got === null ? undefined : (got ?? parsePrView(exec(prViewCommand(n), dir)));
-    };
+/** A PR's view: from the batched read when the server made one, else read directly. */
+function prViewer(run: RefreshRun, dir: string, batched: PrefetchedRepo | undefined): (n: number) => PrView | undefined {
+  return (n) => {
+    if (!batched) return parsePrView(run.exec(prViewCommand(n), dir));
+    // null is GitHub saying the PR is gone. A PR the reply lacks (claimed after the prefetch read the state, cut short,
+    // or the whole call failed) is read directly, so a batch fault never leaves the panel worse off than before
+    const got = "prs" in batched ? batched.prs[n] : undefined;
 
-    // while gh is paused the PR facts are the last ones read (below), so no PR is looked at
-    const view = claim.pr !== undefined && !deps.paused ? viewOf(claim.pr) : undefined;
+    return got === null ? undefined : (got ?? parsePrView(run.exec(prViewCommand(n), dir)));
+  };
+}
 
-    if (claim.pr !== undefined && !deps.paused) {
-      const claimedPr = claim.pr;
+/** A claimed PR's row, with the thread counts read for it and its place in the stack. */
+function prLink(run: RefreshRun, at: ClaimAt & { stack: number[] }, n: number, v: PrView, url: string): TopLink {
+  const { repo, dir, claim, stack } = at;
+  const threads = v.unresolved === undefined ? threadsCommand(url) : undefined;
 
-      if (batched && "prs" in batched && batched.error) problems.push(`${repo}: ${batched.error}`);
+  if (threads) {
+    const counts = parseThreads(run.exec(threads, dir));
+    v.unresolved = counts?.unresolved ?? {};
 
-      if (view?.url) {
-        const layers = stackOf(safeStacks(repo), claim.branch)?.layers ?? [];
-        const prs = layers.length > 1 ? layers.flatMap((l) => (l.pr === undefined ? [] : [l.pr])) : [];
-        const stack = prs.length > 1 && prs.includes(claimedPr) ? prs : [];
-
-        const link = (n: number, v: PrView, url: string): TopLink => {
-          const threads = v.unresolved === undefined ? threadsCommand(url) : undefined;
-
-          if (threads) {
-            const counts = parseThreads(exec(threads, dir));
-            v.unresolved = counts?.unresolved ?? {};
-
-            if (counts?.human !== undefined) {
-              v.humanUnresolved = counts.human;
-            }
-          }
-
-          const status = classifyPr(v);
-          const info: PrInfo = { repo, number: n, title: v.title ?? "", draft: v.isDraft === true, dir, stack, reviewers: reviewerStatuses(v, url), ...prProgressFacts(v, status, oldPr(old, repo, n)) };
-
-          if (stack.length) {
-            info.layer = { n: stack.indexOf(n) + 1, of: stack.length };
-            info.claimed = n === claimedPr;
-          }
-
-          return { label: claims.length > 1 ? `${repo} #${n}` : `PR #${n}`, url, status, pr: info };
-        };
-
-        // a stack lists every layer bottom to top; only the claimed one feeds the open/merged counts below
-        for (const n of stack.length ? stack : [claimedPr]) {
-          if (n === claimedPr) {
-            links.push(link(n, view, view.url));
-            continue;
-          }
-
-          const other = viewOf(n);
-
-          if (other?.url) links.push(link(n, other, other.url));
-          else problems.push(`${repo}: no URL for PR #${n}`);
-        }
-      }
-      else problems.push(`${repo}: no URL for PR #${claimedPr}`);
-
-      if (view?.state === "OPEN") {
-        openPrs++;
-
-        if (view.isDraft === true) draftPrs++;
-      }
-      else if (view?.state === "MERGED") mergedPrs++;
-      const updated = Date.parse(view?.updatedAt ?? "");
-
-      if (Number.isFinite(updated)) prActiveAt = Math.max(prActiveAt ?? 0, updated);
-
-      if (claim.branch && view?.state === "MERGED" && view.headRefOid) {
-        mergedHeads[repo] = view.headRefOid;
-      }
-
-      // null is GitHub saying the PR is gone, so there is no row to keep
-      const gone = Boolean(batched && "prs" in batched && batched.prs[claimedPr] === null);
-
-      if (claim.branch && !view) {
-        unreadRepos.add(repo);
-      }
-
-      if (claim.branch && !view && !gone) {
-        // keep the PR rows this read missed, so one failed read does not look like the PR went away
-        // only while the old rows were built for this branch and PR, so a re-bind never shows the PR it moved away from
-        keptLinks.push(...old.links.filter((l) => l.pr?.repo === repo && old.branches?.[repo] === claim.branch && (l.pr.number === claim.pr || l.pr.stack.includes(claim.pr ?? -1))));
-      }
-    }
-
-    if (config.buttons.length === 0) {
-      continue;
-    }
-
-    const got = refreshButtons({ ws, repo, claim, dir, view, specs: config.buttons, old, deps, now, exec, item: () => itemIdOf(pm, dir, claim.branch, provider) });
-    Object.assign(buttonStates, got.states);
-
-    if (got.run) {
-      buttonRuns[repo] = got.run;
+    if (counts?.human !== undefined) {
+      v.humanUnresolved = counts.human;
     }
   }
 
-  const headlineNow = headline ?? old.headline;
-  const titleNow = itemTitle ?? old.title;
+  const status = classifyPr(v);
+  const info: PrInfo = { repo, number: n, title: v.title ?? "", draft: v.isDraft === true, dir, stack, reviewers: reviewerStatuses(v, url), ...prProgressFacts(v, status, oldPr(run.old, repo, n)) };
 
-  const cache: TopCache = {
-    links: deps.paused ? (old.links.length ? old.links : itemLinks) : itemLinks.length || links.length ? [...itemLinks, ...links, ...keptLinks] : old.links,
-    // while paused `merged` and `prsOpen` are the old ones, so they stay tied to the branches they were built for: a claim that moved meanwhile must still invalidate them (`claimedCache`)
-    branches: deps.paused && old.branches ? old.branches : Object.fromEntries(claims.flatMap(([repo, c]) => (c.branch ? [[repo, c.branch] as const] : []))),
-    at: Date.now(),
+  if (stack.length) {
+    info.layer = { n: stack.indexOf(n) + 1, of: stack.length };
+    info.claimed = n === claim.pr;
+  }
+
+  return { label: run.claims.length > 1 ? `${repo} #${n}` : `PR #${n}`, url, status, pr: info };
+}
+
+/** The claimed PR's row, and a row per other layer of its stack. */
+function readPrRows(run: RefreshRun, g: Gathered, at: ClaimAt, view: PrView | undefined, viewOf: (n: number) => PrView | undefined): void {
+  const { repo, claim } = at;
+  const claimedPr = claim.pr!;
+
+  if (!view?.url) {
+    g.problems.push(`${repo}: no URL for PR #${claimedPr}`);
+
+    return;
+  }
+
+  const layers = stackOf(safeStacks(repo), claim.branch)?.layers ?? [];
+  const prs = layers.length > 1 ? layers.flatMap((l) => (l.pr === undefined ? [] : [l.pr])) : [];
+  const stack = prs.length > 1 && prs.includes(claimedPr) ? prs : [];
+
+  // a stack lists every layer bottom to top; only the claimed one feeds the open/merged counts
+  for (const n of stack.length ? stack : [claimedPr]) {
+    if (n === claimedPr) {
+      g.links.push(prLink(run, { ...at, stack }, n, view, view.url));
+      continue;
+    }
+
+    const other = viewOf(n);
+
+    if (other?.url) g.links.push(prLink(run, { ...at, stack }, n, other, other.url));
+    else g.problems.push(`${repo}: no URL for PR #${n}`);
+  }
+}
+
+/** The claim's other gh-stack layers: their PRs, and whether any has no PR yet (planned, or pushed without one). */
+function stackPeers(repo: string, claim: Claim): StackPeers {
+  const layers = (stackOf(safeStacks(repo), claim.branch)?.layers ?? []).filter((l) => l.branch !== claim.branch && (l.pr === undefined || l.pr !== claim.pr));
+
+  return { prs: layers.flatMap((l) => (l.pr === undefined ? [] : [l.pr])), unpushed: layers.some((l) => l.pr === undefined) };
+}
+
+/** Counts the claimed PR as open, draft or merged, and notes when it was last active. */
+function countPr(g: Gathered, repo: string, claim: Claim, view: PrView | undefined): void {
+  if (view?.state === "OPEN") {
+    g.openPrs++;
+
+    if (view.isDraft === true) g.draftPrs++;
+  } else if (view?.state === "MERGED") g.mergedPrs++;
+  const updated = Date.parse(view?.updatedAt ?? "");
+
+  if (Number.isFinite(updated)) g.prActiveAt = Math.max(g.prActiveAt ?? 0, updated);
+
+  if (claim.branch && view?.state === "MERGED" && view.headRefOid) {
+    g.mergedHeads[repo] = view.headRefOid;
+  }
+}
+
+/** A stack is finished only when every layer merged: a layer with no PR, or a PR not merged (or unreadable), keeps `merged` unset. */
+function countStackPeers(g: Gathered, repo: string, claim: Claim, viewOf: (n: number) => PrView | undefined): void {
+  const peers = stackPeers(repo, claim);
+
+  if (peers.unpushed) g.stackUnmerged++;
+
+  for (const n of peers.prs) {
+    if (viewOf(n)?.state !== "MERGED") g.stackUnmerged++;
+  }
+}
+
+/** A claim whose PR could not be read: note the repo, and keep the rows the last read had unless GitHub says the PR is gone. */
+function keepMissedRows(run: RefreshRun, g: Gathered, at: ClaimAt, batched: PrefetchedRepo | undefined): void {
+  const { repo, claim } = at;
+
+  g.unreadRepos.add(repo);
+
+  // null is GitHub saying the PR is gone, so there is no row to keep
+  if (batched && "prs" in batched && batched.prs[claim.pr!] === null) return;
+
+  // keep the PR rows this read missed, so one failed read does not look like the PR went away
+  // only while the old rows were built for this branch and PR, so a re-bind never shows the PR it moved away from
+  g.keptLinks.push(...run.old.links.filter((l) => l.pr?.repo === repo && run.old.branches?.[repo] === claim.branch && (l.pr.number === claim.pr || l.pr.stack.includes(claim.pr ?? -1))));
+}
+
+/** Reads the claimed PR and its stack into `g`; the claimed PR's view, undefined with no PR, a failed read, or a paused gh. */
+function readPrs(run: RefreshRun, g: Gathered, at: ClaimAt): PrView | undefined {
+  const { repo, dir, claim } = at;
+
+  // while gh is paused the PR facts are the last ones read, so no PR is looked at
+  if (claim.pr === undefined || run.deps.paused) return undefined;
+  const batched = run.deps.prefetched?.[repo];
+  const viewOf = prViewer(run, dir, batched);
+  const view = viewOf(claim.pr);
+
+  if (batched && "prs" in batched && batched.error) g.problems.push(`${repo}: ${batched.error}`);
+  readPrRows(run, g, at, view, viewOf);
+  countPr(g, repo, claim, view);
+  countStackPeers(g, repo, claim, viewOf);
+
+  if (claim.branch && !view) keepMissedRows(run, g, at, batched);
+
+  return view;
+}
+
+/** Reads one claimed repo: its work item, its PRs and its buttons. */
+function refreshClaim(run: RefreshRun, g: Gathered, repo: string, claim: Claim): void {
+  const dir = worktreePath(run.ws, repo);
+  let config: ReturnType<typeof loadRepoConfig>;
+
+  try {
+    config = loadRepoConfig(dir, repo);
+  } catch (e) {
+    g.problems.push(`${repo}: ${errorMessage(e)}`);
+
+    return;
+  }
+
+  const at: ClaimAt = { repo, dir, claim };
+  g.claimContexts.push({ config, dir, branch: claim.branch, repo });
+  readItem(run, g, at, config.projectManagement);
+  const view = readPrs(run, g, at);
+
+  if (config.buttons.length === 0) return;
+
+  const item = () => itemIdOf(config.projectManagement, dir, claim.branch, run.provider);
+  const got = refreshButtons({ ws: run.ws, repo, claim, dir, view, specs: config.buttons, old: run.old, deps: run.deps, now: run.now, exec: run.exec, item });
+  Object.assign(g.buttonStates, got.states);
+
+  if (got.run) {
+    g.buttonRuns[repo] = got.run;
+  }
+}
+
+function cacheLinks({ deps, old }: RefreshRun, g: Gathered): TopLink[] {
+  if (deps.paused) return old.links.length ? old.links : g.itemLinks;
+
+  return g.itemLinks.length || g.links.length ? [...g.itemLinks, ...g.links, ...g.keptLinks] : old.links;
+}
+
+// while paused `merged` and `prsOpen` are the old ones, so they stay tied to the branches they were built for: a claim that moved meanwhile must still invalidate them (`claimedCache`)
+const cacheBranches = ({ deps, old, claims }: RefreshRun): Record<string, string> =>
+  deps.paused && old.branches ? old.branches : Object.fromEntries(claims.flatMap(([repo, c]) => (c.branch ? [[repo, c.branch] as const] : [])));
+
+/** The PR facts the last read left: gh was not asked. */
+function pausedFacts(old: TopCache): Partial<TopCache> {
+  const facts: Partial<TopCache> = {};
+
+  if (old.prsOpen !== undefined) facts.prsOpen = old.prsOpen;
+
+  if (old.draftOnly) facts.draftOnly = true;
+
+  if (old.prActiveAt !== undefined) facts.prActiveAt = old.prActiveAt;
+
+  if (old.merged) facts.merged = old.merged;
+
+  return facts;
+}
+
+/** The PR facts this read found. Released repos hold no branch, so only claimed branches need an open PR. */
+function liveFacts(g: Gathered, claimed: number): Partial<TopCache> {
+  const facts: Partial<TopCache> = {
+    // an open PR somewhere, and every other claim already merged: a merged branch is finished, not a reason to keep the workspace
+    prsOpen: claimed > 0 && g.openPrs > 0 && g.openPrs + g.mergedPrs === claimed,
   };
 
+  if (claimed > 0 && g.openPrs === claimed && g.draftPrs === claimed) facts.draftOnly = true;
+
+  if (g.prActiveAt !== undefined) facts.prActiveAt = g.prActiveAt;
+
+  // a claim with no PR, a closed PR or an unreadable one leaves this unset, so the workspace stays
+  if (claimed > 0 && Object.keys(g.mergedHeads).length === claimed && g.stackUnmerged === 0) facts.merged = g.mergedHeads;
+
+  return facts;
+}
+
+/** GraphQL could not say whether the PRs merged (rate limited, or gh paused): ask REST, whose budget is separate, so the sweep still sees a merge. */
+function checkRestMerge(run: RefreshRun, cache: TopCache, unread: boolean): void {
+  const { old, deps, now, ws } = run;
+
+  if (cache.merged || !unread || deps.restPaused) return;
+
+  if (now - (old.restCheckedAt ?? 0) < REST_MERGE_CHECK_MS) {
+    cache.restCheckedAt = old.restCheckedAt;
+
+    return;
+  }
+
+  const viaRest = restMergedHeads(getWorkspace(readState(), ws).repos, (repo) => worktreePath(ws, repo), run.exec, stackPeers);
+
+  if (viaRest) {
+    cache.merged = viaRest;
+  } else {
+    cache.restCheckedAt = now;
+  }
+}
+
+function buildCache(run: RefreshRun, g: Gathered): TopCache {
+  const { old, deps } = run;
+  const claimed = run.claims.filter(([, c]) => c.branch).length;
+  const cache: TopCache = { links: cacheLinks(run, g), branches: cacheBranches(run), at: Date.now() };
   // keep the previous values when this run found nothing, so the panel never goes blank on an outage
-  if (headlineNow) cache.headline = headlineNow;
+  const headline = g.headline ?? old.headline;
+  const title = g.itemTitle ?? old.title;
 
-  if (titleNow) cache.title = titleNow;
+  if (headline) cache.headline = headline;
 
-  const cls = workspaceClass(claimContexts, worklistFacts, provider);
+  if (title) cache.title = title;
+
+  const cls = workspaceClass(g.claimContexts, worklistFacts, run.provider);
 
   if (cls) {
     cache.priority = cls.name;
     cache.priorityIcon = cls.icon;
   }
 
-  if (deps.paused) {
-    // the PR facts are the last ones read: gh was not asked
-    if (old.prsOpen !== undefined) cache.prsOpen = old.prsOpen;
+  Object.assign(cache, deps.paused ? pausedFacts(old) : liveFacts(g, claimed));
+  checkRestMerge(run, cache, deps.paused ? claimed > 0 : g.unreadRepos.size > 0);
 
-    if (old.draftOnly) cache.draftOnly = true;
+  if (Object.keys(g.buttonStates).length) cache.buttons = g.buttonStates;
 
-    if (old.prActiveAt !== undefined) cache.prActiveAt = old.prActiveAt;
+  if (Object.keys(g.buttonRuns).length) cache.buttonRuns = g.buttonRuns;
 
-    if (old.merged) cache.merged = old.merged;
-  } else {
-    // released repos hold no branch, so only claimed branches need an open PR
-    // an open PR somewhere, and every other claim already merged: a merged branch is finished, not a reason to keep the workspace
-    cache.prsOpen = claimed > 0 && openPrs > 0 && openPrs + mergedPrs === claimed;
+  if (deps.paused || g.problems.length) cache.message = [...(deps.paused ? [deps.paused] : []), ...g.problems].join("; ");
 
-    if (claimed > 0 && openPrs === claimed && draftPrs === claimed) cache.draftOnly = true;
+  return cache;
+}
 
-    if (prActiveAt !== undefined) cache.prActiveAt = prActiveAt;
+/**
+ * Rebuild the cache for `ws`: the work item its branches name (headline and link) and a
+ * link per claimed PR. Problems land in `message` rather than throwing, so a flaky
+ * network leaves the panel up with the old values.
+ */
+export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
+  const run: RefreshRun = {
+    ws,
+    deps,
+    provider: deps.provider ?? providerFor,
+    exec: deps.exec ?? defaultExec(deps),
+    old: readTopCache(ws),
+    claims: Object.entries(getWorkspace(readState(), ws).repos),
+    now: (deps.now ?? Date.now)(),
+  };
 
-    // a claim with no PR, a closed PR or an unreadable one leaves this unset, so the workspace stays
-    if (claimed > 0 && Object.keys(mergedHeads).length === claimed) cache.merged = mergedHeads;
-  }
+  const gathered = newGathered();
 
-  // GraphQL could not say whether the PRs merged (rate limited, or gh paused): ask REST, whose budget is separate, so the sweep still sees a merge
-  const unread = deps.paused ? claimed > 0 : unreadRepos.size > 0;
+  for (const [repo, claim] of run.claims) refreshClaim(run, gathered, repo, claim);
 
-  if (!cache.merged && unread && !deps.restPaused) {
-    if (now - (old.restCheckedAt ?? 0) < REST_MERGE_CHECK_MS) {
-      cache.restCheckedAt = old.restCheckedAt;
-    } else {
-      const viaRest = restMergedHeads(getWorkspace(readState(), ws).repos, (repo) => worktreePath(ws, repo), exec);
-
-      if (viaRest) {
-        cache.merged = viaRest;
-      } else {
-        cache.restCheckedAt = now;
-      }
-    }
-  }
-
-  if (Object.keys(buttonStates).length) cache.buttons = buttonStates;
-
-  if (Object.keys(buttonRuns).length) cache.buttonRuns = buttonRuns;
-
-  if (deps.paused || problems.length) cache.message = [...(deps.paused ? [deps.paused] : []), ...problems].join("; ");
-
+  const cache = buildCache(run, gathered);
   writeTopCache(ws, cache);
 
   return cache;
@@ -958,7 +1091,7 @@ export function noUnsavedWork(ws: string, cache: Pick<TopCache, "merged"> = clai
  * No repo in `ws` holds uncommitted changes or a stash, and each merged repo's HEAD is contained in its PR's head commit (`git.containedInPrHead`). A squash merge keeps the branch's commits off every remote branch, so
  * comparing with the PR head is what tells pushed-and-merged from local work. A repo with no merged PR (released) falls back to the unpushed check.
  */
-export function mergedClean(ws: string, heads: Record<string, string>): boolean {
+function mergedClean(ws: string, heads: Record<string, string>): boolean {
   return Object.entries(getWorkspace(readState(), ws).repos).every(([repo, claim]) => {
     const wt = worktreePath(ws, repo);
 
@@ -1005,50 +1138,62 @@ export interface TopScope {
   panes?: PaneKind[];
 }
 
-export function workspaceScope(ws: string): TopScope {
+function workspaceScope(ws: string): TopScope {
   const claimed = getWorkspace(readState(), ws).repos;
 
   return { dir: wsDir(ws), repos: Object.entries(claimed).map(([repo, claim]) => ({ repo, dir: worktreePath(ws, repo), claim })) };
 }
 
+/** What reading each claimed repo's config finds: its buttons and apps, the first editor named, and the problems met. */
+interface RepoScan {
+  apps: TopApp[];
+  custom: CustomButton[];
+  ide: EditorIde | undefined;
+  problems: string[];
+}
+
+async function scanRepo(ws: string, at: TopScope["repos"][number], cache: TopCache, scan: RepoScan): Promise<void> {
+  const { repo, dir: repoDir, claim } = at;
+
+  try {
+    const config = loadRepoConfig(repoDir, repo);
+    scan.ide ??= editorIde(config.ide);
+
+    for (const spec of config.buttons) {
+      const state = cache.buttons?.[buttonKey(repo, spec.id)];
+
+      // a button with a status command waits for it to print something
+      if (spec.status && !state) continue;
+      const button: CustomButton = { repo, spec, dir: repoDir, env: buttonEnv(ws, repo, claim, itemIdOf(config.projectManagement, repoDir, claim.branch), prJsonFor(ws, repo, claim)) };
+
+      if (state) button.state = state;
+      scan.custom.push(button);
+    }
+
+    for (const spec of config.apps) {
+      const record = readRecord(ws, repo, spec.id);
+      const app: TopApp = { repo, spec, repoDir, status: await appStatus(ws, repo, spec), available: appAvailable(spec, repo, repoDir) };
+
+      if (record?.port !== undefined) app.port = record.port;
+      scan.apps.push(app);
+    }
+  } catch (e) {
+    scan.problems.push(`${repo}: ${errorMessage(e)}`);
+  }
+}
+
+/** The editor the env names, when the repo config names none. */
+const editorOf = (ide: EditorIde | undefined, env: NodeJS.ProcessEnv): string | undefined => (ide ? undefined : env.OVERBRIDGE_IDE?.trim() || env.EDITOR?.trim() || undefined);
+
 /** Everything the panel draws, from the cache and local app records. */
 export async function snapshotTop(ws: string, env: NodeJS.ProcessEnv = process.env, scope: TopScope = workspaceScope(ws)): Promise<TopSnapshot> {
   const cache = readTopCache(ws);
-  const apps: TopApp[] = [];
-  const custom: CustomButton[] = [];
-  let ide: EditorIde | undefined;
-  const problems: string[] = cache.message ? [cache.message] : [];
+  const scan: RepoScan = { apps: [], custom: [], ide: undefined, problems: cache.message ? [cache.message] : [] };
 
-  for (const { repo, dir: repoDir, claim } of scope.repos) {
+  for (const at of scope.repos) await scanRepo(ws, at, cache, scan);
 
-    try {
-      const config = loadRepoConfig(repoDir, repo);
-      ide ??= editorIde(config.ide);
-
-      for (const spec of config.buttons) {
-        const state = cache.buttons?.[buttonKey(repo, spec.id)];
-
-        // a button with a status command waits for it to print something
-        if (spec.status && !state) continue;
-        const button: CustomButton = { repo, spec, dir: repoDir, env: buttonEnv(ws, repo, claim, itemIdOf(config.projectManagement, repoDir, claim.branch), prJsonFor(ws, repo, claim)) };
-
-        if (state) button.state = state;
-        custom.push(button);
-      }
-
-      for (const spec of config.apps) {
-        const record = readRecord(ws, repo, spec.id);
-        const app: TopApp = { repo, spec, repoDir, status: await appStatus(ws, repo, spec), available: appAvailable(spec, repo, repoDir) };
-
-        if (record?.port !== undefined) app.port = record.port;
-        apps.push(app);
-      }
-    } catch (e) {
-      problems.push(`${repo}: ${errorMessage(e)}`);
-    }
-  }
-
-  const editor = ide ? undefined : env.OVERBRIDGE_IDE?.trim() || env.EDITOR?.trim() || undefined;
+  const { apps, custom, ide, problems } = scan;
+  const editor = editorOf(ide, env);
 
   const snapshot: TopSnapshot = { ws, dir: scope.dir, title: sidebarLabel(ws, cache), links: cache.links, apps };
 
@@ -1075,7 +1220,7 @@ export async function snapshotTop(ws: string, env: NodeJS.ProcessEnv = process.e
 
 export type PaneKind = "claude" | "terminal" | "diff";
 
-export type Action =
+type Action =
   | { kind: "link"; url: string }
   | { kind: "editor"; cmd: string[]; dir: string }
   | { kind: "app"; app: TopApp }
@@ -1114,7 +1259,7 @@ const APP_COLORS: Record<AppStatus, Color | undefined> = {
   [AppStatus.Exited]: "red",
 };
 
-export const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
+const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
   { pane: "terminal", label: `${ICON.Terminal} terminal` },
   { pane: "diff", label: `${ICON.Diff} diff` },
 ];
@@ -1122,7 +1267,7 @@ export const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
 /** Where the editor commands live when the usual name is not on PATH (nixpkgs ships Zed as `zeditor`). */
 export const ALT_COMMANDS = Object.fromEntries([["zed", "zeditor"]]);
 
-export const appUrlOf = (app: TopApp): string | undefined => appUrl(app.spec, app.port);
+const appUrlOf = (app: TopApp): string | undefined => appUrl(app.spec, app.port);
 
 const isIde = (name: string): name is EditorIde => Object.hasOwn(IDE_COMMANDS, name);
 
@@ -1192,12 +1337,33 @@ export function applyOptimistic(snap: TopSnapshot, change: PrChange): TopSnapsho
 /** Keys for extra PR buttons after `p`; none clash with the panel's own keys. */
 const PR_KEYS = ["p", "u", "w", "c"];
 
-export function buttons(snap: TopSnapshot): Button[] {
+/** The text of a link button: a PR's repo, number, layer and title, a work item's label, or the link's own. */
+function linkName(l: TopLink): string {
+  const pr = l.pr;
+
+  if (!pr) return l.item ? itemLabel(l.item) : l.label;
+
+  return `${pr.repo} #${pr.number}${pr.layer ? ` ${pr.layer.n}/${pr.layer.of}` : ""}${pr.title ? ` ${pr.title}` : ""}`;
+}
+
+/** A PR's reviewers, then its Ready/Draft and Merge actions, on the PR's own row. */
+function prButtons(l: TopLink, pr: PrInfo, row: number): Button[] {
+  const out: Button[] = (pr.reviewers ?? []).map((r) => ({ label: reviewerLabel(r), action: { kind: "link", url: r.url ?? l.url }, side: "right", color: REVIEWER_LOOK[r.state].color, prRow: row }));
+
+  if (l.status !== "merged" && l.status !== "closed" && pr.claimed !== false) {
+    out.push({ label: pr.draft ? `${ICON.Done} Ready` : `${ICON.Edit} Draft`, action: { kind: "ready", pr }, side: "right", prRow: row });
+
+    if (l.status === "mergeable" && !pr.draft) out.push({ label: pr.stack.length > 1 ? `${ICON.Merged} Merge stack` : `${ICON.Merged} Merge`, action: { kind: "merge", pr }, side: "right", color: "purple", prRow: row });
+  }
+
+  return out;
+}
+
+/** A button per link: each level of the work item hierarchy and each PR, the PR followed by its reviewers and actions. */
+function linkButtons(snap: TopSnapshot): Button[] {
   const prKeys = [...PR_KEYS];
   const issueKeys = ["i"];
   const out: Button[] = [];
-
-  if (snap.back) out.push({ label: `⇄ ${snap.back}`, action: { kind: "back" }, side: "left" });
   let prRow = 0;
   let itemRow = 0;
   // only the claimed item, the deepest level, gets the issue key
@@ -1215,7 +1381,7 @@ export function buttons(snap: TopSnapshot): Button[] {
     const key = keyFor(l, index);
     const look = l.status ? PR_LOOK[l.status] : undefined;
     const pr = l.pr;
-    const name = pr ? `${pr.repo} #${pr.number}${pr.layer ? ` ${pr.layer.n}/${pr.layer.of}` : ""}${pr.title ? ` ${pr.title}` : ""}` : l.item ? itemLabel(l.item) : l.label;
+    const name = linkName(l);
     const linkButton: Button = { label: look ? `${look.icon} ${name}` : `${ICON.Clipboard} ${name}`, action: { kind: "link", url: l.url }, side: "left" };
 
     if (pr) linkButton.prRow = prRow;
@@ -1229,41 +1395,43 @@ export function buttons(snap: TopSnapshot): Button[] {
     if (look) linkButton.color = look.color;
     out.push(linkButton);
 
-    if (pr) {
-      const row = prRow++;
-
-      for (const r of pr.reviewers ?? []) out.push({ label: reviewerLabel(r), action: { kind: "link", url: r.url ?? l.url }, side: "right", color: REVIEWER_LOOK[r.state].color, prRow: row });
-
-      if (l.status !== "merged" && l.status !== "closed" && pr.claimed !== false) {
-        out.push({ label: pr.draft ? `${ICON.Done} Ready` : `${ICON.Edit} Draft`, action: { kind: "ready", pr }, side: "right", prRow: row });
-
-        if (l.status === "mergeable" && !pr.draft) out.push({ label: pr.stack.length > 1 ? `${ICON.Merged} Merge stack` : `${ICON.Merged} Merge`, action: { kind: "merge", pr }, side: "right", color: "purple", prRow: row });
-      }
-    }
+    if (pr) out.push(...prButtons(l, pr, prRow++));
   }
 
-  if (snap.cleanup) out.push({ label: `${ICON.Broom} Cleanup`, action: { kind: "cleanup" }, side: "left" });
+  return out;
+}
+
+/** The configured buttons, named by repo when the workspace holds several. */
+function customButtons(snap: TopSnapshot): Button[] {
   const repos = new Set((snap.custom ?? []).map((c) => c.repo));
 
-  for (const c of snap.custom ?? []) {
+  return (snap.custom ?? []).map((c) => {
     const name = repos.size > 1 ? `${c.repo} ${c.spec.label}` : c.spec.label;
     const text = c.state?.text ? `${name}: ${c.state.text}` : name;
     const customButton: Button = { label: text, action: { kind: "custom", button: c }, side: c.spec.side };
 
     if (c.state?.color) customButton.color = c.state.color;
-    out.push(customButton);
-  }
 
-  for (const app of snap.apps) {
-    if (!app.available) continue;
-    const port = app.status === AppStatus.Stopped || app.port === undefined ? "" : ` :${app.port}`;
-    const color = APP_COLORS[app.status];
-    const appButton: Button = { label: `${MARKS[app.status]} ${app.spec.label}${port}`, action: { kind: "app", app }, side: "right" };
+    return customButton;
+  });
+}
 
-    if (color) appButton.color = color;
-    out.push(appButton);
-  }
+const appButtons = (snap: TopSnapshot): Button[] =>
+  snap.apps
+    .filter((app) => app.available)
+    .map((app) => {
+      const port = app.status === AppStatus.Stopped || app.port === undefined ? "" : ` :${app.port}`;
+      const color = APP_COLORS[app.status];
+      const appButton: Button = { label: `${MARKS[app.status]} ${app.spec.label}${port}`, action: { kind: "app", app }, side: "right" };
 
+      if (color) appButton.color = color;
+
+      return appButton;
+    });
+
+/** The editor button, then a toggle per pane. */
+function launcherButtons(snap: TopSnapshot): Button[] {
+  const out: Button[] = [];
   const editor = snap.ide ? { label: snap.ide, cmd: [IDE_COMMANDS[snap.ide]] } : editorFromEnv(snap.editor);
 
   if (editor) out.push({ label: `${ICON.Edit} ${editor.label}`, action: { kind: "editor", cmd: editor.cmd, dir: snap.dir }, side: "right" });
@@ -1272,10 +1440,21 @@ export function buttons(snap: TopSnapshot): Button[] {
     if (!snap.panes || snap.panes.includes(p.pane)) out.push({ label: p.label, action: { kind: "pane", pane: p.pane }, side: "right" });
   }
 
-  return withKeys(out);
+  return out;
 }
 
-export interface Placed {
+export function buttons(snap: TopSnapshot): Button[] {
+  const out: Button[] = [];
+
+  if (snap.back) out.push({ label: `⇄ ${snap.back}`, action: { kind: "back" }, side: "left" });
+  out.push(...linkButtons(snap));
+
+  if (snap.cleanup) out.push({ label: `${ICON.Broom} Cleanup`, action: { kind: "cleanup" }, side: "left" });
+
+  return withKeys([...out, ...customButtons(snap), ...appButtons(snap), ...launcherButtons(snap)]);
+}
+
+interface Placed {
   button: Button;
   /** 0-based row within the panel and 0-based start column. */
   row: number;
@@ -1284,7 +1463,7 @@ export interface Placed {
 }
 
 /** A section divider: plain text on one row, no button. */
-export interface Rule {
+interface Rule {
   row: number;
   text: string;
 }
@@ -1311,70 +1490,71 @@ const clip = (s: string, width: number) => fit(s, width).trimEnd();
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
-/**
- * Lay the panel out for `width` columns inside a rounded frame titled with the task name. A row per level
- * of the work item hierarchy comes first, then a row per PR, then one row of buttons with the left group at
- * the left edge and the right group against the right edge (the right group drops to its own row when both
- * do not fit; either group wraps when it is too wide alone), padded to `height` rows, with the message set
- * into the bottom border.
- * Pure, so resizing is just calling it again.
- */
-export function layoutTop(snap: TopSnapshot, width: number, height = 0): Frame {
-  const inner = Math.max(1, width - 4);
-  const content: string[] = [];
-  const placed: Placed[] = [];
-  const all = buttons(snap);
-  const cells = (side: "left" | "right") => all.filter((b) => b.prRow === undefined && b.itemRow === undefined && (b.side ?? "left") === side).map((button) => ({ button, text: clip(cell(button), inner) }));
-  const widthOf = (items: { text: string }[]) => items.reduce((n, i) => n + textWidth(i.text) + 1, 0) - (items.length ? 1 : 0);
+/** A button with its text clipped to the panel. */
+interface Cell {
+  button: Button;
+  text: string;
+}
 
-  // wrap `items` into rows of at most `inner`, each row starting at `start(rowWidth)`
-  const flow = (items: { button: Button; text: string }[], align: "left" | "right", firstRow?: { row: number; used: number }) => {
-    let row = firstRow?.row ?? base;
-    let line: typeof items = [];
+const cellOf = (button: Button, inner: number): Cell => ({ button, text: clip(cell(button), inner) });
 
-    const flush = () => {
-      if (!line.length) return;
-      let col = align === "left" ? (row === firstRow?.row ? firstRow.used : 0) : Math.max(0, inner - widthOf(line));
+const widthOf = (items: { text: string }[]) => items.reduce((n, i) => n + textWidth(i.text) + 1, 0) - (items.length ? 1 : 0);
 
-      for (const item of line) {
-        placed.push({ button: item.button, row, col, width: textWidth(item.text) });
-        col += textWidth(item.text) + 1;
-      }
+/** Where a flow puts its rows: the panel's inner width and the list it appends placed buttons to. */
+interface FlowTarget {
+  inner: number;
+  placed: Placed[];
+}
 
-      row++;
-      line = [];
-    };
+/** Wrap `items` into rows of at most `inner`, the first on `start.row` after `start.used` columns already taken; returns the next free row. */
+function flow(items: Cell[], align: "left" | "right", target: FlowTarget, start: { row: number; used: number }): number {
+  const { inner, placed } = target;
+  let row = start.row;
+  let line: Cell[] = [];
 
-    for (const item of items) {
-      const base = align === "left" && row === firstRow?.row ? firstRow.used : 0;
+  const flush = () => {
+    if (!line.length) return;
+    let col = align === "left" ? (row === start.row ? start.used : 0) : Math.max(0, inner - widthOf(line));
 
-      if (line.length && base + widthOf([...line, item]) > inner) flush();
-      line.push(item);
+    for (const item of line) {
+      placed.push({ button: item.button, row, col, width: textWidth(item.text) });
+      col += textWidth(item.text) + 1;
     }
 
-    flush();
-
-    return row;
+    row++;
+    line = [];
   };
 
-  let base = 0;
+  for (const item of items) {
+    const base = align === "left" && row === start.row ? start.used : 0;
 
-  const itemButtons = all.filter((b) => b.itemRow !== undefined);
-  const itemRows = itemButtons.length;
-
-  // one row per level of the work item hierarchy, top level first
-  for (const button of itemButtons) {
-    const text = clip(cell(button), inner);
-    placed.push({ button, row: base, col: 0, width: textWidth(text) });
-    base++;
+    if (line.length && base + widthOf([...line, item]) > inner) flush();
+    line.push(item);
   }
 
-  // one row per PR: the PR first, its actions against the right edge
+  flush();
+
+  return row;
+}
+
+/** One row per level of the work item hierarchy, top level first; returns the rows used. */
+function placeItemRows(all: Button[], inner: number, placed: Placed[]): number {
+  const itemButtons = all.filter((b) => b.itemRow !== undefined);
+
+  itemButtons.forEach((button, row) => placed.push({ button, row, col: 0, width: textWidth(clip(cell(button), inner)) }));
+
+  return itemButtons.length;
+}
+
+/** One row per PR from row `first`: the PR first, its actions against the right edge; returns the next free row. */
+function placePrRows(all: Button[], target: FlowTarget, first: number): number {
+  const { inner, placed } = target;
+  let base = first;
 
   for (const row of new Set(all.flatMap((b) => (b.prRow === undefined ? [] : [b.prRow])))) {
     const group = all.filter((b) => b.prRow === row);
     const main = group.find((b) => b.side !== "right")!;
-    const actions = group.filter((b) => b !== main).map((button) => ({ button, text: clip(cell(button), inner) }));
+    const actions = group.values().filter((b) => b !== main).map((button) => cellOf(button, inner)).toArray();
     const taken = widthOf(actions) + (actions.length ? 2 : 0);
     const text = clip(cell(main), Math.max(1, inner - taken));
     placed.push({ button: main, row: base, col: 0, width: textWidth(text) });
@@ -1388,23 +1568,36 @@ export function layoutTop(snap: TopSnapshot, width: number, height = 0): Frame {
     base++;
   }
 
+  return base;
+}
+
+/** The launchers (apps, editor, panes, plain buttons) from row `base`; the divider rows it drew. */
+function placeLaunchers(all: Button[], target: FlowTarget, base: number, itemRows: number): Rule[] {
+  const { inner } = target;
+  const cells = (side: "left" | "right") => all.values().filter((b) => b.prRow === undefined && b.itemRow === undefined && (b.side ?? "left") === side).map((button) => cellOf(button, inner)).toArray();
   const left = cells("left");
   const right = cells("right");
   const rules: Rule[] = [];
 
   if (base > itemRows && right.length) {
     // PR rows above: the launchers get their own section under a divider, so they never read as PR actions
-    const next = flow(left, "left");
+    const next = flow(left, "left", target, { row: base, used: 0 });
     rules.push({ row: next, text: actionsRule(inner) });
-    flow(right, "left", { row: next + 1, used: 0 });
+    flow(right, "left", target, { row: next + 1, used: 0 });
   } else if (left.length && right.length && widthOf(left) + 2 + widthOf(right) <= inner) {
-    flow(left, "left");
-    flow(right, "right", { row: base, used: 0 });
+    flow(left, "left", target, { row: base, used: 0 });
+    flow(right, "right", target, { row: base, used: 0 });
   } else {
-    flow(right, "right", { row: flow(left, "left"), used: 0 });
+    flow(right, "right", target, { row: flow(left, "left", target, { row: base, used: 0 }), used: 0 });
   }
 
+  return rules;
+}
+
+/** The text of every row of the panel, buttons set at their columns and dividers drawn. */
+function contentRows(placed: Placed[], rules: Rule[], inner: number, height: number): string[] {
   const used = Math.max(0, ...placed.map((p) => p.row + 1));
+  const content: string[] = [];
 
   for (let y = 0; y < Math.max(used, height - 2, 1); y++) {
     let text = "";
@@ -1418,6 +1611,27 @@ export function layoutTop(snap: TopSnapshot, width: number, height = 0): Frame {
 
     content.push(text);
   }
+
+  return content;
+}
+
+/**
+ * Lay the panel out for `width` columns inside a rounded frame titled with the task name. A row per level
+ * of the work item hierarchy comes first, then a row per PR, then one row of buttons with the left group at
+ * the left edge and the right group against the right edge (the right group drops to its own row when both
+ * do not fit; either group wraps when it is too wide alone), padded to `height` rows, with the message set
+ * into the bottom border.
+ * Pure, so resizing is just calling it again.
+ */
+export function layoutTop(snap: TopSnapshot, width: number, height = 0): Frame {
+  const inner = Math.max(1, width - 4);
+  const placed: Placed[] = [];
+  const target: FlowTarget = { inner, placed };
+  const all = buttons(snap);
+  const itemRows = placeItemRows(all, inner, placed);
+  const base = placePrRows(all, target, itemRows);
+  const rules = placeLaunchers(all, target, base, itemRows);
+  const content = contentRows(placed, rules, inner, height);
 
   // inside the frame: one row down for the top border, two columns across for the border and padding
   const shifted = placed.map((p) => ({ ...p, row: p.row + 1, col: p.col + 2 }));
@@ -1504,28 +1718,34 @@ export function activate(button: Button, deps: ActDeps): string | undefined {
       return deps.ready(a.pr, a.pr.draft);
     case "merge":
       return deps.merge(a.pr);
-    case "custom": {
-      const { spec, dir, env } = a.button;
-
-      if (spec.url) deps.open(buttonUrl(spec.url, env));
-      else if (spec.run) deps.run(spec.run, dir, env);
-
-      return undefined;
-    }
-
-    case "app": {
-      const live = a.app.status === AppStatus.Running || a.app.status === AppStatus.Starting;
-
-      try {
-        if (live) deps.stop(a.app);
-        else deps.start(a.app);
-      } catch (e) {
-        return errorMessage(e);
-      }
-
-      return undefined;
-    }
+    case "custom":
+      return activateCustom(a.button, deps);
+    case "app":
+      return toggleApp(a.app, deps);
   }
+}
+
+function activateCustom(button: CustomButton, deps: ActDeps): undefined {
+  const { spec, dir, env } = button;
+
+  if (spec.url) deps.open(buttonUrl(spec.url, env));
+  else if (spec.run) deps.run(spec.run, dir, env);
+
+  return undefined;
+}
+
+/** Stop a running or starting app, else start it; a failure is the message. */
+function toggleApp(app: TopApp, deps: ActDeps): string | undefined {
+  const live = app.status === AppStatus.Running || app.status === AppStatus.Starting;
+
+  try {
+    if (live) deps.stop(app);
+    else deps.start(app);
+  } catch (e) {
+    return errorMessage(e);
+  }
+
+  return undefined;
 }
 
 /** `o` on an app button: its URL when it is running. */

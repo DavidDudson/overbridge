@@ -9,10 +9,15 @@ allow-indexing-slicing-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
 
-too-many-arguments-threshold = 6
-cognitive-complexity-threshold = 20
+too-many-arguments-threshold = 5
+cognitive-complexity-threshold = 10
 enum-variant-size-threshold = 128
 max-fn-params-bools = 1
+excessive-nesting-threshold = 4
+
+# No single-character names: min_ident_chars flags length <= 1, and the default allow-list (i, j, x, ...) is emptied.
+min-ident-chars-threshold = 1
+allowed-idents-below-min-chars = []
 
 disallowed-methods = [
   { path = "std::process::exit", reason = "return ExitCode from main" },

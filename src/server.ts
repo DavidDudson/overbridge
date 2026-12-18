@@ -19,7 +19,7 @@ import { defaultExportPath, type ExportMode, exportArgs, exportStatusFile, newes
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
 import { readState, withState } from "./state";
-import { isRelevant, obdOwnsReceiver, startWebhooks } from "./webhook-run";
+import { isRelevant, startWebhooks } from "./webhook-run";
 import { WATCH_TICK_MS } from "./watch-trigger";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS } from "./cpu-priority-run";
@@ -40,7 +40,7 @@ import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
-import { defaultGhBulkConfig, loadRootLayers, type RustMode } from "./project-config";
+import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
 import { ghRun } from "./pr-batch";
 import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from "./ci-logs";
 import { serverLogsDeps } from "./ci-logs-run";
@@ -65,25 +65,25 @@ const PASS_TICK_MS = USAGE_PASS_MS;
  */
 
 /** How old the claimed-PR list the batcher adds to each query may be: state and stack catalogs are read once per this. */
-export const CLAIMED_TTL_MS = 5_000;
+const CLAIMED_TTL_MS = 5_000;
 
-export const TOP_TTL_MS = 60_000;
-export const TOP_STALE_MS = 10 * 60_000;
+const TOP_TTL_MS = 60_000;
+const TOP_STALE_MS = 10 * 60_000;
 
 /** The perf views are cheap to build, so they are rebuilt often; a stale set is served while one builds. */
-export const PERF_TTL_MS = 5_000;
-export const PERF_STALE_MS = 60_000;
+const PERF_TTL_MS = 5_000;
+const PERF_STALE_MS = 60_000;
 
 /** Long enough to share one read between callers that ask together, short of the panes' 60 s refresh. */
 export const PRLIST_TTL_MS = 30_000;
-export const PRLIST_STALE_MS = 30 * 60_000;
+const PRLIST_STALE_MS = 30 * 60_000;
 
 /** How often the server checks whether the sweep is due. */
-export const SWEEP_TICK_MS = 5_000;
-export const IDLE_EXIT_MS = 10 * 60_000;
+const SWEEP_TICK_MS = 5_000;
+const IDLE_EXIT_MS = 10 * 60_000;
 
 /** Refreshes running at once: each runs `gh` calls of its own. */
-export const MAX_REFRESHES = 4;
+const MAX_REFRESHES = 4;
 
 /** One PR from the shared batch: null when GitHub has no such PR, undefined when the batch cut it short; `error` when it is stale. */
 export interface BatchedPrView {
@@ -92,7 +92,7 @@ export interface BatchedPrView {
 }
 
 /** What a write touched: a repo, or every repo of a workspace, and the items it named. */
-export interface GhInvalidation {
+interface GhInvalidation {
   repo?: string;
   ws?: string;
   numbers?: number[];
@@ -107,7 +107,7 @@ export interface HandlerDeps {
   worklistStats?: () => object;
   /** Refresh a PR list (`prlist-<kind>.json`); resolves with when it was read. Absent: the route answers 404 and the pane runs a child. */
   refreshPrList?: (kind: PrListKind, force: boolean) => Promise<number>;
-  /** One PR's view from the shared batch, for `overbridge pr-checks`; null when GitHub has no such PR. Absent: `GET /pr-checks` answers 404. */
+  /** One PR's view from the shared batch, for `overbridge pr checks`; null when GitHub has no such PR. Absent: `GET /pr-checks` answers 404. */
   prView?: (repo: string, pr: number, head?: string) => Promise<BatchedPrView>;
   workspaceExists: (ws: string) => boolean;
   /** When `ws`'s top cache file was last written (ms since epoch), 0 when it has none. */
@@ -192,6 +192,389 @@ const failed = (route: string, e: Thrown) => {
   return json(502, { error: errorText(e) });
 };
 
+/** What every route reads and changes: the shared caches, the event hub and the server's moving state. */
+interface RouteCtx {
+  deps: HandlerDeps;
+  now: () => number;
+  report: (msg: string) => void;
+  cache: Cache<TopCache>;
+  perf: Cache<number>;
+  lists: Cache<number>;
+  events: ReturnType<typeof createEvents>;
+  /** Ends each open event stream; a stream the client drops removes itself. */
+  streams: Set<() => void>;
+  startedAt: number;
+  state: { lastWorklistAt: number; lastRequestAt: number; draining: boolean };
+}
+
+/** A route's reply, or undefined when the request is not for it. */
+type RouteReply = Response | Promise<Response | undefined> | undefined;
+
+type Route = (r: RouteCtx, req: Request, url: URL) => RouteReply;
+
+const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
+
+const isForced = (url: URL) => url.searchParams.get("force") === "1";
+
+/** One workspace's top refresh through the shared cache: single flight, TTL, backoff, the in-flight cap. */
+function refreshWs(r: RouteCtx, ws: string, force: boolean) {
+  const { deps, events } = r;
+
+  return r.cache.get(`top:${ws}`, async () => {
+    const built = await deps.refreshTop(ws, { force });
+    // the cache file is written by now, so a pane that reads it on this event sees the new value
+    events.publish(`top:${ws}`);
+
+    return built;
+  }, {
+    ttlMs: TOP_TTL_MS,
+    staleMs: TOP_STALE_MS,
+    force,
+    // a cache file older than the TTL (rewritten, deleted or never written) is refreshed even when the entry is young
+    expired: r.now() - deps.cacheFileAt(ws) >= TOP_TTL_MS,
+  });
+}
+
+/** `GET /events`: a stream that stays open, with a heartbeat so both ends can tell the other is gone. */
+function eventStream(r: RouteCtx): Response {
+  const enc = new TextEncoder();
+  let cleanup = () => {};
+
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (frame: string) => controller.enqueue(enc.encode(frame));
+      const unsubscribe = r.events.subscribe(send);
+
+      // each stream pings only itself; a failed write means the client is gone
+      const beat = setInterval(() => {
+        try {
+          send(HEARTBEAT_FRAME);
+        } catch {
+          end();
+        }
+      }, HEARTBEAT_MS);
+
+      const close = () => {
+        end();
+
+        try {
+          controller.close();
+        } catch {
+          // already closed by the client
+        }
+      };
+
+      function end() {
+        clearInterval(beat);
+        unsubscribe();
+        r.streams.delete(close);
+        // idle exit counts from the last stream closing, not from when it opened hours ago
+        r.state.lastRequestAt = r.now();
+      }
+
+      cleanup = end;
+      r.streams.add(close);
+      send(helloFrame());
+      send(CONNECTED_FRAME);
+    },
+    cancel() {
+      cleanup();
+    },
+  });
+
+  return new Response(body, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" } });
+}
+
+/** A refresh's reply: queued at once under `async=1`, else what it served and any error that left it stale. */
+async function servedReply(got: Promise<{ served: Served; error?: string | undefined }>, url: URL, queued: string, ws?: string): Promise<Response> {
+  if (url.searchParams.get("async") === "1") {
+    got.catch(() => undefined);
+
+    return json(202, { queued });
+  }
+
+  try {
+    const { served, error } = await got;
+
+    return json(200, servedBody(served, error, ws));
+  } catch (e) {
+    return failed(url.pathname, e);
+  }
+}
+
+/** The reply of a route whose work may throw: the work's JSON, or a 502. */
+async function jsonOf(url: URL, work: () => Promise<object>): Promise<Response> {
+  try {
+    return json(200, await work());
+  } catch (e) {
+    return failed(url.pathname, e);
+  }
+}
+
+/** Refuses a request while an upgrade has removed the server's code, or when its client is of another build. */
+function versionGuard(r: RouteCtx, req: Request, url: URL): Response | undefined {
+  const { deps, state } = r;
+  const theirs = req.headers.get(VERSION_HEADER);
+
+  // `/status` reads no worker, so it keeps answering and `overbridge server status` still works until the server exits
+  if (url.pathname !== "/status" && deps.workerFileGone?.()) {
+    // an upgrade deleted this server's files, so every worker it starts fails: go, and the caller's next call starts the installed version
+    if (!state.draining) {
+      r.report(WORKER_GONE_MESSAGE);
+      state.draining = true;
+      deps.onVersionMismatch();
+    }
+
+    return json(503, { error: "server code was removed by an upgrade; restarting" });
+  }
+
+  if (!theirs || theirs === deps.version) return undefined;
+
+  // only a client of a newer build may replace this server, so builds running side by side (an older pane that
+  // outlived an upgrade, a dev checkout) cannot keep killing each other's server
+  if (shouldReplace({ version: theirs, buildTime: parseBuildTime(req.headers.get(BUILD_HEADER) ?? undefined) }, { version: deps.version, buildTime: deps.buildTime })) {
+    state.draining = true;
+    deps.onVersionMismatch();
+  }
+
+  return json(409, { error: "version mismatch", server: deps.version, client: theirs });
+}
+
+/** The parts of `GET /status` that exist only when the server was given them. */
+function optionalStats(deps: HandlerDeps): Partial<StatusBody> {
+  const out: Partial<StatusBody> = {};
+
+  if (deps.prBatch) out.prBatch = deps.prBatch();
+
+  if (deps.ghStats) out.ghBulk = deps.ghStats();
+
+  if (deps.prContextStats) out.prContext = deps.prContextStats();
+
+  if (deps.worklistStats) out.worklist = deps.worklistStats();
+
+  if (deps.sweepStats) out.sweep = deps.sweepStats();
+
+  if (deps.exportStats) out.export = deps.exportStats();
+
+  if (deps.rateStats) out.rateLimit = deps.rateStats();
+
+  return out;
+}
+
+const statusRoute: Route = (r, req, url) => {
+  if (req.method !== "GET" || url.pathname !== "/status") return undefined;
+
+  const { state } = r;
+  const status: StatusBody = { version: r.deps.version, pid: process.pid, uptimeMs: r.now() - r.startedAt, draining: state.draining, subscribers: r.events.count, ...r.cache.stats(), perf: r.perf.stats(), ...optionalStats(r.deps) };
+
+  return json(200, status);
+};
+
+const eventsRoute: Route = (r, req, url) => (req.method === "GET" && url.pathname === "/events" ? eventStream(r) : undefined);
+
+const viewRoute: Route = (r, req, url) => {
+  const { views } = r.deps;
+
+  if (req.method !== "GET" || !url.pathname.startsWith("/view/") || !views) return undefined;
+
+  try {
+    const reply = viewOf(url.pathname.slice("/view/".length), views);
+
+    return json(reply.status, reply.body);
+  } catch (e) {
+    return failed(url.pathname, e);
+  }
+};
+
+// a sidebar asks this to learn the server runs the sweep, so it skips its own
+const sweepRoute: Route = (r, req, url) => (req.method === "GET" && url.pathname === "/sweep" && r.deps.sweepStats ? json(200, { owner: true, ...r.deps.sweepStats() }) : undefined);
+
+const perfRoute: Route = (r, req, url) => {
+  if (req.method !== "POST" || url.pathname !== "/refresh/perf") return undefined;
+
+  const got = r.perf.get("perf", async () => {
+    const at = await r.deps.refreshPerf();
+    r.events.publish("perf");
+    r.events.publish("stats");
+
+    return at;
+  }, { ttlMs: PERF_TTL_MS, staleMs: PERF_STALE_MS, force: isForced(url), swr: true });
+
+  return servedReply(got, url, "perf");
+};
+
+// obd's webhook receiver says a delivery moved a listed PR: the cached list is old, and the watch should look now
+const watchExpireRoute: Route = (r, req, url) => {
+  if (req.method !== "POST" || url.pathname !== "/watch/expire") return undefined;
+  r.lists.expire("prlist:prs");
+
+  return json(200, { ok: true });
+};
+
+const watchWakeRoute: Route = (r, req, url) => {
+  if (req.method !== "POST" || url.pathname !== "/watch/wake" || !r.deps.watchWake) return undefined;
+  r.deps.watchWake();
+
+  return json(200, { ok: true });
+};
+
+const worklistRoute: Route = (r, req, url) => {
+  const { refreshWorklist } = r.deps;
+
+  if (req.method !== "POST" || url.pathname !== "/refresh/worklist" || !refreshWorklist) return undefined;
+
+  return jsonOf(url, async () => {
+    const at = await refreshWorklist(isForced(url));
+
+    // the worklist refresher serves its own cache, so only a new build is a change
+    if (at !== r.state.lastWorklistAt) {
+      r.state.lastWorklistAt = at;
+      r.events.publish("worklist");
+    }
+
+    return { served: at };
+  });
+};
+
+const prChecksRoute: Route = (r, req, url) => {
+  const { prView } = r.deps;
+
+  if (req.method !== "GET" || url.pathname !== "/pr-checks" || !prView) return undefined;
+
+  const repo = url.searchParams.get("repo") ?? "";
+  const pr = Number(url.searchParams.get("pr"));
+  const head = url.searchParams.get("head") ?? undefined;
+
+  if (!REPO_RE.test(repo) || !Number.isInteger(pr) || pr <= 0 || (head !== undefined && !/^[0-9a-f]{40}$/.test(head))) {
+    return json(400, { error: "pass repo=<owner/name>, pr=<number> and optionally head=<commit sha>" });
+  }
+
+  return jsonOf(url, async () => {
+    const { view, error } = await prView(repo, pr, head);
+    // no `view` is a PR the batch cut short (too many checks or threads): the client reads it from GitHub itself
+    const body = view === undefined ? {} : { view };
+
+    return error ? { ...body, error } : body;
+  });
+};
+
+const prContextRoute: Route = (r, req, url) => {
+  const { prContext } = r.deps;
+
+  if (req.method !== "GET" || url.pathname !== "/pr-context" || !prContext) return undefined;
+
+  const repo = url.searchParams.get("repo") ?? "";
+  const pr = Number(url.searchParams.get("pr"));
+
+  if (!REPO_RE.test(repo) || !Number.isInteger(pr) || pr <= 0) return json(400, { error: "pass repo=<owner/name> and pr=<number>" });
+
+  return jsonOf(url, () => prContext(repo, pr, url.searchParams.get("fresh") === "1"));
+};
+
+const ghReadRoute: Route = async (r, req, url) => {
+  const { ghRead } = r.deps;
+
+  if (req.method !== "POST" || url.pathname !== "/gh/read" || !ghRead) return undefined;
+
+  let request: GhRequest;
+
+  try {
+    // SAFETY: shape-checked by `requestProblem` below
+    request = JSON.parse(await req.text()) as GhRequest;
+  } catch {
+    return json(400, { error: "body must be a JSON request" });
+  }
+
+  const problem = requestProblem(request);
+
+  if (problem) return json(400, { error: problem });
+
+  return jsonOf(url, () => ghRead(request));
+};
+
+const ciLogsRoute: Route = async (r, req, url) => {
+  const { ciLogs } = r.deps;
+
+  if (req.method !== "POST" || url.pathname !== "/ci/logs" || !ciLogs) return undefined;
+
+  const parsed = parseLogsRequest(await req.text());
+
+  if ("problem" in parsed) return json(400, { error: parsed.problem });
+
+  return jsonOf(url, () => ciLogs(parsed.request));
+};
+
+const ghInvalidateRoute: Route = (r, req, url) => {
+  const { ghInvalidate } = r.deps;
+
+  if (req.method !== "POST" || url.pathname !== "/gh/invalidate" || !ghInvalidate) return undefined;
+
+  const repo = url.searchParams.get("repo") ?? undefined;
+  const ws = url.searchParams.get("ws") ?? undefined;
+  const numbers = (url.searchParams.get("numbers") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+
+  if (repo !== undefined && !REPO_RE.test(repo)) return json(400, { error: "repo must be owner/name" });
+
+  if (ws !== undefined && !NAME_RE.test(ws)) return json(400, { error: "ws is not a workspace name" });
+
+  const scope: GhInvalidation = {};
+
+  if (repo) scope.repo = repo;
+
+  if (ws) scope.ws = ws;
+
+  if (numbers.length) scope.numbers = numbers;
+
+  return json(200, { touched: ghInvalidate(scope) });
+};
+
+const prListRoute: Route = (r, req, url) => {
+  const list = /^\/refresh\/prlist\/(prs|reviews)$/.exec(url.pathname);
+  const { refreshPrList } = r.deps;
+
+  if (req.method !== "POST" || !list || !refreshPrList) return undefined;
+
+  const kind = list[1] === "prs" ? "prs" : "reviews";
+  const force = isForced(url);
+
+  return (async () => {
+    try {
+      const { served, error } = await r.lists.get(`prlist:${kind}`, async () => {
+        const at = await refreshPrList(kind, force);
+        r.events.publish(`prlist:${kind}`);
+        r.events.publish(`prs:${kind}`);
+
+        return at;
+      }, { ttlMs: PRLIST_TTL_MS, staleMs: PRLIST_STALE_MS, force });
+
+      return json(200, servedBody(served, error));
+    } catch (e) {
+      return failed(url.pathname, e);
+    }
+  })();
+};
+
+const topRoute: Route = (r, req, url) => {
+  const top = /^\/refresh\/top\/([^/]+)$/.exec(url.pathname);
+
+  if (req.method !== "POST" || !top) return undefined;
+
+  let ws: string;
+
+  try {
+    ws = decodeURIComponent(top[1]!);
+  } catch {
+    return json(400, { error: "bad workspace name" });
+  }
+
+  if (!NAME_RE.test(ws) || !r.deps.workspaceExists(ws)) return json(404, { error: `no workspace ${ws}` });
+
+  return servedReply(refreshWs(r, ws, isForced(url)), url, ws, ws);
+};
+
+/** In the order they are tried; the first that claims the request answers it. */
+const ROUTES: readonly Route[] = [statusRoute, eventsRoute, viewRoute, sweepRoute, perfRoute, watchExpireRoute, watchWakeRoute, worklistRoute, prChecksRoute, prContextRoute, ghReadRoute, ciLogsRoute, ghInvalidateRoute, prListRoute, topRoute];
+
 /** The routes, apart from the socket, so tests call them directly. */
 export function createHandler(deps: HandlerDeps) {
   const now = deps.now ?? Date.now;
@@ -202,342 +585,30 @@ export function createHandler(deps: HandlerDeps) {
     reportError("server.cache", e, { what: key.replace(/[^:]*$/, "").slice(0, -1) || key.split(":")[0] });
   };
 
-  const cache = new Cache<TopCache>({ maxInFlight: MAX_REFRESHES, now, onError: onCacheError });
-  const perf = new Cache<number>({ maxInFlight: 1, now, onError: onCacheError });
-  const lists = new Cache<number>({ maxInFlight: 2, now, onError: onCacheError });
-  const events = createEvents(deps.onPublish);
-  /** Ends each open event stream; a stream the client drops removes itself. */
-  const streams = new Set<() => void>();
-  let lastWorklistAt = 0;
-  const startedAt = now();
-  let lastRequestAt = now();
-  let draining = false;
-
-  /** One workspace's top refresh through the shared cache: single flight, TTL, backoff, the in-flight cap. */
-  function refreshWs(ws: string, force: boolean) {
-    return cache.get(`top:${ws}`, async () => {
-      const built = await deps.refreshTop(ws, { force });
-      // the cache file is written by now, so a pane that reads it on this event sees the new value
-      events.publish(`top:${ws}`);
-
-      return built;
-    }, {
-      ttlMs: TOP_TTL_MS,
-      staleMs: TOP_STALE_MS,
-      force,
-      // a cache file older than the TTL (rewritten, deleted or never written) is refreshed even when the entry is young
-      expired: now() - deps.cacheFileAt(ws) >= TOP_TTL_MS,
-    });
-  }
-
-  /** `GET /events`: a stream that stays open, with a heartbeat so both ends can tell the other is gone. */
-  function eventStream(): Response {
-    const enc = new TextEncoder();
-    let cleanup = () => {};
-
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const send = (frame: string) => controller.enqueue(enc.encode(frame));
-        const unsubscribe = events.subscribe(send);
-
-        // each stream pings only itself; a failed write means the client is gone
-        const beat = setInterval(() => {
-          try {
-            send(HEARTBEAT_FRAME);
-          } catch {
-            end();
-          }
-        }, HEARTBEAT_MS);
-
-        const close = () => {
-          end();
-
-          try {
-            controller.close();
-          } catch {
-            // already closed by the client
-          }
-        };
-
-        function end() {
-          clearInterval(beat);
-          unsubscribe();
-          streams.delete(close);
-          // idle exit counts from the last stream closing, not from when it opened hours ago
-          lastRequestAt = now();
-        }
-
-        cleanup = end;
-        streams.add(close);
-        send(helloFrame());
-        send(CONNECTED_FRAME);
-      },
-      cancel() {
-        cleanup();
-      },
-    });
-
-    return new Response(body, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" } });
-  }
+  const r: RouteCtx = {
+    deps,
+    now,
+    report,
+    cache: new Cache<TopCache>({ maxInFlight: MAX_REFRESHES, now, onError: onCacheError }),
+    perf: new Cache<number>({ maxInFlight: 1, now, onError: onCacheError }),
+    lists: new Cache<number>({ maxInFlight: 2, now, onError: onCacheError }),
+    events: createEvents(deps.onPublish),
+    streams: new Set<() => void>(),
+    startedAt: now(),
+    state: { lastWorklistAt: 0, lastRequestAt: now(), draining: false },
+  };
 
   async function handle(req: Request): Promise<Response> {
-    lastRequestAt = now();
+    r.state.lastRequestAt = now();
     const url = new URL(req.url);
-    const theirs = req.headers.get(VERSION_HEADER);
+    const refused = versionGuard(r, req, url);
 
-    // `/status` reads no worker, so it keeps answering and `overbridge server status` still works until the server exits
-    if (url.pathname !== "/status" && deps.workerFileGone?.()) {
-      // an upgrade deleted this server's files, so every worker it starts fails: go, and the caller's next call starts the installed version
-      if (!draining) {
-        report(WORKER_GONE_MESSAGE);
-        draining = true;
-        deps.onVersionMismatch();
-      }
+    if (refused) return refused;
 
-      return json(503, { error: "server code was removed by an upgrade; restarting" });
-    }
+    for (const route of ROUTES) {
+      const reply = await route(r, req, url);
 
-    if (theirs && theirs !== deps.version) {
-      // only a client of a newer build may replace this server, so builds running side by side (an older pane that
-      // outlived an upgrade, a dev checkout) cannot keep killing each other's server
-      if (shouldReplace({ version: theirs, buildTime: parseBuildTime(req.headers.get(BUILD_HEADER) ?? undefined) }, { version: deps.version, buildTime: deps.buildTime })) {
-        draining = true;
-        deps.onVersionMismatch();
-      }
-
-      return json(409, { error: "version mismatch", server: deps.version, client: theirs });
-    }
-
-    if (req.method === "GET" && url.pathname === "/status") {
-      const status: StatusBody = { version: deps.version, pid: process.pid, uptimeMs: now() - startedAt, draining, subscribers: events.count, ...cache.stats(), perf: perf.stats() };
-
-      if (deps.prBatch) status.prBatch = deps.prBatch();
-
-      if (deps.ghStats) status.ghBulk = deps.ghStats();
-
-      if (deps.prContextStats) status.prContext = deps.prContextStats();
-
-      if (deps.worklistStats) status.worklist = deps.worklistStats();
-
-      if (deps.sweepStats) status.sweep = deps.sweepStats();
-
-      if (deps.exportStats) {
-        status.export = deps.exportStats();
-      }
-
-      if (deps.rateStats) status.rateLimit = deps.rateStats();
-
-      return json(200, status);
-    }
-
-    if (req.method === "GET" && url.pathname === "/events") {
-      return eventStream();
-    }
-
-    if (req.method === "GET" && url.pathname.startsWith("/view/") && deps.views) {
-      try {
-        const reply = viewOf(url.pathname.slice("/view/".length), deps.views);
-
-        return json(reply.status, reply.body);
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    if (req.method === "GET" && url.pathname === "/sweep" && deps.sweepStats) {
-      // a sidebar asks this to learn the server runs the sweep, so it skips its own
-      return json(200, { owner: true, ...deps.sweepStats() });
-    }
-
-    if (req.method === "POST" && url.pathname === "/refresh/perf") {
-      const got = perf.get("perf", async () => {
-        const at = await deps.refreshPerf();
-        events.publish("perf");
-        events.publish("stats");
-
-        return at;
-      }, { ttlMs: PERF_TTL_MS, staleMs: PERF_STALE_MS, force: url.searchParams.get("force") === "1", swr: true });
-
-      if (url.searchParams.get("async") === "1") {
-        got.catch(() => undefined);
-
-        return json(202, { queued: "perf" });
-      }
-
-      try {
-        const { served, error } = await got;
-
-        return json(200, servedBody(served, error));
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    // obd's webhook receiver says a delivery moved a listed PR: the cached list is old, and the watch should look now
-    if (req.method === "POST" && url.pathname === "/watch/expire") {
-      lists.expire("prlist:prs");
-
-      return json(200, { ok: true });
-    }
-
-    if (req.method === "POST" && url.pathname === "/watch/wake" && deps.watchWake) {
-      deps.watchWake();
-
-      return json(200, { ok: true });
-    }
-
-    if (req.method === "POST" && url.pathname === "/refresh/worklist" && deps.refreshWorklist) {
-      try {
-        const at = await deps.refreshWorklist(url.searchParams.get("force") === "1");
-
-        // the worklist refresher serves its own cache, so only a new build is a change
-        if (at !== lastWorklistAt) {
-          lastWorklistAt = at;
-          events.publish("worklist");
-        }
-
-        return json(200, { served: at });
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    if (req.method === "GET" && url.pathname === "/pr-checks" && deps.prView) {
-      const repo = url.searchParams.get("repo") ?? "";
-      const pr = Number(url.searchParams.get("pr"));
-      const head = url.searchParams.get("head") ?? undefined;
-
-      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isInteger(pr) || pr <= 0 || (head !== undefined && !/^[0-9a-f]{40}$/.test(head))) {
-        return json(400, { error: "pass repo=<owner/name>, pr=<number> and optionally head=<commit sha>" });
-      }
-
-      try {
-        const { view, error } = await deps.prView(repo, pr, head);
-        // no `view` is a PR the batch cut short (too many checks or threads): the client reads it from GitHub itself
-        const body = view === undefined ? {} : { view };
-
-        return json(200, error ? { ...body, error } : body);
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    if (req.method === "GET" && url.pathname === "/pr-context" && deps.prContext) {
-      const repo = url.searchParams.get("repo") ?? "";
-      const pr = Number(url.searchParams.get("pr"));
-
-      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isInteger(pr) || pr <= 0) return json(400, { error: "pass repo=<owner/name> and pr=<number>" });
-
-      try {
-        return json(200, await deps.prContext(repo, pr, url.searchParams.get("fresh") === "1"));
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    if (req.method === "POST" && url.pathname === "/gh/read" && deps.ghRead) {
-      let request: GhRequest;
-
-      try {
-        // SAFETY: shape-checked by `requestProblem` below
-        request = JSON.parse(await req.text()) as GhRequest;
-      } catch {
-        return json(400, { error: "body must be a JSON request" });
-      }
-
-      const problem = requestProblem(request);
-
-      if (problem) return json(400, { error: problem });
-
-      try {
-        return json(200, await deps.ghRead(request));
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    if (req.method === "POST" && url.pathname === "/ci/logs" && deps.ciLogs) {
-      const parsed = parseLogsRequest(await req.text());
-
-      if ("problem" in parsed) return json(400, { error: parsed.problem });
-
-      try {
-        return json(200, await deps.ciLogs(parsed.request));
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    if (req.method === "POST" && url.pathname === "/gh/invalidate" && deps.ghInvalidate) {
-      const repo = url.searchParams.get("repo") ?? undefined;
-      const ws = url.searchParams.get("ws") ?? undefined;
-      const numbers = (url.searchParams.get("numbers") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
-
-      if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return json(400, { error: "repo must be owner/name" });
-
-      if (ws !== undefined && !NAME_RE.test(ws)) return json(400, { error: "ws is not a workspace name" });
-
-      const scope: GhInvalidation = {};
-
-      if (repo) scope.repo = repo;
-
-      if (ws) scope.ws = ws;
-
-      if (numbers.length) scope.numbers = numbers;
-
-      return json(200, { touched: deps.ghInvalidate(scope) });
-    }
-
-    const list = /^\/refresh\/prlist\/(prs|reviews)$/.exec(url.pathname);
-
-    if (req.method === "POST" && list && deps.refreshPrList) {
-      const kind = list[1] === "prs" ? "prs" : "reviews";
-      const refreshList = deps.refreshPrList;
-      const force = url.searchParams.get("force") === "1";
-
-      try {
-        const { served, error } = await lists.get(`prlist:${kind}`, async () => {
-          const at = await refreshList(kind, force);
-          events.publish(`prlist:${kind}`);
-          events.publish(`prs:${kind}`);
-
-          return at;
-        }, { ttlMs: PRLIST_TTL_MS, staleMs: PRLIST_STALE_MS, force });
-
-        return json(200, servedBody(served, error));
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
-    }
-
-    const top = /^\/refresh\/top\/([^/]+)$/.exec(url.pathname);
-
-    if (req.method === "POST" && top) {
-      let ws: string;
-
-      try {
-        ws = decodeURIComponent(top[1]!);
-      } catch {
-        return json(400, { error: "bad workspace name" });
-      }
-
-      if (!NAME_RE.test(ws) || !deps.workspaceExists(ws)) return json(404, { error: `no workspace ${ws}` });
-      const force = url.searchParams.get("force") === "1";
-      const got = refreshWs(ws, force);
-
-      if (url.searchParams.get("async") === "1") {
-        got.catch(() => undefined);
-
-        return json(202, { queued: ws });
-      }
-
-      try {
-        const { served, error } = await got;
-
-        return json(200, servedBody(served, error, ws));
-      } catch (e) {
-        return failed(url.pathname, e);
-      }
+      if (reply) return reply;
     }
 
     return json(404, { error: "not found" });
@@ -546,23 +617,23 @@ export function createHandler(deps: HandlerDeps) {
   return {
     handle,
     /** Refresh `ws` as the sweep does: through the cache, so a pane's refresh and the sweep's share one fetch. */
-    refresh: (ws: string) => refreshWs(ws, false),
-    stats: () => cache.stats(),
+    refresh: (ws: string) => refreshWs(r, ws, false),
+    stats: () => r.cache.stats(),
     /** Zero while a pane holds an event stream: the server stays up as long as someone is watching. */
-    idleForMs: () => (events.count > 0 ? 0 : now() - lastRequestAt),
-    subscribers: () => events.count,
-    streamCount: () => streams.size,
+    idleForMs: () => (r.events.count > 0 ? 0 : now() - r.state.lastRequestAt),
+    subscribers: () => r.events.count,
+    streamCount: () => r.streams.size,
     /** Publish a change from outside the routes (the sweep, tests). */
-    publish: (key: string) => events.publish(key),
+    publish: (key: string) => r.events.publish(key),
     /** Mark the server as draining, so `GET /status` shows it while running work finishes. */
     drain: () => {
-      draining = true;
+      r.state.draining = true;
     },
     /** End every event stream, so a client reconnects to whichever server runs next. */
-    closeStreams: () => [...streams].forEach((close) => close()),
+    closeStreams: () => [...r.streams].forEach((close) => close()),
     /** Count the cached @prs or reviews refresh as old: a webhook said it changed. */
-    expireList: (kind: PrListKind) => lists.expire(`prlist:${kind}`),
-    busy: () => cache.busy || perf.busy || lists.busy || (deps.prBusy?.() ?? false) || (deps.worklistBusy?.() ?? false) || (deps.sweepBusy?.() ?? false),
+    expireList: (kind: PrListKind) => r.lists.expire(`prlist:${kind}`),
+    busy: () => r.cache.busy || r.perf.busy || r.lists.busy || (deps.prBusy?.() ?? false) || (deps.worklistBusy?.() ?? false) || (deps.sweepBusy?.() ?? false),
   };
 }
 
@@ -637,7 +708,7 @@ interface RefreshJob {
 }
 
 /** How a top refresh runs in its worker. */
-export interface RefreshOptions {
+interface RefreshOptions {
   timeoutMs?: number;
   /** Why `gh` is paused: no PR is read and the last values are kept. */
   paused?: string;
@@ -712,7 +783,7 @@ export function sweepTick(deps: SweepTickDeps): void {
 }
 
 /** Run `refreshTop` in a worker thread, so the server stays responsive while `gh` runs. */
-export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: RefreshOptions = {}): Promise<TopCache> =>
+const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: RefreshOptions = {}): Promise<TopCache> =>
   workerJob(REFRESH_WORKER, refreshJob(ws, prefetched, o), {
     timeoutMs: o.timeoutMs ?? 120_000,
     label: `refresh of ${ws}`,
@@ -726,11 +797,11 @@ export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: R
   });
 
 /** Build the perf views in a worker thread: it reads and folds every workspace's history, which must not stall the server. Resolves with when they were built. */
-export const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
+const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
   workerJob("./server-perf-worker.ts", {}, { timeoutMs, label: "perf refresh", fallback: "perf refresh failed", pick: (r) => r.at });
 
 /** Write the stats export with `ob stats export`, a child process: it reads every workspace's history, which must not stall the server. Resolves with the lines written. */
-export async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Promise<ExportResult> {
+async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Promise<ExportResult> {
   const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
   if (!ob) throw new Error("stats export runs `ob`: set OVERBRIDGE_OB or put ob on PATH");
@@ -748,7 +819,7 @@ export async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Prom
 }
 
 /** One job in a worker thread of `file`: its `{ok, value}` reply, or a rejection with the error text or on timeout. */
-export const workerCall = <T, Message extends object>(file: string, message: Message, timeoutMs = 120_000): Promise<T> =>
+const workerCall = <T, Message extends object>(file: string, message: Message, timeoutMs = 120_000): Promise<T> =>
   workerJob(file, message, {
     timeoutMs,
     label: file,
@@ -757,70 +828,10 @@ export const workerCall = <T, Message extends object>(file: string, message: Mes
     pick: (r) => r.value as T | undefined,
   });
 
-/** `rust.server` from the root config; `off` when it cannot be read, so a broken config keeps the TS server on its own socket. */
-function serverRustMode(): RustMode {
-  try {
-    return loadRootLayers().rust.server;
-  } catch {
-    return "off";
-  }
-}
+type Logger = (line: string) => void;
 
-/** `overbridge serve`: runs until idle, killed, its code is removed, or a client of a newer version calls. */
-export async function serve(): Promise<void> {
-  mkdirSync(metaDir(), { recursive: true });
-  const logger = startLogging("server");
-
-  const log = (line: string) => {
-    consoleLog(line);
-    logger.info(line);
-  };
-
-  // behind obd this server serves under server-ts.*, and obd owns server.sock and server.pid
-  const stem = serveStem(serverRustMode());
-  const behindObd = stem === UPSTREAM_STEM;
-  const pid = pidFile(stem);
-
-  // a second obd exits at once; one already there keeps its place
-  const front = () => {
-    const obd = behindObd ? obdBinary() : undefined;
-
-    if (!obd) return;
-    spawnObd(obd);
-    log(`fronted by ${obd}`);
-  };
-
-  if (!takePidFile(pid, pidAlive)) {
-    log("server already running");
-    // an obd that died leaves this server up: a client's retry must bring the front back
-    front();
-
-    return;
-  }
-
-  const sock = socketPath(undefined, stem);
-  rmSync(sock, { force: true });
-  // a stop that is over (this is a new server) must not stop the watchdog from restarting this one
-  rmSync(stoppingFile(), { force: true });
-  let exiting = false;
-  // a rate-limit reply pauses every gh key until GitHub's reset: they serve what they hold and say why
-  const gate = new RateGate({ lookupReset: ghResetLookup, log });
-
-  // keeps the stats export current for readers; offline between the hourly runs that read `gh`; `perf.live-export: false` turns it off
-  const liveExport = rootPerf().liveExport;
-
-  const exporter = createExporter({
-    historyAt: () => newestMtime(historyDir()),
-    linksAt: () => newestMtime(linksDir()),
-    run: (mode) => exportInChild(mode),
-    ghPaused: () => gate.message() !== undefined,
-    readStatus: () => readExportStatus(),
-    writeStatus: (s) => writeExportStatus(s, exportStatusFile()),
-    path: defaultExportPath(),
-    now: Date.now,
-    log,
-  });
-
+/** The rate-limit-aware readers of GitHub the handler and the sweep share. */
+function buildGh(gate: RateGate, log: Logger) {
   const ghConfig = (() => {
     try {
       return loadRootLayers().ghBulk;
@@ -869,13 +880,19 @@ export async function serve(): Promise<void> {
     },
   });
 
-  // set while a forced worklist refresh that the gate let through is running: its board reads call `gh` despite the pause
-  let worklistForced = false;
+  return { ghConfig, ghBulk, contextStore, batcher };
+}
+
+type GhParts = ReturnType<typeof buildGh>;
+
+/** The worklist refresher; `forced.on` is set while a forced refresh that the gate let through is running: its board reads call `gh` despite the pause. */
+function buildWorklist(gate: RateGate) {
+  const forced = { on: false };
 
   const worklist = createWorklistRefresher({
     plan: () => workerCall("./server-worklist-worker.ts", { kind: "plan" }),
     read: async (source) => {
-      const paused = source.kind === "github" && !worklistForced ? gate.message() : undefined;
+      const paused = source.kind === "github" && !forced.on ? gate.message() : undefined;
 
       if (paused) throw new Error(paused);
 
@@ -889,12 +906,14 @@ export async function serve(): Promise<void> {
     finish: (notes, read) => finishWorklist(notes, read),
   });
 
-  let refreshForSweep: (ws: string) => Promise<void> = () => Promise.resolve();
+  return { worklist, forced };
+}
 
-  const sweeper = createSweeper({
+function buildSweeper(log: Logger, refresh: (ws: string) => Promise<void>) {
+  return createSweeper({
     claim: claimSweep,
     stale: staleCandidates,
-    refresh: (ws) => refreshForSweep(ws),
+    refresh,
     sweep: (failed) =>
       sweepMerged({
         ...defaultSweepDeps(),
@@ -909,29 +928,57 @@ export async function serve(): Promise<void> {
     log,
     job: (ms, ok, use) => recordRun("sweep", ms, ok, undefined, use),
   });
+}
 
-  const wakeWatch = () => {
-    try {
-      withState((s) => {
-        s.watchAt = Math.min(s.watchAt ?? 0, Date.now() - WATCH_TICK_MS);
-      });
-    } catch (e) {
-      reportError("server.webhooks", e, { what: "wake the watch" });
-    }
+const wakeWatch = () => {
+  try {
+    withState((s) => {
+      s.watchAt = Math.min(s.watchAt ?? 0, Date.now() - WATCH_TICK_MS);
+    });
+  } catch (e) {
+    reportError("server.webhooks", e, { what: "wake the watch" });
+  }
+};
+
+/** What the routes read of GitHub: the PR batch, bulk reads, PR context and CI logs. */
+function ghRoutes(gate: RateGate, gh: GhParts): Pick<HandlerDeps, "prBatch" | "prView" | "prBusy" | "ghRead" | "ghInvalidate" | "ghStats" | "prContext" | "prContextStats" | "ciLogs" | "rateStats"> {
+  const { ghBulk, contextStore, batcher, ghConfig } = gh;
+
+  return {
+    prBatch: () => batcher.stats(),
+    prView: async (repo, pr, head) => {
+      const { prs, error } = await batcher.get(repo, [pr], { heads: head ? { [pr]: head } : {} });
+
+      return error ? { view: prs[pr], error } : { view: prs[pr] };
+    },
+    prBusy: () => batcher.busy,
+    rateStats: () => gate.stats(),
+    ghRead: ghConfig.enabled
+      ? (req) => runGhRequest(ghBulk, req)
+      : (req) => runGhRequest(new GhBulk({ run: ghRun, paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.GraphQl) }), { ...req, fresh: true }),
+    ghInvalidate: (o) => {
+      const repos = o.repo ? [o.repo] : o.ws ? slugsOfWorkspace(o.ws) : [];
+
+      return repos.reduce((n, r) => n + ghBulk.invalidate(r, o.numbers) + contextStore.invalidate(r, o.numbers), 0);
+    },
+    ghStats: () => ghBulk.stats(),
+    prContext: (repo, pr, fresh) => contextStore.get(repo, pr, fresh),
+    prContextStats: () => contextStore.stats(),
+    ciLogs: (req) => fetchLogs(req, serverLogsDeps({ paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.Core) })),
   };
+}
 
-  const handler = createHandler({
-    watchWake: wakeWatch,
-    sweepStats: () => sweeper.stats(),
-    sweepBusy: () => sweeper.busy,
+/** The refreshes the routes start: the worklist, PR lists and a workspace's top. */
+function refreshRoutes(gate: RateGate, gh: GhParts, wl: ReturnType<typeof buildWorklist>): Pick<HandlerDeps, "refreshWorklist" | "worklistStats" | "worklistBusy" | "refreshPrList" | "refreshTop" | "refreshPerf"> {
+  return {
     refreshWorklist: async (force) => {
-      worklistForced = force && gate.allowForced();
+      wl.forced.on = force && gate.allowForced();
       let r;
 
       try {
-        r = await worklist.refresh(force);
+        r = await wl.worklist.refresh(force);
       } finally {
-        worklistForced = false;
+        wl.forced.on = false;
       }
 
       // a failed planning job serves the last timestamp with `error`; the file was not rebuilt, so the route must not answer 200
@@ -939,7 +986,8 @@ export async function serve(): Promise<void> {
 
       return r.value;
     },
-    worklistStats: () => worklist.stats(),
+    worklistStats: () => wl.worklist.stats(),
+    worklistBusy: () => wl.worklist.busy,
     refreshPrList: async (kind, force) => {
       // as the top refresh: a forced read goes past a pause once, and every failure that reads as a rate limit feeds the gate
       const forced = force && gate.allowForced();
@@ -955,13 +1003,11 @@ export async function serve(): Promise<void> {
 
       return read.at;
     },
-    worklistBusy: () => worklist.busy,
-    rateStats: () => gate.stats(),
     refreshTop: async (ws, o) => {
       // a forced refresh (the user's `r`) goes past a pause once, to learn whether the limit is still on; every call that sees one feeds the gate
       const forced = o?.force === true && gate.allowForced();
 
-      const prefetched = await prefetchFor(ws, batcher, { force: forced });
+      const prefetched = await prefetchFor(ws, gh.batcher, { force: forced });
       const job: RefreshOptions = { onLimited: (text, budget) => void gate.observe(text, budget), force: forced };
       // a forced refresh reads PRs through a pause to learn whether it is over; the button commands call GitHub themselves, so they wait for the gate
       const paused = gate.message();
@@ -977,138 +1023,23 @@ export async function serve(): Promise<void> {
 
       return refreshInWorker(ws, prefetched, job);
     },
-    prBatch: () => batcher.stats(),
-    prView: async (repo, pr, head) => {
-      const { prs, error } = await batcher.get(repo, [pr], { heads: head ? { [pr]: head } : {} });
-
-      return error ? { view: prs[pr], error } : { view: prs[pr] };
-    },
-    prBusy: () => batcher.busy,
-    ghRead: ghConfig.enabled
-      ? (req) => runGhRequest(ghBulk, req)
-      : (req) => runGhRequest(new GhBulk({ run: ghRun, paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.GraphQl) }), { ...req, fresh: true }),
-    ghInvalidate: (o) => {
-      const repos = o.repo ? [o.repo] : o.ws ? slugsOfWorkspace(o.ws) : [];
-
-      return repos.reduce((n, r) => n + ghBulk.invalidate(r, o.numbers) + contextStore.invalidate(r, o.numbers), 0);
-    },
-    ghStats: () => ghBulk.stats(),
-    prContext: (repo, pr, fresh) => contextStore.get(repo, pr, fresh),
-    prContextStats: () => contextStore.stats(),
-    ciLogs: (req) => fetchLogs(req, serverLogsDeps({ paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.Core) })),
     refreshPerf: refreshPerfInWorker,
-    exportStats: () => (liveExport ? exporter.stats() : { off: "perf.live-export is false" }),
-    workspaceExists: (ws) => ws in readState().workspaces,
-    cacheFileAt: (ws) => readTopCache(ws).at,
-    views: realViewReaders(),
-    log,
-    version: overbridgeVersion(),
-    buildTime: overbridgeBuildTime(),
-    workerFileGone,
-    onVersionMismatch: () => void shutdown(),
-    onPublish: behindObd ? (key: string) => void call("POST", "/events/publish", { timeoutMs: 500, body: JSON.stringify({ key }) }) : undefined,
-  });
-
-  refreshForSweep = async (ws) => {
-    const got = await handler.refresh(ws);
-
-    // a stale value served over a failed refresh is a failure here: the sweep must not judge that workspace from it
-    if (got.error) throw markReported(new Error(got.error));
   };
+}
 
-  const old = process.umask(0o177);
+/** Everything the passes below tick: the server's lifetime and its services. */
+interface ServeLife {
+  exiting: boolean;
+  shutdown: () => Promise<void>;
+}
 
-  // a refresh outlasts Bun's 10 s default idle timeout, so each request opts out of it
-  const server = Bun.serve({
-    unix: sock,
-    fetch: (req, srv) => {
-      srv.timeout(req, 0);
-
-      return handler.handle(req);
-    },
-  });
-
-  process.umask(old);
-
-  try {
-    chmodSync(sock, 0o600);
-  } catch {
-    // the socket is already 0600 from the umask set before Bun.serve
-  }
-
-  const rootLayers = loadRootLayers();
-  const watchCfg = rootLayers.watch;
-
-  // webhooks follow the watch: with it off there is nothing to wake; with rust.server on, obd binds the port instead
-  const webhooks = startWebhooks(watchCfg.enabled && !obdOwnsReceiver(behindObd, rootLayers.rust) ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
-    invalidate: (repo, numbers) => {
-      ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
-      contextStore.invalidate(repo, numbers.length ? numbers : undefined);
-    },
-    expireList: () => handler.expireList("prs"),
-    relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), watchCfg.enabled ? loadRootLayers().githubOrgs : []),
-    wake: wakeWatch,
-    log,
-  });
-
-  const boundInode = inodeOf(sock);
-  const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(stem), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
-  log(`serving on ${sock}`);
-
-  front();
-
-  const stopGuiWatch = startGuiWatch(metaDir(), (key) => handler.publish(key), log);
-
-  // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
-  const stopWatchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });
-
-  async function shutdown() {
-    if (exiting) return;
-    exiting = true;
-    handler.drain();
-
-    // finish what runs, then go: the next client call starts the new version; an export cut short would leave its temporary file
-    while (handler.busy() || exporter.busy) await Bun.sleep(100);
-    stopWatchdog();
-    stopGuiWatch();
-
-    // nothing the machine-pressure loop stopped stays stopped
-    try {
-      resumeAll();
-    } catch {
-      // the watchdog sh it started resumes them in the end
-    }
-
-    handler.closeStreams();
-    await webhooks?.stop();
-    await server.stop();
-
-    releaseServerFiles({ sock, pidFile: pid, boundInode, pid: process.pid });
-
-    process.exit(0);
-  }
-
-  process.on("SIGTERM", () => void shutdown());
-  process.on("SIGINT", () => void shutdown());
-  // sidebars ask `GET /sweep` and skip their own, so this is the one sweep; `claimSweep` keeps it to one per MERGE_SWEEP_MS
-  setInterval(
-    () =>
-      sweepTick({
-        exiting: () => exiting,
-        workerFileGone,
-        hold,
-        shutdown: () => void shutdown(),
-        tick: () => void sweeper.tick(),
-        log,
-      }),
-    SWEEP_TICK_MS,
-  );
-  // usage, reclaim, reap and priority share one beat: each tick starts one child that runs the passes now due,
-  // so they read one process list. A child still running is skipped over, never stacked.
+/** Usage, reclaim, reap and priority share one beat: each tick starts one child that runs the passes now due, so they read one process list. A child still running is skipped over, never stacked. */
+function startPassBeat(life: ServeLife, log: Logger): void {
   const lastPass: Partial<Record<PassName, number>> = {};
   let passTickRunning = false;
+
   setInterval(() => {
-    if (exiting) return;
+    if (life.exiting) return;
 
     if (passTickRunning) return skippedPass("pass-tick");
     const now = Date.now();
@@ -1138,18 +1069,273 @@ export async function serve(): Promise<void> {
         passTickRunning = false;
       });
   }, PASS_TICK_MS);
+}
+
+/** The server's own timers: the sweep, the passes, the export and the idle exit. */
+interface TimerParts {
+  handler: ReturnType<typeof createHandler>;
+  sweeper: ReturnType<typeof buildSweeper>;
+  exporter: ReturnType<typeof createExporter>;
+  hold: ReturnType<typeof holdTracker>;
+  liveExport: boolean;
+}
+
+function startTimers(life: ServeLife, parts: TimerParts, log: Logger): void {
+  const { handler, sweeper, exporter, hold, liveExport } = parts;
+
+  // sidebars ask `GET /sweep` and skip their own, so this is the one sweep; `claimSweep` keeps it to one per MERGE_SWEEP_MS
+  setInterval(
+    () =>
+      sweepTick({
+        exiting: () => life.exiting,
+        workerFileGone,
+        hold,
+        shutdown: () => void life.shutdown(),
+        tick: () => void sweeper.tick(),
+        log,
+      }),
+    SWEEP_TICK_MS,
+  );
+  startPassBeat(life, log);
 
   if (liveExport) {
     setInterval(() => {
       // obd runs the export while its marker names it; a dead or stale marker hands it back
-      if (!exiting && !readOwnedPasses(metaDir(), pidAlive).has("export")) {
+      if (!life.exiting && !readOwnedPasses(metaDir(), pidAlive).has("export")) {
         void exporter.tick();
       }
     }, EXPORT_TICK_MS);
   }
 
   setInterval(() => {
-    if (handler.idleForMs() >= IDLE_EXIT_MS && !handler.busy()) void shutdown();
+    if (handler.idleForMs() >= IDLE_EXIT_MS && !handler.busy()) void life.shutdown();
   }, 30_000);
+}
+
+/** Binds the socket (mode 0600) to the handler. */
+function listen(sock: string, handler: ReturnType<typeof createHandler>) {
+  const old = process.umask(0o177);
+
+  // a refresh outlasts Bun's 10 s default idle timeout, so each request opts out of it
+  const server = Bun.serve({
+    unix: sock,
+    fetch: (req, srv) => {
+      srv.timeout(req, 0);
+
+      return handler.handle(req);
+    },
+  });
+
+  process.umask(old);
+
+  try {
+    chmodSync(sock, 0o600);
+  } catch {
+    // the socket is already 0600 from the umask set before Bun.serve
+  }
+
+  return server;
+}
+
+function startExporter(gate: RateGate, log: Logger) {
+  return createExporter({
+    historyAt: () => newestMtime(historyDir()),
+    linksAt: () => newestMtime(linksDir()),
+    run: (mode) => exportInChild(mode),
+    ghPaused: () => gate.message() !== undefined,
+    readStatus: () => readExportStatus(),
+    writeStatus: (s) => writeExportStatus(s, exportStatusFile()),
+    path: defaultExportPath(),
+    now: Date.now,
+    log,
+  });
+}
+
+interface HandlerParts {
+  gate: RateGate;
+  gh: GhParts;
+  wl: ReturnType<typeof buildWorklist>;
+  sweeper: ReturnType<typeof buildSweeper>;
+  exporter: ReturnType<typeof createExporter>;
+  liveExport: boolean;
+  life: ServeLife;
+  behindObd: boolean;
+  log: Logger;
+}
+
+function buildServerHandler(p: HandlerParts) {
+  return createHandler({
+    watchWake: wakeWatch,
+    sweepStats: () => p.sweeper.stats(),
+    sweepBusy: () => p.sweeper.busy,
+    ...refreshRoutes(p.gate, p.gh, p.wl),
+    ...ghRoutes(p.gate, p.gh),
+    exportStats: () => (p.liveExport ? p.exporter.stats() : { off: "perf.live-export is false" }),
+    workspaceExists: (ws) => ws in readState().workspaces,
+    cacheFileAt: (ws) => readTopCache(ws).at,
+    views: realViewReaders(),
+    log: p.log,
+    version: overbridgeVersion(),
+    buildTime: overbridgeBuildTime(),
+    workerFileGone,
+    onVersionMismatch: () => void p.life.shutdown(),
+    onPublish: p.behindObd ? (key: string) => void call("POST", "/events/publish", { timeoutMs: 500, body: JSON.stringify({ key }) }) : undefined,
+  });
+}
+
+/** A second obd exits at once; one already there keeps its place. */
+function frontWithObd(behindObd: boolean, log: Logger): void {
+  const obd = behindObd ? obdBinary() : undefined;
+
+  if (!obd) return;
+  spawnObd(obd);
+  log(`fronted by ${obd}`);
+}
+
+function startGuards(handler: ReturnType<typeof createHandler>, log: Logger) {
+  const guiWatch = startGuiWatch(metaDir(), (key) => handler.publish(key), log);
+
+  // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
+  const watchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });
+
+  return { guiWatch, watchdog };
+}
+
+function serverLog(): Logger {
+  const logger = startLogging("server");
+
+  return (line) => {
+    consoleLog(line);
+    logger.info(line);
+  };
+}
+
+/** Webhooks follow the watch: with it off there is nothing to wake; behind obd, obd binds the port instead. */
+function startServerWebhooks(handler: ReturnType<typeof createHandler>, gh: GhParts, behindObd: boolean, log: Logger) {
+  const watchCfg = loadRootLayers().watch;
+
+  return startWebhooks(watchCfg.enabled && !behindObd ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
+    invalidate: (repo, numbers) => {
+      gh.ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
+      gh.contextStore.invalidate(repo, numbers.length ? numbers : undefined);
+    },
+    expireList: () => handler.expireList("prs"),
+    relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), watchCfg.enabled ? loadRootLayers().githubOrgs : []),
+    wake: wakeWatch,
+    log,
+  });
+}
+
+interface ShutdownParts {
+  handler: ReturnType<typeof createHandler>;
+  exporter: ReturnType<typeof createExporter>;
+  webhooks: ReturnType<typeof startWebhooks>;
+  server: ReturnType<typeof listen>;
+  stopWatchdog: () => void;
+  stopGuiWatch: () => void;
+  files: Parameters<typeof releaseServerFiles>[0];
+}
+
+function makeShutdown(life: ServeLife, p: ShutdownParts): () => Promise<void> {
+  return async () => {
+    if (life.exiting) return;
+    life.exiting = true;
+    p.handler.drain();
+
+    // finish what runs, then go: the next client call starts the new version; an export cut short would leave its temporary file
+    while (p.handler.busy() || p.exporter.busy) await Bun.sleep(100);
+    p.stopWatchdog();
+    p.stopGuiWatch();
+
+    // nothing the machine-pressure loop stopped stays stopped
+    try {
+      resumeAll();
+    } catch {
+      // the watchdog sh it started resumes them in the end
+    }
+
+    p.handler.closeStreams();
+    await p.webhooks?.stop();
+    await p.server.stop();
+
+    releaseServerFiles(p.files);
+
+    process.exit(0);
+  };
+}
+
+interface ServeIdentity {
+  stem: string;
+  behindObd: boolean;
+  pid: string;
+  log: Logger;
+}
+
+async function runServer(id: ServeIdentity): Promise<void> {
+  const { stem, behindObd, pid, log } = id;
+  const front = () => frontWithObd(behindObd, log);
+  const sock = socketPath(undefined, stem);
+  rmSync(sock, { force: true });
+  // a stop that is over (this is a new server) must not stop the watchdog from restarting this one
+  rmSync(stoppingFile(), { force: true });
+  const life: ServeLife = { exiting: false, shutdown: () => Promise.resolve() };
+  // a rate-limit reply pauses every gh key until GitHub's reset: they serve what they hold and say why
+  const gate = new RateGate({ lookupReset: ghResetLookup, log });
+
+  // keeps the stats export current for readers; offline between the hourly runs that read `gh`; `perf.live-export: false` turns it off
+  const liveExport = rootPerf().liveExport;
+  const exporter = startExporter(gate, log);
+  const gh = buildGh(gate, log);
+  const wl = buildWorklist(gate);
+  const sweepRefresh = { run: (_ws: string): Promise<void> => Promise.resolve() };
+  const sweeper = buildSweeper(log, (ws) => sweepRefresh.run(ws));
+
+  const handler = buildServerHandler({ gate, gh, wl, sweeper, exporter, liveExport, life, behindObd, log });
+  sweepRefresh.run = async (ws) => {
+    const got = await handler.refresh(ws);
+
+    // a stale value served over a failed refresh is a failure here: the sweep must not judge that workspace from it
+    if (got.error) throw markReported(new Error(got.error));
+  };
+
+  const server = listen(sock, handler);
+  const webhooks = startServerWebhooks(handler, gh, behindObd, log);
+
+  const boundInode = inodeOf(sock);
+  const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(stem), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
+  log(`serving on ${sock}`);
+
+  front();
+
+  const stops = startGuards(handler, log);
+
+  life.shutdown = makeShutdown(life, { handler, exporter, webhooks, server, stopWatchdog: stops.watchdog, stopGuiWatch: stops.guiWatch, files: { sock, pidFile: pid, boundInode, pid: process.pid } });
+
+  process.on("SIGTERM", () => void life.shutdown());
+  process.on("SIGINT", () => void life.shutdown());
+  startTimers(life, { handler, sweeper, exporter, hold, liveExport }, log);
   await new Promise<void>(() => undefined);
+}
+
+/** `overbridge serve`: runs until idle, killed, its code is removed, or a client of a newer version calls. */
+export async function serve(): Promise<void> {
+  mkdirSync(metaDir(), { recursive: true });
+  const log = serverLog();
+
+  // behind obd this server serves under server-ts.*, and obd owns server.sock and server.pid
+  const stem = serveStem();
+  const behindObd = stem === UPSTREAM_STEM;
+  const pid = pidFile(stem);
+
+  const front = () => frontWithObd(behindObd, log);
+
+  if (!takePidFile(pid, pidAlive)) {
+    log("server already running");
+    // an obd that died leaves this server up: a client's retry must bring the front back
+    front();
+
+    return;
+  }
+
+  await runServer({ stem, behindObd, pid, log });
 }

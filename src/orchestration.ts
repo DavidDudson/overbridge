@@ -33,9 +33,6 @@ export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
   { tab: EXPLORE_TAB, label: "Explore", dir: root, pane: "explore" },
 ];
 
-/** Orchestration tabs that older builds opened and this one closes: the check queue lives in @perf, frozen workspaces in @work, reviews in @prs. */
-export const RETIRED_TABS: readonly string[] = ["@checks", "@frozen", "@reviews"];
-
 export const orchestrationTab = (tab: string): OrchestrationTab | undefined => ORCHESTRATION_TABS.find((t) => t.tab === tab);
 
 /** Whether `name` is an orchestration tab, which no removal path may touch. */

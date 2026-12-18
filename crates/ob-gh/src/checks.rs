@@ -75,17 +75,17 @@ pub struct Context {
 impl Context {
     /// A reply node as a context.
     #[must_use]
-    pub fn from_node(n: &Value) -> Self {
-        let s = |k: &str| str_of(n, k).map(str::to_owned);
+    pub fn from_node(number: &Value) -> Self {
+        let text = |key: &str| str_of(number, key).map(str::to_owned);
         Self {
-            name: s("name"),
-            context: s("context"),
-            status: s("status"),
-            conclusion: s("conclusion"),
-            state: s("state"),
-            details_url: s("detailsUrl"),
-            target_url: s("targetUrl"),
-            started_at: s("startedAt"),
+            name: text("name"),
+            context: text("context"),
+            status: text("status"),
+            conclusion: text("conclusion"),
+            state: text("state"),
+            details_url: text("detailsUrl"),
+            target_url: text("targetUrl"),
+            started_at: text("startedAt"),
         }
     }
 
@@ -99,7 +99,7 @@ impl Context {
     /// A queued run has no start yet, yet it is newer than every run that has one.
     fn start(&self) -> &str {
         match (&self.started_at, &self.status) {
-            (Some(s), _) => s,
+            (Some(text), _) => text,
             (None, Some(st)) if st != "COMPLETED" => "~",
             _ => "",
         }
@@ -108,20 +108,23 @@ impl Context {
 
 /// One context as a row: a check run's conclusion once it has one, else its status; a commit status's state.
 #[must_use]
-pub fn row_of(c: &Context) -> CheckRow {
-    let state = match c.status.as_deref() {
-        None => c.state.clone().unwrap_or_else(|| "PENDING".into()),
-        Some("COMPLETED") => c.conclusion.clone().unwrap_or_else(|| "COMPLETED".into()),
-        Some(s) => s.to_owned(),
+pub fn row_of(context: &Context) -> CheckRow {
+    let state = match context.status.as_deref() {
+        None => context.state.clone().unwrap_or_else(|| "PENDING".into()),
+        Some("COMPLETED") => context
+            .conclusion
+            .clone()
+            .unwrap_or_else(|| "COMPLETED".into()),
+        Some(text) => text.to_owned(),
     };
     CheckRow {
-        name: c.key().to_owned(),
+        name: context.key().to_owned(),
         bucket: bucket_of(&state),
         state,
-        link: c
+        link: context
             .details_url
             .clone()
-            .or_else(|| c.target_url.clone())
+            .or_else(|| context.target_url.clone())
             .unwrap_or_default(),
     }
 }
@@ -130,16 +133,16 @@ pub fn row_of(c: &Context) -> CheckRow {
 #[must_use]
 pub fn newest_per_name(contexts: Vec<Context>) -> Vec<Context> {
     let mut kept: Vec<Context> = Vec::new();
-    for c in contexts {
-        match kept.iter().position(|k| k.key() == c.key()) {
-            Some(i) => {
-                if let Some(slot) = kept.get_mut(i)
-                    && slot.start() <= c.start()
+    for context in contexts {
+        match kept.iter().position(|known| known.key() == context.key()) {
+            Some(index) => {
+                if let Some(slot) = kept.get_mut(index)
+                    && slot.start() <= context.start()
                 {
-                    *slot = c;
+                    *slot = context;
                 }
             }
-            None => kept.push(c),
+            None => kept.push(context),
         }
     }
     kept
@@ -174,7 +177,7 @@ const INFRA_PATTERNS: [&str; 8] = [
 static INFRA: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     INFRA_PATTERNS
         .iter()
-        .filter_map(|p| Regex::new(p).ok())
+        .filter_map(|pattern| Regex::new(pattern).ok())
         .collect()
 });
 
@@ -214,6 +217,6 @@ pub fn run_ids(link: &str) -> Option<RunIds> {
     let caps = RUN_LINK.as_ref()?.captures(link)?;
     Some(RunIds {
         run: caps.get(1)?.as_str().to_owned(),
-        job: caps.get(2).map(|m| m.as_str().to_owned()),
+        job: caps.get(2).map(|matched| matched.as_str().to_owned()),
     })
 }

@@ -80,15 +80,16 @@ static ROOTED: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:~|/)", ""));
 static PARENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?:^|/)\.\.(?:/|$)", ""));
 static HAS_WS: LazyLock<Regex> = LazyLock::new(|| re(r"\s", ""));
 
-fn basename(w: &str) -> &str {
-    w.rfind('/').map_or(w, |i| js::from(w, i + 1))
+fn basename(word: &str) -> &str {
+    word.rfind('/')
+        .map_or(word, |index| js::from(word, index.saturating_add(1)))
 }
 
 /// `w.replace(/^['"]|['"]$/g, "")`: one leading and one trailing quote.
-fn unquote_ends(w: &str) -> &str {
-    let w = w.strip_prefix(['\'', '"']).unwrap_or(w);
+fn unquote_ends(word: &str) -> &str {
+    let word = word.strip_prefix(['\'', '"']).unwrap_or(word);
 
-    w.strip_suffix(['\'', '"']).unwrap_or(w)
+    word.strip_suffix(['\'', '"']).unwrap_or(word)
 }
 
 /// Whether text before a `<<` hands its heredoc to something that executes it. An unclear receiver counts as one, so the body stays visible.
@@ -100,17 +101,17 @@ fn receives_code(before: &str, after: &str) -> bool {
     let last = SPLIT_BEFORE
         .find_iter(before)
         .last()
-        .map_or(before, |m| js::from(before, m.end()));
+        .map_or(before, |found| js::from(before, found.end()));
     let mut seen = false;
 
-    for w in words(last) {
-        if ASSIGNMENT.find(w).is_some() {
+    for word in words(last) {
+        if ASSIGNMENT.find(word).is_some() {
             continue;
         }
 
         seen = true;
 
-        if CODE_RECEIVERS.contains(&basename(unquote_ends(w))) {
+        if CODE_RECEIVERS.contains(&basename(unquote_ends(word))) {
             return true;
         }
     }
@@ -125,7 +126,7 @@ fn inside_quote(prefix: &str) -> bool {
         .into_iter()
         .flatten()
         .max();
-    let tail = sub_at.map_or(prefix, |i| js::from(prefix, i + 1));
+    let tail = sub_at.map_or(prefix, |index| js::from(prefix, index.saturating_add(1)));
     let bare = replace_with(&ESCAPE_DOT, tail, true, |_| String::new());
 
     bare.matches('\'').count() % 2 == 1 || bare.matches('"').count() % 2 == 1
@@ -137,8 +138,14 @@ fn terminator_at(lines: &[&str], from: usize, word: &str, tabs: bool) -> Option<
         .iter()
         .enumerate()
         .skip(from)
-        .find(|(_, l)| (if tabs { l.trim_start_matches('\t') } else { l }) == word)
-        .map(|(i, _)| i)
+        .find(|(_, line)| {
+            (if tabs {
+                line.trim_start_matches('\t')
+            } else {
+                line
+            }) == word
+        })
+        .map(|(index, _)| index)
 }
 
 fn lines_in<'a>(lines: &'a [&'a str], from: usize, to: usize) -> &'a [&'a str] {
@@ -149,17 +156,17 @@ fn lines_in<'a>(lines: &'a [&'a str], from: usize, to: usize) -> &'a [&'a str] {
 pub fn strip_heredocs(cmd: &str) -> String {
     let lines: Vec<&str> = cmd.split('\n').collect();
     let mut out: Vec<&str> = Vec::new();
-    let mut i = 0;
+    let mut index = 0;
 
-    while let Some(&line) = lines.get(i) {
+    while let Some(&line) = lines.get(index) {
         out.push(line);
 
-        let mut next = i + 1;
+        let mut next = index.saturating_add(1);
         let mut stop = false;
 
         for op in HEREDOC_OP.find_iter(line) {
             let before = sub(line, 0, op.start());
-            let earlier = out.get(..out.len() - 1).unwrap_or_default();
+            let earlier = out.get(..out.len().saturating_sub(1)).unwrap_or_default();
             let prefix = if earlier.is_empty() {
                 before.to_owned()
             } else {
@@ -187,16 +194,16 @@ pub fn strip_heredocs(cmd: &str) -> String {
             }
 
             out.extend(lines.get(end).copied());
-            next = end + 1;
+            next = end.saturating_add(1);
         }
 
         if stop {
-            out.extend_from_slice(lines.get(i + 1..).unwrap_or_default());
+            out.extend_from_slice(lines.get(index.saturating_add(1)..).unwrap_or_default());
 
             break;
         }
 
-        i = next;
+        index = next;
     }
 
     out.join("\n")
@@ -210,7 +217,7 @@ fn blank(span: &str) -> String {
 
     let kept: Vec<&str> = SUBSTITUTION
         .find_iter(span)
-        .filter_map(|m| span.get(m.range()))
+        .filter_map(|found| span.get(found.range()))
         .collect();
 
     format!("\"{}\"", kept.join(" "))
@@ -220,12 +227,12 @@ fn blank(span: &str) -> String {
 pub fn backticked_data(cmd: &str) -> Option<String> {
     let stripped = strip_heredocs(cmd);
 
-    BACKTICKED.find_iter(&stripped).find_map(|m| {
-        let value = group(&m, &stripped, 2)?;
+    BACKTICKED.find_iter(&stripped).find_map(|found| {
+        let value = group(&found, &stripped, 2)?;
         let bare = replace_with(&ESCAPE, value, true, |_| String::new());
 
         if is_match(&BACKTICK_PAIR, &bare) {
-            group(&m, &stripped, 1).map(str::to_owned)
+            group(&found, &stripped, 1).map(str::to_owned)
         } else {
             None
         }
@@ -233,44 +240,45 @@ pub fn backticked_data(cmd: &str) -> Option<String> {
 }
 
 /// `cmd` read as the guard's text rules should: heredoc data bodies, message flags' values and `echo`/`printf` strings removed.
+#[must_use]
 pub fn shell_view(cmd: &str) -> String {
     let stripped = strip_heredocs(cmd);
 
-    let flagged = replace_with(&FLAGGED, &stripped, true, |m| {
-        let flag = group(m, &stripped, 1).unwrap_or("");
-        let span = group(m, &stripped, 2).unwrap_or("");
+    let flagged = replace_with(&FLAGGED, &stripped, true, |found| {
+        let flag = group(found, &stripped, 1).unwrap_or("");
+        let span = group(found, &stripped, 2).unwrap_or("");
 
         format!("{flag}{}", blank(span))
     });
 
-    replace_with(&PRINTED, &flagged, true, |m| {
-        let all = group_all(m, &flagged);
-        let head = group(m, &flagged, 1).unwrap_or("");
-        let rest = group(m, &flagged, 2).unwrap_or("");
+    replace_with(&PRINTED, &flagged, true, |found| {
+        let all = group_all(found, &flagged);
+        let head = group(found, &flagged, 1).unwrap_or("");
+        let rest = group(found, &flagged, 2).unwrap_or("");
 
         // text piped to a shell runs
-        if m.group(3).is_some() {
+        if found.group(3).is_some() {
             all.to_owned()
         } else {
             format!(
                 "{head}{}",
-                replace_with(&QUOTED, rest, true, |q| blank(group_all(q, rest)))
+                replace_with(&QUOTED, rest, true, |quoted| blank(group_all(quoted, rest)))
             )
         }
     })
 }
 
-fn group_all<'a>(m: &regress::Match, s: &'a str) -> &'a str {
-    s.get(m.range()).unwrap_or("")
+fn group_all<'a>(found: &regress::Match, text: &'a str) -> &'a str {
+    text.get(found.range()).unwrap_or("")
 }
 
 /// The folder a leading `cd` in one simple command moves to, as written, or `None` for no `cd`, an option-only one or a target that expands.
 pub fn cd_target(piece: &str) -> Option<String> {
-    let m = CD.find(piece)?;
-    let raw = group(&m, piece, 1)?;
+    let found = CD.find(piece)?;
+    let raw = group(&found, piece, 1)?;
     let target = WRAPPED
         .find(raw)
-        .and_then(|w| group(&w, raw, 2))
+        .and_then(|word| group(&word, raw, 2))
         .unwrap_or(raw);
 
     if target.is_empty() || target == "-" || is_match(&EXPANDS, target) {
@@ -281,9 +289,10 @@ pub fn cd_target(piece: &str) -> Option<String> {
 }
 
 /// `view` for the path scan only: a quoted phrase (a search pattern, a script, a message) is no path, so it is blanked.
+#[must_use]
 pub fn path_view(view: &str) -> String {
-    replace_with(&QUOTED, view, true, |m| {
-        let span = group_all(m, view);
+    replace_with(&QUOTED, view, true, |found| {
+        let span = group_all(found, view);
         let inner = sub(span, 1, span.len().saturating_sub(1));
         let first = words(trim(inner)).next().unwrap_or("");
 
@@ -292,11 +301,11 @@ pub fn path_view(view: &str) -> String {
         }
 
         // a phrase piped into a shell runs
-        if is_match(&CODE_PIPE_AFTER, js::from(view, m.end())) {
+        if is_match(&CODE_PIPE_AFTER, js::from(view, found.end())) {
             return span.to_owned();
         }
 
-        let previous = words(trim_end(sub(view, 0, m.start())))
+        let previous = words(trim_end(sub(view, 0, found.start())))
             .last()
             .unwrap_or("");
 

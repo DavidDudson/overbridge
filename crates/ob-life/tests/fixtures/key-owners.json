@@ -1,0 +1,293 @@
+{
+  "table": [
+    [
+      "down",
+      [
+        "j",
+        "down"
+      ]
+    ],
+    [
+      "up",
+      [
+        "k",
+        "up"
+      ]
+    ],
+    [
+      "top",
+      [
+        "g"
+      ]
+    ],
+    [
+      "bottom",
+      [
+        "G"
+      ]
+    ],
+    [
+      "enter",
+      [
+        "enter"
+      ]
+    ],
+    [
+      "in",
+      [
+        "l",
+        "right"
+      ]
+    ],
+    [
+      "back",
+      [
+        "escape",
+        "h",
+        "left"
+      ]
+    ],
+    [
+      "filter",
+      [
+        "/"
+      ]
+    ],
+    [
+      "sort",
+      [
+        "s"
+      ]
+    ],
+    [
+      "sort-next",
+      [
+        ">",
+        "]"
+      ]
+    ],
+    [
+      "sort-prev",
+      [
+        "<",
+        "["
+      ]
+    ],
+    [
+      "sort-dir",
+      [
+        "S"
+      ]
+    ],
+    [
+      "next-table",
+      [
+        "tab"
+      ]
+    ],
+    [
+      "prev-table",
+      [
+        "shift-tab"
+      ]
+    ],
+    [
+      "view",
+      [
+        "v"
+      ]
+    ],
+    [
+      "source",
+      [
+        "f"
+      ]
+    ],
+    [
+      "new",
+      [
+        "n"
+      ]
+    ],
+    [
+      "open",
+      [
+        "o"
+      ]
+    ],
+    [
+      "silence",
+      [
+        "x"
+      ]
+    ],
+    [
+      "delete",
+      [
+        "d"
+      ]
+    ],
+    [
+      "freeze",
+      [
+        "z"
+      ]
+    ],
+    [
+      "refresh",
+      [
+        "r"
+      ]
+    ],
+    [
+      "expand",
+      [
+        " "
+      ]
+    ],
+    [
+      "quit",
+      [
+        "q",
+        "ctrl-c"
+      ]
+    ],
+    [
+      "post",
+      [
+        "P"
+      ]
+    ],
+    [
+      "approve",
+      [
+        "A"
+      ]
+    ],
+    [
+      "dismiss",
+      [
+        "X"
+      ]
+    ]
+  ],
+  "press": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "i",
+    "p",
+    "u",
+    "w",
+    "c",
+    "e",
+    "t",
+    "D",
+    "C",
+    "b",
+    "y",
+    "m",
+    "r",
+    "o"
+  ],
+  "owners": {
+    "sidebar": {
+      "0": "a number key",
+      "1": "a number key",
+      "2": "a number key",
+      "3": "a number key",
+      "4": "a number key",
+      "5": "a number key",
+      "6": "a number key",
+      "7": "a number key",
+      "8": "a number key",
+      "9": "a number key",
+      "?": "help",
+      "A": "the artifacts viewer",
+      "R": "review proposals",
+      "a": "next tab needing you",
+      "b": "group by decorator / lanes",
+      "d": "kill",
+      "f": "focus",
+      "h": "tab history back",
+      "j": "next tab",
+      "k": "previous tab",
+      "l": "tab history forward",
+      "n": "new workspace",
+      "p": "the Stats tab",
+      "q": "quit",
+      "s": "sort order",
+      "v": "compact / wide cards",
+      "z": "freeze"
+    },
+    "tickets": {
+      "0": "a number key",
+      "1": "a number key",
+      "2": "a number key",
+      "3": "a number key",
+      "4": "a number key",
+      "5": "a number key",
+      "6": "a number key",
+      "7": "a number key",
+      "8": "a number key",
+      "9": "a number key",
+      "/": "filter",
+      "<": "sort-prev",
+      ">": "sort-next",
+      "G": "bottom",
+      "S": "sort-dir",
+      "[": "sort-prev",
+      "]": "sort-next",
+      "g": "top",
+      "h": "back",
+      "j": "down",
+      "k": "up",
+      "l": "in",
+      "n": "new",
+      "o": "open",
+      "q": "quit",
+      "r": "refresh",
+      "s": "sort",
+      "v": "view",
+      "x": "silence",
+      "z": "freeze"
+    },
+    "prs": {
+      "0": "a number key",
+      "1": "a number key",
+      "2": "a number key",
+      "3": "a number key",
+      "4": "a number key",
+      "5": "a number key",
+      "6": "a number key",
+      "7": "a number key",
+      "8": "a number key",
+      "9": "a number key",
+      "A": "stop auto-merge",
+      "G": "bottom",
+      "P": "post",
+      "R": "rerun failed",
+      "W": "wake workspace",
+      "X": "dismiss",
+      "g": "top",
+      "j": "down",
+      "k": "up",
+      "m": "merge",
+      "o": "open",
+      "q": "quit",
+      "r": "refresh",
+      "s": "sort",
+      "u": "update branch",
+      "v": "view",
+      "w": "pause / resume watch",
+      "x": "silence",
+      "y": "ready"
+    }
+  }
+}

@@ -17,7 +17,7 @@ pub struct ButtonIn {
 /// What `refreshTop` stores (`TopCache`), less what the GUI does not show. A link's PR may carry more than the model
 /// names (the worktree it acts in, its reviewers); those fields are read past.
 #[derive(Debug, Clone, Deserialize)]
-pub struct TopCache {
+pub struct Cache {
     pub at: u64,
     #[serde(default)]
     pub headline: Option<String>,
@@ -32,15 +32,15 @@ pub struct TopCache {
 
 /// The inputs of `GET /view/top/<ws>`.
 #[derive(Debug, Clone, Deserialize)]
-pub struct TopInput {
+pub struct Input {
     pub ws: String,
-    pub cache: TopCache,
+    pub cache: Cache,
 }
 
 /// The top panel of workspace `ws`: its links, then its buttons in the order the cache lists them.
 #[must_use]
-pub fn top(input: TopInput) -> Top {
-    let TopInput { ws, cache } = input;
+pub fn top(input: Input) -> Top {
+    let Input { ws, cache } = input;
 
     Top {
         ws,

@@ -10,22 +10,19 @@ use std::time::{Duration, Instant};
 /// How often a waiting child is polled.
 const POLL: Duration = Duration::from_millis(5);
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "std has no timed child wait, so a bounded poll on the wall clock is the one real sleep"
-)]
+/// Wait one poll interval. `std` has no timed child wait, so the loop parks with a timeout and re-checks.
 fn pause() {
-    thread::sleep(POLL);
+    thread::park_timeout(POLL);
 }
 
 /// The exit status of `child`, waiting at most `limit`. Past the limit, or when the child cannot be polled, it is killed and
 /// reaped and the answer is `None`.
 pub fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
-    let deadline = Instant::now() + limit;
+    let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Some(status),
-            Ok(None) if Instant::now() < deadline => pause(),
+            Ok(None) if start.elapsed() < limit => pause(),
             _ => {
                 drop(child.kill());
                 drop(child.wait());
@@ -50,7 +47,7 @@ mod tests {
         let mut child = Command::new(program).spawn().unwrap();
 
         assert_eq!(
-            wait_within(&mut child, Duration::from_secs(10)).map(|s| s.success()),
+            wait_within(&mut child, Duration::from_secs(10)).map(|status| status.success()),
             success
         );
     }

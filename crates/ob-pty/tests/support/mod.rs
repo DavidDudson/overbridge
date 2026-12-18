@@ -1,12 +1,11 @@
 //! A scripted terminal: the test feeds output and ends the child; no process runs.
 
-#![allow(dead_code, reason = "each test crate uses part of the fake")]
-
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::mpsc::{Receiver, SendError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ob_pty::{Control, ExitInfo, PtyBackend, PtyError, Signal, Size, SpawnSpec, Spawned, Waiter};
+use ob_pty::{Backend, Control, ExitInfo, Signal, Size, Spawn, Spawned, Waiter, error};
 
 pub(crate) struct Fake {
     pub(crate) out: Option<Sender<Vec<u8>>>,
@@ -17,31 +16,27 @@ pub(crate) struct Fake {
 }
 
 impl Fake {
-    pub(crate) fn emit(&self, bytes: &[u8]) {
-        if let Some(out) = &self.out {
-            out.send(bytes.to_vec()).expect("pump is reading");
-        }
+    pub(crate) fn emit(&self, bytes: &[u8]) -> Result<(), SendError<Vec<u8>>> {
+        self.out
+            .as_ref()
+            .map_or(Ok(()), |out| out.send(bytes.to_vec()))
     }
 
     /// The child exits but a descendant still holds the terminal: the output stream stays open.
-    pub(crate) fn exit_leaving_stream_open(&self, code: i32) {
-        self.exit
-            .send(ExitInfo {
-                code: Some(code),
-                signal: None,
-            })
-            .expect("waiter is waiting");
+    pub(crate) fn exit_leaving_stream_open(&self, code: i32) -> Result<(), SendError<ExitInfo>> {
+        self.exit.send(ExitInfo {
+            code: Some(code),
+            signal: None,
+        })
     }
 
     /// The child exits: the output stream ends, then the wait returns.
-    pub(crate) fn finish(&mut self, code: i32) {
+    pub(crate) fn finish(&mut self, code: i32) -> Result<(), SendError<ExitInfo>> {
         self.out = None;
-        self.exit
-            .send(ExitInfo {
-                code: Some(code),
-                signal: None,
-            })
-            .expect("waiter is waiting");
+        self.exit.send(ExitInfo {
+            code: Some(code),
+            signal: None,
+        })
     }
 }
 
@@ -55,16 +50,17 @@ impl Read for Pipe {
                 Err(_) => return Ok(0),
             }
         }
-        let n = self.1.len().min(buf.len());
-        buf[..n].copy_from_slice(&self.1[..n]);
-        self.1.drain(..n);
+        let len = self.1.len().min(buf.len());
+        for (slot, byte) in buf.iter_mut().zip(self.1.drain(..len)) {
+            *slot = byte;
+        }
 
-        Ok(n)
+        Ok(len)
     }
 }
 
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().expect("lock")
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct Sink(Arc<Mutex<Vec<u8>>>);
@@ -86,12 +82,12 @@ struct Ctl {
 }
 
 impl Control for Ctl {
-    fn resize(&self, size: Size) -> Result<(), PtyError> {
+    fn resize(&self, size: Size) -> Result<(), error::Failure> {
         locked(&self.sizes).push(size);
         Ok(())
     }
 
-    fn signal(&self, signal: Signal) -> Result<(), PtyError> {
+    fn signal(&self, signal: Signal) -> Result<(), error::Failure> {
         locked(&self.signals).push(signal);
         Ok(())
     }
@@ -116,12 +112,12 @@ pub(crate) struct FakePty {
 
 impl FakePty {
     pub(crate) fn take(&self) -> Fake {
-        self.made.lock().expect("lock").remove(0)
+        locked(&self.made).remove(0)
     }
 }
 
-impl PtyBackend for FakePty {
-    fn spawn(&self, _spec: &SpawnSpec, _size: Size) -> Result<Spawned, PtyError> {
+impl Backend for FakePty {
+    fn spawn(&self, _spec: &Spawn, _size: Size) -> Result<Spawned, error::Failure> {
         let (out, rx) = channel();
         let (exit, exit_rx) = channel();
         let written = Arc::new(Mutex::new(Vec::new()));
@@ -145,10 +141,10 @@ impl PtyBackend for FakePty {
     }
 }
 
-pub(crate) fn spec() -> SpawnSpec {
-    SpawnSpec {
+pub(crate) fn spec() -> Spawn {
+    Spawn {
         argv: vec!["claude".into()],
-        env: Default::default(),
+        env: BTreeMap::new(),
         cwd: "/".into(),
     }
 }

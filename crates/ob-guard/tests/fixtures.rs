@@ -5,43 +5,46 @@ use std::path::Path;
 
 use ob_guard::config::Deny;
 use ob_guard::gh_nudge::Nudge;
-use ob_guard::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
-use ob_proto::hook::HookInput;
+use ob_guard::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
+use ob_proto::hook;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
 
-fn strings(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array).map_or_else(Vec::new, |l| {
-        l.iter()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect()
-    })
+fn strings(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .map_or_else(Vec::new, |list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
 }
 
-fn ctx_of(c: &Value, store_dir: &Path) -> Ctx {
-    let text = |k: &str| {
-        c.get(k)
+fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
+    let text = |key: &str| {
+        ctx_json
+            .get(key)
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned()
     };
-    let extra = c.get("extra");
+    let extra = ctx_json.get("extra");
     let deny = extra
-        .and_then(|e| e.get("deny"))
+        .and_then(|err| err.get("deny"))
         .and_then(Value::as_array)
-        .map_or_else(Vec::new, |l| {
-            l.iter()
-                .map(|d| Deny {
-                    regex: text_of(d, "regex"),
-                    flags: text_of(d, "flags"),
-                    reason: text_of(d, "reason"),
+        .map_or_else(Vec::new, |list| {
+            list.iter()
+                .map(|dep| Deny {
+                    regex: text_of(dep, "regex"),
+                    flags: text_of(dep, "flags"),
+                    reason: text_of(dep, "reason"),
                 })
                 .collect()
         });
-    let native = match c
+    let native = match ctx_json
         .get("native")
-        .and_then(|n| n.get("mode"))
+        .and_then(|name| name.get("mode"))
         .and_then(Value::as_str)
     {
         Some("nudge") => NativeMode::Nudge,
@@ -53,32 +56,46 @@ fn ctx_of(c: &Value, store_dir: &Path) -> Ctx {
         root: text("root").into(),
         ws: text("ws"),
         home: text("home").into(),
-        read_paths: strings(extra.and_then(|e| e.get("readPaths"))),
+        read_paths: strings(extra.and_then(|err| err.get("readPaths"))),
         read_root_config: extra
-            .and_then(|e| e.get("readRootConfig"))
+            .and_then(|err| err.get("readRootConfig"))
             .and_then(Value::as_bool),
-        review: c.get("review").and_then(Value::as_bool).unwrap_or(false),
+        setting: Setting::from(
+            ctx_json
+                .get("review")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        ),
         deny,
-        require_check: strings(extra.and_then(|e| e.get("requireCheck"))),
-        require_check_scripts: strings(extra.and_then(|e| e.get("requireCheckScripts"))),
-        check_wake: c.get("checkWake").and_then(Value::as_bool).unwrap_or(false),
-        repos: c.get("repos").map(|r| strings(Some(r))),
-        native,
-        native_allow: strings(c.get("native").and_then(|n| n.get("allow"))),
-        native_loaded: c
-            .get("native")
-            .and_then(|n| n.get("loaded"))
+        require_check: strings(extra.and_then(|err| err.get("requireCheck"))),
+        require_check_scripts: strings(extra.and_then(|err| err.get("requireCheckScripts"))),
+        check_wake: ctx_json
+            .get("checkWake")
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        gh_nudge: c.get("ghNudge").map_or(GhNudge::Off, |g| {
+        repos: ctx_json.get("repos").map(|rule| strings(Some(rule))),
+        native,
+        native_allow: strings(ctx_json.get("native").and_then(|name| name.get("allow"))),
+        native_loaded: ctx_json
+            .get("native")
+            .and_then(|name| name.get("loaded"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        gh_nudge: ctx_json.get("ghNudge").map_or(GhNudge::Off, |nudge| {
             GhNudge::Record(Nudge {
                 dir: store_dir.to_path_buf(),
-                window_ms: g["windowMs"].as_u64().unwrap_or_default(),
-                now_ms: g["now"].as_u64().unwrap_or_default(),
+                window_ms: nudge
+                    .get("windowMs")
+                    .and_then(Value::as_u64)
+                    .unwrap_or_default(),
+                now_ms: nudge.get("now").and_then(Value::as_u64).unwrap_or_default(),
             })
         }),
-        ship_ask: c.get("shipAsk").and_then(Value::as_bool).unwrap_or(false),
-        agent: if c.get("agent").and_then(Value::as_str) == Some("agy") {
+        ship_ask: ctx_json
+            .get("shipAsk")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        agent: if ctx_json.get("agent").and_then(Value::as_str) == Some("agy") {
             Agent::Agy
         } else {
             Agent::Claude
@@ -86,11 +103,50 @@ fn ctx_of(c: &Value, store_dir: &Path) -> Ctx {
     }
 }
 
-fn text_of(v: &Value, key: &str) -> String {
-    v.get(key)
+fn text_of(value: &Value, key: &str) -> String {
+    value
+        .get(key)
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()
+}
+
+/// The verdict a case expects, or why the case is malformed.
+fn expected_verdict(case: &Value, name: &str) -> Result<Verdict, String> {
+    let expect = case.get("expect");
+    let text = |key: &str| {
+        expect
+            .and_then(|found| found.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("{name}: expect.{key} is not a string"))
+    };
+
+    match expect
+        .and_then(|found| found.get("verdict"))
+        .and_then(Value::as_str)
+    {
+        Some("allow") => Ok(Verdict::Allow),
+        Some("nudge") => text("context").map(Verdict::Advice),
+        Some("block") => text("reason").map(Verdict::Block),
+        other => Err(format!("{name}: unexpected verdict {other:?}")),
+    }
+}
+
+/// How the gh-read record in `file` differs from what the case expects, or `None`. `seeded` is what the record held before the call.
+fn store_mismatch(case: &Value, file: &Path, seeded: Option<&str>, name: &str) -> Option<String> {
+    let after = std::fs::read_to_string(file).ok();
+    let have: Option<Value> = after
+        .as_deref()
+        .map(|tail| serde_json::from_str(tail).unwrap_or(Value::Null));
+    let want_store = match case.get("store") {
+        None | Some(Value::Null) => {
+            seeded.map(|tail| serde_json::from_str(tail).unwrap_or(Value::Null))
+        }
+        Some(value) => Some(value.clone()),
+    };
+
+    (have != want_store).then(|| format!("{name}: store want {want_store:?}, got {have:?}"))
 }
 
 #[test]
@@ -102,7 +158,7 @@ fn replays_the_typescript_verdicts() {
     for entry in std::fs::read_dir(fixture("guard")).unwrap() {
         let case = read_json(&entry.unwrap().path()).unwrap();
         let name = case["name"].as_str().unwrap_or_default().to_owned();
-        let input: HookInput = serde_json::from_value(case["input"].clone()).unwrap();
+        let input: hook::Input = serde_json::from_value(case["input"].clone()).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("ws1.json");
         let seeded = case["ctx"]["ghNudge"].get("store").map(Value::to_string);
@@ -112,34 +168,19 @@ fn replays_the_typescript_verdicts() {
         }
 
         let got = check(&input, &ctx_of(&case["ctx"], dir.path()));
-        let want = match case["expect"]["verdict"].as_str() {
-            Some("allow") => Verdict::Allow,
-            Some("nudge") => {
-                Verdict::Advice(case["expect"]["context"].as_str().unwrap().to_owned())
-            }
-            Some("block") => Verdict::Block(case["expect"]["reason"].as_str().unwrap().to_owned()),
-            other => panic!("{name}: unexpected verdict {other:?}"),
-        };
+        let want = expected_verdict(&case, &name);
 
         judged += 1;
 
-        if got != want {
-            wrong.push(format!("{name}: want {want:?}, got {got:?}"));
+        match want {
+            Ok(want) if got == want => {}
+            Ok(want) => wrong.push(format!("{name}: want {want:?}, got {got:?}")),
+            Err(problem) => wrong.push(problem),
         }
 
         if case.get("store").is_some() {
-            let after = std::fs::read_to_string(&file).ok();
-            let have: Option<Value> = after.as_deref().map(|t| serde_json::from_str(t).unwrap());
-            let want_store = match &case["store"] {
-                Value::Null => seeded.as_deref().map(|t| serde_json::from_str(t).unwrap()),
-                v => Some(v.clone()),
-            };
-
             stored += 1;
-
-            if have != want_store {
-                wrong.push(format!("{name}: store want {want_store:?}, got {have:?}"));
-            }
+            wrong.extend(store_mismatch(&case, &file, seeded.as_deref(), &name));
         }
     }
 

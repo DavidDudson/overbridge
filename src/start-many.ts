@@ -26,7 +26,7 @@ export interface PressureView {
 }
 
 /** The rungs of the pressure loop's ladder, as `PressureView.level` carries them. */
-export const PressureLevel = { None: 0, Deprioritised: 1, Stopped: 2, Killed: 3 } as const;
+const PressureLevel = { None: 0, Deprioritised: 1, Stopped: 2, Killed: 3 } as const;
 
 export const calmPressure = (): PressureView => ({ level: 0, hot: 0, asleep: 0 });
 
@@ -114,86 +114,126 @@ export function parseIds(ids: readonly string[]): string[] {
  * never stops the others; the workspace it may have left half-made, if it did not exist before, is removed.
  */
 export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyOptions): Promise<Outcome[]> {
-  const before = new Set(deps.workspaces());
-  const out: Outcome[] = ids.map((id) => ({ id, status: OutcomeStatus.Skipped }));
-  const running = new Set<Promise<void>>();
-  const poll = o.pollMs ?? 1000;
-  let next = 0;
-  let waitedFrom: number | undefined;
-  let lastLaunchMs: number | undefined;
-  const staggerMs = o.staggerMs ?? 0;
-  const maxWaiting = o.maxQueueWaiting ?? 0;
-  let queueHeldFrom: number | undefined;
-
-  const launch = (i: number) => {
-    const id = ids[i]!;
-
-    const p = deps
-      .startOne(id)
-      .catch((e): StartResult => ({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : String(e) }))
-      .then((r) => {
-        try {
-          out[i] = settle(id, r, before, deps);
-        } catch (e) {
-          // an unreadable state file must cost this row, not the whole batch's outcomes
-          out[i] = { id, status: OutcomeStatus.Failed, detail: e instanceof Error ? e.message : String(e) };
-        }
-      })
-      .finally(() => running.delete(p));
-
-    running.add(p);
+  const batch: Batch = {
+    ids,
+    deps,
+    o,
+    before: new Set(deps.workspaces()),
+    out: ids.map((id) => ({ id, status: OutcomeStatus.Skipped })),
+    running: new Set<Promise<void>>(),
+    poll: o.pollMs ?? 1000,
+    next: 0,
   };
 
-  while (next < ids.length) {
-    const cap = Math.min(o.max, capFor(o.max, deps.pressure()));
+  while (batch.next < ids.length && (await turn(batch)));
 
-    if (running.size < cap) {
-      waitedFrom = undefined;
-      const gapLeftMs = lastLaunchMs === undefined ? 0 : lastLaunchMs + staggerMs - deps.now();
+  await Promise.all(batch.running);
 
-      // the gap only spaces launches out: it is not a pressure wait, and the first start never pays it
-      if (gapLeftMs > 0) {
-        await deps.sleep(Math.min(gapLeftMs, poll));
-        continue;
+  return batch.out;
+}
+
+/** The state of one `startMany` run. */
+interface Batch {
+  ids: readonly string[];
+  deps: ManyDeps;
+  o: ManyOptions;
+  before: ReadonlySet<string>;
+  out: Outcome[];
+  running: Set<Promise<void>>;
+  poll: number;
+  /** Index of the next id to launch. */
+  next: number;
+  waitedFrom?: number;
+  lastLaunchMs?: number;
+  queueHeldFrom?: number;
+}
+
+function launch(b: Batch, i: number): void {
+  const id = b.ids[i]!;
+
+  const p = b.deps
+    .startOne(id)
+    .catch((e): StartResult => ({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : String(e) }))
+    .then((r) => {
+      try {
+        b.out[i] = settle(id, r, b.before, b.deps);
+      } catch (e) {
+        // an unreadable state file must cost this row, not the whole batch's outcomes
+        b.out[i] = { id, status: OutcomeStatus.Failed, detail: e instanceof Error ? e.message : String(e) };
       }
+    })
+    .finally(() => b.running.delete(p));
 
-      // a deep check queue holds the next launch (never the first), up to waitMs, then the batch goes on: this is courtesy, not a gate
-      if (maxWaiting > 0 && lastLaunchMs !== undefined && deps.queueWaiting) {
-        const waiting = deps.queueWaiting();
+  b.running.add(p);
+}
 
-        queueHeldFrom ??= deps.now();
+/** One pass of the scheduling loop; false once the rest were skipped. */
+async function turn(b: Batch): Promise<boolean> {
+  const cap = Math.min(b.o.max, capFor(b.o.max, b.deps.pressure()));
 
-        if (waiting > maxWaiting && deps.now() - queueHeldFrom < o.waitMs) {
-          await deps.sleep(poll);
-          continue;
-        }
-      }
+  if (b.running.size < cap) {
+    await admit(b);
 
-      queueHeldFrom = undefined;
-      lastLaunchMs = deps.now();
-      launch(next++);
-      continue;
-    }
-
-    if (running.size > 0) {
-      await Promise.race([...running, deps.sleep(poll)]);
-      continue;
-    }
-
-    // nothing running and the machine says wait
-    waitedFrom ??= deps.now();
-
-    if (deps.now() - waitedFrom >= o.waitMs) {
-      for (let i = next; i < ids.length; i++) out[i] = { id: ids[i]!, status: OutcomeStatus.Skipped, detail: "machine under pressure; not started" };
-      break;
-    }
-
-    await deps.sleep(poll);
+    return true;
   }
 
-  await Promise.all(running);
+  if (b.running.size > 0) {
+    await Promise.race([...b.running, b.deps.sleep(b.poll)]);
 
-  return out;
+    return true;
+  }
+
+  return waitForPressure(b);
+}
+
+/** Launch the next id, or sleep when the stagger gap or a deep check queue says to hold it. */
+async function admit(b: Batch): Promise<void> {
+  b.waitedFrom = undefined;
+  const gapLeftMs = b.lastLaunchMs === undefined ? 0 : b.lastLaunchMs + (b.o.staggerMs ?? 0) - b.deps.now();
+
+  // the gap only spaces launches out: it is not a pressure wait, and the first start never pays it
+  if (gapLeftMs > 0) {
+    await b.deps.sleep(Math.min(gapLeftMs, b.poll));
+
+    return;
+  }
+
+  if (await holdForQueue(b)) return;
+
+  b.queueHeldFrom = undefined;
+  b.lastLaunchMs = b.deps.now();
+  launch(b, b.next++);
+}
+
+/** A deep check queue holds the next launch (never the first), up to waitMs, then the batch goes on: this is courtesy, not a gate. True when it held. */
+async function holdForQueue(b: Batch): Promise<boolean> {
+  const maxWaiting = b.o.maxQueueWaiting ?? 0;
+
+  if (maxWaiting <= 0 || b.lastLaunchMs === undefined || !b.deps.queueWaiting) return false;
+  const waiting = b.deps.queueWaiting();
+
+  b.queueHeldFrom ??= b.deps.now();
+
+  if (waiting <= maxWaiting || b.deps.now() - b.queueHeldFrom >= b.o.waitMs) return false;
+
+  await b.deps.sleep(b.poll);
+
+  return true;
+}
+
+/** Nothing running and the machine says wait: sleep, or skip the rest once `waitMs` is up (false). */
+async function waitForPressure(b: Batch): Promise<boolean> {
+  b.waitedFrom ??= b.deps.now();
+
+  if (b.deps.now() - b.waitedFrom >= b.o.waitMs) {
+    for (let i = b.next; i < b.ids.length; i++) b.out[i] = { id: b.ids[i]!, status: OutcomeStatus.Skipped, detail: "machine under pressure; not started" };
+
+    return false;
+  }
+
+  await b.deps.sleep(b.poll);
+
+  return true;
 }
 
 function settle(id: string, r: StartResult, before: ReadonlySet<string>, deps: ManyDeps): Outcome {

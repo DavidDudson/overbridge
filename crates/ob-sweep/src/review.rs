@@ -45,11 +45,13 @@ pub struct ReviewRows {
 }
 
 /// The key a review request goes by in `State.review_dismissed` and when matching a request to its environment.
+#[must_use]
 pub fn review_key(slug: &str, pr: u64) -> String {
     format!("{}#{pr}", slug.to_lowercase())
 }
 
 /// The workspace of a review environment.
+#[must_use]
 pub fn review_ws_name(repo: &str, pr: u64) -> String {
     format!("review-{repo}-{pr}")
 }
@@ -80,19 +82,20 @@ pub struct ReviewPlan {
     pub finish: Vec<String>,
 }
 
-fn is_done(status: &EnvStatus) -> bool {
+const fn is_done(status: &EnvStatus) -> bool {
     matches!(status, EnvStatus::Posted | EnvStatus::Approved)
 }
 
 /// What one tick should do, from the request list and the state. An environment being removed or iceboxed counts as none.
 pub fn review_plan(
     read: &ReviewRows,
-    state: &State,
-    config: &ReviewEnvConfig,
+    tick: &ReviewTick<'_>,
     repo_of: impl Fn(&str) -> Option<String>,
-    now: u64,
     alive: &impl Fn(u64) -> bool,
 ) -> ReviewPlan {
+    let ReviewTick {
+        state, config, now, ..
+    } = *tick;
     let mut plan = ReviewPlan::default();
     if !config.enabled {
         return plan;
@@ -100,8 +103,10 @@ pub fn review_plan(
     let live: Vec<(&String, &ReviewEnv)> = state
         .workspaces
         .iter()
-        .filter(|(_, w)| w.iceboxed.is_none() && !is_removing(w, now, alive))
-        .filter_map(|(ws, w)| w.review.as_ref().map(|r| (ws, r)))
+        .filter(|(_, workspace)| {
+            workspace.iceboxed.is_none() && !is_removing(workspace, now, alive)
+        })
+        .filter_map(|(ws, workspace)| workspace.review.as_ref().map(|review| (ws, review)))
         .collect();
     let mut by_key: BTreeMap<String, (&String, &ReviewEnv)> = BTreeMap::new();
     let mut key_order: Vec<String> = Vec::new();
@@ -112,8 +117,13 @@ pub fn review_plan(
         }
     }
     let dismissed: BTreeSet<&String> = state.review_dismissed.iter().flatten().collect();
-    let active = live.iter().filter(|(_, r)| !is_done(&r.status)).count();
-    let mut room = i128::from(config.max_active) - i128::try_from(active).unwrap_or(i128::MAX);
+    let active = live
+        .iter()
+        .filter(|(_, review)| !is_done(&review.status))
+        .count();
+    let mut room = config
+        .max_active
+        .saturating_sub(u64::try_from(active).unwrap_or(u64::MAX));
 
     for row in &read.rows {
         let key = review_key(&row.repo, row.number);
@@ -121,8 +131,8 @@ pub fn review_plan(
             let moved = row
                 .head
                 .as_deref()
-                .filter(|h| !h.is_empty())
-                .zip(review.head.as_deref().filter(|h| !h.is_empty()))
+                .filter(|head| !head.is_empty())
+                .zip(review.head.as_deref().filter(|head| !head.is_empty()))
                 .filter(|(now_head, then)| now_head != then);
             if let (EnvStatus::Ready, Some((head, _))) = (&review.status, moved) {
                 plan.refresh.push(ReviewRefresh {
@@ -143,7 +153,7 @@ pub fn review_plan(
             || dismissed.contains(&key)
             || state.workspaces.contains_key(&ws)
             || team_only
-            || room <= 0
+            || room == 0
         {
             continue;
         }
@@ -152,14 +162,14 @@ pub fn review_plan(
             repo,
             ws,
         });
-        room -= 1;
+        room = room.saturating_sub(1);
     }
 
     if read.complete {
         let listed: BTreeSet<String> = read
             .rows
             .iter()
-            .map(|r| review_key(&r.repo, r.number))
+            .map(|review| review_key(&review.repo, review.number))
             .collect();
         plan.finish = key_order
             .iter()
@@ -173,6 +183,7 @@ pub fn review_plan(
 }
 
 /// What the agent in a new review environment is told.
+#[must_use]
 pub fn review_prompt(url: &str) -> String {
     format!(
         "Review environment for {url}. This is someone else's PR: run /overbridge-review:mob-review in hold mode. \
@@ -183,6 +194,7 @@ pub fn review_prompt(url: &str) -> String {
 }
 
 /// What a running environment's agent is told when its PR head moved.
+#[must_use]
 pub fn refresh_prompt(head: &str, pr: u64) -> String {
     let short: String = head.chars().take(8).collect();
     format!(
@@ -193,13 +205,29 @@ pub fn refresh_prompt(head: &str, pr: u64) -> String {
 
 /// What one review tick does in the world.
 pub trait ReviewPort {
-    /// Create the workspace on the PR's branch and start its agent with `prompt`; fails when it cannot, having undone what it did.
+    /// Create the workspace on the PR's branch and start its agent with `prompt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the workspace or its agent cannot be started, having undone what it did.
     fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError>;
     /// Tell a running environment's agent `prompt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the agent cannot be told.
     fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError>;
     /// Record that `ws` is preparing feedback for PR head `head`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the record cannot be written.
     fn mark_preparing(&self, ws: &str, head: &str) -> Result<(), PortError>;
     /// Start removing `ws`; the refusal, or none once it is under way.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the removal cannot be started.
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError>;
     /// The tab in view.
     fn focused(&self) -> Option<String>;
@@ -244,35 +272,35 @@ pub fn review_tick(
     let Some(read) = tick.rows.filter(|_| tick.config.enabled) else {
         return report;
     };
-    let plan = review_plan(read, tick.state, tick.config, repo_of, tick.now, alive);
+    let plan = review_plan(read, tick, repo_of, alive);
 
-    for o in &plan.open {
-        match port.open(o, &review_prompt(&o.row.url)) {
-            Ok(()) => report.opened.push(o.ws.clone()),
-            Err(e) => {
+    for open in &plan.open {
+        match port.open(open, &review_prompt(&open.row.url)) {
+            Ok(()) => report.opened.push(open.ws.clone()),
+            Err(err) => {
                 report
                     .log
-                    .push(format!("review: could not open {}: {e}", o.ws));
+                    .push(format!("review: could not open {}: {err}", open.ws));
                 report.failed.push(ReviewFailure {
-                    ws: o.ws.clone(),
-                    error: e.to_string(),
+                    ws: open.ws.clone(),
+                    error: err.to_string(),
                 });
             }
         }
     }
-    for r in &plan.refresh {
+    for review in &plan.refresh {
         let told = port
-            .tell(&r.ws, &refresh_prompt(&r.head, r.pr))
-            .and_then(|()| port.mark_preparing(&r.ws, &r.head));
+            .tell(&review.ws, &refresh_prompt(&review.head, review.pr))
+            .and_then(|()| port.mark_preparing(&review.ws, &review.head));
         match told {
-            Ok(()) => report.refreshed.push(r.ws.clone()),
-            Err(e) => {
+            Ok(()) => report.refreshed.push(review.ws.clone()),
+            Err(err) => {
                 report
                     .log
-                    .push(format!("review: could not tell {}: {e}", r.ws));
+                    .push(format!("review: could not tell {}: {err}", review.ws));
                 report.failed.push(ReviewFailure {
-                    ws: r.ws.clone(),
-                    error: e.to_string(),
+                    ws: review.ws.clone(),
+                    error: err.to_string(),
                 });
             }
         }
@@ -282,7 +310,7 @@ pub fn review_tick(
         if focused.as_deref() == Some(ws.as_str()) {
             continue;
         }
-        if let Some(why) = port.remove(ws).unwrap_or_else(|e| Some(e.to_string())) {
+        if let Some(why) = port.remove(ws).unwrap_or_else(|err| Some(err.to_string())) {
             report.log.push(why);
         } else {
             report
@@ -295,6 +323,7 @@ pub fn review_tick(
 }
 
 /// The reviews list when young enough to act on; a list as long as the page size may be cut off, so it never proves a request gone.
+#[must_use]
 pub fn fresh_review_rows(
     at: Option<u64>,
     failed: bool,
@@ -327,59 +356,70 @@ mod tests {
         }
     }
 
-    fn row(n: u64) -> ReviewRow {
+    fn row(number: u64) -> ReviewRow {
         ReviewRow {
             repo: "acme/app".into(),
-            number: n,
-            url: format!("https://github.com/acme/app/pull/{n}"),
+            number,
+            url: format!("https://github.com/acme/app/pull/{number}"),
             draft: false,
-            head: Some(format!("h{n}")),
+            head: Some(format!("h{number}")),
             group: Some("direct".into()),
         }
     }
 
-    fn env(status: &str, n: u64, head: &str) -> Value {
-        json!({ "created": "x", "repos": {}, "review": { "slug": "acme/app", "pr": n, "status": status, "head": head, "since": "x" } })
+    fn env(status: &str, number: u64, head: &str) -> Value {
+        json!({ "created": "x", "repos": {}, "review": { "slug": "acme/app", "pr": number, "status": status, "head": head, "since": "x" } })
     }
 
     fn state(workspaces: Value, extra: Value) -> State {
-        let mut v = json!({ "version": 1 });
-        if let (Some(b), Value::Object(o)) = (v.as_object_mut(), extra) {
-            b.insert("workspaces".to_owned(), workspaces);
-            b.extend(o);
+        let mut value = json!({ "version": 1 });
+        if let (Some(base), Value::Object(open)) = (value.as_object_mut(), extra) {
+            base.insert("workspaces".to_owned(), workspaces);
+            base.extend(open);
         }
-        serde_json::from_value(v).expect("a state")
+        serde_json::from_value(value).expect("a state")
     }
 
     fn repo_of(slug: &str) -> Option<String> {
         (slug == "acme/app").then(|| "app".to_owned())
     }
 
-    fn plan(rows: Vec<ReviewRow>, s: &State, cfg: &ReviewEnvConfig, complete: bool) -> ReviewPlan {
+    fn plan(
+        rows: Vec<ReviewRow>,
+        snapshot: &State,
+        cfg: &ReviewEnvConfig,
+        complete: bool,
+    ) -> ReviewPlan {
         review_plan(
             &ReviewRows { rows, complete },
-            s,
-            cfg,
+            &ReviewTick {
+                config: cfg,
+                state: snapshot,
+                rows: None,
+                now: NOW,
+            },
             repo_of,
-            NOW,
             &|_| true,
         )
     }
 
-    fn opened(p: &ReviewPlan) -> Vec<u64> {
-        p.open.iter().map(|o| o.row.number).collect()
+    fn opened(plan: &ReviewPlan) -> Vec<u64> {
+        plan.open.iter().map(|open| open.row.number).collect()
     }
 
     #[test]
     fn one_environment_per_new_direct_request() {
-        let p = plan(
+        let plan = plan(
             vec![row(1), row(2)],
             &state(json!({}), json!({})),
             &config(),
             true,
         );
         assert_eq!(
-            p.open.iter().map(|o| o.ws.as_str()).collect::<Vec<_>>(),
+            plan.open
+                .iter()
+                .map(|open| open.ws.as_str())
+                .collect::<Vec<_>>(),
             vec!["review-app-1", "review-app-2"]
         );
         assert_eq!(review_ws_name("app", 7), "review-app-7");
@@ -387,7 +427,7 @@ mod tests {
 
     #[test]
     fn drafts_teams_unknown_repos_and_dismissed_are_skipped() {
-        let s = state(
+        let snapshot = state(
             json!({}),
             json!({ "reviewDismissed": [review_key("acme/app", 4)] }),
         );
@@ -406,7 +446,7 @@ mod tests {
             },
             row(4),
         ];
-        assert_eq!(plan(rows, &s, &config(), true).open, vec![]);
+        assert_eq!(plan(rows, &snapshot, &config(), true).open, vec![]);
     }
 
     #[test]
@@ -453,7 +493,7 @@ mod tests {
 
     #[test]
     fn open_environments_are_capped_and_done_ones_do_not_count() {
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-1": env("ready", 1, "h1"), "review-app-2": env("posted", 2, "h2") }),
             json!({}),
         );
@@ -462,27 +502,32 @@ mod tests {
             ..config()
         };
         assert_eq!(
-            opened(&plan(vec![row(1), row(2), row(3), row(4)], &s, &cfg, true)),
+            opened(&plan(
+                vec![row(1), row(2), row(3), row(4)],
+                &snapshot,
+                &cfg,
+                true
+            )),
             vec![3]
         );
     }
 
     #[test]
     fn a_pr_with_an_environment_is_never_reopened() {
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-1": env("preparing", 1, "h1") }),
             json!({}),
         );
-        assert_eq!(plan(vec![row(1)], &s, &config(), true).open, vec![]);
+        assert_eq!(plan(vec![row(1)], &snapshot, &config(), true).open, vec![]);
     }
 
     #[test]
     fn a_name_already_taken_is_not_opened_over() {
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-1": { "created": "x", "repos": {} } }),
             json!({}),
         );
-        assert_eq!(plan(vec![row(1)], &s, &config(), true).open, vec![]);
+        assert_eq!(plan(vec![row(1)], &snapshot, &config(), true).open, vec![]);
     }
 
     #[test]
@@ -491,7 +536,7 @@ mod tests {
         frozen["iceboxed"] = json!({ "since": "x" });
         let mut going = env("ready", 2, "h2");
         going["removing"] = json!({ "since": "2027-01-15T07:59:59Z", "pid": 5 });
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-1": frozen, "review-app-2": going }),
             json!({}),
         );
@@ -505,18 +550,18 @@ mod tests {
                 ..row(2)
             },
         ];
-        assert_eq!(plan(rows, &s, &config(), true).refresh, vec![]);
+        assert_eq!(plan(rows, &snapshot, &config(), true).refresh, vec![]);
     }
 
     #[test]
     fn a_ready_environment_whose_head_moved_is_refreshed_not_a_preparing_one() {
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-1": env("ready", 1, "old"), "review-app-2": env("preparing", 2, "old") }),
             json!({}),
         );
-        let p = plan(vec![row(1), row(2)], &s, &config(), true);
+        let plan = plan(vec![row(1), row(2)], &snapshot, &config(), true);
         assert_eq!(
-            p.refresh,
+            plan.refresh,
             vec![ReviewRefresh {
                 ws: "review-app-1".into(),
                 head: "h1".into(),
@@ -535,12 +580,12 @@ mod tests {
         #[case] complete: bool,
         #[case] want: Vec<&str>,
     ) {
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-1": env("posted", 1, "h1"), "review-app-2": env("ready", 2, "h2") }),
             json!({}),
         );
         let rows = listed.into_iter().map(row).collect();
-        assert_eq!(plan(rows, &s, &config(), complete).finish, want);
+        assert_eq!(plan(rows, &snapshot, &config(), complete).finish, want);
     }
 
     #[test]
@@ -565,10 +610,10 @@ mod tests {
         #[case] complete: Option<bool>,
     ) {
         let rows = (0..len)
-            .map(|n| row(u64::try_from(n).expect("small")))
+            .map(|number| row(u64::try_from(number).expect("small")))
             .collect();
         assert_eq!(
-            fresh_review_rows(at, failed, rows, NOW).map(|r| r.complete),
+            fresh_review_rows(at, failed, rows, NOW).map(|review| review.complete),
             complete
         );
     }
@@ -582,13 +627,15 @@ mod tests {
     }
 
     impl ReviewPort for Fake {
-        fn open(&self, o: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
-            if o.row.number == 9 {
+        fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError> {
+            if open.row.number == 9 {
                 return Err(PortError::new("boom"));
             }
-            self.calls
-                .borrow_mut()
-                .push(format!("open {} {}", o.ws, prompt.contains(&o.row.url)));
+            self.calls.borrow_mut().push(format!(
+                "open {} {}",
+                open.ws,
+                prompt.contains(&open.row.url)
+            ));
             Ok(())
         }
         fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
@@ -611,7 +658,7 @@ mod tests {
             self.calls.borrow_mut().push(format!("remove {ws}"));
             Ok(self
                 .refuse
-                .filter(|r| ws.ends_with(r))
+                .filter(|review| ws.ends_with(review))
                 .map(|_| "has unpushed work".to_owned()))
         }
         fn focused(&self) -> Option<String> {
@@ -619,12 +666,12 @@ mod tests {
         }
     }
 
-    fn tick(s: &State, rows: Option<&ReviewRows>, port: &Fake) -> ReviewReport {
+    fn tick(snapshot: &State, rows: Option<&ReviewRows>, port: &Fake) -> ReviewReport {
         let cfg = config();
         review_tick(
             &ReviewTick {
                 config: &cfg,
-                state: s,
+                state: snapshot,
                 rows,
                 now: NOW,
             },
@@ -636,7 +683,7 @@ mod tests {
 
     #[test]
     fn the_tab_in_view_is_not_removed_and_a_refusal_is_not_counted() {
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-5": env("approved", 5, "h5"), "review-app-6": env("posted", 6, "h6") }),
             json!({}),
         );
@@ -649,15 +696,15 @@ mod tests {
             refuse: Some("6"),
             ..Fake::default()
         };
-        let r = tick(&s, Some(&rows), &port);
-        assert_eq!(r.removed, Vec::<String>::new());
-        assert_eq!(r.log, vec!["has unpushed work"]);
+        let review = tick(&snapshot, Some(&rows), &port);
+        assert_eq!(review.removed, Vec::<String>::new());
+        assert_eq!(review.log, vec!["has unpushed work"]);
         assert_eq!(*port.calls.borrow(), vec!["remove review-app-6"]);
     }
 
     #[test]
     fn a_failed_tell_is_reported_and_the_environment_is_not_marked() {
-        let s = state(json!({ "review-app-1": env("ready", 1, "old") }), json!({}));
+        let snapshot = state(json!({ "review-app-1": env("ready", 1, "old") }), json!({}));
         let rows = ReviewRows {
             rows: vec![ReviewRow {
                 head: Some("h1new".into()),
@@ -669,16 +716,19 @@ mod tests {
             fail_tell: true,
             ..Fake::default()
         };
-        let r = tick(&s, Some(&rows), &port);
-        assert_eq!(r.refreshed, Vec::<String>::new());
+        let review = tick(&snapshot, Some(&rows), &port);
+        assert_eq!(review.refreshed, Vec::<String>::new());
         assert_eq!(
-            r.failed,
+            review.failed,
             vec![ReviewFailure {
                 ws: "review-app-1".into(),
                 error: "no tab".into()
             }]
         );
-        assert_eq!(r.log, vec!["review: could not tell review-app-1: no tab"]);
+        assert_eq!(
+            review.log,
+            vec!["review: could not tell review-app-1: no tab"]
+        );
         assert_eq!(*port.calls.borrow(), Vec::<String>::new());
     }
 
@@ -694,7 +744,7 @@ mod tests {
 
     #[test]
     fn opens_refreshes_and_removes_and_one_failed_open_does_not_stop_the_rest() {
-        let s = state(
+        let snapshot = state(
             json!({ "review-app-1": env("ready", 1, "old"), "review-app-5": env("approved", 5, "h5") }),
             json!({}),
         );
@@ -710,17 +760,17 @@ mod tests {
             complete: true,
         };
         let port = Fake::default();
-        let r = tick(&s, Some(&rows), &port);
-        assert_eq!(r.opened, vec!["review-app-2"]);
+        let review = tick(&snapshot, Some(&rows), &port);
+        assert_eq!(review.opened, vec!["review-app-2"]);
         assert_eq!(
-            r.failed,
+            review.failed,
             vec![ReviewFailure {
                 ws: "review-app-9".into(),
                 error: "boom".into()
             }]
         );
-        assert_eq!(r.refreshed, vec!["review-app-1"]);
-        assert_eq!(r.removed, vec!["review-app-5"]);
+        assert_eq!(review.refreshed, vec!["review-app-1"]);
+        assert_eq!(review.removed, vec!["review-app-5"]);
         assert_eq!(
             *port.calls.borrow(),
             vec![

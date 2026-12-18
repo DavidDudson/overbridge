@@ -1,4 +1,6 @@
-//! The usage series: after each usage pass, one record per workspace and one for the machine in
+//! The usage series.
+//!
+//! After each usage pass, one record per workspace and one for the machine in
 //! `<meta>/usage-history`, plus Claude's usage limits when the statusline wrote new ones. Ports `src/usage-record.ts`,
 //! the recording half of `src/usage-series.ts` and `src/machine-load.ts`. Linux only: off Linux the machine cannot be
 //! read, so nothing is recorded.
@@ -10,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use ob_history::num::{js_number, round_js};
 use ob_history::store::file_for;
-use ob_proc::usage::{GroupKind, UsageSnapshot};
+use ob_proc::usage::{self, GroupKind};
 use serde::{Deserialize, Serialize};
 
 /// `USAGE_PASS_MS`.
@@ -63,19 +65,19 @@ pub struct MachineRaw {
 /// `cpu  user nice system idle iowait irq softirq steal ...` of /proc/stat.
 #[must_use]
 pub fn parse_proc_stat(text: &str) -> Option<CpuTimes> {
-    let line = text.lines().find(|l| l.starts_with("cpu "))?;
-    let f: Vec<f64> = line
+    let line = text.lines().find(|item| item.starts_with("cpu "))?;
+    let file: Vec<f64> = line
         .split_whitespace()
         .skip(1)
         .map(str::parse)
         .collect::<Result<_, _>>()
         .ok()?;
-    if f.len() < 4 {
+    if file.len() < 4 {
         return None;
     }
-    let idle = f.get(3).copied().unwrap_or(0.0) + f.get(4).copied().unwrap_or(0.0);
+    let idle = file.get(3).copied().unwrap_or(0.0) + file.get(4).copied().unwrap_or(0.0);
     // guest time is already inside user and nice
-    let total: f64 = f.iter().take(8).sum();
+    let total: f64 = file.iter().take(8).sum();
     Some(CpuTimes {
         busy: total - idle,
         total,
@@ -85,8 +87,8 @@ pub fn parse_proc_stat(text: &str) -> Option<CpuTimes> {
 /// One `Key:   value kB` line of /proc/meminfo.
 #[must_use]
 pub fn meminfo(text: &str, key: &str) -> Option<f64> {
-    text.lines().find_map(|l| {
-        let rest = l.strip_prefix(key)?.strip_prefix(':')?;
+    text.lines().find_map(|line| {
+        let rest = line.strip_prefix(key)?.strip_prefix(':')?;
         rest.split_whitespace().next()?.parse().ok()
     })
 }
@@ -94,10 +96,10 @@ pub fn meminfo(text: &str, key: &str) -> Option<f64> {
 /// `pswpin` plus `pswpout` of /proc/vmstat.
 #[must_use]
 pub fn parse_vmstat_swap(text: &str) -> Option<f64> {
-    let get = |k: &str| {
-        text.lines().find_map(|l| {
-            let (name, v) = l.split_once(' ')?;
-            (name == k).then(|| v.parse::<f64>().ok()).flatten()
+    let get = |key: &str| {
+        text.lines().find_map(|line| {
+            let (name, value) = line.split_once(' ')?;
+            (name == key).then(|| value.parse::<f64>().ok()).flatten()
         })
     };
     Some(get("pswpin")? + get("pswpout")?)
@@ -107,8 +109,8 @@ pub fn parse_vmstat_swap(text: &str) -> Option<f64> {
 #[must_use]
 pub fn parse_pressure(text: &str) -> Option<(f64, f64)> {
     let avg = |kind: &str| {
-        text.lines().find_map(|l| {
-            let rest = l.strip_prefix(kind)?.strip_prefix(" avg10=")?;
+        text.lines().find_map(|line| {
+            let rest = line.strip_prefix(kind)?.strip_prefix(" avg10=")?;
             rest.split_whitespace().next()?.parse::<f64>().ok()
         })
     };
@@ -133,12 +135,12 @@ pub fn read_machine(now: f64) -> Option<MachineRaw> {
         mem_avail_kb: meminfo(&info, "MemAvailable")?,
         swap_total_kb: meminfo(&info, "SwapTotal").unwrap_or(0.0),
         swap_free_kb: meminfo(&info, "SwapFree").unwrap_or(0.0),
-        swap_pages: read("/proc/vmstat").and_then(|t| parse_vmstat_swap(&t)),
-        psi: pm.map(|m| Psi {
-            cpu: pc.map_or(0.0, |c| c.0),
-            memory: m.0,
-            memory_full: m.1,
-            io: pi.map_or(0.0, |i| i.0),
+        swap_pages: read("/proc/vmstat").and_then(|time| parse_vmstat_swap(&time)),
+        psi: pm.map(|item| Psi {
+            cpu: pc.map_or(0.0, |entry| entry.0),
+            memory: item.0,
+            memory_full: item.1,
+            io: pi.map_or(0.0, |index| index.0),
         }),
     })
 }
@@ -173,20 +175,20 @@ pub struct MachineSample {
 
 #[must_use]
 pub fn sample_of(now: &MachineRaw, before: Option<&MachineRaw>) -> MachineSample {
-    let total = before.map_or(0.0, |b| now.cpu.total - b.cpu.total);
+    let total = before.map_or(0.0, |right| now.cpu.total - right.cpu.total);
     let cpu_percent = before
         .filter(|_| total > 0.0)
-        .map(|b| (((now.cpu.busy - b.cpu.busy) / total) * 100.0).clamp(0.0, 100.0));
+        .map(|right| (((now.cpu.busy - right.cpu.busy) / total) * 100.0).clamp(0.0, 100.0));
     let used = if now.mem_total_kb > 0.0 {
         (now.mem_total_kb - now.mem_avail_kb) / now.mem_total_kb * 100.0
     } else {
         0.0
     };
-    let dt = before.map_or(0.0, |b| (now.at - b.at) / 1000.0);
+    let dt = before.map_or(0.0, |right| (now.at - right.at) / 1000.0);
     let swap_rate = before
         .filter(|_| dt > 0.0)
-        .and_then(|b| Some((now.swap_pages? - b.swap_pages?) / dt))
-        .map(|r| r.max(0.0));
+        .and_then(|right| Some((now.swap_pages? - right.swap_pages?) / dt))
+        .map(|reply| reply.max(0.0));
     MachineSample {
         at: now.at,
         cpu_percent,
@@ -205,9 +207,9 @@ pub fn sample_of(now: &MachineRaw, before: Option<&MachineRaw>) -> MachineSample
 
 /// `Math.round(n * 10^places) / 10^places`.
 #[must_use]
-pub fn round_to(n: f64, places: i32) -> f64 {
-    let f = 10_f64.powi(places);
-    round_js(n * f) / f
+pub fn round_to(count: f64, places: i32) -> f64 {
+    let file = 10_f64.powi(places);
+    round_js(count * file) / file
 }
 
 /// One workspace's (or orchestration tab's) processes at one moment.
@@ -250,11 +252,14 @@ pub struct MachineSampleRecord {
     pub psi_io: Option<f64>,
 }
 
-#[expect(clippy::ref_option, reason = "serde's serialize_with signature")]
-fn opt_js<S: serde::Serializer>(v: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
-    match v {
-        Some(n) => js_number(n, s),
-        None => s.serialize_none(),
+/// serde's `serialize_with` hands an `Option<f64>` field by reference; generic over `Copy + Into<Option<f64>>`.
+fn opt_js<Field: Copy + Into<Option<f64>>, State: serde::Serializer>(
+    value: &Field,
+    text: State,
+) -> Result<State::Ok, State::Error> {
+    match (*value).into() {
+        Some(count) => js_number(&count, text),
+        None => text.serialize_none(),
     }
 }
 
@@ -312,20 +317,20 @@ pub fn record_due(last_at: Option<f64>, now: f64, interval_ms: f64, pass_ms: f64
 
 /// The records of a snapshot: one per workspace or orchestration group that has processes.
 #[must_use]
-pub fn workspace_records(snapshot: &UsageSnapshot) -> Vec<(String, UsageSampleRecord)> {
+pub fn workspace_records(snapshot: &usage::Snapshot) -> Vec<(String, UsageSampleRecord)> {
     snapshot
         .groups
         .iter()
-        .filter(|g| matches!(g.kind, GroupKind::Workspace | GroupKind::Orchestration))
-        .map(|g| {
+        .filter(|guard| matches!(guard.kind, GroupKind::Workspace | GroupKind::Orchestration))
+        .map(|guard| {
             (
-                g.name.clone(),
+                guard.name.clone(),
                 UsageSampleRecord {
                     kind: "usage-sample",
                     at: snapshot.at,
-                    rss_kb: g.rss_kb,
-                    cpu: round_to(g.cpu_percent, 1),
-                    procs: g.procs,
+                    rss_kb: guard.rss_kb,
+                    cpu: round_to(guard.cpu_percent, 1),
+                    procs: guard.procs,
                 },
             )
         })
@@ -337,15 +342,15 @@ pub fn machine_record(sample: &MachineSample, load1: Option<f64>) -> MachineSamp
     MachineSampleRecord {
         kind: "machine-sample",
         at: sample.at,
-        cpu: sample.cpu_percent.map(|c| round_to(c, 1)),
-        load1: load1.map(|l| round_to(l, 2)),
+        cpu: sample.cpu_percent.map(|item| round_to(item, 1)),
+        load1: load1.map(|line| round_to(line, 2)),
         mem_used_percent: round_to(sample.mem_used_percent, 1),
         mem_avail_kb: round_js(sample.mem_avail_kb),
         mem_total_kb: round_js(sample.mem_total_kb),
         swap_used_percent: round_to(sample.swap_used_percent, 1),
-        psi_memory: sample.psi.map(|p| round_to(p.memory, 1)),
-        psi_cpu: sample.psi.map(|p| round_to(p.cpu, 1)),
-        psi_io: sample.psi.map(|p| round_to(p.io, 1)),
+        psi_memory: sample.psi.map(|entry| round_to(entry.memory, 1)),
+        psi_cpu: sample.psi.map(|entry| round_to(entry.cpu, 1)),
+        psi_io: sample.psi.map(|entry| round_to(entry.io, 1)),
     }
 }
 
@@ -357,18 +362,19 @@ pub fn limit_record(
     now: f64,
     max_age_ms: f64,
 ) -> Option<LimitSampleRecord> {
-    let l = limits.filter(|l| l.at > 0.0 && l.at <= now && now - l.at <= max_age_ms)?;
-    let open = |p: Option<LimitPoint>| {
-        p.filter(|p| p.resets_at * 1000.0 > l.at)
-            .map(|p| LimitPointOut {
-                pct: round_to(p.pct, 1),
-                resets_at: round_js(p.resets_at),
+    let line =
+        limits.filter(|line| line.at > 0.0 && line.at <= now && now - line.at <= max_age_ms)?;
+    let open = |item: Option<LimitPoint>| {
+        item.filter(|item| item.resets_at * 1000.0 > line.at)
+            .map(|item| LimitPointOut {
+                pct: round_to(item.pct, 1),
+                resets_at: round_js(item.resets_at),
             })
     };
-    let (five_hour, weekly) = (open(l.five_hour), open(l.weekly));
+    let (five_hour, weekly) = (open(line.five_hour), open(line.weekly));
     (five_hour.is_some() || weekly.is_some()).then_some(LimitSampleRecord {
         kind: "limit-sample",
-        at: l.at,
+        at: line.at,
         five_hour,
         weekly,
     })
@@ -381,7 +387,7 @@ pub fn baseline_for(
     now: f64,
     interval_ms: f64,
 ) -> Option<&MachineRaw> {
-    before.filter(|b| now > b.at && now - b.at <= interval_ms * GAP_INTERVALS)
+    before.filter(|right| now > right.at && now - right.at <= interval_ms * GAP_INTERVALS)
 }
 
 /// What the last record left behind (`<meta>/usage-record.json`).
@@ -396,6 +402,10 @@ pub struct RecordState {
 }
 
 /// Append one JSON line to `<dir>/<key>.jsonl`, cutting the file to its newest half past `max_bytes`.
+///
+/// # Errors
+///
+/// Returns `Err` when the directory cannot be created, the record cannot be serialised, or the file cannot be written, read or trimmed.
 pub fn append(
     dir: &Path,
     key: &str,
@@ -417,7 +427,7 @@ pub fn append(
         .write_all(line.as_bytes())?;
     if fs::metadata(&path)?.len() > max_bytes {
         let text = fs::read_to_string(&path)?;
-        let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+        let lines: Vec<&str> = text.lines().filter(|item| !item.is_empty()).collect();
         let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
         fs::write(&path, format!("{kept}\n"))?;
     }
@@ -434,8 +444,8 @@ pub struct RecordDeps<'a> {
 }
 
 impl std::fmt::Debug for RecordDeps<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RecordDeps")
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("RecordDeps")
             .field("interval_ms", &self.interval_ms)
             .finish_non_exhaustive()
     }
@@ -447,13 +457,17 @@ fn write_state(file: &Path, state: &RecordState) -> std::io::Result<()> {
 }
 
 /// Append this snapshot's samples when an interval has passed since the last. Returns whether it did.
-pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io::Result<bool> {
+///
+/// # Errors
+///
+/// Returns `Err` when the state file or a record cannot be written.
+pub fn record_usage(snapshot: &usage::Snapshot, deps: &RecordDeps<'_>) -> std::io::Result<bool> {
     let state_file = deps.meta.join("usage-record.json");
     let last: Option<RecordState> = fs::read_to_string(&state_file)
         .ok()
-        .and_then(|t| serde_json::from_str(&t).ok());
+        .and_then(|time| serde_json::from_str(&time).ok());
     if !record_due(
-        last.as_ref().map(|s| s.at),
+        last.as_ref().map(|text| text.at),
         snapshot.at,
         deps.interval_ms,
         USAGE_PASS_MS,
@@ -471,7 +485,7 @@ pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io:
     );
     let fresh = limit
         .as_ref()
-        .filter(|l| Some(l.at) != last.as_ref().and_then(|s| s.limits_at));
+        .filter(|line| Some(line.at) != last.as_ref().and_then(|text| text.limits_at));
     let dir = history_dir(deps.meta);
     // state first: a failing append then loses a sample instead of repeating it every pass
     write_state(
@@ -480,12 +494,12 @@ pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io:
             at: snapshot.at,
             raw: Some(raw),
             limits_at: fresh
-                .map(|l| l.at)
-                .or_else(|| last.as_ref().and_then(|s| s.limits_at)),
+                .map(|line| line.at)
+                .or_else(|| last.as_ref().and_then(|text| text.limits_at)),
         },
     )?;
     let baseline = baseline_for(
-        last.as_ref().and_then(|s| s.raw.as_ref()),
+        last.as_ref().and_then(|text| text.raw.as_ref()),
         snapshot.at,
         deps.interval_ms,
     );
@@ -496,8 +510,8 @@ pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io:
         &machine_record(&sample, (deps.load1)()),
         USAGE_MAX_BYTES,
     )?;
-    if let Some(l) = fresh {
-        append(&dir, LIMITS_KEY, l, USAGE_MAX_BYTES)?;
+    if let Some(line) = fresh {
+        append(&dir, LIMITS_KEY, line, USAGE_MAX_BYTES)?;
     }
     for (ws, rec) in workspace_records(snapshot) {
         append(&dir, &ws, &rec, USAGE_MAX_BYTES)?;
@@ -510,8 +524,8 @@ pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io:
 pub fn interval_ms(root: &Path) -> f64 {
     let configured = ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
-        .and_then(|l| {
-            l.to_json()
+        .and_then(|line| {
+            line.to_json()
                 .get("perf")?
                 .get("usageIntervalSeconds")?
                 .as_f64()
@@ -523,7 +537,6 @@ pub fn interval_ms(root: &Path) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ob_proc::usage::UsageGroup;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -588,8 +601,11 @@ mod tests {
         assert_eq!(sample_of(&now, None).cpu_percent, None);
         assert_eq!(sample_of(&now, Some(&before)).cpu_percent, Some(50.0));
         assert_eq!(sample_of(&before, Some(&before)).cpu_percent, None);
-        let s = sample_of(&now, None);
-        assert_eq!((s.mem_used_percent, s.swap_used_percent), (75.0, 25.0));
+        let text = sample_of(&now, None);
+        assert_eq!(
+            (text.mem_used_percent, text.swap_used_percent),
+            (75.0, 25.0)
+        );
     }
 
     #[test]
@@ -628,7 +644,7 @@ mod tests {
 
     #[test]
     fn limit_record_rounds_like_ts() {
-        let l = Limits {
+        let line = Limits {
             at: 1000.0,
             five_hour: Some(LimitPoint {
                 pct: 42.46,
@@ -638,7 +654,7 @@ mod tests {
         };
 
         let json =
-            serde_json::to_string(&limit_record(Some(&l), 2000.0, 150_000.0).unwrap()).unwrap();
+            serde_json::to_string(&limit_record(Some(&line), 2000.0, 150_000.0).unwrap()).unwrap();
 
         assert_eq!(
             json,
@@ -646,8 +662,8 @@ mod tests {
         );
     }
 
-    fn snapshot(at: f64) -> UsageSnapshot {
-        let group = |name: &str, kind| UsageGroup {
+    fn snapshot(at: f64) -> usage::Snapshot {
+        let group = |name: &str, kind| usage::Group {
             name: name.to_owned(),
             kind,
             cpu_percent: 12.34,
@@ -656,7 +672,7 @@ mod tests {
             roots: vec![],
             subagents: vec![],
         };
-        UsageSnapshot {
+        usage::Snapshot {
             at,
             groups: vec![
                 group("ws1", GroupKind::Workspace),
@@ -729,11 +745,11 @@ mod tests {
         record_usage(&snapshot(100_000.0), &deps).unwrap();
         record_usage(&snapshot(160_000.0), &deps).unwrap();
 
-        let n = fs::read_to_string(history_dir(dir.path()).join("@limits.jsonl"))
+        let num = fs::read_to_string(history_dir(dir.path()).join("@limits.jsonl"))
             .unwrap()
             .lines()
             .count();
-        assert_eq!(n, 1);
+        assert_eq!(num, 1);
     }
 
     #[test]
@@ -754,8 +770,8 @@ mod tests {
     #[test]
     fn a_file_past_its_cap_is_cut_to_its_newest_half() {
         let dir = tempfile::tempdir().unwrap();
-        for n in 0..6 {
-            append(dir.path(), "ws", &serde_json::json!({ "n": n }), 40).unwrap();
+        for num in 0..6 {
+            append(dir.path(), "ws", &serde_json::json!({ "n": num }), 40).unwrap();
         }
 
         let text = fs::read_to_string(dir.path().join("ws.jsonl")).unwrap();

@@ -34,8 +34,8 @@ mod testkit;
 
 pub use api::{
     GhReply, GhRequest, Invalidation, MAX_LIST, MAX_NUMBERS, handle_invalidate,
-    handle_invalidate_with, handle_read, parse_invalidation, parse_request, request_problem,
-    run_gh_request,
+    handle_invalidate_with, handle_read, parse_invalidation, parse_reply, parse_request,
+    read_locally, request_problem, run_gh_request,
 };
 pub use bulk::{
     BulkReply, GhBulk, GhBulkPolicy, GhBulkStats, GraphQl, Held, ItemRead, ListRead, ListValue,
@@ -115,4 +115,4 @@ pub use status::{
     StatusGate, StatusNext, StatusReview, StatusReviews, StatusThread, StatusThreads, WatchState,
     next_of, shell_word, status_of,
 };
-pub use time::parse_utc;
+pub use time::{iso_text, parse_utc};

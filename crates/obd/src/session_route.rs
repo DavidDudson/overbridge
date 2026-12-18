@@ -1,4 +1,6 @@
-//! The `/session` routes of the agent session host, with no socket in sight: which call a request is, the bodies, and
+//! The `/session` routes of the agent session host, with no socket in sight.
+//!
+//! Which call a request is, the bodies, and
 //! the attach frames. A client reads `GET /session/<id>/attach` as frames of `tag (1 byte) | length (u32 big endian) | payload`.
 
 use std::collections::BTreeMap;
@@ -6,7 +8,7 @@ use std::path::PathBuf;
 
 use bytes::Bytes;
 use hyper::Method;
-use ob_pty::{ExitInfo, PtyError, Size, SpawnSpec};
+use ob_pty::{ExitInfo, Size, Spawn, error};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -45,7 +47,7 @@ pub fn valid_id(id: &str) -> bool {
         && id.len() <= 128
         && id
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            .all(|item| item.is_ascii_alphanumeric() || matches!(item, '-' | '_' | '.'))
 }
 
 /// The call a request makes; none for a path under `/session` that names nothing.
@@ -55,7 +57,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
         return None;
     }
     let rest = path.strip_prefix(PREFIX)?;
-    let parts: Vec<&str> = rest.split('/').filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = rest.split('/').filter(|item| !item.is_empty()).collect();
     let owned = |id: &str| valid_id(id).then(|| id.to_owned());
 
     match (method.as_str(), parts.as_slice()) {
@@ -74,7 +76,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
 #[must_use]
 pub fn frame(tag: u8, payload: &[u8]) -> Bytes {
     let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
-    let mut out = Vec::with_capacity(payload.len() + 5);
+    let mut out = Vec::with_capacity(payload.len().saturating_add(5));
     out.push(tag);
     out.extend_from_slice(&len.to_be_bytes());
     out.extend_from_slice(payload);
@@ -87,7 +89,9 @@ pub fn exit_json(info: &ExitInfo) -> Value {
     json!({ "code": info.code, "signal": info.signal })
 }
 
-/// How a supervised session is started again after it exits. The argv of a start is `head + extra + tail`: `extra` is the
+/// How a supervised session is started again after it exits.
+///
+/// The argv of a start is `head + extra + tail`: `extra` is the
 /// part the supervisor changes (`--continue`, a relaunch prompt), as in `agentInvocation` of `src/commands.ts`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Supervise {
@@ -132,21 +136,21 @@ pub struct SpawnBody {
 impl SpawnBody {
     #[must_use]
     pub fn size(&self) -> Size {
-        let d = Size::default();
+        let item = Size::default();
 
         Size {
-            rows: self.rows.unwrap_or(d.rows),
-            cols: self.cols.unwrap_or(d.cols),
+            rows: self.rows.unwrap_or(item.rows),
+            cols: self.cols.unwrap_or(item.cols),
         }
     }
 
     #[must_use]
-    pub fn spec(&self) -> SpawnSpec {
-        SpawnSpec {
+    pub fn spec(&self) -> Spawn {
+        Spawn {
             argv: self
                 .supervise
                 .as_ref()
-                .map_or_else(|| self.argv.clone(), |s| s.argv(&s.extra)),
+                .map_or_else(|| self.argv.clone(), |text| text.argv(&text.extra)),
             env: self.env.clone(),
             cwd: self.cwd.clone(),
         }
@@ -175,12 +179,12 @@ pub struct SignalBody {
 
 /// The HTTP status of a failed call.
 #[must_use]
-pub const fn status_of(e: &PtyError) -> u16 {
-    match e {
-        PtyError::Unknown(_) => 404,
-        PtyError::Exists(_) | PtyError::Ended => 409,
-        PtyError::EmptyArgv => 400,
-        PtyError::Spawn { .. } | PtyError::Io(_) => 500,
+pub const fn status_of(err: &error::Failure) -> u16 {
+    match err {
+        error::Failure::Unknown(_) => 404,
+        error::Failure::Exists(_) | error::Failure::Ended => 409,
+        error::Failure::EmptyArgv => 400,
+        error::Failure::Spawn { .. } | error::Failure::Io(_) => 500,
     }
 }
 
@@ -204,9 +208,9 @@ mod tests {
     #[case::unknown_verb("POST", "/session/w/dance", None)]
     #[case::sibling_prefix("GET", "/sessions", None)]
     fn routes(#[case] method: &str, #[case] path: &str, #[case] want: Option<Call>) {
-        let m = Method::from_bytes(method.as_bytes()).unwrap();
+        let item = Method::from_bytes(method.as_bytes()).unwrap();
 
-        assert_eq!(parse(&m, path), want);
+        assert_eq!(parse(&item, path), want);
     }
 
     #[test]
@@ -227,11 +231,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case(PtyError::Unknown("w".into()), 404)]
-    #[case(PtyError::Exists("w".into()), 409)]
-    #[case(PtyError::Ended, 409)]
-    #[case(PtyError::EmptyArgv, 400)]
-    fn errors_map_to_statuses(#[case] e: PtyError, #[case] status: u16) {
-        assert_eq!(status_of(&e), status);
+    #[case(error::Failure::Unknown("w".into()), 404)]
+    #[case(error::Failure::Exists("w".into()), 409)]
+    #[case(error::Failure::Ended, 409)]
+    #[case(error::Failure::EmptyArgv, 400)]
+    fn errors_map_to_statuses(#[case] err: error::Failure, #[case] status: u16) {
+        assert_eq!(status_of(&err), status);
     }
 }

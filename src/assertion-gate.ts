@@ -38,7 +38,7 @@ const COVERAGE_FILE = /(^|\/)(vitest|vite|jest)\.(config|workspace)\.[^/]*$|(^|\
 
 export const isTestFile = (path: string) => TEST_FILE.test(path);
 
-export const isCoverageFile = (path: string) => COVERAGE_FILE.test(path);
+const isCoverageFile = (path: string) => COVERAGE_FILE.test(path);
 
 /** A `/` starts a regex literal, not a division, after an operator or an opening bracket. */
 function regexAllowed(src: string, at: number): boolean {
@@ -47,6 +47,52 @@ function regexAllowed(src: string, at: number): boolean {
   while (j >= 0 && (src[j] === " " || src[j] === "\t")) j--;
 
   return j < 0 || "(,=:[!&|?{};".includes(src[j]!) || src[j] === "\n";
+}
+
+/** The offset where the line comment starting at `at` ends. */
+function lineCommentEnd(src: string, at: number): number {
+  let j = at;
+
+  while (j < src.length && src[j] !== "\n") j++;
+
+  return j;
+}
+
+/** The offset just past the block comment starting at `at`. */
+function blockCommentEnd(src: string, at: number): number {
+  const end = src.indexOf("*/", at + 2);
+
+  return end < 0 ? src.length : end + 2;
+}
+
+/** The offset of the `/` that closes the regex literal opened at `at` (or where the scan stopped). */
+function regexEnd(src: string, at: number): number {
+  let j = at + 1;
+  let cls = false;
+
+  while (j < src.length && src[j] !== "\n" && (cls || src[j] !== "/")) {
+    if (src[j] === "\\") j++;
+    else if (src[j] === "[") cls = true;
+    else if (src[j] === "]") cls = false;
+
+    j++;
+  }
+
+  return j;
+}
+
+/** The offset of the quote `c` that closes the string opened at `at` (or where the scan stopped). */
+function stringEnd(src: string, at: number, c: string): number {
+  let j = at + 1;
+
+  while (j < src.length && src[j] !== c) {
+    if (src[j] === "\\") j++;
+    else if (c !== "`" && src[j] === "\n") break;
+
+    j++;
+  }
+
+  return j;
 }
 
 /** Source with string, template and comment contents blanked (length and newlines kept), so scans see code only. */
@@ -64,41 +110,19 @@ export function mask(src: string): string {
     const n = src[i + 1];
 
     if (c === "/" && n === "/") {
-      let j = i;
-
-      while (j < src.length && src[j] !== "\n") j++;
+      const j = lineCommentEnd(src, i);
       blank(i, j);
       i = j;
     } else if (c === "/" && n === "*") {
-      const end = src.indexOf("*/", i + 2);
-      const j = end < 0 ? src.length : end + 2;
-
+      const j = blockCommentEnd(src, i);
       blank(i, j);
       i = j;
     } else if (c === "/" && regexAllowed(src, i)) {
-      let j = i + 1;
-      let cls = false;
-
-      while (j < src.length && src[j] !== "\n" && (cls || src[j] !== "/")) {
-        if (src[j] === "\\") j++;
-        else if (src[j] === "[") cls = true;
-        else if (src[j] === "]") cls = false;
-
-        j++;
-      }
-
+      const j = regexEnd(src, i);
       blank(i + 1, Math.min(j, src.length));
       i = j + 1;
     } else if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-
-      while (j < src.length && src[j] !== c) {
-        if (src[j] === "\\") j++;
-        else if (c !== "`" && src[j] === "\n") break;
-
-        j++;
-      }
-
+      const j = stringEnd(src, i, c);
       blank(i + 1, Math.min(j, src.length));
       i = j + 1;
     } else {

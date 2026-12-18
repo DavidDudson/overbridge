@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use crate::deps::Deps;
+use crate::error::HistoryError;
 use crate::num::num;
 use crate::record::{Linked, Record, WsRecords};
 use crate::time::parse_iso;
@@ -31,7 +32,7 @@ fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
 fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
     let last = |ws: &str| {
         all.iter()
-            .find(|(w, _)| w == ws)
+            .find(|(weight, _)| weight == ws)
             .and_then(|(_, records)| last_turn_at(records))
     };
 
@@ -42,11 +43,18 @@ fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
 fn last_turn_at(records: &[Record]) -> Option<f64> {
     records
         .iter()
-        .filter_map(|r| match r {
-            Record::Claude(c) if c.event == "Stop" || c.event == "UserPromptSubmit" => Some(c.at),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Claude(ch) = rec
+                && (ch.event == "Stop" || ch.event == "UserPromptSubmit")
+            {
+                Some(ch.at)
+            } else {
+                None
+            }
         })
-        .fold(None, |m: Option<f64>, at| Some(m.map_or(at, |m| m.max(at))))
+        .fold(None, |model: Option<f64>, at| {
+            Some(model.map_or(at, |model| model.max(at)))
+        })
 }
 
 /// `idleWorkspaces` over `claims`, whose last turn `last` looks up.
@@ -58,7 +66,7 @@ pub fn idle_rows(
     now: f64,
 ) -> Value {
     let mut rows: Vec<(String, f64, Option<f64>)> = Vec::new();
-    for claim in claims.iter().filter(|c| !c.paused) {
+    for claim in claims.iter().filter(|ch| !ch.paused) {
         let last = last(&claim.ws);
         let created = claim.created.as_deref().and_then(parse_iso);
         let Some(since) = last.or(created) else {
@@ -69,7 +77,12 @@ pub fn idle_rows(
         }
         rows.push((claim.ws.clone(), ((now - since) / DAY_MS).floor(), last));
     }
-    rows.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    rows.sort_by(|first, second| {
+        second
+            .1
+            .total_cmp(&first.1)
+            .then_with(|| first.0.cmp(&second.0))
+    });
     Value::Array(
         rows.into_iter()
             .map(|(ws, days, last)| {
@@ -85,27 +98,34 @@ pub fn idle_rows(
     )
 }
 
+/// A window's bounds: the time of the read and where the window starts.
+#[derive(Clone, Copy)]
+struct Bounds {
+    now: f64,
+    since: f64,
+}
+
 /// One window's views (`computeViews`' entry for it).
 fn window(
     all: &[(String, Vec<Record>)],
     errors: &[Record],
     series: &series::Series,
     deps: &Deps,
-    now: f64,
-    since: f64,
+    bounds: Bounds,
 ) -> Value {
+    let Bounds { now, since } = bounds;
     let prices = deps.prices.as_ref();
     let within: Vec<WsRecords<'_>> = all
         .iter()
         .map(|(ws, records)| WsRecords {
             ws,
-            records: records.iter().filter(|r| r.at() >= since).collect(),
+            records: records.iter().filter(|rec| rec.at() >= since).collect(),
         })
         .collect();
 
     let summaries: Vec<summary::Summary> = within
         .iter()
-        .map(|w| summary::fold(&w.records, prices))
+        .map(|weight| summary::fold(&weight.records, prices))
         .collect();
     let tallies: Vec<Vec<stages::StageTally>> = all
         .iter()
@@ -115,11 +135,11 @@ fn window(
         .iter()
         .zip(&summaries)
         .zip(&tallies)
-        .map(|((w, s), t)| {
+        .map(|((weight, text), item)| {
             let mut row = Map::new();
-            put(&mut row, "ws", Value::String(w.ws.to_owned()));
-            put(&mut row, "summary", s.to_json());
-            put(&mut row, "stages", stages::to_json(t));
+            put(&mut row, "ws", Value::String(weight.ws.to_owned()));
+            put(&mut row, "summary", text.to_json());
+            put(&mut row, "stages", stages::to_json(item));
             Value::Object(row)
         })
         .collect();
@@ -127,15 +147,15 @@ fn window(
     let dashboard_json = dashboard.to_json();
     let linked: Vec<Linked<'_>> = within
         .iter()
-        .map(|w| Linked {
-            ws: w.ws,
-            records: &w.records,
-            links: deps.links.get(w.ws),
+        .map(|weight| Linked {
+            ws: weight.ws,
+            records: &weight.records,
+            links: deps.links.get(weight.ws),
         })
         .collect();
     let every: Vec<&Record> = within
         .iter()
-        .flat_map(|w| w.records.iter().copied())
+        .flat_map(|weight| weight.records.iter().copied())
         .collect();
 
     let mut view = Map::new();
@@ -176,8 +196,7 @@ fn window(
         "limits",
         series::limits_view_at(
             series,
-            since,
-            now,
+            (since, now),
             deps.usage_gap_ms,
             deps.working_hours.as_ref(),
             deps.utc_offset_minutes,
@@ -187,33 +206,23 @@ fn window(
 }
 
 /// Every workspace's records, each file read on a thread of its own pool.
-#[expect(
-    clippy::needless_collect,
-    reason = "every thread must start before the first is joined"
-)]
-pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
+pub(crate) fn read_all(dir: &Path) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     let names = store::workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);
     std::thread::scope(|scope| {
-        let handles: Vec<_> = names
-            .chunks(chunk)
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
+        let mut handles = Vec::new();
+        for part in names.chunks(chunk) {
+            handles.push(scope.spawn(move || {
+                part.iter()
+                    .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
+                    .collect::<Vec<_>>()
+            }));
+        }
         handles
             .into_iter()
-            .map(|h| {
-                h.join()
-                    .ok()
-                    .ok_or_else(|| anyhow::anyhow!("a history reader thread panicked"))
-            })
-            .collect::<anyhow::Result<Vec<_>>>()
+            .map(|hours| hours.join().ok().ok_or(HistoryError::ReaderPanicked))
+            .collect::<Result<Vec<_>, HistoryError>>()
             .map(|parts| parts.into_iter().flatten().collect())
     })
 }
@@ -222,11 +231,7 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
 ///
 /// # Errors
 /// A reader or window thread panicked.
-#[expect(
-    clippy::needless_collect,
-    reason = "every thread must start before the first is joined"
-)]
-pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
+pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Result<Value, HistoryError> {
     let dir = meta.join("history");
     let all = read_all(&dir)?;
     let errors = store::read_records(&meta.join("engine-errors"), ENGINE_KEY, 0.0);
@@ -234,21 +239,17 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
 
     let views: Vec<Value> = std::thread::scope(|scope| {
         let (all_ref, errors_ref, series_ref) = (&all, &errors, &series);
-        let handles: Vec<_> = WINDOWS
-            .iter()
-            .map(|(_, ms)| {
-                let since = ms.map_or(0.0, |ms| now - ms);
-                scope.spawn(move || window(all_ref, errors_ref, series_ref, deps, now, since))
-            })
-            .collect();
+        let mut handles = Vec::new();
+        for (_, ms) in WINDOWS {
+            let since = ms.map_or(0.0, |ms| now - ms);
+            handles.push(scope.spawn(move || {
+                window(all_ref, errors_ref, series_ref, deps, Bounds { now, since })
+            }));
+        }
         handles
             .into_iter()
-            .map(|h| {
-                h.join()
-                    .ok()
-                    .ok_or_else(|| anyhow::anyhow!("a window thread panicked"))
-            })
-            .collect::<anyhow::Result<Vec<_>>>()
+            .map(|hours| hours.join().ok().ok_or(HistoryError::WindowPanicked))
+            .collect::<Result<Vec<_>, HistoryError>>()
     })?;
     let mut windows = Map::new();
     for ((label, _), view) in WINDOWS.iter().zip(views) {

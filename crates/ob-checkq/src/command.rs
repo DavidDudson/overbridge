@@ -17,7 +17,7 @@ fn basename(path: &str) -> &str {
 /// `-c` among combined short options: `-c`, `-lc`, `-Ec`.
 fn is_command_option(arg: &str) -> bool {
     arg.strip_prefix('-')
-        .is_some_and(|rest| rest.contains('c') && rest.chars().all(|c| c.is_ascii_alphabetic()))
+        .is_some_and(|rest| rest.contains('c') && rest.chars().all(|chr| chr.is_ascii_alphabetic()))
 }
 
 fn script_after_options(mut args: &[String]) -> Option<&str> {
@@ -41,6 +41,7 @@ fn script_after_options(mut args: &[String]) -> Option<&str> {
 }
 
 /// The script a `sh -c '<script>'` argv runs; none for any other argv.
+#[must_use]
 pub fn shell_script(argv: &[String]) -> Option<&str> {
     let (program, rest) = argv.split_first()?;
 
@@ -49,35 +50,40 @@ pub fn shell_script(argv: &[String]) -> Option<&str> {
         .flatten()
 }
 
+/// What the scan is inside, at most one of these at a time.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Quote {
-    None,
+enum Mode {
+    Code,
     Single,
     Double,
+    /// After an unquoted `#` that starts a word, up to the end of the line.
+    Comment,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one flag per shell construct the scan can be inside"
-)]
+/// What the next character is owed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pending {
+    Nothing,
+    /// The character after a backslash is taken literally.
+    Escaped,
+    /// The second character of `&&` or `||`, already split on.
+    Skip,
+}
+
 struct Scan {
     parts: Vec<String>,
     current: String,
-    quote: Quote,
-    escaped: bool,
-    /// The second character of `&&` or `||`, already split on.
-    skip_next: bool,
+    mode: Mode,
+    pending: Pending,
     /// Open parentheses inside a `$(`, its own included: a command substitution is part of the command around it.
     substitution: usize,
     in_backticks: bool,
     /// Inside `[[ ... ]]`, where `&&` and `||` join conditions, not commands.
     in_test: bool,
-    /// After an unquoted `#` that starts a word, up to the end of the line.
-    in_comment: bool,
 }
 
 fn starts_word(prev: Option<char>) -> bool {
-    prev.is_none_or(|p| is_ws(p) || matches!(p, ';' | '&' | '|' | '('))
+    prev.is_none_or(|pred| is_ws(pred) || matches!(pred, ';' | '&' | '|' | '('))
 }
 
 impl Scan {
@@ -88,25 +94,36 @@ impl Scan {
 
     fn add(&mut self, ch: char) {
         self.current.push(ch);
-        self.escaped = false;
+        self.pending = Pending::Nothing;
     }
 
     /// Characters that never split: inside quotes, a substitution, `[[ ]]` or a comment. False when `ch` is not one of them.
     fn nested(&mut self, ch: char, prev: Option<char>, next: Option<char>) -> bool {
-        if self.in_comment {
-            if ch == '\n' {
-                self.split();
-                self.in_comment = false;
-            }
+        self.nested_comment(ch)
+            || self.nested_quoted(ch)
+            || self.nested_substitution(ch, prev)
+            || self.nested_test(ch, prev, next)
+    }
 
-            return true;
+    fn nested_comment(&mut self, ch: char) -> bool {
+        if self.mode != Mode::Comment {
+            return false;
         }
 
-        if self.quote == Quote::Single {
+        if ch == '\n' {
+            self.split();
+            self.mode = Mode::Code;
+        }
+
+        true
+    }
+
+    fn nested_quoted(&mut self, ch: char) -> bool {
+        if self.mode == Mode::Single {
             self.add(ch);
 
             if ch == '\'' {
-                self.quote = Quote::None;
+                self.mode = Mode::Code;
             }
 
             return true;
@@ -114,20 +131,24 @@ impl Scan {
 
         if ch == '\\' {
             self.add(ch);
-            self.escaped = true;
+            self.pending = Pending::Escaped;
             return true;
         }
 
-        if self.quote == Quote::Double {
+        if self.mode == Mode::Double {
             self.add(ch);
 
             if ch == '"' {
-                self.quote = Quote::None;
+                self.mode = Mode::Code;
             }
 
             return true;
         }
 
+        false
+    }
+
+    fn nested_substitution(&mut self, ch: char, prev: Option<char>) -> bool {
         if ch == '`' {
             self.add(ch);
             self.in_backticks = !self.in_backticks;
@@ -136,7 +157,7 @@ impl Scan {
 
         if ch == '(' && prev == Some('$') {
             self.add(ch);
-            self.substitution += 1;
+            self.substitution = self.substitution.saturating_add(1);
             return true;
         }
 
@@ -144,8 +165,8 @@ impl Scan {
             self.add(ch);
 
             match ch {
-                '(' => self.substitution += 1,
-                ')' => self.substitution -= 1,
+                '(' => self.substitution = self.substitution.saturating_add(1),
+                ')' => self.substitution = self.substitution.saturating_sub(1),
                 _ => {}
             }
 
@@ -157,6 +178,10 @@ impl Scan {
             return true;
         }
 
+        false
+    }
+
+    fn nested_test(&mut self, ch: char, prev: Option<char>, next: Option<char>) -> bool {
         if ch == '[' && next == Some('[') && starts_word(prev) {
             self.add(ch);
             self.in_test = true;
@@ -177,14 +202,16 @@ impl Scan {
     }
 
     fn step(&mut self, ch: char, prev: Option<char>, next: Option<char>) {
-        if self.skip_next {
-            self.skip_next = false;
-            return;
-        }
-
-        if self.escaped {
-            self.add(ch);
-            return;
+        match self.pending {
+            Pending::Skip => {
+                self.pending = Pending::Nothing;
+                return;
+            }
+            Pending::Escaped => {
+                self.add(ch);
+                return;
+            }
+            Pending::Nothing => {}
         }
 
         if self.nested(ch, prev, next) {
@@ -194,17 +221,17 @@ impl Scan {
         match ch {
             '\'' => {
                 self.add(ch);
-                self.quote = Quote::Single;
+                self.mode = Mode::Single;
             }
             '"' => {
                 self.add(ch);
-                self.quote = Quote::Double;
+                self.mode = Mode::Double;
             }
-            '#' if starts_word(prev) => self.in_comment = true,
+            '#' if starts_word(prev) => self.mode = Mode::Comment,
             ';' | '\n' => self.split(),
             '&' | '|' if next == Some(ch) => {
                 self.split();
-                self.skip_next = true;
+                self.pending = Pending::Skip;
             }
             // `&` alone runs the command before it in the background; `2>&1`, `&>` and `|&` are redirects
             '&' if prev != Some('>') && prev != Some('|') && next != Some('>') => self.split(),
@@ -219,7 +246,9 @@ fn is_set_only(part: &str) -> bool {
         .is_some_and(|rest| rest.chars().next().is_none_or(is_ws))
 }
 
-/// The commands a script chains at its top level (`;`, `&&`, `||`, `&`, newline). Quotes, `$(...)`, backticks, `[[ ]]`
+/// The commands a script chains at its top level.
+///
+/// Chaining is `;`, `&&`, `||`, `&` or a newline. Quotes, `$(...)`, backticks, `[[ ]]`
 /// and comments never split, and a pipeline is one command. A subshell or brace group splits like the rest, since it
 /// chains as much as the top level does.
 pub fn chained_commands(script: &str) -> Vec<String> {
@@ -227,30 +256,29 @@ pub fn chained_commands(script: &str) -> Vec<String> {
     let mut scan = Scan {
         parts: Vec::new(),
         current: String::new(),
-        quote: Quote::None,
-        escaped: false,
-        skip_next: false,
+        mode: Mode::Code,
+        pending: Pending::Nothing,
         substitution: 0,
         in_backticks: false,
         in_test: false,
-        in_comment: false,
     };
 
-    for (i, ch) in chars.iter().enumerate() {
-        let prev = i.checked_sub(1).and_then(|p| chars.get(p)).copied();
-        scan.step(*ch, prev, chars.get(i + 1).copied());
+    for (idx, ch) in chars.iter().enumerate() {
+        let prev = idx.checked_sub(1).and_then(|pred| chars.get(pred)).copied();
+        scan.step(*ch, prev, chars.get(idx.saturating_add(1)).copied());
     }
 
     scan.split();
     scan.parts
         .iter()
-        .map(|p| trim(p))
-        .filter(|p| !p.is_empty() && !is_set_only(p))
+        .map(|pred| trim(pred))
+        .filter(|pred| !pred.is_empty() && !is_set_only(pred))
         .map(str::to_owned)
         .collect()
 }
 
 /// Why `argv` is not one check, with how to queue it instead; none when it is one command.
+#[must_use]
 pub fn chain_refusal(argv: &[String], repo: &str) -> Option<String> {
     let parts = chained_commands(shell_script(argv)?);
 
@@ -260,7 +288,7 @@ pub fn chain_refusal(argv: &[String], repo: &str) -> Option<String> {
 
     let listed = parts
         .iter()
-        .map(|p| format!("`{p}`"))
+        .map(|pred| format!("`{pred}`"))
         .collect::<Vec<_>>()
         .join(", ");
 
@@ -299,12 +327,16 @@ fn components(path: &str) -> Vec<&str> {
 
 /// `path.relative(from, to)`.
 fn relative(from: &str, to: &str) -> String {
-    let (f, t) = (components(from), components(to));
-    let common = f.iter().zip(&t).take_while(|(a, b)| a == b).count();
-    let ups = f.len() - common;
+    let (file, item) = (components(from), components(to));
+    let common = file
+        .iter()
+        .zip(&item)
+        .take_while(|(left, right)| left == right)
+        .count();
+    let ups = file.len().saturating_sub(common);
 
     std::iter::repeat_n("..", ups)
-        .chain(t.iter().skip(common).copied())
+        .chain(item.iter().skip(common).copied())
         .collect::<Vec<_>>()
         .join("/")
 }
@@ -339,7 +371,7 @@ fn dirname(path: &str) -> String {
 fn join(parts: &[&str]) -> String {
     let joined = parts
         .iter()
-        .filter(|p| !p.is_empty())
+        .filter(|pred| !pred.is_empty())
         .copied()
         .collect::<Vec<_>>()
         .join("/");
@@ -354,7 +386,7 @@ fn join(parts: &[&str]) -> String {
     for part in joined.split('/') {
         match part {
             "" | "." => {}
-            ".." if stack.last().is_some_and(|l| *l != "..") => {
+            ".." if stack.last().is_some_and(|line| *line != "..") => {
                 stack.pop();
             }
             ".." if absolute => {}
@@ -430,6 +462,7 @@ pub fn with_local_bin(
 }
 
 /// `existsSync`: the default `exists` for a real filesystem.
+#[must_use]
 pub fn path_exists(path: &str) -> bool {
     std::path::Path::new(path).exists()
 }
@@ -440,13 +473,13 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    fn argv(a: &[&str]) -> Vec<String> {
-        a.iter().map(|s| (*s).to_owned()).collect()
+    fn argv(left: &[&str]) -> Vec<String> {
+        left.iter().map(|text| (*text).to_owned()).collect()
     }
 
     fn has(paths: &[&str]) -> impl Fn(&str) -> bool {
-        let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
-        move |p| paths.iter().any(|x| x == p)
+        let paths: Vec<String> = paths.iter().map(|pred| (*pred).to_owned()).collect();
+        move |pred| paths.iter().any(|elem| elem == pred)
     }
 
     /// Recorded from `shellScript` in `src/check-command.ts`.
@@ -636,7 +669,7 @@ mod tests {
     fn with_local_bin_swaps_only_a_bare_program_it_finds() {
         let exists = has(&["/ws/app/node_modules/.bin/nx"]);
         let bin = bins(BIN);
-        let swap = |a: &[&str]| with_local_bin(&argv(a), "/ws/app", "/ws/app", &bin, &exists);
+        let swap = |left: &[&str]| with_local_bin(&argv(left), "/ws/app", "/ws/app", &bin, &exists);
 
         assert_eq!(
             swap(&["nx", "affected", "-t", "lint"]),

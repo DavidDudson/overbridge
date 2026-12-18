@@ -6,62 +6,62 @@ const NAME_MAX: usize = 100;
 const BRANCH_MAX: usize = 255;
 const SESSION_MAX: usize = 128;
 
-fn bounded(kind: &'static str, s: &str, max: usize) -> Result<(), IdError> {
-    if s.is_empty() {
+const fn bounded(kind: &'static str, text: &str, max: usize) -> Result<(), IdError> {
+    if text.is_empty() {
         Err(IdError::Empty { kind })
-    } else if s.len() > max {
+    } else if text.len() > max {
         Err(IdError::TooLong { kind, max })
     } else {
         Ok(())
     }
 }
 
-fn first_bad(kind: &'static str, s: &str, ok: impl Fn(char) -> bool) -> Result<(), IdError> {
-    s.chars()
-        .find(|c| !ok(*c))
+fn first_bad(kind: &'static str, text: &str, ok: impl Fn(char) -> bool) -> Result<(), IdError> {
+    text.chars()
+        .find(|candidate| !ok(*candidate))
         .map_or(Ok(()), |ch| Err(IdError::BadChar { kind, ch }))
 }
 
 /// A workspace or repo name: letters and digits first, then letters, digits, `.`, `_` or `-`.
-pub(crate) fn name(kind: &'static str, s: String) -> Result<String, IdError> {
-    bounded(kind, &s, NAME_MAX)?;
-    if !s.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+pub(crate) fn name(kind: &'static str, text: String) -> Result<String, IdError> {
+    bounded(kind, &text, NAME_MAX)?;
+    if !text.starts_with(|ch: char| ch.is_ascii_alphanumeric()) {
         return Err(IdError::Rejected {
             kind,
-            value: s,
+            value: text,
             why: "must start with a letter or digit",
         });
     }
-    first_bad(kind, &s, |c| {
-        c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')
+    first_bad(kind, &text, |ch| {
+        ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-')
     })?;
-    Ok(s)
+    Ok(text)
 }
 
 /// A session id: letters, digits, `_` and `-`.
-pub(crate) fn session(kind: &'static str, s: String) -> Result<String, IdError> {
-    bounded(kind, &s, SESSION_MAX)?;
-    first_bad(kind, &s, |c| {
-        c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
+pub(crate) fn session(kind: &'static str, text: String) -> Result<String, IdError> {
+    bounded(kind, &text, SESSION_MAX)?;
+    first_bad(kind, &text, |ch| {
+        ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-')
     })?;
-    Ok(s)
+    Ok(text)
 }
 
 /// A branch name by the rules of `git check-ref-format --branch` that matter to us.
-pub(crate) fn branch(kind: &'static str, s: String) -> Result<String, IdError> {
-    bounded(kind, &s, BRANCH_MAX)?;
-    first_bad(kind, &s, |c| {
-        !c.is_control() && !c.is_whitespace() && !"~^:?*[\\".contains(c)
+pub(crate) fn branch(kind: &'static str, text: String) -> Result<String, IdError> {
+    bounded(kind, &text, BRANCH_MAX)?;
+    first_bad(kind, &text, |ch| {
+        !ch.is_control() && !ch.is_whitespace() && !"~^:?*[\\".contains(ch)
     })?;
-    let why = if s == "@" {
+    let why = if text == "@" {
         Some("a lone @ is reserved")
-    } else if s.contains("..") || s.contains("@{") || s.contains("//") {
+    } else if text.contains("..") || text.contains("@{") || text.contains("//") {
         Some("contains '..', '@{' or '//'")
-    } else if s.starts_with(['-', '/']) || s.ends_with(['/', '.']) {
+    } else if text.starts_with(['-', '/']) || text.ends_with(['/', '.']) {
         Some("starts with '-' or '/', or ends with '/' or '.'")
-    } else if s
+    } else if text
         .split('/')
-        .any(|p| p.starts_with('.') || p.strip_suffix(".lock").is_some())
+        .any(|part| part.starts_with('.') || part.strip_suffix(".lock").is_some())
     {
         Some("a component starts with '.' or ends with '.lock'")
     } else {
@@ -70,18 +70,18 @@ pub(crate) fn branch(kind: &'static str, s: String) -> Result<String, IdError> {
     match why {
         Some(why) => Err(IdError::Rejected {
             kind,
-            value: s,
+            value: text,
             why,
         }),
-        None => Ok(s),
+        None => Ok(text),
     }
 }
 
 /// A GitHub issue or PR number: one or more.
-pub(crate) fn number(kind: &'static str, n: u64) -> Result<u64, IdError> {
-    if n == 0 {
+pub(crate) const fn number(kind: &'static str, value: u64) -> Result<u64, IdError> {
+    if value == 0 {
         Err(IdError::Zero { kind })
     } else {
-        Ok(n)
+        Ok(value)
     }
 }

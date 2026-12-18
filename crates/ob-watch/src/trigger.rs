@@ -56,6 +56,7 @@ pub const OPEN_GATE: TriggerGate = TriggerGate {
 };
 
 /// The newest review or comment by a login that matches `bots` after `since` (ISO), with its login.
+#[must_use]
 pub fn new_bot_activity(
     activity: &Activity,
     bots: &[Regex],
@@ -63,7 +64,7 @@ pub fn new_bot_activity(
 ) -> Option<(String, String)> {
     activity
         .iter()
-        .filter(|(login, at)| *at > since && bots.iter().any(|b| b.find(login).is_some()))
+        .filter(|(login, at)| *at > since && bots.iter().any(|bot| bot.find(login).is_some()))
         .fold(None::<(&str, &str)>, |best, (login, at)| match best {
             Some((_, best_at)) if at <= best_at => best,
             _ => Some((login, at)),
@@ -71,16 +72,19 @@ pub fn new_bot_activity(
         .map(|(login, at)| (login.to_owned(), at.to_owned()))
 }
 
-fn threads_text(n: u64) -> String {
+fn threads_text(num: u64) -> String {
     format!(
-        "{n} unresolved bot review thread{}",
-        if n == 1 { "" } else { "s" }
+        "{num} unresolved bot review thread{}",
+        if num == 1 { "" } else { "s" }
     )
 }
 
-/// The triggers `row` fires for `entry`: each once per bot activity, per head commit, or per count of open bot threads.
+/// The triggers `row` fires for `entry`.
+///
+/// Each fires once per bot activity, per head commit, or per count of open bot threads.
 /// Feedback and conflicts read the PR as it is now (open bot threads, `mergeable`), so what was there before the watch
 /// began fires too; only bot activity needs a time to compare with. `gate` holds conflicts and CI back.
+#[must_use]
 pub fn triggers_for(
     entry: &WatchEntry,
     row: &PrFacts,
@@ -93,7 +97,7 @@ pub fn triggers_for(
     let threads = row.bot_threads.unwrap_or(0);
     let fired = entry.fired.as_ref();
     let new_threads = threads > 0
-        && fired.and_then(|f| f.threads.as_deref()) != Some(threads.to_string().as_str());
+        && fired.and_then(|fired| fired.threads.as_deref()) != Some(threads.to_string().as_str());
     let why = [
         activity
             .as_ref()
@@ -114,7 +118,7 @@ pub fn triggers_for(
     });
     let conflict = (unheld
         && row.mergeable.as_deref() == Some("CONFLICTING")
-        && fired.and_then(|f| f.conflict.as_deref()) != Some(head))
+        && fired.and_then(|fired| fired.conflict.as_deref()) != Some(head))
     .then(|| Trigger {
         kind: TriggerKind::Conflict,
         threads: None,
@@ -124,7 +128,7 @@ pub fn triggers_for(
     let ci = (unheld
         && row.ci.as_deref() == Some("failure")
         && !fails_only_with_main(failing, row.checks_cut, &gate.main_failing)
-        && fired.and_then(|f| f.ci.as_deref()) != Some(head))
+        && fired.and_then(|fired| fired.ci.as_deref()) != Some(head))
     .then(|| Trigger {
         kind: TriggerKind::Ci,
         threads: None,
@@ -136,6 +140,7 @@ pub fn triggers_for(
 }
 
 /// `fired` minus what the PR no longer shows, so the same state coming back fires again; `None` when nothing changes.
+#[must_use]
 pub fn rearm_fired(
     fired: Option<&WatchFired>,
     ci: Option<&str>,
@@ -161,8 +166,9 @@ pub fn rearm_fired(
 }
 
 /// `entry` once `triggers` were delivered at `now_iso`: feedback moves the notice on, the others remember the head they fired for.
+#[must_use]
 pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> WatchEntry {
-    let has = |kind| triggers.iter().find(|t| t.kind == kind);
+    let has = |kind| triggers.iter().find(|trigger| trigger.kind == kind);
     let feedback = has(TriggerKind::Feedback);
     let mut fired = entry.fired.clone().unwrap_or_else(|| WatchFired {
         ci: None,
@@ -171,14 +177,14 @@ pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> Wa
         ci_rearmed: None,
         extra: ob_proto::Extra::new(),
     });
-    if let Some(t) = has(TriggerKind::Conflict) {
-        fired.conflict = Some(t.key.clone());
+    if let Some(trigger) = has(TriggerKind::Conflict) {
+        fired.conflict = Some(trigger.key.clone());
     }
-    if let Some(f) = feedback {
-        fired.threads = f.threads.map(|n| n.to_string());
+    if let Some(trigger) = feedback {
+        fired.threads = trigger.threads.map(|num| num.to_string());
     }
-    if let Some(t) = has(TriggerKind::Ci) {
-        fired.ci = Some(t.key.clone());
+    if let Some(trigger) = has(TriggerKind::Ci) {
+        fired.ci = Some(trigger.key.clone());
     }
     WatchEntry {
         failure: None,
@@ -194,7 +200,7 @@ pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> Wa
         fired_for: Some(
             triggers
                 .iter()
-                .map(|t| t.why.as_str())
+                .map(|trigger| trigger.why.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
         ),
@@ -204,21 +210,22 @@ pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> Wa
 
 /// The triggers a wake from `@prs` sends: a conflict and failed CI when the PR has them, else a pass over the review feedback.
 /// The head-keyed kinds need the head, so the tick knows they fired.
+#[must_use]
 pub fn manual_triggers(row: &PrFacts) -> Vec<Trigger> {
-    let head = row.head.as_deref().filter(|h| !h.is_empty());
+    let head = row.head.as_deref().filter(|head| !head.is_empty());
     let found: Vec<Trigger> = [
         head.filter(|_| row.mergeable.as_deref() == Some("CONFLICTING"))
-            .map(|h| Trigger {
+            .map(|head| Trigger {
                 kind: TriggerKind::Conflict,
                 threads: None,
-                key: h.to_owned(),
+                key: head.to_owned(),
                 why: "merge conflict".into(),
             }),
         head.filter(|_| row.ci.as_deref() == Some("failure"))
-            .map(|h| Trigger {
+            .map(|head| Trigger {
                 kind: TriggerKind::Ci,
                 threads: None,
-                key: h.to_owned(),
+                key: head.to_owned(),
                 why: "CI failed".into(),
             }),
     ]
@@ -231,7 +238,7 @@ pub fn manual_triggers(row: &PrFacts) -> Vec<Trigger> {
     // carry the open count, so the next tick does not send the same threads again
     vec![Trigger {
         kind: TriggerKind::Feedback,
-        threads: row.bot_threads.filter(|n| *n > 0),
+        threads: row.bot_threads.filter(|num| *num > 0),
         key: String::new(),
         why: "woken from @prs".into(),
     }]
@@ -258,8 +265,9 @@ pub struct Wants {
 }
 
 /// What `triggers` ask about.
+#[must_use]
 pub fn wants_of(triggers: &[Trigger]) -> Wants {
-    let any = |kind| triggers.iter().any(|t| t.kind == kind);
+    let any = |kind| triggers.iter().any(|trigger| trigger.kind == kind);
     Wants {
         feedback: any(TriggerKind::Feedback),
         conflict: any(TriggerKind::Conflict),
@@ -267,9 +275,12 @@ pub fn wants_of(triggers: &[Trigger]) -> Wants {
     }
 }
 
-/// The task the agent gets. Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
+/// The task the agent gets.
+///
+/// Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
 /// green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it,
 /// names the stack layer to move to when `layer` is given, and ends at the push. A `digest` follows the task.
+#[must_use]
 pub fn prompt_for(
     triggers: &[Trigger],
     url: &str,
@@ -280,19 +291,19 @@ pub fn prompt_for(
         "{WATCH_MARKER} {} on {url}",
         triggers
             .iter()
-            .map(|t| t.why.as_str())
+            .map(|trigger| trigger.why.as_str())
             .collect::<Vec<_>>()
             .join(", ")
     );
     let wants = wants_of(triggers);
     let facts = digest
-        .filter(|d| !d.is_empty())
-        .map_or_default(|d| format!(" {d}"));
+        .filter(|detail| !detail.is_empty())
+        .map_or_default(|detail| format!(" {detail}"));
     let mv = layer
-        .map_or_default(|l| {
+        .map_or_default(|layer| {
             format!(
                 " `{}` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for {}, then start.",
-                l.branch, l.repo
+                layer.branch, layer.repo
             )
         });
 
@@ -302,7 +313,7 @@ pub fn prompt_for(
         format!("/merge-main ({why}).{mv}{facts} {PUSH_AND_STOP}")
     } else {
         format!(
-            "{why}.{mv} Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them.{facts} {PUSH_AND_STOP}"
+            "{why}.{mv} Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them.{facts} {PUSH_AND_STOP}"
         )
     }
 }
@@ -315,7 +326,7 @@ mod tests {
     const URL: &str = "https://github.com/o/r/pull/7";
 
     fn bots() -> Vec<Regex> {
-        vec![Regex::with_flags("coderabbit", "i").unwrap_or_else(|e| panic!("{e}"))]
+        vec![Regex::with_flags("coderabbit", "i").unwrap_or_else(|err| panic!("{err}"))]
     }
 
     fn entry(noticed: &str, fired: Option<WatchFired>) -> WatchEntry {
@@ -363,7 +374,10 @@ mod tests {
     }
 
     fn kinds(triggers: &[Trigger]) -> Vec<(TriggerKind, &str)> {
-        triggers.iter().map(|t| (t.kind, t.key.as_str())).collect()
+        triggers
+            .iter()
+            .map(|trigger| (trigger.kind, trigger.key.as_str()))
+            .collect()
     }
 
     #[test]
@@ -381,8 +395,8 @@ mod tests {
 
     #[test]
     fn newest_bot_activity_after_the_notice_fires_feedback() {
-        let mut r = row();
-        r.activity = Activity::from_iter([
+        let mut row = row();
+        row.activity = Activity::from_iter([
             ("CodeRabbitAI".to_owned(), "2026-12-11T00:00:00Z".to_owned()),
             ("human".to_owned(), "2026-12-12T00:00:00Z".to_owned()),
             (
@@ -392,7 +406,7 @@ mod tests {
         ]);
         let got = triggers_for(
             &entry("2026-12-10T00:00:00Z", None),
-            &r,
+            &row,
             &bots(),
             &OPEN_GATE,
         );
@@ -409,54 +423,55 @@ mod tests {
 
     #[test]
     fn open_threads_fire_once_per_count() {
-        let mut r = row();
-        r.bot_threads = Some(2);
-        let e = entry("2026-12-10T00:00:00Z", None);
-        let got = triggers_for(&e, &r, &bots(), &OPEN_GATE);
+        let mut row = row();
+        row.bot_threads = Some(2);
+        let watched = entry("2026-12-10T00:00:00Z", None);
+        let got = triggers_for(&watched, &row, &bots(), &OPEN_GATE);
         assert_eq!(
-            got.first().map(|t| (t.threads, t.why.as_str())),
+            got.first()
+                .map(|trigger| (trigger.threads, trigger.why.as_str())),
             Some((Some(2), "2 unresolved bot review threads"))
         );
         let same = entry("2026-12-10T00:00:00Z", Some(fired(None, None, Some("2"))));
-        assert_eq!(triggers_for(&same, &r, &bots(), &OPEN_GATE), []);
+        assert_eq!(triggers_for(&same, &row, &bots(), &OPEN_GATE), []);
     }
 
     #[test]
     fn conflict_and_ci_fire_once_per_head() {
-        let mut r = row();
-        r.mergeable = Some("CONFLICTING".into());
-        r.ci = Some("failure".into());
+        let mut row = row();
+        row.mergeable = Some("CONFLICTING".into());
+        row.ci = Some("failure".into());
         let fresh = entry("2026-12-10T00:00:00Z", None);
         assert_eq!(
-            kinds(&triggers_for(&fresh, &r, &bots(), &OPEN_GATE)),
+            kinds(&triggers_for(&fresh, &row, &bots(), &OPEN_GATE)),
             [(TriggerKind::Conflict, "abc"), (TriggerKind::Ci, "abc")]
         );
         let done = entry(
             "2026-12-10T00:00:00Z",
             Some(fired(Some("abc"), Some("abc"), None)),
         );
-        assert_eq!(triggers_for(&done, &r, &bots(), &OPEN_GATE), []);
+        assert_eq!(triggers_for(&done, &row, &bots(), &OPEN_GATE), []);
         let moved = entry(
             "2026-12-10T00:00:00Z",
             Some(fired(Some("old"), Some("old"), None)),
         );
-        assert_eq!(triggers_for(&moved, &r, &bots(), &OPEN_GATE).len(), 2);
+        assert_eq!(triggers_for(&moved, &row, &bots(), &OPEN_GATE).len(), 2);
     }
 
     #[test]
     fn the_gate_holds_back_drafts_and_main_wide_failures() {
-        let mut r = row();
-        r.mergeable = Some("CONFLICTING".into());
-        r.ci = Some("failure".into());
-        r.failing = Some(vec!["test".into()]);
-        r.bot_threads = Some(1);
-        let e = entry("2026-12-10T00:00:00Z", None);
+        let mut row = row();
+        row.mergeable = Some("CONFLICTING".into());
+        row.ci = Some("failure".into());
+        row.failing = Some(vec!["test".into()]);
+        row.bot_threads = Some(1);
+        let entry = entry("2026-12-10T00:00:00Z", None);
         let held = TriggerGate {
             draft: DraftHold::Held,
             main_failing: vec![],
         };
         assert_eq!(
-            kinds(&triggers_for(&e, &r, &bots(), &held)),
+            kinds(&triggers_for(&entry, &row, &bots(), &held)),
             [(TriggerKind::Feedback, "")]
         );
         let main = TriggerGate {
@@ -464,17 +479,17 @@ mod tests {
             main_failing: vec!["test".into()],
         };
         assert_eq!(
-            kinds(&triggers_for(&e, &r, &bots(), &main)),
+            kinds(&triggers_for(&entry, &row, &bots(), &main)),
             [(TriggerKind::Feedback, ""), (TriggerKind::Conflict, "abc")]
         );
     }
 
     #[test]
     fn rearming_forgets_what_the_pr_no_longer_shows() {
-        let f = fired(Some("abc"), Some("abc"), Some("2"));
-        assert_eq!(rearm_fired(Some(&f), Some("failure"), Some(2)), None);
-        assert_eq!(rearm_fired(Some(&f), Some("none"), Some(2)), None);
-        let after = rearm_fired(Some(&f), Some("success"), Some(0));
+        let fired = fired(Some("abc"), Some("abc"), Some("2"));
+        assert_eq!(rearm_fired(Some(&fired), Some("failure"), Some(2)), None);
+        assert_eq!(rearm_fired(Some(&fired), Some("none"), Some(2)), None);
+        let after = rearm_fired(Some(&fired), Some("success"), Some(0));
         assert_eq!(
             after,
             Some(WatchFired {
@@ -488,7 +503,7 @@ mod tests {
         // a failure already re-armed for this head is not re-armed twice
         let again = WatchFired {
             ci_rearmed: Some("abc".into()),
-            ..f
+            ..fired
         };
         assert_eq!(rearm_fired(Some(&again), Some("pending"), Some(2)), None);
         assert_eq!(rearm_fired(None, Some("success"), None), None);
@@ -496,18 +511,21 @@ mod tests {
 
     #[test]
     fn marking_fired_moves_the_notice_only_for_feedback() {
-        let e = entry("2026-12-10T00:00:00Z", None);
+        let entry = entry("2026-12-10T00:00:00Z", None);
         let ci = Trigger {
             kind: TriggerKind::Ci,
             threads: None,
             key: "abc".into(),
             why: "CI failed".into(),
         };
-        let after_ci = mark_fired(&e, std::slice::from_ref(&ci), "2026-12-15T00:00:00Z");
+        let after_ci = mark_fired(&entry, std::slice::from_ref(&ci), "2026-12-15T00:00:00Z");
         assert_eq!(after_ci.noticed_at, "2026-12-10T00:00:00Z");
         assert_eq!(after_ci.feedback_fired, Some(false));
         assert_eq!(
-            after_ci.fired.as_ref().and_then(|f| f.ci.as_deref()),
+            after_ci
+                .fired
+                .as_ref()
+                .and_then(|fired| fired.ci.as_deref()),
             Some("abc")
         );
         assert_eq!((after_ci.failure, after_ci.failed_at), (None, None));
@@ -519,7 +537,7 @@ mod tests {
             key: "x".into(),
             why: "3 unresolved bot review threads".into(),
         };
-        let after = mark_fired(&e, &[feedback, ci], "2026-12-15T00:00:00Z");
+        let after = mark_fired(&entry, &[feedback, ci], "2026-12-15T00:00:00Z");
         assert_eq!(after.noticed_at, "2026-12-15T00:00:00Z");
         assert_eq!(after.feedback_fired, Some(true));
         assert_eq!(
@@ -527,17 +545,20 @@ mod tests {
             Some("3 unresolved bot review threads, CI failed")
         );
         assert_eq!(
-            after.fired.as_ref().and_then(|f| f.threads.as_deref()),
+            after
+                .fired
+                .as_ref()
+                .and_then(|fired| fired.threads.as_deref()),
             Some("3")
         );
     }
 
     #[test]
     fn a_manual_wake_sends_conflict_and_ci_else_feedback() {
-        let mut r = row();
-        r.bot_threads = Some(2);
+        let mut row = row();
+        row.bot_threads = Some(2);
         assert_eq!(
-            manual_triggers(&r),
+            manual_triggers(&row),
             [Trigger {
                 kind: TriggerKind::Feedback,
                 threads: Some(2),
@@ -545,17 +566,17 @@ mod tests {
                 why: "woken from @prs".into(),
             }]
         );
-        r.mergeable = Some("CONFLICTING".into());
-        r.ci = Some("failure".into());
+        row.mergeable = Some("CONFLICTING".into());
+        row.ci = Some("failure".into());
         assert_eq!(
-            kinds(&manual_triggers(&r)),
+            kinds(&manual_triggers(&row)),
             [(TriggerKind::Conflict, "abc"), (TriggerKind::Ci, "abc")]
         );
-        r.head = None;
-        assert_eq!(kinds(&manual_triggers(&r)), [(TriggerKind::Feedback, "")]);
+        row.head = None;
+        assert_eq!(kinds(&manual_triggers(&row)), [(TriggerKind::Feedback, "")]);
     }
 
-    fn t(kind: TriggerKind, why: &str) -> Trigger {
+    fn trigger(kind: TriggerKind, why: &str) -> Trigger {
         Trigger {
             kind,
             threads: None,
@@ -573,8 +594,8 @@ mod tests {
         assert_eq!(
             prompt_for(
                 &[
-                    t(TriggerKind::Feedback, "bot commented"),
-                    t(TriggerKind::Ci, "CI failed")
+                    trigger(TriggerKind::Feedback, "bot commented"),
+                    trigger(TriggerKind::Ci, "CI failed")
                 ],
                 URL,
                 Some("Facts."),
@@ -586,7 +607,7 @@ mod tests {
         );
         assert_eq!(
             prompt_for(
-                &[t(TriggerKind::Conflict, "merge conflict")],
+                &[trigger(TriggerKind::Conflict, "merge conflict")],
                 URL,
                 None,
                 Some(&layer)
@@ -596,9 +617,9 @@ mod tests {
             )
         );
         assert_eq!(
-            prompt_for(&[t(TriggerKind::Ci, "CI failed")], URL, None, None),
+            prompt_for(&[trigger(TriggerKind::Ci, "CI failed")], URL, None, None),
             format!(
-                "overbridge watch: CI failed on {URL}. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Then push and stop."
+                "overbridge watch: CI failed on {URL}. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Then push and stop."
             )
         );
     }

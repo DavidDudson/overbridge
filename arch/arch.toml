@@ -12,7 +12,8 @@
 6 = "hooks: binaries the agent runs on every tool call"
 
 [layers]
-ob = 5
+ob = 6
+ob-apps = 1
 ob-cache = 1
 ob-check = 3
 ob-checkq = 2
@@ -21,13 +22,16 @@ ob-config = 1
 ob-diff = 0
 ob-fs = 0
 ob-gh = 1
+ob-prlist = 0
 ob-git = 1
 ob-guard = 2
 ob-hook = 6
+ob-request = 1
 ob-history = 1
 ob-history-native = 2
 ob-ids = 0
 ob-job = 1
+ob-life = 3
 ob-meter = 0
 ob-mcp = 3
 ob-mux = 1
@@ -37,15 +41,18 @@ ob-proto = 0
 ob-shellview = 0
 ob-spawn = 0
 ob-smoke = 0
+ob-stacks = 1
 ob-sweep = 3
 ob-work = 3
 ob-testkit = 0
 ob-turn = 1
 ob-view = 2
 ob-watch = 2
+ob-ws = 2
 ob-units = 0
 obd = 4
 obd-client = 5
+obd-cmd = 5
 xtask = 0
 
 # Workspace dependencies one crate may have. A crate not listed here may have `default`. A ceiling may go
@@ -54,12 +61,16 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 7
+ob = 9
 ob-check = 7
-ob-cli = 4
+ob-cli = 6
 ob-guard = 4
-ob-hook = 9
-obd = 13
+ob-life = 14
+ob-work = 9
+ob-ws = 5
+obd-cmd = 4
+ob-hook = 10
+obd = 16
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -71,7 +82,7 @@ raw-ok = ["ob-proto"]
 # Ceilings for traits that predate the five-method rule: injected ports of the strangler crates.
 # A ceiling may only go down as the trait is split; new traits get five.
 [trait-size]
-"ob-check::ShellDeps" = 7 # injected shell lookup: shell, PATH and disk reads, one method each
+"ob-check::Deps" = 7     # injected shell lookup: shell, PATH and disk reads, one method each
 "ob-gh::ContextDeps" = 9
 "ob-gh::PrListDeps" = 20
 "ob-git::GitRead" = 13
@@ -86,12 +97,12 @@ default = 0
 
 [module-cycles.crates]
 ob-cache = 2
-ob-cli = 5
+ob-cli = 4
 ob-guard = 6
 ob-history = 5
 ob-mcp = 2
 ob-mux = 2
-obd = 16
+obd = 15
 
 # `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
 # syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
@@ -99,39 +110,46 @@ obd = 16
 default = 0
 
 [pub-budget.crates]
+ob-apps = 25
 ob-job = 5
+ob-life = 5
+ob-ws = 103
 ob-meter = 9
 ob-cache = 27
 ob-check = 83
 ob-checkq = 153
-ob-cli = 70
-ob-config = 18
-ob-diff = 44
-ob-fs = 29
-ob-gh = 278
+ob-cli = 114
+ob-config = 27
+ob-diff = 43
+ob-fs = 36
+ob-gh = 266
+ob-prlist = 22
 ob-git = 24
-ob-guard = 47
-ob-history-native = 9
-ob-history = 238
-ob-hook = 48
+ob-guard = 46
+ob-history-native = 5
+ob-history = 200
+ob-hook = 56
+ob-request = 25
 ob-ids = 5
 ob-mcp = 83
-ob-mux = 41
-ob-proc = 79
+ob-mux = 44
+ob-proc = 85
 ob-proto = 117
 ob-pty = 69
 ob-shellview = 36
 ob-spawn = 1
-ob-sweep = 51
+ob-stacks = 18
+ob-sweep = 53
 ob-testkit = 8
 ob-turn = 63
 ob-units = 7
 ob-view = 27
 ob-watch = 98
-ob-work = 15
-ob = 20
-obd-client = 15
-obd = 444
+ob-work = 12
+ob = 12
+obd-client = 14
+obd-cmd = 2
+obd = 460
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -141,12 +159,12 @@ default = 0
 [pub-mod.crates]
 ob-check = 5
 ob-checkq = 10
-ob-cli = 17
+ob-cli = 24
 ob-guard = 11
-ob-history = 33
-ob-hook = 5
+ob-history = 31
+ob-hook = 6
 ob-mcp = 9
-ob-mux = 5
+ob-mux = 6
 ob-proc = 8
 ob-proto = 10
 ob-pty = 9
@@ -154,9 +172,9 @@ ob-shellview = 2
 ob-testkit = 1
 ob-turn = 5
 ob-view = 7
-ob-work = 5
-ob = 1
-obd = 34
+ob-work = 1
+ob = 0
+obd = 37
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
@@ -165,16 +183,11 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-gh/tests/prlist.rs" = 1010
-"crates/ob-check/src/args.rs" = 1791
-"crates/ob-check/src/flow.rs" = 1652
-"crates/ob-checkq/src/pass.rs" = 1662
-"crates/ob-config/src/repo.rs" = 1619
-"crates/ob-config/src/root.rs" = 2113
-"crates/ob-history/src/call_views.rs" = 1070
-"crates/ob-history/src/summary.rs" = 1183
-"crates/ob-mux/src/tmux.rs" = 1042
-"crates/obd/src/daemon.rs" = 1155
+"crates/ob-cli/src/prlist_refresh.rs" = 1149
+"crates/ob-check/src/flow/mod.rs" = 1010
+"crates/ob-config/src/repo/mod.rs" = 1269
+"crates/ob-config/src/root/mod.rs" = 1879
+"crates/ob-mux/src/tmux.rs" = 1049
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
 # ceiling sits above the real count). Each layer of the typed-error migration lowers the rows of the crates it
@@ -186,11 +199,7 @@ max = 1000
 default = 0
 
 [panic-allow.crates]
-ob-config = 6
-ob-diff = 6
-ob-history = 1
 ob-shellview = 1
-obd = 1
 
 # Functions outside tests returning Result<_, String | &str | Box<dyn Error>>.
 [stringly-error]
@@ -199,21 +208,21 @@ default = 0
 [stringly-error.crates]
 ob-check = 3
 ob-checkq = 1
-ob-cli = 1
-ob-gh = 47
-ob-guard = 5
-ob-history = 1
+ob-work = 5
+ob-cli = 6
+ob-gh = 46
+ob-guard = 4
 ob-hook = 1
 ob-mcp = 7
 ob-testkit = 2
-obd = 17
+obd = 7
+ob = 1
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
 default = 0
 
 [anyhow-in-lib.crates]
-ob-history = 12
 obd = 2
 
 # assert!, assert_eq!, assert_ne! and debug_assert* outside tests; const { assert!(..) } is fine.

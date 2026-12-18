@@ -47,6 +47,7 @@ impl Noise {
         Self::Mirrors,
     ];
 
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Format => "format",
@@ -66,14 +67,15 @@ impl Noise {
         }
     }
 
-    pub fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|n| n.as_str() == s)
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|name| name.as_str() == text)
     }
 }
 
 impl fmt::Display for Noise {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+    fn fmt(&self, file: &mut fmt::Formatter<'_>) -> fmt::Result {
+        file.write_str(self.as_str())
     }
 }
 
@@ -107,6 +109,7 @@ pub enum FileStatus {
 }
 
 impl FileStatus {
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Modified => "modified",
@@ -193,20 +196,26 @@ pub struct AnalyzedFile {
 pub fn changes(file: &AnalyzedFile) -> impl Iterator<Item = &Change> {
     file.hunks
         .iter()
-        .flat_map(|h| h.parts.iter())
-        .filter_map(|p| match p {
-            Part::Change(c) => Some(c),
+        .flat_map(|hunk| hunk.parts.iter())
+        .filter_map(|path| match path {
+            Part::Change(ch) => Some(ch),
             Part::Context(_) => None,
         })
 }
 
 /// Added and removed line totals of some blocks.
 pub fn count_changed_lines<'a>(cs: impl IntoIterator<Item = &'a Change>) -> (usize, usize) {
-    cs.into_iter()
-        .fold((0, 0), |(a, r), c| (a + c.added.len(), r + c.removed.len()))
+    cs.into_iter().fold((0, 0), |(arg, rule), ch| {
+        (
+            arg.saturating_add(ch.added.len()),
+            rule.saturating_add(ch.removed.len()),
+        )
+    })
 }
 
-/// What a syntax-aware differ (difftastic) says about one file: the 1-based lines it reports as changed on each side,
+/// What a syntax-aware differ (difftastic) says about one file.
+///
+/// It holds the 1-based lines it reports as changed on each side,
 /// and, of those, the lines where every changed token is a comment. A line it does not report only changed in layout.
 #[derive(Debug, Clone, Default)]
 pub struct FileFacts {

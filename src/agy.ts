@@ -7,7 +7,7 @@ import { isInside, packageRoot, realPath, root, wsDir } from "./paths";
 import { REQUIRED_SKILLS, requiredSkillProblems, skillDirs, type PluginProblems } from "./plugins";
 import { fail, log, run, shellQuote } from "./util";
 
-export const AGY = "agy";
+const AGY = "agy";
 
 /** agy's customization folder inside the workspace. */
 export const AGY_DIR = ".agents";
@@ -184,7 +184,7 @@ function writeAtomic(file: string, text: string) {
 }
 
 /** What an agy workspace's brief adds: agy starts above the repos, so repo commands need the repo's folder. */
-export const agyBriefNote = (ws: string) => `
+const agyBriefNote = (ws: string) => `
 ## Working directory
 
 You start in the workspace folder (\`${wsDir(ws)}\`), which holds no repo. Run every repo command, including
@@ -198,7 +198,7 @@ export function scaffoldAgy(ws: string, brief: string, bin?: string) {
   mkdirSync(dir, { recursive: true });
   writeAtomic(join(dir, "hooks.json"), `${JSON.stringify(bin ? agyHooks(ws, bin) : {}, null, 2)}\n`);
 
-  if (!bin) console.error("WARNING: no agy hooks written: rust.hook is off or ob-hook is not installed. This agent has no guard and no history.");
+  if (!bin) console.error("WARNING: no agy hooks written: ob-hook is not installed. This agent has no guard and no history.");
 
   copyAgySkills(join(dir, "skills"), agySkills());
   rmSync(join(dir, "skills.json"), { force: true });

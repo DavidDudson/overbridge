@@ -262,7 +262,7 @@ const merge = (list: FileChange[], c: FileChange): FileChange[] => {
 
 /** Opens (or, pressed again, closes) overbridge's targeted diff panel: one edit's hunk, or one turn's change set. A failure is not the agent's concern. */
 const toggleDiffPanel = ($: { process: { run(argv: string[]): Promise<unknown> } }, args: string[]): void =>
-  void $.process.run(['overbridge', 'diff-panel', 'toggle', ...args]).catch(() => undefined)
+  void $.process.run(['overbridge', 'diff', 'panel', 'toggle', ...args]).catch(() => undefined)
 
 /** The first turn a tool call was seen in, so a button on an older row opens the turn that call belonged to. */
 const turnOf = new Map<string, number>()
@@ -277,7 +277,7 @@ const editArgs = (id: string, path: string, startedAt: number | undefined): stri
 
 /** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. A failure is not the agent's concern. */
 const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string): void =>
-  void $.process.run(['overbridge', 'diff-focus', path]).catch(() => undefined)
+  void $.process.run(['overbridge', 'diff', 'focus', path]).catch(() => undefined)
 
 const cwdOf = async ($: { session: { cwd(): Promise<string> } }): Promise<string> => {
   try {
@@ -294,7 +294,7 @@ type Ui = { ui: { resolve(e: any): any } }
 
 /** Opens `path` in the editor or on GitHub, as the links in replies do. */
 const openFile = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string, via: 'editor' | 'web'): void =>
-  void $.process.run(['overbridge', 'open-file', `--${via}`, path]).catch(() => undefined)
+  void $.process.run(['overbridge', 'diff', 'open', `--${via}`, path]).catch(() => undefined)
 
 /** One row as parts, with the buttons for the file it changed. */
 const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: string, startedAt: number | undefined, ms: number | undefined) => {

@@ -1,5 +1,5 @@
 //! `ob-history` against what the TypeScript `overbridge history` printed over the same fixture set
-//! (regenerate with `bun tools/history-golden.ts`).
+//! (frozen; edit the files by hand).
 
 use std::fs;
 use std::path::PathBuf;
@@ -53,7 +53,7 @@ fn a_window_drops_older_runs() -> anyhow::Result<()> {
         .output()?;
     let json: serde_json::Value = serde_json::from_slice(&out.stdout)?;
     let runs: u64 = json["rows"].as_array().map_or(0, |rows| {
-        rows.iter().filter_map(|r| r["runs"].as_u64()).sum()
+        rows.iter().filter_map(|row| row["runs"].as_u64()).sum()
     });
     assert_eq!(runs, 10, "runs 110..=119 have at >= now - 9.972 s");
     Ok(())

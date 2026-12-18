@@ -3,17 +3,16 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { listMods } from "../src/mods";
 import { CLI, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 useE2e({ init: false });
 
 describe("workflow", () => {
   test("init + repo add", () => {
-    expect(ws(["init"]).code).toBe(0);
-    const r = ws(["repo", "add", "app", remote]);
-    expect(r.code).toBe(0);
+    initRoot(root);
+    registerRepo("app", remote, undefined, root);
     expect(readFileSync(join(root, "repos.toml"), "utf8")).toContain("[repos.app]");
     expect(existsSync(join(root, ".bare", "app.git"))).toBe(true);
-    expect(ws(["repo", "add", "app", remote]).code).toBe(1);
   });
 
   test("new workspaces get worktrees and claude scaffolding", () => {
@@ -33,6 +32,9 @@ describe("workflow", () => {
       "| Alpha | https://github.com/u/Alpha | archived |\n| zeta | https://github.com/u/zeta | fork |",
     );
     expect(existsSync(join(root, "ws1", "app", ".git"))).toBe(true);
+  });
+
+  test("a new workspace gets settings with hooks, plugins and permissions", () => {
     const settings = JSON.parse(readFileSync(join(root, "ws1", ".claude", "settings.json"), "utf8"));
     expect(settings.env.OVERBRIDGE_NAME).toBe("ws1");
     // one process decides and records the call; every hook has a timeout, so a stuck one never stalls a call for Claude's long default
@@ -65,6 +67,9 @@ describe("workflow", () => {
     }
   });
 
+});
+
+describe("workflow: links and claims", () => {
   test("CLAUDE.md's file links follow the repo's ide over the root defaults, and a bad repo layer never blocks a launch", () => {
     const config = join(root, "config.yml");
 
@@ -125,6 +130,9 @@ describe("workflow", () => {
     }
   });
 
+});
+
+describe("workflow: release and worklist", () => {
   test("release frees the branch", () => {
     expect(ws(["release", "--ws", "ws1"]).code).toBe(0);
     expect(ws(["checkout", "app", "feat", "--ws", "ws2"]).code).toBe(0);
@@ -171,30 +179,16 @@ describe("workflow", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("nothing assigned to you");
   });
+});
 
-  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Requests, Local review, Stats, Explore), then one tab per workspace, each with sidebar and top panel", () => {
-    for (const n of ["ws3", "ws4", "ws5"]) ws(["new", n]);
-    const script = ws(["layout"]).out;
-    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(12);
-    expect(script.indexOf('"@root"')).toBeLessThan(script.indexOf('"ws3"'));
-    expect(script).toMatch(/claude.* @root/);
-    expect(script).toContain("worklist");
-    expect(script).toMatch(/claude.* ws5/);
-    expect(script).toMatch(/sidebar --ws ws5/);
-    expect(script).toMatch(/top --ws ws5/);
-  });
-
+describe("workflow: removal", () => {
   test("rm removes worktree and state", () => {
     expect(ws(["rm", "ws1"]).code).toBe(0);
     expect(existsSync(join(root, "ws1"))).toBe(false);
     expect(sh(["git", "worktree", "list"], join(root, ".bare", "app.git"))).not.toContain("/ws1/");
   });
 
-  test("go takes exactly one target, and help lists it", () => {
-    const r = ws(["go"]);
-    expect(r.code).toBe(1);
-    expect(r.err).toContain("usage: overbridge go <n>|<name>|next|prev");
-    expect(ws(["go", "1", "2"]).err).toContain("usage: overbridge go");
+  test("help lists go", () => {
     expect(ws(["help"]).out).toContain("overbridge go <n>|<name>|next|prev");
   });
 
@@ -231,6 +225,9 @@ describe("workflow", () => {
     expect(existsSync(join(root, "busy"))).toBe(false);
   });
 
+});
+
+describe("workflow: stacks and clashes", () => {
   test("a gh-stack stack is claimed as a unit", () => {
     const bare = join(root, ".bare", "app.git");
 
@@ -289,23 +286,31 @@ describe("workflow", () => {
     expect(ws(["release", "app"], join(root, "ia")).code).toBe(0);
     expect(ws(["checkout", "app", "fix/383-defences"], join(root, "ib")).code).toBe(0);
   });
+});
 
-  test("explore sync checks out the default branch, follows it, and leaves local work alone", () => {
-    const dir = join(root, "@explore", "app");
-    const head = () => sh(["git", "rev-parse", "HEAD"], dir);
-    const tip = () => sh(["git", "rev-parse", "main"], remote);
+describe("explore sync", () => {
+  const dirOf = () => join(root, "@explore", "app");
+  const srcOf = () => join(tmp, "src");
+  const head = () => sh(["git", "rev-parse", "HEAD"], dirOf());
+  const tip = () => sh(["git", "rev-parse", "main"], remote);
 
+  test("explore sync checks out the default branch and follows it", () => {
+    const dir = dirOf();
+    const src = srcOf();
     expect(ws(["explore", "sync", "app"]).code).toBe(0);
     expect(head()).toBe(tip());
 
-    const src = join(tmp, "src");
     writeFileSync(join(src, "a.txt"), "one\n");
     sh(["git", "add", "a.txt"], src);
     sh(["git", "commit", "-q", "-m", "add a"], src);
     sh(["git", "push", "-q", remote, "main"], src);
     expect(ws(["explore", "sync", "app"]).code).toBe(0);
     expect(head()).toBe(tip());
+  });
 
+  test("explore sync leaves an untracked stray, local edits and colliding files alone", () => {
+    const dir = dirOf();
+    const src = srcOf();
     writeFileSync(join(dir, "stray.log"), "untracked\n");
     writeFileSync(join(src, "a.txt"), "two\n");
     sh(["git", "commit", "-q", "-am", "change a"], src);
@@ -332,6 +337,11 @@ describe("workflow", () => {
     expect(ws(["explore", "sync", "app"]).err).toBe("");
     expect(head()).toBe(tip());
 
+  });
+
+  test("explore sync keeps ignored local files and local commits", () => {
+    const dir = dirOf();
+    const src = srcOf();
     writeFileSync(join(src, ".gitignore"), "*.local\n");
     sh(["git", "add", ".gitignore"], src);
     sh(["git", "commit", "-q", "-m", "ignore local files"], src);

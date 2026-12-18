@@ -59,104 +59,147 @@ impl Parts {
     }
 }
 
+/// Scanner state for [`split_command`].
+struct Splitter {
+    chars: Vec<char>,
+    index: usize,
+    parts: Parts,
+    quote: Option<char>,
+}
+
+impl Splitter {
+    /// Skip to the next character and add it to the word as is.
+    fn push_escaped(&mut self) {
+        self.index = self.index.saturating_add(1);
+        self.parts.word.extend(self.chars.get(self.index));
+    }
+
+    fn double_quoted(&mut self, ch: char, next: Option<char>) {
+        if ch == '"' {
+            self.quote = None;
+        } else if ch == '\\' && next.is_some() {
+            self.push_escaped();
+        } else {
+            self.parts.word.push(ch);
+        }
+    }
+
+    fn redirect_in(&mut self, next: Option<char>) -> Result<(), Refused> {
+        if next == Some('>') {
+            return Err(Refused::Redirection);
+        }
+
+        self.parts.end_word();
+
+        Ok(())
+    }
+
+    fn redirect_out(&mut self) -> Result<(), Refused> {
+        let rest: String = self.chars.iter().skip(self.index).collect();
+        let safe = SAFE_REDIRECT
+            .find(&rest)
+            .and_then(|found| rest.get(found.range()))
+            .ok_or(Refused::FileRedirection)?;
+        let parts = &mut self.parts;
+
+        // the `2` of `2>&1` names a descriptor, not an argument
+        if parts.in_word
+            && parts.word.len() == 1
+            && parts.word.chars().all(|digit| digit.is_ascii_digit())
+        {
+            parts.word.clear();
+            parts.in_word = false;
+        }
+
+        parts.end_word();
+        self.index = self
+            .index
+            .saturating_add(safe.chars().count().saturating_sub(1));
+
+        Ok(())
+    }
+
+    fn unquoted(&mut self, ch: char, next: Option<char>) -> Result<(), Refused> {
+        match ch {
+            '\'' | '"' => {
+                self.quote = Some(ch);
+                self.parts.in_word = true;
+            }
+            '\\' if next.is_some() => {
+                self.push_escaped();
+                self.parts.in_word = true;
+            }
+            '<' | '>' if next == Some('(') => return Err(Refused::ProcessSubstitution),
+            '<' => return self.redirect_in(next),
+            '>' => return self.redirect_out(),
+            ';' | '|' | '&' | '\n' => {
+                self.parts.end_segment();
+
+                if (ch == '|' || ch == '&') && next == Some(ch) {
+                    self.index = self.index.saturating_add(1);
+                }
+            }
+            _ if is_ws(ch) => self.parts.end_word(),
+            _ => {
+                self.parts.word.push(ch);
+                self.parts.in_word = true;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn step(&mut self, ch: char) -> Result<(), Refused> {
+        let next = self.chars.get(self.index.saturating_add(1)).copied();
+
+        if self.quote == Some('\'') {
+            if ch == '\'' {
+                self.quote = None;
+            } else {
+                self.parts.word.push(ch);
+            }
+
+            return Ok(());
+        }
+
+        if ch == '`' || (ch == '$' && next == Some('(')) {
+            return Err(Refused::CommandSubstitution);
+        }
+
+        if self.quote == Some('"') {
+            self.double_quoted(ch, next);
+
+            return Ok(());
+        }
+
+        self.unquoted(ch, next)
+    }
+}
+
 /// Split `cmd` into simple commands (on `;`, `&&`, `||`, `|`, `&` and newlines), each a list of words with quotes removed.
 ///
 /// # Errors
 /// [`Refused`]: command or process substitution, an unterminated quote, and redirection that could write a file.
 pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
-    let chars: Vec<char> = cmd.chars().collect();
-    let mut parts = Parts::default();
-    let mut quote: Option<char> = None;
-    let mut i = 0;
+    let mut state = Splitter {
+        chars: cmd.chars().collect(),
+        index: 0,
+        parts: Parts::default(),
+        quote: None,
+    };
 
-    while let Some(&c) = chars.get(i) {
-        let next = chars.get(i + 1).copied();
-
-        if quote == Some('\'') {
-            if c == '\'' {
-                quote = None;
-            } else {
-                parts.word.push(c);
-            }
-
-            i += 1;
-            continue;
-        }
-
-        if c == '`' || (c == '$' && next == Some('(')) {
-            return Err(Refused::CommandSubstitution);
-        }
-
-        if quote == Some('"') {
-            if c == '"' {
-                quote = None;
-            } else if c == '\\' && next.is_some() {
-                i += 1;
-                parts.word.extend(chars.get(i));
-            } else {
-                parts.word.push(c);
-            }
-
-            i += 1;
-            continue;
-        }
-
-        if c == '\'' || c == '"' {
-            quote = Some(c);
-            parts.in_word = true;
-        } else if c == '\\' && next.is_some() {
-            i += 1;
-            parts.word.extend(chars.get(i));
-            parts.in_word = true;
-        } else if (c == '<' || c == '>') && next == Some('(') {
-            return Err(Refused::ProcessSubstitution);
-        } else if c == '<' {
-            if next == Some('>') {
-                return Err(Refused::Redirection);
-            }
-
-            parts.end_word();
-        } else if c == '>' {
-            let rest: String = chars.iter().skip(i).collect();
-            let safe = SAFE_REDIRECT
-                .find(&rest)
-                .and_then(|m| rest.get(m.range()))
-                .ok_or(Refused::FileRedirection)?;
-
-            // the `2` of `2>&1` names a descriptor, not an argument
-            if parts.in_word
-                && parts.word.len() == 1
-                && parts.word.chars().all(|d| d.is_ascii_digit())
-            {
-                parts.word.clear();
-                parts.in_word = false;
-            }
-
-            parts.end_word();
-            i += safe.chars().count().saturating_sub(1);
-        } else if matches!(c, ';' | '|' | '&' | '\n') {
-            parts.end_segment();
-
-            if (c == '|' || c == '&') && next == Some(c) {
-                i += 1;
-            }
-        } else if is_ws(c) {
-            parts.end_word();
-        } else {
-            parts.word.push(c);
-            parts.in_word = true;
-        }
-
-        i += 1;
+    while let Some(&ch) = state.chars.get(state.index) {
+        state.step(ch)?;
+        state.index = state.index.saturating_add(1);
     }
 
-    if quote.is_some() {
+    if state.quote.is_some() {
         return Err(Refused::UnterminatedQuote);
     }
 
-    parts.end_segment();
+    state.parts.end_segment();
 
-    Ok(parts.segments)
+    Ok(state.parts.segments)
 }
 
 #[cfg(test)]
@@ -167,7 +210,7 @@ mod tests {
 
     fn words(rows: &[&[&str]]) -> Vec<Vec<String>> {
         rows.iter()
-            .map(|r| r.iter().map(|w| (*w).to_owned()).collect())
+            .map(|row| row.iter().map(|word| (*word).to_owned()).collect())
             .collect()
     }
 

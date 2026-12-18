@@ -11,8 +11,7 @@ import { gapMsFor, limitsView, machineView, readSeries, SERIES_BUCKETS, usageRow
 const MIN = 60_000;
 const GAP = gapMsFor(60);
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const withStore = (fill: (store: ReturnType<typeof fileStore>) => void) => {
   const dir = mkdtempSync(join(tmpdir(), "perf-usage-"));
@@ -85,7 +84,7 @@ describe("usage view", () => {
   });
 
   test("renders the table, the selected row's detail and the legend within the width", () => {
-    const screen = renderUsage(listUsage(rows), 0, 0, 20, 100, "1d", 86_400_000, USAGE_DEFAULT, "", 10 * MIN).map(strip);
+    const screen = renderUsage(listUsage(rows), { selected: 0, offset: 0, height: 20, width: 100, windowLabel: "1d", windowMs: 86_400_000, sort: USAGE_DEFAULT, now: 10 * MIN }).map(strip);
 
     expect(screen.length).toBeGreaterThan(8);
     expect(screen.every((l) => l.length <= 100)).toBe(true);
@@ -96,13 +95,13 @@ describe("usage view", () => {
   });
 
   test("says why it is empty", () => {
-    expect(renderUsage([], 0, 0, 20, 100, "1d", undefined, undefined).map(strip).join("\n")).toContain("no samples yet");
+    expect(renderUsage([], { selected: 0, offset: 0, height: 20, width: 100, windowLabel: "1d", windowMs: undefined, sort: undefined }).map(strip).join("\n")).toContain("no samples yet");
   });
 });
 
 describe("machine view", () => {
   test("shows numbers and sparklines", () => {
-    const text = renderMachine(machineView(series, 0, 10 * MIN, GAP), 20, 110, "1d", "", 10 * MIN).map(strip).join("\n");
+    const text = renderMachine(machineView(series, 0, 10 * MIN, GAP), { height: 20, width: 110, windowLabel: "1d", now: 10 * MIN }).map(strip).join("\n");
 
     expect(text).toContain("cpu");
     expect(text).toContain("max   90%");
@@ -111,7 +110,7 @@ describe("machine view", () => {
   });
 
   test("says why it is empty", () => {
-    expect(renderMachine(undefined, 20, 100, "1d").map(strip).join("\n")).toContain("no machine samples yet");
+    expect(renderMachine(undefined, { height: 20, width: 100, windowLabel: "1d" }).map(strip).join("\n")).toContain("no machine samples yet");
   });
 
   test("sparkline scales, blanks a gap and averages down to the cells it has", () => {
@@ -142,9 +141,9 @@ describe("limits", () => {
   });
 
   test("the machine and usage views show them", () => {
-    expect(renderMachine(machineView(series, 0, 10 * MIN, GAP), 30, 110, "1d", "", 10 * MIN, view).map(strip).join("\n")).toContain("session");
-    expect(renderMachine(undefined, 20, 100, "1d", "", 10 * MIN, view).map(strip).join("\n")).toContain("no machine samples yet");
-    expect(renderUsage(usageRows(series, 0, 10 * MIN, GAP), 0, 0, 20, 110, "1d", undefined, undefined, "", 10 * MIN, view).map(strip).join("\n")).toContain("limits  session 19%");
+    expect(renderMachine(machineView(series, 0, 10 * MIN, GAP), { height: 30, width: 110, windowLabel: "1d", now: 10 * MIN, limits: view }).map(strip).join("\n")).toContain("session");
+    expect(renderMachine(undefined, { height: 20, width: 100, windowLabel: "1d", now: 10 * MIN, limits: view }).map(strip).join("\n")).toContain("no machine samples yet");
+    expect(renderUsage(usageRows(series, 0, 10 * MIN, GAP), { selected: 0, offset: 0, height: 20, width: 110, windowLabel: "1d", windowMs: undefined, sort: undefined, now: 10 * MIN, limits: view }).map(strip).join("\n")).toContain("limits  session 19%");
   });
 });
 

@@ -4,6 +4,7 @@ import { type CheckRecord, type HistoryRecord, type HistoryStore, historyStore }
 import { Action, Keyset, legendOf } from "./keys";
 import { percentile } from "./review-metrics";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
+import { VIEW_CHROME, type ListCursor, type ViewFrame } from "./perf-views";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
 
 /**
@@ -129,32 +130,50 @@ const line = (r: TimeoutRow, inner: number) => {
   return [r.repo.slice(0, 12).padEnd(12), r.command.slice(0, w).padEnd(w), String(r.runs).padStart(5), String(r.timedOut).padStart(7), String(r.stalled).padStart(5), String(r.gaveUp).padStart(7), `${r.hitPct}%`.padStart(5), secs(r.limitS === undefined ? undefined : r.limitS * 1_000).padStart(6), secs(r.slowestPassMs).padStart(10), r.lastStopAt ? ago(r.lastStopAt).padStart(5) : "    -"].join(" ");
 };
 
-/** The timeouts view as screen rows; the selected row's suggested rule shows below. */
-export function renderTimeouts(list: readonly TimeoutRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: SortState | undefined, chrome: number, message = ""): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - chrome);
-  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id, false);
-  const w = cmdWidthOf(inner);
-  const header = [mark("repo", "repo".padEnd(12), "repo"), mark("command", "command".padEnd(w), "command"), mark("runs", "runs".padStart(5), "runs"), mark("timeout", "timeout".padStart(7), "timeout"), mark("stall", "stall".padStart(5), "stall"), mark("gave up", "gave up".padStart(7), "gaveup"), mark("hit%", "hit%".padStart(5), "hit"), mark("limit", "limit".padStart(6), "limit"), mark("slowest ok", "slowest ok".padStart(10), "slowest"), mark("last", "last".padStart(5), "last")].join(" ");
-  const rows: string[] = [boxTop(`Check timeouts and push back · ${windowLabel} · ${sortTitle(sort, TIMEOUT_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
-  const visible = list.slice(offset, offset + body);
+const cell = (sort: SortState | undefined, label: string, padded: string, id: string) => markCell(padded, label, sort, id, false);
+
+const headerLine = (sort: SortState | undefined, w: number): string =>
+  [cell(sort, "repo", "repo".padEnd(12), "repo"), cell(sort, "command", "command".padEnd(w), "command"), cell(sort, "runs", "runs".padStart(5), "runs"), cell(sort, "timeout", "timeout".padStart(7), "timeout"), cell(sort, "stall", "stall".padStart(5), "stall"), cell(sort, "gave up", "gave up".padStart(7), "gaveup"), cell(sort, "hit%", "hit%".padStart(5), "hit"), cell(sort, "limit", "limit".padStart(6), "limit"), cell(sort, "slowest ok", "slowest ok".padStart(10), "slowest"), cell(sort, "last", "last".padStart(5), "last")].join(" ");
+
+/** The list rows, padded with blank rows to `body` (the first says why when the list is empty). */
+function listBody(list: readonly TimeoutRow[], cursor: ListCursor, body: number, inner: number): string[] {
+  const rows: string[] = [];
+  const visible = list.slice(cursor.offset, cursor.offset + body);
 
   for (const [i, r] of visible.entries()) {
     const text = fit(line(r, inner), inner);
-    rows.push(boxRow(offset + i === selected ? inverse(text) : text));
+    rows.push(boxRow(cursor.offset + i === cursor.selected ? inverse(text) : text));
   }
 
   for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no check runs yet in this window", inner)) : fit("", inner)));
-  const r = list[selected];
-  const total = list.reduce((n, x) => n + x.runs, 0);
-  const stopped = list.reduce((n, x) => n + x.stopped, 0);
-  const suggest = r && r.timedOut > 0 ? suggestedRule(r.command, Math.max(r.limitS ?? 0, (r.slowestPassMs ?? 0) / 1_000)) : "";
-
-  rows.push(boxRow(fit("timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = no queue turn within wait-seconds (75)", inner)));
-  rows.push(boxRow(fit(r ? `p95 run ${secs(r.p95RunMs)}, ${r.passed} passed, ${r.failed} failed, ${r.killed} killed` : "", inner)));
-  rows.push(boxRow(fit(suggest ? `raise it (root config.yml): ${suggest}` : "", inner)));
-  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfTimeouts, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
-  rows.push(boxBottom(width, `${list.length} command${list.length === 1 ? "" : "s"}, ${stopped} of ${total} runs stopped`));
 
   return rows;
+}
+
+/** The rule to raise for the selected row, when it hit its time limit. */
+const suggestionFor = (r: TimeoutRow | undefined): string => (r && r.timedOut > 0 ? suggestedRule(r.command, Math.max(r.limitS ?? 0, (r.slowestPassMs ?? 0) / 1_000)) : "");
+
+/** The timeouts view as screen rows; the selected row's suggested rule shows below. */
+export function renderTimeouts(list: readonly TimeoutRow[], cursor: ListCursor, frame: ViewFrame): string[] {
+  const { width, sort, message = "" } = frame;
+  const inner = width - 4;
+  const body = Math.max(1, frame.height - VIEW_CHROME);
+  const header = headerLine(sort, cmdWidthOf(inner));
+  const title = `Check timeouts and push back · ${frame.windowLabel} · ${sortTitle(sort, TIMEOUT_COLUMNS) || "default order"}`;
+  const r = list[cursor.selected];
+  const total = list.reduce((n, x) => n + x.runs, 0);
+  const stopped = list.reduce((n, x) => n + x.stopped, 0);
+  const suggest = suggestionFor(r);
+  const legend = `${legendOf(Keyset.perfTimeouts, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`;
+
+  return [
+    boxTop(title, width),
+    boxRow(dim(fit(header, inner))),
+    ...listBody(list, cursor, body, inner),
+    boxRow(fit("timeout = hit the time limit (exit 124, not a pass); stall = no CPU (137); gave up = no queue turn within wait-seconds (75)", inner)),
+    boxRow(fit(r ? `p95 run ${secs(r.p95RunMs)}, ${r.passed} passed, ${r.failed} failed, ${r.killed} killed` : "", inner)),
+    boxRow(fit(suggest ? `raise it (root config.yml): ${suggest}` : "", inner)),
+    boxRow(message ? bold(fit(message, inner)) : dim(fit(legend, inner))),
+    boxBottom(width, `${list.length} command${list.length === 1 ? "" : "s"}, ${stopped} of ${total} runs stopped`),
+  ];
 }

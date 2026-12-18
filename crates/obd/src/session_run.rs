@@ -1,4 +1,6 @@
-//! The agent session host inside obd: `/session/*` answered from an [`ob_pty::Host`] whose sessions outlive every client, and the
+//! The agent session host inside obd.
+//!
+//! `/session/*` is answered from an [`ob_pty::Host`] whose sessions outlive every client, and the
 //! supervisor that starts a supervised agent again (port of the loop in `src/commands.ts`). Agent state is never written here:
 //! it stays hook-driven, so the tmux sidebar reads the same files whoever hosts the terminal.
 //!
@@ -18,7 +20,7 @@ use ob_pty::supervise::{
     Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
     write_launcher,
 };
-use ob_pty::{Event, ExitInfo, Host, NativePty, PtyError, Signal};
+use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, error};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -29,7 +31,7 @@ use crate::session_route::{
 };
 
 /// Scrollback kept per session: the screen a late client replays.
-pub const SCROLLBACK: usize = 1 << 20;
+pub(crate) const SCROLLBACK: usize = 1 << 20;
 /// How often a supervisor looks at its agent.
 const POLL: Duration = Duration::from_millis(100);
 /// How long a start that threw (no process) waits before the next try, as `SPAWN_RETRY_MS` in `src/commands.ts`.
@@ -47,8 +49,8 @@ pub struct SessionHandle {
 }
 
 impl std::fmt::Debug for SessionHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SessionHandle").finish_non_exhaustive()
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("SessionHandle").finish_non_exhaustive()
     }
 }
 
@@ -70,7 +72,7 @@ impl SessionHandle {
     /// Whether any session runs or is being supervised: the daemon must not idle-exit under it.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.host.busy() || self.supervised.lock().is_ok_and(|s| !s.is_empty())
+        self.host.busy() || self.supervised.lock().is_ok_and(|text| !text.is_empty())
     }
 
     /// Ask every session to stop (the daemon is going away on purpose).
@@ -92,15 +94,15 @@ pub enum Next {
 
 /// The step after an exit: a relaunch request wins, else the restart policy. `first` is the first start's own arguments.
 #[must_use]
-pub fn next_step(
+pub(crate) fn next_step(
     request: Option<&RelaunchRequest>,
     facts: &ExitFacts,
     first: &[String],
     can_resume: bool,
 ) -> Next {
-    if let Some(r) = request {
+    if let Some(reply) = request {
         return Next::Start {
-            extra: launch_args(&relaunch_extra(r), can_resume, first),
+            extra: launch_args(&relaunch_extra(reply), can_resume, first),
             streak: 0,
             delay: Duration::ZERO,
         };
@@ -125,7 +127,7 @@ pub fn ended_for_good(meta: &Path, ws: &str) -> bool {
     let file = meta.join("agent").join(format!("{ws}.json"));
     let Some(record) = std::fs::read_to_string(file)
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|time| serde_json::from_str::<Value>(&time).ok())
     else {
         return false;
     };
@@ -152,9 +154,85 @@ fn request_pending(meta: &Path, ws: &str) -> bool {
     fresh
 }
 
+/// What a restart needs: the agent's extra arguments, the streak it carries and how long to wait first.
+struct Restart {
+    extra: Vec<String>,
+    streak: u32,
+    delay: Duration,
+}
+
+/// Where a restart ended: the streak it carries and when the agent last started.
+struct Restarted {
+    streak: u32,
+    started: Instant,
+}
+
+/// End the agent the way the TS supervisor's handler did: terminate, and kill what is left after a grace.
+fn answer_relaunch(session: &Session, asked: &mut Option<Instant>) {
+    match *asked {
+        None => {
+            drop(session.signal(Signal::Term));
+            *asked = Some(Instant::now());
+        }
+        Some(at) if at.elapsed() >= RELAUNCH_KILL => {
+            drop(session.signal(Signal::Kill));
+        }
+        Some(_) => {}
+    }
+}
+
+/// Wait until the agent exits, ending it when a relaunch is requested.
+async fn wait_for_exit(session: &Session, sup: &Supervise) {
+    let mut asked: Option<Instant> = None;
+    while session.running() {
+        tokio::time::sleep(POLL).await;
+        if request_pending(&sup.meta, &sup.ws) {
+            answer_relaunch(session, &mut asked);
+        }
+    }
+}
+
+/// Record the agent's pid so `overbridge stop` and `relaunch` can find it.
+fn record_launcher(sup: &Supervise, id: &str, child: u32) {
+    if let Err(err) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
+        tracing::warn!(session = %id, error = %err, "could not record the launcher; stop and relaunch cannot find the agent");
+    }
+}
+
+/// Start the agent again, retrying until a start succeeds. `None` when another session already holds the id.
+async fn respawn(
+    handle: &SessionHandle,
+    body: &SpawnBody,
+    sup: &Supervise,
+    mut restart: Restart,
+) -> Option<Restarted> {
+    let id = &body.id;
+    loop {
+        tokio::time::sleep(restart.delay).await;
+        let started = Instant::now();
+        let mut spec = body.spec();
+        spec.argv = sup.argv(&restart.extra);
+        match handle.host.spawn(id, &spec, body.size()) {
+            Ok(_) => {
+                return Some(Restarted {
+                    streak: restart.streak,
+                    started,
+                });
+            }
+            Err(error::Failure::Exists(_)) => return None,
+            Err(err) => {
+                let failed = restart_after(started.elapsed(), restart.streak);
+                restart.streak = failed.streak;
+                restart.delay = failed.delay.max(SPAWN_RETRY);
+                restart.extra.clone_from(&sup.extra);
+                tracing::warn!(session = %id, error = %err, "the agent did not start; trying again");
+            }
+        }
+    }
+}
+
 async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
     let id = body.id.clone();
-    let first = sup.extra.clone();
     let mut streak = 0_u32;
     let mut started = Instant::now();
 
@@ -163,70 +241,44 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             break;
         };
         let child = session.pid().unwrap_or(0);
-        if let Err(e) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
-            tracing::warn!(session = %id, error = %e, "could not record the launcher; stop and relaunch cannot find the agent");
-        }
-        let mut asked: Option<Instant> = None;
-        while session.running() {
-            tokio::time::sleep(POLL).await;
-            // a relaunch request ends the agent the way the TS supervisor's handler did: terminate, and kill what is left after a grace
-            if request_pending(&sup.meta, &sup.ws) {
-                match asked {
-                    None => {
-                        drop(session.signal(Signal::Term));
-                        asked = Some(Instant::now());
-                    }
-                    Some(at) if at.elapsed() >= RELAUNCH_KILL => {
-                        drop(session.signal(Signal::Kill));
-                    }
-                    Some(_) => {}
-                }
-            }
-        }
+        record_launcher(&sup, &id, child);
+        wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
 
         let facts = ExitFacts {
             elapsed: started.elapsed(),
             streak,
             ended_for_good: ended_for_good(&sup.meta, &sup.ws),
-            signal: session.exit().and_then(|e| e.signal),
+            signal: session.exit().and_then(|err| err.signal),
         };
         let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms());
         let Next::Start {
-            mut extra,
+            extra,
             streak: next_streak,
-            mut delay,
-        } = next_step(request.as_ref(), &facts, &first, true)
+            delay,
+        } = next_step(request.as_ref(), &facts, &sup.extra, true)
         else {
             break;
         };
-        streak = next_streak;
         tracing::info!(session = %id, delay_ms = delay.as_millis(), "starting the agent again");
 
-        loop {
-            tokio::time::sleep(delay).await;
-            started = Instant::now();
-            let mut spec = body.spec();
-            spec.argv = sup.argv(&extra);
-            match handle.host.spawn(&id, &spec, body.size()) {
-                Ok(_) => break,
-                Err(PtyError::Exists(_)) => return finish(&handle, &id),
-                Err(e) => {
-                    let failed = restart_after(started.elapsed(), streak);
-                    streak = failed.streak;
-                    delay = failed.delay.max(SPAWN_RETRY);
-                    extra = first.clone();
-                    tracing::warn!(session = %id, error = %e, "the agent did not start; trying again");
-                }
-            }
-        }
+        let restart = Restart {
+            extra,
+            streak: next_streak,
+            delay,
+        };
+        let Some(again) = respawn(&handle, &body, &sup, restart).await else {
+            return finish(&handle, &id);
+        };
+        streak = again.streak;
+        started = again.started;
     }
     finish(&handle, &id);
 }
 
 fn finish(handle: &SessionHandle, id: &str) {
-    if let Ok(mut s) = handle.supervised.lock() {
-        s.remove(id);
+    if let Ok(mut text) = handle.supervised.lock() {
+        text.remove(id);
     }
 }
 
@@ -234,51 +286,52 @@ fn error(status: u16, message: &str) -> Reply {
     Reply::json(status, &json!({ "error": message }))
 }
 
-fn pty_error(e: &PtyError) -> Reply {
-    error(status_of(e), &e.to_string())
+fn pty_error(err: &error::Failure) -> Reply {
+    error(status_of(err), &err.to_string())
 }
 
-fn json_body<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Reply> {
-    serde_json::from_slice(bytes).map_err(|e| error(400, &format!("bad body: {e}")))
+fn json_body<Item: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<Item, Reply> {
+    serde_json::from_slice(bytes).map_err(|err| error(400, &format!("bad body: {err}")))
 }
 
 /// Answer every call but `attach`, which streams.
+#[must_use]
 pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
     match call {
         Call::Spawn => spawn(handle, bytes),
         Call::List => Reply::json(
             200,
-            &json!({ "sessions": handle.host.list().iter().map(|s| json!({
-                "id": s.id,
-                "pid": s.pid,
-                "running": s.exit.is_none(),
-                "supervised": handle.supervised.lock().is_ok_and(|m| m.contains(&s.id)),
-                "exit": s.exit.as_ref().map(exit_json),
+            &json!({ "sessions": handle.host.list().iter().map(|text| json!({
+                "id": text.id,
+                "pid": text.pid,
+                "running": text.exit.is_none(),
+                "supervised": handle.supervised.lock().is_ok_and(|item| item.contains(&text.id)),
+                "exit": text.exit.as_ref().map(exit_json),
             })).collect::<Vec<_>>() }),
         ),
         Call::Attach(_) => error(400, "attach streams"),
-        Call::Input(id) => with_session(handle, id, |s| s.write(bytes)),
+        Call::Input(id) => with_session(handle, id, |text| text.write(bytes)),
         Call::Resize(id) => match json_body::<ResizeBody>(bytes) {
-            Ok(b) => with_session(handle, id, |s| {
-                s.resize(ob_pty::Size {
-                    rows: b.rows,
-                    cols: b.cols,
+            Ok(right) => with_session(handle, id, |text| {
+                text.resize(ob_pty::Size {
+                    rows: right.rows,
+                    cols: right.cols,
                 })
             }),
-            Err(r) => r,
+            Err(reply) => reply,
         },
         Call::Signal(id) => match json_body::<SignalBody>(bytes) {
-            Ok(b) => with_session(handle, id, |s| {
-                s.signal(match b.signal {
+            Ok(right) => with_session(handle, id, |text| {
+                text.signal(match right.signal {
                     SignalName::Term => Signal::Term,
                     SignalName::Kill => Signal::Kill,
                 })
             }),
-            Err(r) => r,
+            Err(reply) => reply,
         },
         Call::Reap(id) => match handle.host.reap(id) {
             Ok(()) => Reply::json(200, &json!({ "ok": true })),
-            Err(e) => pty_error(&e),
+            Err(err) => pty_error(&err),
         },
     }
 }
@@ -286,30 +339,30 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
 fn with_session(
     handle: &SessionHandle,
     id: &str,
-    f: impl FnOnce(&ob_pty::Session) -> Result<(), PtyError>,
+    file: impl FnOnce(&Session) -> Result<(), error::Failure>,
 ) -> Reply {
-    match handle.host.get(id).and_then(|s| f(&s)) {
+    match handle.host.get(id).and_then(|text| file(&text)) {
         Ok(()) => Reply::json(200, &json!({ "ok": true })),
-        Err(e) => pty_error(&e),
+        Err(err) => pty_error(&err),
     }
 }
 
 fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
     let body: SpawnBody = match json_body(bytes) {
-        Ok(b) => b,
-        Err(r) => return r,
+        Ok(right) => right,
+        Err(reply) => return reply,
     };
     if !crate::session_route::valid_id(&body.id) {
         return error(400, "bad session id");
     }
     let spec = body.spec();
     let session = match handle.host.spawn(&body.id, &spec, body.size()) {
-        Ok(s) => s,
-        Err(e) => return pty_error(&e),
+        Ok(text) => text,
+        Err(err) => return pty_error(&err),
     };
     if let Some(sup) = body.supervise.clone() {
-        if let Ok(mut s) = handle.supervised.lock() {
-            s.insert(body.id.clone());
+        if let Ok(mut text) = handle.supervised.lock() {
+            text.insert(body.id.clone());
         }
         tokio::spawn(supervise(handle.clone(), body.clone(), sup));
     }
@@ -318,8 +371,12 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
 }
 
 /// The attach stream of `id`: the replay, then live output, then the exit frame. The session does not care if the client leaves.
+///
+/// # Errors
+///
+/// Returns `Err` with the reply to send when `id` is not a session or the pump thread cannot be started.
 pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
-    let session = handle.host.get(id).map_err(|e| pty_error(&e))?;
+    let session = handle.host.get(id).map_err(|err| pty_error(&err))?;
     let attached = session.attach();
     let (tx, rx) = mpsc::channel::<Bytes>(BACKLOG);
     if !attached.replay.is_empty() {
@@ -331,7 +388,7 @@ pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
         .spawn(move || {
             while let Ok(event) = attached.events.recv() {
                 let (bytes, last) = match event {
-                    Event::Output(b) => (frame(TAG_OUTPUT, &b), false),
+                    Event::Output(right) => (frame(TAG_OUTPUT, &right), false),
                     Event::Exit(info) => (exit_frame(&info), true),
                 };
                 if tx.blocking_send(bytes).is_err() || last {
@@ -339,7 +396,7 @@ pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
                 }
             }
         })
-        .map_err(|e| error(500, &e.to_string()))?;
+        .map_err(|err| error(500, &err.to_string()))?;
 
     Ok(AttachStream { rx })
 }
@@ -362,7 +419,9 @@ impl Body for AttachStream {
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
-        self.rx.poll_recv(cx).map(|o| o.map(|b| Ok(Frame::data(b))))
+        self.rx
+            .poll_recv(cx)
+            .map(|item| item.map(|right| Ok(Frame::data(right))))
     }
 }
 
@@ -384,7 +443,7 @@ mod tests {
 
     fn start(extra: &[&str], streak: u32, delay_s: u64) -> Next {
         Next::Start {
-            extra: extra.iter().map(|s| (*s).to_owned()).collect(),
+            extra: extra.iter().map(|text| (*text).to_owned()).collect(),
             streak,
             delay: Duration::from_secs(delay_s),
         }
@@ -399,20 +458,20 @@ mod tests {
     #[case::terminated(facts(60, 0, false, Some("SIGTERM")), Next::Stop)]
     #[case::killed(facts(60, 0, false, Some("SIGKILL")), Next::Stop)]
     #[case::crashed_restarts(facts(60, 0, false, Some("SIGSEGV")), start(&["--continue"], 0, 0))]
-    fn the_exit_policy_decides_the_next_step(#[case] f: ExitFacts, #[case] want: Next) {
-        assert_eq!(next_step(None, &f, &[], true), want);
+    fn the_exit_policy_decides_the_next_step(#[case] file: ExitFacts, #[case] want: Next) {
+        assert_eq!(next_step(None, &file, &[], true), want);
     }
 
     #[test]
     fn a_relaunch_request_beats_the_policy_and_resets_the_streak() {
-        let r = RelaunchRequest {
+        let reply = RelaunchRequest {
             session: SessionMode::Continue,
             prompt: "go".into(),
             requested_at_ms: 0,
         };
 
         assert_eq!(
-            next_step(Some(&r), &facts(1, 2, true, Some("SIGTERM")), &[], true),
+            next_step(Some(&reply), &facts(1, 2, true, Some("SIGTERM")), &[], true),
             start(&["--continue", "--", "go"], 0, 0)
         );
     }
@@ -457,13 +516,34 @@ mod tests {
         .to_string()
     }
 
-    async fn wait_for_lines(file: &Path, n: usize) {
+    async fn wait_idle(handle: &SessionHandle) {
+        while handle.busy() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn wait_gone(file: &Path) {
+        while file.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn wait_launcher(meta: &Path) -> Launcher {
+        loop {
+            if let Some(line) = ob_pty::supervise::read_launcher(meta, "w") {
+                return line;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn wait_for_lines(file: &Path, num: usize) {
         tokio::time::timeout(Duration::from_secs(30), async {
             while std::fs::read_to_string(file)
                 .unwrap_or_default()
                 .lines()
                 .count()
-                < n
+                < num
             {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -475,11 +555,11 @@ mod tests {
     async fn first_output(stream: &mut AttachStream, want: &str) -> String {
         let mut text = String::new();
         while !text.contains(want) {
-            let b = tokio::time::timeout(Duration::from_secs(20), stream.rx.recv())
+            let right = tokio::time::timeout(Duration::from_secs(20), stream.rx.recv())
                 .await
                 .unwrap()
                 .unwrap();
-            text.push_str(&String::from_utf8_lossy(&b[5..]));
+            text.push_str(&String::from_utf8_lossy(&right[5..]));
         }
         text
     }
@@ -563,13 +643,9 @@ mod tests {
             spawn_body("w", &script, dir.path(), Some(&meta)).as_bytes(),
         );
         assert_eq!(spawned.status, 200);
-        tokio::time::timeout(Duration::from_secs(30), async {
-            while handle.busy() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
+            .await
+            .unwrap();
 
         let runs = std::fs::read_to_string(&out).unwrap();
         assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "--continue -- hi"]);
@@ -590,7 +666,7 @@ mod tests {
         let script = format!("echo \"$@\" >> {}; cat", out.display());
         let body = spawn_body("w", &script, dir.path(), Some(&meta));
 
-        answer(&handle, &Call::Spawn, body.as_bytes());
+        drop(answer(&handle, &Call::Spawn, body.as_bytes()));
         wait_for_lines(&out, 1).await;
         let request = RelaunchRequest {
             session: SessionMode::Fresh,
@@ -610,11 +686,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let handle = SessionHandle::native();
-        answer(
+        drop(answer(
             &handle,
             &Call::Spawn,
             spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes(),
-        );
+        ));
         let stale = RelaunchRequest {
             session: SessionMode::Fresh,
             prompt: "old".into(),
@@ -622,13 +698,9 @@ mod tests {
         };
         ob_pty::supervise::write_relaunch_request(&meta, "w", &stale).unwrap();
         let file = ob_pty::supervise::relaunch_request_path(&meta, "w");
-        tokio::time::timeout(Duration::from_secs(30), async {
-            while file.exists() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        tokio::time::timeout(Duration::from_secs(30), wait_gone(&file))
+            .await
+            .unwrap();
 
         let listed = answer(&handle, &Call::List, b"");
         let rows = serde_json::from_str::<Value>(&listed.body).unwrap();
@@ -650,16 +722,9 @@ mod tests {
         let pid = serde_json::from_str::<Value>(&spawned.body).unwrap()["pid"]
             .as_u64()
             .unwrap();
-        let launcher = tokio::time::timeout(Duration::from_secs(20), async {
-            loop {
-                if let Some(l) = ob_pty::supervise::read_launcher(&meta, "w") {
-                    return l;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let launcher = tokio::time::timeout(Duration::from_secs(20), wait_launcher(&meta))
+            .await
+            .unwrap();
 
         assert_eq!(
             (u64::from(launcher.pid), u64::from(launcher.child)),

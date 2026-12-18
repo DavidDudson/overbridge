@@ -25,17 +25,10 @@ afterAll(() => {
 
 describe("the Rust hook binary", () => {
   test.each([
-    { name: "on and installed", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "on", want: "/bin/ob-hook" },
-    { name: "shadow no longer exists for the hook, so it runs the binary", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "shadow", want: "/bin/ob-hook" },
-    { name: "off means no hooks", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "off", want: undefined },
-    { name: "the kill switch still installs them: the binary honours it when it runs", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: "/bin/ob-hook" },
-    { name: "not installed means no hooks", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
-  ])("$name", ({ env, mode, want }) => {
-    expect(rustHookBin(env, () => mode)).toBe(want);
-  });
-
-  test("an unreadable root config means no hooks", () => {
-    expect(rustHookBin({ OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, () => { throw new Error("bad config"); })).toBeUndefined();
+    { name: "installed", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, want: "/bin/ob-hook" },
+    { name: "not installed means no hooks", env: { PATH: "/nonexistent" }, want: undefined },
+  ])("$name", ({ env, want }) => {
+    expect(rustHookBin(env)).toBe(want);
   });
 
   test("with no binary the settings carry no hooks", () => {
@@ -67,29 +60,26 @@ describe("the Rust hook binary", () => {
 
 describe("the Rust MCP server", () => {
   test.each([
-    { name: "on and installed", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "on", want: "/bin/ob" },
-    { name: "shadow starts nothing", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "shadow", want: undefined },
-    { name: "off starts nothing", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "off", want: undefined },
-    { name: "the kill switch does not reach it", env: { OVERBRIDGE_OB: "/bin/ob", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: "/bin/ob" },
-    { name: "not installed starts nothing", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
-  ])("$name", ({ env, mode, want }) => {
-    expect(rustMcpBin(env, () => mode)).toBe(want);
+    { name: "installed", env: { OVERBRIDGE_OB: "/bin/ob" }, want: "/bin/ob" },
+    { name: "not installed starts nothing", env: { PATH: "/nonexistent" }, want: undefined },
+  ])("$name", ({ env, want }) => {
+    expect(rustMcpBin(env)).toBe(want);
   });
 
-  test("an unreadable root config starts nothing", () => {
-    expect(rustMcpBin({ OVERBRIDGE_OB: "/bin/ob" }, () => { throw new Error("bad config"); })).toBeUndefined();
-  });
-
-  test("the MCP config starts the binary's mcp command, and lists no server when it is off", () => {
+  test("the MCP config starts the binary's mcp command, and lists no server without one", () => {
+    const savedPath = process.env.PATH;
     process.env.OVERBRIDGE_OB = "/bin/ob";
 
     try {
       expect(JSON.parse(mcpConfig()).mcpServers.overbridge).toEqual({ type: "stdio", command: "/bin/ob", args: ["mcp"] });
-      writeFileSync(join(tmp, "config.yml"), "version: 1\nrust:\n  mcp: off\n");
+      delete process.env.OVERBRIDGE_OB;
+      process.env.PATH = "/nonexistent";
       expect(JSON.parse(mcpConfig()).mcpServers).toEqual({});
     } finally {
       delete process.env.OVERBRIDGE_OB;
-      rmSync(join(tmp, "config.yml"), { force: true });
+
+      if (savedPath === undefined) delete process.env.PATH;
+      else process.env.PATH = savedPath;
     }
   });
 });

@@ -1,5 +1,4 @@
 import { ATTENTION, type AgentState } from "./agent-state";
-import { entries, switchTab } from "./sidebar";
 
 /**
  * The tab to go to next: the first one after `current` (wrapping) in the most urgent attention
@@ -34,14 +33,4 @@ export function landingTab(list: { tab: string; state?: AgentState | undefined }
   const neighbour = list[at + 1]?.tab ?? (at > 0 ? list[at - 1]?.tab : undefined);
 
   return pickNext(list, removed) ?? neighbour ?? others[0]?.tab;
-}
-
-/** `overbridge next`: switch to the next tab that needs attention. */
-export function next(current: string | undefined): string {
-  const target = pickNext(entries(), current);
-
-  if (!target) return "nothing waiting";
-  switchTab(target);
-
-  return `→ ${target}`;
 }

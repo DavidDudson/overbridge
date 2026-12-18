@@ -6,18 +6,18 @@ use crate::{IdError, rules};
 
 /// How a raw representation is read from text. String ids take it as is; numbers parse it.
 pub(crate) trait FromText: Sized {
-    fn from_text(kind: &'static str, s: &str) -> Result<Self, IdError>;
+    fn from_text(kind: &'static str, text: &str) -> Result<Self, IdError>;
 }
 
 impl FromText for String {
-    fn from_text(_kind: &'static str, s: &str) -> Result<Self, IdError> {
-        Ok(s.to_owned())
+    fn from_text(_kind: &'static str, text: &str) -> Result<Self, IdError> {
+        Ok(text.to_owned())
     }
 }
 
 impl FromText for u64 {
-    fn from_text(kind: &'static str, s: &str) -> Result<Self, IdError> {
-        s.parse()
+    fn from_text(kind: &'static str, text: &str) -> Result<Self, IdError> {
+        text.parse()
             .map_err(|source: ParseIntError| IdError::NotANumber { kind, source })
     }
 }
@@ -25,10 +25,10 @@ impl FromText for u64 {
 /// Declares an id over `$raw`: private field, `TryFrom<$raw>` through `$rule`, `FromStr`, `Display`
 /// and `From<Self> for $raw`. There is no constructor and no `Deref`.
 macro_rules! id {
-    ($(#[$meta:meta])* $name:ident($raw:ty), $kind:literal, $rule:path) => {
+    ($(#[$meta:meta])* $vis:vis $name:ident($raw:ty), $kind:literal, $rule:path) => {
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        pub struct $name($raw);
+        $vis struct $name($raw);
 
         impl TryFrom<$raw> for $name {
             type Error = IdError;
@@ -62,27 +62,27 @@ macro_rules! as_str {
 
 id! {
     /// An overbridge workspace name, such as `rust-strict-lint`.
-    WorkspaceName(String), "workspace name", rules::name
+    pub WorkspaceName(String), "workspace name", rules::name
 }
 id! {
     /// A registered repo name.
-    RepoName(String), "repo name", rules::name
+    pub RepoName(String), "repo name", rules::name
 }
 id! {
     /// A git branch name.
-    BranchName(String), "branch name", rules::branch
+    pub BranchName(String), "branch name", rules::branch
 }
 id! {
     /// An agent session id.
-    SessionId(String), "session id", rules::session
+    pub SessionId(String), "session id", rules::session
 }
 id! {
     /// A pull request number.
-    PrNumber(u64), "PR number", rules::number
+    pub PrNumber(u64), "PR number", rules::number
 }
 id! {
     /// An issue number.
-    IssueNumber(u64), "issue number", rules::number
+    pub IssueNumber(u64), "issue number", rules::number
 }
 
 impl Copy for PrNumber {}
@@ -91,10 +91,6 @@ impl Copy for IssueNumber {}
 as_str!(WorkspaceName, RepoName, BranchName, SessionId);
 
 #[cfg(test)]
-#[expect(
-    unnameable_types,
-    reason = "the id declared here exists to test the macro expansion"
-)]
 mod tests {
     use ob_testkit::laws::{self, LawViolation};
 
@@ -102,7 +98,7 @@ mod tests {
 
     id! {
         /// Declared here to test the expansion on a fresh type.
-        Tag(String), "tag", rules::session
+        pub(crate) Tag(String), "tag", rules::session
     }
 
     #[test]
@@ -116,7 +112,11 @@ mod tests {
             "try_from matches parse"
         );
         assert_eq!(
-            "a b".parse::<Tag>().err().map(|e| e.to_string()).as_deref(),
+            "a b"
+                .parse::<Tag>()
+                .err()
+                .map(|err| err.to_string())
+                .as_deref(),
             Some("tag has invalid character ' '"),
             "error names the kind"
         );
@@ -233,14 +233,22 @@ mod tests {
         let cases = [
             (
                 "workspace name",
-                "".parse::<WorkspaceName>().err().map(|e| e.to_string()),
+                "".parse::<WorkspaceName>().err().map(|err| err.to_string()),
             ),
             (
                 "workspace name",
-                "-a".parse::<WorkspaceName>().err().map(|e| e.to_string()),
+                "-a".parse::<WorkspaceName>()
+                    .err()
+                    .map(|err| err.to_string()),
             ),
-            ("pr", "0".parse::<PrNumber>().err().map(|e| e.to_string())),
-            ("pr", "x".parse::<PrNumber>().err().map(|e| e.to_string())),
+            (
+                "pr",
+                "0".parse::<PrNumber>().err().map(|err| err.to_string()),
+            ),
+            (
+                "pr",
+                "x".parse::<PrNumber>().err().map(|err| err.to_string()),
+            ),
         ];
         let want = [
             "workspace name is empty",

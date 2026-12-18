@@ -12,7 +12,7 @@ pub struct Scrollback {
 
 impl Scrollback {
     #[must_use]
-    pub fn new(cap: usize) -> Self {
+    pub const fn new(cap: usize) -> Self {
         Self {
             cap,
             bytes: VecDeque::new(),
@@ -22,14 +22,22 @@ impl Scrollback {
 
     pub fn push(&mut self, data: &[u8]) {
         if self.cap == 0 {
-            self.dropped += data.len() as u64;
+            self.dropped = self
+                .dropped
+                .saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
             return;
         }
         let keep = data.len().min(self.cap);
-        let skipped = data.len() - keep;
-        let overflow = (self.bytes.len() + keep).saturating_sub(self.cap);
+        let skipped = data.len().saturating_sub(keep);
+        let overflow = self
+            .bytes
+            .len()
+            .saturating_add(keep)
+            .saturating_sub(self.cap);
         self.bytes.drain(..overflow);
-        self.dropped += (skipped + overflow) as u64;
+        self.dropped = self
+            .dropped
+            .saturating_add(u64::try_from(skipped.saturating_add(overflow)).unwrap_or(u64::MAX));
         self.bytes.extend(data.iter().skip(skipped));
     }
 
@@ -75,11 +83,11 @@ mod tests {
         #[case] held: &str,
         #[case] dropped: u64,
     ) {
-        let mut s = Scrollback::new(cap);
-        for p in pushes {
-            s.push(p);
+        let mut scrollback = Scrollback::new(cap);
+        for push in pushes {
+            scrollback.push(push);
         }
-        assert_eq!(s.snapshot(), held.as_bytes(), "held bytes");
-        assert_eq!(s.dropped(), dropped, "dropped count");
+        assert_eq!(scrollback.snapshot(), held.as_bytes(), "held bytes");
+        assert_eq!(scrollback.dropped(), dropped, "dropped count");
     }
 }

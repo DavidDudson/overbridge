@@ -48,14 +48,14 @@ const PER_MILLION: f64 = 1_000_000.0;
 
 /// The cost of `t` on one model, or none when a kind of token it used has no price.
 #[must_use]
-pub fn tokens_cost(t: &Tokens, price: &ModelPrice) -> Option<f64> {
-    let write_5m = (t.cache_create - t.cache_create_1h).max(0.0);
+pub fn tokens_cost(item: &Tokens, price: &ModelPrice) -> Option<f64> {
+    let write_5m = (item.cache_create - item.cache_create_1h).max(0.0);
     let parts = [
-        (t.input, Some(price.input)),
-        (t.output, Some(price.output)),
+        (item.input, Some(price.input)),
+        (item.output, Some(price.output)),
         (write_5m, price.cache_write_5m),
-        (t.cache_create_1h, price.cache_write_1h),
-        (t.cache_read, price.cache_read),
+        (item.cache_create_1h, price.cache_write_1h),
+        (item.cache_read, price.cache_read),
     ];
     let mut usd = 0.0;
     for (count, per) in parts {
@@ -70,20 +70,20 @@ pub fn tokens_cost(t: &Tokens, price: &ModelPrice) -> Option<f64> {
 /// The cost of a usage record in USD: each model priced on its own with per-model totals, else only when one model made every call.
 /// None when any model has no price, or there are no prices.
 #[must_use]
-pub fn usage_cost(u: &Usage, prices: Option<&Prices>) -> Option<f64> {
+pub fn usage_cost(usage: &Usage, prices: Option<&Prices>) -> Option<f64> {
     let prices = prices?;
-    if let Some(by_model) = u.by_model.as_ref().filter(|m| !m.is_empty()) {
+    if let Some(by_model) = usage.by_model.as_ref().filter(|meta| !meta.is_empty()) {
         let mut sum = 0.0;
-        for (model, t) in by_model.iter() {
-            sum += tokens_cost(t, &prices.price_for(model)?)?;
+        for (model, item) in by_model.iter() {
+            sum += tokens_cost(item, &prices.price_for(model)?)?;
         }
         return Some(sum);
     }
-    if u.models.len() != 1 {
+    if usage.models.len() != 1 {
         return None;
     }
-    let (model, _) = u.models.iter().next()?;
-    tokens_cost(&u.tokens, &prices.price_for(model)?)
+    let (model, _) = usage.models.iter().next()?;
+    tokens_cost(&usage.tokens, &prices.price_for(model)?)
 }
 
 /// `CostTotals`: dollars of the turns (or subagents) that could be priced, and how many could not.
@@ -119,10 +119,10 @@ impl CostTotals {
     /// As `JSON.stringify` writes it.
     #[must_use]
     pub fn to_json(&self) -> serde_json::Value {
-        let mut m = serde_json::Map::new();
-        m.insert("usd".to_owned(), crate::num::num(self.usd));
-        m.insert("priced".to_owned(), crate::num::num(self.priced));
-        m.insert("unpriced".to_owned(), crate::num::num(self.unpriced));
-        serde_json::Value::Object(m)
+        let mut meta = serde_json::Map::new();
+        meta.insert("usd".to_owned(), crate::num::num(self.usd));
+        meta.insert("priced".to_owned(), crate::num::num(self.priced));
+        meta.insert("unpriced".to_owned(), crate::num::num(self.unpriced));
+        serde_json::Value::Object(meta)
     }
 }

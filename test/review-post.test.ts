@@ -33,6 +33,24 @@ describe("payloads", () => {
   });
 });
 
+const fake = (head: string, apiOk: (n: number) => boolean = () => true) => {
+  const calls: { args: string[]; input?: string }[] = [];
+  let api = 0;
+
+  const gh: Gh = (args, input) => {
+    calls.push(input === undefined ? { args } : { args, input });
+
+    if (args[0] === "pr") return { ok: true, stdout: `${head}\n`, stderr: "" };
+    const ok = apiOk(++api);
+
+    return { ok, stdout: "", stderr: ok ? "" : "HTTP 422 Unprocessable Entity: line must be part of the diff" };
+  };
+
+  return { gh, calls };
+};
+
+const opts = { event: ReviewEvent.Comment, withComments: true, dryRun: false, force: false };
+
 describe("postHeld", () => {
   beforeEach(() => {
     withState((s) => {
@@ -47,24 +65,6 @@ describe("postHeld", () => {
       delete s.workspaces["review-app-8"];
     });
   });
-
-  const fake = (head: string, apiOk: (n: number) => boolean = () => true) => {
-    const calls: { args: string[]; input?: string }[] = [];
-    let api = 0;
-
-    const gh: Gh = (args, input) => {
-      calls.push(input === undefined ? { args } : { args, input });
-
-      if (args[0] === "pr") return { ok: true, stdout: `${head}\n`, stderr: "" };
-      const ok = apiOk(++api);
-
-      return { ok, stdout: "", stderr: ok ? "" : "HTTP 422 Unprocessable Entity: line must be part of the diff" };
-    };
-
-    return { gh, calls };
-  };
-
-  const opts = { event: ReviewEvent.Comment, withComments: true, dryRun: false, force: false };
 
   test("posts to the reviews endpoint and marks the environment posted", () => {
     const { gh, calls } = fake("abc");
