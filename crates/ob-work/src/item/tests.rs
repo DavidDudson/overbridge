@@ -11,8 +11,8 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde_json::Value;
 
-use super::pm::{Ran, branch_type, render, slug, trailing_number};
-use super::{Cli, parse, run};
+use super::pm::{Ran, branch_type, render, slug, template_fits, trailing_number};
+use super::{Cli, Proc, parse, run};
 use crate::{Exit, Io};
 
 const GITHUB: &str = "version: 1\nproject-management:\n  name: github\n  project: acme/app\n";
@@ -317,4 +317,95 @@ fn flags_that_other_actions_take_are_accepted() {
 
     assert_eq!(parsed.title.as_deref(), Some("T"));
     assert_eq!(parsed.positionals, ["12", "-9"]);
+}
+
+#[rstest]
+#[case(
+    "github",
+    "acme",
+    "project-management.project 'acme': for github expected 'owner/repo' or a project number"
+)]
+#[case(
+    "github",
+    "acme/app\n  branch: 'x-{number}'",
+    "project-management.branch 'x-{number}': for github, {number} must start the name or follow '/' or '#', and be followed by '-' or the end"
+)]
+#[case(
+    "jira",
+    "e-n-g",
+    "project-management.project 'e-n-g': for jira expected a project key like ENG"
+)]
+fn an_unusable_project_is_refused_before_any_call(
+    #[case] name: &str,
+    #[case] project: &str,
+    #[case] want: &str,
+) {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path().canonicalize().unwrap();
+    let env = Env {
+        cwd: dir.clone(),
+        root: dir.join("root"),
+        name: None,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+
+    git(&dir, &["init", "-q"]);
+    std::fs::write(
+        dir.join("overbridge.yml"),
+        format!("version: 1\nproject-management:\n  name: {name}\n  project: {project}\n"),
+    )
+    .unwrap();
+    let exit = run(
+        &env,
+        &GitCli,
+        Some(&Table(BTreeMap::new())),
+        &["view", "1"],
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(exit, Exit::Code(1));
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        format!("overbridge: {want}\n")
+    );
+    assert_eq!(out, Vec::<u8>::new());
+}
+
+#[rstest]
+#[case("{number}", true)]
+#[case("{id}-{slug}", true)]
+#[case("feat/{number}-{slug}", true)]
+#[case("fix#{id}", true)]
+#[case("x-{number}", false)]
+#[case("{number}x", false)]
+#[case("feat/{slug}", false)]
+#[case("", false)]
+fn a_github_template_must_put_the_number_where_a_branch_can_be_read_back(
+    #[case] template: &str,
+    #[case] want: bool,
+) {
+    assert_eq!(template_fits(template), want);
+}
+
+#[test]
+fn a_real_program_gives_trimmed_streams_and_its_exit() {
+    let here = std::env::current_dir().unwrap();
+    let ran = Proc(&here).run("sh", &["-c", "printf ' out\\n'; printf 'err ' >&2; exit 3"]);
+    let missing = Proc(&here).run("overbridge-no-such-program", &[]);
+
+    assert_eq!(
+        ran,
+        Ran {
+            ok: false,
+            stdout: "out".to_owned(),
+            stderr: "err".to_owned()
+        }
+    );
+    assert!(!missing.ok);
+    assert_eq!(missing.stdout, "");
+    assert_ne!(missing.stderr, "");
 }

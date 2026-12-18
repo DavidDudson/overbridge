@@ -519,7 +519,7 @@ fn string_at(row: &Value, key: &str) -> String {
 }
 
 /// Whether a GitHub branch template puts `{id}` or `{number}` first or after `/` or `#`, before `-` or the end.
-fn template_fits(template: &str) -> bool {
+pub(super) fn template_fits(template: &str) -> bool {
     ["{id}", "{number}"].iter().any(|holder| {
         template.match_indices(holder).any(|(at, _)| {
             let before = template.get(..at).unwrap_or_default();
