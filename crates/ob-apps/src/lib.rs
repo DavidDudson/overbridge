@@ -9,6 +9,6 @@ mod stop;
 pub use host::{Host, Pace, Probe, Procs, Ready, Shell, System, with_port};
 pub use spec::{
     Found, Record, Spec, Status, apps_dir, describe, log_path, read_record, record_path, spec_of,
-    specs_of, status_of, write_record,
+    specs_of, status_of, stoppable_of, write_record,
 };
-pub use stop::{StopError, kill_group, stop_app};
+pub use stop::{StopError, close_browsers, kill_group, kill_recorded, stop_app};

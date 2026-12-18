@@ -1,0 +1,350 @@
+exit 0
+layout: generated tmux script
+--- out
+"new-session" "-d" "-s" "ob-golden-none" "-n" "@root" "-c" "@ROOT@" "ob claude @root"
+"select-pane" "-t" "ob-golden-none:0" "-T" "@root · claude"
+"set-option" "-p" "-t" "ob-golden-none:0" "pane-border-status" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:0" "-c" "@ROOT@" "ob sidebar --ws @root"
+"select-pane" "-t" "ob-golden-none:0" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "@work" "-c" "@ROOT@" "ob worklist"
+"select-pane" "-t" "ob-golden-none:1" "-T" "@work · worklist"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:1" "-c" "@ROOT@" "ob sidebar --ws @work"
+"select-pane" "-t" "ob-golden-none:1" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "@prs" "-c" "@ROOT@" "ob prs"
+"select-pane" "-t" "ob-golden-none:2" "-T" "@prs · prs"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:2" "-c" "@ROOT@" "ob sidebar --ws @prs"
+"select-pane" "-t" "ob-golden-none:2" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "@requests" "-c" "@ROOT@" "ob requests"
+"select-pane" "-t" "ob-golden-none:3" "-T" "@requests · requests"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:3" "-c" "@ROOT@" "ob sidebar --ws @requests"
+"select-pane" "-t" "ob-golden-none:3" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "@local-review" "-c" "@ROOT@" "ob local-review-pane"
+"select-pane" "-t" "ob-golden-none:4" "-T" "@local-review · local-review-pane"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:4" "-c" "@ROOT@" "ob sidebar --ws @local-review"
+"select-pane" "-t" "ob-golden-none:4" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "@perf" "-c" "@ROOT@" "ob perf"
+"select-pane" "-t" "ob-golden-none:5" "-T" "@perf · perf"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:5" "-c" "@ROOT@" "ob sidebar --ws @perf"
+"select-pane" "-t" "ob-golden-none:5" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "@explore" "-c" "@ROOT@" "ob explore"
+"select-pane" "-t" "ob-golden-none:6" "-T" "@explore · explore"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:6" "-c" "@ROOT@" "ob sidebar --ws @explore"
+"select-pane" "-t" "ob-golden-none:6" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "5" "-c" "@ROOT@/5/app" "ob claude 5"
+"select-pane" "-t" "ob-golden-none:7" "-T" "5 · claude"
+"set-option" "-p" "-t" "ob-golden-none:7" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:7" "-c" "@ROOT@/5" "ob diff pane --ws 5"
+"select-pane" "-t" "ob-golden-none:7" "-T" "5 · diff"
+"set-option" "-p" "-t" "ob-golden-none:7" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:7" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:7" "-c" "@ROOT@/5" "ob turns --ws 5"
+"select-pane" "-t" "ob-golden-none:7" "-T" "5 · turns"
+"set-option" "-p" "-t" "ob-golden-none:7" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:7" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:7" "-c" "@ROOT@/5" "ob top --ws 5"
+"select-pane" "-t" "ob-golden-none:7" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:7" "-c" "@ROOT@/5" "ob sidebar --ws 5"
+"select-pane" "-t" "ob-golden-none:7" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "05" "-c" "@ROOT@/05/app" "ob claude 05"
+"select-pane" "-t" "ob-golden-none:8" "-T" "05 · claude"
+"set-option" "-p" "-t" "ob-golden-none:8" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:8" "-c" "@ROOT@/05" "ob diff pane --ws 05"
+"select-pane" "-t" "ob-golden-none:8" "-T" "05 · diff"
+"set-option" "-p" "-t" "ob-golden-none:8" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:8" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:8" "-c" "@ROOT@/05" "ob turns --ws 05"
+"select-pane" "-t" "ob-golden-none:8" "-T" "05 · turns"
+"set-option" "-p" "-t" "ob-golden-none:8" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:8" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:8" "-c" "@ROOT@/05" "ob top --ws 05"
+"select-pane" "-t" "ob-golden-none:8" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:8" "-c" "@ROOT@/05" "ob sidebar --ws 05"
+"select-pane" "-t" "ob-golden-none:8" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "a_b" "-c" "@ROOT@/a_b/app" "ob claude a_b"
+"select-pane" "-t" "ob-golden-none:9" "-T" "a_b · claude"
+"set-option" "-p" "-t" "ob-golden-none:9" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:9" "-c" "@ROOT@/a_b" "ob diff pane --ws a_b"
+"select-pane" "-t" "ob-golden-none:9" "-T" "a_b · diff"
+"set-option" "-p" "-t" "ob-golden-none:9" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:9" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:9" "-c" "@ROOT@/a_b" "ob turns --ws a_b"
+"select-pane" "-t" "ob-golden-none:9" "-T" "a_b · turns"
+"set-option" "-p" "-t" "ob-golden-none:9" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:9" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:9" "-c" "@ROOT@/a_b" "ob top --ws a_b"
+"select-pane" "-t" "ob-golden-none:9" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:9" "-c" "@ROOT@/a_b" "ob sidebar --ws a_b"
+"select-pane" "-t" "ob-golden-none:9" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "a-b" "-c" "@ROOT@/a-b/app" "ob claude a-b"
+"select-pane" "-t" "ob-golden-none:10" "-T" "a-b · claude"
+"set-option" "-p" "-t" "ob-golden-none:10" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:10" "-c" "@ROOT@/a-b" "ob diff pane --ws a-b"
+"select-pane" "-t" "ob-golden-none:10" "-T" "a-b · diff"
+"set-option" "-p" "-t" "ob-golden-none:10" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:10" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:10" "-c" "@ROOT@/a-b" "ob turns --ws a-b"
+"select-pane" "-t" "ob-golden-none:10" "-T" "a-b · turns"
+"set-option" "-p" "-t" "ob-golden-none:10" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:10" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:10" "-c" "@ROOT@/a-b" "ob top --ws a-b"
+"select-pane" "-t" "ob-golden-none:10" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:10" "-c" "@ROOT@/a-b" "ob sidebar --ws a-b"
+"select-pane" "-t" "ob-golden-none:10" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "a.b" "-c" "@ROOT@/a.b/app" "ob claude a.b"
+"select-pane" "-t" "ob-golden-none:11" "-T" "a.b · claude"
+"set-option" "-p" "-t" "ob-golden-none:11" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:11" "-c" "@ROOT@/a.b" "ob diff pane --ws a.b"
+"select-pane" "-t" "ob-golden-none:11" "-T" "a.b · diff"
+"set-option" "-p" "-t" "ob-golden-none:11" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:11" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:11" "-c" "@ROOT@/a.b" "ob turns --ws a.b"
+"select-pane" "-t" "ob-golden-none:11" "-T" "a.b · turns"
+"set-option" "-p" "-t" "ob-golden-none:11" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:11" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:11" "-c" "@ROOT@/a.b" "ob top --ws a.b"
+"select-pane" "-t" "ob-golden-none:11" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:11" "-c" "@ROOT@/a.b" "ob sidebar --ws a.b"
+"select-pane" "-t" "ob-golden-none:11" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "w1" "-c" "@ROOT@/w1/app" "ob claude w1"
+"select-pane" "-t" "ob-golden-none:12" "-T" "w1 · claude"
+"set-option" "-p" "-t" "ob-golden-none:12" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:12" "-c" "@ROOT@/w1" "ob diff pane --ws w1"
+"select-pane" "-t" "ob-golden-none:12" "-T" "w1 · diff"
+"set-option" "-p" "-t" "ob-golden-none:12" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:12" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:12" "-c" "@ROOT@/w1" "ob turns --ws w1"
+"select-pane" "-t" "ob-golden-none:12" "-T" "w1 · turns"
+"set-option" "-p" "-t" "ob-golden-none:12" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:12" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:12" "-c" "@ROOT@/w1" "ob top --ws w1"
+"select-pane" "-t" "ob-golden-none:12" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:12" "-c" "@ROOT@/w1" "ob sidebar --ws w1"
+"select-pane" "-t" "ob-golden-none:12" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "w01" "-c" "@ROOT@/w01/app" "ob claude w01"
+"select-pane" "-t" "ob-golden-none:13" "-T" "w01 · claude"
+"set-option" "-p" "-t" "ob-golden-none:13" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:13" "-c" "@ROOT@/w01" "ob diff pane --ws w01"
+"select-pane" "-t" "ob-golden-none:13" "-T" "w01 · diff"
+"set-option" "-p" "-t" "ob-golden-none:13" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:13" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:13" "-c" "@ROOT@/w01" "ob turns --ws w01"
+"select-pane" "-t" "ob-golden-none:13" "-T" "w01 · turns"
+"set-option" "-p" "-t" "ob-golden-none:13" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:13" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:13" "-c" "@ROOT@/w01" "ob top --ws w01"
+"select-pane" "-t" "ob-golden-none:13" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:13" "-c" "@ROOT@/w01" "ob sidebar --ws w01"
+"select-pane" "-t" "ob-golden-none:13" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "w2" "-c" "@ROOT@/w2/app" "ob claude w2"
+"select-pane" "-t" "ob-golden-none:14" "-T" "w2 · claude"
+"set-option" "-p" "-t" "ob-golden-none:14" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:14" "-c" "@ROOT@/w2" "ob diff pane --ws w2"
+"select-pane" "-t" "ob-golden-none:14" "-T" "w2 · diff"
+"set-option" "-p" "-t" "ob-golden-none:14" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:14" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:14" "-c" "@ROOT@/w2" "ob turns --ws w2"
+"select-pane" "-t" "ob-golden-none:14" "-T" "w2 · turns"
+"set-option" "-p" "-t" "ob-golden-none:14" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:14" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:14" "-c" "@ROOT@/w2" "ob top --ws w2"
+"select-pane" "-t" "ob-golden-none:14" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:14" "-c" "@ROOT@/w2" "ob sidebar --ws w2"
+"select-pane" "-t" "ob-golden-none:14" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "w2x" "-c" "@ROOT@/w2x/app" "ob claude w2x"
+"select-pane" "-t" "ob-golden-none:15" "-T" "w2x · claude"
+"set-option" "-p" "-t" "ob-golden-none:15" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:15" "-c" "@ROOT@/w2x" "ob diff pane --ws w2x"
+"select-pane" "-t" "ob-golden-none:15" "-T" "w2x · diff"
+"set-option" "-p" "-t" "ob-golden-none:15" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:15" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:15" "-c" "@ROOT@/w2x" "ob turns --ws w2x"
+"select-pane" "-t" "ob-golden-none:15" "-T" "w2x · turns"
+"set-option" "-p" "-t" "ob-golden-none:15" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:15" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:15" "-c" "@ROOT@/w2x" "ob top --ws w2x"
+"select-pane" "-t" "ob-golden-none:15" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:15" "-c" "@ROOT@/w2x" "ob sidebar --ws w2x"
+"select-pane" "-t" "ob-golden-none:15" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "w3" "-c" "@ROOT@/w3" "ob claude w3 -- --continue"
+"select-pane" "-t" "ob-golden-none:16" "-T" "w3 · claude"
+"set-option" "-p" "-t" "ob-golden-none:16" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:16" "-c" "@ROOT@/w3" "ob diff pane --ws w3"
+"select-pane" "-t" "ob-golden-none:16" "-T" "w3 · diff"
+"set-option" "-p" "-t" "ob-golden-none:16" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:16" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:16" "-c" "@ROOT@/w3" "ob turns --ws w3"
+"select-pane" "-t" "ob-golden-none:16" "-T" "w3 · turns"
+"set-option" "-p" "-t" "ob-golden-none:16" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:16" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:16" "-c" "@ROOT@/w3" "ob top --ws w3"
+"select-pane" "-t" "ob-golden-none:16" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:16" "-c" "@ROOT@/w3" "ob sidebar --ws w3"
+"select-pane" "-t" "ob-golden-none:16" "-T" "sidebar"
+"new-window" "-d" "-t" "ob-golden-none:" "-n" "W10" "-c" "@ROOT@/W10/app" "ob claude W10"
+"select-pane" "-t" "ob-golden-none:17" "-T" "W10 · claude"
+"set-option" "-p" "-t" "ob-golden-none:17" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "ob-golden-none:17" "-c" "@ROOT@/W10" "ob diff pane --ws W10"
+"select-pane" "-t" "ob-golden-none:17" "-T" "W10 · diff"
+"set-option" "-p" "-t" "ob-golden-none:17" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:17" "-L"
+"split-window" "-b" "-v" "-l" "6" "-t" "ob-golden-none:17" "-c" "@ROOT@/W10" "ob turns --ws W10"
+"select-pane" "-t" "ob-golden-none:17" "-T" "W10 · turns"
+"set-option" "-p" "-t" "ob-golden-none:17" "pane-border-status" "top"
+"select-pane" "-t" "ob-golden-none:17" "-D"
+"split-window" "-f" "-b" "-v" "-l" "3" "-t" "ob-golden-none:17" "-c" "@ROOT@/W10" "ob top --ws W10"
+"select-pane" "-t" "ob-golden-none:17" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "ob-golden-none:17" "-c" "@ROOT@/W10" "ob sidebar --ws W10"
+"select-pane" "-t" "ob-golden-none:17" "-T" "sidebar"
+"select-window" "-t" "ob-golden-none:0"
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy"
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    },
+    "a_b": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "a.b": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "a-b": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w01": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "05": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "5": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "W10": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w2x": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    }
+  }
+}

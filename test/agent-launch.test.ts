@@ -3,19 +3,11 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  CHROME_ARG,
   CODE_MODE_ENV,
   codeModeDefault,
-  envNameFault,
   launchFault,
-  launchFromFlags,
   launchModel,
   mergeLaunch,
-  modelFault,
-  onlyModelChanged,
-  onlyShorthands,
-  parseEnvPairs,
-  usesClaudeOnly,
   withModel,
 } from "../src/agent-launch";
 import {
@@ -45,36 +37,6 @@ describe("launch settings", () => {
     expect(mergeLaunch()).toEqual({ env: {}, args: [] });
   });
 
-  test("launchFromFlags turns the shorthands into env and args", () => {
-    expect(launchFromFlags({ noCodeMode: true, chrome: true, env: ["K=a=b"], args: ["--model", "x"] })).toEqual({
-      env: { [CODE_MODE_ENV]: "0", K: "a=b" },
-      args: [CHROME_ARG, "--model", "x"],
-    });
-    expect(launchFromFlags({})).toEqual({ env: {}, args: [] });
-  });
-
-  test("parseEnvPairs rejects a pair with no = or a bad name", () => {
-    expect(parseEnvPairs(["A=", "B_2=x"])).toEqual({ A: "", B_2: "x" });
-    expect(() => parseEnvPairs(["A"])).toThrow("'A': expected NAME=VALUE");
-    expect(() => parseEnvPairs(["1A=x"])).toThrow("'1A=x': expected a name");
-    expect(() => parseEnvPairs(["OVERBRIDGE_NAME=other"])).toThrow("OVERBRIDGE_* variables are set by overbridge");
-    expect(envNameFault("OVERBRIDGE_ROOT")).toBeDefined();
-  });
-
-  test("usesClaudeOnly spots the Claude Code shorthands", () => {
-    expect(usesClaudeOnly(launchFromFlags({ chrome: true }))).toBe(true);
-    expect(usesClaudeOnly(launchFromFlags({ noCodeMode: true }))).toBe(true);
-    expect(usesClaudeOnly(launchFromFlags({ env: ["X=1"] }))).toBe(false);
-  });
-
-  test("onlyShorthands allows what --no-code-mode and --chrome set, and nothing else", () => {
-    expect(onlyShorthands(launchFromFlags({ noCodeMode: true, chrome: true }))).toBe(true);
-    expect(onlyShorthands(launchFromFlags({}))).toBe(true);
-    expect(onlyShorthands(launchFromFlags({ env: ["A=1"] }))).toBe(false);
-    expect(onlyShorthands(launchFromFlags({ env: [`${CODE_MODE_ENV}=1`] }))).toBe(false);
-    expect(onlyShorthands(launchFromFlags({ args: ["--dangerously-skip-permissions"] }))).toBe(false);
-  });
-
   test("launchFault checks the shape stored in state", () => {
     expect(launchFault({ env: { A: "1" }, args: ["x"] })).toBeUndefined();
     expect(launchFault({ env: { A: 1 }, args: [] })).toContain("env");
@@ -101,22 +63,6 @@ describe("model", () => {
     expect(withModel({ env: {}, args: ["--x", "--", "hi"] }, "opus")).toEqual({ env: {}, args: ["--x", "--model", "opus", "--", "hi"] });
     expect(withModel({ env: {}, args: ["--", "--model", "note"] }, undefined)).toEqual({ env: {}, args: ["--", "--model", "note"] });
     expect(launchModel({ env: {}, args: ["--", "--model", "note"] })).toBeUndefined();
-  });
-
-  test("modelFault accepts aliases and full ids, never a flag", () => {
-    ["opus", "claude-opus-5-5", "sonnet[1m]", "us.anthropic.claude-opus-5-5-v1:0"].forEach((m) => expect(modelFault(m)).toBeUndefined());
-    ["--dangerously-skip-permissions", "", "a b", "-x"].forEach((m) => expect(modelFault(m)).toBeDefined());
-  });
-
-  test("onlyModelChanged: true when only a valid model differs", () => {
-    expect(onlyModelChanged(withModel(launch, "opus"), launch)).toBe(true);
-    expect(onlyModelChanged(withModel(launch, undefined), launch)).toBe(true);
-    expect(onlyModelChanged({ ...launch, env: { A: "2" } }, launch)).toBe(false);
-    expect(onlyModelChanged({ env: { A: "1" }, args: ["--chrome", "--x", "--y"] }, launch)).toBe(false);
-    expect(onlyModelChanged(withModel(launch, "--dangerously-skip-permissions"), launch)).toBe(false);
-    // an extra --model can carry an unchecked agent argument as its value
-    expect(onlyModelChanged({ env: {}, args: ["--model", "--permission-mode=plan", "--model", "opus"] }, { env: {}, args: [] })).toBe(false);
-    expect(onlyModelChanged({ env: {}, args: ["--model"] }, { env: {}, args: [] })).toBe(false);
   });
 });
 

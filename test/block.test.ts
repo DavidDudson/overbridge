@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BlockVerdict, blockerOf, blockRefusal, blockVerdict, blockCallerRefusal, mergedPrompt, resolveBlocked, type ResolveDeps } from "../src/block";
+import { BlockVerdict, blockVerdict, mergedPrompt, resolveBlocked, type ResolveDeps } from "../src/block";
 import { CleanupCause, CleanupOutcome, type CleanupRecord } from "../src/cleanup-log";
 import { frozenRows } from "../src/frozen";
 import { type Blocked, blockedLabel, IceboxReason, type WorkspaceBlocked, iceboxLabel, iceboxReason, type State, type WorkspaceState } from "../src/state";
@@ -43,33 +43,7 @@ describe("blockVerdict", () => {
   });
 });
 
-describe("blockRefusal", () => {
-  const s = stateOf({ a: ws(), b: ws(), c: frozen({ on: { ws: "a" } }) });
-
-  test("allows a plain block", () => expect(blockRefusal(s, "b", "a")).toBeUndefined());
-  test("refuses itself, a missing blocker and orchestration tabs", () => {
-    expect(blockRefusal(s, "a", "a")).toContain("itself");
-    expect(blockRefusal(s, "a", "nope")).toContain("no workspace");
-    expect(blockRefusal(s, "a", "@root")).toContain("orchestration");
-  });
-  test("refuses a blocker being removed", () => {
-    const removing = stateOf({ a: ws(), b: ws({ removing: { since: new Date().toISOString() } }) });
-    expect(blockRefusal(removing, "a", "b")).toContain("being removed");
-  });
-  test("refuses a cycle, direct or through a chain", () => {
-    expect(blockRefusal(s, "a", "c")).toContain("cycle");
-    const chain = stateOf({ a: ws(), b: frozen({ on: { ws: "a" } }), c: frozen({ on: { ws: "b" } }) });
-    expect(blockRefusal(chain, "a", "c")).toContain("cycle");
-    expect(blockRefusal(chain, "c", "a")).toBeUndefined();
-  });
-});
-
 describe("blocker details", () => {
-  test("blockerOf records the single claimed branch and PR", () => {
-    const s = stateOf({ api: ws({ repos: { app: { branch: "feat/api", pr: 7 } } }), two: ws({ repos: { a: { branch: "x" }, b: { branch: "y" } } }) });
-    expect(blockerOf(s, "api")).toEqual({ ws: "api", repo: "app", branch: "feat/api", pr: 7 });
-    expect(blockerOf(s, "two")).toEqual({ ws: "two" });
-  });
   test("labels say what it waits on, or that the blocker went", () => {
     expect(blockedLabel(blocked)).toBe("blocked on api (app:feat/api #7)");
     expect(blockedLabel({ ...blocked, gone: { at: SINCE, why: "x" } })).toBe("blocker api removed, not merged");
@@ -156,10 +130,4 @@ describe("resolveBlocked", () => {
     expect(result.w1).toBe(BlockVerdict.Merged);
   });
 
-  test("blockCallerRefusal: an agent blocks only its own workspace, the orchestrator any, a user any", () => {
-    expect(blockCallerRefusal({ ws: "a", agent: true }, "a")).toBeUndefined();
-    expect(blockCallerRefusal({ ws: "a", agent: true }, "b")).toContain("only its own");
-    expect(blockCallerRefusal({ ws: "@root", agent: true }, "b")).toBeUndefined();
-    expect(blockCallerRefusal({ agent: false }, "b")).toBeUndefined();
-  });
 });

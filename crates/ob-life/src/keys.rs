@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::layout::BAD_LEADER;
+use crate::layout::{BAD_LEADER, repos_table};
 use crate::send::flat_line;
 
 /// Every key bound to an action; the first key of an action is the one the legend shows (`KEYS`).
@@ -281,12 +281,7 @@ fn root_binding_lines(ctx: &Ctx<'_>) -> Vec<String> {
 
 /// `[keys] leader` in repos.toml: `ctrl-space` by default, none for `off` (`leaderKey`).
 fn leader_key(ctx: &Ctx<'_>) -> Result<Option<Leader>, Failure> {
-    let table: toml::Table = match std::fs::read_to_string(ctx.env.root.join("repos.toml")) {
-        Ok(content) => content
-            .parse()
-            .map_err(|error| Failure::say(format!("repos.toml: {error}")))?,
-        Err(_missing) => toml::Table::new(),
-    };
+    let table = repos_table(ctx)?;
     let bad = || Failure::say(BAD_LEADER);
 
     match table
