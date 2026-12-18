@@ -22,9 +22,9 @@ use ob_checkq::config::CheckqSection;
 use ob_checkq::estimate::{read_estimates, record_run_time, recorded_for};
 use ob_checkq::gate::{self, skips_queue};
 use ob_checkq::pass::{
-    Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on, read_failures,
-    read_passes, reads_a_ref, record_failure, record_success, ref_stamp, replay_line,
-    replayable_failure, should_record, worktree_inputs_stamp,
+    Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,
+    read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
+    replay_line, replayable_failure, should_record, worktree_inputs_stamp,
 };
 use ob_checkq::run::{Finished, Launch, Limits, kill_group, supervise, system_clock_ms};
 use ob_checkq::scope::{find_refusal, refusal_message};

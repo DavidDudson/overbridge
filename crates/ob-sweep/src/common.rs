@@ -7,22 +7,7 @@ use thiserror::Error;
 /// How long a removal mark hides the workspace before its worker has written its pid.
 pub const REMOVING_GRACE_MS: u64 = 30_000;
 
-/// The tabs for work across workspaces (`ORCHESTRATION_TABS` in `src/orchestration.ts`).
-const ORCHESTRATION_TABS: [&str; 7] = [
-    "@root",
-    "@work",
-    "@prs",
-    "@requests",
-    "@local-review",
-    "@perf",
-    "@explore",
-];
-
-/// Whether `name` is an orchestration tab, which no removal path may touch.
-#[must_use]
-pub fn is_orchestration_tab(name: &str) -> bool {
-    ORCHESTRATION_TABS.contains(&name)
-}
+pub use ob_proc::tree::is_orchestration_tab;
 
 /// Whether `w` is being removed in the background right now. A mark whose worker died (no live pid once the grace period is
 /// over) no longer counts, so a killed worker never hides a workspace for good.

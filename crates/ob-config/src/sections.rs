@@ -82,19 +82,31 @@ pub fn layers_for(
     let mut out = Vec::new();
 
     if let Some(top) = root {
-        out.push(Layer { source: Source::Root, value: top.clone() });
+        out.push(Layer {
+            source: Source::Root,
+            value: top.clone(),
+        });
     }
 
     if let Some((name, value)) = named_layer(root, "owners", owner) {
-        out.push(Layer { source: Source::Owner(name), value });
+        out.push(Layer {
+            source: Source::Owner(name),
+            value,
+        });
     }
 
     if let Some((name, value)) = named_layer(root, "repos", repo) {
-        out.push(Layer { source: Source::Repo(name), value });
+        out.push(Layer {
+            source: Source::Repo(name),
+            value,
+        });
     }
 
     if let Some(file) = repo_file {
-        out.push(Layer { source: Source::RepoFile, value: file.clone() });
+        out.push(Layer {
+            source: Source::RepoFile,
+            value: file.clone(),
+        });
     }
 
     out
@@ -129,7 +141,10 @@ impl Effective {
         let mut out = String::new();
 
         for (path, leaf) in found {
-            let source = self.sources.get(&path).map_or_else(|| "default".to_owned(), Source::to_string);
+            let source = self
+                .sources
+                .get(&path)
+                .map_or_else(|| "default".to_owned(), Source::to_string);
 
             out.push_str(&path);
             out.push_str(": ");
@@ -158,7 +173,11 @@ pub(crate) fn leaves<'a>(value: &'a Value, path: &str, out: &mut Vec<(String, &'
 }
 
 fn dotted(path: &str, key: &str) -> String {
-    if path.is_empty() { key.to_owned() } else { format!("{path}.{key}") }
+    if path.is_empty() {
+        key.to_owned()
+    } else {
+        format!("{path}.{key}")
+    }
 }
 
 fn tag(value: &Value, path: &str, source: &Source, tags: &mut BTreeMap<String, Source>) {
@@ -170,14 +189,26 @@ fn tag(value: &Value, path: &str, source: &Source, tags: &mut BTreeMap<String, S
     }
 }
 
-fn replace(target: &mut Value, path: &str, over: &Value, source: &Source, tags: &mut BTreeMap<String, Source>) {
+fn replace(
+    target: &mut Value,
+    path: &str,
+    over: &Value,
+    source: &Source,
+    tags: &mut BTreeMap<String, Source>,
+) {
     let below = format!("{path}.");
     tags.retain(|leaf, _| leaf != path && !leaf.starts_with(&below));
     *target = over.clone();
     tag(over, path, source, tags);
 }
 
-fn merge(target: &mut Value, path: &str, over: &Value, source: &Source, tags: &mut BTreeMap<String, Source>) {
+fn merge(
+    target: &mut Value,
+    path: &str,
+    over: &Value,
+    source: &Source,
+    tags: &mut BTreeMap<String, Source>,
+) {
     let (Value::Object(base), Value::Object(top)) = (&mut *target, over) else {
         replace(target, path, over, source, tags);
 
@@ -205,7 +236,10 @@ fn effective_of(sections: &[SectionInfo], layers: &[Layer]) -> Effective {
         let mut section = info.defaults();
         tag(&section, name, &Source::Default, &mut sources);
 
-        for layer in layers.iter().filter(|layer| info.scope() == Scope::Repo || layer.source.sets_root_sections()) {
+        for layer in layers
+            .iter()
+            .filter(|layer| info.scope() == Scope::Repo || layer.source.sets_root_sections())
+        {
             if let Some(over) = layer.value.get(name) {
                 merge(&mut section, name, over, &layer.source, &mut sources);
             }
@@ -214,7 +248,10 @@ fn effective_of(sections: &[SectionInfo], layers: &[Layer]) -> Effective {
         out.insert(name.to_owned(), section);
     }
 
-    Effective { value: Value::Object(out), sources }
+    Effective {
+        value: Value::Object(out),
+        sources,
+    }
 }
 
 fn section_problems(info: &SectionInfo, layer: &Layer) -> Vec<String> {
@@ -224,7 +261,10 @@ fn section_problems(info: &SectionInfo, layer: &Layer) -> Vec<String> {
     };
 
     if info.scope() == Scope::Root && !layer.source.sets_root_sections() {
-        return vec![format!("{here}: only the root config.yml sets this section; ignored in {}", layer.source)];
+        return vec![format!(
+            "{here}: only the root config.yml sets this section; ignored in {}",
+            layer.source
+        )];
     }
 
     if !found.is_object() {
@@ -234,15 +274,28 @@ fn section_problems(info: &SectionInfo, layer: &Layer) -> Vec<String> {
     let mut found_problems = Vec::new();
     validate(&info.schema(), found, here, &mut found_problems);
 
-    found_problems.into_iter().map(|line| format!("{line} ({})", layer.source)).collect()
+    found_problems
+        .into_iter()
+        .map(|line| format!("{line} ({})", layer.source))
+        .collect()
 }
 
 fn env_word(path: &str) -> String {
-    path.chars().map(|ch| if ch == '-' || ch == '.' { '_' } else { ch.to_ascii_uppercase() }).collect()
+    path.chars()
+        .map(|ch| {
+            if ch == '-' || ch == '.' {
+                '_'
+            } else {
+                ch.to_ascii_uppercase()
+            }
+        })
+        .collect()
 }
 
 fn nested(path: &str, leaf: Value) -> Value {
-    path.rsplit('.').fold(leaf, |inner, key| Value::Object(Map::from_iter([(key.to_owned(), inner)])))
+    path.rsplit('.').fold(leaf, |inner, key| {
+        Value::Object(Map::from_iter([(key.to_owned(), inner)]))
+    })
 }
 
 fn env_layers_of(info: &SectionInfo, get: &dyn Fn(&str) -> Option<String>) -> Vec<Layer> {
@@ -258,7 +311,10 @@ fn env_layers_of(info: &SectionInfo, get: &dyn Fn(&str) -> Option<String>) -> Ve
             let text = get(&var).filter(|text| !text.is_empty())?;
             let value = nested(info.name(), nested(&path, parse_config_value(&text)));
 
-            Some(Layer { source: Source::Env(var), value })
+            Some(Layer {
+                source: Source::Env(var),
+                value,
+            })
         })
         .collect()
 }
@@ -267,8 +323,14 @@ fn schema_of(info: &SectionInfo) -> Value {
     let mut schema = info.schema();
 
     if let Value::Object(map) = &mut schema {
-        map.insert("x-reload".into(), format!("{:?}", info.reload()).to_lowercase().into());
-        map.insert("x-scope".into(), format!("{:?}", info.scope()).to_lowercase().into());
+        map.insert(
+            "x-reload".into(),
+            format!("{:?}", info.reload()).to_lowercase().into(),
+        );
+        map.insert(
+            "x-scope".into(),
+            format!("{:?}", info.scope()).to_lowercase().into(),
+        );
     }
 
     schema
@@ -284,7 +346,9 @@ impl Registry {
     /// A registry over `sections`.
     #[must_use]
     pub fn new(sections: &[SectionInfo]) -> Self {
-        Self { sections: sections.to_vec() }
+        Self {
+            sections: sections.to_vec(),
+        }
     }
 
     /// Whether no section is registered.
@@ -311,7 +375,11 @@ impl Registry {
     pub fn problems(&self, layers: &[Layer]) -> Vec<String> {
         layers
             .iter()
-            .flat_map(|layer| self.sections.iter().flat_map(move |info| section_problems(info, layer)))
+            .flat_map(|layer| {
+                self.sections
+                    .iter()
+                    .flat_map(move |info| section_problems(info, layer))
+            })
             .collect()
     }
 
@@ -319,7 +387,11 @@ impl Registry {
     /// `OVERBRIDGE_<SECTION>_<KEY>` variable (`-` and `.` as `_`, upper case) is set and not empty.
     #[must_use]
     pub fn env_layers(&self, get: &dyn Fn(&str) -> Option<String>) -> Vec<Layer> {
-        self.sections.iter().filter(|info| info.env()).flat_map(|info| env_layers_of(info, get)).collect()
+        self.sections
+            .iter()
+            .filter(|info| info.env())
+            .flat_map(|info| env_layers_of(info, get))
+            .collect()
     }
 
     /// The JSON Schema fragment for every section, each carrying `x-reload` and `x-scope`.
@@ -327,7 +399,11 @@ impl Registry {
     /// It is checked in as `config.sections.schema.json`.
     #[must_use]
     pub fn schema_fragment(&self) -> Value {
-        let props: Map<String, Value> = self.sections.iter().map(|info| (info.name().to_owned(), schema_of(info))).collect();
+        let props: Map<String, Value> = self
+            .sections
+            .iter()
+            .map(|info| (info.name().to_owned(), schema_of(info)))
+            .collect();
 
         serde_json::json!({
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -346,9 +422,17 @@ impl Registry {
         self.names()
             .into_iter()
             .map(|name| {
-                let schema = fragment.get("properties").and_then(|all| all.get(name)).cloned().unwrap_or(Value::Null);
+                let schema = fragment
+                    .get("properties")
+                    .and_then(|all| all.get(name))
+                    .cloned()
+                    .unwrap_or(Value::Null);
 
-                (name, schema, defaults.value().get(name).cloned().unwrap_or(Value::Null))
+                (
+                    name,
+                    schema,
+                    defaults.value().get(name).cloned().unwrap_or(Value::Null),
+                )
             })
             .collect()
     }

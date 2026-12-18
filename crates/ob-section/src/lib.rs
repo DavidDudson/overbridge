@@ -210,7 +210,10 @@ mod tests {
     #[test]
     fn an_unknown_key_or_a_bare_number_is_an_error() {
         let unknown = Sample::load(&json!({ "sample": { "waits": "2m" } })).unwrap_err();
-        assert!(unknown.to_string().contains("unknown field `waits`"), "{unknown}");
+        assert!(
+            unknown.to_string().contains("unknown field `waits`"),
+            "{unknown}"
+        );
         let bare = Sample::load(&json!({ "sample": { "wait": 30 } })).unwrap_err();
         assert!(bare.to_string().starts_with("sample: "), "{bare}");
     }
@@ -225,7 +228,10 @@ mod tests {
         );
         let schema = info.schema();
         assert_eq!(schema["properties"]["wait"]["type"], "string");
-        assert_eq!(schema["properties"]["wait"]["pattern"], "^(?:[0-9]+(?:ms|s|m|h|d))+$");
+        assert_eq!(
+            schema["properties"]["wait"]["pattern"],
+            "^(?:[0-9]+(?:ms|s|m|h|d))+$"
+        );
         assert_eq!(schema["properties"]["skip"]["type"], "array");
         assert_eq!(schema["additionalProperties"], false);
     }

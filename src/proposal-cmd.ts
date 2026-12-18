@@ -1,22 +1,18 @@
-// `overbridge guard propose|draft|apply|reject` (`ls` and `show` are the `guard_ls`/`guard_show` tools of `crates/ob-guardprop`): rule changes as proposals. Any workspace may propose; an admin workspace (or the user)
-// drafts the patch; only the user applies or rejects, from a terminal outside an agent, after reading the diff. Over injectable deps.
+// `overbridge guard apply|reject`: the user's half of rule-change proposals (`propose`, `draft`, `ls` and `show` are the `guard_*` tools of `crates/ob-guardprop`). Only the user applies or rejects,
+// from a terminal outside an agent, after reading the diff. Over injectable deps.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { parseYaml, rootConfigPath, rootLayersFrom } from "./project-config";
-import { createProposal, listProposals, type PatchDeps, plainText, type Proposal, ProposalStatus, readProposal, tryPatch, writeProposal } from "./proposal";
+import { listProposals, type PatchDeps, plainText, type Proposal, ProposalStatus, readProposal, tryPatch, writeProposal } from "./proposal";
 import { isOrchestrationTab } from "./orchestration";
 import { boundWorkspace, isAdminWorkspace } from "./request-cmd";
 import { ageText } from "./request-view";
 import { OverbridgeError } from "./util";
 
-const USAGE = `usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]
-       overbridge guard draft <id> (--patch <file> | --diff <text>)
-       overbridge guard ls | show <id>
-user only: overbridge guard apply <id> | reject <id>`;
+const USAGE = `usage: overbridge guard apply <id> | reject <id>`;
 
 export interface GuardDeps {
   meta: string;
@@ -64,88 +60,9 @@ function describe(p: Proposal, shown: string | undefined, now: number): string[]
   ];
 }
 
-type PatchSource = { patch?: string | undefined; diff?: string | undefined };
-
-/** Why `src` names its patch wrongly: both `--patch` and `--diff`. */
-const patchConflict = (src: PatchSource): string | undefined => (src.patch !== undefined && src.diff !== undefined ? "give the patch once: --patch <file> or --diff <text>, not both" : undefined);
-
-/** Save the patch `src` names (`--diff` inline text, for a caller that cannot write a file, or `--patch` a file) on `p`; the problem, or undefined when saved. */
-function draftFrom(d: GuardDeps, p: Proposal, src: PatchSource): string | undefined {
-  try {
-    return draft(d, p, src.diff ?? d.readFile(src.patch ?? ""));
-  } catch (e) {
-    return e instanceof Error ? e.message : String(e);
-  }
-}
-
-const VALUE_FLAGS = new Set(["--why", "--patch", "--diff"]);
-
-/** `--diff <text>` as `--diff=<text>`: a unified diff starts with `---`, which `parseArgs` would otherwise read as a flag. */
-export function inlineFlagValues(args: readonly string[]): string[] {
-  const joined = args.reduce<{ out: readonly string[]; flag?: string }>((acc, a) => {
-    if (acc.flag !== undefined) {
-      return { out: [...acc.out, `${acc.flag}=${a}`] };
-    }
-
-    return VALUE_FLAGS.has(a) ? { out: acc.out, flag: a } : { out: [...acc.out, a] };
-  }, { out: [] });
-
-  return joined.flag === undefined ? [...joined.out] : [...joined.out, joined.flag];
-}
-
-/** `guard propose`: save a proposal, and its patch when one is given. */
-function proposeCommand(rest: readonly string[], d: GuardDeps, now: number): Reply {
-  const { values } = parseArgs({ args: inlineFlagValues(rest), options: { why: { type: "string" }, patch: { type: "string" }, diff: { type: "string" } }, strict: true });
-
-  if (!d.ws) return reply(1, "overbridge guard propose: run it from a workspace or the orchestrator tab");
-  const conflict = patchConflict(values);
-
-  if (conflict) return reply(1, `overbridge guard propose: ${conflict}`);
-  const made = createProposal(d.meta, { ws: d.ws, why: values.why ?? "" }, now);
-
-  if (!made.ok) return reply(1, `overbridge guard propose: ${made.reason}`);
-
-  if (values.patch !== undefined || values.diff !== undefined) {
-    const problem = draftFrom(d, made.proposal, values);
-
-    if (problem) return reply(1, `proposal ${made.proposal.id} is saved without a patch: ${problem}. Read the root config.yml again and attach a fixed diff with \`overbridge guard draft ${made.proposal.id.slice(0, 8)} --diff <text>\` (tool guard_draft); do not propose again`);
-  }
-
-  return reply(0, `proposal ${made.proposal.id}: the user decides with \`overbridge guard apply ${made.proposal.id.slice(0, 8)}\``);
-}
-
-/** `guard draft`: attach a patch to a proposal. */
-function draftCommand(rest: readonly string[], d: GuardDeps): Reply {
-  const { values, positionals } = parseArgs({ args: inlineFlagValues(rest), options: { patch: { type: "string" }, diff: { type: "string" } }, allowPositionals: true, strict: true });
-  const hit = find(d, positionals[0]);
-
-  if ("problem" in hit) return reply(1, hit.problem);
-  const found = hit.proposal;
-
-  if (d.underAgent && !d.admin && (d.ws === undefined || found.ws !== d.ws)) {
-    return reply(77, "overbridge guard draft: an admin workspace, the user or the proposal's own workspace drafts a patch; propose with --diff to attach one to your own proposal");
-  }
-
-  if (found.status === ProposalStatus.Applied || found.status === ProposalStatus.Rejected) return reply(1, `proposal ${found.id.slice(0, 8)} is already ${found.status}`);
-
-  if (values.patch === undefined && values.diff === undefined) return reply(1, USAGE);
-  const conflict = patchConflict(values);
-
-  if (conflict) return reply(1, `overbridge guard draft: ${conflict}`);
-  const problem = draftFrom(d, found, values);
-
-  return problem ? reply(1, `overbridge guard draft: ${problem}`) : reply(0, `patch saved on ${found.id.slice(0, 8)}: the user reviews it with \`overbridge guard show\` and applies it`);
-}
-
 export async function guardCommand(args: readonly string[], d: GuardDeps): Promise<Reply> {
   const [sub, ...rest] = args;
-  const now = d.now();
-
-  if (sub === "propose") return proposeCommand(rest, d, now);
-
-  if (sub === "draft") return draftCommand(rest, d);
-
-  if (sub === "apply" || sub === "reject") return decide(sub, rest, d, now);
+  if (sub === "apply" || sub === "reject") return decide(sub, rest, d, d.now());
 
   return reply(1, USAGE);
 }
@@ -156,19 +73,6 @@ function shownDiff(d: GuardDeps, p: Proposal): string | undefined {
   const out = tryPatch(d.readFile(d.configFile), p.patch, d.patch);
 
   return out.ok ? out.diff : `(this patch no longer applies: ${out.reason})`;
-}
-
-/** Save `patch` on `p` after checking it against the current config; the problem, or undefined when saved. */
-function draft(d: GuardDeps, p: Proposal, patch: string): string | undefined {
-  const out = tryPatch(d.readFile(d.configFile), patch, d.patch);
-
-  if (!out.ok) return out.reason;
-  const latest = readProposal(d.meta, p.id) ?? p;
-
-  if (latest.status === ProposalStatus.Applied || latest.status === ProposalStatus.Rejected) return `proposal ${p.id.slice(0, 8)} was ${latest.status} meanwhile`;
-  writeProposal(d.meta, { ...latest, patch, status: ProposalStatus.Drafted, draftedBy: d.ws ?? "the user" });
-
-  return undefined;
 }
 
 async function decide(sub: "apply" | "reject", rest: readonly string[], d: GuardDeps, now: number): Promise<Reply> {
@@ -270,7 +174,7 @@ export function realPatchDeps(): PatchDeps {
  * Who is proposing: the bound workspace, else the orchestration tab, which runs in the root folder itself. A workspace
  * agent cannot stand in the root (its guard refuses that folder), so setting `OVERBRIDGE_TAB` elsewhere names no one.
  */
-export function proposerOf(cwd: string, rootDir: string, env: Record<string, string | undefined>, bound: (cwd: string) => string | undefined = boundWorkspace): string | undefined {
+function proposerOf(cwd: string, rootDir: string, env: Record<string, string | undefined>, bound: (cwd: string) => string | undefined = boundWorkspace): string | undefined {
   const ws = bound(cwd);
 
   if (ws !== undefined) {
@@ -283,7 +187,7 @@ export function proposerOf(cwd: string, rootDir: string, env: Record<string, str
 }
 
 /** Whether `ws` may draft any proposal: an admin workspace, never an orchestration tab. */
-export const adminOf = (ws: string | undefined, isAdmin: (ws: string) => boolean): boolean => ws !== undefined && !isOrchestrationTab(ws) && isAdmin(ws);
+const adminOf = (ws: string | undefined, isAdmin: (ws: string) => boolean): boolean => ws !== undefined && !isOrchestrationTab(ws) && isAdmin(ws);
 
 export function defaultGuardDeps(): GuardDeps {
   const ws = proposerOf(realPath(process.cwd()), realPath(root()), process.env);

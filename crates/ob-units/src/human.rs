@@ -382,8 +382,14 @@ mod tests {
     #[case("30", "`30` has no unit; write one of ms, s, m, h, d, such as 30s")]
     #[case("30x", "unknown unit `x` in `30x`; use ms, s, m, h, d")]
     #[case("s", "`s` is not a number with a unit, such as 30s")]
-    #[case("30s1h", "`30s1h` lists units out of order; write them largest first, such as 1h30m")]
-    #[case("1s1s", "`1s1s` lists units out of order; write them largest first, such as 1h30m")]
+    #[case(
+        "30s1h",
+        "`30s1h` lists units out of order; write them largest first, such as 1h30m"
+    )]
+    #[case(
+        "1s1s",
+        "`1s1s` lists units out of order; write them largest first, such as 1h30m"
+    )]
     #[case("-5s", "`-5s` is not a number with a unit, such as 30s")]
     #[case("1.5s", "`1.5s` has no unit; write one of ms, s, m, h, d, such as 30s")]
     #[case("99999999999999999999s", "`99999999999999999999s` is too large")]
@@ -428,7 +434,10 @@ mod tests {
             serde_json::to_string(&wrapped).unwrap(),
             r#"["1h30m","64MiB"]"#
         );
-        assert!(serde_json::from_str::<Duration>("30").is_err(), "a bare number is no duration");
+        assert!(
+            serde_json::from_str::<Duration>("30").is_err(),
+            "a bare number is no duration"
+        );
     }
 
     #[test]

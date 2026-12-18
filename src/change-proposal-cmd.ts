@@ -12,7 +12,6 @@ import { commentPatch } from "./change-proposal-comments";
 import { clearBatch, readBatch, updateBatch } from "./change-proposal-store";
 import { problemWith, rowsOf } from "./comment-recommend";
 import { readProposals } from "./comment-recommend-cmd";
-import { inlineFlagValues } from "./proposal-cmd";
 import { OverbridgeError } from "./util";
 
 const USAGE = [
@@ -23,6 +22,21 @@ const USAGE = [
 ].join("\n");
 
 /** The flags whose value may start with dashes: a unified diff begins `---`. */
+const VALUE_FLAGS = new Set(["--why", "--patch", "--diff"]);
+
+/** `--diff <text>` as `--diff=<text>`: a unified diff starts with `---`, which `parseArgs` would otherwise read as a flag. */
+function inlineFlagValues(args: readonly string[]): string[] {
+  const joined = args.reduce<{ out: readonly string[]; flag?: string }>((acc, a) => {
+    if (acc.flag !== undefined) {
+      return { out: [...acc.out, `${acc.flag}=${a}`] };
+    }
+
+    return VALUE_FLAGS.has(a) ? { out: acc.out, flag: a } : { out: [...acc.out, a] };
+  }, { out: [] });
+
+  return joined.flag === undefined ? [...joined.out] : [...joined.out, joined.flag];
+}
+
 const parse = <T extends Record<string, { type: "string" | "boolean" }>>(args: string[], options: T, allowPositionals = false) => parseArgs({ args: inlineFlagValues(args), options, allowPositionals, strict: true });
 
 /** How long a `review` call waits for the user before it returns `timedOut`; it can simply be called again. */

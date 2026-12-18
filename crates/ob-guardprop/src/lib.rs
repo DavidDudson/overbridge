@@ -1,91 +1,27 @@
 //! `overbridge guard` proposals: the words this crate serves read the store under `<meta>/proposals`; `ls` and `show` are also the
 //! user's terminal commands, and the agent tools answer them in process.
 
+mod args;
+mod caller;
+mod env;
 mod failure;
 mod patch;
 mod store;
 mod view;
+mod write;
 
-use std::path::Path;
-
+use crate::env::find;
 use crate::failure::Failure;
 use crate::patch::try_patch;
 use crate::store::{Proposal, list, read_config};
 use crate::view::{describe, line};
 
-const USAGE: &str = "usage: overbridge guard propose --why <text> [--patch <file> | --diff <text>]\n       overbridge guard draft <id> (--patch <file> | --diff <text>)\n       overbridge guard ls | show <id>\nuser only: overbridge guard apply <id> | reject <id>";
+pub use crate::caller::{Caller, caller};
+pub use crate::env::{Env, Reply};
+pub use crate::store::random_id;
 
 /// The words `ob` runs in Rust: the terminal forms of the served words.
 pub const ROUTES: &[&[&str]] = &[&["guard", "ls"], &["guard", "show"]];
-
-/// What a call knows about where it runs.
-#[derive(Debug, Clone, Copy)]
-pub struct Env<'env> {
-    /// `<root>/.overbridge`.
-    pub meta: &'env Path,
-    /// The root `config.yml`.
-    pub config_file: &'env Path,
-    /// The time now, in milliseconds since the epoch.
-    pub now_ms: i64,
-}
-
-/// What a command prints and how it exits.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reply {
-    /// The exit code.
-    pub code: i32,
-    /// What it writes to stdout.
-    pub stdout: String,
-    /// What it writes to stderr.
-    pub stderr: String,
-}
-
-impl Reply {
-    fn said(code: i32, text: &str) -> Self {
-        let printed = if text.is_empty() {
-            String::new()
-        } else {
-            format!("{text}\n")
-        };
-
-        if code == 0 {
-            Self {
-                code,
-                stdout: printed,
-                stderr: String::new(),
-            }
-        } else {
-            Self {
-                code,
-                stdout: String::new(),
-                stderr: printed,
-            }
-        }
-    }
-
-    fn thrown(message: &str) -> Self {
-        Self::said(1, &format!("overbridge: overbridge guard: {message}"))
-    }
-}
-
-/// The proposal `prefix` names, or the message to print.
-fn find(env: &Env<'_>, prefix: Option<&str>) -> Result<Proposal, Failure> {
-    let Some(prefix) = prefix.filter(|text| !text.is_empty()) else {
-        return Err(Failure::new(USAGE));
-    };
-    let mut hits: Vec<Proposal> = list(env.meta)
-        .into_iter()
-        .filter(|found| found.id.starts_with(prefix))
-        .collect();
-
-    match hits.len() {
-        0 => Err(Failure::new(format!("no proposal starts with {prefix}"))),
-        1 => hits.pop().ok_or_else(|| Failure::new(USAGE)),
-        count => Err(Failure::new(format!(
-            "{prefix} matches {count} proposals: give more of the id"
-        ))),
-    }
-}
 
 fn ls(env: &Env<'_>) -> Reply {
     let open: Vec<String> = list(env.meta)
@@ -140,6 +76,8 @@ pub fn run(argv: &[String], env: &Env<'_>) -> Option<Reply> {
     match word.as_str() {
         "ls" => Some(ls(env)),
         "show" => Some(show(env, rest.first().map(String::as_str))),
+        "propose" => Some(write::propose(env, rest)),
+        "draft" => Some(write::draft(env, rest)),
         _ => None,
     }
 }

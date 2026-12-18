@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-gh = { path = "../ob-gh" }
+ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }
 ob-watch = { path = "../ob-watch" }
 serde.workspace = true

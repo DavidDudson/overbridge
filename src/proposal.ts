@@ -1,8 +1,7 @@
 // Rule-change proposals: an agent says what the guard or root config should allow and why, an admin workspace drafts a patch,
 // and only the user applies it (`overbridge guard apply`). The patch is only ever applied to a temporary copy of the root
 // config.yml, validated as a root config, shown as the diff it makes, and written after a confirmation. Pure but for the store files.
-import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isNumber, isRecord, isString, type Json } from "./util";
 
@@ -26,13 +25,11 @@ export interface Proposal {
 }
 
 /** The `overbridge guard` words that are not the PreToolUse hook. */
-const GUARD_SUBCOMMANDS = ["propose", "draft", "apply", "reject"] as const;
+const GUARD_SUBCOMMANDS = ["apply", "reject"] as const;
 
 export const isGuardSubcommand = (s: string | undefined): boolean => GUARD_SUBCOMMANDS.some((c) => c === s);
 
-const WHY_LIMIT = 2_000;
 const PATCH_LIMIT = 64 * 1024;
-export const OPEN_LIMIT = 20;
 
 /** The one file a patch may name. */
 const CONFIG_NAME = "config.yml";
@@ -90,31 +87,6 @@ export function writeProposal(meta: string, p: Proposal): void {
   writeFileSync(tmp, JSON.stringify(p, null, 2) + "\n", { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, fileOf(meta, p.id));
-}
-
-export type Made = { ok: true; proposal: Proposal } | { ok: false; reason: string };
-
-export function createProposal(meta: string, input: { ws: string; why: string }, now: number): Made {
-  const why = input.why.trim();
-
-  if (!why) return { ok: false, reason: "say what rule should change and why (--why)" };
-
-  if (why.length > WHY_LIMIT) return { ok: false, reason: `the reason is over ${WHY_LIMIT} characters` };
-
-  if (listProposals(meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted).length >= OPEN_LIMIT) return { ok: false, reason: `${OPEN_LIMIT} proposals are already open: the user has to apply or reject some first` };
-  const proposal: Proposal = { v: 1, id: randomBytes(16).toString("hex"), ws: input.ws, why, status: ProposalStatus.Proposed, createdAt: now };
-  writeProposal(meta, proposal);
-
-  // no lock: when two proposals raced past the cap, the later one takes its own back
-  const open = listProposals(meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted);
-
-  if (open.length > OPEN_LIMIT && open.toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)).findIndex((p) => p.id === proposal.id) >= OPEN_LIMIT) {
-    rmSync(fileOf(meta, proposal.id), { force: true });
-
-    return { ok: false, reason: `${OPEN_LIMIT} proposals are already open: the user has to apply or reject some first` };
-  }
-
-  return { ok: true, proposal };
 }
 
 /** Why `patch` may not be applied at all, from its text alone: only a plain content change to the root config.yml. */

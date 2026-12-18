@@ -35,7 +35,9 @@ fn type_matches(name: &str, value: &Value) -> bool {
         | ("array", Value::Array(_))
         | ("object", Value::Object(_)) => true,
         ("integer", Value::Number(number)) => {
-            number.is_i64() || number.is_u64() || number.as_f64().is_some_and(|float| float.fract() == 0.0)
+            number.is_i64()
+                || number.is_u64()
+                || number.as_f64().is_some_and(|float| float.fract() == 0.0)
         }
         _ => false,
     }
@@ -70,7 +72,10 @@ pub(crate) fn validate(schema: &Value, value: &Value, path: &str, out: &mut Vec<
             });
 
             if !fits {
-                out.push(format!("{path}: does not match any allowed shape (got {})", kind_of(value)));
+                out.push(format!(
+                    "{path}: does not match any allowed shape (got {})",
+                    kind_of(value)
+                ));
             }
 
             return;
@@ -96,7 +101,10 @@ pub(crate) fn validate(schema: &Value, value: &Value, path: &str, out: &mut Vec<
         let hint = value
             .as_str()
             .and_then(|text| suggest(text, &names))
-            .map_or_else(|| format!(" (one of {})", names.join(", ")), |near| format!(", did you mean '{near}'?"));
+            .map_or_else(
+                || format!(" (one of {})", names.join(", ")),
+                |near| format!(", did you mean '{near}'?"),
+            );
         out.push(format!("{path}: unknown value{hint}"));
 
         return;
@@ -174,7 +182,8 @@ fn check_mapping(
         } else if let Some(extra @ Value::Object(_)) = extra {
             validate(extra, child, &here, out);
         } else if extra == Some(&Value::Bool(false)) {
-            let names: Vec<&str> = props.map_or_else(Vec::new, |all| all.keys().map(String::as_str).collect());
+            let names: Vec<&str> =
+                props.map_or_else(Vec::new, |all| all.keys().map(String::as_str).collect());
             let hint = suggest(key, &names).map_or_else(
                 || format!(" (allowed: {})", names.join(", ")),
                 |near| format!(", did you mean '{near}'?"),

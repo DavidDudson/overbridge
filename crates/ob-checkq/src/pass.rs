@@ -329,10 +329,7 @@ pub fn record_failure(meta: &Path, entry: Entry<'_>, failure: Option<Failure>, c
         return;
     }
 
-    let text = format!(
-        "{}\n",
-        json(&with_failure(store, entry, failure, cache))
-    );
+    let text = format!("{}\n", json(&with_failure(store, entry, failure, cache)));
     // best effort: a failed write only costs a rerun
     write_atomic(&failures_file(meta), &text, true).unwrap_or(());
 }

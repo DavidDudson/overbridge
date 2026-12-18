@@ -16,7 +16,13 @@ struct Key<'a> {
     group: bool,
 }
 
-fn keys<'a>(schema: &'a Value, default: Option<&'a Value>, path: &str, depth: usize, out: &mut Vec<Key<'a>>) {
+fn keys<'a>(
+    schema: &'a Value,
+    default: Option<&'a Value>,
+    path: &str,
+    depth: usize,
+    out: &mut Vec<Key<'a>>,
+) {
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
         return;
     };
@@ -26,7 +32,13 @@ fn keys<'a>(schema: &'a Value, default: Option<&'a Value>, path: &str, depth: us
         let value = default.and_then(|found| found.get(name));
         let group = child.get("properties").is_some();
 
-        out.push(Key { path: here.clone(), depth, schema: child, default: value, group });
+        out.push(Key {
+            path: here.clone(),
+            depth,
+            schema: child,
+            default: value,
+            group,
+        });
 
         if group {
             keys(child, value, &here, depth.saturating_add(1), out);
@@ -44,10 +56,18 @@ fn description(schema: &Value) -> String {
 fn type_of(schema: &Value) -> String {
     let base = match schema.get("type") {
         Some(Value::String(name)) => name.clone(),
-        Some(Value::Array(names)) => names.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" or "),
+        Some(Value::Array(names)) => names
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" or "),
         Some(_) | None => "mapping".to_owned(),
     };
-    let example = schema.get("examples").and_then(Value::as_array).and_then(|list| list.first()).and_then(Value::as_str);
+    let example = schema
+        .get("examples")
+        .and_then(Value::as_array)
+        .and_then(|list| list.first())
+        .and_then(Value::as_str);
 
     match example {
         Some(shown) if base == "string" => format!("string (such as {shown})"),
@@ -84,25 +104,39 @@ fn example_section(out: &mut String, name: &str, schema: &Value, defaults: &Valu
 }
 
 fn reference_section(out: &mut String, name: &str, schema: &Value, defaults: &Value) {
-    let reload = schema.get("x-reload").and_then(Value::as_str).unwrap_or_default();
+    let reload = schema
+        .get("x-reload")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let from = if schema.get("x-scope").and_then(Value::as_str) == Some("root") {
         "the root config.yml only"
     } else {
         "the root config.yml and a repo's overbridge.yml"
     };
-    put(out, format_args!("\n## {name}\n\n{}\n\nReload: {reload}. Set from: {from}.\n\n| key | type | default | description |\n|---|---|---|---|\n",
-        description(schema),
-    ));
+    put(
+        out,
+        format_args!(
+            "\n## {name}\n\n{}\n\nReload: {reload}. Set from: {from}.\n\n| key | type | default | description |\n|---|---|---|---|\n",
+            description(schema),
+        ),
+    );
     let mut found = Vec::new();
     keys(schema, Some(defaults), name, 1, &mut found);
 
     for key in found.iter().filter(|key| !key.group) {
-        let shown = key.default.map_or_else(String::new, yaml_scalar).replace('|', "\\|");
-        put(out, format_args!("| `{}` | {} | `{shown}` | {} |\n",
-            key.path,
-            type_of(key.schema),
-            description(key.schema).replace('|', "\\|"),
-        ));
+        let shown = key
+            .default
+            .map_or_else(String::new, yaml_scalar)
+            .replace('|', "\\|");
+        put(
+            out,
+            format_args!(
+                "| `{}` | {} | `{shown}` | {} |\n",
+                key.path,
+                type_of(key.schema),
+                description(key.schema).replace('|', "\\|"),
+            ),
+        );
     }
 }
 

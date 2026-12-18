@@ -443,7 +443,10 @@ pub fn supervise(
     on_start(pid);
     let group = i64::from(pid);
 
-    let tail = Arc::new(Mutex::new(TailBuffer::new(limits.tail_lines, limits.tail_chars)));
+    let tail = Arc::new(Mutex::new(TailBuffer::new(
+        limits.tail_lines,
+        limits.tail_chars,
+    )));
     let keep: Option<Kept> = spec.keep_output.then(Kept::default);
     let out = child.stdout.take().map(|string| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
@@ -451,7 +454,13 @@ pub fn supervise(
         } else {
             Some(Box::new(io::stdout()))
         };
-        tee(string, Arc::clone(&tail), keep.clone(), limits.keep_bytes, to)
+        tee(
+            string,
+            Arc::clone(&tail),
+            keep.clone(),
+            limits.keep_bytes,
+            to,
+        )
     });
     let err = child.stderr.take().map(|string| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
@@ -459,7 +468,13 @@ pub fn supervise(
         } else {
             Some(Box::new(io::stderr()))
         };
-        tee(string, Arc::clone(&tail), keep.clone(), limits.keep_bytes, to)
+        tee(
+            string,
+            Arc::clone(&tail),
+            keep.clone(),
+            limits.keep_bytes,
+            to,
+        )
     });
 
     let started = clock();

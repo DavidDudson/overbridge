@@ -16,6 +16,23 @@ pub const WORKSPACE_ENV: &str = "OVERBRIDGE_NAME";
 /// The variable an orchestration agent starts with, naming its tab.
 pub const ORCHESTRATION_ENV: &str = "OVERBRIDGE_TAB";
 
+/// The tabs for work across workspaces (`ORCHESTRATION_TABS` in `src/orchestration.ts`).
+const ORCHESTRATION_TABS: [&str; 7] = [
+    "@root",
+    "@work",
+    "@prs",
+    "@requests",
+    "@local-review",
+    "@perf",
+    "@explore",
+];
+
+/// Whether `name` is an orchestration tab, which no removal path may touch.
+#[must_use]
+pub fn is_orchestration_tab(name: &str) -> bool {
+    ORCHESTRATION_TABS.contains(&name)
+}
+
 /// A multiplexer server: the process every pane of its session descends from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
