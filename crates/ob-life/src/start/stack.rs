@@ -8,7 +8,7 @@ use std::path::Path;
 
 use ob_git::{bare_path, default_branch};
 use ob_stacks::{cover, local_stacks, worktree_path};
-use ob_work::ItemNames;
+use ob_work::{ItemNames, NameFault};
 
 use super::{
     GIT_LIMIT, Opened, Prompts, committed_config, fetch_once, git_ok, open_workspace,
@@ -117,6 +117,11 @@ pub(super) fn build(
     built
 }
 
+/// A refused item name, said as the failure it is.
+fn named(fault: NameFault) -> Failure {
+    Failure::say(fault)
+}
+
 /// The branch of every item, each item resolved before anything exists, so a typo in the last id leaves nothing behind.
 fn resolve_branches(names: &ItemNames<'_>, ids: &[String]) -> Result<Vec<String>, Failure> {
     let said = Failure::say;
@@ -125,10 +130,10 @@ fn resolve_branches(names: &ItemNames<'_>, ids: &[String]) -> Result<Vec<String>
     for id in ids {
         let title = names
             .title(id)
-            .map_err(said)?
+            .map_err(named)?
             .ok_or_else(|| said(format!("{id}: not found in {}", names.tracker())))?;
 
-        branches.push(names.branch_name(id, &title, None).map_err(said)?);
+        branches.push(names.branch_name(id, &title, None).map_err(named)?);
     }
 
     if let Some(same) = repeated(&branches) {
@@ -215,7 +220,7 @@ pub(super) fn start_stack(
     let block = project_management(&config, (repo, &default))?;
     let bare = bare_path(&ctx.env.root, repo);
     let path = (ctx.var)("PATH");
-    let names = ItemNames::new(block, &bare, path.as_deref()).map_err(said)?;
+    let names = ItemNames::new(block, &bare, path.as_deref()).map_err(named)?;
 
     // resolve every item before anything exists, so a typo in the last id leaves nothing behind
     let branches = resolve_branches(&names, ids)?;
@@ -226,7 +231,7 @@ pub(super) fn start_stack(
         Some(chosen) => chosen.to_owned(),
         None => format!(
             "{}{STACK_SUFFIX}",
-            names.workspace_name(bottom_id, repo).map_err(said)?
+            names.workspace_name(bottom_id, repo).map_err(named)?
         ),
     };
 
