@@ -139,6 +139,49 @@ fn config_get_prints_what_typescript_prints() {
     }
 }
 
+/// `config show` and `check` print what TypeScript prints: the document on stdout, the "from" note on stderr.
+#[test]
+fn config_show_and_check_print_what_typescript_prints() -> Fallible<()> {
+    let env = env("config-root", None)?;
+    let app = env.root.join("ws/app");
+    let app = app.to_str().ok_or("a UTF-8 path")?;
+    let root = env.root.to_str().ok_or("a UTF-8 root")?;
+    let rooted = |file: &str| -> Fallible<String> { Ok(want_text(file)?.replace("@ROOT@", root)) };
+
+    assert_eq!(
+        native(&env, &["config", "show", app]),
+        Outcome::Logged {
+            stdout: want_text("config-show.txt")?,
+            stderr: rooted("config-show-note.txt")?,
+        }
+    );
+    assert_eq!(
+        native(&env, &["config", "check", app]),
+        Outcome::Logged {
+            stdout: String::new(),
+            stderr: rooted("config-check-note.txt")?,
+        }
+    );
+
+    Ok(())
+}
+
+/// An unset key and a bad subcommand fail with the message TypeScript prints.
+#[rstest]
+#[case::unset_key(&["config", "get", "guard.nope"], "guard.nope is not set")]
+#[case::unknown_subcommand(&["config", "nope"], "usage: overbridge config check|show|get|set [path]")]
+#[case::get_without_key(&["config", "get"], "usage: overbridge config get <key> [path]")]
+fn config_failures_are_the_message(#[case] args: &[&str], #[case] message: &str) {
+    assert_eq!(
+        native(&env("config-root", None).unwrap(), args),
+        Outcome::Failed(message.to_owned())
+    );
+}
+
+fn want_text(file: &str) -> Fallible<String> {
+    Ok(std::fs::read_to_string(golden().join(file))?)
+}
+
 /// The golden cases of `logs`: the fixture root, the arguments and the file. The `logs-root` files carry the write times
 /// set by `stamp_logs` (far ahead of now, so `ls` prints `0s ago`).
 const LOGS_CASES: &[(&str, &[&str], &str)] = &[
@@ -307,6 +350,7 @@ fn every_ported_command_has_a_golden_case() {
         .map(|(args, _)| args.to_vec())
         .chain(WORKLIST_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
+        .chain(std::iter::once(vec!["config", "show"]))
         .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(LOGS_CASES.iter().map(|(_, args, _)| args.to_vec()))
         .chain(HELP_CASES.iter().map(|(args, _)| args.to_vec()))
@@ -322,8 +366,6 @@ fn every_ported_command_has_a_golden_case() {
 
 #[rstest]
 #[case::unknown_flag(&["status", "--verbose"])]
-#[case::config_set(&["config", "set", "a", "b"])]
-#[case::unset_key(&["config", "get", "guard.nope"])]
 #[case::repo_add(&["repo", "add", "x", "y"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
 #[case::logs_usage(&["logs"])]

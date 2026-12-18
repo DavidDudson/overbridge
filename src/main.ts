@@ -7,7 +7,6 @@ import { appCommand } from "./app-command";
 import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
-import { agentRefusal, configSet } from "./config-set";
 import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
@@ -349,33 +348,6 @@ async function main(argv: string[]): Promise<number> {
   const { timedPass } = await import("./job-record");
 
   return timedPass(job, () => runCommand(argv));
-}
-
-async function runConfig({ rest }: Ctx): Promise<number> {
-  const [action, target] = rest;
-
-  if (action === "check") cmd.configCheck(target);
-  else if (action === "show") cmd.configShow(target);
-  else if (action === "get") {
-    if (!target) throw new OverbridgeError("usage: overbridge config get <key> [path]");
-    cmd.configGet(target, rest[2]);
-  } else if (action === "set") {
-    const { values, positionals } = opts(rest.slice(1), { repo: { type: "string" } });
-
-    if (positionals.length !== 2) {
-      throw new OverbridgeError("usage: overbridge config set [--repo name] <key> [--] <value>");
-    }
-
-    const refusal = agentRefusal(process.env, currentWorkspace());
-
-    if (refusal) {
-      throw new OverbridgeError(refusal);
-    }
-
-    configSet(positionals[0]!, positionals[1]!, values.repo);
-  } else throw new OverbridgeError("usage: overbridge config check|show|get|set [path]");
-
-  return 0;
 }
 
 async function runItem({ rest }: Ctx): Promise<number> {
@@ -1376,7 +1348,6 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["config", runConfig],
   ["item", runItem],
   ["app", runApp],
   ["sidebar", runSidebar],

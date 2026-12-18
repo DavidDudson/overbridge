@@ -135,7 +135,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
                 Ok(()) => Exit::Code(0),
                 Err(_) => Exit::Code(1),
             },
-            ob_cli::Outcome::Fallback => Exit::Code(1),
+            ob_cli::Outcome::Fallback | ob_cli::Outcome::Logged { .. } => Exit::Code(1),
             ob_cli::Outcome::Failed(message) => {
                 drop(writeln!(io.err, "overbridge: {message}"));
                 Exit::Code(1)

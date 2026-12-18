@@ -61,6 +61,11 @@ impl InProcess {
                 stdout,
                 stderr: String::new(),
             }),
+            Outcome::Logged { stdout, stderr } => Some(Ran {
+                code: 0,
+                stdout,
+                stderr,
+            }),
             Outcome::Failed(message) => Some(Ran {
                 code: 1,
                 stdout: String::new(),
@@ -240,7 +245,7 @@ mod tests {
     #[rstest]
     #[case("repo", "repo add x y")]
     #[case("repo", "config get")]
-    #[case("config", "config set a b")]
+    #[case("config", "config")]
     #[case("status", "status --bogus")]
     fn what_ob_cli_cannot_judge_is_the_childs(#[case] listed: &str, #[case] argv: &str) {
         let (_dir, env) = root_with("");

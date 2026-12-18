@@ -101,8 +101,8 @@ mod tests {
     #[test]
     fn the_read_only_commands_are_ported() {
         let status = args(&["status", "--json"]);
-        let config = args(&["config", "get", "agent"]);
-        let other = args(&["config", "set", "a", "b"]);
+        let config = args(&["config", "set", "agent", "x"]);
+        let other = args(&["phase"]);
 
         assert_eq!(
             [&status, &config, &other].map(|arg| route(PORTED, arg)),
