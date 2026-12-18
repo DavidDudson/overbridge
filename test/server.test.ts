@@ -61,7 +61,15 @@ function stopServer() {
   }
 }
 
-const spawnServer = () => Bun.spawn({ cmd: [process.execPath, CLI, "serve"], env: { ...process.env, OVERBRIDGE_BUILD_TIME: "1000" }, stdout: "ignore", stderr: "ignore" });
+/** An `ob` that answers `top refresh --ws <ws>` by writing an empty cache, as the native refresh does. */
+const fakeOb = () => {
+  const file = join(tmpdir(), `fake-ob-${process.pid}`);
+  writeFileSync(file, '#!/bin/sh\nmkdir -p "$OVERBRIDGE_ROOT/.overbridge/top"\nprintf \'{"links":[],"at":%s000}\\n\' "$(date +%s)" > "$OVERBRIDGE_ROOT/.overbridge/top/$4.json"\n', { mode: 0o755 });
+
+  return file;
+};
+
+const spawnServer = () => Bun.spawn({ cmd: [process.execPath, CLI, "serve"], env: { ...process.env, OVERBRIDGE_BUILD_TIME: "1000", OVERBRIDGE_OB: fakeOb() }, stdout: "ignore", stderr: "ignore" });
 
 async function until(ok: () => boolean | Promise<boolean>, ms = 5_000) {
   const end = Date.now() + ms;

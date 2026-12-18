@@ -1,13 +1,7 @@
-import { bounded } from "./bounded";
-import { timeoutMs } from "./timeouts";
 import { getRepo } from "./config";
-import { worktreePath } from "./paths";
 import { ownerRepo } from "./repo-slug";
-import type { PrBatcher } from "./pr-batch";
 import { displayStacks, type Stack, stackOf } from "./stack";
 import { getWorkspace, isIceboxed, readState } from "./state";
-import type { PrefetchedPrs } from "./top";
-import { errorText } from "./server-cache";
 
 
 const safeStacks = (repo: string) => {
@@ -88,45 +82,4 @@ export function cachedClaimedPrs(ttlMs: number, now: () => number = Date.now): (
 
     return [...(all.get(repoFullName) ?? [])];
   };
-}
-
-/** The commit checked out in `dir`, or undefined when git cannot tell. */
-async function localHead(dir: string): Promise<string | undefined> {
-  try {
-    const p = Bun.spawn(["git", "-C", dir, "rev-parse", "HEAD"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-    const [out, code] = await Promise.all([new Response(p.stdout).text(), bounded(p, timeoutMs("git"))]);
-
-    return code === 0 && out.trim() ? out.trim() : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The PR views `ws` needs, from the batcher: one `gh` call per repo however many workspaces ask. A repo whose remote is
- * not GitHub is left out, so `refreshTop` reads it as it does today; a failed call is carried as that repo's error.
- */
-export async function prefetchFor(ws: string, batcher: PrBatcher, o: { force?: boolean; head?: (dir: string) => Promise<string | undefined> } = {}): Promise<PrefetchedPrs> {
-  const out: PrefetchedPrs = {};
-  const claims = Object.entries(getWorkspace(readState(), ws).repos);
-  const head = o.head ?? localHead;
-  await Promise.all(
-    claims.map(async ([repo, c]) => {
-      const full = repoOf(repo);
-
-      if (!full || c.pr === undefined) return;
-
-      try {
-        // a local HEAD that is not the PR's head (a push GitHub has not been read since) keeps the repo on the short TTL
-        const sha = await head(worktreePath(ws, repo));
-        const heads = sha === undefined ? {} : { [c.pr]: sha };
-        const { prs, error } = await batcher.get(full, claimPrs(repo, c.branch, c.pr), { force: o.force === true, heads });
-        out[repo] = error ? { prs, error } : { prs };
-      } catch (e) {
-        out[repo] = { error: errorText(e) };
-      }
-    }),
-  );
-
-  return out;
 }

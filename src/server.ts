@@ -12,7 +12,7 @@ import { realAgentSpawn } from "./spawn-spec-run";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
 import { BUILD_HEADER, call, holdTracker, inodeOf, obdBinary, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, serveStem, spawnObd, stoppingFile, socketPath, takePidFile, UPSTREAM_STEM, VERSION_HEADER } from "./server-net";
 import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
-import { ghResetLookup, RateBudget, RateGate } from "./rate-limit";
+import { ghResetLookup, isRateLimited, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
 import { createSweeper } from "./server-sweep";
 import { createExporter, EXPORT_TICK_MS, type ExportResult } from "./server-export";
@@ -32,13 +32,14 @@ import { startPassTick } from "./pass-tick";
 import { recordRun, skippedPass, timedPass } from "./job-record";
 import { resumeAll } from "./pressure-state";
 import { USAGE_PASS_MS } from "./usage-file";
-import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
+import { type PrView, readTopCache, type TopCache } from "./top";
+import { refreshTopChild } from "./ob-child";
 import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
 import { finishWorklist } from "./worklist-data";
 import type { PrListCache, PrListKind } from "./prlist-data";
-import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
+import { cachedClaimedPrs, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
 import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
@@ -738,48 +739,8 @@ function workerJob<T, Message extends object>(file: string, message: Message, o:
   });
 }
 
-/** What the refresh worker is told: the workspace, the PRs fetched ahead for it, and why gh calls are paused, if they are. */
-interface RefreshJob {
-  ws: string;
-  prefetched: PrefetchedPrs;
-  paused?: string;
-  /** The user asked for this refresh (`r`): button `status` commands run even when their last output could be reused. */
-  force?: boolean;
-  /** Set while the rate-limit gate is paused, even on a forced refresh that may read PRs: button `status` commands keep their last output. */
-  buttonsPaused?: string;
-  /** Why REST is paused too: `refreshTop` skips its REST merge check. */
-  restPaused?: string;
-}
-
-/** How a top refresh runs in its worker. */
-interface RefreshOptions {
-  timeoutMs?: number;
-  /** Why `gh` is paused: no PR is read and the last values are kept. */
-  paused?: string;
-  /** Told the first rate-limit failure the worker's `gh` calls hit, and the budget that call spent. */
-  onLimited?: (text: string, budget: RateBudget) => void;
-  force?: boolean;
-  buttonsPaused?: string;
-  restPaused?: string;
-}
-
-const refreshJob = (ws: string, prefetched: PrefetchedPrs, o: RefreshOptions): RefreshJob => {
-  const job: RefreshJob = { ws, prefetched };
-
-  if (o.paused) job.paused = o.paused;
-
-  if (o.force) job.force = true;
-
-  if (o.buttonsPaused) job.buttonsPaused = o.buttonsPaused;
-
-  if (o.restPaused) {
-    job.restPaused = o.restPaused;
-  }
-
-  return job;
-};
-
-const REFRESH_WORKER = "./server-worker.ts";
+/** A worker file this server loads, so a missing one tells it an upgrade removed its code. */
+const REFRESH_WORKER = "./server-perf-worker.ts";
 
 /** A probe and up to one full search per owner, 30 s at most each. */
 const PRLIST_WORKER_TIMEOUT_MS = 150_000;
@@ -825,20 +786,6 @@ export function sweepTick(deps: SweepTickDeps): void {
 
   deps.tick();
 }
-
-/** Run `refreshTop` in a worker thread, so the server stays responsive while `gh` runs. */
-const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: RefreshOptions = {}): Promise<TopCache> =>
-  workerJob(REFRESH_WORKER, refreshJob(ws, prefetched, o), {
-    timeoutMs: o.timeoutMs ?? 120_000,
-    label: `refresh of ${ws}`,
-    ws,
-    fallback: "refresh failed",
-    pick: (r) => {
-      if (r.limited) o.onLimited?.(r.limited, r.budget ?? RateBudget.Unknown);
-
-      return r.cache;
-    },
-  });
 
 /** Build the perf views in a worker thread: it reads and folds every workspace's history, which must not stall the server. Resolves with when they were built. */
 const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
@@ -1013,7 +960,7 @@ function ghRoutes(gate: RateGate, gh: GhParts): Pick<HandlerDeps, "prBatch" | "p
 }
 
 /** The refreshes the routes start: the worklist, PR lists and a workspace's top. */
-function refreshRoutes(gate: RateGate, gh: GhParts, wl: ReturnType<typeof buildWorklist>): Pick<HandlerDeps, "refreshWorklist" | "worklistStats" | "worklistBusy" | "refreshPrList" | "refreshTop" | "refreshPerf"> {
+function refreshRoutes(gate: RateGate, wl: ReturnType<typeof buildWorklist>): Pick<HandlerDeps, "refreshWorklist" | "worklistStats" | "worklistBusy" | "refreshPrList" | "refreshTop" | "refreshPerf"> {
   return {
     refreshWorklist: async (force) => {
       wl.forced.on = force && gate.allowForced();
@@ -1051,21 +998,15 @@ function refreshRoutes(gate: RateGate, gh: GhParts, wl: ReturnType<typeof buildW
       // a forced refresh (the user's `r`) goes past a pause once, to learn whether the limit is still on; every call that sees one feeds the gate
       const forced = o?.force === true && gate.allowForced();
 
-      const prefetched = await prefetchFor(ws, gh.batcher, { force: forced });
-      const job: RefreshOptions = { onLimited: (text, budget) => void gate.observe(text, budget), force: forced };
-      // a forced refresh reads PRs through a pause to learn whether it is over; the button commands call GitHub themselves, so they wait for the gate
-      const paused = gate.message();
+      // while `gh` is paused the last values stay: the native refresh has no pause of its own
+      if (gate.message() && !forced) return readTopCache(ws);
+      const run = await refreshTopChild(ws, forced);
 
-      if (paused) job.buttonsPaused = paused;
+      if (isRateLimited(run.stderr)) void gate.observe(run.stderr.split("\n")[0] ?? run.stderr, RateBudget.Unknown);
 
-      if (paused && !forced) job.paused = paused;
-      const restPaused = gate.restMessage();
+      if (run.code !== 0) throw new Error(run.stderr.split("\n").pop() || "refresh failed");
 
-      if (restPaused) {
-        job.restPaused = restPaused;
-      }
-
-      return refreshInWorker(ws, prefetched, job);
+      return readTopCache(ws);
     },
     refreshPerf: refreshPerfInWorker,
   };
@@ -1212,7 +1153,7 @@ function buildServerHandler(p: HandlerParts) {
     watchWake: wakeWatch,
     sweepStats: () => p.sweeper.stats(),
     sweepBusy: () => p.sweeper.busy,
-    ...refreshRoutes(p.gate, p.gh, p.wl),
+    ...refreshRoutes(p.gate, p.wl),
     ...ghRoutes(p.gate, p.gh),
     exportStats: () => (p.liveExport ? p.exporter.stats() : { off: "perf.live-export is false" }),
     workspaceExists: (ws) => ws in readState().workspaces,

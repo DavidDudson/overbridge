@@ -5,11 +5,9 @@ import { join } from "node:path";
 import type { AgentState } from "../src/agent-state";
 import { agentStateFile } from "../src/agent-state";
 import { everyClaimHasPr, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, type SweepDeps, sweepMerged, Verdict, type VerdictInput, verdictFor } from "../src/merge-sweep";
-import { barePath } from "../src/paths";
 import { entries, entryLines } from "../src/sidebar";
 import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/state";
 import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
-import { refreshTop } from "../src/top";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
@@ -46,7 +44,7 @@ function mergedWorkspace(ws: string): string {
 /** Cache what `refreshTop` records once every PR merged at `head`. */
 function cacheMerged(ws: string, head: string, at = Date.now()) {
   mkdirSync(join(root, ".overbridge", "top"), { recursive: true });
-  writeFileSync(join(root, ".overbridge", "top", `${ws}.json`), JSON.stringify({ links: [], merged: { app: head }, at }));
+  writeFileSync(join(root, ".overbridge", "top", `${ws}.json`), JSON.stringify({ links: [], branches: { app: `feat/${ws}` }, merged: { app: head }, at }));
 }
 
 /** Record `state` as the agent hook last wrote it `agoMs` ago. */
@@ -320,35 +318,6 @@ describe("sweepMerged keeps live agents and unfinished stacks", () => {
     expect(removed).toContain("rest");
   });
 
-  test("a merged first layer survives while the stack's next layer has no PR, and goes once every layer merged", () => {
-    const head = mergedWorkspace("stk");
-    const stackFile = join(barePath("app"), "gh-stack");
-    const layer = (branch: string, pr?: number) => (pr === undefined ? { branch } : { branch, pullRequest: { number: pr } });
-
-    const stack = (...layers: ReturnType<typeof layer>[]) =>
-      writeFileSync(stackFile, JSON.stringify({ schemaVersion: 1, stacks: [{ trunk: { branch: "main" }, branches: layers }] }));
-
-    const sweepWith = (state2: string) => {
-      const recorded = recordingDeps(Date.now() + MERGE_SWEEP_MS);
-      recorded.deps.refresh = (ws) => {
-        refreshTop(ws, { exec: (cmd) => (cmd[1] === "pr" ? JSON.stringify({ url: `https://h/o/r/pull/${cmd[3]}`, title: "t", state: cmd[3] === "2" ? state2 : "MERGED", headRefOid: head, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [] }) : undefined) });
-      };
-
-      return recorded;
-    };
-
-    stack(layer("feat/stk", 1), layer("feat/stk-2"));
-    const planned = sweepWith("MERGED");
-    expect(sweepMerged(planned.deps).stk).toBe(Verdict.Keep);
-    expect(planned.removed).not.toContain("stk");
-    stack(layer("feat/stk", 1), layer("feat/stk-2", 2));
-    const open = sweepWith("OPEN");
-    expect(sweepMerged(open.deps).stk).toBe(Verdict.Keep);
-    expect(open.removed).not.toContain("stk");
-    const done = sweepWith("MERGED");
-    expect(sweepMerged(done.deps).stk).toBe(Verdict.Remove);
-    expect(done.removed).toContain("stk");
-  });
 });
 
 describe("sweepMerged with a cleanup mark", () => {
@@ -399,36 +368,6 @@ describe("sweepMerged with a cleanup mark", () => {
     expect(verdicts.k3).toBe(Verdict.Keep);
     expect(removed).not.toContain("k2");
     expect(removed).not.toContain("k3");
-  });
-});
-
-describe("sweepMerged while GraphQL is rate limited", () => {
-  const isRest = (cmd: string[]) => cmd[1] === "api" && cmd[2]?.startsWith("repos/") === true;
-
-  /** Deps whose refresh runs the real `refreshTop` with GraphQL failing and REST answering `rest`. */
-  function graphQlDown(rest: (head: string) => string | undefined, head: string) {
-    const recorded = recordingDeps(Date.now() + MERGE_SWEEP_MS);
-    recorded.deps.refresh = (ws) => {
-      refreshTop(ws, { exec: (cmd) => (isRest(cmd) ? rest(head) : undefined), paused: "GitHub rate limit reached" });
-    };
-
-    return recorded;
-  }
-
-  test("removes a workspace whose PR merged, read through REST", () => {
-    const head = mergedWorkspace("r1");
-    setAgent("r1", "idle");
-    const { deps, removed } = graphQlDown((h) => JSON.stringify({ merged_at: "2026-11-01T00:00:00Z", head: h }), head);
-    expect(sweepMerged(deps).r1).toBe(Verdict.Remove);
-    expect(removed).toContain("r1");
-  });
-
-  test("keeps the workspace when the REST read fails", () => {
-    const head = mergedWorkspace("r2");
-    setAgent("r2", "idle");
-    const { deps, removed } = graphQlDown(() => undefined, head);
-    expect(sweepMerged(deps).r2).toBe(Verdict.Keep);
-    expect(removed).not.toContain("r2");
   });
 });
 

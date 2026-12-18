@@ -26,12 +26,12 @@ import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
 import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
-import { topPanel, topRefresh } from "./top-run";
+import { topPanel } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
@@ -622,8 +622,7 @@ async function runMods({ rest }: Ctx): Promise<number> {
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
-  if (positionals[0] === "press") return await viaOb("top", rest);
-  else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
+  if (positionals[0] === "press" || positionals[0] === "refresh") return await viaOb("top", rest);
   else if (positionals[0] === "sweep") await sweepWithServer();
   else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
   else await topPanel(values.ws);

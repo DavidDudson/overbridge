@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { refreshTopSync } from "./ob-child";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
@@ -9,7 +10,7 @@ import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
 import { CheckScopeMode, loadRepoConfig, loadRootLayers, type ProjectConfig } from "./project-config";
 import { aheadRows } from "./ahead";
-import { noUnsavedWork, refreshTop } from "./top";
+import { noUnsavedWork } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
@@ -153,7 +154,7 @@ function refuseUnsavedWork(ws: string, w: WorkspaceState) {
 
   // squash-merged PRs leave no remote branch, so noUnsavedWork compares with the PR head instead of `--remotes`;
   // a stale top cache hides that merge, so read it again before refusing, as finishRemoval does
-  if (!noUnsavedWork(ws)) refreshTop(ws);
+  if (!noUnsavedWork(ws)) refreshTopSync(ws);
 
   if (!noUnsavedWork(ws)) fail(`${ws} has unpushed or unmerged commits (use --force to discard)`);
 }

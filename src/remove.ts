@@ -1,4 +1,5 @@
 import { closeSync, mkdirSync, openSync } from "node:fs";
+import { refreshTopSync } from "./ob-child";
 import { join } from "node:path";
 import { AppStatus, stopApp } from "./apps";
 import { CleanupCause, CleanupOutcome, type FinishFacts, prFateOf, recordCleanup, withFacts } from "./cleanup-log";
@@ -12,7 +13,7 @@ import { openTab, tabCommand } from "./tab";
 import { getWorkspace, isRemoving, readState, withState } from "./state";
 import { defaultLinkSources, snapshotLinks } from "./stats-links";
 import { recordedStage } from "./stage-track";
-import { claimedCache, cleanable, noUnsavedWork, readTopCache, refreshTop, sidebarLabel, snapshotTop } from "./top";
+import { claimedCache, cleanable, noUnsavedWork, readTopCache, sidebarLabel, snapshotTop } from "./top";
 import { errorMessage, fail, log } from "./util";
 
 /** The internal `rm` flag that runs `finishRemoval` in the detached worker. */
@@ -147,7 +148,7 @@ function waitTabGone(ws: string) {
 
 /** Re-read `ws` from the network and fail when it is no longer cleanable. */
 function recheckCleanable(ws: string): void {
-  refreshTop(ws);
+  refreshTopSync(ws);
 
   if (!cleanable(ws) && !(readState().workspaces[ws]?.review && noUnsavedWork(ws))) {
     fail(`${ws} is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed`);

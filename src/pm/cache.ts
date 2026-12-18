@@ -55,9 +55,6 @@ export function cachedTitle(provider: Provider, project: string, id: string): st
   return read()[keyOf(provider, project, id)]?.title;
 }
 
-/** A title is refetched when its stored one is older than this: an item is renamed rarely, a refresh runs every minute. */
-export const TITLE_TTL_MS = 10 * 60_000;
-
 /**
  * Fetch `id`'s title and store it, unless the stored one is under `ttlMs` old (then the network is not touched). Keeps
  * the old title when the fetch yields nothing.

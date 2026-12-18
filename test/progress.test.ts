@@ -7,7 +7,7 @@ import { findingsToFix } from "../src/review-stats";
 import { CheckResult, clearLocalFacts, progressFactsPath, readLocalFacts, recordCheckOutcome, recordReviewFindings, recordReviewMarked, updateLocalFacts, withCheck } from "../src/progress-facts";
 import { Decision } from "../src/pr-look";
 import type { ReviewerStatus } from "../src/reviewers";
-import { prProgressFacts, type TopLink } from "../src/top";
+import type { TopLink } from "../src/top";
 
 const T0 = 1_700_000_000_000;
 
@@ -205,26 +205,6 @@ describe("PR review facts", () => {
     const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: Decision.Approved, behind: true }) }));
     expect(p.current).toBe(Stage.SyncMain);
     expect(p.text).toBe("sync main · behind main");
-  });
-});
-
-describe("prProgressFacts", () => {
-  test("a failing head is remembered, and carried over once CI passes on a later head", () => {
-    expect(prProgressFacts({ headRefOid: "a", mergeStateStatus: "BEHIND", reviewDecision: Decision.None, humanUnresolved: 0 }, "failing", undefined)).toEqual({
-      decision: Decision.None,
-      humanThreads: 0,
-      behind: true,
-      head: "a",
-      ciFailedHead: "a",
-      checksPending: false,
-      hasChecks: false,
-    });
-    expect(prProgressFacts({ headRefOid: "b" }, "mergeable", { ciFailedHead: "a" })).toEqual({ head: "b", ciFailedHead: "a", checksPending: false, hasChecks: false });
-    expect(prProgressFacts({}, "pending", undefined)).toEqual({ checksPending: false, hasChecks: false });
-  });
-  test("human threads carry over when the thread read fails, and running checks are noted", () => {
-    expect(prProgressFacts({ statusCheckRollup: [{ status: "IN_PROGRESS" }] }, "pending", { humanThreads: 3 })).toEqual({ humanThreads: 3, checksPending: true, hasChecks: true });
-    expect(prProgressFacts({ humanUnresolved: 0 }, "pending", { humanThreads: 3 }).humanThreads).toBe(0);
   });
 });
 

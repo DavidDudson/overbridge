@@ -11,12 +11,12 @@ import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
 import { togglePane } from "./panes";
 import { mergePr, setReady } from "./pr-actions";
-import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
+import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
 import { defaultMux } from "./mux";
 import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
-import { errorMessage, log, spawnCwd } from "./util";
+import { errorMessage, spawnCwd } from "./util";
 import { subscribeEvents } from "./events-client";
 import { isFocused, readView, shouldPoll } from "./mux-view";
 
@@ -25,13 +25,6 @@ const REFRESH_MS = 60_000;
 const READY_TIMEOUT_MS = 60_000;
 
 const ESC = "\x1b";
-
-/** `overbridge top refresh [--ws] [--force]`: update the cache the panel reads; `force` reruns button `status` commands. */
-export function topRefresh(wsOpt?: string, force = false) {
-  const cache = refreshTop(requireWs(wsOpt), { force });
-
-  if (cache.message) log(cache.message);
-}
 
 const lastLine = (path: string): string => {
   try {

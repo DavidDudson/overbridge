@@ -1,4 +1,5 @@
 import { AT_REST, readAgentDetail } from "./agent-state";
+import { refreshTopSync } from "./ob-child";
 import { readTurn } from "./gauge";
 import { isDue } from "./stamp";
 import { openProposals } from "./change-proposal-store";
@@ -13,7 +14,7 @@ import { beginRemoval, Landing } from "./remove";
 import { isRemoving, RemovalBlock, readState, withState, type WorkspaceState } from "./state";
 import { MERGE_SWEEP_MS } from "./sweep-trigger";
 import { serverRefreshAll } from "./server-client";
-import { claimedCache, noUnsavedWork, readTopCache, refreshTop, type TopCache } from "./top";
+import { claimedCache, noUnsavedWork, readTopCache, type TopCache } from "./top";
 import { errorMessage, log } from "./util";
 
 /** How long the first failed removal holds the sweep off; each further failure doubles it, up to `REMOVE_RETRY_MAX_MS`. */
@@ -120,7 +121,7 @@ export interface SweepDeps {
 
 export const defaultSweepDeps = (): SweepDeps => ({
   refresh: (ws) => {
-    refreshTop(ws);
+    refreshTopSync(ws);
   },
   remove: (ws, cause = CleanupCause.Merged) => beginRemoval(ws, { landing: Landing.IfFocused, cause }),
   now: Date.now(),

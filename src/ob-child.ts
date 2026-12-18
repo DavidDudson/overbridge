@@ -1,6 +1,6 @@
 import { bounded } from "./bounded";
 import { timeoutMs } from "./timeouts";
-import { spawnCwd } from "./util";
+import { errorMessage, log, spawnCwd } from "./util";
 
 /** The `ob` binary: `OVERBRIDGE_OB`, else `ob` on PATH. Throws when neither exists. */
 export function obBinary(what: string): string {
@@ -16,4 +16,37 @@ export async function startObCommand(args: readonly string[]): Promise<number> {
   const proc = Bun.spawn({ cmd: [obBinary(`overbridge ${args.join(" ")}`), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
 
   return bounded(proc, timeoutMs("pass"));
+}
+
+/** `ob top refresh --ws <ws>` arguments. */
+const topRefreshArgs = (ws: string, force: boolean): string[] => ["top", "refresh", "--ws", ws, ...(force ? ["--force"] : [])];
+
+/** How long one top refresh may run before it is killed. */
+const TOP_REFRESH_LIMIT_MS = 120_000;
+
+export interface TopRefreshResult {
+  code: number;
+  /** The refresh's message row, or the reason it failed. */
+  stderr: string;
+}
+
+/** Rewrite `<meta>/top/<ws>.json` with `ob top refresh`, off the caller's thread. A missing `ob` rejects. */
+export async function refreshTopChild(ws: string, force = false): Promise<TopRefreshResult> {
+  const args = topRefreshArgs(ws, force);
+  const child = Bun.spawn({ cmd: [obBinary("overbridge top refresh"), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: TOP_REFRESH_LIMIT_MS, killSignal: "SIGKILL" });
+  const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+
+  return { code, stderr: stderr.trim() };
+}
+
+/** `refreshTopChild`, blocking, for the commands that refresh one workspace's cache before they read it. A failure is logged, never thrown: the cache they read is then the last one. */
+export function refreshTopSync(ws: string, force = false): void {
+  try {
+    const run = Bun.spawnSync({ cmd: [obBinary("overbridge top refresh"), ...topRefreshArgs(ws, force)], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: TOP_REFRESH_LIMIT_MS, killSignal: "SIGKILL" });
+    const text = run.stderr.toString().trim();
+
+    if (text) log(text);
+  } catch (e) {
+    log(`top refresh of ${ws} failed: ${errorMessage(e)}`);
+  }
 }

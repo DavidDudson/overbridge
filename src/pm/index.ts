@@ -30,6 +30,5 @@ export function itemIdOf(
   }
 }
 
-export { refreshLineage, refreshTitle, TITLE_TTL_MS } from "./cache";
 
 export type { Provider } from "./provider";

@@ -6,9 +6,8 @@ import type { JsonObject, JsonValue } from "../src/json";
 import { buildBatchQuery, type GhRun, isSettled, mapPr, parseBatch, PR_SETTLED_TTL_MS, PR_TTL_MS, PrBatcher, ttlFor } from "../src/pr-batch";
 import { ownerRepo } from "../src/repo-slug";
 import { withState } from "../src/state";
-import { cachedClaimedPrs, claimedPrs, prefetchFor } from "../src/server-prs";
-import { type PrView, refreshTop } from "../src/top";
-import { fakeProvider } from "./helpers/fake-provider";
+import { cachedClaimedPrs, claimedPrs } from "../src/server-prs";
+import type { PrView } from "../src/top";
 
 const URL = "https://github.com/o/r/pull/3";
 const REVIEW = { author: { login: "copilot-pull-request-reviewer" }, state: "COMMENTED", submittedAt: "2026-06-01T10:00:00Z", url: `${URL}#r1` };
@@ -17,21 +16,6 @@ const CHECK = { name: "build", status: "COMPLETED", conclusion: "SUCCESS", detai
 const STATUS = { context: "coderabbitai", state: "SUCCESS", targetUrl: "https://rabbit/1" };
 
 /** What `gh pr view --json ...` prints for the PR, and what the threads query prints. */
-const viewJson = JSON.stringify({
-  url: URL,
-  title: "Add dark mode",
-  isDraft: false,
-  updatedAt: "2026-06-01T11:00:00Z",
-  state: "OPEN",
-  headRefOid: "abc",
-  mergeable: "MERGEABLE",
-  mergeStateStatus: "CLEAN",
-  statusCheckRollup: [{ __typename: "CheckRun", ...CHECK }, { __typename: "StatusContext", ...STATUS }],
-  reviewRequests: [{ __typename: "Bot", login: "copilot-pull-request-reviewer" }],
-  latestReviews: [REVIEW],
-  comments: [RABBIT],
-});
-
 const threadsJson = JSON.stringify({
   data: { repository: { pullRequest: { reviewThreads: { nodes: [
     { isResolved: false, comments: { nodes: [{ author: { login: "coderabbitai" } }] } },
@@ -114,83 +98,6 @@ describe("PR batch mapping", () => {
     expect(ownerRepo("git@github.com:o/r.git")).toBe("o/r");
     expect(ownerRepo("https://github.com/o/r")).toBe("o/r");
     expect(ownerRepo("git@gitlab.com:o/r.git")).toBeUndefined();
-  });
-});
-
-describe("refreshTop from a batched reply", () => {
-  let tmp: string;
-  const saved = process.env.OVERBRIDGE_ROOT;
-  const items = [{ id: "12", title: "Add dark mode", url: "x" }];
-  beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-prb-")));
-    process.env.OVERBRIDGE_ROOT = tmp;
-
-    for (const ws of ["w1", "w2"]) {
-      mkdirSync(join(tmp, ws, "r"), { recursive: true });
-      writeFileSync(join(tmp, ws, "r", "overbridge.yml"), "version: 1\nproject-management:\n  name: github\n  project: o/r\n");
-    }
-
-    withState((s) => {
-      s.workspaces.w1 = { created: "now", repos: { r: { branch: "feat/12-dark-mode", pr: 3 } } };
-      s.workspaces.w2 = { created: "now", repos: { r: { branch: "feat/13-other", pr: 4 } } };
-    });
-  });
-  afterEach(() => {
-    saved === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved);
-    rmSync(tmp, { recursive: true, force: true });
-  });
-  const strip = ({ at: _at, ...rest }: { at: number }) => rest;
-
-  test("top cache is identical to the per-PR path's for the same PR", () => {
-    const perPr = refreshTop("w1", {
-      provider: () => fakeProvider(items),
-      exec: (cmd) => (cmd[1] === "api" ? threadsJson : viewJson),
-    });
-
-    const batched = refreshTop("w1", {
-      provider: () => fakeProvider(items),
-      exec: () => {
-        throw new Error("no gh call expected");
-      },
-      prefetched: { r: { prs: { 3: mapPr(node) } } },
-    });
-
-    expect(JSON.stringify(strip(batched))).toBe(JSON.stringify(strip(perPr)));
-    // the fixture exercises a comment count and a reviewer: guard against an empty comparison
-    expect(batched.links[1]!.pr!.reviewers).toEqual([
-      { name: "Copilot", state: "reviewed", url: `${URL}#r1` },
-      { name: "CodeRabbit", state: "comments", detail: "1", url: "https://rabbit/1" },
-    ]);
-  });
-
-  test("a PR missing from the reply is a problem for that workspace only", () => {
-    const prefetched = { r: { prs: { 3: mapPr(node), 4: null } } };
-    const run = (ws: string) => refreshTop(ws, { provider: () => fakeProvider(items), exec: () => undefined, prefetched });
-    expect(run("w1").message).toBeUndefined();
-    expect(run("w2").message).toBe("r: no URL for PR #4");
-  });
-
-  test("a PR the reply did not ask for is read directly; stale prs carry the refetch error", () => {
-    const asked: string[] = [];
-
-    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => { asked.push(cmd.join(" "));
-
- return cmd[1] === "api" ? threadsJson : viewJson; }, prefetched: { r: { prs: {}, error: "HTTP 502" } } });
-
-    expect(asked.some((c) => c.startsWith("gh pr view 3"))).toBe(true);
-    expect(cache.message).toBe("r: HTTP 502");
-  });
-
-  test("a failed batch with no earlier reply reads the PR directly", () => {
-    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => (cmd[1] === "api" ? threadsJson : viewJson), prefetched: { r: { error: "rate limited" } } });
-    expect(cache.message).toBeUndefined();
-    expect(cache.links[1]!.url).toBe(URL);
-  });
-
-  test("a PR cut short by the 100-node connection cap is read directly, not counted short", () => {
-    const cut = parseBatch(JSON.stringify({ data: { repository: { p3: { ...node, reviewThreads: { ...node.reviewThreads, pageInfo: { hasNextPage: true } } } } } }), [3]);
-    expect(cut.prs[3]).toBeUndefined();
-    expect(3 in cut.prs).toBe(true);
   });
 });
 
@@ -280,7 +187,7 @@ describe("PrBatcher", () => {
   });
 });
 
-describe("prefetchFor and claimedPrs", () => {
+describe("claimedPrs", () => {
   let tmp: string;
   const saved = process.env.OVERBRIDGE_ROOT;
   beforeEach(() => {
@@ -321,33 +228,6 @@ describe("prefetchFor and claimedPrs", () => {
     expect(get("o/r")).toContain(4);
   });
 
-  test("prefetchFor leaves a non-GitHub repo out, passes force, and turns a failure into that repo's error", async () => {
-    const seen: { repo: string; numbers: number[]; force?: boolean }[] = [];
-    const heads: Readonly<Record<number, string>>[] = [];
-
-    class Recording extends PrBatcher {
-      override async get(repo: string, numbers: number[], o: { force?: boolean; heads?: Readonly<Record<number, string>> } = {}) {
-        if (o.force) seen.push({ repo, numbers, force: o.force });
-        heads.push(o.heads ?? {});
-
-        return { prs: { 8: null } };
-      }
-    }
-
-    class Failing extends PrBatcher {
-      override async get(): Promise<never> {
-        throw new Error("down");
-      }
-    }
-
-    const ok = await prefetchFor("w1", new Recording(), { force: true, head: async () => undefined });
-    expect(Object.keys(ok)).toEqual(["gh"]);
-    expect(seen).toEqual([{ repo: "o/r", numbers: [8, 7, 9], force: true }]);
-    await prefetchFor("w1", new Recording(), { head: async () => "sha" });
-    expect(heads.at(-1)).toEqual({ 8: "sha" });
-    const bad = await prefetchFor("w1", new Failing());
-    expect(bad).toEqual({ gh: { error: "down" } });
-  });
 });
 
 describe("settled TTL", () => {

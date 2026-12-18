@@ -1,10 +1,8 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
-//! Ported for a workspace whose refresh needs no outside read: no claim holds a PR, no repo config sets a work item
-//! provider (read for a claimed branch), buttons or check-queue priority rules. Then
-//! the refresh asks `gh` nothing and only rewrites `<meta>/top/<ws>.json`: the branches, the class, `prsOpen: false`
-//! and what the old cache carried. Everything else (a claimed PR, a provider, buttons, rules, a cache or state file this
-//! cannot print back as JavaScript does) is left to TypeScript before anything is written.
+//! Reads the workspace's claims, their PRs and threads, the claimed branch's work item, the buttons' `status` and the
+//! check-queue priority rules, and rewrites `<meta>/top/<ws>.json`. A workspace whose state, config or cache cannot be
+//! read, or that this cannot print back as JavaScript does, is refused before anything is written (exit 1).
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -27,11 +25,18 @@ pub fn run(env: &Env, _git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) 
 
 /// `run` over an injected `gh`.
 pub fn run_with(env: &Env, args: &[&str], gh: &dyn Gh, log: &mut dyn FnMut(&str)) -> Exit {
-    refresh(env, gh, args).map_or(Exit::Fallback, |message| {
-        message.iter().for_each(|line| log(line));
+    match refresh(env, gh, args) {
+        Some(message) => {
+            message.iter().for_each(|line| log(line));
 
-        Exit::Code(0)
-    })
+            Exit::Code(0)
+        }
+        None => {
+            log("top refresh: this workspace's state, config or cache is not one the refresh can read");
+
+            Exit::Code(1)
+        }
+    }
 }
 
 /// A check queue class as the card carries it.
@@ -669,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn what_needs_a_read_or_cannot_be_printed_back_is_left_alone() {
+    fn what_cannot_be_read_or_printed_back_is_refused() {
         let (_d, env) = fixture(STATE, None);
         let cases: [(&[&str], &str); 3] = [
             (&["--ws", "missing"], "an unknown workspace"),
@@ -678,16 +683,16 @@ mod tests {
         ];
 
         for (args, why) in cases {
-            assert_eq!(refreshed(&env, args), (Exit::Fallback, None), "{why}");
+            assert_eq!(refreshed(&env, args), (Exit::Code(1), None), "{why}");
         }
 
         let (_d, env) = fixture(STATE, Some("{\"links\":[],\"at\":1.5}"));
         std::fs::write(env.meta().join("top/ws.json"), "{\"links\":[],\"at\":1.5}").unwrap();
-        assert_eq!(run(&env, &Cli, &[], &mut |_| {}), Exit::Fallback);
+        assert_eq!(run(&env, &Cli, &[], &mut |_| {}), Exit::Code(1));
     }
 
     #[test]
-    fn a_rule_pattern_it_cannot_compile_is_left_to_typescript() {
+    fn a_rule_pattern_it_cannot_compile_is_refused() {
         let (_d, env) = fixture(STATE, None);
         let repo = env.root.join("ws/app");
         std::fs::create_dir_all(&repo).unwrap();
@@ -697,6 +702,6 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(refreshed(&env, &[]), (Exit::Fallback, None));
+        assert_eq!(refreshed(&env, &[]), (Exit::Code(1), None));
     }
 }

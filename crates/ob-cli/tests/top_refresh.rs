@@ -1,5 +1,6 @@
-//! `top refresh` against the TypeScript CLI's cache files: the `top-refresh*.json` files in `tests/golden` are what
-//! `overbridge top refresh` writes over the `top-root` fixture (`test/top-refresh-parity.test.ts` fails when they go stale).
+//! `top refresh` against the cache files the TypeScript refresh wrote: the goldens in `tests/golden/top-refresh*` were recorded
+//! from it (`UPDATE_GOLDEN` runs of the TS CLI, before it was deleted) over the `top-root`, `top-pr-root`, `top-btn-root` and
+//! `top-rule-root` fixtures, with `top-pr-gh` as the fake `gh`.
 
 #![cfg(test)]
 
@@ -92,7 +93,7 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
-/// `masked` in `test/top-refresh-prs-parity.test.ts`.
+/// The run-dependent parts of a cache: the clock, the temp root and a REST check's time.
 fn masked(text: &str, root: &str, ws: &str) -> String {
     text.lines()
         .map(|line| {
@@ -266,7 +267,7 @@ fn the_no_pr_refresh_writes_what_typescript_writes(
 }
 
 #[test]
-fn a_command_it_does_not_serve_is_left_to_typescript() {
+fn a_refresh_with_no_workspace_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap().join("root");
     copy(&golden().join("top-root"), &root);
@@ -277,5 +278,5 @@ fn a_command_it_does_not_serve_is_left_to_typescript() {
     };
     let args = ["top".to_owned(), "refresh".to_owned()];
 
-    assert_eq!(run(&env, &GitCli, &args, &mut |_| {}), Exit::Fallback);
+    assert_eq!(run(&env, &GitCli, &args, &mut |_| {}), Exit::Code(1));
 }

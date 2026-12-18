@@ -6,16 +6,11 @@ import { join } from "node:path";
 import { AppStatus } from "../src/apps";
 import type { AppSpec } from "../src/project-config";
 import { withState } from "../src/state";
-import { type ActDeps, activate, applyOptimistic, buttons, CLEANUP_ARM_MS, cell, classifyPr, cleanable, claimedCache, editorIde, hit, itemLabel, layoutTop, openTarget, pressCleanup, readTopCache, refreshTop, REST_MERGE_CHECK_MS, snapshotTop, type PrInfo, type PrView, type TopApp, type TopLink, type TopSnapshot, topRowsNeeded } from "../src/top";
+import { type ActDeps, activate, applyOptimistic, buttons, CLEANUP_ARM_MS, cell, classifyPr, cleanable, claimedCache, editorIde, hit, itemLabel, layoutTop, openTarget, pressCleanup, snapshotTop, type PrInfo, type PrView, type TopApp, type TopCache, type TopLink, type TopSnapshot, topRowsNeeded } from "../src/top";
 import { IdeName } from "../src/ide";
-import { Decision } from "../src/pr-look";
 import { textWidth } from "../src/term";
-import { fakeProvider } from "./helpers/fake-provider";
 import { GroupKind } from "../src/proc-usage";
 import { USAGE_MAX_AGE_MS, usagePath, writeUsage } from "../src/usage-file";
-
-const prJson = (state = "OPEN", extra: Partial<PrView> = {}) =>
-  JSON.stringify({ url: "https://host/o/r/pull/3", state, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [], ...extra });
 
 const noPane = () => undefined;
 const editorButton = (s: TopSnapshot) => buttons(s).find((b) => b.action.kind === "editor");
@@ -247,7 +242,6 @@ describe("activate", () => {
 let tmp: string;
 let wt: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
-const items = [{ id: "12", title: "Add dark mode", url: "x" }];
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_GLOBAL: "/dev/null" };
 
 const sh = (cmd: string[], cwd: string) => {
@@ -258,8 +252,17 @@ const sh = (cmd: string[], cwd: string) => {
   return p.stdout.toString().trim();
 };
 
-/** Cache the PR state as `gh` would report it. */
-const cachePr = (state: string, extra: Partial<PrView> = {}) => refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson(state, extra) });
+/** Write the cache a refresh leaves for PR 3 in `state`: `merged` once it merged at `headRefOid`, `prsOpen` while it is open. */
+const cachePr = (state: string, extra: Partial<PrView> = {}): TopCache => {
+  const cache: TopCache = { links: [], at: Date.now(), branches: { r: "feat/12-dark-mode" }, prsOpen: state === "OPEN" };
+
+  if (state === "MERGED" && extra.headRefOid) cache.merged = { r: extra.headRefOid };
+
+  mkdirSync(join(tmp, ".overbridge", "top"), { recursive: true });
+  writeFileSync(join(tmp, ".overbridge", "top", "w1.json"), JSON.stringify(cache));
+
+  return cache;
+};
 
 const headSha = () => sh(["git", "rev-parse", "HEAD"], wt);
 
@@ -306,172 +309,8 @@ function useCleanRepo() {
 }
 
 
-describe("refreshTop pauses and drafts", () => {
+describe("snapshotTop editor", () => {
   useTopWorkspace();
-
-  test("records whether every claimed PR is an open draft, and when the PRs last changed", () => {
-    const draft = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", { isDraft: true, updatedAt: "2026-06-01T00:00:00Z" }) });
-    expect(draft.draftOnly).toBe(true);
-    expect(draft.prActiveAt).toBe(Date.parse("2026-06-01T00:00:00Z"));
-    const ready = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", { isDraft: false }) });
-    expect(ready.draftOnly).toBeUndefined();
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("MERGED", { isDraft: true }) }).draftOnly).toBeUndefined();
-  });
-
-  test("while gh is paused by a rate limit, no PR is read, the last PR facts stay and the message row says why", () => {
-    const first = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", {}) });
-    const notice = "GitHub rate limit reached: gh calls paused until 14:32:10, showing cached data";
-    const reads: string[][] = [];
-    const paused = refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => (reads.push(cmd), undefined), paused: notice });
-    expect(reads.filter((c) => c[0] === "gh" && c[1] === "pr")).toEqual([]);
-    expect(paused.message).toBe(notice);
-    expect(paused.links).toEqual(first.links);
-    expect(paused.prsOpen).toBe(first.prsOpen);
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", {}) }).message).toBeUndefined();
-  });
-
-  test("while gh is paused the cache keeps the branches its PR facts were built for, so a claim that moved still drops them", () => {
-    const first = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("MERGED", {}) });
-    expect(first.branches).toEqual({ r: "feat/12-dark-mode" });
-    withState((s) => {
-      s.workspaces.w1!.repos.r = { branch: "feat/13-other", pr: 4 };
-    });
-    const paused = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => undefined, paused: "paused" });
-    expect(paused.branches).toEqual({ r: "feat/12-dark-mode" });
-    expect(claimedCache("w1", paused).merged).toBeUndefined();
-  });
-});
-
-describe("refreshTop REST merge check while GraphQL cannot answer", () => {
-  useTopWorkspace();
-
-  const isRest = (cmd: string[]) => cmd[1] === "api" && cmd[2]?.startsWith("repos/") === true;
-  const restReply = (mergedAt: string | null) => JSON.stringify({ merged_at: mergedAt, head: "resthead" });
-
-  /** GraphQL reads fail; REST answers with `rest` and every call is recorded. */
-  function restOnly(rest: string | undefined) {
-    const calls: string[][] = [];
-
-    const exec = (cmd: string[]) => {
-      calls.push(cmd);
-
-      return isRest(cmd) ? rest : undefined;
-    };
-
-    return { exec, restCalls: () => calls.filter(isRest) };
-  }
-
-  test("a PR GraphQL could not read is found merged through REST", () => {
-    const { exec, restCalls } = restOnly(restReply("2026-11-01T00:00:00Z"));
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec }).merged).toEqual({ r: "resthead" });
-    expect(restCalls()).toEqual([["gh", "api", "repos/{owner}/{repo}/pulls/3", "--jq", "{merged_at, head: .head.sha}"]]);
-  });
-
-  test("while gh is paused for GraphQL only, REST still finds the merge", () => {
-    refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", {}) });
-    const { exec } = restOnly(restReply("2026-11-01T00:00:00Z"));
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec, paused: "paused" }).merged).toEqual({ r: "resthead" });
-  });
-
-  test("while REST is paused too, no REST call is made", () => {
-    const { exec, restCalls } = restOnly(restReply("2026-11-01T00:00:00Z"));
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec, paused: "paused", restPaused: "paused" }).merged).toBeUndefined();
-    expect(restCalls()).toEqual([]);
-  });
-
-  test.each([
-    ["fails", undefined],
-    ["says the PR is open", restReply(null)],
-  ])("a REST read that %s leaves merged unset, and waits before asking again", (_, rest) => {
-    const start = 1_000_000;
-    const first = restOnly(rest);
-    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: first.exec, now: () => start });
-    expect(cache.merged).toBeUndefined();
-    expect(cache.restCheckedAt).toBe(start);
-    const soon = restOnly(restReply("2026-11-01T00:00:00Z"));
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: soon.exec, now: () => start + REST_MERGE_CHECK_MS - 1 }).merged).toBeUndefined();
-    expect(soon.restCalls()).toEqual([]);
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: soon.exec, now: () => start + REST_MERGE_CHECK_MS }).merged).toEqual({ r: "resthead" });
-  });
-
-  test("a PR GraphQL read makes no REST call", () => {
-    const calls: string[][] = [];
-    refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => (calls.push(cmd), prJson("OPEN", {})) });
-    expect(calls.filter(isRest)).toEqual([]);
-  });
-});
-
-describe("refreshTop caches", () => {
-  useTopWorkspace();
-
-  test("caches the headline, the item link and the PR link", () => {
-    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson("OPEN", { title: "" }) });
-    expect(cache.headline).toBe("12 Add dark mode");
-    expect(cache.links).toEqual([
-      { label: "12", url: "https://fake.test/items/12", item: { id: "12", title: "Add dark mode", status: "Open" } },
-      { label: "PR #3", url: "https://host/o/r/pull/3", status: "mergeable", pr: { repo: "r", number: 3, title: "", draft: false, dir: join(tmp, "w1", "r"), stack: [], reviewers: [{ name: "Copilot", state: "none", url: "https://host/o/r/pull/3" }], checksPending: false, hasChecks: false } },
-    ]);
-    expect(readTopCache("w1")).toEqual(cache);
-  });
-
-  test("caches one item link per level of the item's hierarchy, top first", () => {
-    const tree = [
-      { id: "1", title: "Speed", url: "x" },
-      { id: "5", title: "Dashboard", url: "x" },
-      ...items,
-    ];
-
-    const cache = refreshTop("w1", { provider: () => fakeProvider(tree, "github", ["1"], { "12": "5", "5": "1" }), exec: () => prJson("OPEN", { title: "" }) });
-    expect(cache.links.filter((l) => l.item).map((l) => [l.url, l.item])).toEqual([
-      ["https://fake.test/items/1", { id: "1", title: "Speed", status: "Done" }],
-      ["https://fake.test/items/5", { id: "5", title: "Dashboard", status: "Open" }],
-      ["https://fake.test/items/12", { id: "12", title: "Add dark mode", status: "Open" }],
-    ]);
-  });
-
-  test("a forced refresh rereads the hierarchy, so a status change shows at once", () => {
-    let status = "Open";
-    let calls = 0;
-    const p = () => ({ ...fakeProvider(items), lineage: (id: string) => (calls++, [{ id, title: "Add dark mode", status, url: "u" }]) });
-    refreshTop("w1", { provider: p, exec: () => prJson() });
-    status = "Done";
-    expect(refreshTop("w1", { provider: p, exec: () => prJson() }).links[0]!.item!.status).toBe("Open");
-    expect(calls).toBe(1);
-    expect(refreshTop("w1", { provider: p, exec: () => prJson(), force: true }).links[0]!.item!.status).toBe("Done");
-    expect(calls).toBe(2);
-  });
-
-  test("with no lineage the claimed item still gets its link, with its title and no status", () => {
-    const cache = refreshTop("w1", { provider: () => ({ ...fakeProvider(items), lineage: () => [] }), exec: () => prJson("OPEN", { title: "" }) });
-    expect(cache.links[0]).toEqual({ label: "12", url: "https://fake.test/items/12", item: { id: "12", title: "Add dark mode", status: "" } });
-    expect(buttons(snap({ links: cache.links }))[0]!.key).toBe("i");
-  });
-
-  test("a stacked claim caches every layer, bottom first, and counts only the claimed PR", () => {
-    const layer = (branch: string, pr: number) => ({ branch, pullRequest: { number: pr } });
-    mkdirSync(join(tmp, ".bare", "r.git"), { recursive: true });
-    writeFileSync(
-      join(tmp, ".bare", "r.git", "gh-stack"),
-      JSON.stringify({ schemaVersion: 1, stacks: [{ trunk: { branch: "main" }, branches: [layer("feat/11-a", 2), layer("feat/12-dark-mode", 3), layer("feat/13-c", 4)] }] }),
-    );
-    const viewed: string[] = [];
-
-    const exec = (cmd: string[]) => {
-      if (cmd[1] !== "pr") return undefined;
-      viewed.push(cmd[3]!);
-
-      return JSON.stringify({ url: `https://host/o/r/pull/${cmd[3]}`, title: `t${cmd[3]}`, state: cmd[3] === "3" ? "OPEN" : "MERGED", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [] });
-    };
-
-    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec });
-    const prs = cache.links.flatMap((l) => (l.pr ? [l.pr] : []));
-    expect(prs.map((p) => p.number)).toEqual([2, 3, 4]);
-    expect(prs.map((p) => p.layer)).toEqual([{ n: 1, of: 3 }, { n: 2, of: 3 }, { n: 3, of: 3 }]);
-    expect(prs.map((p) => p.claimed)).toEqual([false, true, false]);
-    expect(prs.every((p) => p.stack.join() === "2,3,4")).toBe(true);
-    expect(cache.prsOpen).toBe(true);
-    expect(cache.merged).toBeUndefined();
-  });
 
   test("snapshotTop prefers $OVERBRIDGE_IDE over $EDITOR, and a configured ide over both", async () => {
     expect((await snapshotTop("w1", { OVERBRIDGE_IDE: "zed", EDITOR: "vim" })).editor).toBe("zed");
@@ -482,15 +321,6 @@ describe("refreshTop caches", () => {
     const s = await snapshotTop("w1", { OVERBRIDGE_IDE: "zed" });
     expect(s.ide).toBe("vscode");
     expect(s.editor).toBeUndefined();
-  });
-
-  test("a failed lookup keeps the old values and reports a message", () => {
-    refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson() });
-    const cache = refreshTop("w1", { provider: () => { throw new Error("offline"); }, exec: () => undefined });
-    expect(cache.headline).toBe("12 Add dark mode");
-    expect(cache.links).toHaveLength(2);
-    expect(cache.message).toContain("offline");
-    expect(cache.message).toContain("no URL for PR #3");
   });
 });
 
@@ -517,26 +347,6 @@ describe("cleanup", () => {
 describe("top cache with a clean repo", () => {
   useCleanRepo();
 
-  test("a PR whose read failed keeps its last row, so the card does not drop back to before the PR", () => {
-    cachePr("OPEN", { headRefOid: "a" });
-    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => undefined });
-
-    expect(cache.links.find((l) => l.pr)?.pr).toMatchObject({ number: 3, head: "a" });
-  });
-
-  test("the bar's PR facts carry the failed CI head and the human threads across refreshes", () => {
-    const url = "https://github.com/o/r/pull/3";
-    const threads = JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ author: { login: "someone", __typename: "User" } }] } }] } } } } });
-
-    const refresh = (view: Partial<PrView>, threadsOut: string | undefined) =>
-      refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => (cmd.includes("graphql") ? threadsOut : prJson("OPEN", { url, ...view })) });
-
-    refresh({ headRefOid: "a", reviewDecision: Decision.ChangesRequested, statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "FAILURE" }] }, threads);
-    const cache = refresh({ headRefOid: "b", reviewDecision: Decision.ChangesRequested }, "not json");
-
-    expect(cache.links.find((l) => l.pr)?.pr).toMatchObject({ head: "b", ciFailedHead: "a", decision: Decision.ChangesRequested, humanThreads: 1, checksPending: false });
-  });
-
   test("an open PR with a clean, pushed tree is a candidate", () => {
     expect(cachePr("OPEN").prsOpen).toBe(true);
     expect(cleanable("w1")).toBe(true);
@@ -559,24 +369,6 @@ describe("cleanable claims and agents", () => {
   test("a merged, closed or missing PR is not", () => {
     expect(cachePr("MERGED").prsOpen).toBe(false);
     expect(cleanable("w1")).toBe(false);
-    expect(refreshTop("w1", { provider: () => fakeProvider(items), exec: () => undefined }).prsOpen).toBe(false);
-    expect(cleanable("w1")).toBe(false);
-  });
-
-  test("a claim whose PR merged does not block while another PR is open; a closed or PR-less claim still does", () => {
-    withState((s) => {
-      s.workspaces.w1!.repos.r2 = { branch: "feat/13-other", pr: 4 };
-    });
-    const open = (state3: string, state4: string) => refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => prJson(cmd[3] === "4" ? state4 : state3) }).prsOpen;
-    expect(open("OPEN", "MERGED")).toBe(true);
-    expect(open("MERGED", "OPEN")).toBe(true);
-    expect(open("OPEN", "OPEN")).toBe(true);
-    expect(open("MERGED", "MERGED")).toBe(false);
-    expect(open("OPEN", "CLOSED")).toBe(false);
-    withState((s) => {
-      s.workspaces.w1!.repos.r2 = { branch: "feat/13-other" };
-    });
-    expect(open("OPEN", "OPEN")).toBe(false);
   });
 
   test("a claim that moved after the cache was built is not finished on the old PR's say", () => {
@@ -588,7 +380,6 @@ describe("cleanable claims and agents", () => {
     expect(claimedCache("w1").merged).toBeUndefined();
     expect(claimedCache("w1").prsOpen).toBeUndefined();
     expect(cleanable("w1")).toBe(false);
-    expect(cachePr("OPEN").branches).toEqual({ r: "feat/13-follow-up" });
   });
 
   test("a just-cleared agent makes it a candidate even without an open PR, but dirty trees still block", () => {
@@ -645,42 +436,6 @@ describe("cleanable merged workspaces", () => {
     expect(cleanable("w1")).toBe(true);
     sh(["git", "commit", "-q", "--allow-empty", "-m", "after merge"], wt);
     expect(cleanable("w1")).toBe(false);
-  });
-
-  test("a stack with a layer still to ship is not merged, whichever layer the claim holds", () => {
-    const head = headSha();
-    const stackFile = join(tmp, ".bare", "r.git", "gh-stack");
-    const layer = (branch: string, pr?: number) => (pr === undefined ? { branch } : { branch, pullRequest: { number: pr } });
-
-    const stack = (...layers: ReturnType<typeof layer>[]) => {
-      mkdirSync(join(tmp, ".bare", "r.git"), { recursive: true });
-      writeFileSync(stackFile, JSON.stringify({ schemaVersion: 1, stacks: [{ trunk: { branch: "main" }, branches: layers }] }));
-    };
-
-    const merged = (state2: string) => refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => prJson(cmd[3] === "2" ? state2 : "MERGED", { headRefOid: head }) }).merged;
-    stack(layer("feat/12-dark-mode", 3), layer("feat/13-next"));
-    expect(merged("MERGED")).toBeUndefined();
-    stack(layer("feat/12-dark-mode", 3), layer("feat/13-next", 2));
-    expect(merged("OPEN")).toBeUndefined();
-    expect(merged("MERGED")).toEqual({ r: head });
-    rmSync(stackFile);
-  });
-
-  test("merged is set only when every claimed branch has a merged PR with a head commit", () => {
-    const head = headSha();
-    expect(cachePr("MERGED").merged).toBeUndefined();
-    expect(cachePr("CLOSED", { headRefOid: head }).merged).toBeUndefined();
-    expect(cachePr("OPEN", { headRefOid: head }).merged).toBeUndefined();
-    withState((s) => {
-      s.workspaces.w1!.repos.r2 = { branch: "feat/13-other" };
-    });
-    expect(cachePr("MERGED", { headRefOid: head }).merged).toBeUndefined();
-    withState((s) => {
-      s.workspaces.w1!.repos.r2 = { branch: "feat/13-other", pr: 4 };
-    });
-    const states = (state4: string) => refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => prJson(cmd[3] === "4" ? state4 : "MERGED", { headRefOid: head }) }).merged;
-    expect(states("CLOSED")).toBeUndefined();
-    expect(states("MERGED")).toEqual({ r: head, r2: head });
   });
 
   test("snapshotTop shows a fresh usage sample, says when it is stale, and shows none with the server off", async () => {
