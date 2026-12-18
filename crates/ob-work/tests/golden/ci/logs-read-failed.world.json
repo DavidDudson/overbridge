@@ -1,0 +1,41 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "t",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/116/job/16"
+   },
+   {
+    "name": "u",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/117/job/17"
+   }
+  ]
+ ],
+ "replies": {
+  "job:16": {
+   "ok": false,
+   "reason": "not found"
+  },
+  "job:17": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "u",
+     "step": "S",
+     "lines": [
+      "bad"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  }
+ }
+}

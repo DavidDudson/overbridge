@@ -1,0 +1,40 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "build \"x\"",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/110/job/10"
+   }
+  ]
+ ],
+ "replies": {
+  "job:10": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "build",
+     "step": "Run make",
+     "lines": [
+      "compile error",
+      "  at main.c:3"
+     ],
+     "total": 2
+    },
+    {
+     "job": "build",
+     "step": "Post",
+     "lines": [
+      "bye"
+     ],
+     "total": 9
+    }
+   ],
+   "cached": false,
+   "live": false
+  }
+ }
+}

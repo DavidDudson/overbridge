@@ -1,0 +1,3 @@
+exit 1
+--- out
+could not read the PR's checks: rate limit hit

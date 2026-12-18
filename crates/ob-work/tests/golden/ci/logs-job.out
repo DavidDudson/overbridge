@@ -1,0 +1,11 @@
+exit 0
+--- out
+check 'build "x"' [fetched]
+== job 'build', step 'Run make' (2 lines)
+compile error
+  at main.c:3
+
+== job 'build', step 'Post' (last 1 of 9 lines)
+bye
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "build \"x\""

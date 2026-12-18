@@ -1,0 +1,21 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "ext",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://ci.example/9"
+   },
+   {
+    "name": "nolink",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": ""
+   }
+  ]
+ ],
+ "replies": {}
+}

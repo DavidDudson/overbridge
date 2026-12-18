@@ -1,0 +1,7 @@
+exit 0
+--- out
+check 't' [cached]
+== job 't', step 'Test' (last 1 of 10 lines)
+three
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "t"

@@ -1,0 +1,8 @@
+{
+ "kind": "rerun",
+ "check": "lint",
+ "rows": [
+  "boom: no network"
+ ],
+ "rerunOk": true
+}

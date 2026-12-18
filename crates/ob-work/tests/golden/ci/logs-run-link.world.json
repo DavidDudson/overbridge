@@ -1,0 +1,37 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "r",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/77"
+   },
+   {
+    "name": "r2",
+    "state": "CANCELLED",
+    "bucket": "cancel",
+    "link": "https://github.com/o/r/actions/runs/77"
+   }
+  ]
+ ],
+ "replies": {
+  "run:77": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "",
+     "step": "S",
+     "lines": [
+      "bad"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  }
+ }
+}

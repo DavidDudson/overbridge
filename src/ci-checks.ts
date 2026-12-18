@@ -1,12 +1,8 @@
 import { CheckBucket, type CheckRow } from "./pr-checks";
 
 /**
- * Shared reading of a PR's failed checks: how a failure is classed (a log that looks like infrastructure is worth a rerun, at
- * most `RERUN_BUDGET` times per check and commit), Actions run ids, log tails and the gate regex.
+ * Shared reading of a PR's failed checks: how a failure is classed (a log that looks like infrastructure is worth a rerun), Actions run ids, log tails and the gate regex.
  */
-
-/** Reruns of one check on one commit before its failure is reported as real. */
-export const RERUN_BUDGET = 2;
 
 /** Lines of a failed run's log kept for the report. */
 const LOG_TAIL_LINES = 40;
@@ -14,9 +10,6 @@ const LOG_TAIL_LINES = 40;
 export const FailClass = { Infra: "infra", Fail: "fail", Cancel: "cancel" } as const;
 
 export type FailClass = (typeof FailClass)[keyof typeof FailClass];
-
-/** One read of the PR's checks: its rows, or why they could not be read (the loop keeps waiting). */
-export type ChecksRead = { rows: CheckRow[] } | { error: string };
 
 const INFRA_PATTERNS: readonly RegExp[] = [
   /\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|socket hang up/i,

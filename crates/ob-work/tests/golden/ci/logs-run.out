@@ -1,0 +1,7 @@
+exit 0
+--- out
+run 99 [fetched]
+== job 'build', step 'Run' (1 lines)
+boom
+
+rerun (only if the log looks like infrastructure, not your change): gh run rerun 99 --failed

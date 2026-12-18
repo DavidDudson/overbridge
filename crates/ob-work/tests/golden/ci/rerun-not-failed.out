@@ -1,0 +1,5 @@
+exit 1
+--- out
+{"rerun":false,"reason":"no failed check named 'lint'"}
+--- counts
+(none)

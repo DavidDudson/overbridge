@@ -678,6 +678,8 @@ fn every_route_has_a_golden_case() {
             // `ship prepare` is replayed from tests/golden/ship by the unit test in src/ship/tests.rs
             "ship",
             "prepare",
+            // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
+            "ci",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

@@ -1,0 +1,23 @@
+{
+ "kind": "rerun",
+ "check": "lint",
+ "rows": [
+  [
+   {
+    "name": "lint",
+    "state": "CANCELLED",
+    "bucket": "cancel",
+    "link": "https://github.com/o/r/actions/runs/18/job/8"
+   }
+  ],
+  [
+   {
+    "name": "lint",
+    "state": "CANCELLED",
+    "bucket": "cancel",
+    "link": "https://github.com/o/r/actions/runs/19/job/9"
+   }
+  ]
+ ],
+ "rerunOk": true
+}
