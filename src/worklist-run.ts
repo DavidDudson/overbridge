@@ -31,9 +31,9 @@ import { markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { epicCell, readyLabel, resortTickets, SORT_COLUMNS } from "./worklist-sort";
 
 /** What the Tickets tab shows: the ranked tickets, or the frozen workspaces, ticketed or not. */
-export const WorkView = { Tickets: "tickets", Frozen: "frozen" } as const;
+const WorkView = { Tickets: "tickets", Frozen: "frozen" } as const;
 
-export type WorkView = (typeof WorkView)[keyof typeof WorkView];
+type WorkView = (typeof WorkView)[keyof typeof WorkView];
 
 /** How often the frozen view re-reads state, so ages move and a missed watch event is caught. */
 const FROZEN_REFRESH_MS = 30_000;
@@ -58,7 +58,7 @@ const MIN_TITLE_WIDTH = 20;
 type ClassOf = (row: WorkRow) => RowClass | undefined;
 
 /** Each row's priority class from its repos' committed config; no class when the repos cannot be read, so the list keeps ranking. */
-export function loadClassOf(rows: readonly WorkRow[]): ClassOf {
+function loadClassOf(rows: readonly WorkRow[]): ClassOf {
   try {
     const queues = loadQueues(new Set(rows.flatMap(rowRepos)));
 
@@ -86,7 +86,7 @@ const spawnRefresh: RefreshSpawner = async (cmd) => {
 
 /** Runs `overbridge worklist refresh` in a child, so the pane keeps drawing and taking keys while the boards are read. */
 /** Refresh through the server when one answers, else in a child. The server reads each board once per window however many callers ask. */
-export async function refreshWorklistAny(o: { force?: boolean } = {}, server: (o: { force?: boolean }) => Promise<RefreshResult | undefined> = serverRefreshWorklist, child: () => Promise<RefreshResult> = refreshInChild): Promise<RefreshResult> {
+async function refreshWorklistAny(o: { force?: boolean } = {}, server: (o: { force?: boolean }) => Promise<RefreshResult | undefined> = serverRefreshWorklist, child: () => Promise<RefreshResult> = refreshInChild): Promise<RefreshResult> {
   return (await server(o)) ?? (await child());
 }
 

@@ -185,7 +185,3 @@ export function classify(file: string, diff: string): Kind {
 
   return parsed.ok && onlyComments(file, parsed.value, diff) ? Kind.Comments : Kind.Code;
 }
-
-/** Why a code change is not a proposal, for the refusal. */
-export const CODE_REFUSAL = (file: string): string =>
-  `${file}: this change touches code, so it is not a proposal. Only rules (CLAUDE.md, AGENTS.md, skills), docs, markdown and comment-only changes go through propose: make a code edit directly, and keep any comment in it out of the same diff.`;

@@ -54,7 +54,7 @@ export function startAdmin(args: readonly string[], deps: AdminDeps): string {
   return ws;
 }
 
-export function defaultAdminDeps(): AdminDeps {
+function defaultAdminDeps(): AdminDeps {
   return {
     underAgent: agentModsRefusal(process.env, ancestorNames()) !== undefined || ancestorNames().includes("agy") || boundWorkspace(realPath(process.cwd())) !== undefined,
     create: (name, repos) => createWorkspace(name, repos, AgentKind.Claude),

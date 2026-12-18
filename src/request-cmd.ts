@@ -16,7 +16,7 @@ import { agentModsRefusal, ancestorNames } from "./mods";
 import { readState } from "./state";
 import { OverbridgeError } from "./util";
 
-export const USAGE = `usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]
+const USAGE = `usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]
        overbridge request status|wait <id> [--wait <s>]`;
 
 const USER_USAGE = `user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>`;
@@ -145,7 +145,7 @@ const finishedReply = (rec: RequestRecord, status: Status, id: string): Reply =>
 };
 
 /** What an agent sees for a request in `rec`'s state: its output and the command's own exit code when it ran. */
-export function outcomeReply(rec: RequestRecord, now: number): Reply {
+function outcomeReply(rec: RequestRecord, now: number): Reply {
   const status = effectiveStatus(rec, now);
   const id = shortId(rec.id);
 
@@ -250,7 +250,7 @@ export async function followUp(sub: "status" | "wait", id: string, waitSeconds: 
 }
 
 /** The record named by `idOrPrefix`: a full id, or a prefix of at least 6 characters that only one request has. */
-export function findByPrefix(d: Pick<CmdDeps, "meta">, idOrPrefix: string): RequestRecord | { problem: string } {
+function findByPrefix(d: Pick<CmdDeps, "meta">, idOrPrefix: string): RequestRecord | { problem: string } {
   if (idOrPrefix.length < 6) return { problem: "give at least 6 characters of the id" };
   const hits = listRequests(d.meta).filter((r) => r.id.startsWith(idOrPrefix));
 

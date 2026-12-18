@@ -35,7 +35,7 @@ const KEYS = new Map<string, TurnsKey>([["j", "down"], ["down", "down"], ["k", "
 const KIND_OF_HEAD = new Map<string, EditorKind>([["code", "vscode"], ["codium", "vscode"], ["zed", "zed"], ["zeditor", "zed"], ["webstorm", "webstorm"]]);
 
 /** The editor the tab's top panel launches: the repos' `ide`, else `$OVERBRIDGE_IDE` / `$EDITOR`. */
-export function editorFor(ws: string, env: NodeJS.ProcessEnv = process.env): Editor | undefined {
+function editorFor(ws: string, env: NodeJS.ProcessEnv = process.env): Editor | undefined {
   let ide: ReturnType<typeof editorIde>;
 
   for (const repo of Object.keys(getWorkspace(readState(), ws).repos)) {
@@ -78,7 +78,7 @@ function startCopy(ws: string, turn: TurnEntry, repo: string, path: string, star
 }
 
 /** Open `turn` in the editor: the repo it mostly touched (else the folder of all of them), on a file it edited, with the diff against the turn's start when the editor can show one. Resolves to a note for the footer. */
-export async function openInEditor(ws: string, turn: TurnEntry, picked: { repo: string; path: string } | undefined): Promise<string> {
+async function openInEditor(ws: string, turn: TurnEntry, picked: { repo: string; path: string } | undefined): Promise<string> {
   const editor = editorFor(ws);
 
   if (!editor) return "no editor: set `ide` in overbridge.yml or $EDITOR";
