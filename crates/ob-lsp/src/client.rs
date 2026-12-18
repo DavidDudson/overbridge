@@ -373,7 +373,10 @@ mod tests {
     #[test]
     fn a_file_uri_escapes_what_a_uri_reserves() {
         assert_eq!(file_uri(Path::new("/a b/c")), "file:///a%20b/c");
-        assert_eq!(file_uri(Path::new("/app/[id]/50%#a?.tsx")), "file:///app/%5Bid%5D/50%25%23a%3F.tsx");
+        assert_eq!(
+            file_uri(Path::new("/app/[id]/50%#a?.tsx")),
+            "file:///app/%5Bid%5D/50%25%23a%3F.tsx"
+        );
     }
 
     #[test]

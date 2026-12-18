@@ -117,34 +117,42 @@ impl Default for LspSection {
             query_timeout: Duration::from(Millis::from(30_000)),
             restart: Restart::default(),
             polite: true,
-            servers: vec![ServerEntry {
-                lang: "rust".into(),
-                command: "rust-analyzer".into(),
-                args: Vec::new(),
-                root_markers: vec!["Cargo.toml".into()],
-                extensions: vec!["rs".into()],
-                outermost_root: true,
-                ready_after_handshake: false,
-                language_ids: BTreeMap::new(),
-            },
-            ServerEntry {
-                lang: "typescript".into(),
-                command: "typescript-language-server".into(),
-                args: vec!["--stdio".into()],
-                root_markers: vec!["tsconfig.json".into(), "jsconfig.json".into(), "package.json".into()],
-                extensions: ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"].map(String::from).to_vec(),
-                outermost_root: false,
-                ready_after_handshake: true,
-                language_ids: [
-                    ("tsx", "typescriptreact"),
-                    ("js", "javascript"),
-                    ("mjs", "javascript"),
-                    ("cjs", "javascript"),
-                    ("jsx", "javascriptreact"),
-                ]
-                .map(|(extension, id)| (extension.to_owned(), id.to_owned()))
-                .into(),
-            }],
+            servers: vec![
+                ServerEntry {
+                    lang: "rust".into(),
+                    command: "rust-analyzer".into(),
+                    args: Vec::new(),
+                    root_markers: vec!["Cargo.toml".into()],
+                    extensions: vec!["rs".into()],
+                    outermost_root: true,
+                    ready_after_handshake: false,
+                    language_ids: BTreeMap::new(),
+                },
+                ServerEntry {
+                    lang: "typescript".into(),
+                    command: "typescript-language-server".into(),
+                    args: vec!["--stdio".into()],
+                    root_markers: vec![
+                        "tsconfig.json".into(),
+                        "jsconfig.json".into(),
+                        "package.json".into(),
+                    ],
+                    extensions: ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]
+                        .map(String::from)
+                        .to_vec(),
+                    outermost_root: false,
+                    ready_after_handshake: true,
+                    language_ids: [
+                        ("tsx", "typescriptreact"),
+                        ("js", "javascript"),
+                        ("mjs", "javascript"),
+                        ("cjs", "javascript"),
+                        ("jsx", "javascriptreact"),
+                    ]
+                    .map(|(extension, id)| (extension.to_owned(), id.to_owned()))
+                    .into(),
+                },
+            ],
         }
     }
 }
@@ -231,7 +239,9 @@ mod tests {
     #[case::rust("/a/x.rs", "rust")]
     fn a_document_is_opened_under_its_language_id(#[case] path: &str, #[case] want: &str) {
         let section = LspSection::default();
-        let entry = section.server_for(std::path::Path::new(path)).expect("a server");
+        let entry = section
+            .server_for(std::path::Path::new(path))
+            .expect("a server");
 
         assert_eq!(entry.language_id(std::path::Path::new(path)), want);
     }
@@ -241,7 +251,11 @@ mod tests {
         let section = LspSection::default();
 
         assert_eq!(
-            section.servers.iter().map(|entry| (entry.lang.as_str(), entry.ready_after_handshake)).collect::<Vec<_>>(),
+            section
+                .servers
+                .iter()
+                .map(|entry| (entry.lang.as_str(), entry.ready_after_handshake))
+                .collect::<Vec<_>>(),
             [("rust", false), ("typescript", true)]
         );
     }
