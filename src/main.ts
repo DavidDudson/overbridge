@@ -6,7 +6,6 @@ import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
 import { legacyHook } from "./legacy-hook";
 import { isGuardSubcommand } from "./proposal";
-import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
 import { agentRefusal, configSet } from "./config-set";
@@ -1048,16 +1047,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runSend({ rest }: Ctx): Promise<number> {
-  const [name, ...words] = rest;
-  const text = (words[0] === "--" ? words.slice(1) : words).join(" ");
-
-  if (!name || !text) throw new OverbridgeError("usage: overbridge send <workspace> <text>");
-  console.log(send(name, text));
-
-  return 0;
-}
-
 async function runRelaunch({ rest }: Ctx): Promise<number> {
   // everything after the `--` terminator goes to the agent; parseArgs finds it, so a `--` given as an option's value never splits the command
   const parsed = parseArgs({
@@ -1512,7 +1501,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["tab", runTab],
   ["icebox", runIcebox],
   ["watch", runWatch],
-  ["send", runSend],
   ["relaunch", runRelaunch],
   ["model", runModel],
   ["block", runBlock],

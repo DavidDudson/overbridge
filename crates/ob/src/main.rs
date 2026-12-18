@@ -175,7 +175,21 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         .ok()
         .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
 
-    ob_life::run(&env, now_ms, &words, &mut std::io::stderr())
+    let mux = ob_life::tmux(&|key| std::env::var(key).ok());
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let code = ob_life::run(
+        &env,
+        &words,
+        &mut ob_life::Io {
+            now_ms,
+            out: &mut stdout,
+            err: &mut stderr,
+            mux: &mux,
+        },
+    );
+    std::io::stdout().flush().unwrap_or_default();
+
+    code
 }
 
 /// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).

@@ -6,6 +6,8 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
+use ob_life::Io;
+use ob_mux::Mux;
 
 pub(crate) type Res<Out> = Result<Out, Box<dyn Error>>;
 
@@ -18,6 +20,7 @@ pub(crate) struct World {
 /// What one run printed.
 pub(crate) struct Ran {
     pub(crate) code: i32,
+    pub(crate) out: String,
     pub(crate) err: String,
 }
 
@@ -25,12 +28,14 @@ pub(crate) fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
 }
 
-pub(crate) fn world() -> Res<World> {
+/// The fixture root; `variant` names the extra workspaces `world.sh` adds (empty: none).
+pub(crate) fn world(variant: &str) -> Res<World> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().canonicalize()?.join("root");
     let made = Command::new("bash")
         .arg(golden_dir().join("world.sh"))
         .arg(&root)
+        .arg(variant)
         .output()?;
 
     if !made.status.success() {
@@ -40,19 +45,35 @@ pub(crate) fn world() -> Res<World> {
     Ok(World { _dir: dir, root })
 }
 
-/// Run `words` as workspace `bound` (none: unbound) from the root.
-pub(crate) fn drive(world: &World, bound: Option<&str>, words: &[String]) -> Res<Ran> {
+/// Run `words` as workspace `bound` (none: unbound) from the root, typing into `mux`.
+pub(crate) fn drive(
+    world: &World,
+    bound: Option<&str>,
+    words: &[String],
+    mux: &dyn Mux,
+) -> Res<Ran> {
     let env = Env {
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: bound.map(str::to_owned),
     };
-    let mut err = Vec::new();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
     let now_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
-    let code = ob_life::run(&env, now_ms, words, &mut err).unwrap_or(-1);
+    let code = ob_life::run(
+        &env,
+        words,
+        &mut Io {
+            now_ms,
+            out: &mut out,
+            err: &mut err,
+            mux,
+        },
+    )
+    .unwrap_or(-1);
 
     Ok(Ran {
         code,
+        out: String::from_utf8(out)?.trim().to_owned(),
         err: String::from_utf8(err)?.trim().to_owned(),
     })
 }

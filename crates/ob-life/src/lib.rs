@@ -8,34 +8,69 @@
 use std::io::Write;
 
 use ob_cli::Env;
+use ob_mux::Mux;
 
 mod args;
 mod cleanup_mark;
 mod failure;
 mod heads;
+mod host;
 mod release;
+mod send;
 mod state;
+
+pub use host::tmux;
 
 use failure::Failure;
 
 /// The commands served here, as the leading words `ob` routes on.
-pub const ROUTES: &[&[&str]] = &[&["release"], &["cleanup", "mark"], &["cleanup", "unmark"]];
+pub const ROUTES: &[&[&str]] = &[
+    &["release"],
+    &["cleanup", "mark"],
+    &["cleanup", "unmark"],
+    &["send"],
+];
 
-/// What every command needs besides its arguments: where it runs, when, and where it logs.
+/// What a command runs against: the clock, the two streams and the multiplexer.
+pub struct Io<'io> {
+    pub now_ms: u64,
+    pub out: &'io mut dyn Write,
+    pub err: &'io mut dyn Write,
+    pub mux: &'io dyn Mux,
+}
+
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Io")
+            .field("now_ms", &self.now_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What every command needs besides its arguments: where it runs, when, where it prints and what it types into.
 pub(crate) struct Ctx<'ctx> {
     pub(crate) env: &'ctx Env,
     pub(crate) now_ms: u64,
+    pub(crate) out: &'ctx mut dyn Write,
     pub(crate) err: &'ctx mut dyn Write,
+    pub(crate) mux: &'ctx dyn Mux,
 }
 
 /// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
-pub fn run(env: &Env, now_ms: u64, args: &[String], err: &mut dyn Write) -> Option<i32> {
+pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let mut ctx = Ctx { env, now_ms, err };
+    let mut ctx = Ctx {
+        env,
+        now_ms: io.now_ms,
+        out: &mut *io.out,
+        err: &mut *io.err,
+        mux: io.mux,
+    };
     let done = match words.as_slice() {
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
+        ["send", rest @ ..] => send::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };
 
