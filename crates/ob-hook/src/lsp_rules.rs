@@ -70,19 +70,25 @@ struct Pending {
 struct Store {
     last: BTreeMap<String, u64>,
     pending: Option<Pending>,
+    /// Files whose whole read was refused once, and when: the identical repeat passes.
+    refused: BTreeMap<String, u64>,
 }
 
 impl Store {
     fn load(file: &Path) -> Option<Self> {
         let stored: Value = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
-        let last = stored
-            .get("last")
-            .and_then(Value::as_object)
-            .map_or_default(|map| {
-                map.iter()
-                    .filter_map(|(slot, at)| Some((slot.clone(), at.as_u64()?)))
-                    .collect()
-            });
+        let times = |key: &str| -> BTreeMap<String, u64> {
+            stored
+                .get(key)
+                .and_then(Value::as_object)
+                .map_or_default(|map| {
+                    map.iter()
+                        .filter_map(|(slot, at)| Some((slot.clone(), at.as_u64()?)))
+                        .collect()
+                })
+        };
+        let last = times("last");
+        let refused = times("refused");
         let pending = stored.get("pending").and_then(|item| {
             let text = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_owned);
 
@@ -94,7 +100,11 @@ impl Store {
             })
         });
 
-        Some(Self { last, pending })
+        Some(Self {
+            last,
+            pending,
+            refused,
+        })
     }
 
     fn save(&self, file: &Path) {
@@ -107,7 +117,7 @@ impl Store {
         }
         drop(fs::write(
             file,
-            json!({"last": self.last, "pending": pending}).to_string(),
+            json!({"last": self.last, "pending": pending, "refused": self.refused}).to_string(),
         ));
     }
 }
@@ -212,6 +222,46 @@ pub(crate) fn step(
     advised
 }
 
+/// Whether the first whole read of a file is refused now. The identical repeat passes (and clears the refusal); a read the window
+/// already silenced is not refused. A refusal is a fire: it counts, and the next call is judged as a follow-up or a repeat.
+pub(crate) fn refuse_once(
+    state_file: &Path,
+    log_file: &Path,
+    hit: &Hit,
+    now: u64,
+    tuning: Tuning,
+) -> bool {
+    let mut store = Store::load(state_file).unwrap_or_default();
+    let repeated = store
+        .refused
+        .remove(&hit.key)
+        .is_some_and(|at| now.saturating_sub(at) < tuning.window_ms);
+
+    if repeated {
+        store.save(state_file);
+
+        return false;
+    }
+
+    store
+        .refused
+        .retain(|_, at| now.saturating_sub(*at) < tuning.window_ms);
+
+    let (event, fired) = advise(&mut store, hit, now, tuning);
+
+    if fired {
+        store.refused.insert(hit.key.clone(), now);
+        store.save(state_file);
+        drop(append_trim(
+            log_file,
+            &json!({"kind": "lsp-rule", "at": now, "rule": event.0, "event": event.1, "lang": event.2}),
+            LOG_MAX_BYTES,
+        ));
+    }
+
+    fired
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,6 +351,34 @@ mod tests {
                 "symbol-grep repeat",
                 "symbol-grep false-positive",
                 "symbol-grep suppressed",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_whole_read_is_refused_once_and_the_identical_repeat_passes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, log) = (dir.path().join("ws.json"), dir.path().join("ws.jsonl"));
+        let tuning = Tuning::default();
+        let found = Hit {
+            rule: WHOLE_FILE_READ,
+            key: "a.rs".to_owned(),
+            lang: "rust",
+        };
+
+        assert!(refuse_once(&state, &log, &found, 1, tuning));
+        assert!(!refuse_once(&state, &log, &found, 2, tuning));
+        // the passed read finishes and is seen as a repeat, not advised again
+        assert!(step(&state, &log, &hit(WHOLE_FILE_READ, "a.rs"), 3, tuning).is_none());
+        // a refusal older than the window no longer counts as the first
+        assert!(refuse_once(&state, &log, &found, 4 + tuning.window_ms, tuning));
+        assert_eq!(
+            events(&log),
+            vec![
+                "whole-file-read fire",
+                "whole-file-read repeat",
+                "whole-file-read suppressed",
+                "whole-file-read fire",
             ]
         );
     }

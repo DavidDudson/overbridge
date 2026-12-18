@@ -20,6 +20,7 @@ mod gh;
 pub mod guard;
 mod history;
 mod lsp_nudge;
+mod lsp_refuse;
 mod lsp_rules;
 mod missing_path;
 mod origin;
