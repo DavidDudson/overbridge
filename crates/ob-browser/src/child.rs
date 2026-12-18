@@ -76,8 +76,8 @@ impl Process for ChildProcess {
             ));
         }
 
-        if let Some(child) = self.child.take() {
-            self.terminate(child.id());
+        if let Some(pid) = self.child.as_ref().map(Child::id) {
+            self.terminate(pid);
         }
 
         let child = Command::new(&self.program)
@@ -152,6 +152,21 @@ mod tests {
         drop(process);
 
         assert!(!group_alive(pid));
+    }
+
+    #[test]
+    fn a_second_launch_ends_the_group_of_the_first() {
+        let mut process = ChildProcess::new(
+            "sh".to_owned(),
+            vec!["-c".to_owned(), "sleep 30 & wait".to_owned()],
+            Vec::new(),
+        );
+        let first = process.launch().unwrap();
+        let second = process.launch().unwrap();
+
+        assert!(!group_alive(first));
+        assert!(group_alive(second));
+        process.terminate(second);
     }
 
     #[test]

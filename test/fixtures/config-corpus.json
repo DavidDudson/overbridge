@@ -89,6 +89,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -201,6 +206,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -347,6 +357,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -457,6 +472,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -565,6 +585,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -692,6 +717,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -809,6 +839,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -964,6 +999,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -1123,6 +1163,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -1228,6 +1273,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -1332,6 +1382,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -1461,6 +1516,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -1609,6 +1669,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -1826,6 +1891,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -1982,6 +2052,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -2121,6 +2196,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -2244,6 +2324,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -2348,6 +2433,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -2457,6 +2547,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -2619,6 +2714,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -2723,6 +2823,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -2832,6 +2937,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -2934,6 +3044,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -3113,6 +3228,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -3314,6 +3434,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -3440,6 +3565,11 @@
      ],
      "idleDays": 3
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -3561,6 +3691,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": false,
      "run": "lint {base}"
@@ -3675,6 +3810,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true,
      "run": "x"
@@ -3788,6 +3928,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -3912,6 +4057,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -4050,6 +4200,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -4180,6 +4335,11 @@
       "node_modules",
       "target"
      ]
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -4312,6 +4472,11 @@
       "node_modules",
       "target"
      ]
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -4490,6 +4655,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -4597,6 +4767,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -4702,6 +4877,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -4810,6 +4990,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -4915,6 +5100,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -5022,6 +5212,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -5169,6 +5364,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -5278,6 +5478,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -5383,6 +5588,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -5490,6 +5700,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -5618,6 +5833,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -5726,6 +5946,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -5874,6 +6099,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -5983,6 +6213,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -6128,6 +6363,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -6237,6 +6477,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -6366,6 +6611,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -6491,6 +6741,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -6660,6 +6915,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -6771,6 +7031,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -6916,6 +7181,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -7022,6 +7292,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -7139,6 +7414,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -7254,6 +7534,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -7371,6 +7656,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -7483,6 +7773,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -7589,6 +7884,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -7694,6 +7994,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -17208,6 +17513,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -17316,6 +17626,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -17429,6 +17744,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -17547,6 +17867,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -17664,6 +17989,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -17780,6 +18110,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -17918,6 +18253,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -18035,6 +18375,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -18148,6 +18493,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -18263,6 +18613,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -18380,6 +18735,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -18495,6 +18855,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -18612,6 +18977,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -18720,6 +19090,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -18827,6 +19202,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -18933,6 +19313,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -18956,7 +19341,7 @@
   "root": "defaults:\n  wat: 1\n",
   "repoName": "app",
   "expect": {
-   "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, pre-commit, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
+   "err": "config.yml (defaults):\n  wat: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
   }
  },
  {
@@ -19204,6 +19589,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -19308,6 +19698,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -19414,6 +19809,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -19518,6 +19918,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -19632,6 +20037,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -19736,6 +20146,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -19882,6 +20297,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -19995,6 +20415,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -20099,6 +20524,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -20206,6 +20636,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -20320,6 +20755,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -20426,6 +20866,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -20540,6 +20985,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -20649,6 +21099,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -20669,7 +21124,7 @@
   "kind": "repo",
   "yaml": "base: &b\n  test: a\ncommands:\n  <<: *b\n",
   "expect": {
-   "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, pre-commit, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
+   "err": "f.yml:\n  base: unknown key (allowed: version, project-management, board, apps, commands, review, ci, ide, shell, check-queue, check-inputs, check-scope, check-assertions, check-changed, icebox, browser, pre-commit, loop, branch, diff, hooks, buttons, mcp-servers, agent)"
   }
  },
  {
@@ -20763,6 +21218,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -20869,6 +21329,11 @@
     "icebox": {
      "prune": []
     },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
     "preCommit": {
      "skip": true
     },
@@ -20973,6 +21438,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -21080,6 +21550,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -21620,7 +22095,8 @@
      "coderabbit": {
       "enabled": "auto",
       "flags": [],
-      "timeoutSeconds": 1200
+      "timeoutSeconds": 300,
+      "pendingSeconds": 300
      }
     },
     "ci": {
@@ -21689,6 +22165,11 @@
     },
     "icebox": {
      "prune": []
+    },
+    "browser": {
+     "mode": "manual",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
     },
     "preCommit": {
      "skip": true
@@ -21917,6 +22398,352 @@
      "promptTimeoutSeconds": 300
     }
    }
+  }
+ },
+ {
+  "name": "browser",
+  "kind": "repo",
+  "yaml": "browser:\n  mode: auto\n  idle-close-minutes: 0\n  profile: repo\n",
+  "expect": {
+   "ok": {
+    "version": 1,
+    "boardColumns": {},
+    "apps": [],
+    "commands": {},
+    "review": {
+     "exclude": [],
+     "localDir": ".overbridge/personas",
+     "shipPr": true,
+     "maxParallel": 0,
+     "record": true,
+     "coderabbit": {
+      "enabled": "auto",
+      "flags": [],
+      "timeoutSeconds": 300,
+      "pendingSeconds": 300
+     }
+    },
+    "ci": {
+     "gates": []
+    },
+    "diff": {
+     "generated": [],
+     "context": 1,
+     "relaxedContext": 3
+    },
+    "checkQueue": {
+     "maxLoadPercent": 300,
+     "maxCpuPercent": 75,
+     "timeoutSeconds": 120,
+     "heavyTimeoutSeconds": 360,
+     "timeoutRules": [],
+     "timeoutHeadroom": 2,
+     "maxTimeoutSeconds": 480,
+     "stallSeconds": 60,
+     "waitSeconds": 900,
+     "skipQueueSeconds": 10,
+     "reuseRefChecks": true,
+     "binDirs": [
+      "node_modules/.bin"
+     ],
+     "threads": 2,
+     "heavyMaxParallel": 1,
+     "heavyThreads": 1,
+     "heavyMemoryMb": 4096,
+     "priorityRules": [],
+     "classes": [
+      {
+       "name": "high",
+       "icon": "󰜷"
+      },
+      {
+       "name": "normal",
+       "icon": "󰜋",
+       "default": true
+      },
+      {
+       "name": "low",
+       "icon": "󰜮",
+       "background": true
+      }
+     ]
+    },
+    "checkInputs": {},
+    "agent": {
+     "zeroComments": false
+    },
+    "checkChanged": {
+     "split": true,
+     "testArgs": [
+      "--changed",
+      "{base}"
+     ]
+    },
+    "checkScope": {
+     "mode": "enforce",
+     "maxProjects": 5
+    },
+    "checkAssertions": {
+     "mode": "warn",
+     "helpers": []
+    },
+    "icebox": {
+     "prune": []
+    },
+    "browser": {
+     "mode": "auto",
+     "idleCloseMinutes": 0,
+     "profile": "repo"
+    },
+    "preCommit": {
+     "skip": true
+    },
+    "loop": {
+     "pr": true,
+     "approve": "ask"
+    },
+    "branch": {
+     "unique": "collision"
+    },
+    "buttons": [],
+    "mcpServers": []
+   }
+  }
+ },
+ {
+  "name": "browser off",
+  "kind": "repo",
+  "yaml": "browser:\n  mode: off\n",
+  "expect": {
+   "ok": {
+    "version": 1,
+    "boardColumns": {},
+    "apps": [],
+    "commands": {},
+    "review": {
+     "exclude": [],
+     "localDir": ".overbridge/personas",
+     "shipPr": true,
+     "maxParallel": 0,
+     "record": true,
+     "coderabbit": {
+      "enabled": "auto",
+      "flags": [],
+      "timeoutSeconds": 300,
+      "pendingSeconds": 300
+     }
+    },
+    "ci": {
+     "gates": []
+    },
+    "diff": {
+     "generated": [],
+     "context": 1,
+     "relaxedContext": 3
+    },
+    "checkQueue": {
+     "maxLoadPercent": 300,
+     "maxCpuPercent": 75,
+     "timeoutSeconds": 120,
+     "heavyTimeoutSeconds": 360,
+     "timeoutRules": [],
+     "timeoutHeadroom": 2,
+     "maxTimeoutSeconds": 480,
+     "stallSeconds": 60,
+     "waitSeconds": 900,
+     "skipQueueSeconds": 10,
+     "reuseRefChecks": true,
+     "binDirs": [
+      "node_modules/.bin"
+     ],
+     "threads": 2,
+     "heavyMaxParallel": 1,
+     "heavyThreads": 1,
+     "heavyMemoryMb": 4096,
+     "priorityRules": [],
+     "classes": [
+      {
+       "name": "high",
+       "icon": "󰜷"
+      },
+      {
+       "name": "normal",
+       "icon": "󰜋",
+       "default": true
+      },
+      {
+       "name": "low",
+       "icon": "󰜮",
+       "background": true
+      }
+     ]
+    },
+    "checkInputs": {},
+    "agent": {
+     "zeroComments": false
+    },
+    "checkChanged": {
+     "split": true,
+     "testArgs": [
+      "--changed",
+      "{base}"
+     ]
+    },
+    "checkScope": {
+     "mode": "enforce",
+     "maxProjects": 5
+    },
+    "checkAssertions": {
+     "mode": "warn",
+     "helpers": []
+    },
+    "icebox": {
+     "prune": []
+    },
+    "browser": {
+     "mode": "off",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
+    "preCommit": {
+     "skip": true
+    },
+    "loop": {
+     "pr": true,
+     "approve": "ask"
+    },
+    "branch": {
+     "unique": "collision"
+    },
+    "buttons": [],
+    "mcpServers": []
+   }
+  }
+ },
+ {
+  "name": "browser bare false mode",
+  "kind": "repo",
+  "yaml": "browser:\n  mode: false\n",
+  "expect": {
+   "ok": {
+    "version": 1,
+    "boardColumns": {},
+    "apps": [],
+    "commands": {},
+    "review": {
+     "exclude": [],
+     "localDir": ".overbridge/personas",
+     "shipPr": true,
+     "maxParallel": 0,
+     "record": true,
+     "coderabbit": {
+      "enabled": "auto",
+      "flags": [],
+      "timeoutSeconds": 300,
+      "pendingSeconds": 300
+     }
+    },
+    "ci": {
+     "gates": []
+    },
+    "diff": {
+     "generated": [],
+     "context": 1,
+     "relaxedContext": 3
+    },
+    "checkQueue": {
+     "maxLoadPercent": 300,
+     "maxCpuPercent": 75,
+     "timeoutSeconds": 120,
+     "heavyTimeoutSeconds": 360,
+     "timeoutRules": [],
+     "timeoutHeadroom": 2,
+     "maxTimeoutSeconds": 480,
+     "stallSeconds": 60,
+     "waitSeconds": 900,
+     "skipQueueSeconds": 10,
+     "reuseRefChecks": true,
+     "binDirs": [
+      "node_modules/.bin"
+     ],
+     "threads": 2,
+     "heavyMaxParallel": 1,
+     "heavyThreads": 1,
+     "heavyMemoryMb": 4096,
+     "priorityRules": [],
+     "classes": [
+      {
+       "name": "high",
+       "icon": "󰜷"
+      },
+      {
+       "name": "normal",
+       "icon": "󰜋",
+       "default": true
+      },
+      {
+       "name": "low",
+       "icon": "󰜮",
+       "background": true
+      }
+     ]
+    },
+    "checkInputs": {},
+    "agent": {
+     "zeroComments": false
+    },
+    "checkChanged": {
+     "split": true,
+     "testArgs": [
+      "--changed",
+      "{base}"
+     ]
+    },
+    "checkScope": {
+     "mode": "enforce",
+     "maxProjects": 5
+    },
+    "checkAssertions": {
+     "mode": "warn",
+     "helpers": []
+    },
+    "icebox": {
+     "prune": []
+    },
+    "browser": {
+     "mode": "off",
+     "idleCloseMinutes": 10,
+     "profile": "workspace"
+    },
+    "preCommit": {
+     "skip": true
+    },
+    "loop": {
+     "pr": true,
+     "approve": "ask"
+    },
+    "branch": {
+     "unique": "collision"
+    },
+    "buttons": [],
+    "mcpServers": []
+   }
+  }
+ },
+ {
+  "name": "browser bad values",
+  "kind": "repo",
+  "yaml": "browser:\n  mode: sometimes\n  profile: shared\n  idle-close-minutes: -1\n  zap: 1\n",
+  "expect": {
+   "err": "f.yml:\n  browser.zap: unknown key (allowed: mode, idle-close-minutes, profile)\n  browser.mode: expected one of auto, manual, off (got \"sometimes\")\n  browser.profile: expected one of workspace, repo (got \"shared\")\n  browser.idle-close-minutes: expected a whole number from 0 up (got -1)"
+  }
+ },
+ {
+  "name": "browser not mapping",
+  "kind": "repo",
+  "yaml": "browser: x\n",
+  "expect": {
+   "err": "f.yml:\n  browser: expected a mapping with mode, idle-close-minutes, profile"
   }
  }
 ]

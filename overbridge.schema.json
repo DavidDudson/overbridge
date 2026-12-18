@@ -198,6 +198,26 @@
         }
       }
     },
+    "browser": {
+      "description": "The browser panel that takes the diff slot when an app launches. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "auto: open when an app is ready; manual: only on `overbridge browser open`; off: never. Default manual, so an agent-started app cannot take the diff.",
+          "enum": ["auto", "manual", "off", false]
+        },
+        "idle-close-minutes": {
+          "description": "Minutes a hidden browser stays alive before it closes; 0 keeps it. Default 10.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "profile": {
+          "description": "workspace: one browser profile per workspace (sign-ins stay inside it); repo: one per repo. Default workspace.",
+          "enum": ["workspace", "repo"]
+        }
+      }
+    },
     "pre-commit": {
       "description": "Whether agent commits skip the repo's pre-commit hook, and what runs its tools before each agent push instead (`overbridge check <repo> --pre-commit`, run by ship-pr and the forwarded pre-push hook). Commits outside an agent, and every other hook, are unchanged. Every key is optional.",
       "type": "object",

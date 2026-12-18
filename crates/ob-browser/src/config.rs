@@ -94,7 +94,7 @@ impl BrowserConfig {
         if let Some(minutes) = map.get("idle-close-minutes") {
             config.idle_close_minutes = minutes
                 .as_u64()
-                .and_then(|count| u32::try_from(count).ok())
+                .map(|count| u32::try_from(count).unwrap_or(u32::MAX))
                 .ok_or_else(|| {
                     invalid("idle-close-minutes", "must be a whole number of minutes")
                 })?;
@@ -107,6 +107,23 @@ impl BrowserConfig {
             };
         }
         Ok(config)
+    }
+
+    /// Reads the `browser` block of a resolved repo config (`ob-config` spells its keys in camelCase).
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Self::from_json`].
+    pub fn from_resolved(config: &Value) -> Result<Self, ConfigError> {
+        let Some(mut map) = config.get("browser").and_then(Value::as_object).cloned() else {
+            return Self::from_json(config.get("browser"));
+        };
+
+        if let Some(minutes) = map.remove("idleCloseMinutes") {
+            map.insert("idle-close-minutes".to_owned(), minutes);
+        }
+
+        Self::from_json(Some(&Value::Object(map)))
     }
 }
 
@@ -127,6 +144,25 @@ mod tests {
             }
         );
         assert_eq!(BrowserConfig::from_json(Some(&json!({}))).unwrap(), config);
+    }
+
+    #[test]
+    fn a_resolved_config_is_read_in_its_camel_case_spelling() {
+        let resolved =
+            json!({"browser": {"mode": "off", "idleCloseMinutes": 3, "profile": "repo"}});
+
+        assert_eq!(
+            BrowserConfig::from_resolved(&resolved).unwrap(),
+            BrowserConfig {
+                mode: BrowserMode::Off,
+                idle_close_minutes: 3,
+                profile: ProfileScope::Repo
+            }
+        );
+        assert_eq!(
+            BrowserConfig::from_resolved(&json!({})).unwrap(),
+            BrowserConfig::default()
+        );
     }
 
     #[test]

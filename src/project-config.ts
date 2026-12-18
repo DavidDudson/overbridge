@@ -282,6 +282,14 @@ interface IceboxConfig {
   idleDays?: number;
 }
 
+/** `browser` in `overbridge.yml`: when the browser panel opens and how long it may sit hidden. */
+interface BrowserConfig {
+  mode: (typeof BROWSER_MODES)[number];
+  /** Minutes a hidden browser stays alive before it closes; 0 keeps it. */
+  idleCloseMinutes: number;
+  profile: (typeof BROWSER_PROFILES)[number];
+}
+
 /** `agent` in `overbridge.yml` (and the root `defaults`): how the agent behaves in the repo. */
 interface AgentSettings {
   /** `agent.zero-comments`: agents add no code comments and make no README or docs edits (`src/zero-comments.ts`). A workspace's own setting wins. */
@@ -333,6 +341,7 @@ export interface ProjectConfig {
   /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
   checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
+  browser: BrowserConfig;
   /** `pre-commit`: whether agent commits skip the repo's pre-commit hook, and what runs its tools once before shipping. */
   preCommit: PreCommitConfig;
   loop: LoopConfig;
@@ -362,6 +371,7 @@ export const defaultConfig = (): ProjectConfig => ({
   checkScope: defaultCheckScope(),
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
+  browser: { mode: "manual", idleCloseMinutes: 10, profile: "workspace" },
   preCommit: defaultPreCommit(),
   loop: { pr: true, approve: "ask" },
   branch: { unique: "collision" },
@@ -372,7 +382,7 @@ export const defaultConfig = (): ProjectConfig => ({
 /** The sections whose crates own their keys: the parser lets them through and `overbridge config check` validates them. */
 const SECTION_NAMES = ["checkq"];
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "pre-commit", "loop", "branch", "diff", "hooks", "buttons", "mcp-servers", "agent", "checkq"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "browser", "pre-commit", "loop", "branch", "diff", "hooks", "buttons", "mcp-servers", "agent", "checkq"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
@@ -381,6 +391,9 @@ const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
+const BROWSER_MODES = ["auto", "manual", "off"] as const;
+const BROWSER_PROFILES = ["workspace", "repo"] as const;
+const BROWSER_KEYS = ["mode", "idle-close-minutes", "profile"];
 const PRE_COMMIT_KEYS = ["skip", "run"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
@@ -1158,6 +1171,21 @@ function readIcebox({ raw, p, config }: ConfigCtx): void {
   if (idleDays !== undefined) config.icebox.idleDays = idleDays;
 }
 
+function readBrowser({ raw, p, config }: ConfigCtx): void {
+  const block = mapping(p, raw.browser, "browser", "expected a mapping with mode, idle-close-minutes, profile", BROWSER_KEYS);
+
+  if (!block) return;
+  const mode = block.mode === false ? "off" : p.oneOf(p.string(block, "mode", "browser", false), BROWSER_MODES, "browser.mode");
+  const profile = p.oneOf(p.string(block, "profile", "browser", false), BROWSER_PROFILES, "browser.profile");
+  const idle = p.wholeInt(block, "idle-close-minutes", "browser");
+
+  if (mode) config.browser.mode = mode;
+
+  if (profile) config.browser.profile = profile;
+
+  if (idle !== undefined) config.browser.idleCloseMinutes = idle;
+}
+
 function readPreCommit({ raw, p, config }: ConfigCtx): void {
   const block = mapping(p, raw["pre-commit"], "pre-commit", "expected a mapping with skip, run", PRE_COMMIT_KEYS);
 
@@ -1296,6 +1324,7 @@ const CONFIG_SECTIONS: readonly ((c: ConfigCtx) => void)[] = [
   readLoop,
   readBranch,
   readIcebox,
+  readBrowser,
   readPreCommit,
   readIde,
   readShell,
