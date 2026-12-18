@@ -4,17 +4,23 @@
 //! refused while the machine is under pressure, and measured through `ob-proc`. Queries block while a server starts (at most
 //! `lsp.start-wait`), so the daemon calls [`answer`] on a blocking thread.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use ob_lsp::config::LspSection;
 use ob_lsp::host::{Doc, Event, Host, Request, Server, Spawner};
-use ob_lsp::policy::Key;
+use ob_lsp::policy::{Folder, Key, over_budget};
 use ob_lsp::{Client, ClientError, file_uri};
 use ob_proc::{ProcFs, ProcInfo};
+use ob_proto::state::State;
 use serde_json::{Value, json};
 
 use crate::handler::Reply;
+use crate::lsp_life::{is_gone, locate, plain_segment, project_root, refusal, target_dir};
 use crate::lsp_route::{Call, QueryBody, init_options, reply_of};
 use crate::pressure_state::read_pressure;
 
@@ -27,41 +33,31 @@ const INDEX_NICE: &str = "10";
 /// How often the pool is swept for idle, oversized and dead servers.
 pub const SWEEP_EVERY: Duration = Duration::from_secs(30);
 
+/// The disk budget is checked once per this many sweeps: walking build folders is the dearest thing a sweep does.
+const DISK_EVERY: u32 = 20;
+
+/// A branch change touching more files than this restarts the server instead of listing them.
+const CHANGED_MAX: usize = 2000;
+
+/// How long `git diff` may take to list what a branch change touched.
+const DIFF_LIMIT: Duration = Duration::from_secs(20);
+
 /// The real process port.
 #[derive(Debug)]
 struct NativeSpawner {
+    root: PathBuf,
     meta: PathBuf,
     procs: Option<ProcFs>,
 }
 
 impl NativeSpawner {
-    fn new(meta: PathBuf) -> Self {
+    fn new(root: PathBuf, meta: PathBuf) -> Self {
         Self {
+            root,
             meta,
             procs: ProcFs::system(),
         }
     }
-}
-
-/// The folder a server of `key` builds into, apart from every other build.
-fn target_dir(meta: &Path, key: &Key) -> PathBuf {
-    let name: String = key
-        .root
-        .display()
-        .to_string()
-        .chars()
-        .map(|item| {
-            if item.is_ascii_alphanumeric() {
-                item
-            } else {
-                '_'
-            }
-        })
-        .collect();
-
-    meta.join("lsp")
-        .join("target")
-        .join(format!("{}{name}", key.lang))
 }
 
 impl Spawner for NativeSpawner {
@@ -71,11 +67,7 @@ impl Spawner for NativeSpawner {
         state.level == 0 && state.hot == 0
     }
 
-    fn spawn(
-        &self,
-        key: &Key,
-        section: &ob_lsp::config::LspSection,
-    ) -> Result<Box<dyn Server>, ClientError> {
+    fn spawn(&self, key: &Key, section: &LspSection) -> Result<Box<dyn Server>, ClientError> {
         let entry = section
             .server(&key.lang)
             .ok_or_else(|| ClientError::Spawn {
@@ -92,7 +84,14 @@ impl Spawner for NativeSpawner {
         argv.extend(entry.args.iter().map(String::as_str));
 
         let mut client = Client::spawn(program, &argv, &key.root)?;
-        let options = init_options(&key.lang, &target_dir(&self.meta, key));
+        let workspace = locate(&self.root, &key.root).ok_or_else(|| ClientError::Spawn {
+            program: key.lang.clone(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "root is not inside a workspace",
+            ),
+        })?;
+        let options = init_options(&key.lang, &target_dir(&self.meta, &workspace.ws));
         client.initialize(&key.root, &options, INITIALIZE_DEADLINE)?;
 
         Ok(Box::new(client))
@@ -128,6 +127,11 @@ fn subtree_rss_bytes(all: &[ProcInfo], root: u32) -> u64 {
 pub struct LspHandle {
     host: Arc<Mutex<Host<NativeSpawner>>>,
     epoch: Instant,
+    root: PathBuf,
+    meta: PathBuf,
+    section: LspSection,
+    heads: Arc<Mutex<HashMap<PathBuf, String>>>,
+    sweeps: Arc<AtomicU32>,
 }
 
 impl std::fmt::Debug for LspHandle {
@@ -137,12 +141,20 @@ impl std::fmt::Debug for LspHandle {
 }
 
 impl LspHandle {
-    /// A pool under `section`'s bounds, with state files under `meta`.
+    /// A pool under `section`'s bounds for the workspaces of `root`, with state files under `meta`.
     #[must_use]
-    pub fn new(section: ob_lsp::config::LspSection, meta: PathBuf) -> Self {
+    pub fn new(section: LspSection, root: PathBuf, meta: PathBuf) -> Self {
         Self {
-            host: Arc::new(Mutex::new(Host::new(NativeSpawner::new(meta), section))),
+            host: Arc::new(Mutex::new(Host::new(
+                NativeSpawner::new(root.clone(), meta.clone()),
+                section.clone(),
+            ))),
             epoch: Instant::now(),
+            root,
+            meta,
+            section,
+            heads: Arc::default(),
+            sweeps: Arc::default(),
         }
     }
 
@@ -152,12 +164,26 @@ impl LspHandle {
         self.lock().busy()
     }
 
-    /// Stop the idle, oversized and dead servers; what was stopped is returned for the log.
+    /// One pass of upkeep: stop the idle, oversized and dead servers, the servers of workspaces that are no longer served,
+    /// delete the build folders of workspaces that are gone, and now and then hold the build folders to their budget. What
+    /// the pool stopped is returned for the log.
     #[must_use]
     pub fn sweep(&self) -> Vec<Event> {
         let now = self.epoch.elapsed();
+        let state = read_state(&self.meta);
+        let events = self.lock().sweep(now);
+        self.stop_unserved(state.as_ref());
+        self.delete_gone_folders(state.as_ref());
+        self.sync_heads();
+        if self
+            .sweeps
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(DISK_EVERY)
+        {
+            self.hold_disk_budget();
+        }
 
-        self.lock().sweep(now)
+        events
     }
 
     /// Stop every server, because the daemon is going away.
@@ -168,6 +194,205 @@ impl LspHandle {
     fn lock(&self) -> MutexGuard<'_, Host<NativeSpawner>> {
         self.host.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Stop the servers whose workspace is removed, iceboxed, admin, review or unknown. A state that cannot be read stops
+    /// nothing here (queries are refused meanwhile).
+    fn stop_unserved(&self, state: Option<&State>) {
+        if state.is_none() {
+            return;
+        }
+        let stopped = self.lock().stop_where(|key| {
+            locate(&self.root, &key.root).is_none_or(|found| refusal(&found.ws, state).is_some())
+        });
+        for key in stopped {
+            tracing::info!(lang = %key.lang, root = %key.root.display(), "lsp server stopped with its workspace");
+        }
+    }
+
+    /// Delete the build folder of every workspace the state proves is gone.
+    fn delete_gone_folders(&self, state: Option<&State>) {
+        let Ok(entries) = std::fs::read_dir(self.meta.join("lsp")) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if plain_segment(&name) && is_gone(&name, state) && !self.serves_workspace(&name) {
+                drop(std::fs::remove_dir_all(entry.path()));
+            }
+        }
+    }
+
+    fn serves_workspace(&self, ws: &str) -> bool {
+        self.lock()
+            .keys()
+            .iter()
+            .any(|key| locate(&self.root, &key.root).is_some_and(|found| found.ws == ws))
+    }
+
+    /// Delete the quietest workspaces' build folders until all fit `max-target-size`.
+    fn hold_disk_budget(&self) {
+        let Ok(entries) = std::fs::read_dir(self.meta.join("lsp")) else {
+            return;
+        };
+        let folders: Vec<Folder> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let ws = entry
+                    .file_name()
+                    .to_str()
+                    .filter(|name| plain_segment(name))?
+                    .to_owned();
+                let age = entry
+                    .metadata()
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .and_then(|time| SystemTime::now().duration_since(time).ok())
+                    .unwrap_or_default();
+
+                Some(Folder {
+                    bytes: dir_bytes(&entry.path()),
+                    in_use: self.serves_workspace(&ws),
+                    ws,
+                    age,
+                })
+            })
+            .collect();
+        let budget = u64::from(self.section.max_target_size.bytes());
+
+        for ws in over_budget(&folders, budget) {
+            drop(std::fs::remove_dir_all(self.meta.join("lsp").join(ws)));
+        }
+    }
+
+    /// A branch switch rewrites files behind the server's back. For each running server's worktree, when HEAD moved, tell it
+    /// which files changed, or stop it (the next call starts it again) when that cannot be listed.
+    fn sync_heads(&self) {
+        let keys = self.lock().keys();
+        for key in keys {
+            let Some(found) = locate(&self.root, &key.root) else {
+                continue;
+            };
+            let Some(now) = read_head(&found.worktree) else {
+                continue;
+            };
+            let before = self
+                .heads
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(found.worktree.clone(), now.clone());
+            let Some(before) = before.filter(|old| *old != now) else {
+                continue;
+            };
+            match changed_files(&found.worktree, &before, &now) {
+                Some(files) if files.len() <= CHANGED_MAX => {
+                    let uris: Vec<String> = files.iter().map(|file| file_uri(file)).collect();
+                    self.lock().changed(&key, &uris);
+                }
+                _ => {
+                    self.lock().stop_where(|other| *other == key);
+                }
+            }
+        }
+    }
+
+    /// The server a query goes to, or the HTTP status and words of why it cannot be served.
+    fn resolve(&self, body: &QueryBody, state: Option<&State>) -> Result<Key, (u16, String)> {
+        let refuse = |status: u16, words: &str| Err((status, words.to_owned()));
+        let Some(probe) = body.file.as_deref().or(body.root.as_deref()) else {
+            return refuse(400, "name a root or a file");
+        };
+        let Some(found) = locate(&self.root, probe) else {
+            return refuse(403, "the path is not inside a workspace worktree");
+        };
+        if let Some(reason) = refusal(&found.ws, state) {
+            return refuse(403, reason);
+        }
+        let Some(entry) = self.section.server(&body.lang) else {
+            return refuse(404, "no server is configured for that language");
+        };
+        let root = match (&body.root, &body.file) {
+            (Some(root), _) => root.clone(),
+            (None, Some(file)) => {
+                let Some(root) = project_root(
+                    &found.worktree,
+                    file,
+                    &entry.root_markers,
+                    entry.outermost_root,
+                    Path::exists,
+                ) else {
+                    return refuse(404, "no project root marker above the file");
+                };
+                root
+            }
+            (None, None) => return refuse(400, "name a root or a file"),
+        };
+        if !root.starts_with(&found.worktree) {
+            return refuse(403, "the root is outside the worktree of the file");
+        }
+
+        Ok(Key {
+            root,
+            lang: body.lang.clone(),
+        })
+    }
+}
+
+/// `state.json` of the root, or none when it cannot be read.
+fn read_state(meta: &Path) -> Option<State> {
+    serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()
+}
+
+/// The commit a worktree's HEAD points at, read from its git files: a detached HEAD holds it, an attached one names a loose
+/// ref. None when anything is unreadable or the ref is packed (the caller then sees no change).
+fn read_head(worktree: &Path) -> Option<String> {
+    let pointer = std::fs::read_to_string(worktree.join(".git")).ok()?;
+    let gitdir = worktree.join(pointer.strip_prefix("gitdir:").unwrap_or(&pointer).trim());
+    let head = std::fs::read_to_string(gitdir.join("HEAD")).ok()?;
+    let head = head.trim();
+    let Some(reference) = head.strip_prefix("ref: ") else {
+        return Some(head.to_owned());
+    };
+    let common = std::fs::read_to_string(gitdir.join("commondir"))
+        .map_or_else(|_| gitdir.clone(), |text| gitdir.join(text.trim()));
+
+    std::fs::read_to_string(common.join(reference))
+        .ok()
+        .map(|sha| sha.trim().to_owned())
+}
+
+/// The files that differ between two commits, as absolute paths. None when git cannot say.
+fn changed_files(worktree: &Path, before: &str, after: &str) -> Option<Vec<PathBuf>> {
+    let mut command = Command::new("git");
+    command
+        .args(["diff", "--name-only", "--no-renames", before, after])
+        .current_dir(worktree);
+    let out = ob_spawn::capture(&mut command, DIFF_LIMIT).ok()?;
+
+    out.success
+        .then(|| out.stdout.lines().map(|line| worktree.join(line)).collect())
+}
+
+/// Bytes of every file under `path`, links not followed.
+fn dir_bytes(path: &Path) -> u64 {
+    let mut total = 0_u64;
+    let mut queue = vec![path.to_path_buf()];
+
+    while let Some(next) = queue.pop() {
+        let Ok(entries) = std::fs::read_dir(&next) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => queue.push(entry.path()),
+                Ok(meta) => total = total.saturating_add(meta.len()),
+                Err(_) => {}
+            }
+        }
+    }
+
+    total
 }
 
 /// Answer one call. Blocks while a server starts, so run it on a blocking thread.
@@ -207,12 +432,19 @@ fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
     if let Some(problem) = body.problem() {
         return Reply::json(400, &json!({"error": problem}));
     }
+    let state = read_state(&handle.meta);
+    let key = match handle.resolve(&body, state.as_ref()) {
+        Ok(key) => key,
+        Err((status_code, words)) => {
+            return Reply::json(status_code, &json!({"state": "refused", "error": words}));
+        }
+    };
     let doc = match body.file.as_deref().map(|file| read_doc(file, &body.lang)) {
         Some(Ok(doc)) => Some(doc),
         Some(Err(error)) => return Reply::json(404, &json!({"error": error.to_string()})),
         None => None,
     };
-    let key = body.key();
+    handle.sync_heads();
     let request = Request {
         key: &key,
         doc: doc.as_ref(),
@@ -235,7 +467,6 @@ fn read_doc(file: &Path, lang: &str) -> std::io::Result<Doc> {
 
 #[cfg(test)]
 mod tests {
-    use ob_lsp::config::LspSection;
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -268,26 +499,41 @@ mod tests {
         assert_eq!(subtree_rss_bytes(&all, 10), 123 * 1024);
     }
 
-    #[test]
-    fn target_folders_differ_by_root_and_stay_under_the_meta_dir() {
-        let key = |root: &str| Key {
-            root: PathBuf::from(root),
-            lang: "rust".into(),
-        };
-        let first = target_dir(Path::new("/m"), &key("/w/a/repo"));
-        let second = target_dir(Path::new("/m"), &key("/w/b/repo"));
+    /// A root with workspaces `live` and `ice` (each with a worktree `repo`) and a meta folder holding their state.
+    fn world() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).unwrap();
+        for ws in ["live", "ice"] {
+            let repo = dir.path().join(ws).join("repo");
+            std::fs::create_dir_all(repo.join("src")).unwrap();
+            std::fs::write(repo.join("Cargo.toml"), "").unwrap();
+            std::fs::write(repo.join("src/lib.rs"), "fn main() {}").unwrap();
+        }
+        std::fs::write(
+            meta.join("state.json"),
+            r#"{"version":1,"workspaces":{"live":{"repos":{}},"ice":{"repos":{},"iceboxed":{"since":"x"}}}}"#,
+        )
+        .unwrap();
 
-        assert_eq!(first, PathBuf::from("/m/lsp/target/rust_w_a_repo"));
-        assert_ne!(first, second);
+        (dir, meta)
     }
 
-    fn handle(section: LspSection) -> LspHandle {
-        LspHandle::new(section, std::env::temp_dir().join("obd-lsp-test-none"))
+    fn handle(section: LspSection, root: &Path, meta: &Path) -> LspHandle {
+        LspHandle::new(section, root.to_path_buf(), meta.to_path_buf())
+    }
+
+    fn ask(pool: &LspHandle, root: &Path, ws: &str) -> Reply {
+        let file = root.join(ws).join("repo/src/lib.rs");
+        let body = json!({"lang": "rust", "file": file, "method": "workspace/symbol", "params": {"query": "x"}});
+
+        answer(pool, Call::Query, body.to_string().as_bytes())
     }
 
     #[test]
-    fn a_query_that_is_not_json_is_a_400_and_names_nothing_started() {
-        let pool = handle(LspSection::default());
+    fn a_bad_body_is_a_400_and_starts_nothing() {
+        let (dir, meta) = world();
+        let pool = handle(LspSection::default(), dir.path(), &meta);
 
         assert_eq!(answer(&pool, Call::Query, b"nope").status, 400);
         assert_eq!(
@@ -303,21 +549,62 @@ mod tests {
     }
 
     #[test]
+    fn a_path_outside_every_worktree_or_in_an_iceboxed_workspace_is_refused() {
+        let (dir, meta) = world();
+        let pool = handle(LspSection::default(), dir.path(), &meta);
+        let outside = br#"{"lang":"rust","file":"/etc/passwd","method":"m"}"#;
+
+        assert_eq!(answer(&pool, Call::Query, outside).status, 403);
+        assert_eq!(ask(&pool, dir.path(), "ice").status, 403);
+        assert_eq!(ask(&pool, dir.path(), "nobody").status, 403);
+    }
+
+    #[test]
+    fn an_unreadable_state_serves_nothing() {
+        let (dir, meta) = world();
+        std::fs::remove_file(meta.join("state.json")).unwrap();
+        let pool = handle(LspSection::default(), dir.path(), &meta);
+
+        assert_eq!(ask(&pool, dir.path(), "live").status, 403);
+    }
+
+    #[test]
     fn a_server_that_cannot_start_is_unavailable_not_a_hang() {
+        let (dir, meta) = world();
         let mut section = LspSection {
             polite: false,
             ..LspSection::default()
         };
         section.servers[0].command = "obd-lsp-test-no-such-program".into();
-        let pool = handle(section);
-        let reply = answer(
-            &pool,
-            Call::Query,
-            br#"{"lang":"rust","root":"/","method":"workspace/symbol","params":{"query":"x"}}"#,
-        );
+        let pool = handle(section, dir.path(), &meta);
+        let reply = ask(&pool, dir.path(), "live");
 
         assert_eq!(reply.status, 503);
         assert!(reply.body.contains("unavailable"));
         assert_eq!(answer(&pool, Call::Status, b"").status, 200);
+    }
+
+    #[test]
+    fn a_gone_workspace_loses_its_build_folder_and_a_live_one_keeps_it() {
+        let (dir, meta) = world();
+        for ws in ["live", "ice", "gone"] {
+            std::fs::create_dir_all(meta.join("lsp").join(ws).join("target")).unwrap();
+        }
+        let pool = handle(LspSection::default(), dir.path(), &meta);
+
+        let stopped = pool.sweep();
+
+        assert_eq!(stopped, []);
+        assert!(meta.join("lsp/live/target").exists());
+        assert!(meta.join("lsp/ice/target").exists());
+        assert!(!meta.join("lsp/gone").exists());
+    }
+
+    #[test]
+    fn a_folder_size_counts_every_file() {
+        let (dir, _meta) = world();
+        std::fs::write(dir.path().join("live/repo/src/more.rs"), "12345").unwrap();
+
+        assert_eq!(dir_bytes(&dir.path().join("live/repo/src")), 12 + 5);
     }
 }

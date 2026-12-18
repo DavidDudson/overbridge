@@ -20,6 +20,8 @@ pub struct LspSection {
     pub max_servers: u32,
     /// How long a server may go without a query before obd stops it.
     pub idle_timeout: Duration,
+    /// All servers' build folders together may take this much disk; the quietest workspace's folder goes first.
+    pub max_target_size: ByteSize,
     /// A server whose resident memory passes this is restarted, so a leak never grows without bound.
     pub max_rss: ByteSize,
     /// How long a call that has to start a server waits for it to be ready before it answers "not ready".
@@ -66,6 +68,9 @@ pub struct ServerEntry {
     /// The file extensions this server answers for, without the dot.
     #[serde(default)]
     pub extensions: Vec<String>,
+    /// Take the outermost folder under the worktree that holds a root marker (a Cargo workspace root) instead of the nearest.
+    #[serde(default)]
+    pub outermost_root: bool,
 }
 
 impl Default for Restart {
@@ -85,6 +90,7 @@ impl Default for LspSection {
             enabled: false,
             max_servers: 3,
             idle_timeout: Duration::from(Millis::from(600_000)),
+            max_target_size: ByteSize::from(Bytes::from(12 * 1024 * 1024 * 1024)),
             max_rss: ByteSize::from(Bytes::from(3 * 1024 * 1024 * 1024)),
             start_wait: Duration::from(Millis::from(5_000)),
             query_timeout: Duration::from(Millis::from(30_000)),
@@ -96,6 +102,7 @@ impl Default for LspSection {
                 args: Vec::new(),
                 root_markers: vec!["Cargo.toml".into()],
                 extensions: vec!["rs".into()],
+                outermost_root: true,
             }],
         }
     }
@@ -155,11 +162,11 @@ mod tests {
         assert_eq!(
             serde_json::to_value(LspSection::default()).unwrap_or_default(),
             json!({
-                "enabled": false, "max-servers": 3, "idle-timeout": "10m", "max-rss": "3GiB",
+                "enabled": false, "max-servers": 3, "idle-timeout": "10m", "max-rss": "3GiB", "max-target-size": "12GiB",
                 "start-wait": "5s", "query-timeout": "30s", "polite": true,
                 "restart": {"backoff": "2s", "backoff-max": "1m", "give-up-after": 5, "window": "10m"},
                 "servers": [{"lang": "rust", "command": "rust-analyzer", "args": [],
-                    "root-markers": ["Cargo.toml"], "extensions": ["rs"]}],
+                    "root-markers": ["Cargo.toml"], "extensions": ["rs"], "outermost-root": true}],
             })
         );
     }

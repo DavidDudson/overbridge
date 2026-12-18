@@ -85,6 +85,8 @@ lsp:
   max-servers: 3
   # How long a server may go without a query before obd stops it.
   idle-timeout: "10m"
+  # All servers' build folders together may take this much disk; the quietest workspace's folder goes first.
+  max-target-size: "12GiB"
   # A server whose resident memory passes this is restarted, so a leak never grows without bound.
   max-rss: "3GiB"
   # How long a call that has to start a server waits for it to be ready before it answers "not ready".
@@ -104,7 +106,7 @@ lsp:
   # Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine.
   polite: true
   # The servers, one entry per language. A list in the user's file replaces this one.
-  servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"]}]
+  servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true}]
 
 # Overrides of the card rows, by key.
 state:

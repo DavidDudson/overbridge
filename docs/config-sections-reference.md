@@ -59,6 +59,7 @@ Reload: restart. Set from: the root config.yml only.
 | `lsp.enabled` | boolean | `false` | Whether obd hosts language servers at all. Off by default. |
 | `lsp.max-servers` | integer | `3` | The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one. |
 | `lsp.idle-timeout` | string (such as 30s) | `"10m"` | How long a server may go without a query before obd stops it. |
+| `lsp.max-target-size` | string (such as 64MiB) | `"12GiB"` | All servers' build folders together may take this much disk; the quietest workspace's folder goes first. |
 | `lsp.max-rss` | string (such as 64MiB) | `"3GiB"` | A server whose resident memory passes this is restarted, so a leak never grows without bound. |
 | `lsp.start-wait` | string (such as 30s) | `"5s"` | How long a call that has to start a server waits for it to be ready before it answers "not ready". |
 | `lsp.query-timeout` | string (such as 30s) | `"30s"` | How long one query to a ready server may take. |
@@ -67,7 +68,7 @@ Reload: restart. Set from: the root config.yml only.
 | `lsp.restart.give-up-after` | integer | `5` | Crashes inside `window` after which the server stays failed and calls answer "unavailable". |
 | `lsp.restart.window` | string (such as 30s) | `"10m"` | How far back a crash counts toward `give-up-after`. |
 | `lsp.polite` | boolean | `true` | Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine. |
-| `lsp.servers` | array | `[{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"]}]` | The servers, one entry per language. A list in the user's file replaces this one. |
+| `lsp.servers` | array | `[{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true}]` | The servers, one entry per language. A list in the user's file replaces this one. |
 
 ## state
 

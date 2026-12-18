@@ -405,6 +405,15 @@
           ],
           "default": "10m"
         },
+        "max-target-size": {
+          "description": "All servers' build folders together may take this much disk; the quietest workspace's folder goes first.",
+          "type": "string",
+          "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+          "examples": [
+            "64MiB"
+          ],
+          "default": "12GiB"
+        },
         "max-rss": {
           "description": "A server whose resident memory passes this is restarted, so a leak never grows without bound.",
           "type": "string",
@@ -522,6 +531,11 @@
                   "type": "string"
                 },
                 "default": []
+              },
+              "outermost-root": {
+                "description": "Take the outermost folder under the worktree that holds a root marker (a Cargo workspace root) instead of the nearest.",
+                "type": "boolean",
+                "default": false
               }
             },
             "additionalProperties": false,
@@ -540,7 +554,8 @@
               ],
               "extensions": [
                 "rs"
-              ]
+              ],
+              "outermost-root": true
             }
           ]
         }
