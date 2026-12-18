@@ -119,6 +119,8 @@ pub trait Mux {
     fn attach_command(&self, name: &str) -> Vec<String>;
     /// The command that creates the session `name` from the generated `layout` file and attaches to it.
     fn create_command(&self, name: &str, layout: &str) -> Vec<String>;
+    /// Run `cmd` (an attach or create command) on the user's terminal until it ends: its exit code.
+    fn attach(&self, cmd: &[String]) -> i32;
 }
 
 /// Opening a workspace's tab and keeping the layout's widths and heights, apart from `Mux` so each trait stays small.
@@ -646,6 +648,10 @@ impl<Runner: Exec> Mux for Client<Runner> {
 
     fn attach_command(&self, name: &str) -> Vec<String> {
         strings(&["tmux", "attach-session", "-t", &format!("={name}")])
+    }
+
+    fn attach(&self, cmd: &[String]) -> i32 {
+        self.exec.attach(cmd)
     }
 
     fn create_command(&self, name: &str, layout: &str) -> Vec<String> {

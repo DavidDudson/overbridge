@@ -49,6 +49,7 @@ mod state;
 mod supervisor;
 mod tab;
 mod thaw;
+mod up;
 
 pub use agent_invocation::{
     AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
@@ -80,6 +81,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["block"],
     &["relaunch"],
     &["claude"],
+    &["up"],
     &["model"],
     &["keys"],
     &["pr"],
@@ -150,6 +152,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
             }
             said @ Failure::Message(_) => said,
         });
+
+        return finish(&mut ctx, done);
+    }
+    if let ["up", rest @ ..] = words.as_slice() {
+        let done = up::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }

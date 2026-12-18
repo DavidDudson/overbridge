@@ -9,9 +9,9 @@ pub(crate) fn session_name(var: &dyn Fn(&str) -> Option<String>) -> String {
     var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned())
 }
 
-/// The tmux client for the process whose variables `var` reads.
+/// The tmux client for the process whose variables `var` reads; `conf` is the server config a new session starts with.
 #[must_use]
-pub fn tmux(var: &dyn Fn(&str) -> Option<String>) -> Client<System> {
+pub fn tmux(var: &dyn Fn(&str) -> Option<String>, conf: Option<&std::path::Path>) -> Client<System> {
     let session = session_name(var);
 
     Client::new(
@@ -20,7 +20,7 @@ pub fn tmux(var: &dyn Fn(&str) -> Option<String>) -> Client<System> {
             session,
             in_session: var("TMUX").is_some(),
             own_pane: var("TMUX_PANE"),
-            conf: None,
+            conf: conf.map(|path| path.to_string_lossy().into_owned()),
         },
     )
 }

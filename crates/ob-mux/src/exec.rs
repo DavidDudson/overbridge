@@ -37,6 +37,12 @@ impl Outcome {
 /// Runs one multiplexer command; tests pass a fake to see the calls without a session.
 pub trait Exec {
     fn run(&self, cmd: &[String]) -> Outcome;
+
+    /// Run `cmd` on the user's terminal, which it takes over until it ends: its exit code. A fake that has no terminal
+    /// runs it like any other command, so a failure is 1.
+    fn attach(&self, cmd: &[String]) -> i32 {
+        i32::from(!self.run(cmd).ok)
+    }
 }
 
 /// Runs the command as a child process with a time limit. A missing binary or a timeout reads as a failed call, the
@@ -64,6 +70,20 @@ fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String
 }
 
 impl Exec for System {
+    /// No time limit: the user ends it.
+    fn attach(&self, cmd: &[String]) -> i32 {
+        let Some((program, args)) = cmd.split_first() else {
+            return 1;
+        };
+
+        Command::new(program)
+            .args(args)
+            .status()
+            .ok()
+            .and_then(|status| status.code())
+            .unwrap_or(1)
+    }
+
     fn run(&self, cmd: &[String]) -> Outcome {
         let Some((program, args)) = cmd.split_first() else {
             return Outcome::failure("empty command");

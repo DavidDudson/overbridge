@@ -31,6 +31,7 @@ ob-stacks = { path = "../ob-stacks" }
 ob-units = { path = "../ob-units" }
 ob-watch = { path = "../ob-watch" }
 ob-ws = { path = "../ob-ws" }
+obd = { path = "../obd" }
 rustix.workspace = true
 schemars.workspace = true
 serde.workspace = true

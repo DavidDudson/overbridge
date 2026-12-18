@@ -97,7 +97,7 @@ exit 0
 SH
     cat > "$root/bin/ob-gui" <<'SH'
 #!/bin/sh
-echo "gui theme=$OB_GUI_THEME args=$#"
+echo "gui theme=$OB_GUI_THEME args=$#" >> "$(dirname "$0")/../gui.log"
 exit 3
 SH
     chmod +x "$root/bin/tmux" "$root/bin/ob-gui" ;;
@@ -110,7 +110,7 @@ case "${2:-}" in
   upinclude) printf 'version: 1\ntmux-conf: ~/tmux.extra\n' > "$root/config.yml" ;;
   upoff) printf '[keys]\nleader = "off"\n' >> "$root/repos.toml" ;;
   upbadleader) printf '[keys]\nleader = "ctrl-c"\n' >> "$root/repos.toml" ;;
-  upbadconfig) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
+  upbadconfig) printf 'version: 1\nagent: nope\n' > "$root/config.yml" ;;
   upwidth) printf '[sidebar]\nwidth = 80\n' >> "$root/repos.toml" ;;
   upempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
   upresume)

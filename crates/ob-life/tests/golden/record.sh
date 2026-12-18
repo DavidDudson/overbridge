@@ -45,7 +45,7 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
       (cd "$root" && LC_ALL=C ls -d */CLAUDE.md */AGENTS.md */.claude/settings.json */.agents/hooks.json .overbridge/workspaces/*.settings.json .overbridge/agent/*.zero-comments 2>/dev/null) || true ;;
     esac
     case "$name" in up*)
-      files=".overbridge/launch.log tmux.log"
+      files=".overbridge/launch.log tmux.log gui.log"
       # the script is pinned whole by the layout cases, so only a few up cases keep it; the server config only where the leader or include moves it
       case "$name" in up-* | upresume* | upwidth*) files=".overbridge/layout.tmux $files" ;; esac
       case "$name" in up-* | upleader* | upinclude* | upoff* | upbadleader*) files=".overbridge/tmux.conf $files" ;; esac

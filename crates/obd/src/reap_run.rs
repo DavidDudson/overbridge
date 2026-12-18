@@ -295,6 +295,47 @@ pub fn reaped_dir(meta: &Path) -> PathBuf {
     meta.join("reaped")
 }
 
+const fn plural(count: usize) -> &'static str {
+    if count == 1 { "" } else { "es" }
+}
+
+/// What a pass found, one line each; `reaped` is where a husk's folder goes.
+#[must_use]
+pub fn format_report(report: &reap::Report, dry_run: bool, reaped: &str) -> String {
+    let kill = if dry_run { "would kill" } else { "killed" };
+    let mv = if dry_run { "would move" } else { "moved" };
+    let lines: Vec<String> = report
+        .orphans
+        .iter()
+        .map(|orphan| {
+            let pids: Vec<String> = orphan.pids.iter().map(u32::to_string).collect();
+
+            format!(
+                "{kill} {} process{} of gone workspace {} ({})",
+                orphan.pids.len(),
+                plural(orphan.pids.len()),
+                orphan.ws,
+                pids.join(", ")
+            )
+        })
+        .chain(report.husks.iter().map(|ws| {
+            format!("{mv} the folder of gone workspace {ws}, which held no workspace, to {reaped}")
+        }))
+        .chain(report.failed.iter().map(|failed| {
+            format!(
+                "could not move the folder of gone workspace {}: {}",
+                failed.ws, failed.error
+            )
+        }))
+        .collect();
+
+    if lines.is_empty() {
+        "nothing to reap".to_owned()
+    } else {
+        lines.join("\n")
+    }
+}
+
 /// One reap over `procs` whether or not the root config leaves the pass on: kill, move aside, log and sweep. A dry run
 /// stops nothing and writes nothing.
 #[must_use]

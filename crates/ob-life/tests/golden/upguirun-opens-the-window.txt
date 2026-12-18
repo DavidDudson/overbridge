@@ -1,7 +1,5 @@
 exit 3
 
---- out
-gui theme=dark.json args=0
 --- state
 {
   "version": 1,
@@ -49,3 +47,5 @@ gui theme=dark.json args=0
   }
 }
 --- scaffolded
+--- file gui.log
+gui theme=dark.json args=0
