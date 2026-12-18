@@ -89,7 +89,9 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         return Err(Failure::say(format!("{}: {fault}", marker.display())));
     }
     let words = match (on, changed) {
-        (true, true) => "opted in: a server starts on the first lsp_* query, only while lsp.enabled is true in the root config",
+        (true, true) => {
+            "opted in: a server starts on the first lsp_* query, only while lsp.enabled is true in the root config"
+        }
         (true, false) => "already opted in",
         (false, true) => "opted out: the daemon stops its servers on its next sweep",
         (false, false) => "was not opted in",
@@ -115,16 +117,42 @@ mod tests {
     #[case::again("w", r#"{"repos":{},"lsp":{"since":"x"}}"#, true, Ok(false))]
     #[case::off("w", r#"{"repos":{},"lsp":{"since":"x"}}"#, false, Ok(true))]
     #[case::off_when_off("w", r#"{"repos":{}}"#, false, Ok(false))]
-    #[case::iceboxed("w", r#"{"repos":{},"iceboxed":{"since":"x"}}"#, true,
-        Err("w: the workspace is iceboxed; thaw it first"))]
-    #[case::removing("w", r#"{"repos":{},"removing":{"since":"x"}}"#, true, Err("w: the workspace is being removed"))]
-    #[case::admin("w", r#"{"repos":{},"admin":{"since":"x"}}"#, true,
-        Err("w: an admin workspace has no language server"))]
-    #[case::review("w", r#"{"repos":{},"review":{}}"#, true,
-        Err("w: a review workspace has no language server"))]
-    #[case::orchestration("@perf", r#"{"repos":{}}"#, true,
-        Err("@perf: an orchestration tab has no language server"))]
-    #[case::iceboxed_may_still_opt_out("w", r#"{"repos":{},"iceboxed":{"since":"x"},"lsp":{"since":"x"}}"#, false, Ok(true))]
+    #[case::iceboxed(
+        "w",
+        r#"{"repos":{},"iceboxed":{"since":"x"}}"#,
+        true,
+        Err("w: the workspace is iceboxed; thaw it first")
+    )]
+    #[case::removing(
+        "w",
+        r#"{"repos":{},"removing":{"since":"x"}}"#,
+        true,
+        Err("w: the workspace is being removed")
+    )]
+    #[case::admin(
+        "w",
+        r#"{"repos":{},"admin":{"since":"x"}}"#,
+        true,
+        Err("w: an admin workspace has no language server")
+    )]
+    #[case::review(
+        "w",
+        r#"{"repos":{},"review":{}}"#,
+        true,
+        Err("w: a review workspace has no language server")
+    )]
+    #[case::orchestration(
+        "@perf",
+        r#"{"repos":{}}"#,
+        true,
+        Err("@perf: an orchestration tab has no language server")
+    )]
+    #[case::iceboxed_may_still_opt_out(
+        "w",
+        r#"{"repos":{},"iceboxed":{"since":"x"},"lsp":{"since":"x"}}"#,
+        false,
+        Ok(true)
+    )]
     fn the_flag_follows_the_workspace(
         #[case] name: &str,
         #[case] before: &str,
