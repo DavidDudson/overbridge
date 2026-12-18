@@ -2070,6 +2070,269 @@
             "annotations": {
               "readOnlyHint": true
             }
+          },
+          {
+            "name": "lsp_status",
+            "description": "The language servers the daemon holds: language, root, state, resident memory and idle seconds.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_definition",
+            "description": "Where the symbol at file:line:col is defined, from a language server. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_references",
+            "description": "Every reference to the symbol at file:line:col, declaration included. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_hover",
+            "description": "Type and docs of the symbol at file:line:col. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_symbols",
+            "description": "The symbols of a file, or with query a project-wide symbol search. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "query": {
+                  "type": "string",
+                  "description": "Search the whole project for this name instead of outlining the file [string, e.g. \"Host\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_rename_preview",
+            "description": "The edit a rename of the symbol at file:line:col would make, per file. It is a preview: nothing is changed. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "new-name": {
+                  "type": "string",
+                  "description": "The new name [string, e.g. \"better\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col",
+                "new-name"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
           }
         ]
       }

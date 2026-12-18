@@ -142,6 +142,16 @@ impl LspSection {
         Ok(section)
     }
 
+    /// The entry whose `extensions` list the extension of `path`.
+    #[must_use]
+    pub fn server_for(&self, path: &std::path::Path) -> Option<&ServerEntry> {
+        let extension = path.extension()?.to_str()?;
+
+        self.servers
+            .iter()
+            .find(|entry| entry.extensions.iter().any(|item| item == extension))
+    }
+
     /// The entry for a language.
     #[must_use]
     pub fn server(&self, lang: &str) -> Option<&ServerEntry> {
@@ -153,6 +163,20 @@ impl LspSection {
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
+
+    #[test]
+    fn a_file_extension_picks_the_server() {
+        let section = LspSection::default();
+        let pick = |path: &str| {
+            section
+                .server_for(std::path::Path::new(path))
+                .map(|entry| entry.lang.clone())
+        };
+
+        assert_eq!(pick("/a/lib.rs"), Some("rust".to_owned()));
+        assert_eq!(pick("/a/notes.txt"), None);
+        assert_eq!(pick("/a/Makefile"), None);
+    }
     use serde_json::json;
 
     use super::*;

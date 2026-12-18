@@ -31,8 +31,9 @@ pub enum Call {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QueryBody {
-    /// The language name from the config's server list.
-    pub lang: String,
+    /// The language name from the config's server list. Left out, the extension of `file` picks it.
+    #[serde(default)]
+    pub lang: Option<String>,
     /// The project root, an absolute path. Left out, it is found by walking up from `file` to a root marker.
     pub root: Option<PathBuf>,
     /// The protocol method, for example `workspace/symbol`.
@@ -55,8 +56,8 @@ impl QueryBody {
         if self.file.as_ref().is_some_and(|file| !file.is_absolute()) {
             return Some("file must be an absolute path");
         }
-        if self.root.is_none() && self.file.is_none() {
-            return Some("name a root or a file");
+        if self.file.is_none() && (self.root.is_none() || self.lang.is_none()) {
+            return Some("name a file, or a root and a lang");
         }
         if let (Some(root), Some(file)) = (&self.root, &self.file)
             && !file.starts_with(root)
@@ -164,7 +165,14 @@ mod tests {
         r#"{"lang":"rust","root":"/a","method":"m","file":"x.rs"}"#,
         Some("file must be an absolute path")
     )]
-    #[case::nothing_to_go_on(r#"{"lang":"rust","method":"m"}"#, Some("name a root or a file"))]
+    #[case::nothing_to_go_on(
+        r#"{"lang":"rust","method":"m"}"#,
+        Some("name a file, or a root and a lang")
+    )]
+    #[case::root_without_lang(
+        r#"{"root":"/a","method":"m"}"#,
+        Some("name a file, or a root and a lang")
+    )]
     #[case::file_only(r#"{"lang":"rust","method":"m","file":"/a/x.rs"}"#, None)]
     #[case::file_outside_root(
         r#"{"lang":"rust","root":"/a","method":"m","file":"/b/x.rs"}"#,

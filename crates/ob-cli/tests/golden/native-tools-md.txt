@@ -88,6 +88,12 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__repo_add` | `overbridge repo add` | `name`, `url` | any |
 | `mcp__overbridge__review_hold` | `overbridge review hold` | `dir`, `?summary` | workspace |
 | `mcp__overbridge__gh_issues` | `overbridge gh issues` | `numbers`, `?repo`, `?fields`, `?fresh` | any |
+| `mcp__overbridge__lsp_status` | `overbridge lsp status` | none | workspace |
+| `mcp__overbridge__lsp_definition` | `overbridge lsp definition` | `file`, `line`, `col`, `?lang` | workspace |
+| `mcp__overbridge__lsp_references` | `overbridge lsp references` | `file`, `line`, `col`, `?lang` | workspace |
+| `mcp__overbridge__lsp_hover` | `overbridge lsp hover` | `file`, `line`, `col`, `?lang` | workspace |
+| `mcp__overbridge__lsp_symbols` | `overbridge lsp symbols` | `file`, `?query`, `?lang` | workspace |
+| `mcp__overbridge__lsp_rename_preview` | `overbridge lsp rename-preview` | `file`, `line`, `col`, `new-name`, `?lang` | workspace |
 
 Stays Bash:
 
