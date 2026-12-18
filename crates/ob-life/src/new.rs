@@ -1,0 +1,207 @@
+//! `overbridge new <name> [-r repo]... [--agent claude|agy]`: an empty workspace, its trust, files and worktrees, then its
+//! background tab (`createWorkspace` in `src/commands.ts`).
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+
+use ob_mux::TabFocus;
+use serde_json::{Map, Value, json};
+
+use crate::Ctx;
+use crate::add::{add_repo, get_repo, scaffold};
+use crate::args::parse_strict_short;
+use crate::failure::Failure;
+use crate::opening::{Opening, require_tab};
+use crate::state::{read_state_value, read_workspace, with_state};
+
+const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)";
+
+/// The agents a workspace can run.
+const AGENTS: [&str; 2] = ["claude", "agy"];
+
+/// `agyTrust`'s settings file when `OVERBRIDGE_AGY_SETTINGS` does not name one, under the home folder.
+const AGY_SETTINGS: [&str; 3] = [".gemini", "antigravity-cli", "settings.json"];
+
+/// Whether `name` is a workspace name: `NAME_RE` of `src/paths.ts`.
+fn valid_name(name: &str) -> bool {
+    let mut letters = name.chars();
+
+    letters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphanumeric())
+        && letters.all(|rest| rest.is_ascii_alphanumeric() || matches!(rest, '.' | '_' | '-'))
+}
+
+fn non_empty(ctx: &Ctx<'_>, name: &str) -> Option<String> {
+    (ctx.var)(name).filter(|text| !text.is_empty())
+}
+
+/// Claude's global config: `.claude.json` in `CLAUDE_CONFIG_DIR`, else the home folder.
+fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
+    let base = non_empty(ctx, "CLAUDE_CONFIG_DIR")
+        .or_else(|| non_empty(ctx, "HOME"))
+        .unwrap_or_default();
+
+    Path::new(&base).join(".claude.json")
+}
+
+/// agy's user settings: `OVERBRIDGE_AGY_SETTINGS`, else the file under the home folder.
+fn agy_settings(ctx: &Ctx<'_>) -> PathBuf {
+    non_empty(ctx, "OVERBRIDGE_AGY_SETTINGS").map_or_else(
+        || {
+            AGY_SETTINGS.iter().fold(
+                PathBuf::from(non_empty(ctx, "HOME").unwrap_or_default()),
+                |path, part| path.join(part),
+            )
+        },
+        PathBuf::from,
+    )
+}
+
+/// The agent the root config runs for a new workspace.
+fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
+    let layers = ob_cli::load_root_layers(&ctx.env.root.join("config.yml"))
+        .map_err(|fault| Failure::say(fault.to_string()))?;
+
+    Ok(layers
+        .to_json()
+        .get("agent")
+        .and_then(Value::as_str)
+        .unwrap_or("claude")
+        .to_owned())
+}
+
+/// Print what a trust change warned about, then fail with what it refused.
+fn trusted<Fault: std::fmt::Display>(
+    ctx: &mut Ctx<'_>,
+    change: impl FnOnce(&dyn Fn(&str)) -> Result<(), Fault>,
+) -> Result<(), Failure> {
+    let warned = RefCell::new(Vec::new());
+    let done = change(&|text| warned.borrow_mut().push(text.to_owned()));
+
+    for line in warned.take() {
+        drop(writeln!(ctx.err, "{line}"));
+    }
+
+    done.map_err(|fault| Failure::say(fault.to_string()))
+}
+
+/// Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with
+/// zero-comments mode as `zero_comments` says (unset follows each repo's config).
+pub(crate) fn create_workspace(
+    ctx: &mut Ctx<'_>,
+    name: &str,
+    repos: &[String],
+    agent: Option<&str>,
+    zero_comments: Option<bool>,
+) -> Result<(), Failure> {
+    let agent = match agent {
+        Some(kind) => kind.to_owned(),
+        None => default_agent(ctx)?,
+    };
+    let known = match read_state_value(ctx)? {
+        None => false,
+        Some(state) => state
+            .get("workspaces")
+            .and_then(Value::as_object)
+            .ok_or(Failure::Fallback)?
+            .contains_key(name),
+    };
+
+    if !valid_name(name) {
+        return Err(Failure::say(format!("invalid workspace name '{name}'")));
+    }
+    let folder = ctx.env.root.join(name);
+
+    if known || folder.exists() {
+        return Err(Failure::say(format!("workspace '{name}' already exists")));
+    }
+
+    for repo in repos {
+        get_repo(ctx, repo)?;
+    }
+    drop(std::fs::remove_file(
+        ctx.env.meta().join("propose").join(format!("{name}.json")),
+    ));
+    std::fs::create_dir_all(&folder).map_err(|fault| Failure::say(fault.to_string()))?;
+    let root = ctx.env.root.clone();
+    let config = claude_config(ctx);
+
+    trusted(ctx, |warn| {
+        ob_ws::claude_trust(&config, &root, &folder, warn)
+    })?;
+
+    if agent == "agy" {
+        let settings = agy_settings(ctx);
+
+        trusted(ctx, |warn| {
+            ob_ws::agy_trust(&settings, &root, &folder, warn)
+        })?;
+    }
+    let created = i64::try_from(ctx.now_ms)
+        .ok()
+        .and_then(ob_cli::prlist_rows::iso)
+        .ok_or(Failure::Fallback)?;
+
+    with_state(ctx, |_ctx, state| {
+        let mut record = Map::new();
+        record.insert("created".to_owned(), json!(created));
+        record.insert("repos".to_owned(), json!({}));
+
+        if agent != "claude" {
+            record.insert("agent".to_owned(), json!(agent));
+        }
+
+        if let Some(flag) = zero_comments {
+            record.insert("zeroComments".to_owned(), json!(flag));
+        }
+        state
+            .get_mut("workspaces")
+            .and_then(Value::as_object_mut)
+            .ok_or(Failure::Fallback)?
+            .insert(name.to_owned(), Value::Object(record));
+
+        Ok(())
+    })?;
+    scaffold(ctx, name)?;
+
+    for repo in repos {
+        add_repo(ctx, repo, Some(name))?;
+    }
+
+    Ok(())
+}
+
+/// `overbridge new`.
+pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    let parsed = parse_strict_short(words, &[("repo", Some('r')), ("agent", None)], &[])?;
+    let agent = parsed.value("agent");
+
+    if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
+        return Err(Failure::say(format!(
+            "--agent: unknown agent {}; use one of {}",
+            serde_json::to_string(kind).map_err(|_unwritable| Failure::Fallback)?,
+            AGENTS.join(", ")
+        )));
+    }
+    let Some(name) = parsed.positionals.first().filter(|text| !text.is_empty()) else {
+        return Err(Failure::say(USAGE));
+    };
+
+    create_workspace(ctx, name, parsed.all("repo"), agent, None)?;
+    let record = read_workspace(ctx, name)?;
+
+    require_tab(
+        ctx,
+        &Opening {
+            ws: name,
+            record: &record,
+            prompt: None,
+            resume: false,
+            focus: TabFocus::Background,
+        },
+    )?;
+    drop(writeln!(ctx.out, "{name}"));
+
+    Ok(())
+}

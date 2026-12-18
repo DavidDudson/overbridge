@@ -32,7 +32,6 @@ import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATIO
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
-import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
 import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
@@ -76,13 +75,6 @@ export function requireWs(explicit?: string): string {
   getWorkspace(readState(), ws);
 
   return ws;
-}
-
-export function newWorkspace(name: string | undefined, repos: string[], mux?: Mux, agent?: AgentKind) {
-  if (!name) fail("usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)");
-  createWorkspace(name, repos, agent);
-  requireTab(name, undefined, TabFocus.Background, mux);
-  console.log(name);
 }
 
 /** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with zero-comments mode as `zeroComments` says (unset follows each repo's config). */

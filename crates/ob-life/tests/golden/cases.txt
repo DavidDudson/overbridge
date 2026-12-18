@@ -142,3 +142,41 @@ cleanuporphan-lists-folder | - | cleanup --no-fetch
 cleanuporphan-json | - | cleanup --no-fetch --json
 cleanupitemdone-removes | - | cleanup --no-fetch
 cleanupitemopen-asks | - | cleanup --no-fetch --json
+
+# new: the workspace, its trust, scaffold and repos (the tab never opens: no tmux session)
+new-plain | - | new fresh -r docs
+new-two-repos | - | new fresh -r docs -r lib
+new-long-repo | - | new fresh --repo=lib
+new-short-attached | - | new fresh -rdocs
+new-no-repo | - | new fresh
+new-agy | - | new fresh --agent agy
+new-agy-repo | - | new fresh --agent agy -r docs
+new-agent-twice | - | new fresh --agent agy --agent claude
+new-extra-positional | - | new fresh other
+new-bound | w1 | new fresh
+new-no-name | - | new
+new-only-option | - | new -r docs
+new-bad-agent | - | new fresh --agent nope
+new-bad-name | - | new 'bad name'
+new-dot-name | - | new .hidden
+new-dash-name | - | new -- -x
+new-state-exists | - | new w1
+newexists-dir-exists | - | new w9
+new-unknown-repo | - | new fresh -r nope
+new-unknown-second-repo | - | new fresh -r docs -r nope
+new-repo-twice | - | new fresh -r docs -r docs
+new-bad-option | - | new fresh --nope
+new-short-unknown | - | new fresh -x
+new-missing-value | - | new fresh -r
+new-ambiguous-value | - | new fresh -r -x
+new-ambiguous-long | - | new fresh --repo -x
+new-equals-short | - | new fresh -r=docs
+new-flag-with-value | - | new fresh --agent
+newagy-config-default | - | new fresh
+newagy-flag-overrides | - | new fresh --agent claude
+newbadcfg-root-config | - | new fresh -r docs
+newhook-post-add | - | new fresh -r docs
+newtrust-keeps-keys | - | new fresh --agent agy
+newbadtrust-warns | - | new fresh
+newtab-open-fails | - | new fresh -r docs
+newtab-no-repo | - | new fresh

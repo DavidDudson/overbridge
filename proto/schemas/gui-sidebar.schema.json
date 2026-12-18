@@ -133,6 +133,17 @@
           },
           "type": "array"
         },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StateCard"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The workspace's state machine card; absent from a server that predates it."
+        },
         "turn": {
           "anyOf": [
             {
@@ -153,6 +164,96 @@
         "repos",
         "iceboxed",
         "blocked"
+      ],
+      "type": "object"
+    },
+    "StateCard": {
+      "description": "What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.",
+      "properties": {
+        "chips": {
+          "items": {
+            "$ref": "#/$defs/StateLine"
+          },
+          "type": "array"
+        },
+        "headline": {
+          "$ref": "#/$defs/StateLine"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/StatePending"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "headline",
+        "chips",
+        "pending"
+      ],
+      "type": "object"
+    },
+    "StateLine": {
+      "description": "One drawn item of a workspace's state card: its headline or a chip.",
+      "properties": {
+        "class": {
+          "description": "`pending`, `failure`, `running`, `waiting` or `rest`.",
+          "type": "string"
+        },
+        "color": {
+          "description": "The colour's name.",
+          "type": "string"
+        },
+        "glyph": {
+          "description": "The glyph's name in the pane icon table (a Nerd Font glyph, never an emoji).",
+          "type": "string"
+        },
+        "key": {
+          "description": "The item key, such as `pending.plan`; stable, so a pane can style by it.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "class",
+        "glyph",
+        "color",
+        "text"
+      ],
+      "type": "object"
+    },
+    "StatePending": {
+      "description": "One kind of thing waiting on the user.",
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "`permission`, `question`, `plan-approval`, `request`, `comment-approval`, `review-to-read` or `stuck-failure`.",
+          "type": "string"
+        },
+        "since": {
+          "description": "Epoch ms the first of them appeared.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "count",
+        "since"
       ],
       "type": "object"
     },

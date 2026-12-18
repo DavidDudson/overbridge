@@ -198,7 +198,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// Write `file` through a sibling and a rename, so an agy starting at the same moment never reads half of it.
-fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
     let mut tmp = file.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", std::process::id()));
     let tmp = PathBuf::from(tmp);
@@ -207,7 +207,7 @@ fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, file)
 }
 
-fn pretty(value: &Json) -> String {
+pub(crate) fn pretty(value: &Json) -> String {
     let mut text = serde_json::to_string_pretty(value).unwrap_or_default();
     text.push('\n');
 
@@ -354,7 +354,7 @@ pub fn scaffold_agy(scaffold: &AgyScaffold<'_>, warn: &dyn Fn(&str)) -> io::Resu
 
 /// `path` with every symlink resolved, for a path that may not exist yet: the deepest existing ancestor is resolved and the missing tail
 /// re-appended. None for a dangling symlink on the way, since where a write through it lands is unknown.
-fn real_path(path: &Path) -> Option<PathBuf> {
+pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let mut cur = path.to_path_buf();
 

@@ -30,7 +30,7 @@ import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
@@ -645,13 +645,6 @@ async function runServe({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runNew({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { repo: { type: "string", short: "r", multiple: true }, agent: { type: "string" } });
-  cmd.newWorkspace(positionals[0], values.repo ?? [], undefined, agentFlag(values.agent));
-
-  return 0;
-}
-
 async function runRm({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
 
@@ -800,7 +793,13 @@ async function runUp({ rest }: Ctx): Promise<number> {
     if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
     showTab(cmd.requireWs(positionals[0]!));
   }
-  else cmd.up(!!values.fresh);
+  else {
+    const { upInGui } = await import("./gui-cmd");
+    const opened = values.fresh || defaultMux().inSession() ? undefined : await upInGui();
+
+    if (opened !== undefined) return opened;
+    cmd.up(!!values.fresh);
+  }
 
   return 0;
 }
@@ -1223,7 +1222,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["server", runServer],
   ["serve", runServe],
-  ["new", runNew],
   ["rm", runRm],
   ["local-review-pane", runLocalReviewPane],
   ["status", runStatus],

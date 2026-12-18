@@ -31,6 +31,7 @@ mod icebox;
 mod keys;
 mod layout;
 mod model;
+mod new;
 mod next;
 mod opening;
 mod order;
@@ -50,6 +51,7 @@ use failure::Failure;
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
     &["add"],
+    &["new"],
     &["checkout"],
     &["release"],
     &["cleanup"],
@@ -116,6 +118,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     };
     let done = match words.as_slice() {
         ["add", rest @ ..] => add::run(&mut ctx, rest),
+        ["new", rest @ ..] => new::run(&mut ctx, rest),
         ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),

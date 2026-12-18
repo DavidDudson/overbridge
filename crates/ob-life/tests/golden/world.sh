@@ -112,8 +112,9 @@ YAML
 esac
 
 # add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 (agy) and w7 (admin, zero-comments)
+# (the new variants share them)
 case "${2:-}" in
-  add*)
+  add*|new*)
     for extra in lib docs; do
       git init -q -b main "$root.$extra.src"
       git -C "$root.$extra.src" commit -q --allow-empty -m one
@@ -127,7 +128,7 @@ case "${2:-}" in
       | .workspaces.w7 = {created: "2026-01-06T00:00:00.000Z", repos: {}, admin: {at: "2026-01-06T00:00:00.000Z"}, zeroComments: true}' \
       "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
-    mkdir -p "$root/home"
+    mkdir -p "$root/home" "$root/claude-config"
     ;;
 esac
 case "${2:-}" in
@@ -138,6 +139,15 @@ case "${2:-}" in
   addcfg) printf 'version: 1\ndefaults:\n  ide: zed\n  agent:\n    zero-comments: true\n' > "$root/config.yml" ;;
   addbadcfg) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
   addshell) printf 'shell: nix develop\n' > "$root/w1/app/overbridge.yml" ;;
+  newexists) mkdir -p "$root/w9" ;;
+  newagy) printf 'version: 1\nagent: agy\n' > "$root/config.yml" ;;
+  newbadcfg) printf 'version: 1\nagent: nope\n' > "$root/config.yml" ;;
+  newhook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n' > "$root/config.yml" ;;
+  newtrust)
+    mkdir -p "$root/claude-config" "$(dirname "$root/agy-settings.json")"
+    printf '{"numStartups":3,"projects":{"/x":{"allowedTools":["a"]}}}\n' > "$root/claude-config/.claude.json"
+    printf '{"theme":"dark","trustedWorkspaces":["/x"]}\n' > "$root/agy-settings.json" ;;
+  newbadtrust) mkdir -p "$root/claude-config"; printf '{ not json' > "$root/claude-config/.claude.json" ;;
   addbadrepo) printf '[repos.lib]\nurl = "%s"\n[repos.nourl]\nbranch = "x"\n' "$root.lib.src" >> "$root/repos.toml" ;;
 esac
 

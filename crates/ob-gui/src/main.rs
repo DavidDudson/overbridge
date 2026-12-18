@@ -4,6 +4,7 @@
 //! Environment: `OB_GUI_EXIT` quits after the first presented frame and `OB_GUI_BENCH` prints the time to that
 //! frame on stderr, which is how CI and `just gui-bench` measure startup.
 
+mod controller;
 mod options;
 mod shell;
 mod sidebar;
@@ -15,33 +16,68 @@ use std::path::{Path, PathBuf};
 
 use std::time::Instant;
 
-use ob_gui_api::{Card, Workspaces};
+use ob_gui_api::{Key, Modifiers, WORKSPACE_LIST, Workspaces, action_commands};
+use ob_proto::gui::{Sidebar, Top};
+use serde::de::DeserializeOwned;
 
 use gpui::{App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowOptions, px, size};
 
+use controller::Controller;
 use options::Options;
 use shell::Shell;
 
 const WINDOW_WIDTH: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 700.0;
 
-/// The cards of the sidebar file named by `OB_GUI_SIDEBAR`; none when it is unset or cannot be read.
-fn load_cards() -> Vec<Card> {
-    let Some(path) = std::env::var_os("OB_GUI_SIDEBAR").filter(|path| !path.is_empty()) else {
-        return Vec::new();
-    };
-    match sidebar::load(Path::new(&path)) {
-        Ok(model) => sidebar::cards(&model, None),
-        Err(error) => {
+/// A saved model file named by the environment variable `name`; none when it is unset, or unreadable (said on stderr).
+fn load_model<T: DeserializeOwned>(name: &str) -> Option<T> {
+    let path = std::env::var_os(name).filter(|path| !path.is_empty())?;
+    sidebar::load(Path::new(&path))
+        .map_err(|error| {
             writeln!(
                 std::io::stderr(),
-                "ob-gui: sidebar {}: {error}",
+                "ob-gui: {name} {}: {error}",
                 Path::new(&path).display()
             )
             .unwrap_or_default();
-            Vec::new()
-        }
+        })
+        .ok()
+}
+
+/// The window's key state: the cards of `OB_GUI_SIDEBAR` and the palette commands for the list keys plus the
+/// buttons of `OB_GUI_TOP`.
+fn controller() -> Controller {
+    let cards = load_model::<Sidebar>("OB_GUI_SIDEBAR")
+        .map_or_else(Vec::new, |model| sidebar::cards(&model, None));
+    let mut commands = action_commands(&WORKSPACE_LIST);
+    if let Some(top) = load_model::<Top>("OB_GUI_TOP") {
+        commands.extend(sidebar::buttons(&top));
     }
+    Controller::new(Workspaces::new(cards), commands)
+}
+
+/// Print how long opening the palette and typing a two-letter query takes, then close it again.
+fn report_palette_open(controller: &mut Controller) {
+    let keys = [
+        ("k", Modifiers::CTRL, None),
+        ("r", Modifiers::NONE, Some("r")),
+        ("e", Modifiers::NONE, Some("e")),
+    ];
+    let started = Instant::now();
+    for (name, modifiers, text) in keys {
+        let key = Key {
+            name: name.to_owned(),
+            modifiers,
+        };
+        controller.press(&key, text);
+    }
+    let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+    let escape = Key {
+        name: "escape".to_owned(),
+        modifiers: Modifiers::NONE,
+    };
+    controller.press(&escape, None);
+    writeln!(std::io::stderr(), "palette_open_ms={elapsed:.3}").unwrap_or_default();
 }
 
 fn main() {
@@ -61,7 +97,7 @@ fn main() {
         .unwrap_or_default();
         ob_gui_api::Theme::darcula()
     });
-    let workspaces = Workspaces::new(load_cards());
+    let mut controller = controller();
     if options.report_first_frame {
         writeln!(
             std::io::stderr(),
@@ -69,6 +105,9 @@ fn main() {
             started.elapsed().as_secs_f64() * 1000.0
         )
         .unwrap_or_default();
+    }
+    if options.report_first_frame {
+        report_palette_open(&mut controller);
     }
     gpui_platform::application().run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
@@ -78,7 +117,7 @@ fn main() {
                 ..WindowOptions::default()
             },
             move |_, cx| {
-                cx.new(|_| Shell::new(started, options, theme.clone(), workspaces.clone()))
+                cx.new(|cx| Shell::new(started, options, theme, controller, cx.focus_handle()))
             },
         );
         opened.detach_and_log_err(cx);

@@ -98,6 +98,41 @@ pub struct RepoClaim {
     pub pr: Option<u64>,
 }
 
+/// One drawn item of a workspace's state card: its headline or a chip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateLine {
+    /// The item key, such as `pending.plan`; stable, so a pane can style by it.
+    pub key: String,
+    /// `pending`, `failure`, `running`, `waiting` or `rest`.
+    pub class: String,
+    /// The glyph's name in the pane icon table (a Nerd Font glyph, never an emoji).
+    pub glyph: String,
+    /// The colour's name.
+    pub color: String,
+    pub text: String,
+}
+
+/// One kind of thing waiting on the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StatePending {
+    /// `permission`, `question`, `plan-approval`, `request`, `comment-approval`, `review-to-read` or `stuck-failure`.
+    pub kind: String,
+    pub count: u32,
+    /// Epoch ms the first of them appeared.
+    pub since: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateCard {
+    pub headline: StateLine,
+    pub chips: Vec<StateLine>,
+    pub pending: Vec<StatePending>,
+}
+
 /// One workspace card of the sidebar.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
@@ -108,6 +143,9 @@ pub struct SidebarRow {
     pub repos: Vec<RepoClaim>,
     pub iceboxed: bool,
     pub blocked: bool,
+    /// The workspace's state machine card; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateCard>,
 }
 
 /// `GET /gui/sidebar`: every workspace the sidebar lists, in its order.
@@ -123,6 +161,9 @@ pub struct Agent {
     pub agent: agent::File,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<TurnSummary>,
+    /// The workspace's state machine card; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateCard>,
 }
 
 /// A work item a top-panel link names.
@@ -202,6 +243,9 @@ pub struct Top {
     pub buttons: Vec<TopButton>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The workspace's state machine card; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateCard>,
 }
 
 /// One work item of the worklist.

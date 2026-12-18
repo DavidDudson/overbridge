@@ -36,6 +36,22 @@ fn get(meta: &Path, path: &str) -> Result<Value, ViewError> {
     )
 }
 
+/// The view without its `state` cards, which the golden models of the older fields do not have.
+fn plain(mut view: Value) -> Value {
+    if let Some(rows) = view.get_mut("workspaces").and_then(Value::as_array_mut) {
+        for row in rows {
+            if let Some(fields) = row.as_object_mut() {
+                fields.remove("state");
+            }
+        }
+    }
+    if let Some(fields) = view.as_object_mut() {
+        fields.remove("state");
+    }
+
+    view
+}
+
 fn sidebar_world(meta: &Path) -> Res {
     let input = read_json(&fixture("gui-input").join("gui-sidebar.full.json"))?;
 
@@ -63,9 +79,45 @@ fn the_sidebar_is_built_from_the_state_agent_and_turn_files() -> Res {
     sidebar_world(dir.path())?;
 
     assert_eq!(
-        get(dir.path(), "sidebar").map_err(|err| err.to_string())?,
+        plain(get(dir.path(), "sidebar").map_err(|err| err.to_string())?),
         read_json(&fixture("gui").join("gui-sidebar.full.json"))?
     );
+    Ok(())
+}
+
+#[test]
+fn a_card_headlines_what_waits_on_you_and_chips_the_rest() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path();
+
+    put(meta, "state.json", &json!({
+        "version": 1,
+        "workspaces": {"ws1": {"repos": {}}},
+        "watching": {"o/r#7": {"repo": "r", "slug": "o/r", "branch": "b", "pr": 7, "ws": "ws1"}}
+    }))?;
+    put(meta, "agent/ws1.json", &json!({"state": "waiting", "tool": "ExitPlanMode", "at": NOW}))?;
+    put(meta, "check-queue/9.json", &json!({
+        "pid": 9, "ws": "other", "command": "cargo test", "queuedAtMs": 1, "runningSinceMs": 2
+    }))?;
+    put(meta, "check-queue/10.json", &json!({
+        "pid": 10, "ws": "ws1", "command": "cargo clippy", "queuedAtMs": 3
+    }))?;
+
+    let card = field(&get(meta, "sidebar").map_err(|err| err.to_string())?, "workspaces")?
+        .get(0)
+        .and_then(|row| row.get("state"))
+        .cloned()
+        .ok_or("no card")?;
+    let texts: Vec<&str> = field(&card, "chips")?
+        .as_array()
+        .ok_or("chips")?
+        .iter()
+        .filter_map(|chip| chip.get("text")?.as_str())
+        .collect();
+
+    assert_eq!(field(field(&card, "headline")?, "key")?, "pending.plan");
+    assert_eq!(texts, ["check queued · 2nd", "watching"]);
+    assert_eq!(field(&card, "pending")?[0], json!({"kind": "plan-approval", "count": 1, "since": NOW}));
     Ok(())
 }
 
@@ -289,7 +341,7 @@ fn the_cache_views_are_built_from_the_files_the_panes_read() -> Res {
     put(meta, "prlist-prs.json", &input("gui-prs.full.json")?)?;
 
     assert_eq!(
-        get(meta, "top/ws1").map_err(|err| err.to_string())?,
+        plain(get(meta, "top/ws1").map_err(|err| err.to_string())?),
         model("gui-top.full.json")?
     );
     assert_eq!(
@@ -323,7 +375,7 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
 
     assert_eq!(
         (
-            get(meta, "top/ws1").map_err(|err| err.to_string())?,
+            plain(get(meta, "top/ws1").map_err(|err| err.to_string())?),
             get(meta, "worklist").map_err(|err| err.to_string())?,
             get(meta, "prs/reviews").map_err(|err| err.to_string())?,
             get(meta, "prs/other").map_err(|err| err.to_string()),

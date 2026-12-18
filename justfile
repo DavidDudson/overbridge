@@ -135,6 +135,10 @@ bench-status *args:
 gui-bench *args:
     bun tools/gui-bench.ts {{args}}
 
+# Whether the GUI matches tmux on every blocking row (docs/gui/parity.json); exits 1 while any is open, so the default stays tmux.
+gui-parity:
+    bun tools/gui-parity.ts
+
 # Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
 mcp-rss:
     bun tools/mcp-rss.ts "target/release/ob-mcp"

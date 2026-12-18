@@ -1,6 +1,6 @@
 //! Putting the browser window over the diff slot and taking it away again, through the compositor.
 //!
-//! [`Compositor`] is the port; [`Hyprland`] is the first adapter. It builds one `hyprctl --batch` line and hands it to a
+//! [`Compositor`] is the port; [`Hyprland`] is the first adapter (sway, i3 and X11 are beside it). It builds one `hyprctl --batch` line and hands it to a
 //! [`Runner`], so the commands are tested without a compositor. Windows are found by their class (see
 //! `launch::window_class`), never by title.
 
@@ -37,11 +37,45 @@ pub trait Runner {
 /// The workspace that holds a hidden browser window; nothing shows it.
 const HIDDEN_WORKSPACE: &str = "special:overbridge-browser";
 
-fn plain(name: &str) -> bool {
+pub(crate) fn plain(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
             .all(|part| part.is_ascii_alphanumeric() || matches!(part, '-' | '_' | '.'))
+}
+
+/// Workspace names a compositor reads as a direction or a toggle, not as a name.
+const WORKSPACE_KEYWORDS: &[&str] = &[
+    "next",
+    "prev",
+    "previous",
+    "current",
+    "back_and_forth",
+    "empty",
+    "number",
+];
+
+/// What `show` checks before it runs anything: a plain workspace name and a rectangle with some area.
+pub(crate) fn placeable(workspace: &str, rect: Rect) -> Result<(), CompositorError> {
+    if !plain(workspace) || !not_keyword(workspace) {
+        return Err(CompositorError(format!("not a workspace: {workspace}")));
+    }
+
+    has_area(rect)
+}
+
+/// A slot a window can be put in: compositors refuse or ignore a zero size.
+pub(crate) fn has_area(rect: Rect) -> Result<(), CompositorError> {
+    if rect.width == 0 || rect.height == 0 {
+        return Err(CompositorError("the slot has no area".to_owned()));
+    }
+
+    Ok(())
+}
+
+/// Whether `name` is not a compositor keyword.
+pub(crate) fn not_keyword(name: &str) -> bool {
+    !WORKSPACE_KEYWORDS.contains(&name)
 }
 
 /// The `hyprctl` window selector of a class: a regular expression, so a dot is escaped.
@@ -80,12 +114,16 @@ impl<R: Runner> Compositor for Hyprland<R> {
     fn show(&mut self, class: &str, workspace: &str, rect: Rect) -> Result<(), CompositorError> {
         let window = selector(class)?;
 
-        if !plain(workspace) {
-            return Err(CompositorError(format!("not a workspace: {workspace}")));
-        }
+        placeable(workspace, rect)?;
+
+        let target = if workspace.chars().all(|part| part.is_ascii_digit()) {
+            workspace.to_owned()
+        } else {
+            format!("name:{workspace}")
+        };
 
         self.batch(&[
-            format!("movetoworkspacesilent {workspace},{window}"),
+            format!("movetoworkspacesilent {target},{window}"),
             format!("setfloating {window}"),
             format!(
                 "resizewindowpixel exact {} {},{window}",
