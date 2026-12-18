@@ -25,7 +25,7 @@ beforeAll(() => {
     [
       "#!/bin/sh",
       'echo "CM=${CLAUDE_CODE_EXPERIMENTAL_CODE_MODE-unset} NAME=$OVERBRIDGE_NAME ARGS=$*" >> "$RUNS"',
-      'if [ -n "$ACTION" ] && [ ! -e "$RUNS.acted" ]; then touch "$RUNS.acted"; $CLI_CMD $ACTION > "$RUNS.out" 2>&1; echo "exit=$?" >> "$RUNS.out"; fi',
+      'if [ -n "$ACTION" ] && [ ! -e "$RUNS.acted" ]; then touch "$RUNS.acted"; eval "$CLI_CMD $ACTION" > "$RUNS.out" 2>&1; echo "exit=$?" >> "$RUNS.out"; fi',
       'if [ -n "$EXIT_FIRST" ] && [ ! -e "$RUNS.exited" ]; then touch "$RUNS.exited"; exit 1; fi',
       'if [ -n "$WRAP" ]; then sleep 30 & echo $! >> "$RUNS.pids"; wait; else exec sleep 30; fi',
       "",

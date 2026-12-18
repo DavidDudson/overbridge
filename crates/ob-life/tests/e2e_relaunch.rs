@@ -42,21 +42,23 @@ fn session(server: &Server) -> Res<()> {
 }
 
 fn run(server: &Server, world: &World, words: &[&str]) -> Res<Ran> {
+    run_as(server, world, words, &[])
+}
+
+/// `run` with more environment, such as an agent's identity.
+fn run_as(server: &Server, world: &World, words: &[&str], more: &[(&str, &str)]) -> Res<Ran> {
     let own = fake_self(world)?;
     let home = world.root.join("home").to_string_lossy().into_owned();
 
-    drive(
-        world,
-        None,
-        &args(words),
-        &server.client("ob"),
-        &[
-            ("OVERBRIDGE_SELF", own.as_str()),
-            ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
-            ("HOME", home.as_str()),
-            ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
-        ],
-    )
+    let mut vars = vec![
+        ("OVERBRIDGE_SELF", own.as_str()),
+        ("OVERBRIDGE_NO_AGENT_CHECK", "1"),
+        ("HOME", home.as_str()),
+        ("OVERBRIDGE_HOOK_BIN", "/opt/ob-hook"),
+    ];
+    vars.extend_from_slice(more);
+
+    drive(world, None, &args(words), &server.client("ob"), &vars)
 }
 
 fn state(world: &World) -> Res<Value> {
@@ -161,10 +163,11 @@ fn a_user_only_setting_or_a_bad_pair_is_refused_before_anything_is_written() -> 
         &world,
         &["relaunch", "w1", "--env", "OVERBRIDGE_X=1"],
     )?;
-    let from_agent = run(
+    let from_agent = run_as(
         &server,
         &world,
         &["relaunch", "w1", "--env", "A=1", "--", "--q"],
+        &[("CLAUDECODE", "1")],
     )?;
 
     assert_eq!(
@@ -185,6 +188,31 @@ fn a_user_only_setting_or_a_bad_pair_is_refused_before_anything_is_written() -> 
             .starts_with("overbridge: --env and agent arguments are for the user"),
         "{}",
         from_agent.err
+    );
+    assert_eq!(std::fs::read_to_string(&file)?, before);
+    assert_eq!(windows(&server), ["@root"]);
+
+    Ok(())
+}
+
+#[test]
+fn a_bad_sidebar_width_is_refused_before_the_launch_is_stored() -> Res<()> {
+    let server = Server::start("badwidth");
+    session(&server)?;
+    let world = world("go")?;
+    let file = world.root.join(".overbridge/state.json");
+    let before = std::fs::read_to_string(&file)?;
+
+    std::fs::write(world.root.join("repos.toml"), "[sidebar]\nwidth = 5\n")?;
+
+    let ran = run(&server, &world, &["relaunch", "w1", "--chrome"])?;
+
+    assert_eq!(
+        (ran.code, ran.err.as_str()),
+        (
+            1,
+            "overbridge: repos.toml: sidebar.width must be an integer from 12 to 200"
+        )
     );
     assert_eq!(std::fs::read_to_string(&file)?, before);
     assert_eq!(windows(&server), ["@root"]);

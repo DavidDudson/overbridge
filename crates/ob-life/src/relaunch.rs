@@ -221,6 +221,9 @@ pub(crate) fn relaunch(
     .map_err(|failed| Failure::say(failed.to_string()))?
     .display()
     .to_string();
+    // a repos.toml or agent fault that would fail the tab must fail before the launch settings are stored
+    let prompt = thaw_first_message(opts.prompt);
+    let dir = tab_spec_cwd(ctx, ws, record, &prompt)?;
     let stored = if is_empty_launch(&opts.launch) {
         None
     } else {
@@ -238,8 +241,6 @@ pub(crate) fn relaunch(
 
         Ok(())
     })?;
-    let prompt = thaw_first_message(opts.prompt);
-    let dir = tab_spec_cwd(ctx, ws, record, &prompt)?;
 
     if let Some(supervisor) = launcher
         && signal_supervisor(ctx, ws, supervisor, &prompt, opts.session)

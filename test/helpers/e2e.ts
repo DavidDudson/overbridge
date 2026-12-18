@@ -24,7 +24,7 @@ export const inherited = () => Object.fromEntries(Object.entries(process.env).fi
 export const cliCmd = (): string[] => (process.env.OVERBRIDGE_E2E_BIN ? [process.env.OVERBRIDGE_E2E_BIN] : [process.execPath, CLI]);
 
 /** The same command as one shell word list, for a test that runs the CLI from inside a shell command. */
-export const cliShell = () => cliCmd().join(" ");
+export const cliShell = () => cliCmd().map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
 
 const rustEnv = (): Record<string, string> =>
   process.env.OVERBRIDGE_E2E_BIN
