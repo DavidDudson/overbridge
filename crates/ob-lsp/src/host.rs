@@ -209,6 +209,16 @@ impl<Sp: Spawner> std::fmt::Debug for Host<Sp> {
     }
 }
 
+/// The resident-memory cap of a language's server: its own entry's, else the section's.
+fn rss_cap(section: &LspSection, lang: &str) -> u64 {
+    let size = section
+        .server(lang)
+        .and_then(|entry| entry.max_rss)
+        .unwrap_or(section.max_rss);
+
+    u64::from(size.bytes())
+}
+
 fn text_hash(text: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -294,7 +304,6 @@ impl<Sp: Spawner> Host<Sp> {
     /// Stop what has gone quiet, grown too large or died. Call it on a timer.
     pub fn sweep(&mut self, now: Duration) -> Vec<Event> {
         let timeout = to_std(self.section.idle_timeout);
-        let max_rss = u64::from(self.section.max_rss.bytes());
         let mut events = Vec::new();
         let keys: Vec<Key> = self.running.keys().cloned().collect();
 
@@ -312,7 +321,7 @@ impl<Sp: Spawner> Host<Sp> {
             } else if self
                 .spawner
                 .rss(slot.server.process_id())
-                .is_some_and(|bytes| bytes > max_rss)
+                .is_some_and(|bytes| bytes > rss_cap(&self.section, &key.lang))
             {
                 self.stop_server(&key);
                 EventKind::OverMemory
@@ -456,13 +465,14 @@ impl<Sp: Spawner> Host<Sp> {
             })
             .collect();
         let max = usize::try_from(self.section.max_servers).unwrap_or(usize::MAX);
-        match admit(&candidates, max) {
+        match admit(&candidates, max, self.section.on_full) {
             Admission::Admit => {}
             Admission::Evict(victim) => self.stop_server(&victim),
             Admission::Full => {
-                return Err(Box::new(Answer::Unavailable(
-                    "every server slot is busy".into(),
-                )));
+                return Err(Box::new(Answer::Unavailable(format!(
+                    "the machine-wide limit of {max} language servers is reached (lsp.max-servers); \
+                     refused, nothing was started. Use text search, or retry once a server idles out"
+                ))));
             }
         }
         match self.spawner.spawn(key, &self.section) {
@@ -555,6 +565,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::config::OnFull;
 
     #[derive(Default)]
     struct World {
@@ -630,12 +641,17 @@ mod tests {
     }
 
     fn host(max_servers: u32) -> (Host<Ports>, Arc<World>) {
+        host_with(max_servers, OnFull::Refuse)
+    }
+
+    fn host_with(max_servers: u32, on_full: OnFull) -> (Host<Ports>, Arc<World>) {
         let world = Arc::new(World::default());
         world.may_start.store(true, Ordering::SeqCst);
         world.ready.store(true, Ordering::SeqCst);
         let section = LspSection {
             enabled: true,
             max_servers,
+            on_full,
             ..LspSection::default()
         };
 
@@ -717,7 +733,7 @@ mod tests {
 
     #[test]
     fn a_new_server_evicts_the_least_recently_used_one_at_the_cap() {
-        let (mut pool, world) = host(2);
+        let (mut pool, world) = host_with(2, OnFull::EvictIdle);
         ask(&mut pool, "/a", 1);
         ask(&mut pool, "/b", 2);
         ask(&mut pool, "/a", 3);
@@ -734,12 +750,45 @@ mod tests {
     }
 
     #[test]
+    fn the_cap_refuses_a_new_server_and_touches_no_running_one() {
+        let (mut pool, world) = host(2);
+        ask(&mut pool, "/a", 1);
+        ask(&mut pool, "/b", 2);
+
+        let refused = ask(&mut pool, "/c", 3);
+
+        let Answer::Unavailable(words) = refused else {
+            panic!("{refused:?}")
+        };
+        assert!(words.contains("limit of 2 language servers"), "{words}");
+        assert_eq!(world.spawned.load(Ordering::SeqCst), 2);
+        assert!(!log(&world).contains(&"stop".to_owned()));
+        assert_eq!(pool.keys().len(), 2);
+    }
+
+    #[test]
+    fn a_language_cap_replaces_the_section_cap() {
+        let (mut pool, world) = host(3);
+        pool.section.servers[0].max_rss =
+            Some(ob_units::ByteSize::from(ob_units::Bytes::from(1024)));
+        ask(&mut pool, "/a", 0);
+        world.rss.store(2048, Ordering::SeqCst);
+
+        let events = pool.sweep(secs(1));
+
+        assert_eq!(
+            events.first().map(|event| event.kind),
+            Some(EventKind::OverMemory)
+        );
+    }
+
+    #[test]
     fn sweep_stops_an_idle_server_and_the_next_call_starts_it_again() {
         let (mut pool, world) = host(3);
         ask(&mut pool, "/a", 0);
 
-        let events = pool.sweep(secs(601));
-        ask(&mut pool, "/a", 602);
+        let events = pool.sweep(secs(181));
+        ask(&mut pool, "/a", 182);
 
         assert_eq!(
             events,
