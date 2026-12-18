@@ -1,7 +1,7 @@
 //! `GET /view/<path>` answered in obd (port of `viewRoute` in `src/server.ts`, `viewOf` in `src/gui-views.ts` and `src/gui-views-run.ts`).
 //!
 //! The views `ob_view::read::view` builds (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) are read on a blocking thread from the meta
-//! directory. A view it does not build (`stats`, `review`) is left to the TS server: `answer` returns none.
+//! directory; `stats` and `review` are built by `view_extra`.
 //! An unknown view or workspace is a 404 `{error}`, a state file that does not read a 502 `{error}`.
 
 use std::path::Path;
@@ -9,18 +9,23 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_view::read::{Probe, ViewError, pid_alive, view};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::files::meta_dir;
 use crate::handler::Reply;
+use crate::view_extra;
 
 /// The path prefix of the route.
 pub(crate) const ROUTE_PREFIX: &str = "/view/";
 
 /// The views this port builds.
-const BUILT: [&str; 7] = [
-    "sidebar", "agent", "turns", "requests", "top", "worklist", "prs",
+const BUILT: [&str; 9] = [
+    "sidebar", "agent", "turns", "requests", "top", "worklist", "prs", "stats", "review",
 ];
+
+fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewError> {
+    built.map_err(|err| ViewError::State(err.0))
+}
 
 /// The view reader.
 #[derive(Clone, Debug)]
@@ -64,7 +69,11 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
             alive: &pid_alive,
         };
 
-        view(&meta, &rest, probe)
+        match rest.as_str() {
+            "stats" => extra(view_extra::stats(&meta, probe.now_ms)),
+            "review" => extra(view_extra::review(&meta, SystemTime::now())),
+            _ => view(&meta, &rest, probe),
+        }
     })
     .await
     .ok()?;
@@ -93,6 +102,7 @@ mod tests {
                 view_of("/view/prs/reviews"),
                 view_of("/view/stats"),
                 view_of("/view/review"),
+                view_of("/view/other"),
                 view_of("/status"),
             ],
             [
@@ -101,7 +111,8 @@ mod tests {
                 Some("top/w1"),
                 Some("worklist"),
                 Some("prs/reviews"),
-                None,
+                Some("stats"),
+                Some("review"),
                 None,
                 None
             ]

@@ -96,7 +96,7 @@ ob-sweep = 4
 ob-view = 4
 ob-gui-diff-gpui = 4
 ob-hook = 10
-obd = 20
+obd = 22   # +ob-findings and ob-git: the `stats` and `review` views
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
