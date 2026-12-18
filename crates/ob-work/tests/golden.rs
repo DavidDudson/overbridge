@@ -640,6 +640,9 @@ fn every_route_has_a_golden_case() {
             "status",
             // `sync-main` runs over real git clones in the unit tests of src/sync_main.rs
             "sync-main",
+            // `view` has no TypeScript command: the server served these models. Its inputs and outputs are the frozen
+            // fixtures replayed by crates/ob-view/tests, and the route by the unit test in src/view.rs
+            "view",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

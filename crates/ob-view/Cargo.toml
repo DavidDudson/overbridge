@@ -11,8 +11,11 @@ publish.workspace = true
 
 [dependencies]
 ob-proto = { path = "../ob-proto" }
+ob-request = { path = "../ob-request" }
+ob-turn = { path = "../ob-turn" }
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 ob-testkit = { path = "../ob-testkit" }
