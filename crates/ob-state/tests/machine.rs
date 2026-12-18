@@ -195,49 +195,58 @@ fn a_hook_stop_after_a_failed_check_makes_it_stuck_and_a_new_run_clears_it() -> 
 }
 
 #[test]
-fn a_passing_check_returns_to_the_phase_it_interrupted_and_blocks_phase_changes_meanwhile() {
-    let reviewing = run(&[start(), Event::Phase(PhaseEvent::Set(PhaseSet::MobReview))]);
-    let queued = step(&reviewing, &Event::Check(CheckEvent::Queued { ahead: 0 }), 1).expect("queues");
-    let refused = step(&queued, &Event::Phase(PhaseEvent::Set(PhaseSet::Implementing)), 2).expect_err("in flight");
-    let running = step(&queued, &Event::Check(CheckEvent::Started { group: None }), 2).expect("starts");
-    let passed = step(&running, &Event::Check(CheckEvent::Passed), 3).expect("passes");
+fn a_passing_check_returns_to_the_phase_it_interrupted_and_blocks_phase_changes_meanwhile() -> Result<(), Illegal> {
+    let reviewing = run(&[start(), Event::Phase(PhaseEvent::Set(PhaseSet::MobReview))])?;
+    let queued = step(&reviewing, &Event::Check(CheckEvent::Queued { ahead: 0 }), 1)?;
+    let refused = step(&queued, &Event::Phase(PhaseEvent::Set(PhaseSet::Implementing)), 2);
+    let running = step(&queued, &Event::Check(CheckEvent::Started { group: None }), 2)?;
+    let passed = step(&running, &Event::Check(CheckEvent::Passed), 3)?;
 
-    assert_eq!(refused.reason, "a check is in flight");
+    assert_eq!(refused.err().map(|why| why.reason), Some("a check is in flight"));
     assert_eq!(passed.phase, Phase::MobReview { run: ReviewRun::Running });
+
+    Ok(())
 }
 
 #[test]
-fn a_merged_pr_forgets_its_ci_failure_and_a_pause_forgets_a_stuck_watch() {
-    let merged = run(&[start(), opened(), ci(CiEvent::Failed { failing: vec!["lint".to_owned()] }), gh(GhEvent::Merged)]);
+fn a_merged_pr_forgets_its_ci_failure_and_a_pause_forgets_a_stuck_watch() -> Result<(), Illegal> {
+    let merged = run(&[start(), opened(), ci(CiEvent::Failed { failing: vec!["lint".to_owned()] }), gh(GhEvent::Merged)])?;
     let paused = run(&[
         start(),
         watched(),
         Event::Watch(WatchEvent::Exhausted { what: "conflict".to_owned() }),
         Event::Watch(WatchEvent::Paused),
-    ]);
+    ])?;
 
     assert_eq!((merged.ci, merged.merge), (Ci::None, Merge::Merged));
     assert_eq!((paused.pending.len(), paused.watch), (0, Watch::Paused));
+
+    Ok(())
 }
 
 #[test]
-fn a_watch_failure_that_says_check_failed_is_still_the_watchs_to_clear() {
+fn a_watch_failure_that_says_check_failed_is_still_the_watchs_to_clear() -> Result<(), Illegal> {
     let stuck = run(&[
         start(),
         watched(),
         Event::Watch(WatchEvent::Exhausted { what: "check failed on CI".to_owned() }),
-    ]);
-    let resolved = step(&stuck, &Event::User(UserEvent::Resolved { kind: PendingKind::StuckFailure }), 5);
+    ])?;
+    let resolved = step(&stuck, &Event::User(UserEvent::Resolved { kind: PendingKind::StuckFailure }), 5)?;
 
-    resolved.expect("the watch's own failure resolves");
+    assert_eq!(resolved.pending.len(), 0);
+
+    Ok(())
 }
 
 #[test]
-fn a_repeated_permission_prompt_keeps_its_age() {
-    let first = run(&[start(), Event::Hook(Hook::Blocked { on: Blocker::Permission })]);
-    let again = step(&first, &Event::Hook(Hook::Blocked { on: Blocker::Permission }), 9_999).expect("legal");
+fn a_repeated_permission_prompt_keeps_its_age() -> Result<(), Illegal> {
+    let first = run(&[start(), Event::Hook(Hook::Blocked { on: Blocker::Permission })])?;
+    let again = step(&first, &Event::Hook(Hook::Blocked { on: Blocker::Permission }), 9_999)?;
+    let since = |state: &State| state.pending.get(&PendingKind::Permission).map(|item| item.since);
 
-    assert_eq!(again.pending.get(&PendingKind::Permission).map(|item| item.since), first.pending.get(&PendingKind::Permission).map(|item| item.since));
+    assert_eq!(since(&again), since(&first));
+
+    Ok(())
 }
 
 #[test]
