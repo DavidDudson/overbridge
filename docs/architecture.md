@@ -206,8 +206,7 @@ What each module does and the rules that come with it. Read the entry for a modu
   `up`/`layout`. Any new code that lists workspaces for tabs must skip `isIceboxed`.
   `z` in a sidebar runs `icebox` on its own workspace in a child (`runFreeze`); the Tickets tab's frozen view (`v` in `@work`; `src/frozen.ts` pure rows and
   render, `createFrozenController` in `src/frozen-run.ts`, hosted by `src/worklist-run.ts`) lists iceboxed workspaces from state and `z` runs `thaw` in a child (`runThaw`).
-- `src/relaunch.ts` is `overbridge relaunch`: a handoff, the workspace's `WorkspaceState.launch`, then a restart. `claude()` in
-  `src/commands.ts` supervises the agent (async spawn, one `RELAUNCH_SIGNAL` handler for its life, `<meta>/agent/<ws>.launcher.json`)
+- `src/relaunch.ts` is `overbridge relaunch`: a handoff, the workspace's `WorkspaceState.launch`, then a restart. `overbridge claude` (`crates/ob-life/src/claude.rs`) supervises the agent (async spawn, one `RELAUNCH_SIGNAL` handler for its life, `<meta>/agent/<ws>.launcher.json`)
   and restarts it when that signal arrives with a request file; it stops the agent's whole process tree, since a dev-shell
   `enter` prefix makes the child a wrapper. `OVERBRIDGE_NO_SUPERVISOR` runs the agent plainly (`claude.rs` in Rust). `src/agent-launch.ts` is the pure
   launch settings (state and config import it); `src/agent-supervisor.ts` is the supervisor protocol (files, signal, process tree).

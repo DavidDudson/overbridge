@@ -1,5 +1,4 @@
 //! The process side of `overbridge claude`: one agent child at a time, its process tree, and the signals the supervisor answers
-//! (`runAgent`, `signalTree`, `stopAgent` and `waitTreeGone` of `src/commands.ts`).
 //!
 //! SIGINT is ignored here so Ctrl-C reaches the agent alone (a handler, unlike an ignore, is reset by the child's exec). SIGUSR2 is
 //! `overbridge relaunch`: the agent's tree gets SIGTERM, then SIGKILL after [`RELAUNCH_KILL`]. SIGTERM and SIGHUP close the pane.

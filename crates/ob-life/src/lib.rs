@@ -143,7 +143,13 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let mut ctx = ctx_of(env, io);
 
     if let ["claude", rest @ ..] = words.as_slice() {
-        let done = claude::run(&mut ctx, rest);
+        // no TypeScript `claude` is left to fall back to: an unreadable state is said, and ends the pane with a message
+        let done = claude::run(&mut ctx, rest).map_err(|fault| match fault {
+            Failure::Fallback => {
+                Failure::say("could not read the workspace state to start the agent")
+            }
+            said @ Failure::Message(_) => said,
+        });
 
         return finish(&mut ctx, done);
     }

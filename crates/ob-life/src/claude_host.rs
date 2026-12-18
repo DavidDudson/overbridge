@@ -1,4 +1,4 @@
-//! The pane's side of a hosted session: obd runs the agent, this process shows it (`runHosted` of `src/session-host.ts`).
+//! The pane's side of a hosted session: obd runs the agent, this process shows it.
 //!
 //! Once the host has the session, the keyboard goes to it in raw mode, a resize of the pane reaches it, and closing the pane (SIGHUP
 //! or SIGTERM) asks it to stop the agent. The agent keeps running when this client goes.
@@ -19,7 +19,7 @@ use crate::hosted::{
 };
 use crate::{Ctx, SocketApi};
 
-/// What a pane without a size says, as the TypeScript client fell back to.
+/// What a pane without a size says, the client falls back to.
 const FALLBACK: TermSize = TermSize { rows: 24, cols: 80 };
 const INPUT_CHUNK: usize = 4096;
 

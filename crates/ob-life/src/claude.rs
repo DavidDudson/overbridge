@@ -1,4 +1,4 @@
-//! `overbridge claude <name> [-- claude args]`: the supervisor of an agent's pane (`claude` and `claudeOrchestration` of `src/commands.ts`).
+//! `overbridge claude <name> [-- claude args]`: the supervisor of an agent's pane.
 //!
 //! A workspace's agent runs under obd's session host when one takes it, else here: started again when it exits on its own (resuming its
 //! conversation, backing off when it keeps exiting quickly), started again on `overbridge relaunch`, and ended for good with the
@@ -47,7 +47,7 @@ pub struct OrchestrationLaunch {
 }
 
 /// The first session's args: unless they carry a prompt (a word that is not a flag, or anything after `--`), the orchestrator triages
-/// every open PR as it opens (`firstSessionArgs`).
+/// every open PR as it opens.
 fn first_session_args(tab: &str, extra: &[String]) -> Vec<String> {
     let has_prompt = extra
         .iter()
@@ -62,7 +62,7 @@ fn first_session_args(tab: &str, extra: &[String]) -> Vec<String> {
     args
 }
 
-/// The orchestrator's `claude` argv: its settings (hooks and guard) and its brief appended to the system prompt (`orchestrationArgs`).
+/// The orchestrator's `claude` argv: its settings (hooks and guard) and its brief appended to the system prompt.
 fn orchestration_args(settings: &str, mcp: &str, prompt: &str, extra: &[String]) -> Vec<String> {
     [
         "claude",
@@ -97,7 +97,7 @@ fn io_failure(fault: &std::io::Error) -> Failure {
 fn launch_of(
     ctx: &mut Ctx<'_>,
     tab: &str,
-    extra: &[String],
+    first: Vec<String>,
     inherited: &Vars,
 ) -> Result<OrchestrationLaunch, Failure> {
     let root = ctx.env.root.clone();
@@ -116,7 +116,6 @@ fn launch_of(
     env.insert("OVERBRIDGE_NAME".to_owned(), String::new());
     env.insert(ORCHESTRATION_ENV.to_owned(), tab.to_owned());
     env.insert("OVERBRIDGE_ROOT".to_owned(), root.display().to_string());
-    let first = first_session_args(tab, extra);
     let files = SiteFiles::of(ctx);
     let site = files.site(&root, &root);
     let warned = RefCell::new(Vec::new());
@@ -145,7 +144,7 @@ fn launch_of(
 
 /// What starts the orchestration tab `tab`'s Claude with `extra`.
 ///
-/// It is the launch `overbridge claude` makes (`firstSessionArgs`, `scaffoldOrchestration` and `orchestrationArgs`), for tests and for a
+/// It is the launch `overbridge claude` makes, for tests and for a
 /// caller that runs it itself.
 ///
 /// # Errors
@@ -157,7 +156,13 @@ pub fn orchestration_launch(
     extra: &[String],
     inherited: &Vars,
 ) -> Result<OrchestrationLaunch, InvocationError> {
-    launch_of(&mut ctx_of(env, io), tab, extra, inherited).map_err(InvocationError::of)
+    launch_of(
+        &mut ctx_of(env, io),
+        tab,
+        first_session_args(tab, extra),
+        inherited,
+    )
+    .map_err(InvocationError::of)
 }
 
 /// Whether the agent ended on a signal that closes its tab or workspace.
@@ -170,12 +175,12 @@ fn stopped(signal: Option<&str>) -> bool {
 fn orchestrate(ctx: &mut Ctx<'_>, tab: &str, extra: &[String]) -> Result<i32, Failure> {
     let inherited = process_env();
     let mut sup = Supervisor::new().map_err(|fault| io_failure(&fault))?;
-    let mut wanted = extra.to_vec();
+    let mut wanted = first_session_args(tab, extra);
     let mut streak = 0;
 
     loop {
         let started = Instant::now();
-        let launch = launch_of(ctx, tab, &wanted, &inherited)?;
+        let launch = launch_of(ctx, tab, wanted, &inherited)?;
         let cwd = ctx.env.root.clone();
         let run = Run {
             cmd: &launch.argv,
@@ -354,7 +359,8 @@ fn supervise(ctx: &mut Ctx<'_>, ws: &str, extra: &[String]) -> Result<i32, Failu
 
     loop {
         let started = Instant::now();
-        let args = launch_args(&wanted, resumable(ctx, ws)?, extra);
+        // a state file that cannot be read right now must not end the supervisor: start without resuming
+        let args = launch_args(&wanted, resumable(ctx, ws).unwrap_or(false), extra);
         let ran = match start(ctx, ws, &args, &inherited, &mut sup) {
             Ok(Outcome::Closed(code)) => return Ok(code),
             Ok(Outcome::Ran(ran)) => ran,

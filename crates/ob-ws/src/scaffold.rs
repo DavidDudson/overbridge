@@ -293,7 +293,7 @@ pub fn scaffold_plugins(
     Ok(file)
 }
 
-/// (Re)write the settings an orchestration tab's Claude loads with `--settings` and return their path (`scaffoldOrchestration`).
+/// (Re)write the settings an orchestration tab's Claude loads with `--settings` and return their path.
 ///
 /// They hold the agent-state hooks and the guard, which sees `OVERBRIDGE_TAB` and applies the orchestrator's allow list. They live in
 /// the meta folder, so no Claude starting in a folder picks them up. Idempotent.

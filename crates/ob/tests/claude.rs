@@ -1,5 +1,5 @@
-//! `ob claude` against fake `claude` scripts on a real workspace root (a git worktree folder, the state file and the agent record the
-//! hooks keep): the supervisor's loop, relaunch, closing the pane, the orchestrator's tab, and a run on the tty of a real tmux pane.
+//! `ob claude` against fake `claude` scripts on a real workspace root (a git repo, the state file and the agent record the hooks keep):
+//! the supervisor's loop, relaunch, closing the pane, and the orchestrator's tab.
 
 use std::error::Error;
 use std::os::unix::fs::PermissionsExt as _;
@@ -44,7 +44,7 @@ fn world(body: &str) -> Res<World> {
         r#"{"version":1,"workspaces":{"w1":{"created":"2026-01-01T00:00:00.000Z","repos":{"app":{}}}}}"#,
     )?;
     let script = format!(
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {ctl}/runs\nprintf '%s\\n' \"$OVERBRIDGE_NAME\" >> {ctl}/names\nn=$(wc -l < {ctl}/runs | tr -d ' ')\n{body}\n",
+        "#!/bin/sh\nprintf '%s\\n@@run@@\\n' \"$*\" >> {ctl}/runs\nprintf '%s\\n' \"$OVERBRIDGE_NAME\" >> {ctl}/names\nn=$(grep -c '^@@run@@$' {ctl}/runs)\n{body}\n",
         ctl = ctl.display(),
     );
     let claude = bin.join("claude");
@@ -94,9 +94,13 @@ impl World {
 
     /// `ob claude <words>` in the background, with this world's environment alone.
     fn ob(&self, extra: &[(&'static str, &str)], words: &[&str]) -> Res<Child> {
+        self.start("w1", extra, words)
+    }
+
+    fn start(&self, name: &str, extra: &[(&'static str, &str)], words: &[&str]) -> Res<Child> {
         Ok(Command::new(env!("CARGO_BIN_EXE_ob"))
             .arg("claude")
-            .arg("w1")
+            .arg(name)
             .args(words)
             .env_clear()
             .envs(self.vars(extra))
@@ -109,7 +113,8 @@ impl World {
     fn runs(&self) -> Vec<String> {
         std::fs::read_to_string(self.ctl.join("runs"))
             .unwrap_or_default()
-            .lines()
+            .split("@@run@@\n")
+            .filter(|run| !run.is_empty())
             .map(str::to_owned)
             .collect()
     }
@@ -266,9 +271,47 @@ fn a_relaunch_request_starts_the_agent_again_at_once() -> Res<()> {
     assert_eq!((code, runs.len()), (5, 2), "{said}");
     assert!(
         runs.get(1)
-            .is_some_and(|args| args.ends_with("-- carry on")),
+            .is_some_and(|args| args.trim_end().ends_with("-- carry on")),
         "{runs:?}"
     );
+
+    Ok(())
+}
+
+#[test]
+fn the_orchestrator_triages_once_then_starts_fresh_sessions_until_it_is_closed() -> Res<()> {
+    let world = world("if [ \"$n\" -eq 1 ]; then exit 0; fi\nsleep 300")?;
+    let child = world.start("@root", &[], &[])?;
+    let pid = child.id();
+
+    wait_for(|| (world.runs().len() == 2).then_some(()))?;
+    signal("TERM", pid)?;
+    let (code, said) = finish(child)?;
+    let runs = world.runs();
+
+    assert_eq!(code, 143, "{said}");
+    assert!(
+        runs.first()
+            .is_some_and(|args| args.trim_end().ends_with("Then stop."))
+    );
+    assert!(
+        runs.get(1)
+            .is_some_and(|args| !args.trim_end().ends_with("Then stop."))
+    );
+    assert!(
+        said.contains("@root: claude exited; starting a fresh session"),
+        "{said}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_hang_up_of_the_orchestrators_claude_ends_its_loop() -> Res<()> {
+    let world = world("kill -HUP $$")?;
+    let (code, said) = finish(world.start("@root", &[], &[])?)?;
+
+    assert_eq!((code, world.runs().len()), (1, 1), "{said}");
 
     Ok(())
 }
