@@ -6,7 +6,7 @@ import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { block, blockCallerRefusal } from "./block";
-import { icebox, thaw } from "./icebox";
+import { icebox } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
 import { SessionMode } from "./agent-supervisor";
 import { currentCaller, relaunch, switchModel } from "./relaunch";
@@ -771,15 +771,6 @@ async function runUp({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runTab({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prompt: { type: "string" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge tab <name> [--prompt text]");
-  showTab(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
-
-  return 0;
-}
-
 async function runIcebox({ rest }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { prune: { type: "boolean" }, "drop-worktree": { type: "boolean" } });
 
@@ -878,15 +869,6 @@ async function runBlock({ rest }: Ctx): Promise<number> {
 
   const handoff = await block(ws!, cmd.requireWs(values.on!));
   console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
-
-  return 0;
-}
-
-async function runThaw({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prompt: { type: "string" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge thaw <name> [--prompt text]");
-  thaw(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
 
   return 0;
 }
@@ -1190,13 +1172,11 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["artifacts", runArtifacts],
   ["gh", runGh],
   ["up", runUp],
-  ["tab", runTab],
   ["icebox", runIcebox],
   ["watch", runWatch],
   ["relaunch", runRelaunch],
   ["model", runModel],
   ["block", runBlock],
-  ["thaw", runThaw],
   ["start", runStart],
   ["claude", runClaude],
   ["shell", runShell],
