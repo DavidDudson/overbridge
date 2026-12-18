@@ -30,7 +30,7 @@ pub use brief::{
 pub use file_links::{Ide, file_link_section};
 pub use handoff::{Handoff, Reason, Row, THAW_PROMPT, render, stamp, thaw_first_message, write};
 pub use hooks::{Hook, HookContext, Report, Sinks, Site, repo_config, run};
-pub use item::item_id_of;
+pub use item::{is_jira_key, is_owner_repo, item_id_of};
 pub use keep::{
     Conversation, Plan, REOPEN_COOLDOWN_MS, Reopen, agent_command, ensure_agent_pane, find_pane,
     pane_title, placement, plan_reopen,

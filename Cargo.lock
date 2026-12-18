@@ -2529,6 +2529,7 @@ dependencies = [
  "ob-spawn",
  "ob-view",
  "ob-watch",
+ "ob-ws",
  "pretty_assertions",
  "regex",
  "regress",
