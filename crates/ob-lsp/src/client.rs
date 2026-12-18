@@ -103,6 +103,11 @@ impl Client {
         self.child.id()
     }
 
+    /// Whether the process still runs.
+    pub fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
     /// Where the server is in its start.
     #[must_use]
     pub const fn readiness(&self) -> Readiness {

@@ -8,6 +8,8 @@
 mod client;
 pub mod config;
 mod frame;
+pub mod host;
+pub mod policy;
 mod ready;
 
 pub use client::{Client, ClientError, file_uri};
