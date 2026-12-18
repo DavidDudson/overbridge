@@ -19,6 +19,7 @@ pub(crate) struct World {
 /// What one run printed.
 pub(crate) struct Ran {
     pub(crate) code: i32,
+    #[allow(dead_code, reason = "only some test binaries read the output")]
     pub(crate) out: String,
     pub(crate) err: String,
 }

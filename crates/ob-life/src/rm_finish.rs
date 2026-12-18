@@ -120,7 +120,8 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
     };
 
     remove_workspace(env, ws, kill, &mut io)?;
-    record_cleanup(
+    // the workspace is gone, so a log that cannot be written must not turn the removal into a failure
+    drop(record_cleanup(
         &meta,
         &CleanupRecord {
             ws: ws.to_owned(),
@@ -131,7 +132,9 @@ fn attempt(ctx: &mut Ctx<'_>, job: &Job<'_>) -> Result<(), RemoveError> {
             stage: stage.map(str::to_owned),
             pr: fate.map(str::to_owned),
         },
-    )
+    ));
+
+    Ok(())
 }
 
 /// Bring `ws` back after a failed removal: no longer removing, the error on its card, its tab reopened (`restore`).

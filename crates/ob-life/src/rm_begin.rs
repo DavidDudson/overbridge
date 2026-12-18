@@ -261,7 +261,8 @@ pub fn begin_removal(
     let pid = match (io.spawn)(ws) {
         Ok(pid) => pid,
         Err(why) => {
-            record_worker(env, ws, None)?;
+            // the spawn error is what the caller needs; a mark that stays is cleared by the removal grace period
+            drop(record_worker(env, ws, None));
 
             return Err(failed(why.0));
         }
