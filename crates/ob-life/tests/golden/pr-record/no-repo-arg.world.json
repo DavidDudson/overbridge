@@ -1,0 +1,30 @@
+{
+ "ws": "w1",
+ "args": [],
+ "state": {
+  "version": 1,
+  "workspaces": {
+   "w1": {
+    "repos": {
+     "app": {
+      "branch": "feat/x"
+     },
+     "lib": {
+      "branch": "feat/y"
+     },
+     "bare": {}
+    }
+   }
+  }
+ },
+ "catalog": {},
+ "heads": {
+  "w1/app": "feat/x",
+  "w1/lib": "feat/y"
+ },
+ "prs": {
+  "feat/x": 7,
+  "feat/y": 9
+ },
+ "catalogJson": {}
+}

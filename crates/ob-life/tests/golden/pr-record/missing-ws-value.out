@@ -1,0 +1,17 @@
+exit 1
+--- err
+overbridge: Option '--ws <value>' argument missing
+--- out
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    }
+  }
+}

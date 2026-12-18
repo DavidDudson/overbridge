@@ -1,0 +1,35 @@
+{
+ "ws": "w1",
+ "args": [
+  "app"
+ ],
+ "state": {
+  "version": 1,
+  "workspaces": {
+   "w1": {
+    "repos": {
+     "app": {
+      "branch": "feat/a"
+     }
+    }
+   }
+  }
+ },
+ "catalog": {
+  "app": [
+   [
+    "feat/a",
+    "feat/b"
+   ]
+  ]
+ },
+ "heads": {
+  "w1/app": "other"
+ },
+ "prs": {
+  "feat/a": 3
+ },
+ "catalogJson": {
+  "app": "{\"stacks\":[{\"number\":10,\"trunk\":{\"branch\":\"main\"},\"branches\":[{\"branch\":\"feat/a\"},{\"branch\":\"feat/b\"}]}]}"
+ }
+}

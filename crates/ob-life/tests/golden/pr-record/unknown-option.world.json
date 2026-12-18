@@ -1,0 +1,27 @@
+{
+ "ws": "w1",
+ "args": [
+  "app",
+  "--bogus"
+ ],
+ "state": {
+  "version": 1,
+  "workspaces": {
+   "w1": {
+    "repos": {
+     "app": {
+      "branch": "feat/x"
+     }
+    }
+   }
+  }
+ },
+ "catalog": {},
+ "heads": {
+  "w1/app": "feat/x"
+ },
+ "prs": {
+  "feat/x": 7
+ },
+ "catalogJson": {}
+}

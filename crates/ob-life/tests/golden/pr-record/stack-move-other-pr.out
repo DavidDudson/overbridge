@@ -1,0 +1,25 @@
+exit 1
+--- err
+overbridge: app stack (main) <- feat/a <- feat/b overlaps a claim by workspace w2
+--- out
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {
+          "branch": "feat/a"
+        }
+      }
+    },
+    "w2": {
+      "repos": {
+        "app": {
+          "branch": "zzz",
+          "pr": 8
+        }
+      }
+    }
+  }
+}

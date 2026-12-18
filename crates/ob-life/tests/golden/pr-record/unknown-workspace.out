@@ -1,0 +1,17 @@
+exit 1
+--- err
+overbridge: no workspace 'ghost'
+--- out
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    }
+  }
+}
