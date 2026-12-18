@@ -1,4 +1,6 @@
-//! The webhook receiver's decisions, pure over injected time and effects: verify the HMAC, refuse a replayed delivery, turn an
+//! The webhook receiver's decisions, pure over injected time and effects.
+//!
+//! Verify the HMAC, refuse a replayed delivery, turn an
 //! event into a hint (which PRs of which repo moved). Port of `src/webhook.ts`; `proto/fixtures/webhook/cases.json`, recorded
 //! from that file, is what `tests/webhook_golden.rs` replays.
 
@@ -329,7 +331,9 @@ pub fn decide(
     handled(reply(202, "accepted"), item)
 }
 
-/// Collapses a burst of events into one watch wake: after `delay_ms`, and never closer than `min_gap_ms` to the last. The timer
+/// Collapses a burst of events into one watch wake: after `delay_ms`, and never closer than `min_gap_ms` to the last.
+///
+/// The timer
 /// is the caller's: `poke` says how long to wait (or that a wake is already waiting), `fired` records that it went off.
 #[derive(Debug, Clone, Copy)]
 pub struct WakeBatcher {

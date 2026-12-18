@@ -12,6 +12,10 @@ pub struct MetaDir(PathBuf);
 
 impl MetaDir {
     /// The meta folder of `root`, first renaming the pre-rename `.ws` folder in place if only that exists.
+    ///
+    /// # Errors
+    ///
+    /// [`FsError::Io`] when the legacy folder cannot be renamed.
     pub fn open(root: &Path) -> Result<Self, FsError> {
         let dir = root.join(".overbridge");
         let legacy = root.join(".ws");

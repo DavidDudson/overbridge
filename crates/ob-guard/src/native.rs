@@ -1,5 +1,6 @@
-//! The guard's `native-tools` rule: an `overbridge` call in Bash that has a native tool is refused or advised, naming the tool call that
-//! replaces it, from the table in `proto/native-tools.json` (edited by hand).
+//! The guard's `native-tools` rule: an `overbridge` call in Bash that has a native tool is refused or advised.
+//!
+//! The verdict names the tool call that replaces it, from the table in `proto/native-tools.json` (edited by hand).
 
 use std::sync::LazyLock;
 

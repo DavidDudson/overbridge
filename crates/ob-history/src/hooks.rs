@@ -344,6 +344,10 @@ struct Json<'a> {
 }
 
 /// What `overbridge history --by hooks` prints. `since` is epoch ms (0 for no window).
+///
+/// # Errors
+///
+/// Returns an error when the JSON report cannot be serialised.
 pub fn report(
     meta: &Path,
     ws: Option<&str>,

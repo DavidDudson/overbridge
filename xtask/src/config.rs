@@ -111,6 +111,9 @@ fn parse<T: for<'de> Deserialize<'de>>(path: &str, text: &str) -> Result<T, Xtas
 
 impl ArchConfig {
     /// Parses `arch/arch.toml`.
+    ///
+    /// # Errors
+    /// [`XtaskError::Toml`] when `text` is not valid TOML for the arch config.
     pub fn parse(path: &str, text: &str) -> Result<Self, XtaskError> {
         parse(path, text)
     }
@@ -118,6 +121,9 @@ impl ArchConfig {
 
 impl ExpectBudget {
     /// Parses `arch/expect-budget.toml`.
+    ///
+    /// # Errors
+    /// [`XtaskError::Toml`] when `text` is not valid TOML for the expect budget.
     pub fn parse(path: &str, text: &str) -> Result<Self, XtaskError> {
         parse(path, text)
     }

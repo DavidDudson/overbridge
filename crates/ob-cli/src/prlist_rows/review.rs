@@ -362,6 +362,10 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
 }
 
 /// `rowsFromReviews`: rows from one review search's reply.
+///
+/// # Errors
+///
+/// Returns [`Bad::Unsupported`] when the reply is not JSON or a node is not shaped as TypeScript expects, and [`Bad::Error`] when a row cannot be built.
 pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
     let Ok(body) = serde_json::from_str::<Value>(out) else {
         return Err(Bad::Unsupported);

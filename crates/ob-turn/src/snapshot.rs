@@ -1,4 +1,6 @@
-//! The turn's trees. On `UserPromptSubmit` each repo worktree of the workspace is written as a tree object (tracked and
+//! The turn's trees.
+//!
+//! On `UserPromptSubmit` each repo worktree of the workspace is written as a tree object (tracked and
 //! untracked files, ignored ones left out) through a throwaway index, so the repo's own index is never touched; on `Stop`
 //! the same is done again and the turn is closed in the ring. Port of `src/turn-snapshot.ts`.
 
@@ -170,6 +172,10 @@ fn trees_value(trees: &Trees) -> Value {
 }
 
 /// Record every repo's tree as the start of a turn at epoch ms `started.0` for the prompt `started.1`; repos where git fails are left out, so a turn diff never guesses.
+///
+/// # Errors
+///
+/// The I/O error when the previous snapshot cannot be removed or the snapshot or ring cannot be written.
 pub fn snapshot_turn(
     meta: &Path,
     ws_dir: &Path,
@@ -216,6 +222,10 @@ fn remove(file: &Path) -> io::Result<()> {
 }
 
 /// The turn stopped: record each repo's tree now as the newest turn's end, so its panel diffs exactly start to end.
+///
+/// # Errors
+///
+/// The I/O error when the ring or a cached diff cannot be written.
 pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io::Result<()> {
     if options.disabled {
         return Ok(());

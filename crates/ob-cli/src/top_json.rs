@@ -1,5 +1,6 @@
-//! JSON that keeps key order and prints as `JSON.stringify(v, null, 2)` does, for files TypeScript wrote and Rust must rewrite
-//! byte for byte. Anything JavaScript would print differently (a float, a big or negative-zero integer, a duplicate or
+//! JSON that keeps key order and prints as `JSON.stringify(v, null, 2)` does.
+//!
+//! It serves files TypeScript wrote and Rust must rewrite byte for byte. Anything JavaScript would print differently (a float, a big or negative-zero integer, a duplicate or
 //! index-like key, a lone surrogate) does not parse, so the caller leaves the command to TypeScript.
 
 /// How deep a value may nest before it is left to TypeScript.

@@ -230,6 +230,11 @@ pub fn turn_at(ring: &[RingTurn], ms: f64) -> Option<&RingTurn> {
         .find(|text| text.at <= ms + TURN_CLOCK_SKEW_MS)
 }
 
+/// Write the turn `ring` for workspace `ws`.
+///
+/// # Errors
+///
+/// The I/O error when the folder cannot be created or the file cannot be written.
 pub fn write_ring(meta: &Path, ws: &str, ring: &[RingTurn]) -> std::io::Result<()> {
     fs::create_dir_all(meta.join("turn"))?;
 

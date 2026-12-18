@@ -1,4 +1,6 @@
-//! The `/session` routes of the agent session host, with no socket in sight: which call a request is, the bodies, and
+//! The `/session` routes of the agent session host, with no socket in sight.
+//!
+//! Which call a request is, the bodies, and
 //! the attach frames. A client reads `GET /session/<id>/attach` as frames of `tag (1 byte) | length (u32 big endian) | payload`.
 
 use std::collections::BTreeMap;
@@ -87,7 +89,9 @@ pub fn exit_json(info: &ExitInfo) -> Value {
     json!({ "code": info.code, "signal": info.signal })
 }
 
-/// How a supervised session is started again after it exits. The argv of a start is `head + extra + tail`: `extra` is the
+/// How a supervised session is started again after it exits.
+///
+/// The argv of a start is `head + extra + tail`: `extra` is the
 /// part the supervisor changes (`--continue`, a relaunch prompt), as in `agentInvocation` of `src/commands.ts`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Supervise {

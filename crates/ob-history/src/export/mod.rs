@@ -882,7 +882,9 @@ fn last_turn_at(all: &[Record]) -> Option<f64> {
         .reduce(f64::max)
 }
 
-/// The idle days of a workspace and whether it is an icebox candidate: from its last turn (or, with none, its creation) in the whole history,
+/// The idle days of a workspace and whether it is an icebox candidate.
+///
+/// It counts from its last turn (or, with none, its creation) in the whole history,
 /// not the window, so a window with no turns is not an idle workspace.
 #[must_use]
 pub fn idle_of(

@@ -42,7 +42,13 @@ fn marker_path(meta: &Path, key: &str) -> PathBuf {
     meta.join("agent").join(format!("{key}.mcp"))
 }
 
-/// Record that this session's tool server (process `pid`) is up. The guard bans the CLI in Bash only while a marker names a live server.
+/// Record that this session's tool server (process `pid`) is up.
+///
+/// The guard bans the CLI in Bash only while a marker names a live server.
+///
+/// # Errors
+///
+/// Returns the I/O error when the marker directory or file cannot be written.
 pub fn write_marker(meta: &Path, key: &str, pid: u32) -> io::Result<()> {
     let path = marker_path(meta, key);
 
@@ -89,6 +95,11 @@ fn env_text(key: &str) -> Option<String> {
 }
 
 /// Serve stdin to stdout as this process's caller, running each call through `exec` until stdin closes.
+///
+/// # Errors
+///
+/// Returns a message when the embedded tool table does not load, the marker cannot be written, or reading stdin or
+/// writing stdout fails.
 pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
     let table = Table::embedded()?;
     let server = Server::new(table, exec, Box::new(FileSpill::from_env()));
@@ -117,6 +128,10 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
 }
 
 /// `run_stdio` with the CLI run as a child process.
+///
+/// # Errors
+///
+/// Returns the same errors as `run_stdio`.
 pub fn run_child() -> Result<(), String> {
     let child = Box::new(ChildExec::new(ts_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());

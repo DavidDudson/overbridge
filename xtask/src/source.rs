@@ -33,6 +33,9 @@ impl SourceFile {
     }
 
     /// Parses `text`; a syntax error comes back as a `parse-error` violation.
+    ///
+    /// # Errors
+    /// A `parse-error` [`Violation`] at the line of the syntax error when `text` is not valid Rust.
     pub fn parse(path: &str, text: &str) -> Result<Self, Violation> {
         match syn::parse_file(text) {
             Ok(ast) => Ok(Self {

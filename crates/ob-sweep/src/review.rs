@@ -199,13 +199,29 @@ pub fn refresh_prompt(head: &str, pr: u64) -> String {
 
 /// What one review tick does in the world.
 pub trait ReviewPort {
-    /// Create the workspace on the PR's branch and start its agent with `prompt`; fails when it cannot, having undone what it did.
+    /// Create the workspace on the PR's branch and start its agent with `prompt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the workspace or its agent cannot be started, having undone what it did.
     fn open(&self, open: &ReviewOpen, prompt: &str) -> Result<(), PortError>;
     /// Tell a running environment's agent `prompt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the agent cannot be told.
     fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError>;
     /// Record that `ws` is preparing feedback for PR head `head`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the record cannot be written.
     fn mark_preparing(&self, ws: &str, head: &str) -> Result<(), PortError>;
     /// Start removing `ws`; the refusal, or none once it is under way.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the removal cannot be started.
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError>;
     /// The tab in view.
     fn focused(&self) -> Option<String>;

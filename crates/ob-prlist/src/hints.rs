@@ -43,7 +43,9 @@ fn young_hint(line: &str, now: u64) -> bool {
     repo && at.is_some_and(|at| now.saturating_sub(at) <= HINT_MAX_AGE_MS)
 }
 
-/// Take the hints the webhook receiver appended and count the young ones, those left from an earlier take included. The live
+/// Take the hints the webhook receiver appended and count the young ones.
+///
+/// Those left from an earlier take are included. The live
 /// file is renamed first, so a hint appended meanwhile lands in a fresh file and none is lost or read twice; the taken file
 /// stays until [`drop_hints`].
 #[must_use]

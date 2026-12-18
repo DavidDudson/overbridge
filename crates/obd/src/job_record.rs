@@ -1,4 +1,6 @@
-//! Job cost records for the passes obd runs: each pass appends one `JobRecord` tagged `impl: "rust"` to
+//! Job cost records for the passes obd runs.
+//!
+//! Each pass appends one `JobRecord` tagged `impl: "rust"` to
 //! `<meta>/job-history/server.jsonl`. The row, the append and the counters are shared with `ob` (`ob-job`, `ob-meter`).
 
 use ob_proto::history::JobRecord;

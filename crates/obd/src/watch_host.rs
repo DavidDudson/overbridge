@@ -1,4 +1,6 @@
-//! What the watch tick reads from the host for one workspace, ported from the TS `watch effect` reads: whether every
+//! What the watch tick reads from the host for one workspace, ported from the TS `watch effect` reads.
+//!
+//! That is whether every
 //! claimed worktree holds nothing unsaved (`gitClean` in `src/top.ts`, with `isDirty`, `hasUnpushed`, `hasStash` of `src/git.ts`), and the multiplexer facts
 //! of `watchFacts` (`inSession`, `focused`, `hasAgentPane`). The git commands run through `ob_mux::Exec`, so tests see the command lines
 //! without a repo.
@@ -117,7 +119,9 @@ fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
     })
 }
 
-/// `gitClean` of `src/top.ts`: no claimed repo holds uncommitted changes, unpushed commits or a stash. A claim whose
+/// `gitClean` of `src/top.ts`: no claimed repo holds uncommitted changes, unpushed commits or a stash.
+///
+/// A claim whose
 /// worktree is missing has nothing to lose. Checks run in the TS order and stop at the first unsaved repo.
 #[must_use]
 pub fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {

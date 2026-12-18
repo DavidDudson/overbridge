@@ -1,4 +1,6 @@
-//! The tool table: every row of the removed `src/native-tools.ts` with the failure hints and example values, frozen into `proto/mcp-tools.json`
+//! The tool table: every row of the removed `src/native-tools.ts` with the failure hints and example values.
+//!
+//! It is frozen into `proto/mcp-tools.json`
 //! (hand-edited since) and embedded here, so the two servers list the same tools.
 
 use std::collections::HashMap;
@@ -121,6 +123,10 @@ struct Raw {
 
 impl Table {
     /// Read a table from its JSON text.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the text is not a valid table or a hint pattern does not compile.
     pub fn parse(text: &str) -> Result<Self, String> {
         let raw: Raw = serde_json::from_str(text).map_err(|err| format!("tool table: {err}"))?;
         let mut hints = Vec::new();
@@ -145,6 +151,10 @@ impl Table {
     }
 
     /// The table this build was made with.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as `parse` when the embedded table is invalid.
     pub fn embedded() -> Result<Self, String> {
         Self::parse(include_str!("../../../proto/mcp-tools.json"))
     }

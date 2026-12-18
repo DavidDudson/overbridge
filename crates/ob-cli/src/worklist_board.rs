@@ -214,6 +214,10 @@ pub fn key_of(repo: &str, id: &str) -> String {
 }
 
 /// `String(n)` of a JSON integer JavaScript holds exactly.
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is absent, not an integer or beyond 2^53.
 pub fn id_of(value: Option<&Value>) -> Result<String, Fail> {
     value
         .and_then(Value::as_i64)
@@ -223,6 +227,10 @@ pub fn id_of(value: Option<&Value>) -> Result<String, Fail> {
 }
 
 /// An optional string: absent and null are none, another type is not judged here.
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is neither absent, null nor a string.
 pub fn opt_str(value: Option<&Value>) -> Result<Option<String>, Fail> {
     match value {
         None | Some(Value::Null) => Ok(None),
@@ -232,6 +240,10 @@ pub fn opt_str(value: Option<&Value>) -> Result<Option<String>, Fail> {
 }
 
 /// An optional list of strings; absent and null are empty.
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is not an array or an item is not a string.
 pub fn str_list(value: Option<&Value>) -> Result<Vec<String>, Fail> {
     match value {
         None | Some(Value::Null) => Ok(Vec::new()),
@@ -244,6 +256,10 @@ pub fn str_list(value: Option<&Value>) -> Result<Vec<String>, Fail> {
 }
 
 /// An object member that must be an object (or absent or null).
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is another type.
 pub fn opt_obj(value: Option<&Value>) -> Result<Option<&Map<String, Value>>, Fail> {
     match value {
         None | Some(Value::Null) => Ok(None),
@@ -514,6 +530,10 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
 }
 
 /// `githubRows`: open issues of `slug` as work rows of `repo`.
+///
+/// # Errors
+///
+/// Returns [`Fail::Failed`] with the `gh` failure text when a query fails, and [`Fail::Unsupported`] when a reply is not shaped as TypeScript expects.
 pub fn github_rows(ctx: &Ctx<'_>, slug: &str, repo: &str, columns: &Columns, scope: Scope) -> Rows {
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let name = name.split('/').next().unwrap_or("");
@@ -615,6 +635,10 @@ pub fn is_word_char(ch: char) -> bool {
 }
 
 /// `projectRows`: items of a Projects v2 board that belong to `slug`.
+///
+/// # Errors
+///
+/// Returns [`Fail::Failed`] with the `gh` failure text when the item list cannot be read, and [`Fail::Unsupported`] when the reply is not shaped as TypeScript expects.
 pub fn project_rows(
     ctx: &Ctx<'_>,
     board: &Project,

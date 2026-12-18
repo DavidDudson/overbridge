@@ -1,4 +1,6 @@
-//! The shell of the live export: the real file reads, the bounded `overbridge stats export` child and the single-flight
+//! The shell of the live export.
+//!
+//! The real file reads, the bounded `overbridge stats export` child and the single-flight
 //! tick that the daemon fires every `export::TICK`. Each export is an `ob stats export` child, the native command; this
 //! only schedules it, as `src/server.ts` does.
 
@@ -54,6 +56,10 @@ pub(crate) fn lines_written(stderr: &str) -> Option<u64> {
 }
 
 /// Run `program args` for at most `limit`: the lines it wrote, or why it did not.
+///
+/// # Errors
+///
+/// Returns `Err` when the child cannot start or finish, runs past `limit`, exits non-zero (its last stderr line) or does not report how many lines it wrote.
 pub async fn run_command(
     program: &OsString,
     args: &[&str],

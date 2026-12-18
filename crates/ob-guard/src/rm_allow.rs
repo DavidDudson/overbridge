@@ -1,4 +1,6 @@
-//! The orchestrator's safe-removal shortcut: port of `src/rm-allow.ts` and `src/rm-allow-run.ts`. `overbridge rm <workspace>` (the Bash command or the `rm` tool, never forced)
+//! The orchestrator's safe-removal shortcut: port of `src/rm-allow.ts` and `src/rm-allow-run.ts`.
+//!
+//! `overbridge rm <workspace>` (the Bash command or the `rm` tool, never forced)
 //! is allowed outright on a workspace whose agent marked it ready for cleanup with nothing uncommitted or unpushed, so Claude's permission prompt
 //! never stands in front of it.
 
@@ -129,6 +131,11 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
 }
 
 /// `rmVerdict` over facts read from `<meta>/state.json` and git: `Ok` when removing `ws` is safe enough to skip the prompt, else why not.
+///
+/// # Errors
+///
+/// Returns the reason removing `ws` still needs the prompt: no such workspace, or it is not marked ready for cleanup,
+/// or it has uncommitted or unpushed work.
 pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
     let state: Value = std::fs::read_to_string(meta.join("state.json"))
         .ok()

@@ -1,4 +1,6 @@
-//! The shell of the priority pass: the process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS
+//! The shell of the priority pass.
+//!
+//! The process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS
 //! `taskpolicy`, the workspaces' classes from state and their top caches, and `cpu-priority.json`. The decisions are in `priority`.
 
 use crate::pass::PassError;
@@ -195,6 +197,10 @@ pub(crate) fn env_procs_of(procs: &[ProcInfo]) -> Option<Vec<EnvProc>> {
 
 impl<'c> SystemPriority<'c> {
     /// Reads the root config once; an unreadable one fails the pass, so a half-written `config.yml` renices nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the root `config.yml` cannot be read.
     pub fn new(
         root: &Path,
         meta: &Path,
@@ -290,6 +296,10 @@ impl PriorityEffects for SystemPriority<'_> {
 }
 
 /// One priority pass.
+///
+/// # Errors
+///
+/// Returns `Err` when the root config cannot be read or the process list cannot be made.
 pub fn run(
     root: &Path,
     meta: &Path,

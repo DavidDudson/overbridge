@@ -610,7 +610,9 @@ fn release_flight(run: &WatchRunner) {
     );
 }
 
-/// One beat of the watch (`runWatchTick`): when the interval has come, take the tick, run the extras the TS side still owns,
+/// One beat of the watch (`runWatchTick`).
+///
+/// When the interval has come, take the tick, run the extras the TS side still owns,
 /// the PR tick, then the blockers and the review environments. `Skipped` when it was not due or another process holds it.
 pub fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Beat {
     let interval = if first {

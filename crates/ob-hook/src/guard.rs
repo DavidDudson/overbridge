@@ -1,4 +1,6 @@
-//! `ob-hook guard [--record]`: the `PreToolUse` guard in one process, as `guardMain` in `src/guard.ts`. It decides the call ([`ob_guard::decide`]), keeps the denial
+//! `ob-hook guard [--record]`: the `PreToolUse` guard in one process, as `guardMain` in `src/guard.ts`.
+//!
+//! It decides the call ([`ob_guard::decide`]), keeps the denial
 //! the Stats tab counts, records the call as `run` does for `PreToolUse` (with `--record`), and answers: exit 2 and the reason on stderr to block, a JSON object on
 //! stdout for advice or for the orchestrator's safe removal.
 

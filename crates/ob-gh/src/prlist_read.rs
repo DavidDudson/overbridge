@@ -174,7 +174,9 @@ async fn join_all<Output, F: Future<Output = Output>>(futures: Vec<F>) -> Vec<Ou
     slots.into_iter().filter_map(|(_, out)| out).collect()
 }
 
-/// Read up to `page_size` PRs of the list: one search for the ids, then the details `PRS_PER_CALL` at a time,
+/// Read up to `page_size` PRs of the list.
+///
+/// One search for the ids, then the details `PRS_PER_CALL` at a time,
 /// `PARALLEL_CALLS` calls at once, in search order, then the recent merges. `now` is the clock for the merged window.
 ///
 /// # Errors

@@ -1,4 +1,6 @@
-//! Turn diffs never change: a turn's start and end are git trees, so the diff between them is fixed by those two ids.
+//! Cached turn diffs, which never change.
+//!
+//! A turn's start and end are git trees, so the diff between them is fixed by those two ids.
 //! The hook writes each turn's raw diff here when the turn stops and the viewer reads it back instead of running git.
 //! Port of `src/turn-diff-cache.ts`; the file names are the same, so either side reads the other's.
 

@@ -134,6 +134,10 @@ pub struct Daemon {
 
 impl Daemon {
     /// Take the pid file and bind the socket. `None` when a live daemon already holds the pid file: the caller exits 0.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the meta dir cannot be created, the pid file cannot be taken, a stale socket cannot be removed, or the socket cannot be bound or chmodded.
     pub fn start(
         cfg: &Config,
         alive: impl Fn(u32) -> bool,

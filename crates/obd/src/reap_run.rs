@@ -273,6 +273,10 @@ fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
 }
 
 /// One reap pass over the shared process list.
+///
+/// # Errors
+///
+/// Returns `Err` when the root config cannot be read.
 pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), PassError> {
     if !enabled(root)? {
         return Ok(());

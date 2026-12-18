@@ -1,4 +1,6 @@
-//! The nudge half of a tick (`nudgeTick` in `src/nudge-run.ts`): tell each idle workspace whose PRs have needs what they are,
+//! The nudge half of a tick (`nudgeTick` in `src/nudge-run.ts`).
+//!
+//! Tell each idle workspace whose PRs have needs what they are,
 //! once per need-set and cooldown, and flag the ones that stay stuck. Rules are `ob-watch`'s (`needs_of`, `decide_nudge`,
 //! `route_main_fix`, `duplicates_of`, `nudge_message`).
 
@@ -233,8 +235,9 @@ pub struct NudgeInput<'a> {
     pub tick_red: Option<&'a BTreeMap<String, MainBreak>>,
 }
 
-/// Nudge each idle workspace whose PRs have needs: one message per workspace and repo, listing every layer of a stack bottom to
-/// top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
+/// Nudge each idle workspace whose PRs have needs.
+///
+/// One message per workspace and repo, listing every layer of a stack bottom to top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
 pub fn nudge_tick<Param: WatchPort>(
     port: &mut Param,
     input: &NudgeInput<'_>,

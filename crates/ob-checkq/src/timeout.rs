@@ -54,7 +54,9 @@ fn ceil_seconds(headroom: f64, run_ms: f64) -> u64 {
     whole_u64((headroom * run_ms / 1_000.0).ceil())
 }
 
-/// The time limit of one run. A rule wins (first match). Otherwise the base is `timeout-seconds`, or
+/// The time limit of one run.
+///
+/// A rule wins (first match). Otherwise the base is `timeout-seconds`, or
 /// `heavy-timeout-seconds` for a heavy command when that is longer. A command that has passed before then gets at
 /// least `timeout-headroom` times its usual run time, up to `max-timeout-seconds`.
 pub fn timeout_for(

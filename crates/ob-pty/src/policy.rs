@@ -103,7 +103,9 @@ pub fn without_continue(args: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The argv for the next start. `--continue` fails at once when there is no conversation, so without one it is
+/// The argv for the next start.
+///
+/// `--continue` fails at once when there is no conversation, so without one it is
 /// dropped and the agent starts fresh; a restart after a failed first launch repeats that launch's own arguments.
 #[must_use]
 pub fn launch_args(args: &[String], can_resume: bool, first_args: &[String]) -> Vec<String> {

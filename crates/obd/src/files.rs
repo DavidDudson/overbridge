@@ -82,6 +82,10 @@ pub fn inode_of(path: &Path) -> Option<u64> {
 }
 
 /// Write `pid` into `file` if no live process holds it. False when one does.
+///
+/// # Errors
+///
+/// Returns `Err` when the pid file cannot be created, written or read, or a stale one cannot be removed.
 pub fn take_pid_file(
     file: &Path,
     alive: impl Fn(u32) -> bool,
@@ -129,7 +133,9 @@ pub enum Hold {
     SocketReplaced,
 }
 
-/// What a daemon holds: the pid file naming it and the socket it bound. A start that raced it, or a stop that cleared
+/// What a daemon holds: the pid file naming it and the socket it bound.
+///
+/// A start that raced it, or a stop that cleared
 /// the files, leaves it running with no client able to reach it, so it has to notice and go.
 #[must_use]
 pub fn hold_of(

@@ -43,6 +43,9 @@ pub fn record(job: &str, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord 
 
 /// Append `record` as one line (a single `write`, so a concurrent TypeScript writer never interleaves). Past `max_bytes` the older
 /// half is dropped, as `fileStore` does.
+///
+/// # Errors
+/// Returns the I/O error when the directory cannot be created, the record cannot be serialised or written, or the trimmed file cannot be rewritten.
 pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> {
     let file = path(meta);
     if let Some(dir) = file.parent() {
@@ -71,7 +74,9 @@ pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> 
     Ok(())
 }
 
-/// Run `run` and record its time, cost (cpu, children, `gh` calls) and outcome under `job`, as `timedPass` does: a non-zero exit
+/// Run `run` and record its time, cost (cpu, children, `gh` calls) and outcome under `job`.
+///
+/// As `timedPass` does: a non-zero exit
 /// or a `mark_failed` call is an `error` row even when the exit is 0. `now` is the epoch ms clock. `run` returns `None` when it
 /// handed the command to another implementation (the TypeScript CLI records its own row): nothing is written then. A failed
 /// append is reported through `warn` and never changes the exit code.

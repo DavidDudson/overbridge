@@ -394,6 +394,10 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
 }
 
 /// `reviewerStatuses`: `Copilot`'s and `CodeRabbit`'s statuses for the PR at `pr`, `CodeRabbit` left out when the repo never uses it.
+///
+/// # Errors
+///
+/// Returns [`Bad`] when the `CodeRabbit` status cannot be read from the PR's reviews and comments.
 pub fn reviewer_statuses(view: &View, pr: &str) -> Result<Vec<Value>, Bad> {
     let rabbit = code_rabbit(view, pr)?;
     let flag = |mut string: Status, threads: u64| {

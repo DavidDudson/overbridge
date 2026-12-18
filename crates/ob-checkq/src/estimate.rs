@@ -160,7 +160,9 @@ fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
     lanes
 }
 
-/// The ETA of every live ticket (keyed by [`ticket_name`]) from a queue in queue order. Runs share `slots` lanes: a
+/// The ETA of every live ticket (keyed by [`ticket_name`]) from a queue in queue order.
+///
+/// Runs share `slots` lanes: a
 /// waiting check starts when the first lane frees up. A check with no `run_ms` has no `done_ms`, and while it holds
 /// a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` is `redactCommand`.
 pub fn queue_etas(

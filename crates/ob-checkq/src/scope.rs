@@ -390,7 +390,9 @@ fn call_refusal<Source: BuildHasher>(
     None
 }
 
-/// Why `argv` is not scoped to the branch's changes, or `None` when it is. `inherited` is the environment the
+/// Why `argv` is not scoped to the branch's changes, or `None` when it is.
+///
+/// `inherited` is the environment the
 /// command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
 #[must_use]
 pub fn scope_refusal<Source: BuildHasher>(

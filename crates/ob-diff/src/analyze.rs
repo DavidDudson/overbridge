@@ -25,6 +25,10 @@ const MOVED_MIN_LINES: usize = 3;
 type Pool = HashMap<String, usize>;
 
 /// Tags the noise in each file.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn analyze(files: &[FileDiff], options: &FocusOptions) -> Result<Vec<AnalyzedFile>, DiffError> {
     let pred = patterns()?;
     let mut analyzed = analyze_files(pred, files, options);

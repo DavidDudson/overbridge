@@ -1,4 +1,6 @@
-//! The reclaim pass: per-workspace reclaim (end the heavy trees of a workspace that alone holds the machine) and the
+//! The reclaim pass.
+//!
+//! Per-workspace reclaim (end the heavy trees of a workspace that alone holds the machine) and the
 //! machine-pressure ladder (renice, stop, kill), run over injected ports. Ports `reclaimPass` (`src/reclaim-run.ts`) and
 //! `pressurePass` (`src/pressure-run.ts`). Dry run only logs.
 //!

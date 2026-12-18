@@ -60,6 +60,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Session {
     /// Start `spec` and begin pumping its output.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError`] when the backend cannot start the child.
     pub fn start(
         backend: &dyn PtyBackend,
         spec: &SpawnSpec,
@@ -157,6 +161,10 @@ impl Session {
     }
 
     /// Send keystrokes to the child.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError::Ended`] when the child has exited; [`PtyError::Io`] when the write or flush fails.
     pub fn write(&self, data: &[u8]) -> Result<(), PtyError> {
         if !self.running() {
             return Err(PtyError::Ended);
@@ -168,10 +176,20 @@ impl Session {
         Ok(())
     }
 
+    /// Resize the terminal.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError`] when the terminal rejects the new size.
     pub fn resize(&self, size: Size) -> Result<(), PtyError> {
         lock(&self.control).resize(size)
     }
 
+    /// Signal the child and its session.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError::Ended`] when the child has exited; otherwise the error from delivering the signal.
     pub fn signal(&self, signal: Signal) -> Result<(), PtyError> {
         if !self.running() {
             return Err(PtyError::Ended);

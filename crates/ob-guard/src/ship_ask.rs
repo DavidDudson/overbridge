@@ -1,4 +1,6 @@
-//! The ship-ask rule of `check` in `src/guard.ts`: an `AskUserQuestion` that asks whether to ship, push or open the PR is refused, in a
+//! The ship-ask rule of `check` in `src/guard.ts`.
+//!
+//! An `AskUserQuestion` that asks whether to ship, push or open the PR is refused, in a
 //! workspace that has no PR and is not already waiting for the user's local review. Port of `src/ship-ask.ts` and the `shipAskFor`
 //! state read (`hasPr`, `awaitsLocalReview`, `liveMark`, `readHeadSha` of `src/cleanup-mark.ts`).
 

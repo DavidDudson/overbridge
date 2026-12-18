@@ -1,5 +1,6 @@
-//! The stack facts the watch tick asks the TS `watch effect` for: the stack catalogs and claim owner come from
-//! `ob-stacks`; the registered repos' `owner/name` slugs (`slugOf`, `loadRepos`, `ownerRepo`) are read here.
+//! The stack facts the watch tick asks the TS `watch effect` for.
+//!
+//! The stack catalogs and claim owner come from `ob-stacks`; the registered repos' `owner/name` slugs (`slugOf`, `loadRepos`, `ownerRepo`) are read here.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -68,8 +69,14 @@ pub fn owner_repo(url: &str) -> Option<String> {
     ))
 }
 
-/// `repos` of `watchFacts`: every registered repo (`repos.toml` under `root`; none when the file is missing) with its
+/// `repos` of `watchFacts`: every registered repo and its `slugOf`.
+///
+/// The repos are in `repos.toml` under `root` (none when the file is missing), each with its
 /// `slugOf` (null for a non-GitHub url). An error where `loadRepos` fails: a file that is not TOML, or a repo with no url.
+///
+/// # Errors
+///
+/// Returns `Err` when `repos.toml` cannot be read or parsed, or a repo has no url.
 pub fn repo_slugs(root: &Path) -> Result<BTreeMap<String, Option<String>>, String> {
     let path = root.join("repos.toml");
     let text = match std::fs::read_to_string(&path) {

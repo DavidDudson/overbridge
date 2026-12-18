@@ -1,4 +1,6 @@
-//! The plain `overbridge check [repo] -- <cmd>` flow: `checkOnce` of `src/commands.ts` and `runCheck` of `src/check-queue.ts`,
+//! The plain `overbridge check [repo] -- <cmd>` flow.
+//!
+//! It is `checkOnce` of `src/commands.ts` and `runCheck` of `src/check-queue.ts`,
 //! composed from the pieces of this crate and `ob-checkq`. Output text is the TypeScript text.
 //!
 //! What native code does not judge is [`Exit::Fallback`], decided before anything is printed or run: the caller then runs the
@@ -7,21 +9,20 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::io::{IsTerminal as _, Read as _, Write};
+use std::io::{IsTerminal as _, Write};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
+use std::process::{Command, ExitStatus};
+use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::estimate::{estimate_for, read_estimates, record_run_time};
 use ob_checkq::gate::{GateSettings, skips_queue};
 use ob_checkq::pass::{
-    Failure, Pass, ReplayScope, Worktree, failed_on, failure_kind, failure_marker, passed_on,
-    read_failures, read_passes, reads_a_ref, record_failure, record_pass, ref_stamp, replay_line,
+    Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on, read_failures,
+    read_passes, reads_a_ref, record_failure, record_pass, ref_stamp, replay_line,
     replayable_failure, should_record, worktree_inputs_stamp,
 };
 use ob_checkq::run::{Limits, RunResult, RunSpec, kill_group, run_held, system_clock_ms};
@@ -31,7 +32,6 @@ use ob_checkq::timeout::{TimeoutRule, TimeoutSettings, TimeoutSource, timeout_fo
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
 use ob_cli::Env;
 use ob_shellview::{invocations, runner_in, shell_quote};
-use ob_spawn::wait_within;
 use serde_json::Value;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
@@ -45,6 +45,7 @@ use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_
 use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, workspace_class};
 use session::queued;
 
+use crate::flow_git::{GitWorktree, resolve_ref, worktree_tree};
 use crate::flow_view::outcome_lines;
 
 /// How a native check ended.
@@ -65,12 +66,6 @@ const CAPTURE_ENV: &str = "OVERBRIDGE_CHECK_CAPTURE";
 const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
 /// The exit code of a check that never got its turn.
 const GAVE_UP: i32 = 75;
-/// How long a `git` call that stamps a tree may run.
-const GIT_TIMEOUT_MS: u64 = 10_000;
-/// How long a `git` call that reads the repo may run (`DEFAULT_TIMEOUT_SECONDS.git`).
-const GIT_QUERY_TIMEOUT_MS: u64 = 30_000;
-/// The largest `git ls-files` listing read.
-const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
 /// How often the wait looks for a stop signal while it sleeps.
 const SLICE_MS: u64 = 20;
 /// `DEFAULT_REQUIRE_CHECK_SCRIPTS`: package scripts that are heavy.
@@ -597,98 +592,6 @@ fn scope_check(
     Ok(())
 }
 
-/// The output of a bounded `git` (or other) call, or none when it fails, runs over `timeout_ms` or prints over `max_bytes`.
-fn bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String> {
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut child: Child = cmd.spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
-    let limit = u64::try_from(max_bytes)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    let reader = thread::spawn(move || {
-        let mut buf = Vec::new();
-        drop(stdout.by_ref().take(limit).read_to_end(&mut buf));
-        buf
-    });
-    let status = wait_within(&mut child, Duration::from_millis(timeout_ms));
-    let bytes = reader.join().ok()?;
-
-    (status?.success() && bytes.len() <= max_bytes)
-        .then(|| String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn git(dir: &Path) -> Command {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir);
-
-    cmd
-}
-
-static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
-
-/// `worktreeTree` of `src/turn-snapshot.ts`: the tree object of the worktree as it is now, tracked and untracked files, built in a
-/// throwaway index so the repo's own is never touched.
-fn worktree_tree(dir: &Path) -> Option<String> {
-    let tmp = std::env::temp_dir().join(format!(
-        "overbridge-turn-{}-{}",
-        std::process::id(),
-        TEMP_SEQ.fetch_add(1, Ordering::SeqCst)
-    ));
-    std::fs::create_dir_all(&tmp).ok()?;
-    let index = tmp.join("index");
-    let step = |args: &[&str]| {
-        let mut cmd = git(dir);
-        cmd.args(args).env("GIT_INDEX_FILE", &index);
-
-        bounded(cmd, GIT_TIMEOUT_MS, 64 * 1024 * 1024)
-    };
-    // no commit yet: the index then starts empty
-    drop(step(&["read-tree", "HEAD"]));
-    let tree = step(&["add", "-A", "--", "."])
-        .and_then(|_| step(&["write-tree"]))
-        .map(|tick| tick.trim().to_owned())
-        .filter(|tick| !tick.is_empty());
-    drop(std::fs::remove_dir_all(&tmp));
-
-    tree
-}
-
-/// `resolveRef`: the commit `reference` names in `dir`.
-fn resolve_ref(dir: &Path, reference: &str) -> Option<String> {
-    let mut cmd = git(dir);
-    cmd.args(["rev-parse", "--verify", "--quiet"])
-        .arg(format!("{reference}^{{commit}}"));
-
-    bounded(cmd, GIT_QUERY_TIMEOUT_MS, 1024 * 1024)
-        .map(|string| string.trim().to_owned())
-        .filter(|string| !string.is_empty())
-}
-
-/// The real `git ls-files` and file reads of a worktree.
-struct GitWorktree;
-
-impl Worktree for GitWorktree {
-    fn ls_files(&self, dir: &str) -> Option<String> {
-        let mut cmd = Command::new("git");
-        cmd.args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ])
-        .current_dir(dir);
-
-        bounded(cmd, GIT_QUERY_TIMEOUT_MS, LS_FILES_MAX_BYTES)
-    }
-
-    fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>> {
-        std::fs::read(Path::new(dir).join(path)).ok()
-    }
-}
-
 /// What a check's reuse is stamped with.
 struct Stamper<'a> {
     worktree: &'a Path,
@@ -1016,7 +919,9 @@ fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&str>, out: &O
     }
 }
 
-/// Run `overbridge check [repo] -- <cmd>`: `args` are the words after `check`, `vars` reads the environment, `log` gets each line
+/// Run `overbridge check [repo] -- <cmd>`.
+///
+/// `args` are the words after `check`, `vars` reads the environment, `log` gets each line
 /// for stderr (without its newline). The command's own output goes straight to this process's stdout and stderr, so `out` is not written.
 pub fn run(
     env: &Env,

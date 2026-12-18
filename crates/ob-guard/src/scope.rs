@@ -1,4 +1,6 @@
-//! What the guard reads about the world it runs in: variable lookups, the workspaces root, which workspace a folder is in,
+//! What the guard reads about the world it runs in.
+//!
+//! That is variable lookups, the workspaces root, which workspace a folder is in,
 //! whether it is a review environment, whether a tool server runs, and which repos it holds.
 
 use std::path::{Path, PathBuf};

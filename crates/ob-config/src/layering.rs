@@ -101,7 +101,9 @@ fn without_root_only_timeout(raw: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// The config for `repo`: built-in defaults, then the root `defaults`, then the root's `owners.<owner>`, then the
+/// The config for `repo`, layered from built-in defaults to the root's per-repo entry.
+///
+/// Built-in defaults, then the root `defaults`, then the root's `owners.<owner>`, then the
 /// repo's own file (`repo_raw`, parsed from `file`; none when there is no file), then the root's `repos.<repo>`.
 /// `owner` is the GitHub owner of the repo's remote; the caller reads it from `repos.toml`.
 ///
@@ -203,8 +205,9 @@ fn camel(key: &str) -> String {
     out
 }
 
-/// Look up a dotted key (`commands.test`, `project-management.name`, `review.local-dir`) in a resolved
-/// config. Keys use the file's spelling. An `x-<name>` key reads an extension's settings as written.
+/// Look up a dotted key in a resolved config.
+///
+/// Keys (`commands.test`, `project-management.name`, `review.local-dir`) use the file's spelling. An `x-<name>` key reads an extension's settings as written.
 /// None when the key is unset.
 #[must_use]
 pub fn get_config_value(config: &Json, key: &str) -> Option<Json> {

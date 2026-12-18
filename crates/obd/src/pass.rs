@@ -1,4 +1,6 @@
-//! The periodic passes the TS server runs in a `pass-tick` child, scheduled in-process. Ports `src/pass-schedule.ts`
+//! The periodic passes the TS server runs in a `pass-tick` child, scheduled in-process.
+//!
+//! Ports `src/pass-schedule.ts`
 //! (`due_passes`) and `runPasses` from `src/pass-tick.ts`, plus the marker file that tells the TS server which passes
 //! obd has taken over so it stops spawning a child for them.
 
@@ -126,6 +128,10 @@ pub trait TickDeps {
     /// The shared process list; `None` when it cannot be read.
     fn list_procs(&mut self) -> Option<Self::Procs>;
     /// Run one pass over the shared list (priority gets it only when another pass made one, else `None`: it reads its own).
+    ///
+    /// # Errors
+    ///
+    /// Returns the pass failure as a `PassError`.
     fn run(&mut self, pass: PassName, procs: Option<&Self::Procs>) -> Result<(), PassError>;
     /// What this process has used so far; a pass's cost is the difference of two readings.
     fn meter(&mut self) -> JobUse;
@@ -206,6 +212,10 @@ pub fn marker_path(meta: &Path) -> PathBuf {
 }
 
 /// Write the marker atomically.
+///
+/// # Errors
+///
+/// Returns `Err` when the marker cannot be serialised or written.
 pub fn write_marker(meta: &Path, marker: &Marker) -> std::io::Result<()> {
     let file = marker_path(meta);
     ob_fs::write_atomic(&file, serde_json::to_string(marker)?.as_bytes()).map_err(Into::into)

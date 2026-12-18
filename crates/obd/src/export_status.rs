@@ -1,4 +1,6 @@
-//! `<meta>/export/status.json`: when the live stats export was last written and how, byte-compatible with the TS writer
+//! `<meta>/export/status.json`: when the live stats export was last written and how.
+//!
+//! Byte-compatible with the TS writer
 //! (`src/export-status.ts`), so either side reads what the other wrote. The literals in the tests are what `JSON.stringify` of
 //! that module's `statusAfterSuccess` and `statusAfterFailure` printed.
 
@@ -141,6 +143,10 @@ pub fn read_status(file: &Path) -> Option<Status> {
 }
 
 /// Write by rename, so a reader never sees half a file; 0600 like the export.
+///
+/// # Errors
+///
+/// Returns `Err` when the directory cannot be created, the status cannot be serialised or the file cannot be written.
 pub fn write_status(file: &Path, status: &Status) -> std::io::Result<()> {
     if let Some(dir) = file.parent() {
         fs::DirBuilder::new()

@@ -1,4 +1,6 @@
-//! The push channel: `GET /events` is a Server-Sent Events stream of the cache keys that changed. Port of `src/server-events.ts`.
+//! The push channel: `GET /events` is a Server-Sent Events stream of the cache keys that changed.
+//!
+//! Port of `src/server-events.ts`.
 //! The cache stays in the TS server for now, so it posts each change to `POST /events/publish` and this hub fans it out.
 
 use std::pin::Pin;

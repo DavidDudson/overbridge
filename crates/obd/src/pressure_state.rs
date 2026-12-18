@@ -1,4 +1,6 @@
-//! The machine-pressure loop's state file, `<meta>/pressure.json`, and the reclaimer's, `<meta>/reclaim.json`. Both are
+//! The machine-pressure loop's state file and the reclaimer's.
+//!
+//! These are `<meta>/pressure.json` and `<meta>/reclaim.json`. Both are
 //! read by the TS server and sidebar, so the shape is the TS one (camelCase, whole numbers as integers). What is asleep is
 //! kept here, so a pass in a new process (or the server on exit) can resume it. Ports `src/pressure-state.ts`.
 
@@ -100,6 +102,11 @@ fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
     ob_fs::write_atomic(file, text.as_bytes()).map_err(Into::into)
 }
 
+/// Write the machine-pressure state to `pressure.json`.
+///
+/// # Errors
+///
+/// Returns `Err` when the state cannot be serialised or written.
 pub fn write_pressure(meta: &Path, state: &PressureState) -> std::io::Result<()> {
     write_atomic(&pressure_path(meta), &serde_json::to_string(state)?)
 }
@@ -113,11 +120,20 @@ pub fn read_reclaim(meta: &Path) -> ReclaimState {
         .unwrap_or_default()
 }
 
+/// Write the reclaimer state to `reclaim.json`.
+///
+/// # Errors
+///
+/// Returns `Err` when the state cannot be serialised or written.
 pub fn write_reclaim(meta: &Path, state: &ReclaimState) -> std::io::Result<()> {
     write_atomic(&reclaim_path(meta), &serde_json::to_string(state)?)
 }
 
 /// SIGCONT every recorded sleeper and forget them: obd's exit, a disabled loop. Returns the workspaces resumed.
+///
+/// # Errors
+///
+/// Returns `Err` when the cleared state cannot be written.
 pub fn resume_all(meta: &Path, cont: &dyn Fn(u32)) -> std::io::Result<Vec<String>> {
     let state = read_pressure(meta);
     state

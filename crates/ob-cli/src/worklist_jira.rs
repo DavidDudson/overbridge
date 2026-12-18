@@ -303,6 +303,10 @@ fn list_issues(ctx: &Ctx<'_>, project: &str, filter: Option<&str>) -> Result<Vec
 }
 
 /// `jiraRows`: open tickets assigned to the signed-in user in `project`, one row per ticket.
+///
+/// # Errors
+///
+/// Returns [`Fail::Failed`] when `jira` cannot list the tickets or their ancestors, and [`Fail::Unsupported`] when a reply is not shaped as TypeScript expects.
 pub fn jira_rows(
     ctx: &Ctx<'_>,
     project: &str,

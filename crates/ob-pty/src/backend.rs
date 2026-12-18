@@ -21,8 +21,17 @@ pub enum Signal {
 
 /// Steers a running child.
 pub trait Control: Send {
+    /// Resize the terminal to `size`.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError`] when the terminal rejects the new size.
     fn resize(&self, size: Size) -> Result<(), PtyError>;
     /// Signal the child and everything in its session (a dev-shell wrapper leaves the agent a grandchild).
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError`] when the signal cannot be delivered.
     fn signal(&self, signal: Signal) -> Result<(), PtyError>;
 }
 
@@ -50,5 +59,10 @@ impl std::fmt::Debug for Spawned {
 
 /// Starts a child from a spec in a new terminal.
 pub trait PtyBackend: Send + Sync {
+    /// Start the child.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError`] when the terminal cannot be opened or the child cannot be started.
     fn spawn(&self, spec: &SpawnSpec, size: Size) -> Result<Spawned, PtyError>;
 }

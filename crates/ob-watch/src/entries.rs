@@ -214,7 +214,9 @@ pub struct Fresh {
     pub launch: Option<AgentLaunch>,
 }
 
-/// The entry `enroll` writes: a new one, or `old` with its notice moved up to `read_from_iso`, when the agent's last turn
+/// The entry `enroll` writes: a new one, or `old` with its notice moved up.
+///
+/// The notice moves to `read_from_iso`, when the agent's last turn
 /// started. Feedback that landed while that turn ran may not have been read, so it still fires.
 /// A turn a conflict or CI trigger started never read review comments, so it leaves the notice where it was.
 pub fn enroll_entry(

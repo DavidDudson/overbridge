@@ -15,6 +15,10 @@ const REPO_EXT_DIR: &str = ".overbridge/ext";
 const USAGE: &str = "usage: overbridge ext <skill> <phase> | overbridge ext list";
 
 /// What `ext` prints, or the message it fails with.
+///
+/// # Errors
+///
+/// The root config cannot be read, or the arguments or extension files are invalid.
 pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Result<String, String> {
     let layers =
         load_root_layers(&env.root.join("config.yml")).map_err(|failure| failure.to_string())?;

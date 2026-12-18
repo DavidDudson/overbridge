@@ -408,9 +408,11 @@ pub fn current_branch(wt: &Path) -> Option<String> {
     Some(out.trim().to_owned()).filter(|second| !second.is_empty())
 }
 
-/// `claimOwner` with `self` = "" and `holdings` as `coverOf`, the body of `holderOf`: the workspace whose claim on
-/// `repo` overlaps `branch`/`pr` widened by `stacks`. `head_of(ws)` is the branch checked out in that workspace's
-/// worktree of `repo`. Workspaces are tried in name order (`State.workspaces` is a `BTreeMap`; TS used insertion order).
+/// The workspace whose claim on `repo` overlaps `layer` widened by `stacks`.
+///
+/// This is `claimOwner` with `self` = "" and `holdings` as `coverOf`, the body of `holderOf`. `head_of(ws)` is the
+/// branch checked out in that workspace's worktree of `repo`. Workspaces are tried in name order
+/// (`State.workspaces` is a `BTreeMap`; TS used insertion order).
 pub fn holder_of(
     state: &State,
     repo: &str,
@@ -433,8 +435,10 @@ pub fn holder_of(
     })
 }
 
-/// Effect `holder` end to end: `localStacks` (an error when a catalog is bad, as TS throws) then `holderOf` with each
-/// claimant's real worktree head.
+/// Effect `holder` end to end.
+///
+/// That is `localStacks` (an error when a catalog is bad, as TS throws) then `holderOf` with each claimant's real
+/// worktree head.
 ///
 /// # Errors
 /// A catalog that cannot be read.

@@ -301,7 +301,9 @@ impl ProcFs {
     }
 }
 
-/// The process reader: `/proc` when there is one, else `ps`. The `/proc` path reads files synchronously inside the
+/// The process reader: `/proc` when there is one, else `ps`.
+///
+/// The `/proc` path reads files synchronously inside the
 /// async methods (a scan is about a millisecond); a caller on a small runtime can wrap the call in `spawn_blocking`.
 #[derive(Debug, Clone)]
 pub struct Procs<Runner: PsRunner = SystemPs> {
@@ -502,7 +504,9 @@ impl<Runner: PsRunner> Procs<Runner> {
     }
 }
 
-/// The pids in `wanted` that a `ps -p` run lists as live (not zombies). Only exit 0 (some listed) and 1 (none listed)
+/// The pids in `wanted` that a `ps -p` run lists as live (not zombies).
+///
+/// Only exit 0 (some listed) and 1 (none listed)
 /// are an answer; a timeout, a crash or any other status leaves every pid alive, so a reap never kills on a failed `ps`.
 #[must_use]
 pub fn alive_from_ps(wanted: &[u32], output: &PsResult) -> HashSet<u32> {
