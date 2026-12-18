@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn a_bad_table_is_an_error_not_a_panic() {
-        assert!(Table::parse("{}").is_err());
+        Table::parse("{}").unwrap_err();
         let bad = r#"{"tools":[],"hints":[{"tool":"x","match":{"source":"(","flags":""},"hint":"h"}],"examples":{}}"#;
         assert!(Table::parse(bad).unwrap_err().contains("hint pattern"));
     }

@@ -473,7 +473,7 @@ mod tests {
         fs::write(&cfg, "{}\n").unwrap();
         assert_eq!(enabled(tmp.path()), Ok(true));
         fs::write(&cfg, "reap: [unclosed\n").unwrap();
-        assert!(enabled(tmp.path()).is_err());
+        enabled(tmp.path()).unwrap_err();
     }
 
     #[test]

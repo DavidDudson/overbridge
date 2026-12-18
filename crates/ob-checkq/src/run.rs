@@ -646,8 +646,8 @@ mod tests {
             cmd: vec!["/nonexistent/overbridge-test".into()],
             ..Launch::default()
         };
-        assert!(supervise(&spec, ROOMY, |_| (), &system_clock_ms).is_err());
-        assert!(supervise(&Launch::default(), ROOMY, |_| (), &system_clock_ms).is_err());
+        supervise(&spec, ROOMY, |_| (), &system_clock_ms).unwrap_err();
+        supervise(&Launch::default(), ROOMY, |_| (), &system_clock_ms).unwrap_err();
     }
 
     #[test]

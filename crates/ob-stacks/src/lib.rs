@@ -534,8 +534,8 @@ mod tests {
     fn a_bad_shared_catalog_always_errors(#[case] text: &str) {
         let root = root_with(Some(text));
 
-        assert!(local_stacks(root.path(), "app").is_err());
-        assert!(display_stacks(root.path(), "app").is_err());
+        local_stacks(root.path(), "app").unwrap_err();
+        display_stacks(root.path(), "app").unwrap_err();
     }
 
     #[test]
@@ -544,7 +544,7 @@ mod tests {
         let bare = bare_path(root.path(), "app");
         write(&bare.join("worktrees/w1/gh-stack"), "{");
 
-        assert!(local_stacks(root.path(), "app").is_err());
+        local_stacks(root.path(), "app").unwrap_err();
         assert_eq!(display_stacks(root.path(), "app").unwrap().len(), 1);
     }
 
@@ -712,6 +712,6 @@ mod tests {
                 .as_deref(),
             Some("ws1")
         );
-        assert!(holder(bad.path(), &state, "app", "b", None).is_err());
+        holder(bad.path(), &state, "app", "b", None).unwrap_err();
     }
 }
