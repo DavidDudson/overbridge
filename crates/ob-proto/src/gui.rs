@@ -125,12 +125,41 @@ pub struct StatePending {
     pub detail: Option<String>,
 }
 
+/// One drawn cell of the progress bar, or the separator between two groups of stages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateBarCell {
+    pub glyph: String,
+    /// The colour's name.
+    pub color: String,
+}
+
+/// Where the workspace is in its lifecycle: sixteen stages, each in one state, and the one line that says so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StateProgress {
+    /// One state per stage, in lifecycle order: `pending`, `running`, `failed`, `done`, `clean`, `skipped` or `n/a`.
+    pub cells: Vec<String>,
+    /// The stage the bar is at: `plan`, `implement`, `check`, `check-fix`, `mob-review`, `review-fix`, `pr`, `ci`, `ci-fix`,
+    /// `ai-review`, `ai-fix`, `human-review`, `human-fix`, `sync-main`, `mergeable` or `merged`.
+    pub current: String,
+    /// Every stage before mergeable is settled and the PR is not merged yet.
+    pub mergeable: bool,
+    /// The PR was closed without merging.
+    pub closed: bool,
+    /// The stage and one detail, such as `check fixes · lint`.
+    pub text: String,
+    /// The bar drawn as cells, with a separator between groups.
+    pub bar: Vec<StateBarCell>,
+}
+
 /// What a card says of a workspace: the one headline, the other active regions as chips, and what waits on the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StateCard {
     pub headline: StateLine,
     pub chips: Vec<StateLine>,
     pub pending: Vec<StatePending>,
+    /// The workspace's progress bar; absent from a server that predates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<StateProgress>,
 }
 
 /// One workspace card of the sidebar.
@@ -183,6 +212,15 @@ pub struct Layer {
     pub of: u32,
 }
 
+/// An AI reviewer on a PR and where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TopReviewer {
+    /// `Copilot` or `CodeRabbit`.
+    pub name: String,
+    /// `reviewing`, `reviewed`, `changes`, `comments`, `limited`, `skipped`, `failed` or `none`.
+    pub state: String,
+}
+
 /// A PR a top-panel link names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -203,6 +241,23 @@ pub struct TopPr {
     pub behind: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks_pending: Option<bool>,
+    /// False on a stacked PR the workspace does not claim; unset reads as claimed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewers: Option<Vec<TopReviewer>>,
+    /// The PR's head commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// The head commit CI last failed on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci_failed_head: Option<String>,
+    /// False when the PR has no checks at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_checks: Option<bool>,
+    /// When the last check finished, epoch ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci_at: Option<u64>,
 }
 
 /// One link of the top panel: a PR or a work item.
