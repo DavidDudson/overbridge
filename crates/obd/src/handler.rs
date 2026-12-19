@@ -401,8 +401,6 @@ pub enum Route {
     Status,
     /// `GET /events`: an SSE stream.
     Events,
-    /// `POST /events/publish`: the TS server reports a changed key.
-    Publish,
     /// `POST /refresh/prlist/<prs|reviews>`, read in obd; only once the service is installed.
     PrList,
     /// `POST /refresh/silence`, the mention scan read in obd; only once the scan is installed.
@@ -546,7 +544,6 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
     match (method, path) {
         (&Method::GET, "/status") => Route::Status,
         (&Method::GET, "/events") => Route::Events,
-        (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         (&Method::POST, ob_action::ROUTE) if core.actions().is_some() => Route::Action,
@@ -657,7 +654,6 @@ mod tests {
     #[rstest]
     #[case(Method::GET, "/status", true, Route::Status)]
     #[case(Method::GET, "/events", true, Route::Events)]
-    #[case(Method::POST, "/events/publish", true, Route::Publish)]
     #[case(Method::POST, "/refresh/top/w1", true, Route::Proxy)]
     #[case(Method::POST, "/status", true, Route::Proxy)]
     #[case(Method::GET, "/sweep", true, Route::Proxy)]
@@ -714,7 +710,7 @@ mod tests {
         });
         assert_eq!(go(&item, &Method::GET, "/sweep", &[]), gone);
         assert!(item.draining());
-        assert_eq!(go(&item, &Method::POST, "/events/publish", &[]), gone);
+        assert_eq!(go(&item, &Method::POST, "/refresh/top/w1", &[]), gone);
         assert_eq!(go(&item, &Method::GET, "/status", &[]), Route::Status);
     }
 

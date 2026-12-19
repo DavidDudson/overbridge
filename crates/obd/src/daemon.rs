@@ -411,9 +411,6 @@ fn reply(result: &Reply) -> Response<Body> {
         .unwrap_or_default()
 }
 
-/// `/events/publish` bodies are one key.
-const PUBLISH_BODY_MAX: usize = 4096;
-
 /// The `Last-Event-ID` a reconnecting client sends: the seq of the last frame it saw.
 fn last_event_id(headers: &hyper::HeaderMap) -> Option<u64> {
     headers
@@ -444,7 +441,6 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
                     .boxed_unsync(),
             )
             .unwrap_or_default(),
-        Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
         item @ (Route::GhRead
@@ -663,7 +659,6 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::Reply(_)
         | Route::Status
         | Route::Events
-        | Route::Publish
         | Route::PrList
         | Route::Silence
         | Route::Worklist
@@ -883,34 +878,6 @@ async fn gh_invalidate(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Bo
     reply(&answered.unwrap_or_else(|| {
         Reply::json(500, &serde_json::json!({ "error": "invalidation aborted" }))
     }))
-}
-
-async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {
-    let Ok(bytes) = Limited::new(req.into_body(), PUBLISH_BODY_MAX)
-        .collect()
-        .await
-        .map(http_body_util::Collected::to_bytes)
-    else {
-        return reply(&Reply::json(
-            400,
-            &serde_json::json!({ "error": "bad body" }),
-        ));
-    };
-    serde_json::from_slice::<serde_json::Value>(&bytes)
-        .ok()
-        .and_then(|value| value.get("key")?.as_str().map(str::to_owned))
-        .map_or_else(
-            || {
-                reply(&Reply::json(
-                    400,
-                    &serde_json::json!({ "error": "expected a key string" }),
-                ))
-            },
-            |key| {
-                core.events().publish(&key);
-                reply(&Reply::json(200, &serde_json::json!({ "ok": true })))
-            },
-        )
 }
 
 async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Body> {

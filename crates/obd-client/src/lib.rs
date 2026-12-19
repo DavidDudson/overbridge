@@ -380,7 +380,7 @@ mod tests {
             timeout: None,
             body: Some("{\"key\":\"a\"}".to_owned()),
         };
-        assert!(item.call("POST", "/events/publish", &entry).is_some());
+        assert!(item.call("POST", "/refresh/top/w1", &entry).is_some());
         time.join().unwrap();
         assert!(seen.lock().unwrap().ends_with(
             "content-type: application/json\r\ncontent-length: 11\r\n\r\n{\"key\":\"a\"}"
