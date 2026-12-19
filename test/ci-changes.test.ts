@@ -27,6 +27,8 @@ describe("changes.sh", () => {
     ["crate manifest reaches nix", ["crates/ob/Cargo.toml"], { ...off, rust: "true", nix: "true" }],
     ["lockfile reaches nix and the gui", ["Cargo.lock"], { ...off, rust: "true", nix: "true", gui: "true" }],
     ["gui crate", ["crates/ob-gui/src/shell.rs"], { ...off, rust: "true", gui: "true" }],
+    ["a crate the gui links", ["crates/ob-proto/src/lib.rs"], { ...off, rust: "true", gui: "true" }],
+    ["other crates leave the gui alone", ["crates/ob-work/src/lib.rs"], { ...off, rust: "true" }],
     ["gui bench harness", ["tools/gui-bench.ts"], { ...off, ts: "true", macos: "true", gui: "true" }],
     ["ts source runs macos on a PR", ["src/main.ts"], { ...off, ts: "true", macos: "true" }],
     ["skills are ts, not rust", ["plugin/skills/whip/SKILL.md"], { ...off, ts: "true", macos: "true" }],
