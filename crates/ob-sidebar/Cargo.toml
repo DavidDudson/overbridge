@@ -13,6 +13,7 @@ publish.workspace = true
 ob-cli = { path = "../ob-cli" }
 ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
+ob-state = { path = "../ob-state" }
 ob-termtext = { path = "../ob-termtext" }
 serde.workspace = true
 serde_json.workspace = true

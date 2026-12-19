@@ -18,6 +18,17 @@ pub enum SidebarSort {
 }
 
 impl SidebarSort {
+    /// What the sort is called in the Workspaces title.
+    #[must_use]
+    pub fn label(&self) -> String {
+        match self {
+            Self::Alpha => "a-z".to_owned(),
+            Self::Status => "by status".to_owned(),
+            Self::Age => "by age".to_owned(),
+            Self::Decor(id) => format!("by {id}"),
+        }
+    }
+
     /// The mode named `text` (`alpha`, `status`, `age` or `decor:<id>`).
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {

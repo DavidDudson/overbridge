@@ -5316,6 +5316,7 @@ dependencies = [
  "ob-cli",
  "ob-history",
  "ob-proto",
+ "ob-state",
  "ob-termtext",
  "pretty_assertions",
  "serde",
