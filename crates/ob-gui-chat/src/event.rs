@@ -84,6 +84,6 @@ mod tests {
 
     #[test]
     fn an_unknown_type_is_refused() {
-        assert!(serde_json::from_str::<ChatEvent>(r#"{"type":"nope"}"#).is_err());
+        serde_json::from_str::<ChatEvent>(r#"{"type":"nope"}"#).unwrap_err();
     }
 }

@@ -16,8 +16,10 @@
 mod cards;
 mod cards_pane;
 mod event;
+mod markdown;
 mod prompts;
 mod prompts_pane;
+mod render;
 mod transcript;
 
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
@@ -25,4 +27,5 @@ pub use cards_pane::{CardsPane, HunkTarget};
 pub use event::ChatEvent;
 pub use prompts::{Answer, Choice, Pending, Prompt, Question, Reply};
 pub use prompts_pane::PromptPane;
+pub use render::{Options, block_lines};
 pub use transcript::{Block, Tool, Transcript};

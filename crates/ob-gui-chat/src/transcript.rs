@@ -263,9 +263,18 @@ mod tests {
         assert_eq!(
             transcript.blocks(),
             [
-                Block::Assistant { id: "a".to_owned(), text: "Hello".to_owned() },
-                Block::Thinking { id: "t".to_owned(), text: "hmm".to_owned() },
-                Block::Assistant { id: "b".to_owned(), text: "Bye!".to_owned() },
+                Block::Assistant {
+                    id: "a".to_owned(),
+                    text: "Hello".to_owned()
+                },
+                Block::Thinking {
+                    id: "t".to_owned(),
+                    text: "hmm".to_owned()
+                },
+                Block::Assistant {
+                    id: "b".to_owned(),
+                    text: "Bye!".to_owned()
+                },
             ]
         );
     }
@@ -312,7 +321,11 @@ mod tests {
 
         assert_eq!(got, [Some(0), Some(1), Some(0), None]);
         assert_eq!(
-            [transcript.revision(0), transcript.revision(1), transcript.revision(2)],
+            [
+                transcript.revision(0),
+                transcript.revision(1),
+                transcript.revision(2)
+            ],
             [Some(3), Some(2), None]
         );
     }
