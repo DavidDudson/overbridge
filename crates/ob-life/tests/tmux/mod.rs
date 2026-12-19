@@ -41,13 +41,24 @@ impl Server {
     }
 
     pub(crate) fn client(&self, session: &str) -> Client<Socketed> {
+        self.client_with(session, true, None)
+    }
+
+    /// A client of this server that is (or is not) inside its session, and starts a new session with config `conf`.
+    pub(crate) fn client_with(
+        &self,
+        session: &str,
+        in_session: bool,
+        conf: Option<String>,
+    ) -> Client<Socketed> {
         Client::new(
             Socketed {
                 socket: self.exec.socket.clone(),
             },
             Options {
                 session: session.to_owned(),
-                in_session: true,
+                in_session,
+                conf,
                 ..Options::default()
             },
         )
