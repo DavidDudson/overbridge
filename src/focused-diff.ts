@@ -951,9 +951,9 @@ export const changes = (file: AnalyzedFile): Change[] => file.hunks.flatMap((h) 
 const isSignal = (c: Change) => !c.noise;
 
 /** A file prints in full when it is not noise and has a signal change, or has nothing line-based to say (binary, empty add). */
-export const showsFile = (f: AnalyzedFile) => !f.noise && (f.binary || changes(f).some(isSignal) || !f.hunks.length);
+const showsFile = (f: AnalyzedFile) => !f.noise && (f.binary || changes(f).some(isSignal) || !f.hunks.length);
 
-export const countChangedLines = (cs: Change[]) => ({ added: cs.reduce((n, c) => n + c.added.length, 0), removed: cs.reduce((n, c) => n + c.removed.length, 0) });
+const countChangedLines = (cs: Change[]) => ({ added: cs.reduce((n, c) => n + c.added.length, 0), removed: cs.reduce((n, c) => n + c.removed.length, 0) });
 
 /** `⋯ imports +zod −lodash`: what a hidden block was, short enough to scan. */
 function marker(c: Change, kind: Noise): string {

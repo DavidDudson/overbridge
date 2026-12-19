@@ -88,16 +88,6 @@ pub(super) fn read(meta: &Path, ws: &str) -> Option<DiffView> {
         .map(|raw| DiffView::parse(&raw))
 }
 
-/// Whether the file's `at` pin is one this view keeps (a whole number): TypeScript also reads a fractional one, which Rust would drop on the next write.
-pub(super) fn representable(meta: &Path, ws: &str) -> bool {
-    let at = std::fs::read_to_string(path(meta, ws))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-        .and_then(|view| view.get("at").cloned());
-
-    at.is_none_or(|at| !at.is_number() || at.as_i64().is_some())
-}
-
 /// Writes the view (atomically); false when it cannot be written.
 pub(super) fn write(meta: &Path, ws: &str, view: &DiffView) -> bool {
     std::fs::create_dir_all(meta.join("diff-view")).is_ok()

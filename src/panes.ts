@@ -179,7 +179,7 @@ export function difftCommand(base: string, columns: number, sideBySide = false, 
 }
 
 /** How `renderRepo` draws a diff: the width, the renderer, the layout, and optionally the files and difftastic options. */
-export interface RenderSettings {
+interface RenderSettings {
   columns: number;
   tool: DiffTool;
   sideBySide: boolean;
@@ -188,7 +188,7 @@ export interface RenderSettings {
 }
 
 /** One repo's diff of `base` against `target` (the worktree when none), rendered; empty when nothing changed. */
-export function renderRepo(at: RepoAt, settings: RenderSettings): string {
+function renderRepo(at: RepoAt, settings: RenderSettings): string {
   const { dir, base, target } = at;
   const { columns, tool, sideBySide } = settings;
   const paths = settings.paths ?? [];
@@ -214,7 +214,7 @@ export function renderRepo(at: RepoAt, settings: RenderSettings): string {
 }
 
 /** The unified diff the focused views are built from: git asked for enough context to show the larger of the two settings. */
-export function rawFocusedDiff(dir: string, base: string, settings: DiffConfig, target?: string) {
+function rawFocusedDiff(dir: string, base: string, settings: DiffConfig, target?: string) {
   const context = Math.max(MIN_CONTEXT, settings.context, settings.relaxedContext);
   // two trees never change, so their diff is read from the cache the hook filled when the turn stopped
   const cached = target ? readCachedDiff(metaDir(), base, target, context) : undefined;
@@ -243,7 +243,7 @@ function renderRepoFocused(at: RepoAt, columns: number, tool: DiffTool, focus: F
 }
 
 /** The repo's diff settings; the defaults when its config does not load, so a bad config never hides a diff. */
-export function diffSettings(dir: string): DiffConfig {
+function diffSettings(dir: string): DiffConfig {
   try {
     return loadRepoConfig(dir).diff;
   } catch {
@@ -252,13 +252,7 @@ export function diffSettings(dir: string): DiffConfig {
 }
 
 /** Lines of context the focused diff keeps around a change. */
-export const contextLines = (settings: DiffConfig, relaxed = false) => (relaxed ? settings.relaxedContext : settings.context);
-
-/** How long a following diff waits before it looks for changes again. */
-export const FOLLOW_POLL_MS = 5_000;
-
-/** A viewer that exits sooner than this was not shown (no terminal): wait before looking again instead of spinning. */
-export const PAGER_MIN_MS = 200;
+const contextLines = (settings: DiffConfig, relaxed = false) => (relaxed ? settings.relaxedContext : settings.context);
 
 /** Open the diff viewer (`overbridge diff viewer`: a file list beside the scrolling side-by-side diff) as an overlay on the current tab. */
 export function openDiffOverlay(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
@@ -320,7 +314,7 @@ function readNumstat(dir: string, base: string, ignoreSpace: boolean, target?: s
 }
 
 /** One repo's two sides of a diff: `base` against `target`, or against the worktree when there is no target. */
-export interface DiffTarget {
+interface DiffTarget {
   repo: string;
   dir: string;
   base: string;
@@ -333,7 +327,7 @@ type RepoAt = Pick<DiffTarget, "dir" | "base" | "target">;
  * What each claimed repo's diff compares: the merge base with the default branch and the worktree, or in the turn
  * scope the tree recorded when the last prompt began and the tree now. A repo with no recorded turn start is left out.
  */
-export function diffTargets(ws: string, view?: DiffView): DiffTarget[] {
+function diffTargets(ws: string, view?: DiffView): DiffTarget[] {
   const turn = view?.scope === "turn" ? turnBases(ws, view) : undefined;
 
   return Object.keys(getWorkspace(readState(), ws).repos).flatMap((repo) => {

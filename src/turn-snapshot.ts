@@ -10,7 +10,6 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, objectField, parseJson, stringField, type JsonValue } from "./json";
-import { focusedDiffArgs, MIN_CONTEXT, pruneDiffCache, writeCachedDiff } from "./turn-diff-cache";
 import { wsDir } from "./paths";
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -168,11 +167,8 @@ export interface TurnFile {
   deleted: number;
 }
 
-/** Files a turn's record names; a bigger turn keeps its largest changes. */
-const MAX_TURN_FILES = 100;
-
 /** How many turns the ring keeps; an older turn's panel then says it is gone. */
-export const TURN_RING_MAX = 20;
+const TURN_RING_MAX = 20;
 
 const turnRingPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.ring.json`);
 
@@ -237,14 +233,8 @@ export const startTurn = (ring: readonly RingTurn[], at: number, start: Record<s
   [...ring.filter((t) => t.at !== at), prompt ? { at, start, prompt } : { at, start }].slice(-TURN_RING_MAX);
 
 /** The ring with the newest turn closed at `end`; a turn already closed stays as it is. */
-export const endTurn = (ring: readonly RingTurn[], end: Record<string, string>, extra: { endedAt?: number; files?: TurnFile[] } = {}): RingTurn[] =>
+const endTurn = (ring: readonly RingTurn[], end: Record<string, string>, extra: { endedAt?: number; files?: TurnFile[] } = {}): RingTurn[] =>
   ring.map((t, i) => (i === ring.length - 1 && !t.end ? { ...t, end, ...extra } : t));
-
-/** The mod stamps a turn's start on its own clock, a little either side of the hook's. */
-export const TURN_CLOCK_SKEW_MS = 2_000;
-
-/** The turn running when `ms` happened: the newest that began at or before it (within the clock skew); undefined when none did. */
-export const turnAt = (ring: readonly RingTurn[], ms: number): RingTurn | undefined => ring.findLast((t) => t.at <= ms + TURN_CLOCK_SKEW_MS);
 
 function writeTurnRing(meta: string, ws: string, ring: readonly RingTurn[]) {
   const file = turnRingPath(meta, ws);
@@ -258,70 +248,6 @@ function writeTurnRing(meta: string, ws: string, ring: readonly RingTurn[]) {
   } catch (e) {
     rmSync(tmp, { force: true });
     throw e;
-  }
-}
-
-/** The turn stopped: record each repo's tree now as the newest turn's end, so its panel diffs exactly start to end. */
-export function closeTurn(meta: string, ws: string, budgetMs = SNAPSHOT_BUDGET_MS) {
-  if (process.env[NO_SNAPSHOT_ENV]) return;
-
-  const ring = readTurnRing(meta, ws);
-  const last = ring.at(-1);
-
-  if (!last || last.end) return;
-
-  const began = Date.now();
-  const end = treesNow(ws, Object.keys(last.start), budgetMs);
-
-  if (!Object.keys(end).length) return;
-
-  // the extra git reads stop once the snapshot budget is spent: the panel and viewer then run git themselves
-  const spent = () => Date.now() - began > budgetMs;
-  const files = spent() ? [] : turnFiles(ws, last.start, end);
-
-  writeTurnRing(meta, ws, endTurn(ring, end, { endedAt: Date.now(), files }));
-
-  if (spent()) return;
-
-  precomputeDiffs(meta, ws, last.start, end);
-  pruneDiffCache(meta);
-}
-
-/** Each changed file between the two trees of every repo, largest change first; a repo where git fails adds none. */
-function turnFiles(ws: string, start: Record<string, string>, end: Record<string, string>): TurnFile[] {
-  const out: TurnFile[] = [];
-
-  for (const [repo, base] of Object.entries(start)) {
-    const target = end[repo];
-
-    if (!target || target === base) continue;
-
-    try {
-      for (const line of git(join(wsDir(ws), repo), ["-c", "core.quotepath=off", "diff", "--numstat", "--no-renames", "--no-ext-diff", base, target, "--"]).split("\n")) {
-        const m = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(line);
-
-        if (m) out.push({ repo, path: m[3]!, added: m[1] === "-" ? 0 : Number(m[1]), deleted: m[2] === "-" ? 0 : Number(m[2]) });
-      }
-    } catch {
-      // no files for this repo: the panel then shows the turn without a size
-    }
-  }
-
-  return out.sort((a, b) => b.added + b.deleted - (a.added + a.deleted)).slice(0, MAX_TURN_FILES);
-}
-
-/** The turn's raw diff, kept for the viewer (`turn-diff-cache.ts`): the turn panel then moves between turns without running git. */
-function precomputeDiffs(meta: string, ws: string, start: Record<string, string>, end: Record<string, string>) {
-  for (const [repo, base] of Object.entries(start)) {
-    const target = end[repo];
-
-    if (!target || target === base) continue;
-
-    try {
-      writeCachedDiff(meta, base, target, MIN_CONTEXT, gitRaw(join(wsDir(ws), repo), focusedDiffArgs(MIN_CONTEXT, base, target)));
-    } catch {
-      // the viewer runs git itself
-    }
   }
 }
 

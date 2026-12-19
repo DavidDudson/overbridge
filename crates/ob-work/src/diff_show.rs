@@ -300,12 +300,18 @@ struct Ctx<'a> {
     ignore_comments: bool,
 }
 
-/// The repo's diff settings under the root layers and its owner's; the defaults when its config does not load, so a bad config never hides a diff.
-fn settings(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Settings {
-    let Some(layers) = ctx.layers.as_ref() else {
+/// The repo's diff settings under the root layers and its owner's (the defaults when there are none); the defaults when its config does not
+/// load, so a bad config never hides a diff.
+pub(crate) fn settings_for(
+    env: &Env,
+    layers: Option<&ob_config::RootLayers>,
+    dir: &Path,
+    repo: &str,
+) -> Settings {
+    let Some(layers) = layers else {
         return Settings::defaults();
     };
-    let owner = ob_cli::repos::owner_of(ctx.env, layers, repo).flatten();
+    let owner = ob_cli::repos::owner_of(env, layers, repo).flatten();
 
     ob_config::load_config_file(
         &dir.join("overbridge.yml"),
@@ -316,23 +322,6 @@ fn settings(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Settings {
     .ok()
     .and_then(|config| Settings::of(&config))
     .unwrap_or_else(Settings::defaults)
-}
-
-/// The repo's diff settings under the root layers (None: no root config, so the defaults); None when a config only TypeScript reads is in play.
-pub(crate) fn settings_in(
-    layers: Option<&ob_config::RootLayers>,
-    dir: &Path,
-    repo: &str,
-) -> Option<Settings> {
-    let Some(layers) = layers else {
-        return Some(Settings::defaults());
-    };
-
-    match ob_config::load_config_file(&dir.join("overbridge.yml"), Some(repo), layers, None) {
-        Ok(config) => Settings::of(&config),
-        Err(ob_config::ConfigError::Defer(_)) => None,
-        Err(_) => Some(Settings::defaults()),
-    }
 }
 
 /// The default branch of `repo`: its `repos.toml` entry, else the bare clone's HEAD; None when there is none.
@@ -386,25 +375,6 @@ pub(crate) fn branch_base(env: &Env, git: &dyn DiffGit, dir: &Path, repo: &str) 
         .and_then(|branch| git.trimmed(dir, &["merge-base", "HEAD", &format!("origin/{branch}")]))
         .filter(|base| !base.is_empty())
         .unwrap_or_else(|| "HEAD".to_owned())
-}
-
-/// The root config's layers; Err when an owner layer or a config only TypeScript reads is in play, None when there is no config.
-pub(crate) fn root_layers(env: &Env) -> Result<Option<ob_config::RootLayers>, ()> {
-    match ob_config::load_root_layers(&env.root.join("config.yml")) {
-        // an owner layer applies by the repo's registered remote, which TypeScript reads from repos.toml
-        Ok(layers)
-            if layers
-                .to_json()
-                .get("owners")
-                .and_then(Value::as_object)
-                .is_none_or(|owners| !owners.is_empty()) =>
-        {
-            Err(())
-        }
-        Ok(layers) => Ok(Some(layers)),
-        Err(ob_config::ConfigError::Defer(_)) => Err(()),
-        Err(_) => Ok(None),
-    }
 }
 
 struct Section {
@@ -547,7 +517,7 @@ fn numstat(ctx: &Ctx<'_>, place: &Place<'_>) -> Numstat {
 fn section(ctx: &Ctx<'_>, repo: &str) -> Option<Section> {
     let dir = ctx.env.root.join(ctx.ws).join(repo);
     let at = sides(ctx, &dir, repo)?;
-    let settings = settings(ctx, &dir, repo);
+    let settings = settings_for(ctx.env, ctx.layers.as_ref(), &dir, repo);
     let place = Place {
         dir: &dir,
         base: &at.base,

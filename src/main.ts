@@ -280,10 +280,7 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 }
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
-/** The words after `overbridge diff` that name another entry point; any other word is for `diff` itself. */
-const DIFF_SUBS = ["pane", "viewer"];
-
-const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
@@ -301,24 +298,6 @@ async function main(argv: string[]): Promise<number> {
 async function runSidebar({ rest, ws }: Ctx): Promise<number> {
   const { values } = opts(rest, ws);
   await sidebar(values.ws);
-
-  return 0;
-}
-
-async function runDiffPane({ rest, ws }: Ctx): Promise<number> {
-  const { values } = opts(rest, { ...ws });
-  const { diffPane } = await import("./diff-pane");
-
-  await diffPane(cmd.requireWs(values.ws));
-
-  return 0;
-}
-
-async function runDiffViewer({ rest, ws }: Ctx): Promise<number> {
-  const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
-  const { diffViewer } = await import("./diff-viewer-run");
-
-  await diffViewer(cmd.requireWs(values.ws), values.pane ?? false);
 
   return 0;
 }
@@ -577,8 +556,6 @@ type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
   ["sidebar", runSidebar],
-  ["diff pane", runDiffPane],
-  ["diff viewer", runDiffViewer],
   ["perf", runPerf],
   ["requests", runRequests],
   ["explore", runExplore],
@@ -593,11 +570,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {
-  const [first, ...tail] = argv;
-  // `diff <sub>`: the diff column, viewer and panel entry points are one command
-  const diffSub = first === "diff" && DIFF_SUBS.includes(tail[0] ?? "") ? tail[0] : undefined;
-  const sub = diffSub === undefined ? first : `diff ${diffSub}`;
-  const rest = diffSub === undefined ? tail : tail.slice(1);
+  const [sub, ...rest] = argv;
   const logComponent = logComponentOf(sub, rest);
 
   if (logComponent) (await import("./log-run")).startLogging(logComponent);

@@ -14,7 +14,7 @@ use ob_turn::snapshot::read_start;
 
 use crate::diff_git::DiffGit;
 use crate::diff_render::{Place, Render, ignores_comments, pick_tool, render_repo};
-use crate::diff_show::{Settings, branch_base, facts_of, read_raw, repos_of, settings_in};
+use crate::diff_show::{Settings, branch_base, facts_of, read_raw, repos_of, settings_for};
 
 use super::marks::{self, Mark};
 use super::rows::{inline_rows, pair_rows};
@@ -42,7 +42,7 @@ impl Deps<'_> {
     }
 
     fn settings(&self, dir: &Path, repo: &str) -> Settings {
-        settings_in(self.layers, dir, repo).unwrap_or_else(Settings::defaults)
+        settings_for(self.env, self.layers, dir, repo)
     }
 }
 
