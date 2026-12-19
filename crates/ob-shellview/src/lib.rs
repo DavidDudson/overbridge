@@ -11,6 +11,9 @@ mod invocations;
 /// JavaScript string and regex behaviour the ports depend on.
 pub mod js;
 mod quote;
+mod redact;
+#[cfg(test)]
+mod redact_tests;
 mod shell_view;
 mod split;
 
@@ -20,5 +23,6 @@ pub use bash_pattern::{
 };
 pub use invocations::{Invocation, command_invocations, invocations, runner_in};
 pub use quote::shell_quote;
+pub use redact::redact_command;
 pub use shell_view::{backticked_data, cd_target, path_view, shell_view, strip_heredocs};
 pub use split::{Refused, split_command};
