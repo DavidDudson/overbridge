@@ -703,6 +703,8 @@ fn every_route_has_a_golden_case() {
             "plan",
             // `browser` has no TypeScript golden: its command-line and record behaviour are pinned by the unit tests in src/browser/tests.rs
             "browser",
+            // `artifacts` is replayed from tests/golden/artifacts by the unit test in src/artifacts/tests.rs
+            "artifacts",
             // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
             "ci",
             // `artifacts` is replayed from tests/golden/artifacts by the unit tests in src/artifacts
