@@ -114,6 +114,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["prs", "triage"],
     &["explore", "sync"],
     &["sync-main"],
+    &["turns"],
     &["view"],
     &["whip", "plan"],
     &["lsp"],
@@ -207,6 +208,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             viewer::run(env, &diff_git::Proc, viewer::Mode::Viewer, rest, io)
         }
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
+        ["turns", rest @ ..] => turns::host::run(env, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),

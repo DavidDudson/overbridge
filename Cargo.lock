@@ -5488,6 +5488,7 @@ dependencies = [
 name = "ob-work"
 version = "2.0.0"
 dependencies = [
+ "jiff",
  "ob-apps",
  "ob-browser",
  "ob-cli",

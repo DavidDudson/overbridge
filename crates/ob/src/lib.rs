@@ -159,6 +159,8 @@ mod tests {
     #[case(&["diff", "panel", "close"], Route::Rust)]
     #[case(&["diff", "--toggle", "mode"], Route::Rust)]
     #[case(&["diff", "pane"], Route::Rust)]
+    #[case(&["turns"], Route::Rust)]
+    #[case(&["turns", "--ws", "w"], Route::Rust)]
     #[case(&["diff", "--stats"], Route::Rust)]
     fn the_repo_commands_are_served_by_ob_work(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(WORK, &args(words)), want);

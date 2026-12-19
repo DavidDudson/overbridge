@@ -50,7 +50,7 @@ pub fn wanted_rows(row_count: usize) -> usize {
     )
 }
 
-fn strip_sgr(text: &str) -> String {
+pub(crate) fn strip_sgr(text: &str) -> String {
     let mut out = String::new();
     let mut skipping = false;
 
