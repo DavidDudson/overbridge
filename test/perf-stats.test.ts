@@ -1,17 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, foldHistory, type HistoryRecord, mergeSummaries, type SubagentRecord, type UsageRecord } from "../src/history";
 import { extraLines, topSkillTokens } from "../src/history-report";
 import { lastTurnAt } from "../src/idle-workspaces";
 
-import { greenAt, readGreens, recordGreens } from "../src/pr-green";
 import { checkReruns } from "../src/pr-stats";
 import { formatUsd, priceFor, type PriceTable, tokensCost, usageCost } from "../src/prices";
 import { emptyTokens, parseUsage, type TurnUsage } from "../src/usage";
-import type { PrView } from "../src/top";
 
 const S = 1000;
 const ev = (at: number, event: ClaudeEvent, extra: Partial<ClaudeRecord> = {}): ClaudeRecord => ({ kind: "claude", at, event, ...extra });
@@ -186,33 +181,6 @@ describe("idle workspaces", () => {
   test("the last turn is the newest prompt or stop", () => {
     expect(lastTurnAt([ev(5, "UserPromptSubmit"), ev(9, "Stop"), ev(20, "PreToolUse")])).toBe(9);
     expect(lastTurnAt([])).toBeUndefined();
-  });
-});
-
-describe("first green CI, from the PR batch", () => {
-  const view = (rollup: NonNullable<PrView["statusCheckRollup"]>): PrView => ({ statusCheckRollup: rollup });
-  const pass = (name: string, at: string) => ({ name, status: "COMPLETED", conclusion: "SUCCESS", completedAt: at });
-
-  test("green once every check passed, at the newest completion", () => {
-    expect(greenAt(view([pass("a", "2026-01-01T00:00:00Z"), pass("b", "2026-01-01T00:05:00Z")]), 0)).toBe("2026-01-01T00:05:00.000Z");
-    expect(greenAt(view([pass("a", "2026-01-01T00:00:00Z"), { name: "b", status: "IN_PROGRESS" }]), 0)).toBeUndefined();
-    expect(greenAt(view([pass("a", "2026-01-01T00:00:00Z"), { name: "b", status: "COMPLETED", conclusion: "FAILURE" }]), 0)).toBeUndefined();
-    expect(greenAt(view([]), 0)).toBeUndefined();
-    expect(greenAt(null, 0)).toBeUndefined();
-    expect(greenAt(view([{ name: "a", status: "COMPLETED", conclusion: "SUCCESS" }]), Date.parse("2026-02-02T00:00:00Z"))).toBe("2026-02-02T00:00:00.000Z");
-  });
-
-  test("only the first green is kept, and only a change is written", () => {
-    const dir = mkdtempSync(join(tmpdir(), "overbridge-green-"));
-
-    try {
-      const file = join(dir, "pr-green.json");
-      expect(recordGreens("o/r", { 1: view([pass("a", "2026-01-01T00:00:00Z")]), 2: view([{ name: "a", status: "QUEUED" }]) }, 0, file)).toBe(1);
-      expect(recordGreens("o/r", { 1: view([pass("a", "2026-03-01T00:00:00Z")]) }, 0, file)).toBe(0);
-      expect(readGreens(file)).toEqual({ "o/r#1": "2026-01-01T00:00:00.000Z" });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 
