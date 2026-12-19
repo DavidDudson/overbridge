@@ -68,7 +68,9 @@ jobs:
       - env:
           CI_PR: ${{ github.event_name == 'pull_request' }}
         run: |
-          if [ "$CI_PR" = true ]; then git diff --name-only --diff-filter=A HEAD^1 HEAD; fi | .github/scripts/no-new-ts.sh
+          files=""
+          if [ "$CI_PR" = true ]; then files=$(git -c core.quotepath=off diff --name-only --diff-filter=A HEAD^1 HEAD); fi
+          printf '%s\n' "$files" | .github/scripts/no-new-ts.sh
 
   lint-skills:
     name: lint / skills
