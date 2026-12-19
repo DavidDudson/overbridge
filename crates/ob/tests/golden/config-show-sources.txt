@@ -26,6 +26,9 @@ life.start-many.max-queue-waiting: 6  # default
 life.start-many.child-timeout: 10m  # default
 life.start-many.poll: 1s  # default
 life.start-many.remove-timeout: 15m  # default
+life.branches.enabled: true  # default
+life.branches.interval: 6h  # default
+life.branches.dry-run-first: true  # default
 lsp.enabled: false  # default
 lsp.max-servers: 2  # default
 lsp.on-full: refuse  # default
