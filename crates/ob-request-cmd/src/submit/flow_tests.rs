@@ -29,7 +29,9 @@ fn ask(rig: &Rig, ctx: &RunCtx<'_>, ws: Option<&str>, args: &[&str]) -> Option<(
         runner: ctx,
     };
 
-    submit(&strings(args), &facts).map(|reply| (reply.code, reply.text))
+    submit(&strings(args), &facts)
+        .ok()
+        .map(|reply| (reply.code, reply.text))
 }
 
 fn origin(rig: &Rig, taint: &[&str]) {

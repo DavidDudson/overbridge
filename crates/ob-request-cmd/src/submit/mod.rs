@@ -7,7 +7,8 @@ use ob_request_policy::{Verdict, WHY_MAX, within};
 use serde_json::{Value, json};
 
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
-use crate::reply::{Facts, Reply, reply_owned};
+use crate::parse_args::{Opt, parse};
+use crate::reply::{Facts, Reply, USAGE, reply_owned};
 use crate::run::{Decision, RunCtx, judge, resolve_program, run_now, safe_path};
 use crate::store::{NewRequest, Record, argv_key_of, audit_line, create_request, find_grant};
 
@@ -42,49 +43,88 @@ fn controls_to_space(text: &str) -> String {
     out
 }
 
-/// A whole number of seconds in plain digits, `min` or more.
-fn whole(text: &str, min: i64) -> Option<i64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+/// JavaScript's `Number(text)` when it is a whole number: white space is trimmed, empty is 0, and decimal, exponent and 0x, 0o and 0b forms read as it reads them.
+/// A number past 64 bits stays as large as one holds.
+pub(crate) fn js_integer(text: &str) -> Option<i64> {
+    let text = js_trim(text);
+
+    if text.is_empty() {
+        return Some(0);
+    }
+    let radix = ["0x", "0X", "0o", "0O", "0b", "0B"]
+        .iter()
+        .find_map(|prefix| text.strip_prefix(prefix).map(|digits| (prefix, digits)));
+
+    if let Some((prefix, digits)) = radix {
+        let base = match prefix.get(1..) {
+            Some("x" | "X") => 16,
+            Some("o" | "O") => 8,
+            _ => 2,
+        };
+
+        return match i64::from_str_radix(digits, base) {
+            Ok(count) => Some(count),
+            Err(_) if !digits.is_empty() && digits.chars().all(|digit| digit.is_digit(base)) => {
+                Some(i64::MAX)
+            }
+            Err(_) => None,
+        };
+    }
+
+    if !text
+        .chars()
+        .all(|letter| letter.is_ascii_digit() || "+-.eE".contains(letter))
+    {
+        return None;
+    }
+    let number: f64 = text.parse().ok()?;
+
+    if !number.is_finite() || number.fract() != 0.0 {
         return None;
     }
 
-    text.parse().ok().filter(|count| *count >= min)
+    Some(
+        format!("{number:.0}")
+            .parse()
+            .unwrap_or(if number < 0.0 { i64::MIN } else { i64::MAX }),
+    )
 }
 
-/// The flags of a command line: the values given for each, the last one winning. None for any shape the TypeScript parser reads differently or
-/// refuses (it then prints the message): an unknown flag, a stray word, a missing value, a value that starts with a dash.
-fn read_flags(tokens: &[String]) -> Option<[Option<String>; 5]> {
-    let mut found: [Option<String>; 5] = [None, None, None, None, None];
-    let mut rest = tokens.iter();
-
-    while let Some(token) = rest.next() {
-        let (name, inline) = token
-            .split_once('=')
-            .map_or((token.as_str(), None), |(name, value)| (name, Some(value)));
-        let at = FLAGS.iter().position(|flag| *flag == name)?;
-
-        if name == "--no-wait" {
-            if inline.is_some() {
-                return None;
-            }
-            *found.get_mut(at)? = Some(String::new());
-
-            continue;
-        }
-        let value = match inline {
-            Some(value) => value.to_owned(),
-            None => rest.next().filter(|next| !next.starts_with('-'))?.clone(),
-        };
-
-        *found.get_mut(at)? = Some(value);
-    }
-
-    Some(found)
+/// A whole number of seconds, `min` or more, as `--<name>` states it.
+fn whole(name: &str, text: &str, min: i64) -> Result<i64, String> {
+    js_integer(text)
+        .filter(|count| *count >= min)
+        .ok_or_else(|| {
+            format!("--{name} expects a whole number of seconds, {min} or more (got '{text}')")
+        })
 }
+
+const OPTIONS: [Opt; 5] = [
+    Opt {
+        name: "--why",
+        value: true,
+    },
+    Opt {
+        name: "--cwd",
+        value: true,
+    },
+    Opt {
+        name: "--timeout",
+        value: true,
+    },
+    Opt {
+        name: "--wait",
+        value: true,
+    },
+    Opt {
+        name: "--no-wait",
+        value: false,
+    },
+];
 
 /// `-- argv...` ends the flags. Without `--`, the argv is everything before the first flag, so a request can still read
-/// `overbridge request git status --why x`.
-pub(crate) fn parse_submit(args: &[String]) -> Option<Submit> {
+/// `overbridge request git status --why x`. The error is what the TypeScript parser throws.
+pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, String> {
     let dashes = args.iter().position(|arg| arg == "--");
     let first_flag = args.iter().position(|arg| {
         FLAGS.iter().any(|flag| {
@@ -99,30 +139,53 @@ pub(crate) fn parse_submit(args: &[String]) -> Option<Submit> {
         None => first_flag.unwrap_or(args.len()),
     };
     let flag_end = dashes.unwrap_or(args.len());
-    let command: Vec<String> = match dashes {
-        Some(at) => args.get(at.saturating_add(1)..)?.to_vec(),
-        None => args.get(..flags_at)?.to_vec(),
-    };
-    let [why, cwd, timeout, wait, no_wait] = read_flags(args.get(flags_at..flag_end)?)?;
-    let why = js_trim(&controls_to_space(&why?)).to_owned();
+    let command: Vec<String> = dashes.map_or_else(
+        || args.iter().take(flags_at).cloned().collect(),
+        |at| args.iter().skip(at.saturating_add(1)).cloned().collect(),
+    );
+    let flags: Vec<String> = args.iter().take(flag_end).skip(flags_at).cloned().collect();
+    let parsed = parse(&flags, &OPTIONS)?;
 
-    if why.is_empty() || why.encode_utf16().count() > WHY_MAX || command.is_empty() {
-        return None;
+    if let Some(stray) = parsed.positionals.first() {
+        return Err(format!(
+            "unexpected {stray} before --: put the command after --\n{USAGE}"
+        ));
     }
-    let timeout_seconds = match timeout {
-        Some(text) => Some(whole(&text, 1)?),
-        None => None,
-    };
-    let wait_seconds = match (no_wait, wait) {
-        (Some(_), _) => Some(0),
-        (None, Some(text)) => Some(whole(&text, 0)?),
-        (None, None) => None,
+    let why = js_trim(&controls_to_space(
+        parsed.value("--why").unwrap_or_default(),
+    ))
+    .to_owned();
+
+    if why.is_empty() {
+        return Err(format!(
+            "--why is required: say what the command is for and why the agent cannot do it itself\n{USAGE}"
+        ));
+    }
+
+    if why.encode_utf16().count() > WHY_MAX {
+        return Err(format!("--why is longer than {WHY_MAX} characters"));
+    }
+
+    if command.is_empty() {
+        return Err(format!("no command given\n{USAGE}"));
+    }
+    let timeout_seconds = parsed
+        .value("--timeout")
+        .map(|text| whole("timeout", text, 1))
+        .transpose()?;
+    let wait_seconds = if parsed.flag("--no-wait") {
+        Some(0)
+    } else {
+        parsed
+            .value("--wait")
+            .map(|text| whole("wait", text, 0))
+            .transpose()?
     };
 
-    Some(Submit {
+    Ok(Submit {
         argv: command,
         why,
-        cwd,
+        cwd: parsed.value("--cwd").map(str::to_owned),
         timeout_seconds,
         wait_seconds,
     })
@@ -216,13 +279,13 @@ fn run_if_approved(record: &Record, cwd: &str, facts: &Facts<'_>) -> Option<Repl
     })
 }
 
-/// Judge the argv, store the request, run it at once only if the user already allowed exactly it, else wait for the user. None when the
-/// command line is not a shape this port reads.
-pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Option<Reply> {
+/// Judge the argv, store the request, run it at once only if the user already allowed exactly it, else wait for the user. The error is a
+/// command line the parser refuses or a store that cannot be written.
+pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, String> {
     let asked = parse_submit(args)?;
     let ctx: &RunCtx<'_> = facts.runner;
     let Some(ws) = facts.ws else {
-        return Some(refused(
+        return Ok(refused(
             "overbridge request: run this from a workspace".to_owned(),
         ));
     };
@@ -230,7 +293,7 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Option<Reply> {
     let cwd = (ctx.real)(&resolve_path(ctx.cwd, asked.cwd.as_deref().unwrap_or(".")));
 
     if !within(&cwd, &ws_dir) {
-        return Some(refused(format!(
+        return Ok(refused(format!(
             "overbridge request: {cwd} is not inside workspace {ws}"
         )));
     }
@@ -258,7 +321,7 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Option<Reply> {
             ],
         );
 
-        return Some(refused(format!(
+        return Ok(refused(format!(
             "overbridge request: refused, this can never be requested: {reason}"
         )));
     }
@@ -284,18 +347,18 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Option<Reply> {
         ctx.new_id,
         (facts.now)(),
     )
-    .ok()?;
+    .map_err(|err| err.to_string())?;
     let record = match made {
         Ok(record) => record,
-        Err(reason) => return Some(refused(format!("overbridge request: {}", reason.0))),
+        Err(reason) => return Ok(refused(format!("overbridge request: {}", reason.0))),
     };
 
     if matches!(verdict, Verdict::Manual(_)) {
-        return Some(outcome_reply(&record, (facts.now)()));
+        return Ok(outcome_reply(&record, (facts.now)()));
     }
 
     if let Some(ran) = run_if_approved(&record, &cwd, facts) {
-        return Some(ran);
+        return Ok(ran);
     }
     let waited = wait_for(
         facts,
@@ -303,7 +366,7 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Option<Reply> {
         asked.wait_seconds.unwrap_or(DEFAULT_WAIT_SECONDS),
     );
 
-    Some(outcome_reply(&waited.unwrap_or(record), (facts.now)()))
+    Ok(outcome_reply(&waited.unwrap_or(record), (facts.now)()))
 }
 
 #[cfg(test)]
@@ -335,8 +398,7 @@ mod tests {
         }
     }
 
-    /// The TypeScript parser on 59 command lines. Where it refuses (25) this port returns nothing and the TypeScript CLI prints why; the plain
-    /// forms JavaScript's number parser also reads (an exponent, hex, padding) are left to it the same way.
+    /// The TypeScript parser on every recorded command line: what it returns, or the message it throws.
     #[test]
     fn every_recorded_command_line_parses_as_typescript_parsed_it() {
         let golden =
@@ -344,9 +406,8 @@ mod tests {
         let cases: Value =
             serde_json::from_str(&std::fs::read_to_string(golden).expect("golden")).expect("json");
         let list = cases.as_array().expect("cases");
-        let left_to_typescript = ["1e2", "0x10", " 5 "];
 
-        assert_eq!(list.len(), 59);
+        assert_eq!(list.len(), 79);
         for case in list {
             let args: Vec<String> = case["args"]
                 .as_array()
@@ -354,15 +415,10 @@ mod tests {
                 .iter()
                 .map(|arg| arg.as_str().expect("arg").to_owned())
                 .collect();
-            let wanted = if case["error"].as_bool() == Some(true)
-                || args
-                    .iter()
-                    .any(|arg| left_to_typescript.contains(&arg.as_str()))
-            {
-                None
-            } else {
-                Some(expected(&case["parsed"]))
-            };
+            let wanted = case["error"].as_str().map_or_else(
+                || Ok(expected(&case["parsed"])),
+                |message| Err(message.to_owned()),
+            );
 
             assert_eq!(parse_submit(&args), wanted, "{args:?}");
         }

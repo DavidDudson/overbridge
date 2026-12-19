@@ -1,7 +1,7 @@
 //! `overbridge request` in Rust: an agent asks for one command it may not run itself, the user decides, and the result comes back.
 //!
-//! This port reads and settles what the TypeScript store holds: `status`, `wait`, `ls`, `show`, `grants`, `revoke` and the help text. Every other
-//! word (a submit, `approve`, `deny`, a shape of flags only the TypeScript parser reads) is left to the TypeScript CLI with nothing printed.
+//! Every shape of the command line is answered here: a refusal is worded as `overbridge: <message>` on stderr with exit 1, a config that cannot be
+//! read as `ob config root` words it, and a flag the TypeScript parser (`util.parseArgs`) refuses as it words it.
 
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
@@ -17,6 +17,7 @@ mod cmd;
 mod decide;
 mod history;
 mod outcome;
+mod parse_args;
 mod redact;
 #[cfg(test)]
 mod replay;
@@ -86,11 +87,16 @@ fn bound_workspace(env: &Env) -> Option<String> {
     }
 }
 
-/// The root config's `request` block; None when the config cannot be read here.
-fn request_config(env: &Env) -> Option<serde_json::Value> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
+/// The root config's `request` block, or the message of the config that cannot be read.
+fn request_config(env: &Env) -> Result<serde_json::Value, String> {
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))
+        .map_err(|error| error.refusal())?;
 
-    layers.to_json().get("request").cloned()
+    Ok(layers
+        .to_json()
+        .get("request")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null))
 }
 
 /// A whole-number setting of the `request` block, or its default.
@@ -114,8 +120,20 @@ fn ask(question: &str) -> bool {
     answer.trim().eq_ignore_ascii_case("y")
 }
 
-/// Run `overbridge request <words>`: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
-pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
+/// Run `overbridge request <words>`: the exit code.
+pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> i32 {
+    match run_words(env, words, io) {
+        Ok(code) => code,
+        Err(message) => {
+            // a closed stderr cannot be reported anywhere
+            writeln!(io.err, "overbridge: {message}").unwrap_or_default();
+
+            1
+        }
+    }
+}
+
+fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, String> {
     let meta = env.meta();
     let ws = bound_workspace(env);
     let sleep = |ms: i64| {
@@ -196,14 +214,17 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
         ws: ws.as_deref(),
         now: &epoch_ms,
         sleep: &sleep,
-        enabled: config.get("enabled").and_then(serde_json::Value::as_bool)?,
+        enabled: config
+            .get("enabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or_default(),
         under_agent: under_agent(),
         admin: is_admin(&meta, ws.as_deref()),
         confirm: std::io::stdin().is_terminal().then_some(confirm),
         runner: &runner,
     };
-    let args = words.get(1..)?;
-    let reply = cmd::route(args, &facts)?.ok()?;
+    let args = words.get(1..).unwrap_or_default();
+    let reply = cmd::route(args, &facts)?;
 
     if !reply.text.is_empty() {
         // a closed stream cannot be reported anywhere
@@ -216,5 +237,63 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> Option<i32> {
         writeln!(stream, "{}", reply.text).unwrap_or_default();
     }
 
-    Some(reply.code)
+    Ok(reply.code)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn run_in(root: &Path, words: &[&str]) -> (i32, String, String) {
+        let env = Env {
+            root: root.to_path_buf(),
+            cwd: root.to_path_buf(),
+            name: None,
+        };
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run(
+            &env,
+            &words,
+            &mut Io {
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        (
+            code,
+            String::from_utf8(out).expect("utf8"),
+            String::from_utf8(err).expect("utf8"),
+        )
+    }
+
+    #[test]
+    fn a_config_that_cannot_be_read_fails_with_the_message_ob_config_prints() {
+        let dir = tempfile::tempdir().expect("dir");
+
+        std::fs::write(dir.path().join("config.yml"), "request: [\n").expect("config");
+
+        let (code, out, err) = run_in(dir.path(), &["request", "ls"]);
+
+        assert_eq!((code, out.as_str()), (1, ""));
+        assert!(
+            err.starts_with("overbridge: ") && err.contains("config.yml: invalid YAML: "),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_refused_flag_fails_with_the_message_node_prints() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (code, out, err) = run_in(dir.path(), &["request", "status", "abc", "--bogus"]);
+
+        assert_eq!((code, out.as_str()), (1, ""));
+        assert_eq!(
+            err,
+            "overbridge: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\n"
+        );
+    }
 }

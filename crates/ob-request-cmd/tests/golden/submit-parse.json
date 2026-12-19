@@ -1,765 +1,1013 @@
 [
- {
-  "args": [
-   "--why",
-   "x",
-   "--",
-   "git",
-   "status"
-  ],
-  "parsed": {
-   "argv": [
-    "git",
-    "status"
-   ],
-   "why": "x"
+  {
+    "args": [
+      "--why",
+      "x",
+      "--",
+      "git",
+      "status"
+    ],
+    "parsed": {
+      "argv": [
+        "git",
+        "status"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "--why=x",
+      "--",
+      "git"
+    ],
+    "parsed": {
+      "argv": [
+        "git"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "git",
+      "status",
+      "--why",
+      "x"
+    ],
+    "parsed": {
+      "argv": [
+        "git",
+        "status"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "git",
+      "--why",
+      "x"
+    ],
+    "parsed": {
+      "argv": [
+        "git"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "--",
+      "git"
+    ],
+    "error": "--why is required: say what the command is for and why the agent cannot do it itself\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why",
+      "x"
+    ],
+    "error": "no command given\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--"
+    ],
+    "error": "no command given\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why",
+      "",
+      "--",
+      "ls"
+    ],
+    "error": "--why is required: say what the command is for and why the agent cannot do it itself\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why",
+      "   ",
+      "--",
+      "ls"
+    ],
+    "error": "--why is required: say what the command is for and why the agent cannot do it itself\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why",
+      "a\tb\nc",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "a b c"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "a\u0001\u0002bc",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "a b c"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "\u0001lead",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "lead"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "--",
+      "ls"
+    ],
+    "error": "--why is longer than 1000 characters"
+  },
+  {
+    "args": [
+      "--why",
+      "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "--",
+      "ls"
+    ],
+    "error": "--why is longer than 1000 characters"
+  },
+  {
+    "args": [
+      "--why",
+      "﻿v ",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "v"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "v",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "v"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--cwd",
+      "sub",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "cwd": "sub"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--cwd=/abs",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "cwd": "/abs"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--cwd",
+      "",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "cwd": ""
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "30",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 30
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout=30",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 30
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "0",
+      "--",
+      "ls"
+    ],
+    "error": "--timeout expects a whole number of seconds, 1 or more (got '0')"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "-1",
+      "--",
+      "ls"
+    ],
+    "error": "Option '--timeout' argument is ambiguous.\nDid you forget to specify the option argument for '--timeout'?\nTo specify an option argument starting with a dash use '--timeout=-XYZ'."
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "1.5",
+      "--",
+      "ls"
+    ],
+    "error": "--timeout expects a whole number of seconds, 1 or more (got '1.5')"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "abc",
+      "--",
+      "ls"
+    ],
+    "error": "--timeout expects a whole number of seconds, 1 or more (got 'abc')"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "1e2",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 100
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "0x10",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 16
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      " 5 ",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 5
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "007",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 7
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "",
+      "--",
+      "ls"
+    ],
+    "error": "--timeout expects a whole number of seconds, 1 or more (got '')"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "0",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 0
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "5",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 5
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait=-1",
+      "--",
+      "ls"
+    ],
+    "error": "--wait expects a whole number of seconds, 0 or more (got '-1')"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--no-wait",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 0
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--no-wait",
+      "--wait",
+      "9",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 0
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "9",
+      "--no-wait",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 0
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--no-wait=1",
+      "--",
+      "ls"
+    ],
+    "error": "Option '--no-wait' does not take an argument"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--why",
+      "y",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "y"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--unknown",
+      "--",
+      "ls"
+    ],
+    "error": "Unknown option '--unknown'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--unknown\""
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "-x",
+      "--",
+      "ls"
+    ],
+    "error": "Unknown option '-x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-x\""
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "stray",
+      "--",
+      "ls"
+    ],
+    "error": "unexpected stray before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why"
+    ],
+    "error": "Option '--why <value>' argument missing"
+  },
+  {
+    "args": [
+      "--why",
+      "-x",
+      "--",
+      "ls"
+    ],
+    "error": "Option '--why' argument is ambiguous.\nDid you forget to specify the option argument for '--why'?\nTo specify an option argument starting with a dash use '--why=-XYZ'."
+  },
+  {
+    "args": [
+      "--why=-x",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "-x"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--cwd"
+    ],
+    "error": "Option '--cwd <value>' argument missing"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "--",
+        "ls"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--",
+      "ls",
+      "--why",
+      "y"
+    ],
+    "parsed": {
+      "argv": [
+        "ls",
+        "--why",
+        "y"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--",
+      "ls",
+      "--",
+      "a"
+    ],
+    "parsed": {
+      "argv": [
+        "ls",
+        "--",
+        "a"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "git",
+      "status"
+    ],
+    "error": "--why is required: say what the command is for and why the agent cannot do it itself\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "git",
+      "log",
+      "--no-wait"
+    ],
+    "error": "--why is required: say what the command is for and why the agent cannot do it itself\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "git",
+      "--why=x",
+      "--wait",
+      "3"
+    ],
+    "parsed": {
+      "argv": [
+        "git"
+      ],
+      "why": "x",
+      "waitSeconds": 3
+    }
+  },
+  {
+    "args": [
+      "git",
+      "-C",
+      "x",
+      "--why",
+      "y"
+    ],
+    "parsed": {
+      "argv": [
+        "git",
+        "-C",
+        "x"
+      ],
+      "why": "y"
+    }
+  },
+  {
+    "args": [
+      "--no-wait",
+      "--why",
+      "x",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 0
+    }
+  },
+  {
+    "args": [],
+    "error": "--why is required: say what the command is for and why the agent cannot do it itself\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--help"
+    ],
+    "error": "--why is required: say what the command is for and why the agent cannot do it itself\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--wait",
+      "5",
+      "git",
+      "--why",
+      "x"
+    ],
+    "error": "unexpected git before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--cwd",
+      "a b",
+      "--",
+      "ls",
+      "a b",
+      ""
+    ],
+    "parsed": {
+      "argv": [
+        "ls",
+        "a b",
+        ""
+      ],
+      "why": "x",
+      "cwd": "a b"
+    }
+  },
+  {
+    "args": [
+      "git",
+      "status",
+      "--why"
+    ],
+    "error": "Option '--why <value>' argument missing"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--bogus",
+      "y",
+      "--",
+      "ls"
+    ],
+    "error": "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\""
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "-1",
+      "--",
+      "ls"
+    ],
+    "error": "Option '--wait' argument is ambiguous.\nDid you forget to specify the option argument for '--wait'?\nTo specify an option argument starting with a dash use '--wait=-XYZ'."
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 0
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "--cwd",
+      "d",
+      "--",
+      "ls"
+    ],
+    "error": "Option '--why' argument is ambiguous.\nDid you forget to specify the option argument for '--why'?\nTo specify an option argument starting with a dash use '--why=-XYZ'."
+  },
+  {
+    "args": [
+      "--why=x",
+      "--cwd",
+      "--",
+      "ls"
+    ],
+    "error": "Option '--cwd <value>' argument missing"
+  },
+  {
+    "args": [
+      "ls",
+      "--why",
+      "x",
+      "stray"
+    ],
+    "error": "unexpected stray before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "ls",
+      "--why",
+      "x",
+      "-z"
+    ],
+    "error": "Unknown option '-z'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-z\""
+  },
+  {
+    "args": [
+      "ls",
+      "--why",
+      "x",
+      "-"
+    ],
+    "error": "unexpected - before --: put the command after --\nusage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--cwd=/t",
+      "--timeout=5",
+      "--no-wait",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 5,
+      "waitSeconds": 0,
+      "cwd": "/t"
+    }
+  },
+  {
+    "args": [
+      "ls",
+      "--why=x",
+      "--unknown"
+    ],
+    "error": "Unknown option '--unknown'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--unknown\""
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "-5",
+      "--",
+      "ls"
+    ],
+    "error": "Option '--timeout' argument is ambiguous.\nDid you forget to specify the option argument for '--timeout'?\nTo specify an option argument starting with a dash use '--timeout=-XYZ'."
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--timeout",
+      "0b11",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "timeoutSeconds": 3
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "0o7",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 7
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "Infinity",
+      "--",
+      "ls"
+    ],
+    "error": "--wait expects a whole number of seconds, 0 or more (got 'Infinity')"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "1e400",
+      "--",
+      "ls"
+    ],
+    "error": "--wait expects a whole number of seconds, 0 or more (got '1e400')"
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait",
+      "5",
+      "--wait",
+      "6",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 6
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--wait=bad",
+      "--no-wait",
+      "--",
+      "ls"
+    ],
+    "parsed": {
+      "argv": [
+        "ls"
+      ],
+      "why": "x",
+      "waitSeconds": 0
+    }
+  },
+  {
+    "args": [
+      "--why",
+      "x",
+      "--",
+      "--why"
+    ],
+    "parsed": {
+      "argv": [
+        "--why"
+      ],
+      "why": "x"
+    }
+  },
+  {
+    "args": [
+      "-q",
+      "--why",
+      "x",
+      "--",
+      "ls"
+    ],
+    "error": "Unknown option '-q'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-q\""
   }
- },
- {
-  "args": [
-   "--why=x",
-   "--",
-   "git"
-  ],
-  "parsed": {
-   "argv": [
-    "git"
-   ],
-   "why": "x"
-  }
- },
- {
-  "args": [
-   "git",
-   "status",
-   "--why",
-   "x"
-  ],
-  "parsed": {
-   "argv": [
-    "git",
-    "status"
-   ],
-   "why": "x"
-  }
- },
- {
-  "args": [
-   "git",
-   "--why",
-   "x"
-  ],
-  "parsed": {
-   "argv": [
-    "git"
-   ],
-   "why": "x"
-  }
- },
- {
-  "args": [
-   "--",
-   "git"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "   ",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "a\tb\nc",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "a b c"
-  }
- },
- {
-  "args": [
-   "--why",
-   "a\u0001\u0002bc",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "a b c"
-  }
- },
- {
-  "args": [
-   "--why",
-   "\u0001lead",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "lead"
-  }
- },
- {
-  "args": [
-   "--why",
-   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-  }
- },
- {
-  "args": [
-   "--why",
-   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
-  }
- },
- {
-  "args": [
-   "--why",
-   "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "﻿v ",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "v"
-  }
- },
- {
-  "args": [
-   "--why",
-   "v",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "v"
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--cwd",
-   "sub",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "cwd": "sub"
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--cwd=/abs",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "cwd": "/abs"
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--cwd",
-   "",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "cwd": ""
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "30",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "timeoutSeconds": 30
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout=30",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "timeoutSeconds": 30
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "0",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "-1",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "1.5",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "abc",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "1e2",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "timeoutSeconds": 100
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "0x10",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "timeoutSeconds": 16
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   " 5 ",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "timeoutSeconds": 5
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "007",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "timeoutSeconds": 7
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--timeout",
-   "",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--wait",
-   "0",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "waitSeconds": 0
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--wait",
-   "5",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "waitSeconds": 5
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--wait=-1",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--no-wait",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "waitSeconds": 0
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--no-wait",
-   "--wait",
-   "9",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "waitSeconds": 0
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--wait",
-   "9",
-   "--no-wait",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "waitSeconds": 0
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--no-wait=1",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--why",
-   "y",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "y"
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--unknown",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "-x",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "stray",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "-x",
-   "--",
-   "ls"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why=-x",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "-x"
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--cwd"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "--",
-    "ls"
-   ],
-   "why": "x"
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--",
-   "ls",
-   "--why",
-   "y"
-  ],
-  "parsed": {
-   "argv": [
-    "ls",
-    "--why",
-    "y"
-   ],
-   "why": "x"
-  }
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--",
-   "ls",
-   "--",
-   "a"
-  ],
-  "parsed": {
-   "argv": [
-    "ls",
-    "--",
-    "a"
-   ],
-   "why": "x"
-  }
- },
- {
-  "args": [
-   "git",
-   "status"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "git",
-   "log",
-   "--no-wait"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "git",
-   "--why=x",
-   "--wait",
-   "3"
-  ],
-  "parsed": {
-   "argv": [
-    "git"
-   ],
-   "why": "x",
-   "waitSeconds": 3
-  }
- },
- {
-  "args": [
-   "git",
-   "-C",
-   "x",
-   "--why",
-   "y"
-  ],
-  "parsed": {
-   "argv": [
-    "git",
-    "-C",
-    "x"
-   ],
-   "why": "y"
-  }
- },
- {
-  "args": [
-   "--no-wait",
-   "--why",
-   "x",
-   "--",
-   "ls"
-  ],
-  "parsed": {
-   "argv": [
-    "ls"
-   ],
-   "why": "x",
-   "waitSeconds": 0
-  }
- },
- {
-  "args": [],
-  "error": true
- },
- {
-  "args": [
-   "--help"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--wait",
-   "5",
-   "git",
-   "--why",
-   "x"
-  ],
-  "error": true
- },
- {
-  "args": [
-   "--why",
-   "x",
-   "--cwd",
-   "a b",
-   "--",
-   "ls",
-   "a b",
-   ""
-  ],
-  "parsed": {
-   "argv": [
-    "ls",
-    "a b",
-    ""
-   ],
-   "why": "x",
-   "cwd": "a b"
-  }
- }
 ]
