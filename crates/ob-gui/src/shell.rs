@@ -539,6 +539,9 @@ impl Shell {
                     this.controller.open_next_waiting();
                     this.sync_top(cx);
                     this.focus_tab(window, cx);
+                } else if is_close_tab(event) {
+                    this.controller.close_tab();
+                    this.focus_tab(window, cx);
                 } else if is_resume(event) {
                     this.resume_in_shell(window, cx);
                 } else if let Some(tab) =
@@ -620,6 +623,11 @@ fn is_open_editor(event: &KeyDownEvent) -> bool {
 /// Alt-W opens the next workspace that waits on the user, as tmux's `next` does.
 fn is_next_waiting(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "w"
+}
+
+/// Alt-X closes the focused tab.
+fn is_close_tab(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "x"
 }
 
 /// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.

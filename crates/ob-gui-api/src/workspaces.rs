@@ -165,6 +165,13 @@ impl Workspaces {
         }
     }
 
+    /// Close the focused tab; focus passes as `close` says.
+    pub fn close_focused(&mut self) {
+        if let Some(name) = self.focus.clone() {
+            self.close(&name);
+        }
+    }
+
     /// Select and open the next workspace after the selected one whose agent waits, wrapping and skipping
     /// iceboxed cards; returns its name, or `None` (nothing changes) when no card waits.
     pub fn open_next_waiting(&mut self) -> Option<&str> {
@@ -320,6 +327,20 @@ mod tests {
         }
         let mut quiet = Workspaces::new(vec![card("a")]);
         assert_eq!(quiet.open_next_waiting(), None);
+    }
+
+    #[test]
+    fn closing_the_focused_tab_focuses_its_neighbour() {
+        let mut list = list(&["a", "b"]);
+        list.close_focused();
+        for step in [Step::First, Step::Next] {
+            list.select(step);
+            list.open_selected();
+        }
+        list.close_focused();
+        assert_eq!((list.focused(), list.tabs().len()), (Some("a"), 1));
+        list.close_focused();
+        assert_eq!(list.focused(), None);
     }
 
     #[test]
