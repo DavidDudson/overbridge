@@ -7,7 +7,9 @@
 mod keys;
 mod pane;
 mod rows;
+mod syntax;
 
 pub use keys::{Command, Effect, apply, command};
 pub use pane::{DiffConfig, DiffPane};
 pub use rows::{Cell, RowView, Segment, Tone, row_view};
+pub use syntax::{Colour, Syntax};

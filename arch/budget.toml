@@ -44,7 +44,9 @@ proc-macro-allow = [
 crates = ["ob-gui", "ob-terminal", "ob-terminal-gpui", "ob-gui-diff-gpui"]
 # Measured with the window scaffold alone: 441 crates and 37 proc-macros (GPUI with its wgpu, font, Wayland/X11 and portal stack).
 # The cap leaves room for the pane crates, which add little beyond what GPUI already pulls in.
-max-unique-crates = 460
+# 462: +6 for the diff pane's syntax colours (#1077): tree-sitter, tree-sitter-highlight, tree-sitter-language,
+# streaming-iterator and the rust and json grammars.
+max-unique-crates = 462
 proc-macro-allow = [
   "async-recursion",
   "async-trait",

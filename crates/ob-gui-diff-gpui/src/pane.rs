@@ -11,6 +11,7 @@ use ob_gui_diff::{DiffState, Mark};
 
 use crate::keys::{Effect, apply, command};
 use crate::rows::{Cell, RowView, Tone, row_view};
+use crate::syntax::Syntax;
 
 /// Spaces a tab is drawn as.
 const TAB_COLUMNS: usize = 4;
@@ -32,6 +33,8 @@ pub struct DiffConfig {
     pub minimap_width: f32,
     /// Word-diff pairs kept between frames.
     pub span_cache: usize,
+    /// Largest side of a hunk, in bytes, that is syntax highlighted; zero turns highlighting off.
+    pub syntax_max_bytes: usize,
     /// Milliseconds between reloads of the diff while follow mode is on.
     pub follow_interval_ms: u64,
 }
@@ -46,6 +49,7 @@ impl Default for DiffConfig {
             bar_width: 3.0,
             minimap_width: 6.0,
             span_cache: 4096,
+            syntax_max_bytes: 262_144,
             follow_interval_ms: 2000,
         }
     }
@@ -75,6 +79,7 @@ pub struct DiffPane {
     theme: Theme,
     config: DiffConfig,
     cache: SpanCache,
+    syntax: Syntax,
     rows: usize,
     effects: Vec<Effect>,
     follow: bool,
@@ -85,11 +90,13 @@ impl DiffPane {
     #[must_use]
     pub fn new(files: Vec<FileDiff>, theme: Theme, config: DiffConfig) -> Self {
         let cache = SpanCache::new(config.span_cache);
+        let syntax = Syntax::new(config.syntax_max_bytes);
         Self {
             state: DiffState::new(files, Mode::Split),
             theme,
             config,
             cache,
+            syntax,
             rows: 1,
             effects: Vec::new(),
             follow: false,
@@ -98,6 +105,7 @@ impl DiffPane {
 
     /// Shows a new diff in the current mode, from the top.
     pub fn set_files(&mut self, files: Vec<FileDiff>) {
+        self.syntax.clear();
         self.state = DiffState::new(files, self.state.mode());
     }
 
@@ -193,6 +201,10 @@ impl DiffPane {
             .iter()
             .map(|segment| {
                 let piece = div().child(display(&segment.text));
+                let piece = match segment.token {
+                    Some(token) => piece.text_color(self.colour(token)),
+                    None => piece,
+                };
                 if segment.changed {
                     piece.bg(self.colour(word))
                 } else {
@@ -343,7 +355,12 @@ impl Pane<AnyElement> for DiffPane {
             .zip(marks)
             .filter_map(|(row, mark)| {
                 Some((
-                    row_view(self.state.files(), row, mode, &mut self.cache)?,
+                    row_view(
+                        self.state.files(),
+                        row,
+                        mode,
+                        (&mut self.cache, &mut self.syntax),
+                    )?,
                     mark,
                 ))
             })

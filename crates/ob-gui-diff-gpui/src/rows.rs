@@ -3,6 +3,9 @@
 
 use ob_diff::{DiffLine, FileDiff, FileStatus, LineKind};
 use ob_diffview::{HunkId, Mode, Row, Span, SpanCache, line_of};
+use ob_gui_api::Token;
+
+use crate::syntax::{Colour, Syntax};
 
 /// A piece of a line; `changed` marks the words the word diff found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,6 +14,8 @@ pub struct Segment {
     pub text: String,
     /// Whether the word diff marked it changed.
     pub changed: bool,
+    /// The syntax colour slot of the piece, when the grammar gave it one.
+    pub token: Option<Token>,
 }
 
 /// The background family of a cell.
@@ -80,6 +85,7 @@ fn plain(text: &str) -> Vec<Segment> {
     vec![Segment {
         text: text.to_owned(),
         changed: false,
+        token: None,
     }]
 }
 
@@ -90,6 +96,7 @@ fn cut(text: &str, spans: &[Span]) -> Vec<Segment> {
             Some(Segment {
                 text: text.get(span.start..span.end)?.to_owned(),
                 changed: span.changed,
+                token: None,
             })
         })
         .collect();
@@ -105,6 +112,54 @@ fn cut(text: &str, spans: &[Span]) -> Vec<Segment> {
     }
 }
 
+/// Splits `segments` (which cover a line from byte 0) at the ends of `colours` and tags each piece.
+fn paint(segments: Vec<Segment>, colours: &[Colour]) -> Vec<Segment> {
+    if colours.is_empty() {
+        return segments;
+    }
+    let mut painted = Vec::new();
+    let mut offset = 0_usize;
+    for segment in segments {
+        let end = offset.saturating_add(segment.text.len());
+        let mut cuts: Vec<usize> = colours
+            .iter()
+            .flat_map(|colour| [colour.range.start, colour.range.end])
+            .filter(|cut| *cut > offset && *cut < end)
+            .collect();
+        cuts.sort_unstable();
+        cuts.dedup();
+        cuts.push(end);
+        let mut from = offset;
+        for cut in cuts {
+            let piece = segment
+                .text
+                .get(from.saturating_sub(offset)..cut.saturating_sub(offset));
+            let token = colours
+                .iter()
+                .find(|colour| colour.range.start <= from && from < colour.range.end)
+                .map(|colour| colour.token);
+            match piece {
+                Some(text) => painted.push(Segment {
+                    text: text.to_owned(),
+                    changed: segment.changed,
+                    token,
+                }),
+                None => return plain_of(&painted, &segment),
+            }
+            from = cut;
+        }
+        offset = end;
+    }
+    painted
+}
+
+/// A cut that fell inside a character: keep the pieces so far and the rest of the segment unpainted.
+fn plain_of(done: &[Segment], rest: &Segment) -> Vec<Segment> {
+    let mut all = done.to_vec();
+    all.push(rest.clone());
+    all
+}
+
 const fn cell(line: &DiffLine, segments: Vec<Segment>) -> Cell {
     Cell {
         number: line.no,
@@ -113,8 +168,21 @@ const fn cell(line: &DiffLine, segments: Vec<Segment>) -> Cell {
     }
 }
 
-fn whole(line: &DiffLine) -> Cell {
-    cell(line, plain(&line.text))
+/// A cell of line `index` of hunk `id` with the segments' syntax colours.
+fn styled(
+    files: &[FileDiff],
+    id: HunkId,
+    index: usize,
+    segments_of: impl FnOnce(&DiffLine) -> Vec<Segment>,
+    syntax: &mut Syntax,
+) -> Option<Cell> {
+    let line = line_of(files, id, index)?;
+    let colours = syntax.line(files, id, index);
+    Some(cell(line, paint(segments_of(line), colours)))
+}
+
+fn whole(files: &[FileDiff], id: HunkId, index: usize, syntax: &mut Syntax) -> Option<Cell> {
+    styled(files, id, index, |line| plain(&line.text), syntax)
 }
 
 fn file_label(file: &FileDiff) -> String {
@@ -137,7 +205,12 @@ fn file_label(file: &FileDiff) -> String {
     label
 }
 
-fn pair(files: &[FileDiff], id: HunkId, sides: (usize, usize), cache: &mut SpanCache) -> RowView {
+fn pair(
+    files: &[FileDiff],
+    id: HunkId,
+    sides: (usize, usize),
+    (cache, syntax): (&mut SpanCache, &mut Syntax),
+) -> RowView {
     let (Some(old), Some(new)) = (line_of(files, id, sides.0), line_of(files, id, sides.1)) else {
         return RowView::Split {
             left: None,
@@ -145,10 +218,21 @@ fn pair(files: &[FileDiff], id: HunkId, sides: (usize, usize), cache: &mut SpanC
         };
     };
     let (old_spans, new_spans) = cache.pair(&old.text, &new.text);
-    RowView::Split {
-        left: Some(cell(old, cut(&old.text, old_spans))),
-        right: Some(cell(new, cut(&new.text, new_spans))),
-    }
+    let left = styled(
+        files,
+        id,
+        sides.0,
+        |line| cut(&line.text, old_spans),
+        syntax,
+    );
+    let right = styled(
+        files,
+        id,
+        sides.1,
+        |line| cut(&line.text, new_spans),
+        syntax,
+    );
+    RowView::Split { left, right }
 }
 
 /// The view of one layout row. `None` when the row points at nothing (a stale layout).
@@ -156,7 +240,7 @@ pub fn row_view(
     files: &[FileDiff],
     row: &Row,
     mode: Mode,
-    cache: &mut SpanCache,
+    (cache, syntax): (&mut SpanCache, &mut Syntax),
 ) -> Option<RowView> {
     Some(match *row {
         Row::File { file } => RowView::File {
@@ -167,12 +251,11 @@ pub fn row_view(
             folded,
         },
         Row::Context { id, line, old } => {
-            let text = line_of(files, id, line)?;
-            let new = whole(text);
+            let new = whole(files, id, line, syntax)?;
             match mode {
                 Mode::Inline => RowView::Line {
                     old: Some(old),
-                    new: Some(text.no),
+                    new: Some(new.number),
                     cell: new,
                 },
                 Mode::Split => RowView::Split {
@@ -185,29 +268,29 @@ pub fn row_view(
             }
         }
         Row::Removed { id, line } => {
-            let text = line_of(files, id, line)?;
+            let cell = whole(files, id, line, syntax)?;
             RowView::Line {
-                old: Some(text.no),
+                old: Some(cell.number),
                 new: None,
-                cell: whole(text),
+                cell,
             }
         }
         Row::Added { id, line } => {
-            let text = line_of(files, id, line)?;
+            let cell = whole(files, id, line, syntax)?;
             RowView::Line {
                 old: None,
-                new: Some(text.no),
-                cell: whole(text),
+                new: Some(cell.number),
+                cell,
             }
         }
         Row::Pair {
             id,
             removed: Some(old),
             added: Some(new),
-        } => pair(files, id, (old, new), cache),
+        } => pair(files, id, (old, new), (cache, syntax)),
         Row::Pair { id, removed, added } => RowView::Split {
-            left: removed.and_then(|line| Some(whole(line_of(files, id, line)?))),
-            right: added.and_then(|line| Some(whole(line_of(files, id, line)?))),
+            left: removed.and_then(|line| whole(files, id, line, syntax)),
+            right: added.and_then(|line| whole(files, id, line, syntax)),
         },
     })
 }
@@ -238,10 +321,11 @@ mod tests {
         let files = parse_diff(DIFF).unwrap_or_default();
         let layout = Layout::build(&files, mode, &Folds::new());
         let mut cache = SpanCache::new(16);
+        let mut syntax = Syntax::new(0);
         layout
             .window(0, layout.len())
             .iter()
-            .filter_map(|row| row_view(&files, row, mode, &mut cache))
+            .filter_map(|row| row_view(&files, row, mode, (&mut cache, &mut syntax)))
             .collect()
     }
 
