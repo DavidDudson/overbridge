@@ -1,4 +1,4 @@
-//! The GUI chat's toolkit-free core: tool-call cards that show an edit's patch inline.
+//! The GUI chat's toolkit-free core: tool-call cards that show an edit's patch inline, and the prompts that wait for the user.
 //!
 //! A card is built from one finished tool call as the agent hook sees it (name, input, response); an `Edit`, `Write`
 //! or `MultiEdit` card carries the call's own patch, rebuilt from the response's `structuredPatch` the way
@@ -7,6 +7,10 @@
 
 mod cards;
 mod cards_pane;
+mod prompts;
+mod prompts_pane;
 
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
+pub use prompts::{Answer, Choice, Pending, Prompt, Question, Reply};
+pub use prompts_pane::PromptPane;

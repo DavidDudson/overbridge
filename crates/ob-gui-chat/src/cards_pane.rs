@@ -108,7 +108,10 @@ impl CardsPane {
     fn enter(&mut self) {
         match self.rows().get(self.cursor).copied() {
             Some(Row::Card(index)) => {
-                let open = self.cards.get(index).is_some_and(|each| self.open.contains(&each.id));
+                let open = self
+                    .cards
+                    .get(index)
+                    .is_some_and(|each| self.open.contains(&each.id));
                 self.set_open(!open);
             }
             Some(Row::Hunk(index, hunk)) => {
@@ -293,10 +296,7 @@ mod tests {
 
         press(&mut pane, &["down"]);
         assert!(pane.update(&calls[..1], "/w"));
-        assert_eq!(
-            pane.view().iter().position(|line| line.selected),
-            Some(0)
-        );
+        assert_eq!(pane.view().iter().position(|line| line.selected), Some(0));
     }
 
     #[test]

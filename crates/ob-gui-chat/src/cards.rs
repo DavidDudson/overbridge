@@ -67,7 +67,7 @@ pub struct Card {
     pub edit: Option<Edit>,
 }
 
-fn field<'json>(value: &'json Value, key: &str) -> Option<&'json str> {
+pub(crate) fn field<'json>(value: &'json Value, key: &str) -> Option<&'json str> {
     value.get(key)?.as_str()
 }
 
@@ -96,7 +96,11 @@ fn created_text(content: Option<&str>) -> Vec<String> {
     let Some(text) = content.filter(|text| !text.is_empty()) else {
         return Vec::new();
     };
-    let lines: Vec<&str> = text.strip_suffix('\n').unwrap_or(text).split('\n').collect();
+    let lines: Vec<&str> = text
+        .strip_suffix('\n')
+        .unwrap_or(text)
+        .split('\n')
+        .collect();
     let mut out = vec![format!("@@ -0,0 +1,{} @@", lines.len())];
     out.extend(lines.iter().map(|line| format!("+{line}")));
 
@@ -136,7 +140,9 @@ fn shown_path(root: &str, path: &str) -> String {
         .strip_prefix(root.trim_end_matches('/'))
         .and_then(|rest| rest.strip_prefix('/'));
 
-    inside.unwrap_or_else(|| path.trim_start_matches('/')).to_owned()
+    inside
+        .unwrap_or_else(|| path.trim_start_matches('/'))
+        .to_owned()
 }
 
 fn edit_of(call: &ToolCall, root: &str) -> Option<Edit> {
@@ -152,7 +158,11 @@ fn edit_of(call: &ToolCall, root: &str) -> Option<Edit> {
     let created = field(response, "type") == Some("create");
     let text = patch_text(&shown, created, response)?;
     let hunks = parse_diff(&text).ok()?.into_iter().next()?.hunks;
-    let kinds = || hunks.iter().flat_map(|hunk| hunk.lines.iter().map(|line| line.kind));
+    let kinds = || {
+        hunks
+            .iter()
+            .flat_map(|hunk| hunk.lines.iter().map(|line| line.kind))
+    };
     let added = kinds().filter(|kind| *kind == LineKind::Added).count();
     let deleted = kinds().filter(|kind| *kind == LineKind::Removed).count();
 
@@ -165,7 +175,7 @@ fn edit_of(call: &ToolCall, root: &str) -> Option<Edit> {
     })
 }
 
-fn summary_of(input: &Value) -> String {
+pub(crate) fn summary_of(input: &Value) -> String {
     let text = SUMMARY_KEYS
         .iter()
         .find_map(|key| field(input, key))
@@ -309,10 +319,7 @@ mod tests {
         let made = card(&edit_call(), ROOT);
 
         assert_eq!(made.summary, "src/a.rs");
-        assert_eq!(
-            texts(&card_lines(&made, false)),
-            ["> Edit src/a.rs +2 -1"]
-        );
+        assert_eq!(texts(&card_lines(&made, false)), ["> Edit src/a.rs +2 -1"]);
         assert_eq!(
             texts(&card_lines(&made, true)),
             [
@@ -353,7 +360,11 @@ mod tests {
     #[test]
     fn other_calls_state_their_target_and_how_far_they_got() {
         let running = call("Bash", json!({ "command": "cargo test\nthen more" }), None);
-        let mut failed = call("Read", json!({ "file_path": "/ws/demo/x" }), Some(json!({})));
+        let mut failed = call(
+            "Read",
+            json!({ "file_path": "/ws/demo/x" }),
+            Some(json!({})),
+        );
         failed.failed = true;
         let bare = call("Task", json!({}), Some(json!({})));
 
