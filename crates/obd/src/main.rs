@@ -31,6 +31,9 @@ struct Cli {
     /// One argv element of the command that starts `overbridge` (repeatable). Given, obd runs the watch tick itself and the sidebars stop starting one.
     #[arg(long = "watch-arg", allow_hyphen_values = true)]
     watch_arg: Vec<String>,
+    /// One argv element of the command that runs an action's words, `overbridge` for instance (repeatable). Given, obd serves `POST /v1/action`.
+    #[arg(long = "action-arg", allow_hyphen_values = true)]
+    action_arg: Vec<String>,
     #[command(subcommand)]
     command: Option<Cmd>,
 }
@@ -96,6 +99,13 @@ async fn main() -> anyhow::Result<ExitCode> {
         .set_sessions(obd::session_run::SessionHandle::native_with(
             ob_pty::settings::load_scrollback(&cfg.root),
         ));
+    if !cli.action_arg.is_empty() {
+        daemon
+            .core()
+            .set_actions(obd::action_run::ActionHandle::new(
+                obd::action_run::command_runner(cli.action_arg),
+            ));
+    }
     install_lsp(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();

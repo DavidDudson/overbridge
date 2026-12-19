@@ -436,6 +436,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
+        Route::Action => action(core, req).await,
         item @ (Route::GhRead
         | Route::GhInvalidate
         | Route::PrContext
@@ -579,6 +580,36 @@ async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     )
 }
 
+/// `POST /v1/action`: run a forwarded mutation once per idempotency key and publish its end.
+async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), ob_action::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let held = Arc::clone(core);
+    let answered = tokio::task::spawn_blocking(move || {
+        let handle = held.actions()?;
+        let (done, key) = crate::action_run::answer(handle, &bytes);
+        if let Some(key) = key {
+            held.events().publish(&key);
+        }
+        Some(done)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "action aborted" }))),
+    )
+}
+
 /// The item routes: the item store reads and the PR context.
 async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> Response<Body> {
     match route {
@@ -605,6 +636,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::Publish
         | Route::PrList
         | Route::Silence
+        | Route::Action
         | Route::Worklist
         | Route::Top
         | Route::Perf

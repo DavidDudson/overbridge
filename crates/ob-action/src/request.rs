@@ -56,6 +56,8 @@ pub struct Request {
 pub enum Status {
     Ok,
     Failed,
+    /// Another request of the same key is still running.
+    Running,
 }
 
 /// The answer to an action: the id of the run, how it ended and what the command said.
@@ -88,7 +90,9 @@ fn is_word(text: &str) -> bool {
     !text.is_empty()
         && !text.starts_with('-')
         && text.len() <= 256
-        && !text.chars().any(|item| item.is_whitespace() || item.is_control())
+        && !text
+            .chars()
+            .any(|item| item.is_whitespace() || item.is_control())
 }
 
 fn word<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
@@ -137,7 +141,10 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
         ));
     }
     if !is_word(&request.idempotency_key) || !is_word(&request.client_id) {
-        return Err(refused(400, "idempotencyKey and clientId must be plain words"));
+        return Err(refused(
+            400,
+            "idempotencyKey and clientId must be plain words",
+        ));
     }
     let action = Action::parse(&request.action)
         .ok_or_else(|| refused(404, format!("unknown action {}", request.action)))?;
