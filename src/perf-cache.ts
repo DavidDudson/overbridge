@@ -23,7 +23,7 @@ const perfCacheFile = () => join(metaDir(), "perf.json");
 
 /**
  * A window holds its workspace and repo summaries, the dashboard and the commands; the summaries themselves are trusted, as
- * `writePerfCache` alone writes the file. A file from before the dashboard and commands views lacks them: compute instead.
+ * the server alone writes the file. A file from before the dashboard and commands views lacks them: it reads as none.
  */
 const hasArrays = (value: JsonObject, keys: readonly string[]): boolean => keys.every((key) => Array.isArray(value[key]));
 
@@ -76,7 +76,7 @@ export function readPerfCache(file = perfCacheFile()): PerfViews | undefined {
   try {
     return decodePerfViews(parseJson(readFileSync(file, "utf8")));
   } catch {
-    // missing or half written: compute instead
+    // missing or half written: reads as none
     return undefined;
   }
 }

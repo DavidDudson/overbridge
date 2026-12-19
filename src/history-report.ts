@@ -4,13 +4,11 @@ import { heavyWaitMs, WAIT_CAUSES, WaitCause, type WaitsMs } from "./wait-cause"
 import { costLabel, formatUsd, type PriceTable } from "./prices";
 import { spanStats, stageLabel, type StageTally, stageTallies } from "./stage-stats";
 import { type CycleRow, type PrRow } from "./pr-stats";
-import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
 import { humanLines } from "./human-stats";
 import { type ErrorRow } from "./engine-error-stats";
-import type { WorkingHours } from "./working-hours";
-import { type LimitsView, type MachineView, type Series, type UsageRow } from "./usage-stats";
+import { type LimitsView, type MachineView, type UsageRow } from "./usage-stats";
 import { type WsReview } from "./review-metrics";
 import { type CommandClass, type HistoryRecord, historyStore, type HistoryStore, type RepoSummary, type Summary, summarize } from "./history";
 
@@ -129,21 +127,6 @@ export interface WindowView {
   machine?: MachineView | undefined;
   /** Claude's usage limits over the window (session and weekly), folded; empty with no sample. */
   limits?: LimitsView | undefined;
-}
-
-/** What the views read besides history; each is injectable so tests need no state, config or `gh`. */
-export interface ViewDeps {
-  /** The root config's price table; none means no cost. */
-  prices?: PriceTable | undefined;
-  /** A workspace's links (PRs and items). */
-  links?: ((ws: string) => WorkspaceLinks | undefined) | undefined;
-  /** `check-queue.max-parallel`, for the cap/gate split of queue waits. */
-  maxParallel?: number | undefined;
-  hourOf?: ((ms: number) => number) | undefined;
-  /** The usage series, read once for every window, and the longest gap a sample covers. */
-  usage?: { series: () => Series; gapMs: number; workingHours?: WorkingHours | undefined } | undefined;
-  /** The engine's error records (`<meta>/engine-errors`), read once for every window; none when unset. */
-  errors?: (() => HistoryRecord[]) | undefined;
 }
 
 /** One workspace's stage tallies over the window from `since`. */

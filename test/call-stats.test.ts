@@ -30,9 +30,6 @@ const bash = (start: number, end: number, label: string, pattern?: string, resul
   return call("Bash", start, end, pre, result);
 };
 
-describe("gateTallies", () => {
-});
-
 describe("callRows", () => {
   test("pairs a start with its end and carries the fields", () => {
     const rows = callRows("w", bash(0, 500, "rg", "rg -n S P", { post: { out: 120, lines: 4 } }));

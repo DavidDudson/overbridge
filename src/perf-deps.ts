@@ -1,12 +1,11 @@
-
-import type { ViewDeps } from "./history-report";
+import type { PriceTable } from "./prices";
 import { DEFAULT_USAGE_INTERVAL_SECONDS } from "./project-config";
 import { loadRootLayers } from "./config-read";
 import type { WorkingHours } from "./working-hours";
 
 /** The root settings the perf views read, safe to call with a broken config (no prices, default idle days). */
 export interface RootPerf {
-  prices: ViewDeps["prices"];
+  prices: PriceTable | undefined;
   idleDays: number;
   liveExport: boolean;
   usageIntervalSeconds: number;

@@ -1,14 +1,6 @@
 
 import type { WorkingHours } from "./working-hours";
-import { type LimitSampleRecord, type LimitStats, type MachineSampleRecord, type MachineStats, type Stat, type UsageSampleRecord } from "./usage-series";
-
-/** Every workspace's samples and the machine's, read once for all windows. */
-export interface Series {
-  workspaces: Map<string, UsageSampleRecord[]>;
-  machine: MachineSampleRecord[];
-  /** Claude's usage limits (`@limits`). */
-  limits: LimitSampleRecord[];
-}
+import { type LimitStats, type MachineStats, type Stat } from "./usage-series";
 
 /** One workspace over a window, with its newest sample as "now". */
 export interface UsageRow {

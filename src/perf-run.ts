@@ -799,9 +799,10 @@ class PerfPane {
 
     try {
       const built = await serverRefreshPerf(force ? { force } : {});
-      this.views = (built ? readPerfCache() : undefined) ?? this.views;
+      const next = built ? readPerfCache() : undefined;
+      this.views = next ?? this.views;
       this.keepSelection();
-      this.notice = built ? "" : "server unavailable: showing the last views";
+      this.notice = next ? "" : built ? "perf.json unreadable: showing the last views" : "server unavailable: showing the last views";
     } catch (e) {
       // keep the last views on screen
       reportError("panes", e, { what: "stats reload" });
