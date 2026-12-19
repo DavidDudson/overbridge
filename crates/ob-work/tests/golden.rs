@@ -696,6 +696,7 @@ fn every_route_has_a_golden_case() {
             "triage",
             // `lsp` has no TypeScript command: its queries are pinned by the unit tests in src/lsp.rs
             "lsp",
+            "diagnostics",
             // `whip plan` has no TypeScript command: its verdicts are pinned by the unit tests in src/whip_plan.rs
             "whip",
             "plan",

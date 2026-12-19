@@ -2149,6 +2149,33 @@
           "description": "File to ask about: absolute, or relative to this worktree",
           "required": true,
           "example": "crates/ob-lsp/src/host.rs"
+        }
+      ],
+      "flags": [
+        {
+          "name": "wait",
+          "description": "Milliseconds to wait for the server to publish after it is shown the file's current text; default 0, capped at lsp.query-timeout",
+          "type": "string",
+          "example": "300"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_diagnostics",
+      "cli": [
+        "lsp",
+        "diagnostics"
+      ],
+      "description": "The errors a language server reports in a file, with 1-based lines, their total and ageMs, how long ago the server published them. A server view that can be wrong on code that compiles: overbridge check decides. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "File to ask about: absolute, or relative to this worktree",
+          "required": true,
+          "example": "crates/ob-lsp/src/host.rs"
         },
         {
           "name": "line",
