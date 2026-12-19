@@ -119,6 +119,13 @@ impl Diffs {
         Ok(pane)
     }
 
+    /// The path on disk of file `file` of the pane of `workspace`.
+    pub(crate) fn path_of(&self, workspace: &str, file: usize) -> Option<PathBuf> {
+        let dir = self.origins.get(workspace)?.get(file)?;
+        let relative = &self.panes.get(workspace)?.state().files().get(file)?.path;
+        Some(dir.join(relative))
+    }
+
     /// Applies the one-hunk `patch` to the repo of the file under the pane's cursor, then reloads the diff and
     /// keeps the cursor on that file.
     pub(crate) fn apply(
