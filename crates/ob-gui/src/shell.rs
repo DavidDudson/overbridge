@@ -3,8 +3,8 @@ use std::io::Write as _;
 use std::time::Instant;
 
 use gpui::{
-    App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle, Task,
-    Window, div, px, rgb,
+    App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
+    Task, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
@@ -73,7 +73,6 @@ pub(crate) struct Launch {
     pub(crate) theme: Theme,
     pub(crate) settings: Settings,
 }
-
 
 /// The root view of the window.
 pub(crate) struct Shell {
@@ -454,10 +453,14 @@ impl Render for Shell {
         }
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
-        let top = prepared.as_ref().map(|(view, note, scroll)| {
-            top_view::top(view, note.as_deref(), scroll, &self.theme)
-        });
-        let edge = if self.top_focused { Token::Accent } else { Token::Border };
+        let top = prepared
+            .as_ref()
+            .map(|(view, note, scroll)| top_view::top(view, note.as_deref(), scroll, &self.theme));
+        let edge = if self.top_focused {
+            Token::Accent
+        } else {
+            Token::Border
+        };
         let palette = self
             .controller
             .palette()

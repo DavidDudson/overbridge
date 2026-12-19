@@ -3,7 +3,10 @@
 
 use std::path::Path;
 
-use ob_propose::{ApplyMode, Batch, ChangeProposal, Decision, ModelError, Status, decide, parse_patch, read_batch, update_batch};
+use ob_propose::{
+    ApplyMode, Batch, ChangeProposal, Decision, ModelError, Status, decide, parse_patch,
+    read_batch, update_batch,
+};
 
 use crate::ui::Action;
 
@@ -22,33 +25,60 @@ pub struct ActDeps<'deps> {
 
 impl std::fmt::Debug for ActDeps<'_> {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        file.debug_struct("ActDeps").field("ws", &self.ws).finish_non_exhaustive()
+        file.debug_struct("ActDeps")
+            .field("ws", &self.ws)
+            .finish_non_exhaustive()
     }
 }
 
 fn revise_message(id: u64, file: &str, note: &str) -> String {
-    format!("The user wants proposal {id} ({file}) changed: {note}. Revise it with the propose_update tool, then call propose_review again.")
+    format!(
+        "The user wants proposal {id} ({file}) changed: {note}. Revise it with the propose_update tool, then call propose_review again."
+    )
 }
 
 const fn pending(error: String, applied: Option<bool>) -> Decision {
-    Decision { status: Status::Pending, note: None, error: Some(error), applied, reported: None }
+    Decision {
+        status: Status::Pending,
+        note: None,
+        error: Some(error),
+        applied,
+        reported: None,
+    }
 }
 
 const fn settled(status: Status, applied: bool) -> Decision {
-    Decision { status, note: None, error: None, applied: Some(applied), reported: None }
+    Decision {
+        status,
+        note: None,
+        error: None,
+        applied: Some(applied),
+        reported: None,
+    }
 }
 
 fn current(batch: &Batch, id: u64, rev: u64) -> Option<&ChangeProposal> {
-    batch.proposals.iter().find(|proposal| proposal.id == id && proposal.rev == rev && proposal.status == Status::Pending)
+    batch.proposals.iter().find(|proposal| {
+        proposal.id == id && proposal.rev == rev && proposal.status == Status::Pending
+    })
 }
 
 /// Records `decision`; a proposal the agent revised meanwhile is left alone and `undo` takes the applied diff back out.
-fn set(deps: &ActDeps<'_>, proposal: &ChangeProposal, decision: &Decision, undo: Option<ApplyMode>) -> Option<Batch> {
+fn set(
+    deps: &ActDeps<'_>,
+    proposal: &ChangeProposal,
+    decision: &Decision,
+    undo: Option<ApplyMode>,
+) -> Option<Batch> {
     let mut stale = false;
     let stored = update_batch::<ModelError>(deps.meta, deps.ws, |batch| {
         stale = current(&batch, proposal.id, proposal.rev).is_none();
 
-        if stale { Ok(batch) } else { decide(&batch, proposal.id, decision) }
+        if stale {
+            Ok(batch)
+        } else {
+            decide(&batch, proposal.id, decision)
+        }
     });
 
     if stale && let Some(mode) = undo {
@@ -59,17 +89,31 @@ fn set(deps: &ActDeps<'_>, proposal: &ChangeProposal, decision: &Decision, undo:
 }
 
 fn approve(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
-    let error = if proposal.applied { None } else { (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Apply) };
+    let error = if proposal.applied {
+        None
+    } else {
+        (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Apply)
+    };
     let undo = (!proposal.applied && error.is_none()).then_some(ApplyMode::Revert);
 
-    error.map_or_else(|| set(deps, proposal, &settled(Status::Approved, true), undo), |text| set(deps, proposal, &pending(text, None), None))
+    error.map_or_else(
+        || set(deps, proposal, &settled(Status::Approved, true), undo),
+        |text| set(deps, proposal, &pending(text, None), None),
+    )
 }
 
 fn deny(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
-    let error = if proposal.applied { (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Revert) } else { None };
+    let error = if proposal.applied {
+        (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Revert)
+    } else {
+        None
+    };
     let undo = (proposal.applied && error.is_none()).then_some(ApplyMode::Apply);
 
-    error.map_or_else(|| set(deps, proposal, &settled(Status::Denied, false), undo), |text| set(deps, proposal, &pending(text, None), None))
+    error.map_or_else(
+        || set(deps, proposal, &settled(Status::Denied, false), undo),
+        |text| set(deps, proposal, &pending(text, None), None),
+    )
 }
 
 fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
@@ -77,7 +121,11 @@ fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
         Ok(parsed) => parsed,
         Err(error) => return set(deps, proposal, &pending(error.to_string(), None), None),
     };
-    let failed = if proposal.applied { None } else { (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Apply) };
+    let failed = if proposal.applied {
+        None
+    } else {
+        (deps.apply)(Path::new(&proposal.dir), &proposal.diff, ApplyMode::Apply)
+    };
 
     if let Some(text) = failed {
         return set(deps, proposal, &pending(text, None), None);
@@ -85,16 +133,30 @@ fn edit(deps: &ActDeps<'_>, proposal: &ChangeProposal) -> Option<Batch> {
 
     let undo = (!proposal.applied).then_some(ApplyMode::Revert);
 
-    let edited = (deps.edit)(&Path::new(&proposal.dir).join(&proposal.file), parsed.first_change);
+    let edited = (deps.edit)(
+        &Path::new(&proposal.dir).join(&proposal.file),
+        parsed.first_change,
+    );
 
-    edited.map_or_else(|| set(deps, proposal, &settled(Status::Edited, true), undo), |text| set(deps, proposal, &pending(text, Some(true)), undo))
+    edited.map_or_else(
+        || set(deps, proposal, &settled(Status::Edited, true), undo),
+        |text| set(deps, proposal, &pending(text, Some(true)), undo),
+    )
 }
 
 fn change(deps: &ActDeps<'_>, proposal: &ChangeProposal, note: &str) -> Option<Batch> {
-    let waiting = read_batch(deps.meta, deps.ws).waiter.is_some_and(|pid| (deps.alive)(pid));
+    let waiting = read_batch(deps.meta, deps.ws)
+        .waiter
+        .is_some_and(|pid| (deps.alive)(pid));
     // a waiting review call returns the note itself; otherwise it is typed into the agent's pane, and only then is it delivered
     let sent = !waiting && (deps.type_text)(&revise_message(proposal.id, &proposal.file, note));
-    let decision = Decision { status: Status::Changed, note: Some(note.to_owned()), error: None, applied: None, reported: Some(sent) };
+    let decision = Decision {
+        status: Status::Changed,
+        note: Some(note.to_owned()),
+        error: None,
+        applied: None,
+        reported: Some(sent),
+    };
 
     set(deps, proposal, &decision, None)
 }

@@ -48,10 +48,10 @@ fn parse_reply(raw: &[u8]) -> Result<Reply, FetchError> {
         .and_then(|line| line.split(' ').nth(1))
         .and_then(|code| code.parse::<u16>().ok())
         .ok_or_else(|| unavailable("the reply has no status"))?;
-    if head
-        .lines()
-        .any(|line| line.to_ascii_lowercase().starts_with("transfer-encoding: chunked"))
-    {
+    if head.lines().any(|line| {
+        line.to_ascii_lowercase()
+            .starts_with("transfer-encoding: chunked")
+    }) {
         return Err(unavailable("the reply is chunked"));
     }
     let body = raw.get(split.saturating_add(4)..).unwrap_or_default();
@@ -69,8 +69,8 @@ struct ErrorBody {
 
 /// The `error` text of a failure body, else the body.
 fn failure(reply: Reply) -> FetchError {
-    let message = serde_json::from_str::<ErrorBody>(&reply.body)
-        .map_or(reply.body, |parsed| parsed.error);
+    let message =
+        serde_json::from_str::<ErrorBody>(&reply.body).map_or(reply.body, |parsed| parsed.error);
 
     FetchError::Status {
         status: reply.status,
@@ -93,8 +93,17 @@ impl Daemon {
         Ok(stream)
     }
 
-    fn send(stream: &mut UnixStream, method: &str, path: &str, extra: &str) -> Result<(), FetchError> {
-        let length = if method == "POST" { "content-length: 0\r\n" } else { "" };
+    fn send(
+        stream: &mut UnixStream,
+        method: &str,
+        path: &str,
+        extra: &str,
+    ) -> Result<(), FetchError> {
+        let length = if method == "POST" {
+            "content-length: 0\r\n"
+        } else {
+            ""
+        };
         let head = format!("{method} {path} HTTP/1.0\r\nhost: overbridge\r\n{extra}{length}\r\n");
 
         stream.write_all(head.as_bytes()).map_err(unavailable)
@@ -130,12 +139,20 @@ impl Daemon {
     /// Opens `GET /events` and reads its header; the reader then gives the frames as they come, with no idle limit.
     pub(crate) fn open_events(&self) -> Result<BufReader<UnixStream>, FetchError> {
         let mut stream = self.connect(None)?;
-        Self::send(&mut stream, "GET", "/events", "accept: text/event-stream\r\n")?;
+        Self::send(
+            &mut stream,
+            "GET",
+            "/events",
+            "accept: text/event-stream\r\n",
+        )?;
         let mut reader = BufReader::new(stream);
         let mut status = String::new();
         reader.read_line(&mut status).map_err(unavailable)?;
         if status.split(' ').nth(1) != Some("200") {
-            return Err(unavailable(format!("the change stream answered {}", status.trim())));
+            return Err(unavailable(format!(
+                "the change stream answered {}",
+                status.trim()
+            )));
         }
         for _ in 0..MAX_HEADER_LINES {
             let mut line = String::new();
@@ -233,7 +250,9 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("dir");
         let daemon = daemon_in(&dir);
         assert_eq!(
-            daemon.post("/refresh/top/w1").map_err(|error| matches!(error, FetchError::Unavailable(_))),
+            daemon
+                .post("/refresh/top/w1")
+                .map_err(|error| matches!(error, FetchError::Unavailable(_))),
             Err(true)
         );
 
@@ -250,7 +269,9 @@ mod tests {
         let dir = PathBuf::from("/tmp").join(format!("obg-sse-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let server = serve(
-            vec!["HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: changed\ndata: {\"key\":\"worklist\"}\n\n"],
+            vec![
+                "HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: changed\ndata: {\"key\":\"worklist\"}\n\n",
+            ],
             dir.join("s.sock"),
         );
         let mut reader = daemon_in(&dir).open_events().expect("opens");

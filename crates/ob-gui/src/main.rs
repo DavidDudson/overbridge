@@ -126,7 +126,12 @@ fn main() {
             },
             move |_, cx| {
                 cx.new(|cx| {
-                    let launch = Launch { started, options, theme, settings };
+                    let launch = Launch {
+                        started,
+                        options,
+                        theme,
+                        settings,
+                    };
                     Shell::new(launch, controller, cx.focus_handle())
                 })
             },

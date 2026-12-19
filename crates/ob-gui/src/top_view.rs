@@ -80,7 +80,9 @@ fn line(row: &LineView, theme: &Theme) -> impl IntoElement {
 }
 
 fn button(item: &ButtonView, theme: &Theme) -> impl IntoElement {
-    let digit = item.digit.map_or_else(String::new, |digit| format!("[{digit}] "));
+    let digit = item
+        .digit
+        .map_or_else(String::new, |digit| format!("[{digit}] "));
 
     div()
         .px(px(GAP))
@@ -92,7 +94,11 @@ fn button(item: &ButtonView, theme: &Theme) -> impl IntoElement {
 
 fn filter_line(view: &TopView, theme: &Theme) -> impl IntoElement {
     let cursor = if view.editing { "▏" } else { "" };
-    let token = if view.editing { Token::Accent } else { Token::MutedForeground };
+    let token = if view.editing {
+        Token::Accent
+    } else {
+        Token::MutedForeground
+    };
 
     div()
         .flex()
@@ -103,8 +109,14 @@ fn filter_line(view: &TopView, theme: &Theme) -> impl IntoElement {
 }
 
 fn ticket(row: &TicketView, selected: bool, theme: &Theme) -> impl IntoElement {
-    let background = if selected { Token::Selection } else { Token::Background };
-    let priority = row.priority.map_or_else(String::new, |level| format!("p{level}"));
+    let background = if selected {
+        Token::Selection
+    } else {
+        Token::Background
+    };
+    let priority = row
+        .priority
+        .map_or_else(String::new, |level| format!("p{level}"));
 
     div()
         .flex()
@@ -171,12 +183,11 @@ pub(crate) fn top(
         .gap(px(GAP))
         .size_full()
         .py(px(PAD))
-        .children(view.headline.clone().map(|text| {
-            div()
-                .px(px(PAD))
-                .font_weight(FontWeight::BOLD)
-                .child(text)
-        }))
+        .children(
+            view.headline
+                .clone()
+                .map(|text| div().px(px(PAD)).font_weight(FontWeight::BOLD).child(text)),
+        )
         .child(
             div()
                 .flex()

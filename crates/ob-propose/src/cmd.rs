@@ -9,8 +9,8 @@ use serde_json::json;
 
 use crate::apply::ApplyMode;
 use crate::classify::{Kind, classify, code_refusal, parse_patch};
-use crate::review::{Clock, review};
 use crate::model::{Batch, NewProposal, Status, add, result_of, revise};
+use crate::review::{Clock, review};
 use crate::store::{read_batch, update_batch};
 
 /// The words `ob` runs in Rust.
@@ -38,12 +38,20 @@ impl Reply {
     fn json(code: i32, value: &impl Serialize) -> Self {
         let line = serde_json::to_string(value).unwrap_or_default();
 
-        Self { code, stdout: format!("{line}\n"), stderr: String::new() }
+        Self {
+            code,
+            stdout: format!("{line}\n"),
+            stderr: String::new(),
+        }
     }
 
     /// An `OverbridgeError` the TypeScript CLI prints after `overbridge: `.
     fn thrown(message: &str) -> Self {
-        Self { code: 1, stdout: String::new(), stderr: format!("overbridge: {message}\n") }
+        Self {
+            code: 1,
+            stdout: String::new(),
+            stderr: format!("overbridge: {message}\n"),
+        }
     }
 
     fn refused(error: &str) -> Self {
@@ -53,7 +61,10 @@ impl Reply {
 
 impl std::fmt::Debug for Env<'_> {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        file.debug_struct("Env").field("ws", &self.ws).field("cwd", &self.cwd).finish_non_exhaustive()
+        file.debug_struct("Env")
+            .field("ws", &self.ws)
+            .field("cwd", &self.cwd)
+            .finish_non_exhaustive()
     }
 }
 
@@ -72,7 +83,11 @@ pub struct Env<'env> {
 
 /// `path.resolve(base, target)`: lexical, no symlinks.
 fn resolve(base: &Path, target: &str) -> PathBuf {
-    let joined = if Path::new(target).is_absolute() { PathBuf::from(target) } else { base.join(target) };
+    let joined = if Path::new(target).is_absolute() {
+        PathBuf::from(target)
+    } else {
+        base.join(target)
+    };
     let mut out = PathBuf::new();
 
     for part in joined.components() {
@@ -81,7 +96,9 @@ fn resolve(base: &Path, target: &str) -> PathBuf {
                 out.pop();
             }
             Component::CurDir => {}
-            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => out.push(part.as_os_str()),
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+                out.push(part.as_os_str())
+            }
         }
     }
 
@@ -110,7 +127,12 @@ struct Checked {
 }
 
 /// The repo, file and kind of a diff, or why it is not a proposal. `applied` says the diff is already in the tree.
-fn check(env: &Env<'_>, diff: &str, applied: bool, target: Option<&str>) -> Result<Checked, Refusal> {
+fn check(
+    env: &Env<'_>,
+    diff: &str,
+    applied: bool,
+    target: Option<&str>,
+) -> Result<Checked, Refusal> {
     let parsed = parse_patch(diff).map_err(|error| Refusal::new(error.to_string()))?;
     let file = parsed.file;
     let base = target.map_or_else(|| env.cwd.to_path_buf(), |given| resolve(env.cwd, given));
@@ -122,13 +144,27 @@ fn check(env: &Env<'_>, diff: &str, applied: bool, target: Option<&str>) -> Resu
         return Err(Refusal::new(code_refusal(&file)));
     }
 
-    let kind = if kinded == Kind::Code { Kind::Other } else { kinded };
-    let mode = if applied { ApplyMode::CheckRevert } else { ApplyMode::CheckApply };
+    let kind = if kinded == Kind::Code {
+        Kind::Other
+    } else {
+        kinded
+    };
+    let mode = if applied {
+        ApplyMode::CheckRevert
+    } else {
+        ApplyMode::CheckApply
+    };
 
     if let Some(problem) = (env.apply)(&dir, diff, mode) {
-        let what = if applied { "the diff is not in the tree as given" } else { "the diff does not apply" };
+        let what = if applied {
+            "the diff is not in the tree as given"
+        } else {
+            "the diff does not apply"
+        };
 
-        return Err(Refusal::new(format!("{file}: {what} ({problem}). Read the file again and send a diff against what it holds now.")));
+        return Err(Refusal::new(format!(
+            "{file}: {what} ({problem}). Read the file again and send a diff against what it holds now."
+        )));
     }
 
     Ok(Checked { dir, file, kind })
@@ -144,7 +180,10 @@ struct Parsed {
 
 impl Parsed {
     fn value(&self, name: &str) -> Option<&str> {
-        self.values.iter().find(|(key, _)| key == name).map(|(_, found)| found.as_str())
+        self.values
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, found)| found.as_str())
     }
 
     fn flag(&self, name: &str) -> bool {
@@ -156,19 +195,32 @@ impl Parsed {
 const VALUE_FLAGS: [&str; 3] = ["--why", "--patch", "--diff"];
 
 /// `parseArgs` in strict mode over `strings` (flags that take a value) and `booleans`.
-fn parse(args: &[String], strings: &[&str], booleans: &[&str], positionals: bool) -> Result<Parsed, Refusal> {
+fn parse(
+    args: &[String],
+    strings: &[&str],
+    booleans: &[&str],
+    positionals: bool,
+) -> Result<Parsed, Refusal> {
     let mut parsed = Parsed::default();
     let mut rest = args.iter();
 
     while let Some(arg) = rest.next() {
-        let (name, inline) = arg.split_once('=').map_or((arg.as_str(), None), |(head, tail)| (head, Some(tail)));
+        let (name, inline) = arg
+            .split_once('=')
+            .map_or((arg.as_str(), None), |(head, tail)| (head, Some(tail)));
 
         if strings.contains(&name) && arg.starts_with("--") {
             let value = match inline {
                 Some(text) => text.to_owned(),
                 None => match rest.next() {
-                    Some(next) if VALUE_FLAGS.contains(&name) || !next.starts_with('-') => next.clone(),
-                    _ => return Err(Refusal::new(format!("Option '{name} <value>' argument missing"))),
+                    Some(next) if VALUE_FLAGS.contains(&name) || !next.starts_with('-') => {
+                        next.clone()
+                    }
+                    _ => {
+                        return Err(Refusal::new(format!(
+                            "Option '{name} <value>' argument missing"
+                        )));
+                    }
                 },
             };
 
@@ -176,11 +228,15 @@ fn parse(args: &[String], strings: &[&str], booleans: &[&str], positionals: bool
         } else if booleans.contains(&name) && inline.is_none() {
             parsed.flags.push(name.to_owned());
         } else if arg.starts_with('-') && arg.len() > 1 {
-            return Err(Refusal::new(format!("Unknown option '{name}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', e.g. 'ob propose -- \"{arg}\"'")));
+            return Err(Refusal::new(format!(
+                "Unknown option '{name}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', e.g. 'ob propose -- \"{arg}\"'"
+            )));
         } else if positionals {
             parsed.positionals.push(arg.clone());
         } else {
-            return Err(Refusal::new(format!("Unexpected argument '{arg}'. This command does not take positional arguments")));
+            return Err(Refusal::new(format!(
+                "Unexpected argument '{arg}'. This command does not take positional arguments"
+            )));
         }
     }
 
@@ -191,7 +247,9 @@ fn diff_of(env: &Env<'_>, parsed: &Parsed) -> Result<String, Reply> {
     let (diff, patch) = (parsed.value("--diff"), parsed.value("--patch"));
 
     if diff.is_some() == patch.is_some() {
-        return Err(Reply::thrown(&format!("give the change as --diff or --patch, not both or neither\n{USAGE}")));
+        return Err(Reply::thrown(&format!(
+            "give the change as --diff or --patch, not both or neither\n{USAGE}"
+        )));
     }
 
     if let Some(text) = diff {
@@ -200,22 +258,34 @@ fn diff_of(env: &Env<'_>, parsed: &Parsed) -> Result<String, Reply> {
 
     let name = patch.unwrap_or_default();
 
-    (env.read_file)(&resolve(env.cwd, name)).ok_or_else(|| Reply::thrown(&format!("{name}: cannot read the patch file")))
+    (env.read_file)(&resolve(env.cwd, name))
+        .ok_or_else(|| Reply::thrown(&format!("{name}: cannot read the patch file")))
 }
 
 fn pending(batch: &Batch) -> usize {
-    batch.proposals.iter().filter(|proposal| proposal.status == Status::Pending).count()
+    batch
+        .proposals
+        .iter()
+        .filter(|proposal| proposal.status == Status::Pending)
+        .count()
 }
 
 fn add_one(env: &Env<'_>, args: &[String]) -> Reply {
-    let parsed = match parse(args, &["--why", "--diff", "--patch", "--dir"], &["--applied"], false) {
+    let parsed = match parse(
+        args,
+        &["--why", "--diff", "--patch", "--dir"],
+        &["--applied"],
+        false,
+    ) {
         Ok(parsed) => parsed,
         Err(refusal) => return Reply::thrown(&refusal.to_string()),
     };
     let why = parsed.value("--why").map_or("", str::trim);
 
     if why.is_empty() {
-        return Reply::thrown(&format!("--why is required: the user is shown it beside the diff\n{USAGE}"));
+        return Reply::thrown(&format!(
+            "--why is required: the user is shown it beside the diff\n{USAGE}"
+        ));
     }
 
     let diff = match diff_of(env, &parsed) {
@@ -227,11 +297,21 @@ fn add_one(env: &Env<'_>, args: &[String]) -> Reply {
         Ok(checked) => checked,
         Err(refusal) => return Reply::refused(&refusal.to_string()),
     };
-    let item = NewProposal { dir: checked.dir.to_string_lossy().into_owned(), file: checked.file, kind: checked.kind, why: why.to_owned(), diff, applied };
+    let item = NewProposal {
+        dir: checked.dir.to_string_lossy().into_owned(),
+        file: checked.file,
+        kind: checked.kind,
+        why: why.to_owned(),
+        diff,
+        applied,
+    };
     let stored = update_batch::<String>(env.meta, env.ws, |batch| Ok(add(&batch, vec![item]).0));
 
     match stored {
-        Ok(next) => Reply::json(0, &json!({"ok": true, "id": next.next_id.saturating_sub(1), "kind": checked.kind, "pending": pending(&next)})),
+        Ok(next) => Reply::json(
+            0,
+            &json!({"ok": true, "id": next.next_id.saturating_sub(1), "kind": checked.kind, "pending": pending(&next)}),
+        ),
         Err(error) => Reply::thrown(&error.to_string()),
     }
 }
@@ -244,7 +324,12 @@ fn add_comments(env: &Env<'_>, args: &[String]) -> Reply {
     let read = |name: &str| (env.read_file)(&dir.join(name));
     let patches = match comment_patches(&resolve(env.cwd, file), &read) {
         Ok(patches) => patches,
-        Err(CommentError::Unusable(problems)) => return Reply::json(1, &json!({"ok": false, "error": "unusable proposals", "problems": problems})),
+        Err(CommentError::Unusable(problems)) => {
+            return Reply::json(
+                1,
+                &json!({"ok": false, "error": "unusable proposals", "problems": problems}),
+            );
+        }
         Err(CommentError::Failed(message)) => return Reply::thrown(&message),
     };
     let target = dir.to_string_lossy().into_owned();
@@ -252,13 +337,23 @@ fn add_comments(env: &Env<'_>, args: &[String]) -> Reply {
 
     for patch in patches.patches {
         match check(env, &patch.diff, false, Some(&target)) {
-            Ok(checked) => items.push(NewProposal { dir: checked.dir.to_string_lossy().into_owned(), file: checked.file, kind: checked.kind, why: patch.why, diff: patch.diff, applied: false }),
+            Ok(checked) => items.push(NewProposal {
+                dir: checked.dir.to_string_lossy().into_owned(),
+                file: checked.file,
+                kind: checked.kind,
+                why: patch.why,
+                diff: patch.diff,
+                applied: false,
+            }),
             Err(refusal) => return Reply::thrown(&refusal.to_string()),
         }
     }
 
     if items.is_empty() {
-        return Reply::json(0, &json!({"ok": true, "ids": Vec::<u64>::new(), "dropped": patches.dropped}));
+        return Reply::json(
+            0,
+            &json!({"ok": true, "ids": Vec::<u64>::new(), "dropped": patches.dropped}),
+        );
     }
 
     let mut ids = Vec::new();
@@ -271,7 +366,10 @@ fn add_comments(env: &Env<'_>, args: &[String]) -> Reply {
     });
 
     match stored {
-        Ok(_) => Reply::json(0, &json!({"ok": true, "ids": ids, "dropped": patches.dropped})),
+        Ok(_) => Reply::json(
+            0,
+            &json!({"ok": true, "ids": ids, "dropped": patches.dropped}),
+        ),
         Err(error) => Reply::thrown(&error.to_string()),
     }
 }
@@ -288,7 +386,11 @@ fn update(env: &Env<'_>, args: &[String]) -> Reply {
     let Some(id) = id else {
         return Reply::thrown(USAGE);
     };
-    let Some(old) = read_batch(env.meta, env.ws).proposals.into_iter().find(|proposal| proposal.id == id) else {
+    let Some(old) = read_batch(env.meta, env.ws)
+        .proposals
+        .into_iter()
+        .find(|proposal| proposal.id == id)
+    else {
         return Reply::refused(&format!("no proposal {id}"));
     };
     let diff = match diff_of(env, &parsed) {
@@ -299,17 +401,26 @@ fn update(env: &Env<'_>, args: &[String]) -> Reply {
     if let Ok(patch) = parse_patch(&diff).as_ref()
         && patch.file != old.file
     {
-        return Reply::refused(&format!("proposal {id} is for {}: submit a new proposal for {}", old.file, patch.file));
+        return Reply::refused(&format!(
+            "proposal {id} is for {}: submit a new proposal for {}",
+            old.file, patch.file
+        ));
     }
 
     let checked = match check(env, &diff, old.applied, Some(&old.dir)) {
         Ok(checked) => checked,
         Err(refusal) => return Reply::refused(&refusal.to_string()),
     };
-    let why = parsed.value("--why").map(str::trim).filter(|text| !text.is_empty());
+    let why = parsed
+        .value("--why")
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
 
     match update_batch(env.meta, env.ws, |batch| revise(&batch, id, &diff, why)) {
-        Ok(_) => Reply::json(0, &json!({"ok": true, "id": id, "rev": old.rev.saturating_add(1), "kind": checked.kind})),
+        Ok(_) => Reply::json(
+            0,
+            &json!({"ok": true, "id": id, "rev": old.rev.saturating_add(1), "kind": checked.kind}),
+        ),
         Err(error) => Reply::refused(&error.to_string()),
     }
 }
@@ -335,10 +446,22 @@ fn status(env: &Env<'_>) -> Reply {
     let proposals = batch
         .proposals
         .iter()
-        .map(|proposal| Line { id: proposal.id, status: proposal.status, kind: proposal.kind, file: proposal.file.clone(), rev: proposal.rev })
+        .map(|proposal| Line {
+            id: proposal.id,
+            status: proposal.status,
+            kind: proposal.kind,
+            file: proposal.file.clone(),
+            rev: proposal.rev,
+        })
         .collect();
 
-    Reply::json(0, &StatusReply { outcome: result_of(&batch), proposals })
+    Reply::json(
+        0,
+        &StatusReply {
+            outcome: result_of(&batch),
+            proposals,
+        },
+    )
 }
 
 fn clear(env: &Env<'_>) -> Reply {
@@ -346,13 +469,18 @@ fn clear(env: &Env<'_>) -> Reply {
         return Reply::refused("proposals are still open: review them first");
     }
 
-    drop(std::fs::remove_file(env.meta.join("propose").join(format!("{}.json", env.ws))));
+    drop(std::fs::remove_file(
+        env.meta.join("propose").join(format!("{}.json", env.ws)),
+    ));
 
     Reply::json(0, &json!({"ok": true}))
 }
 
 fn open(env: &Env<'_>) -> Reply {
-    (env.clock.open)().map_or_else(|| Reply::json(0, &json!({"ok": true})), |error| Reply::refused(&error))
+    (env.clock.open)().map_or_else(
+        || Reply::json(0, &json!({"ok": true})),
+        |error| Reply::refused(&error),
+    )
 }
 
 const DEFAULT_TIMEOUT_SECONDS: u64 = 1800;
@@ -364,7 +492,9 @@ fn review_command(env: &Env<'_>, args: &[String]) -> Reply {
     };
     let seconds = parsed
         .value("--timeout-seconds")
-        .map_or(Some(DEFAULT_TIMEOUT_SECONDS), |text| text.parse::<u64>().ok().filter(|count| *count >= 1));
+        .map_or(Some(DEFAULT_TIMEOUT_SECONDS), |text| {
+            text.parse::<u64>().ok().filter(|count| *count >= 1)
+        });
     let Some(seconds) = seconds else {
         return Reply::thrown("--timeout-seconds takes a number of seconds, such as 600");
     };

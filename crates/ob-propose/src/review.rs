@@ -27,7 +27,9 @@ pub struct Clock<'clock> {
 
 impl std::fmt::Debug for Clock<'_> {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        file.debug_struct("Clock").field("pid", &self.pid).finish_non_exhaustive()
+        file.debug_struct("Clock")
+            .field("pid", &self.pid)
+            .finish_non_exhaustive()
     }
 }
 
@@ -63,18 +65,29 @@ fn finish(meta: &Path, ws: &str, ending: Ending) -> Reviewed {
         Ok(batch)
     }));
 
-    Reviewed { outcome, closed: matches!(ending, Ending::Closed), timed_out: matches!(ending, Ending::TimedOut) }
+    Reviewed {
+        outcome,
+        closed: matches!(ending, Ending::Closed),
+        timed_out: matches!(ending, Ending::TimedOut),
+    }
 }
 
 /// Waits for the user: until every proposal is decided, a note is waiting for the agent, the pane is closed or the time is up.
 ///
 /// # Errors
 /// There is nothing to review, or the pane could not be opened.
-pub fn review(meta: &Path, ws: &str, timeout_seconds: u64, clock: &Clock<'_>) -> Result<Reviewed, ReviewError> {
+pub fn review(
+    meta: &Path,
+    ws: &str,
+    timeout_seconds: u64,
+    clock: &Clock<'_>,
+) -> Result<Reviewed, ReviewError> {
     let first = read_batch(meta, ws);
 
     if first.proposals.is_empty() {
-        return Err(ReviewError("no proposals: add some with propose_add first".to_owned()));
+        return Err(ReviewError(
+            "no proposals: add some with propose_add first".to_owned(),
+        ));
     }
 
     if first.ready_to_return() {
@@ -98,7 +111,13 @@ pub fn review(meta: &Path, ws: &str, timeout_seconds: u64, clock: &Clock<'_>) ->
     outcome
 }
 
-fn wait(meta: &Path, ws: &str, timeout_seconds: u64, clock: &Clock<'_>, ui: Option<u32>) -> Result<Reviewed, ReviewError> {
+fn wait(
+    meta: &Path,
+    ws: &str,
+    timeout_seconds: u64,
+    clock: &Clock<'_>,
+    ui: Option<u32>,
+) -> Result<Reviewed, ReviewError> {
     if !ui.is_some_and(|pid| (clock.alive)(pid))
         && let Some(error) = (clock.open)()
     {
@@ -121,7 +140,11 @@ fn wait(meta: &Path, ws: &str, timeout_seconds: u64, clock: &Clock<'_>, ui: Opti
         seen_ui = seen_ui || live;
 
         let now = (clock.now_ms)();
-        let gone = if seen_ui { !live } else { now.saturating_sub(started) > UI_GRACE_MS };
+        let gone = if seen_ui {
+            !live
+        } else {
+            now.saturating_sub(started) > UI_GRACE_MS
+        };
 
         if gone {
             return Ok(finish(meta, ws, Ending::Closed));
@@ -147,7 +170,10 @@ pub fn show_review(ws: &str, mux: &dyn Mux, own: &[String], cwd: &Path) -> Optio
     let panes = mux.list_panes();
     let title = review_title(ws);
 
-    if panes.iter().any(|pane| !pane.exited && pane.tab == ws && pane.title == title) {
+    if panes
+        .iter()
+        .any(|pane| !pane.exited && pane.tab == ws && pane.title == title)
+    {
         return None;
     }
 
@@ -156,7 +182,8 @@ pub fn show_review(ws: &str, mux: &dyn Mux, own: &[String], cwd: &Path) -> Optio
 
         command.extend(["propose-ui", "--ws", ws, "--pane"].map(str::to_owned));
 
-        return (!mux.respawn_pane(&column.id, &command)).then(|| "could not open the review in the diff column".to_owned());
+        return (!mux.respawn_pane(&column.id, &command))
+            .then(|| "could not open the review in the diff column".to_owned());
     }
 
     let anchor = mux
@@ -178,7 +205,11 @@ pub fn show_review(ws: &str, mux: &dyn Mux, own: &[String], cwd: &Path) -> Optio
         size: None,
     });
 
-    (!opened).then(|| format!("could not open the review pane: run `overbridge propose-ui --ws {ws}` in a terminal"))
+    (!opened).then(|| {
+        format!(
+            "could not open the review pane: run `overbridge propose-ui --ws {ws}` in a terminal"
+        )
+    })
 }
 
 /// `text` as one line: a control character would submit early or drive the TUI, so each run becomes a space.
@@ -205,5 +236,6 @@ fn flat_line(text: &str) -> String {
 /// Types `text`, flattened to one line, into `ws`'s agent pane and submits it; false when there is no such pane or the multiplexer refuses.
 #[must_use]
 pub fn type_into(ws: &str, mux: &dyn Mux, text: &str) -> bool {
-    find_pane(&mux.list_panes(), ws, "claude").is_some_and(|pane| mux.send_text(&pane.id, &flat_line(text)))
+    find_pane(&mux.list_panes(), ws, "claude")
+        .is_some_and(|pane| mux.send_text(&pane.id, &flat_line(text)))
 }

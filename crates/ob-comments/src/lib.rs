@@ -6,7 +6,6 @@ use std::sync::LazyLock;
 use ob_shellview::js;
 use regress::Regex;
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Family {
     Slashes,

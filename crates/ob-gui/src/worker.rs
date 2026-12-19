@@ -12,7 +12,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use ob_gui_views::{
-    Fetch as _, FetchError, Frames, GuiViewsSection, Press, Request, ViewKey, press_plan, std_duration,
+    Fetch as _, FetchError, Frames, GuiViewsSection, Press, Request, ViewKey, press_plan,
+    std_duration,
 };
 use ob_section::Section as _;
 
@@ -102,7 +103,11 @@ fn run_bounded(mut process: Process, limit: Duration) -> Option<String> {
 }
 
 /// `overbridge config show [dir]` as JSON.
-fn config_of(settings: &Settings, dir: Option<&Path>, limit: Duration) -> Option<serde_json::Value> {
+fn config_of(
+    settings: &Settings,
+    dir: Option<&Path>,
+    limit: Duration,
+) -> Option<serde_json::Value> {
     let mut process = Process::new(&settings.bin);
     process.args(["config", "show"]).args(dir);
 
@@ -128,14 +133,21 @@ impl std::fmt::Display for SpawnFailed {
 
 /// Opens `url` in the desktop's browser.
 fn open_link(url: &str) -> Result<(), SpawnFailed> {
-    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
     let child = Process::new(opener)
         .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|source| SpawnFailed { program: opener, source })?;
+        .map_err(|source| SpawnFailed {
+            program: opener,
+            source,
+        })?;
     reap(child);
 
     Ok(())
@@ -154,7 +166,10 @@ fn run_command(dir: &Path, command: &str, env: &[(String, String)]) -> Result<()
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|source| SpawnFailed { program: "sh", source })?;
+        .map_err(|source| SpawnFailed {
+            program: "sh",
+            source,
+        })?;
     reap(child);
 
     Ok(())
@@ -189,7 +204,9 @@ impl Worker {
     fn follow(&self, mut reader: impl std::io::BufRead) -> bool {
         let mut frames = Frames::new();
         loop {
-            let Ok(chunk) = reader.fill_buf() else { return true };
+            let Ok(chunk) = reader.fill_buf() else {
+                return true;
+            };
             if chunk.is_empty() {
                 return true;
             }
@@ -214,11 +231,16 @@ impl Worker {
         let longest = std_duration(self.section.reconnect_max);
         let mut delay = first;
         loop {
-            let Some(connected) = self.attempt() else { return };
+            let Some(connected) = self.attempt() else {
+                return;
+            };
             if connected {
                 delay = first;
             }
-            if matches!(stop.recv_timeout(delay), Err(mpsc::RecvTimeoutError::Disconnected)) {
+            if matches!(
+                stop.recv_timeout(delay),
+                Err(mpsc::RecvTimeoutError::Disconnected)
+            ) {
                 return;
             }
             delay = delay.saturating_mul(2).min(longest);
@@ -245,10 +267,12 @@ impl Worker {
             return "could not read the config for the button".to_owned();
         };
         match press_plan(&config, key, &self.ws) {
-            Ok(Press::Run { repo, command, env }) => {
-                run_command(&self.settings.root.join(&self.ws).join(repo), &command, &env)
-                    .map_or_else(|error| error.to_string(), |()| format!("ran {key}"))
-            }
+            Ok(Press::Run { repo, command, env }) => run_command(
+                &self.settings.root.join(&self.ws).join(repo),
+                &command,
+                &env,
+            )
+            .map_or_else(|error| error.to_string(), |()| format!("ran {key}")),
             Ok(Press::Open(url)) => {
                 open_link(&url).map_or_else(|error| error.to_string(), |()| format!("opened {url}"))
             }
@@ -260,12 +284,15 @@ impl Worker {
         match command {
             Command::Refresh(request) => {
                 let sent = self.daemon.post(&request.path);
-                let told = sent.err().is_none_or(|error| self.tell(Event::Note(format!("refresh: {error}"))));
+                let told = sent
+                    .err()
+                    .is_none_or(|error| self.tell(Event::Note(format!("refresh: {error}"))));
 
                 told && self.read_all()
             }
             Command::Open(url) => {
-                let text = open_link(&url).map_or_else(|error| error.to_string(), |()| format!("opened {url}"));
+                let text = open_link(&url)
+                    .map_or_else(|error| error.to_string(), |()| format!("opened {url}"));
 
                 self.tell(Event::Note(text))
             }
@@ -303,7 +330,10 @@ pub(crate) fn start(ws: &str, settings: Settings) -> Option<Link> {
         drop(stop);
     });
 
-    Some(Link { commands, events: arrived })
+    Some(Link {
+        commands,
+        events: arrived,
+    })
 }
 
 #[cfg(test)]
@@ -355,7 +385,10 @@ mod tests {
     fn a_command_that_prints_is_read_and_one_that_overruns_is_killed() {
         let mut quick = Process::new("echo");
         quick.arg("hi");
-        assert_eq!(run_bounded(quick, Duration::from_secs(5)), Some("hi\n".to_owned()));
+        assert_eq!(
+            run_bounded(quick, Duration::from_secs(5)),
+            Some("hi\n".to_owned())
+        );
         let mut slow = Process::new("sleep");
         slow.arg("30");
         assert_eq!(run_bounded(slow, Duration::from_millis(100)), None);

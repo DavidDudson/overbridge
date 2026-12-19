@@ -38,11 +38,16 @@ const NAMED: [(&str, &str); 17] = [
     ("\u{15}", "halfup"),
 ];
 
-static MOUSE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("^\u{1b}\\[<(\\d+);(\\d+);(\\d+)([Mm])").ok());
-static CSI: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("^\u{1b}\\[[0-9;?]*[ -/]*[@-~]").ok());
+static MOUSE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new("^\u{1b}\\[<(\\d+);(\\d+);(\\d+)([Mm])").ok());
+static CSI: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new("^\u{1b}\\[[0-9;?]*[ -/]*[@-~]").ok());
 
 fn single(letter: char) -> Option<&'static str> {
-    NAMED.iter().find(|(seq, _)| seq.chars().count() == 1 && seq.starts_with(letter)).map(|(_, name)| *name)
+    NAMED
+        .iter()
+        .find(|(seq, _)| seq.chars().count() == 1 && seq.starts_with(letter))
+        .map(|(_, name)| *name)
 }
 
 /// Reads a chunk from a raw terminal with SGR mouse reporting on: keys, wheel notches and the mouse reports around them.
@@ -54,7 +59,9 @@ pub(crate) fn decode(data: &str) -> Vec<Input> {
     while !rest.is_empty() {
         if let Some(report) = MOUSE.as_ref().and_then(|found| found.captures(rest)) {
             let length = report.get(0).map_or(rest.len(), |whole| whole.end());
-            let button = report.get(1).and_then(|part| part.as_str().parse::<u32>().ok());
+            let button = report
+                .get(1)
+                .and_then(|part| part.as_str().parse::<u32>().ok());
 
             out.push(match button {
                 Some(64) => Input::Wheel(-WHEEL_LINES),
@@ -66,7 +73,10 @@ pub(crate) fn decode(data: &str) -> Vec<Input> {
             continue;
         }
 
-        if let Some((seq, name)) = NAMED.iter().find(|(seq, _)| seq.chars().count() > 1 && rest.starts_with(seq)) {
+        if let Some((seq, name)) = NAMED
+            .iter()
+            .find(|(seq, _)| seq.chars().count() > 1 && rest.starts_with(seq))
+        {
             out.push(Input::Key((*name).to_owned()));
             rest = rest.get(seq.len()..).unwrap_or("");
 
@@ -78,16 +88,23 @@ pub(crate) fn decode(data: &str) -> Vec<Input> {
                 out.push(Input::Key("escape".to_owned()));
             }
 
-            let skipped = CSI.as_ref().and_then(|found| found.find(rest)).map_or(1, |hit| hit.end());
+            let skipped = CSI
+                .as_ref()
+                .and_then(|found| found.find(rest))
+                .map_or(1, |hit| hit.end());
 
             rest = rest.get(skipped..).unwrap_or("");
 
             continue;
         }
 
-        let Some(letter) = rest.chars().next() else { break };
+        let Some(letter) = rest.chars().next() else {
+            break;
+        };
 
-        out.push(Input::Key(single(letter).map_or_else(|| letter.to_string(), str::to_owned)));
+        out.push(Input::Key(
+            single(letter).map_or_else(|| letter.to_string(), str::to_owned),
+        ));
         rest = rest.get(letter.len_utf8()..).unwrap_or("");
     }
 

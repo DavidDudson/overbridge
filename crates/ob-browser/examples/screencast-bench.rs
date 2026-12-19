@@ -70,8 +70,16 @@ fn tree(profile: &Path) -> (u64, u64) {
         let named = fs::read(format!("/proc/{pid}/cmdline"))
             .is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains(&needle));
 
-        if named && let Some(cpu) = fs::read_to_string(format!("/proc/{pid}/stat")).ok().as_deref().and_then(ticks) {
-            total = (total.0.saturating_add(cpu), total.1.saturating_add(pss_kb(&pid)));
+        if named
+            && let Some(cpu) = fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .as_deref()
+                .and_then(ticks)
+        {
+            total = (
+                total.0.saturating_add(cpu),
+                total.1.saturating_add(pss_kb(&pid)),
+            );
         }
     }
 
@@ -112,7 +120,10 @@ fn run(name: &str, html: &str, working: bool) -> Result<String, Box<dyn std::err
     let mut frames = 0_usize;
     let mut next_key_ms = 0_u64;
 
-    bridge.pane().resized(Size { width: 1280, height: 720 });
+    bridge.pane().resized(Size {
+        width: 1280,
+        height: 720,
+    });
     bridge.pane().shown(true);
     bridge.pane().focus_changed(true);
 
@@ -158,7 +169,11 @@ fn run(name: &str, html: &str, working: bool) -> Result<String, Box<dyn std::err
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut out = std::io::stdout();
 
-    for (name, html) in [("idle", IDLE), ("scrolling", SCROLL), ("animated", ANIMATED)] {
+    for (name, html) in [
+        ("idle", IDLE),
+        ("scrolling", SCROLL),
+        ("animated", ANIMATED),
+    ] {
         for working in [true, false] {
             writeln!(out, "{}", run(name, html, working)?)?;
         }
