@@ -58,6 +58,8 @@ describe("ci-ok.sh", () => {
     ["a skipped job in a changed area fails", { changes: "success", typecheck: "skipped" }, {}, 1],
     ["a broken changes job fails the gate", { changes: "failure", typecheck: "skipped" }, { CHANGES_RESULT: "failure" }, 1],
     ["config lint runs for ts-only changes", { changes: "success", "lint-config": "skipped" }, {}, 1],
+    ["oxlint skipped without ts changes passes", { changes: "success", "lint-oxlint": "skipped" }, { TS: "false", MACOS: "false" }, 0],
+    ["oxlint skipped with ts changes fails", { changes: "success", "lint-oxlint": "skipped" }, {}, 1],
     ["macos skipped on main passes", { changes: "success", "test-macos": "skipped" }, { MACOS: "false" }, 0],
   ];
 

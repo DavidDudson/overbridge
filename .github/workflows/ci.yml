@@ -45,6 +45,8 @@ jobs:
 
   lint-oxlint:
     name: lint / oxlint
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
