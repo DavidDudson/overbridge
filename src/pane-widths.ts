@@ -12,7 +12,7 @@ export const TOP_ROWS = 3;
 export const TURNS_ROWS = 6;
 
 /** The most rows the turns panel takes; a longer list scrolls inside it. */
-export const TURNS_MAX_ROWS = 12;
+const TURNS_MAX_ROWS = 12;
 
 /** Rows the agent pane keeps at least, whatever the panels above it ask for. */
 const CLAUDE_MIN_ROWS = 8;

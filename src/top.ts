@@ -429,7 +429,7 @@ export interface TopSnapshot {
 /** An ide that names an editor to launch: every one but `none`. */
 export type EditorIde = Exclude<IdeName, typeof IdeName.None>;
 
-export const IDE_COMMANDS: Record<EditorIde, string> = { vscode: "code", zed: "zed", webstorm: "webstorm" };
+const IDE_COMMANDS: Record<EditorIde, string> = { vscode: "code", zed: "zed", webstorm: "webstorm" };
 
 /** The editor `ide` names, or undefined for `none` or no ide, which leaves the button to the env. */
 export const editorIde = (ide: IdeConfig | undefined): EditorIde | undefined => (ide === undefined || ide.name === IdeName.None ? undefined : ide.name);
