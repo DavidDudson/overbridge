@@ -987,7 +987,7 @@ const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH
 const DECOR_GROUP_GLYPH = "▸";
 
 /** The header row above the first card of `e`'s heading: its decorator group, else its lane. */
-const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
+export const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
 
 const FINISHED_TITLE = "recently finished";
 

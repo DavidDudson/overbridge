@@ -3,14 +3,18 @@
 //! `entry` is what the rules read of a card, `lane` puts a card in its group, `sort` and `focus` order and trim the
 //! list, and `scroll` fits it to the pane.
 
+mod card;
 mod entry;
 mod focus;
 mod lane;
+mod look;
 mod scroll;
 mod sort;
 mod text;
 
-pub use entry::{Badge, BarCell, Decor, Entry, Finish, Marks, Progress, Section};
+pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
+pub use entry::{Badge, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
+pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
 pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use lane::{Lane, lane_of, wants_you};
 pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
