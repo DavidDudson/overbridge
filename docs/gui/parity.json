@@ -16,8 +16,8 @@
   {
     "id": "top",
     "surface": "Top panel: lineage, PRs and buttons",
-    "status": "partial",
-    "note": "Configured buttons reach the palette; the lineage and PR rows are not drawn.",
+    "status": "done",
+    "note": "The pane draws the lineage (item and PR lines), the configured buttons, the filter and the worklist; hosted in the shell behind Alt-T (crates/ob-gui/src/top_view.rs, top_host.rs).",
     "blocking": true
   },
   {

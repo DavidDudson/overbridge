@@ -10,11 +10,11 @@ The built-in default, `BUILTIN_GUI_DEFAULT` in `src/config.ts`, flips to true on
 | Surface | Status | Blocks the default | Note |
 |---|---|---|---|
 | Workspace list, selection and tabs | partial | yes | The window lists workspaces, moves the selection and opens tabs; expanded cards, the new-item prompt and the live feed are missing. |
-| Agent terminal of each workspace | missing | yes | No terminal pane crate is on main, so the window cannot host an agent session. |
-| Top panel: lineage, PRs and buttons | partial | yes | Configured buttons reach the palette; the lineage and PR rows are not drawn. |
+| Agent terminal of each workspace | partial | yes | The Claude pane of the opened tab runs on ptyd and takes the keyboard (Alt-Escape returns to the list); the keystroke-to-paint budget, idle CPU with 17 sessions, and the Wayland, X11 and macOS runs are unmeasured. |
+| Top panel: lineage, PRs and buttons | done | yes | The pane draws the lineage (item and PR lines), the configured buttons, the filter and the worklist; hosted in the shell behind Alt-T (crates/ob-gui/src/top_view.rs, top_host.rs). |
 | Worklist | missing | yes | ob-gui-views has the models; nothing is mounted in the window. |
 | PRs and reviews tables | missing | yes | ob-gui-views has the models; nothing is mounted in the window. |
-| Diff panel | missing | yes | ob-gui-diff exists; it is not mounted in the window. |
+| Diff panel | partial | no | Alt-D mounts the diff pane over git diff HEAD; hunk stage, revert, syntax highlighting and open-in-editor are not wired. |
 | One key table for every list | done | yes | Parity with src/keys.ts is tested. |
 | Darcula theme and terminal palette | done | yes | Tokens, contrast floors and a user overlay are tested. |
 | Startup, idle CPU and memory gate in CI | done | yes | gui-bench compares head and base on every change. |
