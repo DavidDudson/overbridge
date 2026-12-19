@@ -3,7 +3,6 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { appCommand } from "./app-command";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
@@ -304,13 +303,6 @@ async function main(argv: string[]): Promise<number> {
   const { timedPass } = await import("./job-record");
 
   return timedPass(job, () => runCommand(argv));
-}
-
-async function runApp({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, repo: { type: "string" }, "no-wait": { type: "boolean" } });
-  await appCommand(values.ws, values.repo, positionals[0], positionals[1], !!values["no-wait"]);
-
-  return 0;
 }
 
 async function runSidebar({ rest, ws }: Ctx): Promise<number> {
@@ -715,7 +707,6 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["app", runApp],
   ["sidebar", runSidebar],
   ["diff", runDiff],
   ["diff focus", runDiffFocus],

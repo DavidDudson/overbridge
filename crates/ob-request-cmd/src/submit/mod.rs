@@ -3,11 +3,11 @@
 
 use std::path::Path;
 
+use ob_cli::node_args::{Opt, parse};
 use ob_request_policy::{Verdict, WHY_MAX, within};
 use serde_json::{Value, json};
 
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
-use crate::parse_args::{Opt, parse};
 use crate::reply::{Facts, Reply, USAGE, reply_owned};
 use crate::run::{Decision, RunCtx, judge, resolve_program, run_now, safe_path};
 use crate::store::{NewRequest, Record, argv_key_of, audit_line, create_request, find_grant};

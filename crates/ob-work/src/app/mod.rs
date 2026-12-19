@@ -1,14 +1,16 @@
 //! `overbridge app [<id> [start|stop|restart|status|log]] [--repo name] [--ws name] [--no-wait]`: the apps the repos of this workspace declare in
 //! their `overbridge.yml`, started detached in a process group of their own.
 //!
-//! Everything that touches the machine goes through [`Host`], so the command's rules are tested with a fake. What this port does not
-//! answer is left to TypeScript before it changes anything: a config it cannot load, an app that needs the branch (`when: feature-branch`),
-//! a ready check that is not plain `http://` or `tcp`, an option it does not know.
+//! Everything that touches the machine goes through [`Host`], so the command's rules are tested with a fake. Every shape of the command
+//! line is answered here: a failure is worded as `overbridge: <message>` with exit 1, as the TypeScript command worded it.
 
 use ob_cli::Env;
+use ob_cli::node_args::{Opt, parse};
 use ob_config::{load_config_file, load_root_layers};
 use serde_json::Value;
 
+use crate::ahead::default_branch;
+use crate::git::{AheadGit as _, GitProc};
 use crate::{Exit, Io};
 
 #[cfg(test)]
@@ -94,6 +96,8 @@ struct Ctx<'a> {
     workspaces: &'a [String],
     ws: &'a str,
     no_wait: bool,
+    /// Whether a `when: feature-branch` app may run now (any other app always may).
+    available: &'a dyn Fn(&Found) -> Result<bool, Fail>,
 }
 
 fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
@@ -105,6 +109,13 @@ fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
         return fail(format!(
             "{} is already running in {ws} (pid {})",
             spec.id, rec.pid
+        ));
+    }
+
+    if spec.feature_branch && !(ch.available)(func)? {
+        return fail(format!(
+            "{} only runs on a feature branch; {} is on its default branch",
+            spec.id, func.repo
         ));
     }
     let port = allocate(env, host, ch.workspaces, &func.repo, spec)?;
@@ -217,132 +228,181 @@ fn note(io: &mut Io<'_>, line: &str) {
     writeln!(io.err, "{line}").unwrap_or_default();
 }
 
-struct Args<'a> {
-    ws: Option<&'a str>,
-    repo: Option<&'a str>,
-    no_wait: bool,
-    words: Vec<&'a str>,
+const USAGE: &str =
+    "usage: overbridge app [<id> [start|stop|restart|status|log]] [--repo name] [--no-wait]";
+
+const OPTIONS: [Opt; 3] = [
+    Opt {
+        name: "--ws",
+        value: true,
+    },
+    Opt {
+        name: "--repo",
+        value: true,
+    },
+    Opt {
+        name: "--no-wait",
+        value: false,
+    },
+];
+
+/// `state.json` as TypeScript reads it: a file that is missing holds no workspaces.
+fn read_state(env: &Env) -> Result<Value, String> {
+    let odd = |what: &str| format!("state.json: {what}");
+
+    match std::fs::read_to_string(env.meta().join("state.json")) {
+        Ok(text) => serde_json::from_str::<Value>(&text)
+            .map_err(|err| odd(&format!("invalid JSON ({err})")))
+            .and_then(|state| {
+                if state.get("workspaces").is_some_and(Value::is_object) {
+                    Ok(state)
+                } else {
+                    Err(odd("workspaces is not a mapping"))
+                }
+            }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Ok(serde_json::json!({"version": 1, "workspaces": {}}))
+        }
+        Err(err) => Err(odd(&err.to_string())),
+    }
 }
 
-fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
-    let mut first = Args {
-        ws: None,
-        repo: None,
-        no_wait: false,
-        words: Vec::new(),
+/// Whether the repo's worktree is on a branch other than the repo's default: a detached HEAD or a missing worktree is not.
+fn on_feature_branch(env: &Env, func: &Found) -> Result<bool, Fail> {
+    let git = GitProc;
+    let current = func
+        .dir
+        .exists()
+        .then(|| git.out(&func.dir, &["branch", "--show-current"]))
+        .flatten()
+        .filter(|branch| !branch.is_empty());
+    let Some(current) = current else {
+        return Ok(false);
     };
-    let mut it = args.iter().copied();
+    let Some(default) = default_branch(env, &git, &func.repo) else {
+        return fail(format!(
+            "unknown repo '{0}'; register it with `overbridge repo add {0} <url>`",
+            func.repo
+        ));
+    };
 
-    while let Some(world) = it.next() {
-        match world {
-            "--ws" => first.ws = Some(it.next()?),
-            "--repo" => first.repo = Some(it.next()?),
-            "--no-wait" => first.no_wait = true,
-            flag if flag.starts_with('-') => return None,
-            word => first.words.push(word),
-        }
-    }
-
-    (first.words.len() <= 2).then_some(first)
+    Ok(current != default)
 }
 
 /// Run `app` with `args` (the words after the command name).
 pub(crate) fn run(env: &Env, host: &dyn Host, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Some(first) = parse(args) else {
-        return Exit::Fallback;
-    };
-    let Some(ws) = first.ws.map(str::to_owned).or_else(|| env.name.clone()) else {
-        return Exit::Fallback;
-    };
-    let Ok(text) = std::fs::read_to_string(env.meta().join("state.json")) else {
-        return Exit::Fallback;
-    };
-    let Ok(state) = serde_json::from_str::<Value>(&text) else {
-        return Exit::Fallback;
-    };
-    let Some(all) = state.get("workspaces").and_then(Value::as_object) else {
-        return Exit::Fallback;
-    };
-    let Some(repos) = all
-        .get(&ws)
-        .and_then(|world| world.get("repos"))
-        .and_then(Value::as_object)
-    else {
-        return Exit::Fallback;
-    };
-    let Some(found) = discover(
-        env,
-        &ws,
-        repos
-            .keys()
-            .filter(|rec| first.repo.is_none_or(|obj| obj == rec.as_str())),
-    ) else {
-        return Exit::Fallback;
-    };
-    let workspaces: Vec<String> = all.keys().cloned().collect();
-    let action = first.words.get(1).copied().unwrap_or("status");
-    let outcome = dispatch(
-        &Ctx {
-            env,
-            host,
-            workspaces: &workspaces,
-            ws: &ws,
-            no_wait: first.no_wait,
-        },
-        &found,
-        first.words.first().copied(),
-        action,
-        io,
-    );
+    let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
 
-    match outcome {
-        Ok(None) => Exit::Fallback,
-        Ok(Some(())) => Exit::Code(0),
+    match run_words(env, host, &words, io) {
+        Ok(()) => Exit::Code(0),
         Err(Fail(msg)) => {
+            // a closed stderr cannot be reported anywhere
             writeln!(io.err, "overbridge: {msg}").unwrap_or_default();
+
             Exit::Code(1)
         }
     }
 }
 
-fn discover<'a>(
-    env: &Env,
-    ws: &str,
-    repos: impl Iterator<Item = &'a String>,
-) -> Option<Vec<Found>> {
-    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
+fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> Done {
+    let parsed = parse(words, &OPTIONS).or_else(|msg| fail(msg))?;
+    let ws = parsed
+        .value("--ws")
+        .map(str::to_owned)
+        .or_else(|| env.name.clone())
+        .filter(|name| !name.is_empty());
+    let Some(ws) = ws else {
+        return fail("not inside a workspace; cd into one or pass --ws <name>");
+    };
+    let state = read_state(env).or_else(|msg| fail(msg))?;
+    let all = state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .map_or_default(Clone::clone);
+    let Some(world) = all.get(&ws) else {
+        return fail(format!("no workspace '{ws}'"));
+    };
+    let only = parsed.value("--repo").filter(|name| !name.is_empty());
+    let repos: Vec<&String> = world
+        .get("repos")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(serde_json::Map::keys)
+        .filter(|rec| only.is_none_or(|obj| obj == rec.as_str()))
+        .collect();
+    let found = discover(env, &ws, &repos)?;
+    let workspaces: Vec<String> = all.keys().cloned().collect();
+    let available = |func: &Found| on_feature_branch(env, func);
+    let ch = Ctx {
+        env,
+        host,
+        workspaces: &workspaces,
+        ws: &ws,
+        no_wait: parsed.flag("--no-wait"),
+        available: &available,
+    };
+
+    dispatch(
+        &ch,
+        &found,
+        parsed.positionals.first().map(String::as_str),
+        parsed.positionals.get(1).map_or("status", String::as_str),
+        io,
+    )
+}
+
+fn discover(env: &Env, ws: &str, repos: &[&String]) -> Result<Vec<Found>, Fail> {
+    let layers =
+        load_root_layers(&env.root.join("config.yml")).or_else(|err| fail(err.refusal()))?;
     let mut out = Vec::new();
 
     for repo in repos {
         let dir = env.root.join(ws).join(repo);
-        let owner = ob_cli::repos::owner_of(env, &layers, repo)?;
+        let Some(owner) = ob_cli::repos::owner_of(env, &layers, repo) else {
+            return fail("repos.toml: cannot be read");
+        };
         let config = load_config_file(
             &dir.join("overbridge.yml"),
             Some(repo),
             &layers,
             owner.as_deref(),
         )
-        .ok()?;
+        .or_else(|err| fail(err.refusal()))?;
+        let Some(specs) = specs_of(&config) else {
+            return fail(format!(
+                "{repo}: overbridge.yml holds an app this command cannot read"
+            ));
+        };
 
-        out.extend(specs_of(&config)?.into_iter().map(|spec| Found {
-            repo: repo.clone(),
+        out.extend(specs.into_iter().map(|spec| Found {
+            repo: (*repo).clone(),
             dir: dir.clone(),
             spec,
         }));
     }
 
-    Some(out)
+    Ok(out)
 }
 
-/// `Ok(None)` when nothing was done and TypeScript must answer.
+/// The status line of an app: its words, and the hint when it cannot start on this branch.
+fn line(ch: &Ctx<'_>, func: &Found) -> Result<String, Fail> {
+    let text = describe(&ch.env.root, ch.host, ch.ws, func);
+
+    if func.spec.feature_branch && !(ch.available)(func)? {
+        Ok(format!("{text} (needs a feature branch)"))
+    } else {
+        Ok(text)
+    }
+}
+
 fn dispatch(
     ch: &Ctx<'_>,
     found: &[Found],
     id: Option<&str>,
     action: &str,
     io: &mut Io<'_>,
-) -> Result<Option<()>, Fail> {
-    let Some(id) = id else {
+) -> Done {
+    let Some(id) = id.filter(|id| !id.is_empty()) else {
         if found.is_empty() {
             note(
                 io,
@@ -354,37 +414,56 @@ fn dispatch(
         }
 
         for func in found {
-            writeln!(io.out, "{}", describe(&ch.env.root, ch.host, ch.ws, func))
-                .unwrap_or_default();
+            writeln!(io.out, "{}", line(ch, func)?).unwrap_or_default();
         }
 
-        return Ok(Some(()));
+        return Ok(());
     };
     let matches: Vec<&Found> = found.iter().filter(|func| func.spec.id == id).collect();
+    let app = match matches.as_slice() {
+        [] => {
+            let names: Vec<&str> = found.iter().map(|func| func.spec.id.as_str()).collect();
+            let known = if names.is_empty() {
+                String::new()
+            } else {
+                format!(" (apps: {})", names.join(", "))
+            };
 
-    let [app] = matches.as_slice() else {
-        // the message names the other apps or repos: TypeScript words it, and nothing has changed
-        return Ok(None);
+            return fail(format!("no app '{id}' in {}{known}", ch.ws));
+        }
+        [app] => *app,
+        several => {
+            let repos: Vec<&str> = several.iter().map(|func| func.repo.as_str()).collect();
+
+            return fail(format!(
+                "app '{id}' is declared in {}; pass --repo",
+                repos.join(" and ")
+            ));
+        }
     };
 
     match action {
-        "start" => start(ch, app, io)?,
-        "stop" => stop(ch, app, io)?,
+        "start" => start(ch, app, io),
+        "stop" => stop(ch, app, io),
         "restart" => {
             stop(ch, app, io)?;
-            start(ch, app, io)?;
+            start(ch, app, io)
         }
         "status" => {
-            writeln!(io.out, "{}", describe(&ch.env.root, ch.host, ch.ws, app)).unwrap_or_default();
-        }
-        "log" => writeln!(
-            io.out,
-            "{}",
-            log_path(&ch.env.root, ch.ws, &app.repo, &app.spec.id).display()
-        )
-        .unwrap_or_default(),
-        _ => return Ok(None),
-    }
+            writeln!(io.out, "{}", line(ch, app)?).unwrap_or_default();
 
-    Ok(Some(()))
+            Ok(())
+        }
+        "log" => {
+            writeln!(
+                io.out,
+                "{}",
+                log_path(&ch.env.root, ch.ws, &app.repo, &app.spec.id).display()
+            )
+            .unwrap_or_default();
+
+            Ok(())
+        }
+        _ => fail(USAGE),
+    }
 }

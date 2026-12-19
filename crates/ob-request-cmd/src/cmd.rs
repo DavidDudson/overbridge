@@ -1,8 +1,9 @@
 //! `overbridge request`: what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes
 //! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
 
+use ob_cli::node_args::{Opt, parse};
+
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
-use crate::parse_args::{Opt, parse};
 use crate::reply::{Facts, Reply, USAGE, USER_USAGE, reply, reply_owned};
 use crate::store::{
     Record, Status, StoreError, find_by_prefix, list_grants, list_requests, read_request,

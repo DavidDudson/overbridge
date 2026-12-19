@@ -297,6 +297,7 @@ mod tests {
                 "inbox",
                 "decorators",
                 "silence",
+                "app",
                 "widths",
                 "whoami",
                 "init",

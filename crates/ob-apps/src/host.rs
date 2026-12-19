@@ -204,6 +204,9 @@ fn open_log_append(log: &Path) -> Option<std::fs::File> {
 
 /// `http://host[:port][/path]` answered at all within a second: any status counts.
 fn http_answers(url: &str) -> bool {
+    if url.starts_with("https://") {
+        return https_answers(url);
+    }
     let Some(rest) = url.strip_prefix("http://") else {
         return false;
     };
@@ -236,6 +239,25 @@ fn http_answers(url: &str) -> bool {
 
         stream.read(&mut first).is_ok_and(|count| count > 0)
     }
+}
+
+/// `https://…` answered at all within a second: any status counts, a redirect is not followed (what `curl` does by default).
+fn https_answers(url: &str) -> bool {
+    Command::new("curl")
+        .args([
+            "--silent",
+            "--output",
+            "/dev/null",
+            "--max-time",
+            "1",
+            "--",
+            url,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 /// Replace `{port}` in a command or url.

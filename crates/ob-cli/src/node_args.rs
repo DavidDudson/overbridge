@@ -1,23 +1,23 @@
-//! Node's `util.parseArgs` in strict mode with positionals allowed, for the long options this command reads, with its error wording.
+//! Node's `util.parseArgs` in strict mode with positionals allowed, for the long options a command reads, with its error wording.
 
 /// One long option: its name with the dashes, and whether it takes a value.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Opt {
-    pub(crate) name: &'static str,
-    pub(crate) value: bool,
+pub struct Opt {
+    pub name: &'static str,
+    pub value: bool,
 }
 
 /// What a command line holds, in the order given.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Parsed {
+pub struct Parsed {
     values: Vec<(&'static str, String)>,
     flags: Vec<&'static str>,
-    pub(crate) positionals: Vec<String>,
+    pub positionals: Vec<String>,
 }
 
 impl Parsed {
     /// The last value given for `name`.
-    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+    pub fn value(&self, name: &str) -> Option<&str> {
         self.values
             .iter()
             .rev()
@@ -26,7 +26,7 @@ impl Parsed {
     }
 
     /// Whether the flag `name` was given.
-    pub(crate) fn flag(&self, name: &str) -> bool {
+    pub fn flag(&self, name: &str) -> bool {
         self.flags.contains(&name)
     }
 }
@@ -43,7 +43,7 @@ fn unknown(shown: &str) -> String {
 }
 
 /// Parse `args` against `options`; the message is the one Node throws.
-pub(crate) fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, String> {
+pub fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, String> {
     let mut out = Parsed::default();
     let mut rest = args.iter();
 

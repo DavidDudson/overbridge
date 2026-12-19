@@ -16,6 +16,7 @@ mod locale;
 mod logs;
 pub mod native_tools;
 pub mod natural;
+pub mod node_args;
 pub mod prlist_refresh;
 pub mod prlist_rows;
 #[cfg(test)]

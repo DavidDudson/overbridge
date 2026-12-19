@@ -17,7 +17,6 @@ mod cmd;
 mod decide;
 mod history;
 mod outcome;
-mod parse_args;
 mod redact;
 #[cfg(test)]
 mod replay;

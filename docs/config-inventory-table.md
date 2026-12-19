@@ -1238,7 +1238,6 @@ Generated from the six sweeps; see [config-inventory.md](config-inventory.md) fo
 | `ts:src/guard+request+review+history+ui` | `src/start-many.ts:92` | `DEFAULT_MAX_QUEUE_WAITING` | `6` | `start --many backs off when queue has this many waiting` | `user` | `low` | `configurable` | `start.max-queue-waiting` |  |
 | `ts:src/guard+request+review+history+ui` | `src/start-many.ts:291` | `DEFAULT_STAGGER_SECONDS` | `10` | `start --many stagger` | `user` | `low` | `configurable` | `start.stagger` | `10s` |
 | `ts:src/guard+request+review+history+ui` | `src/start-many.ts:288` | `START_TIMEOUT_MS` | `600000` | `start timeout` | `operator` | `low` | `configurable` | `start.timeout` | `10m` |
-| `ts:src/guard+request+review+history+ui` | `src/app-command.ts:8` | `READY_TIMEOUT_MS` | `60000` | `app ready wait` | `user` | `low` | `configurable` | `apps.ready-timeout` | `per-app ready already in apps[]` |
 | `ts:src/guard+request+review+history+ui` | `src/apps.ts:38` | `STOP_GRACE_MS` | `5000` | `app stop grace` | `user` | `low` | `configurable` | `apps.stop-grace` | `5s` |
 | `ts:src/guard+request+review+history+ui` | `src/top-run.ts:23` | `POLL_MS 2000, REFRESH_MS 60000, READY_TIMEOUT_MS 60000` | `top pane timing` |  | `user` | `low` | `configurable` | `ui.top.{poll,refresh,ready-timeout}` |  |
 | `ts:src/guard+request+review+history+ui` | `src/top.ts:210` | `BUTTON_MAX_AGE_MS` | `300000` | `button result age` | `user` | `low` | `configurable` | `ui.top.button-max-age` | `5m` |
