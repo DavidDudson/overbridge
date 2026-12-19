@@ -19,6 +19,7 @@ pub mod gh_run;
 pub mod gui_watch;
 pub mod handler;
 mod job_record;
+mod keep_run;
 pub mod lsp_life;
 pub mod lsp_route;
 pub mod lsp_run;
