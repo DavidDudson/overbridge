@@ -4889,6 +4889,8 @@ dependencies = [
 name = "ob-gui-chat"
 version = "2.0.0"
 dependencies = [
+ "ob-gui-api",
+ "ob-gui-views",
  "pretty_assertions",
  "rstest",
  "serde",

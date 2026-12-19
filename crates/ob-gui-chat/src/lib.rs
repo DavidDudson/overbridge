@@ -9,7 +9,10 @@
 //! when it was written, so a source maps what it reads onto these events and nothing else depends on its format.
 
 mod event;
+mod markdown;
+mod render;
 mod transcript;
 
 pub use event::ChatEvent;
+pub use render::{Options, block_lines};
 pub use transcript::{Block, Tool, Transcript};
