@@ -58,7 +58,9 @@ export interface RequestRecord {
   refusal?: string;
   result?: RequestResult;
 }
+
 const ID_RE = /^[0-9a-f]{32}$/;
+
 /** Time past its timeout before a request still marked running is read as failed: its runner is gone. */
 const RUNNER_SLACK_MS = 60_000;
 
@@ -171,6 +173,7 @@ function parseRecord(raw: JsonValue): RequestRecord | undefined {
 }
 
 const fileOf = (meta: string, id: string): string => join(requestsDir(meta), `${id}.json`);
+
 /** One request, or undefined when it does not exist or its file fails validation or its digest (a changed file is never trusted). */
 function readRequest(meta: string, id: string): RequestRecord | undefined {
   if (!ID_RE.test(id)) return undefined;
