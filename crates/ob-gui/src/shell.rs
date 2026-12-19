@@ -350,8 +350,42 @@ impl Shell {
         used
     }
 
+    /// Do what a key of the diff pane of `workspace` asked of the shell.
+    fn run_effect(
+        &mut self,
+        workspace: &str,
+        effect: Effect,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match effect {
+            Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            Effect::Patch { action, patch } => {
+                self.diff_error = self.diffs.apply(workspace, action, &patch).err();
+            }
+            Effect::Open { file, line } => {
+                let path = self.diffs.path_of(workspace, file);
+                if let Some(path) = path {
+                    self.open_editor_at(workspace, (&path, u32::try_from(line).ok()), window, cx);
+                }
+            }
+            Effect::Follow => self.set_follow(workspace, cx),
+            Effect::None => {}
+        }
+    }
+
+    /// Reload the diff of `workspace` when it is showing.
+    fn follow_tick(&mut self, workspace: &str, cx: &mut Context<'_, Self>) {
+        if self.diff_open.contains(workspace)
+            && let Err(message) = self.diffs.reload(workspace)
+        {
+            self.diff_error = Some(message);
+        }
+        cx.notify();
+    }
+
     /// Start or stop the loop that reloads the diff of `workspace`, as its pane's follow mode says.
-    fn set_follow(&mut self, workspace: &str, cx: &mut Context<'_, Self>) {
+    fn set_follow(&mut self, workspace: &str, cx: &Context<'_, Self>) {
         let Some(interval) = self
             .diffs
             .get(workspace)
@@ -363,19 +397,12 @@ impl Shell {
         };
         let name = workspace.to_owned();
         let task = cx.spawn(async move |this, cx| {
-            loop {
+            cx.background_executor().timer(interval).await;
+            while this
+                .update(cx, |shell, cx| shell.follow_tick(&name, cx))
+                .is_ok()
+            {
                 cx.background_executor().timer(interval).await;
-                let ticked = this.update(cx, |shell, cx| {
-                    if shell.diff_open.contains(&name)
-                        && let Err(message) = shell.diffs.reload(&name)
-                    {
-                        shell.diff_error = Some(message);
-                    }
-                    cx.notify();
-                });
-                if ticked.is_err() {
-                    break;
-                }
             }
         });
         self.follows.insert(workspace.to_owned(), task);
