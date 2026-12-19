@@ -148,7 +148,7 @@ export interface ThawDeps {
 }
 
 /** Opens the thawed tab in front, continuing the agent's conversation. */
-export const thawDeps = (mux?: Mux): ThawDeps => ({ open: (ws, prompt) => requireTab(ws, prompt, TabFocus.Foreground, mux, true) });
+const thawDeps = (mux?: Mux): ThawDeps => ({ open: (ws, prompt) => requireTab(ws, prompt, TabFocus.Foreground, mux, true) });
 
 /** Refuses with the reason, staying iceboxed, when a dropped worktree's folder is taken or its branch cannot be checked out. */
 export function thaw(ws: string, opts: ThawOptions = {}, deps: ThawDeps = thawDeps()): void {

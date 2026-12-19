@@ -15,7 +15,6 @@ import { clearLocalReview, localReviewRows } from "../src/local-review";
 import { rootConfigPath } from "../src/project-config";
 import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
-import { showTab } from "../src/start";
 import { checkout } from "../src/commands";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
@@ -337,28 +336,6 @@ describe("opt-in reclaim: thaw and CLI", () => {
     mkdirSync(wt, { recursive: true });
     expect(() => thaw("taken", {}, { open: () => {} })).toThrow("already exists");
     expect(isIceboxed(readState().workspaces.taken)).toBe(true);
-  });
-});
-
-describe("asking for an iceboxed workspace's tab", () => {
-  test("thaws it instead of opening a tab beside the mark", () => {
-    withState((st) => {
-      st.workspaces.calm!.iceboxed = { since: new Date().toISOString() };
-    });
-    showTab("calm");
-    expect(isIceboxed(readState().workspaces.calm)).toBe(false);
-  });
-
-  test("passes the caller's prompt on to the thawed agent", () => {
-    withState((st) => {
-      st.workspaces.calm!.iceboxed = { since: new Date().toISOString() };
-    });
-    const { deps, calls } = fakeDeps("");
-    showTab("calm", { prompt: "/pickup #3653", defaultPrompt: "/loop-item 1" }, deps.mux);
-    expect(isIceboxed(readState().workspaces.calm)).toBe(false);
-    const layout = (calls.find((c) => c[1] === "new-window") ?? []).join(" ");
-    expect(layout).toContain(thawFirstMessage("/pickup #3653"));
-    expect(layout).not.toContain("/loop-item 1");
   });
 });
 

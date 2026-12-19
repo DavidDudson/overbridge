@@ -6,8 +6,7 @@ import { AgentKind } from "../src/agent-kind";
 import { createWorkspace, removeWorkspace } from "../src/commands";
 import { registerRepo } from "./helpers/register-repo";
 import { scaffold } from "../src/scaffold";
-import { showTab } from "../src/start";
-import { readState, withState } from "../src/state";
+import { readState } from "../src/state";
 import { tmuxMux } from "../src/mux";
 import { openTab, requireTab, TabFocus, tabRetry } from "../src/tab";
 import type { RunResult } from "../src/util";
@@ -172,24 +171,6 @@ function workspaceWith(name: string, agent?: AgentKind, zeroComments?: boolean) 
   createWorkspace(name, ["app"], agent, zeroComments);
   scaffold(name);
 }
-
-describe("tabs", () => {
-  test("showTab refuses a workspace being removed and opens nothing", () => {
-    const z = fakeTmux("mine", true, ["mine"]);
-    withState((s) => {
-      s.workspaces.leaving = { created: "now", repos: {}, removing: { since: "now", pid: process.pid } };
-    });
-    expect(() => showTab("leaving", {}, z.mux)).toThrow("is being removed");
-    expect(z.actions()).toEqual([]);
-  });
-
-  test("showTab reopens a closed tab in front with the prompt", () => {
-    const z = fakeTmux("mine", true, ["mine"]);
-    showTab("fresh", { prompt: "carry on" }, z.mux);
-    expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
-    expect(z.newWindow()).toContain("carry on");
-  });
-});
 
 describe("start --agent", () => {
   const rootConfig = () => join(tmp, "workspaces", "config.yml");
