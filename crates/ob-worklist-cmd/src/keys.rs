@@ -2,6 +2,7 @@
 //! state (the key functions of `src/worklist-run.ts` over the table of `src/keys.ts`). Pure: a key returns the [`Effect`] the pane
 //! carries out, so the tests need no terminal.
 
+use crate::render::CHROME;
 use ob_worklist::{
     Ranked, SORT_COLUMNS, SortKey, SortState, filter_ranked, resort_tickets, row_repos, sort_rows,
 };
@@ -115,6 +116,21 @@ impl Tickets {
         )
     }
 
+    /// Keep the cursor on a row and in view after the list changed or the cursor moved: `len` rows in a screen `height` rows high.
+    pub fn settle(&mut self, len: usize, height: usize) {
+        let body = height.saturating_sub(CHROME).max(1);
+
+        self.selected = self.selected.min(len.saturating_sub(1));
+
+        if self.selected < self.offset {
+            self.offset = self.selected;
+        }
+
+        if self.selected >= self.offset.saturating_add(body) {
+            self.offset = self.selected.saturating_add(1).saturating_sub(body);
+        }
+    }
+
     /// Take one key. `everything` is the ranked list before the filter and the sort.
     pub fn press(&mut self, key: &str, everything: &[Ranked]) -> Effect {
         if self.typing {
@@ -152,7 +168,7 @@ impl Tickets {
         } else if key == "escape" || key == "ctrl-c" {
             self.typing = false;
             self.filter.clear();
-        } else if key == "\u{7f}" || key == "\u{8}" {
+        } else if matches!(key, "backspace" | "\u{7f}" | "\u{8}") {
             self.filter.pop();
         } else if key.chars().count() == 1 {
             self.filter.push_str(key);

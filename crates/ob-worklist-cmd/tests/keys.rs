@@ -58,8 +58,22 @@ fn the_filter_is_typed_applied_and_cleared() {
     let mut pane = Tickets::default();
 
     press(&mut pane, &["/", "o", "t", "h", "x", "backspace"], &all);
-    assert_eq!((pane.typing, pane.filter.as_str()), (true, "othx"));
-    press(&mut pane, &["\u{7f}", "e", "r", "enter"], &all);
+    assert_eq!((pane.typing, pane.filter.as_str()), (true, "oth"));
+    press(
+        &mut pane,
+        &[
+            "\u{7f}",
+            "\u{8}",
+            "backspace",
+            "o",
+            "t",
+            "h",
+            "e",
+            "r",
+            "enter",
+        ],
+        &all,
+    );
     assert_eq!((pane.typing, pane.filter.as_str()), (false, "other"));
     assert_eq!(pane.visible(&all).len(), 1);
     press(&mut pane, &["escape"], &all);
@@ -212,4 +226,28 @@ fn digits_pick_only_the_offered_repos() {
         repo_prompt("k", &repos),
         "start k in: 1 a  2 b   esc cancel"
     );
+}
+
+#[test]
+fn the_cursor_stays_in_view_and_on_a_row() {
+    let mut pane = Tickets::default();
+
+    // a screen of 8 rows shows 3 tickets (5 rows of frame)
+    for (selected, offset, len, want) in [
+        (0, 0, 10, (0, 0)),
+        (3, 0, 10, (3, 1)),
+        (9, 1, 10, (9, 7)),
+        (2, 5, 10, (2, 2)),
+        (8, 6, 3, (2, 2)),
+        (4, 0, 0, (0, 0)),
+    ] {
+        pane.selected = selected;
+        pane.offset = offset;
+        pane.settle(len, 8);
+        assert_eq!(
+            (pane.selected, pane.offset),
+            want,
+            "{selected} {offset} {len}"
+        );
+    }
 }

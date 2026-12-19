@@ -18,7 +18,7 @@ const LIST_LEGEND: &str = "j/k move   g/G ends   l detail   n start   o open   /
 const DETAIL_LEGEND: &str = "n start in a workspace   o open in browser   esc back   q quit";
 
 /// Rows the frame uses besides the item rows: top border, header, reasons, legend, bottom border.
-const CHROME: usize = 5;
+pub(crate) const CHROME: usize = 5;
 
 /// Rows the detail frame uses besides the facts: top border, legend, bottom border.
 const DETAIL_CHROME: usize = 3;
