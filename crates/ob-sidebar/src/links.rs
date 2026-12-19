@@ -43,7 +43,7 @@ pub struct QueueView {
     pub waiting: Vec<Ticket>,
 }
 
-const LOCAL_LAND: &str = "\u{25cf}";
+const LAND: &str = "\u{25cf}";
 const REMOTE: &str = "\u{25d1}";
 const PEOPLE: &str = "\u{25d5}";
 
@@ -55,7 +55,7 @@ fn is_claimed(pr: &LinkPr) -> bool {
 /// conflicting or behind PR is landing, the rest waits on people.
 fn group_glyph(status: Option<&str>, pr: &LinkPr) -> &'static str {
     if matches!(status, Some("merged" | "mergeable" | "conflict")) || pr.behind == Some(true) {
-        LOCAL_LAND
+        LAND
     } else if pr.draft || matches!(status, None | Some("failing" | "pending" | "unknown")) {
         REMOTE
     } else {

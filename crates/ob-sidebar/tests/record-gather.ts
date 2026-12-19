@@ -4,7 +4,7 @@ import { gather, type Model, type SidebarReaders } from "../../../src/sidebar";
 import { entry, next, NOW, pick } from "./entries";
 
 const boom = (what: string) => new Error(`boom ${what}`);
-const fails = (what: string, plan: Record<string, unknown>) => {
+const maybeThrow = (what: string, plan: Record<string, unknown>) => {
   if (next(6) === 0) {
     plan[what] = "throws";
     throw boom(what);
@@ -32,83 +32,83 @@ const cases = Array.from({ length: 120 }, () => {
   const readers: SidebarReaders = {
     tabOrder: () => {
       calls.push("tabOrder");
-      fails("tabs", plan);
+      maybeThrow("tabs", plan);
 
       return ["t0", "t1"];
     },
     keepOrchestration: () => {
       calls.push("keepOrchestration");
-      fails("orchestration tabs", plan);
+      maybeThrow("orchestration tabs", plan);
     },
     keepAgent: () => {
       calls.push("keepAgent");
-      fails("agent pane", plan);
+      maybeThrow("agent pane", plan);
     },
     sweep: () => {
       calls.push("sweep");
-      fails("merge sweep", plan);
+      maybeThrow("merge sweep", plan);
     },
     watch: () => {
       calls.push("watch");
-      fails("watch", plan);
+      maybeThrow("watch", plan);
     },
     finish: () => {
       calls.push("finish");
-      fails("finish", plan);
+      maybeThrow("finish", plan);
 
       return new Map(Object.entries(verdicts)) as never;
     },
     readState: () => {
       calls.push("readState");
-      fails("state", plan);
+      maybeThrow("state", plan);
 
       return { state: stateIn as never, ...(stateFault ? { fault: stateFault } : {}) };
     },
     queue: () => {
       calls.push("queue");
-      fails("check queue", plan);
+      maybeThrow("check queue", plan);
 
       return undefined as never;
     },
     entries: () => {
       calls.push("entries");
-      fails("workspace list", plan);
+      maybeThrow("workspace list", plan);
 
       return listed;
     },
     reap: () => {
       calls.push("reap");
-      fails("auto-remove", plan);
+      maybeThrow("auto-remove", plan);
 
       return { unsaved: new Set(unsaved), faults: new Map(Object.entries(reapFaults)) };
     },
     limits: () => {
       calls.push("limits");
-      fails("limits", plan);
+      maybeThrow("limits", plan);
 
       return limits as never;
     },
     workingHours: () => {
       calls.push("workingHours");
-      fails("working hours", plan);
+      maybeThrow("working hours", plan);
 
       return hours as never;
     },
     errors: () => {
       calls.push("errors");
-      fails("errors", plan);
+      maybeThrow("errors", plan);
 
       return hint;
     },
     decorate: () => {
       calls.push("decorate");
-      fails("decorators", plan);
+      maybeThrow("decorators", plan);
 
       return decorated;
     },
     cards: () => {
       calls.push("cards");
-      fails("state cards", plan);
+      maybeThrow("state cards", plan);
 
       return new Map();
     },

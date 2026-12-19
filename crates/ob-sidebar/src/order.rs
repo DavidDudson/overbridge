@@ -18,42 +18,50 @@ pub struct Record {
     pub local_review: bool,
 }
 
+/// A piece of a name: a run of digits or a run of anything else.
+struct Run {
+    numeric: bool,
+    text: String,
+}
+
 /// A name cut into runs: digits compared as numbers, the rest as text.
-fn runs(name: &str) -> Vec<(bool, String)> {
-    let mut found: Vec<(bool, String)> = Vec::new();
+fn runs(name: &str) -> Vec<Run> {
+    let mut found: Vec<Run> = Vec::new();
 
     for letter in name.chars() {
         let numeric = letter.is_ascii_digit();
 
         match found.last_mut() {
-            Some((kind, text)) if *kind == numeric => text.push(letter),
-            _ => found.push((numeric, letter.to_string())),
+            Some(run) if run.numeric == numeric => run.text.push(letter),
+            _ => found.push(Run { numeric, text: letter.to_string() }),
         }
     }
 
     found
 }
 
-fn run_cmp(first: &(bool, String), second: &(bool, String)) -> Ordering {
-    if first.0 && second.0 {
-        let (one, two) = (first.1.trim_start_matches('0'), second.1.trim_start_matches('0'));
+/// How two runs order apart from case; digit runs by value.
+fn primary(first: &Run, second: &Run) -> Ordering {
+    if first.numeric && second.numeric {
+        let (one, two) = (first.text.trim_start_matches('0'), second.text.trim_start_matches('0'));
 
         return one.len().cmp(&two.len()).then_with(|| one.cmp(two));
     }
 
-    first.1.to_lowercase().cmp(&second.1.to_lowercase()).then_with(|| second.1.cmp(&first.1))
+    first.text.to_lowercase().cmp(&second.text.to_lowercase())
 }
 
-/// `left` before `right`, numbers inside names compared as numbers (`ws2` before `ws10`).
+/// `left` before `right`, numbers inside names compared as numbers (`ws2` before `ws10`); case only breaks a tie, lower case first.
 fn natural_cmp(left: &str, right: &str) -> Ordering {
     let (first, second) = (runs(left), runs(right));
-
-    first
+    let by_value = first
         .iter()
         .zip(&second)
-        .map(|(one, two)| run_cmp(one, two))
+        .map(|(one, two)| primary(one, two))
         .find(|order| *order != Ordering::Equal)
-        .unwrap_or_else(|| first.len().cmp(&second.len()))
+        .unwrap_or_else(|| first.len().cmp(&second.len()));
+
+    by_value.then_with(|| right.cmp(left))
 }
 
 fn section_of<S: BuildHasher>(record: &Record, watched: &HashSet<String, S>) -> Section {
