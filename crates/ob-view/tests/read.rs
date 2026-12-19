@@ -453,3 +453,50 @@ fn a_cache_that_does_not_read_is_an_empty_view_and_a_bad_row_is_dropped() -> Res
     );
     Ok(())
 }
+
+#[test]
+fn an_agent_view_carries_the_workspace_browser_that_is_alive() -> Res {
+    let dir = temp_dir()?;
+    let meta = dir.path().join("meta");
+    let record = |pid: u32| json!({"pid": pid, "startedAtMs": 7});
+
+    put(
+        &meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"w1": {"repos": {}}}}),
+    )?;
+    put(
+        dir.path(),
+        "w1/.overbridge/apps/b-repo/@browser.json",
+        &record(300),
+    )?;
+    put(
+        dir.path(),
+        "w1/.overbridge/apps/a-repo/@browser.json",
+        &record(200),
+    )?;
+
+    let ask = |live: u32| {
+        view(
+            &meta,
+            "agent/w1",
+            Probe {
+                now_ms: NOW,
+                alive: &move |pid| pid == live,
+            },
+        )
+        .map(|model| model.get("browser").cloned())
+        .map_err(|err| err.to_string())
+    };
+
+    assert_eq!(
+        ask(300)?,
+        Some(json!({"repo": "b-repo", "pid": 300, "startedAtMs": 7}))
+    );
+    assert_eq!(
+        ask(200)?,
+        Some(json!({"repo": "a-repo", "pid": 200, "startedAtMs": 7}))
+    );
+    assert_eq!(ask(1)?, None);
+    Ok(())
+}

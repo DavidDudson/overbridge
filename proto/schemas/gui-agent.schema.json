@@ -89,6 +89,32 @@
       ],
       "type": "string"
     },
+    "BrowserCard": {
+      "description": "A workspace's running browser panel (`overbridge browser open`).",
+      "properties": {
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "description": "The repo whose `browser` config launched it.",
+          "type": "string"
+        },
+        "startedAtMs": {
+          "description": "Epoch ms the browser started.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "repo",
+        "pid",
+        "startedAtMs"
+      ],
+      "type": "object"
+    },
     "StateBarCell": {
       "description": "One drawn cell of the progress bar, or the separator between two groups of stages.",
       "properties": {
@@ -304,6 +330,17 @@
   "properties": {
     "agent": {
       "$ref": "#/$defs/AgentFile"
+    },
+    "browser": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BrowserCard"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The workspace's open browser panel; absent while none is running."
     },
     "state": {
       "anyOf": [
