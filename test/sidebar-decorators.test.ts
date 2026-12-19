@@ -55,8 +55,6 @@ afterEach(() => {
 
 const okReaders = (list: Entry[]): SidebarReaders => ({
   tabOrder: () => list.map((e) => e.tab),
-  keepOrchestration: () => {},
-  sweep: () => {},
   readState: () => ({ state }),
   queue: () => ({ running: [], waiting: [] }),
   entries: () => list,

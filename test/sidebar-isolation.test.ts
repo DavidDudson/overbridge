@@ -178,8 +178,8 @@ const list = (state: State): Entry[] => Object.keys(state.workspaces).map((tab) 
 
 const okReaders = (): SidebarReaders => ({
   tabOrder: () => ["w1", "w2"],
-  keepOrchestration: () => {},
-  sweep: () => {},
+  presence: () => {},
+  seedDiff: () => {},
   readState: () => ({ state: good }),
   queue: () => ({ running: [], waiting: [] }),
   entries: (_order, state) => list(state),
@@ -250,8 +250,8 @@ describe("one poll of the sidebar", () => {
 
     const cases: [keyof SidebarReaders, (m: Model) => void][] = [
       ["tabOrder", (m) => expect(m.list.map((e) => e.tab)).toEqual(["w1", "w2"])],
-      ["keepOrchestration", (m) => expect(m.list).toHaveLength(2)],
-      ["sweep", (m) => expect(m.list).toHaveLength(2)],
+      ["presence", (m) => expect(m.list).toHaveLength(2)],
+      ["seedDiff", (m) => expect(m.list).toHaveLength(2)],
       ["readState", (m) => expect(m.list).toHaveLength(2)],
       ["queue", (m) => expect(m.list).toHaveLength(2)],
       ["entries", (m) => expect(m.list).toEqual(last.list)],
@@ -269,11 +269,11 @@ describe("one poll of the sidebar", () => {
 });
 
 describe("one poll of the sidebar, faults", () => {
-  test("a bad state file is reported as itself, and the sweep waits for it", () => {
-    const sweeps: string[] = [];
+  test("a bad state file is reported as itself, and the diff seed waits for it", () => {
+    const seeds: string[] = [];
     const readers = okReaders();
-    readers.sweep = () => {
-      sweeps.push("ran");
+    readers.seedDiff = () => {
+      seeds.push("ran");
       throw new Error("JSON Parse error");
     };
 
@@ -281,10 +281,10 @@ describe("one poll of the sidebar, faults", () => {
     expect(gather(readers, EMPTY_MODEL).fault).toBe("state.json: JSON Parse error");
     readers.readState = throwing("state");
     expect(gather(readers, EMPTY_MODEL).fault).toBe("state: state broke");
-    expect(sweeps).toEqual([]);
+    expect(seeds).toEqual([]);
     readers.readState = () => ({ state: good });
-    expect(gather(readers, EMPTY_MODEL).fault).toBe("merge sweep: JSON Parse error");
-    expect(sweeps).toEqual(["ran"]);
+    expect(gather(readers, EMPTY_MODEL).fault).toBe("diff column: JSON Parse error");
+    expect(seeds).toEqual(["ran"]);
   });
 
   test("the reaper's faults land on their cards; its unsaved ones keep their mark", () => {

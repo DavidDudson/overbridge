@@ -8,7 +8,7 @@ import { everyClaimHasPr, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, type SweepDeps, 
 import { barePath } from "../src/paths";
 import { entries, entryLines } from "../src/sidebar";
 import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/state";
-import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
+import { MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { refreshTop } from "../src/top";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 import { tsCli } from "./helpers/new-workspace";
@@ -446,25 +446,5 @@ describe("rm of a squash-merged workspace", () => {
     sh(["git", "commit", "-q", "--allow-empty", "-m", "late"], join(root, "rm2", "app"));
     expect(() => ob(["rm", "rm2"])).toThrow("unpushed or unmerged commits");
     expect(existsSync(join(root, "rm2"))).toBe(true);
-  });
-});
-
-describe("claimSweep", () => {
-  test("one sidebar takes each interval; the others skip until it passes", () => {
-    const start = 4_000_000_000_000;
-    expect(claimSweep(start)).toBe(true);
-    expect(claimSweep(start + 1)).toBe(false);
-    expect(claimSweep(start + MERGE_SWEEP_MS - 1)).toBe(false);
-    expect(claimSweep(start + MERGE_SWEEP_MS)).toBe(true);
-  });
-
-  test("a stamp from a clock that ran ahead expires, so the sweep still runs", () => {
-    const now = 1_800_000_000_000;
-    withState((s) => {
-      s.mergeSweepAt = now + 9 * 3_600_000;
-    });
-    expect(claimSweep(now)).toBe(true);
-    expect(readState().mergeSweepAt).toBe(now);
-    expect(claimSweep(now + 1)).toBe(false);
   });
 });
