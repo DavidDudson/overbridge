@@ -11,6 +11,7 @@ mod agent;
 mod config;
 mod propose;
 mod request;
+mod top;
 mod verb;
 mod workspace;
 mod wire;
@@ -26,4 +27,18 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const ROUTE: &str = "/v1/action";
 
 /// Every action the daemon runs, by name. Each frontend feature adds its verbs here.
-pub const VERBS: &[Verb] = &[propose::DECIDE, request::APPROVE, request::DENY, workspace::RM, agent::SEND, agent::ICEBOX, agent::THAW];
+pub const VERBS: &[Verb] = &[
+    propose::DECIDE,
+    request::APPROVE,
+    request::DENY,
+    workspace::RM,
+    agent::SEND,
+    agent::ICEBOX,
+    agent::THAW,
+    top::APP_START,
+    top::APP_STOP,
+    top::BUTTON_PRESS,
+    top::WATCH_TOGGLE,
+    top::PR_READY,
+    top::PR_MERGE,
+];

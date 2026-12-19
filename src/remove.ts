@@ -8,7 +8,7 @@ import { obBinary } from "./ob-child";
 import { metaDir, root } from "./paths";
 import { defaultMux, type Mux } from "./mux";
 import { entries, switchTab } from "./sidebar";
-import { serverAction } from "./server-net";
+import { pressKey, serverAction } from "./server-net";
 import { getWorkspace, isRemoving, readState, withState } from "./state";
 import { noUnsavedWork, snapshotTop } from "./top";
 import { errorMessage } from "./util";
@@ -167,7 +167,7 @@ export async function requestRemoval(ws: string, opts: { previous?: string; land
     ...(opts.landing === Landing.IfFocused ? { ifFocused: true } : {}),
     ...(opts.previous ? { previous: opts.previous } : {}),
   };
-  const done = await serverAction("workspace.rm", args, `rm:${ws}:${opts.cause ?? "cleanup"}`, { sock: opts.sock, start: opts.sock === undefined });
+  const done = await serverAction("workspace.rm", args, pressKey(["rm", ws, opts.cause ?? "cleanup"]), { sock: opts.sock, start: opts.sock === undefined });
 
   if (!done) return beginRemoval(ws, opts);
 

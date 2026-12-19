@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { PrBatcher } from "../src/pr-batch";
 import { budgetOf, DEFAULT_PAUSE_MS, ghResetLookup, isRateLimited, MAX_PAUSE_MS, MIN_PAUSE_MS, RateBudget, RateGate } from "../src/rate-limit";
 import { Cache } from "../src/server-cache";
-import { serverAction } from "../src/server-net";
+import { pressKey, serverAction } from "../src/server-net";
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -322,4 +322,8 @@ test.each([
 
 test("no daemon at all leaves the pane to run it itself", async () => {
   expect(await serverAction("a.b", {}, "k", { sock: "/no/such/d.sock", start: false })).toBeUndefined();
+});
+
+test("a press is one key inside its window and a new one after it", () => {
+  expect([pressKey(["icebox", "w1"], 20_000), pressKey(["icebox", "w1"], 29_999), pressKey(["icebox", "w1"], 30_000)]).toEqual(["icebox:w1:2", "icebox:w1:2", "icebox:w1:3"]);
 });

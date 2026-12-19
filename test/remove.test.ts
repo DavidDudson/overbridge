@@ -424,6 +424,7 @@ describe("requestRemoval", () => {
     expect([first, second]).toEqual(["w1 has uncommitted changes or unpushed commits; not removing", "w1 has uncommitted changes or unpushed commits; not removing"]);
     // two frontends pressing for the same workspace send the same key, so the daemon runs it once
     const keys = d.bodies.map((b) => JSON.parse(b).idempotencyKey);
-    expect(keys).toEqual(["rm:w1:kill", "rm:w1:kill"]);
+    expect(keys[0]).toMatch(/^rm:w1:kill:\d+$/);
+    expect(keys[1]).toBe(keys[0]);
   });
 });

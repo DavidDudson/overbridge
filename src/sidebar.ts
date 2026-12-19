@@ -48,7 +48,7 @@ import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { requestRemoval } from "./remove";
-import { serverAction } from "./server-net";
+import { pressKey, serverAction } from "./server-net";
 import { cardId, cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
@@ -1703,7 +1703,7 @@ function goNext(): void {
 
 /** Runs `overbridge icebox <ws>` as a child; resolves to idle, or the error when icebox refuses. */
 export async function runFreeze(ws: string, spawn: Spawner = spawnAsync): Promise<Footer> {
-  const served = await serverAction("workspace.icebox", { ws }, `icebox:${ws}`, { start: false });
+  const served = await serverAction("workspace.icebox", { ws }, pressKey(["icebox", ws]), { start: false });
 
   if (served) return served.status === "done" ? IDLE_FOOTER : { kind: FooterKind.Error, message: served.output.trim() || served.error || `could not icebox ${ws}` };
 

@@ -8,6 +8,7 @@ import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from ".
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
 import { serverRefresh } from "./server-client";
+import { pressKey, serverAction } from "./server-net";
 import { requestRemoval } from "./remove";
 import { togglePane } from "./panes";
 import { mergePr, setReady } from "./pr-actions";
@@ -163,7 +164,14 @@ class TopSession {
           });
         }
       },
-      stop: (app: TopApp) => void stopApp(ws, app.repo, app.spec, app.repoDir),
+      stop: (app: TopApp) => {
+        void serverAction("app.stop", { ws, id: app.spec.id, repo: app.repo }, pressKey(["app.stop", ws, app.repo, app.spec.id]), { start: false }).then((served) => {
+          if (served?.status === "failed") this.note = served.output.trim() || served.error || `could not stop ${app.spec.id}`;
+          else if (!served) stopApp(ws, app.repo, app.spec, app.repoDir);
+
+          this.draw();
+        });
+      },
       pane: (pane) => (this.panel ? this.panel.pane(pane) : togglePane(ws, pane)),
       back: () => {
         this.leave(PanelExit.Back);

@@ -242,3 +242,12 @@ export async function serverAction(action: string, args: Record<string, unknown>
     return undefined;
   }
 }
+
+/** How long two presses of one repeatable action count as one: two frontends that act on what they both show land in the same window. */
+const PRESS_WINDOW_MS = 10_000;
+
+/**
+ * The idempotency key of a repeatable action (icebox, thaw, an app stop, a removal): its parts and the 10 s window it was pressed in, so the
+ * same press from two frontends is one action and a press a minute later, after the state changed back, is a new one.
+ */
+export const pressKey = (parts: readonly string[], nowMs: number = Date.now()): string => `${parts.join(":")}:${Math.floor(nowMs / PRESS_WINDOW_MS)}`;
