@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::handler::Reply;
 
 /// The longest one action may run before it is stopped and answered as failed.
-pub const RUN_LIMIT: Duration = Duration::from_secs(600);
+const RUN_LIMIT: Duration = Duration::from_secs(600);
 
 /// How many idempotency keys the daemon remembers.
 pub const LEDGER_CAPACITY: usize = 1024;
