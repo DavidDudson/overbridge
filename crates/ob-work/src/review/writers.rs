@@ -378,6 +378,24 @@ fn recommendation(full: &Full<'_>) -> String {
     if joined.is_empty() { full.summary.to_owned() } else { joined }
 }
 
+/// The repo, PR, branch and run a panel ran in, on a stored finding; each only when there is one.
+fn add_meta(stored: &mut Value, meta: &PanelMeta<'_>) {
+    let fields = [
+        ("repo", meta.repo.filter(|repo| !repo.is_empty()).map(|repo| json!(repo))),
+        ("pr", meta.pr.map(|number| json!(number))),
+        ("branch", meta.branch.filter(|branch| !branch.is_empty()).map(|branch| json!(branch))),
+        ("run", meta.run.filter(|run| !run.is_empty()).map(|run| json!(run))),
+    ];
+
+    if let Some(object) = stored.as_object_mut() {
+        for (key, value) in fields {
+            if let Some(found) = value {
+                object.insert(key.to_owned(), found);
+            }
+        }
+    }
+}
+
 /// The findings-store records for one aggregated panel: every finding of every reviewer, and a disposition for each the aggregate dropped.
 /// `full` finds a finding's text by reviewer, severity, file and line; one it cannot find is skipped.
 pub(super) fn panel_records<'text>(
@@ -418,16 +436,7 @@ pub(super) fn panel_records<'text>(
                 "recommendation": recommendation(&whole),
             });
 
-            for (key, value) in [
-                ("repo", meta.repo.filter(|repo| !repo.is_empty()).map(|repo| json!(repo))),
-                ("pr", meta.pr.map(|number| json!(number))),
-                ("branch", meta.branch.filter(|branch| !branch.is_empty()).map(|branch| json!(branch))),
-                ("run", meta.run.filter(|run| !run.is_empty()).map(|run| json!(run))),
-            ] {
-                if let (Some(found_value), Some(fields)) = (value, stored.as_object_mut()) {
-                    fields.insert(key.to_owned(), found_value);
-                }
-            }
+            add_meta(&mut stored, meta);
             out.push(stored);
 
             if let Some((reason, note)) = auto_of(text("outcome")) {

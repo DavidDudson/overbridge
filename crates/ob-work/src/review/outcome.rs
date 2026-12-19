@@ -15,8 +15,6 @@ use super::writers::{self, append, cut_history, safe_name};
 use super::{facts, print};
 use crate::{Exit, Io};
 
-/// A history file is cut to its newest half past this size.
-
 /// The note a fixed finding's disposition carries.
 const FIXED_NOTE: &str = "fixed in the mob-review apply step";
 
@@ -93,7 +91,7 @@ fn run_id(plan: &Value) -> Option<String> {
 }
 
 /// Whether the repo at `top` records its panels (`review.record`, true unless its config says no). None when the config does not load.
-fn records(env: &Env, top: &str) -> Option<bool> {
+pub(super) fn records(env: &Env, top: &str) -> Option<bool> {
     let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok()?;
     let name = Path::new(top).file_name()?.to_str()?;
     let config = ob_config::load_config_file(
