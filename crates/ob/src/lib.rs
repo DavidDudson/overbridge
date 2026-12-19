@@ -79,6 +79,9 @@ pub const MODS: &[Ported] = ob_mods::ROUTES;
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
+/// The commands `obd-client` runs with the process's stdout, stderr and exit code: `server` and `serve`.
+pub const SERVER: &[Ported] = obd_client::SERVER_ROUTES;
+
 /// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
 #[must_use]
 pub fn ts_cli(var: Option<OsString>) -> OsString {

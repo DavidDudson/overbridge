@@ -6,6 +6,9 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 mod http;
+mod server_cmd;
+
+pub use server_cmd::{ROUTES as SERVER_ROUTES, Refusal, serve, server};
 
 pub use http::encode_component;
 
