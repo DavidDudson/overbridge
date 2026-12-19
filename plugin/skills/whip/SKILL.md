@@ -1,6 +1,7 @@
 ---
 name: whip
-description: From the orchestrator, send every workspace with outstanding work (draft or conflicting PR, red CI, review feedback, uncommitted or unpushed commits) a tailored "continue" message, start workspaces for open PRs nobody holds, and print who was sent what and who was skipped. With `--revisit` it instead asks each workspace whose branch is ahead of main whether its commits are still relevant now that main has moved (the old revisit skill). Use for "whip", "nudge everyone", "send continue to all", "revisit", "which branches are ahead of main", "check stale branches". `--dry-run` prints the table only. Orchestrator only.
+description: 'Orchestrator only: send each workspace with outstanding work a "continue" message. `--revisit` asks stale branches if still relevant; `--dry-run` prints only. Use for "whip", "nudge everyone", "revisit".'
+disable-model-invocation: true
 requires: gh-stack
 ---
 

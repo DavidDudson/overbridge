@@ -1,6 +1,7 @@
 ---
 name: workspace-admin
-description: Set up and manage overbridge workspaces from outside a workspace — register repos, create/remove workspaces, add repos to a workspace, launch the tmux session, install Claude Code mods. Use when the user says "add repo X to overbridge", "install a mod", "new workspace", "spin up a workspace for …", "remove ws3", "launch workspaces", or asks how the overbridge tool works. Not for workspace-bound sessions (the guard blocks admin commands there).
+description: 'Manage overbridge workspaces from outside one: repos, workspaces, tmux, mods. Use for "add repo X", "new workspace", "install a mod".'
+disable-model-invocation: true
 ---
 
 # Managing overbridge workspaces

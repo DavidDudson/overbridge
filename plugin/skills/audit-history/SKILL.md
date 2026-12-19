@@ -1,6 +1,7 @@
 ---
 name: audit-history
-description: Read what overbridge recorded (the stored review findings, `overbridge history`) and recommend what to cut, in one of three modes. reviews (the old audit-reviews skill): which personas, bots and rules are noisy, repeated false positives, coverage two sources duplicate. usage (optimize-usage): where the last 7 days of time and context went, queue wait, skills, hooks and capacity. perf (perf-recommend): which slow or repeated repo tools such as check, lint and test to speed up, ranked by hours saved. Use when the user says "audit-reviews", "audit the reviews", "which reviewers are noisy", "cut review noise", "is CodeRabbit worth it", "what do Copilot and the panel duplicate", "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "why is the queue slow", "where does my context go", "perf-recommend", "where can we get time back", "what is slow", "how do I speed up my checks", "optimise the checks", or asks what the Stats findings view or the Stats (@perf) tab shows.
+description: 'Recommend cuts from recorded history: review noise, time and context usage, slow checks. Use for "audit-reviews", "optimize-usage", "perf-recommend".'
+disable-model-invocation: true
 ---
 
 # Audit history

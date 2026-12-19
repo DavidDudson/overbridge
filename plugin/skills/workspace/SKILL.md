@@ -1,6 +1,6 @@
 ---
 name: workspace
-description: Work inside an overbridge workspace — check which workspace/branch/PR you are on, switch to a branch, pick up a PR, or release a branch. Use when the session is bound to an overbridge workspace ($OVERBRIDGE_NAME set or cwd under ~/workspaces/<ws>) and the user says "work on branch X", "pick up PR #N", "start a feature", "what am I on", "switch branch", or "free this branch".
+description: 'Check or change this workspace''s branch, pick up a PR or release a branch. Use for "work on branch X", "pick up PR #N", "what am I on".'
 requires: gh-stack
 ---
 

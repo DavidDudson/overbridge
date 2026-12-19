@@ -1,6 +1,7 @@
 ---
 name: cleanup
-description: From the orchestrator, find workspaces `overbridge top sweep` leaves behind (merged PR not swept, idle or never-started, orphan folders), report them in one table, and remove the safe ones with `overbridge rm` once the user confirms; anything with unsaved work is "review first". Use for "cleanup", "sweep workspaces", "find stale workspaces". `--dry-run` removes nothing. Orchestrator only.
+description: 'Orchestrator only: report stale workspaces and remove the safe ones once confirmed. Use for "cleanup", "sweep workspaces". `--dry-run` removes nothing.'
+disable-model-invocation: true
 ---
 
 # Cleanup

@@ -1,6 +1,6 @@
 ---
 name: read-handoff
-description: Fetch the latest handoff file for this overbridge workspace, check the checkouts still match it, and continue from its Next line. Pairs with /clear, so a long session can restart cheaply. Use when the user says "read-handoff", "read the handoff", "pick up from the handoff", "continue from where we left off", "resume the last session", or runs /clear then asks to carry on. Pass `--list` to see recent handoffs. Also use to write one when the user asks for a handoff.
+description: 'Fetch the latest handoff, check the checkouts and continue from its Next line; also writes one. Use for "read-handoff", "continue where we left off".'
 ---
 
 # Read Handoff

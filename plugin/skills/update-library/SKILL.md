@@ -1,6 +1,6 @@
 ---
 name: update-library
-description: Upgrade a dependency (or a batch of non-breaking bumps) under a tracked tech-debt item, through to a PR: changelog and breaking-change table, required migrations, and a call on deprecations. Use for "update X to vN", "upgrade the Y dependency", "bump Z". Also run by audit-vulns for each item.
+description: 'Upgrade a dependency to a target version under a tech-debt item, through to a PR. Use for "update X to vN", "bump Z". audit-vulns also runs it.'
 requires: gh-stack
 ---
 

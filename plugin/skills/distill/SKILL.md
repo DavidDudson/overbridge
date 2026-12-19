@@ -1,6 +1,7 @@
 ---
 name: distill
-description: Shorten skill and agent-instruction files without changing what they tell the agent to do. Use when the user says "distill", "tighten this skill", "cut tokens from these skills", or "this skill is too long", and names the files or skills.
+description: 'Shorten skill and agent-instruction files without changing behaviour. Use for "distill", "tighten this skill".'
+disable-model-invocation: true
 ---
 
 # Distill

@@ -1,6 +1,6 @@
 ---
 name: scope-item
-description: Check that a work item (GitHub issue or Jira ticket) is one clear goal before any branch is cut, and say PROCEED, SPLIT or CLARIFY. Use before starting work on an item, when the user says "scope this", "is this too big", "should we split this", or when loop-item calls it.
+description: 'Check a work item is one goal and say PROCEED, SPLIT or CLARIFY. Use for "scope this", "is this too big", or from loop-item.'
 ---
 
 # Scope an item

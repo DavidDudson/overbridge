@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Commit, run the mob-review panel, push and open or update a GitHub PR from an overbridge workspace, then hand it to the watch. Handles single, stacked and split PRs. Use for "ship it", "open a PR", "push this up", "update the PR", "stack this on X", "split this into a stack".
+description: 'Commit, run the panel, push and open or update the PR (single, stacked or split). Use for "ship it", "open a PR", "split this into a stack".'
 requires: gh-stack
 ---
 

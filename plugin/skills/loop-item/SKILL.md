@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end: read it, scope check, claim the branch, plan and stop for approval (unless `loop.approve: auto`), implement, self-review, open the PR for overbridge's watch (unless `--no-pr`). With `--tech-debt "<problem>"` it first files the problem as a tech-debt item (the old loop-tech-debt skill). Use for "start 123", "work on ENG-123", "loop 123", "loop tech debt", "there's tech debt in X, fix it and track it", or an item id the user wants to begin.
+description: 'Run a work item (issue or ticket) end to end to a PR. `--tech-debt "<problem>"` files it first. Use for "start 123", "work on ENG-123", "loop tech debt".'
 requires: gh-stack
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: audit-vulns
-description: Audit open Dependabot alerts (cross-checked with the ecosystem audit), find the cheapest fix per package and report a plan: one batch item for non-breaking bumps, one item per breaking upgrade. After approval, files the items and drives them through update-library. Use for "audit vulns", "dependabot quick wins", "clear the dependabot alerts".
+description: 'Plan fixes for open Dependabot alerts, then drive each through update-library. Use for "audit vulns", "dependabot quick wins".'
+disable-model-invocation: true
 ---
 
 # Audit vulns
