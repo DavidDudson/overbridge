@@ -182,8 +182,12 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         .ok()
         .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
 
-    let mux = ob_life::tmux(&|key| std::env::var(key).ok());
+    let mux = ob_life::tmux(
+        &|key| std::env::var(key).ok(),
+        Some(&env.meta().join("tmux.conf")),
+    );
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let host = session_host();
     let code = ob_life::run(
         &env,
         &words,
@@ -193,11 +197,33 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
             mux: &mux,
             var: &|key| std::env::var(key).ok(),
+            host: host.as_ref(),
         },
     );
     std::io::stdout().flush().unwrap_or_default();
 
     code
+}
+
+/// obd's agent session host, when it is asked for (`OVERBRIDGE_SESSION_HOST`, and the server not disabled): where `claude` runs the agent.
+fn session_host() -> Option<ob_life::SocketApi> {
+    if !ob_life::enabled(&|key| std::env::var(key).ok()) {
+        return None;
+    }
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+    let headers = client
+        .headers()
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+
+    Some(ob_life::SocketApi::new(client.sock(), headers))
 }
 
 /// Run `request` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
@@ -305,7 +331,7 @@ fn propose(args: &[std::ffi::OsString]) -> Handled {
     let ws_dir = env.root.join(ws);
     let read_file = |path: &std::path::Path| std::fs::read_to_string(path).ok();
     let var = |key: &str| std::env::var(key).ok();
-    let mux = ob_life::tmux(&var);
+    let mux = ob_life::tmux(&var, None);
     let own = std::env::var("OVERBRIDGE_SELF")
         .ok()
         .filter(|own| !own.is_empty())
@@ -412,7 +438,7 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         .or(tab)
         .unwrap_or_else(|| "adhoc".to_owned());
     let meta = env.meta();
-    let mux = ob_life::tmux(&|key: &str| std::env::var(key).ok());
+    let mux = ob_life::tmux(&|key: &str| std::env::var(key).ok(), None);
     let alive = |pid: u32| {
         rustix::process::Pid::from_raw(i32::try_from(pid).unwrap_or(0))
             .is_some_and(|target| rustix::process::test_kill_process(target).is_ok())
