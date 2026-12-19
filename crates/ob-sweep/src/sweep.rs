@@ -1,4 +1,4 @@
-//! The merged-PR sweep (`src/merge-sweep.ts`, `claimSweep` of `src/sweep-trigger.ts`): which workspaces whose PRs have all merged are
+//! The merged-PR sweep (`src/merge-sweep.ts`): which workspaces whose PRs have all merged are
 //! removed, which are held back by unsaved work, and which a cleanup mark finishes.
 
 use std::collections::BTreeMap;
