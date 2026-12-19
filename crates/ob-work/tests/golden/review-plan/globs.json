@@ -1,0 +1,268 @@
+{
+ "paths": [
+  "a.rs",
+  "x/y/a.rs",
+  "Cargo.toml",
+  "crates/a/Cargo.toml",
+  "a.kt",
+  "d/b.java",
+  "src/.hidden/x.ts",
+  ".github/w.yml",
+  ".env",
+  ".env.local",
+  "x/.env",
+  "docs/a.md",
+  "docs",
+  "a/docs/b",
+  "docs/",
+  "test/a.ts",
+  "a/test/b",
+  "t.test.ts",
+  "a/b.test.js",
+  "V1__x.sql",
+  "d/V2__init.sql",
+  "changelog/a/b.sql",
+  "x/changelog/db/c.xml",
+  ".claude/s.json",
+  "skills/a/b/c",
+  "p/skills/a/SKILL.md",
+  "FooTest.kt",
+  "readme.md",
+  "dir/readme.md",
+  "abc",
+  "axc",
+  "ax",
+  "bx",
+  "src/x",
+  "src/a/b/x",
+  "a.vue",
+  "a",
+  "a/b",
+  "x/__tests__/y",
+  "hooks/hooks.json",
+  "a/hooks/hooks.json",
+  "types.d.ts",
+  "w/types.d.ts"
+ ],
+ "matches": {
+  "**/*.rs": [
+   "a.rs",
+   "x/y/a.rs"
+  ],
+  "**/Cargo.toml": [
+   "Cargo.toml",
+   "crates/a/Cargo.toml"
+  ],
+  "**/*.{kt,java}": [
+   "a.kt",
+   "d/b.java",
+   "FooTest.kt"
+  ],
+  "**/*": [
+   "a.rs",
+   "x/y/a.rs",
+   "Cargo.toml",
+   "crates/a/Cargo.toml",
+   "a.kt",
+   "d/b.java",
+   "src/.hidden/x.ts",
+   ".github/w.yml",
+   ".env",
+   ".env.local",
+   "x/.env",
+   "docs/a.md",
+   "docs",
+   "a/docs/b",
+   "test/a.ts",
+   "a/test/b",
+   "t.test.ts",
+   "a/b.test.js",
+   "V1__x.sql",
+   "d/V2__init.sql",
+   "changelog/a/b.sql",
+   "x/changelog/db/c.xml",
+   ".claude/s.json",
+   "skills/a/b/c",
+   "p/skills/a/SKILL.md",
+   "FooTest.kt",
+   "readme.md",
+   "dir/readme.md",
+   "abc",
+   "axc",
+   "ax",
+   "bx",
+   "src/x",
+   "src/a/b/x",
+   "a.vue",
+   "a",
+   "a/b",
+   "x/__tests__/y",
+   "hooks/hooks.json",
+   "a/hooks/hooks.json",
+   "types.d.ts",
+   "w/types.d.ts"
+  ],
+  "docs/**": [
+   "docs/a.md",
+   "docs/"
+  ],
+  "**/docs/**": [
+   "docs/a.md",
+   "a/docs/b",
+   "docs/"
+  ],
+  "**/.env*": [
+   ".env",
+   ".env.local",
+   "x/.env"
+  ],
+  "**/test/**": [
+   "test/a.ts",
+   "a/test/b"
+  ],
+  "**/*.test.*": [
+   "t.test.ts",
+   "a/b.test.js"
+  ],
+  "**/V*__*.sql": [
+   "V1__x.sql",
+   "d/V2__init.sql"
+  ],
+  "**/changelog/**/*.{sql,xml}": [
+   "changelog/a/b.sql",
+   "x/changelog/db/c.xml"
+  ],
+  ".claude/**": [
+   ".claude/s.json"
+  ],
+  "**/skills/*/**": [
+   "skills/a/b/c",
+   "p/skills/a/SKILL.md"
+  ],
+  "**/*Test.kt": [
+   "FooTest.kt"
+  ],
+  "*.md": [
+   "readme.md"
+  ],
+  "a?c": [
+   "abc",
+   "axc"
+  ],
+  "[ab]x": [
+   "ax",
+   "bx"
+  ],
+  "**": [
+   "a.rs",
+   "x/y/a.rs",
+   "Cargo.toml",
+   "crates/a/Cargo.toml",
+   "a.kt",
+   "d/b.java",
+   "src/.hidden/x.ts",
+   ".github/w.yml",
+   ".env",
+   ".env.local",
+   "x/.env",
+   "docs/a.md",
+   "docs",
+   "a/docs/b",
+   "docs/",
+   "test/a.ts",
+   "a/test/b",
+   "t.test.ts",
+   "a/b.test.js",
+   "V1__x.sql",
+   "d/V2__init.sql",
+   "changelog/a/b.sql",
+   "x/changelog/db/c.xml",
+   ".claude/s.json",
+   "skills/a/b/c",
+   "p/skills/a/SKILL.md",
+   "FooTest.kt",
+   "readme.md",
+   "dir/readme.md",
+   "abc",
+   "axc",
+   "ax",
+   "bx",
+   "src/x",
+   "src/a/b/x",
+   "a.vue",
+   "a",
+   "a/b",
+   "x/__tests__/y",
+   "hooks/hooks.json",
+   "a/hooks/hooks.json",
+   "types.d.ts",
+   "w/types.d.ts"
+  ],
+  "src/**/x": [
+   "src/x",
+   "src/a/b/x"
+  ],
+  "**/*.{vue,jsx}": [
+   "a.vue"
+  ],
+  "!a": [
+   "a.rs",
+   "x/y/a.rs",
+   "Cargo.toml",
+   "crates/a/Cargo.toml",
+   "a.kt",
+   "d/b.java",
+   "src/.hidden/x.ts",
+   ".github/w.yml",
+   ".env",
+   ".env.local",
+   "x/.env",
+   "docs/a.md",
+   "docs",
+   "a/docs/b",
+   "docs/",
+   "test/a.ts",
+   "a/test/b",
+   "t.test.ts",
+   "a/b.test.js",
+   "V1__x.sql",
+   "d/V2__init.sql",
+   "changelog/a/b.sql",
+   "x/changelog/db/c.xml",
+   ".claude/s.json",
+   "skills/a/b/c",
+   "p/skills/a/SKILL.md",
+   "FooTest.kt",
+   "readme.md",
+   "dir/readme.md",
+   "abc",
+   "axc",
+   "ax",
+   "bx",
+   "src/x",
+   "src/a/b/x",
+   "a.vue",
+   "a/b",
+   "x/__tests__/y",
+   "hooks/hooks.json",
+   "a/hooks/hooks.json",
+   "types.d.ts",
+   "w/types.d.ts"
+  ],
+  "a/*": [
+   "a/b.test.js",
+   "a/b"
+  ],
+  "**/__tests__/**": [
+   "x/__tests__/y"
+  ],
+  "**/hooks/hooks.json": [
+   "hooks/hooks.json",
+   "a/hooks/hooks.json"
+  ],
+  "**/*.d.ts": [
+   "types.d.ts",
+   "w/types.d.ts"
+  ]
+ }
+}

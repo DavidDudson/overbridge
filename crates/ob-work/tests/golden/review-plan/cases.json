@@ -1,0 +1,322 @@
+{
+ "now": 1797000000000,
+ "ops": [
+  {
+   "git": [
+    "init",
+    "-q",
+    "-b",
+    "main"
+   ]
+  },
+  {
+   "git": [
+    "config",
+    "user.email",
+    "t@example.com"
+   ]
+  },
+  {
+   "git": [
+    "config",
+    "user.name",
+    "T"
+   ]
+  },
+  {
+   "git": [
+    "config",
+    "diff.noprefix",
+    "false"
+   ]
+  },
+  {
+   "git": [
+    "config",
+    "diff.mnemonicPrefix",
+    "false"
+   ]
+  },
+  {
+   "git": [
+    "config",
+    "color.ui",
+    "never"
+   ]
+  },
+  {
+   "git": [
+    "config",
+    "core.quotepath",
+    "true"
+   ]
+  },
+  {
+   "write": [
+    "Cargo.toml",
+    "[package]\nname = \"x\"\n"
+   ]
+  },
+  {
+   "write": [
+    "src/lib.rs",
+    "pub fn a() {}\n"
+   ]
+  },
+  {
+   "write": [
+    "README.md",
+    "# x\n"
+   ]
+  },
+  {
+   "git": [
+    "add",
+    "-A"
+   ]
+  },
+  {
+   "git": [
+    "commit",
+    "-q",
+    "-m",
+    "base"
+   ]
+  },
+  {
+   "git": [
+    "clone",
+    "-q",
+    "--bare",
+    ".",
+    "{root}/origin.git"
+   ]
+  },
+  {
+   "git": [
+    "remote",
+    "add",
+    "origin",
+    "{root}/origin.git"
+   ]
+  },
+  {
+   "git": [
+    "fetch",
+    "-q",
+    "origin"
+   ]
+  },
+  {
+   "git": [
+    "checkout",
+    "-q",
+    "-b",
+    "feat/12-thing"
+   ]
+  },
+  {
+   "write": [
+    "src/lib.rs",
+    "pub fn a() {}\npub fn b() { unsafe { } }\n"
+   ]
+  },
+  {
+   "write": [
+    "db/001.sql",
+    "create table t(a int);\n"
+   ]
+  },
+  {
+   "write": [
+    "tests/it.rs",
+    "#[test]\nfn t() {}\n"
+   ]
+  },
+  {
+   "write": [
+    "notes.txt",
+    "n\n"
+   ]
+  },
+  {
+   "git": [
+    "add",
+    "-A"
+   ]
+  },
+  {
+   "git": [
+    "commit",
+    "-q",
+    "-m",
+    "feat"
+   ]
+  },
+  {
+   "git": [
+    "checkout",
+    "-q",
+    "main"
+   ]
+  },
+  {
+   "write": [
+    "other.md",
+    "o\n"
+   ]
+  },
+  {
+   "git": [
+    "add",
+    "-A"
+   ]
+  },
+  {
+   "git": [
+    "commit",
+    "-q",
+    "-m",
+    "main moves"
+   ]
+  },
+  {
+   "git": [
+    "push",
+    "-q",
+    "origin",
+    "main"
+   ]
+  },
+  {
+   "git": [
+    "checkout",
+    "-q",
+    "feat/12-thing"
+   ]
+  }
+ ],
+ "gh": {
+  "view": "{\"baseRefName\":\"main\",\"isDraft\":false,\"number\":7,\"url\":\"https://github.com/o/r/pull/7\"}",
+  "inline": "{\"path\":\"src/lib.rs\",\"line\":2,\"body\":\"c1\"}\n{\"path\":\"a\",\"line\":1,\"body\":\"c2\"}",
+  "reviews": "{\"path\":null,\"line\":null,\"body\":\"r1\"}"
+ },
+ "cases": [
+  {
+   "name": "default",
+   "args": [],
+   "config": "",
+   "gh": "pr",
+   "code": 0,
+   "out": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/tmp/mob-feat-12-thing-fcd8970\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":{\"baseRefName\":\"main\",\"isDraft\":false,\"number\":7,\"url\":\"https://github.com/o/r/pull/7\"},\"copilot\":3,\"item\":null,\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"},{\"name\":\"item\",\"reason\":\"no work item resolves for this branch\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"rust\",\"sql\",\"tests\",\"weird\"],[\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}",
+   "files": {
+    "files.txt": "db/001.sql\nnotes.txt\nsrc/lib.rs\ntests/it.rs\n",
+    "diff.patch": "diff --git a/db/001.sql b/db/001.sql\nnew file mode 100644\nindex 0000000..53c23de\n--- /dev/null\n+++ b/db/001.sql\n@@ -0,0 +1 @@\n+create table t(a int);\ndiff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+n\ndiff --git a/src/lib.rs b/src/lib.rs\nindex 82a3da1..9f09a1a 100644\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1,2 @@\n pub fn a() {}\n+pub fn b() { unsafe { } }\ndiff --git a/tests/it.rs b/tests/it.rs\nnew file mode 100644\nindex 0000000..2e941c2\n--- /dev/null\n+++ b/tests/it.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn t() {}\n",
+    "copilot.jsonl": "{\"path\":\"src/lib.rs\",\"line\":2,\"body\":\"c1\"}\n{\"path\":\"a\",\"line\":1,\"body\":\"c2\"}\n{\"path\":null,\"line\":null,\"body\":\"r1\"}\n",
+    "plan.json": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/tmp/mob-feat-12-thing-fcd8970\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":{\"baseRefName\":\"main\",\"isDraft\":false,\"number\":7,\"url\":\"https://github.com/o/r/pull/7\"},\"copilot\":3,\"item\":null,\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"},{\"name\":\"item\",\"reason\":\"no work item resolves for this branch\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"rust\",\"sql\",\"tests\",\"weird\"],[\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}\n"
+   }
+  },
+  {
+   "name": "no-pr-out",
+   "args": [
+    "--out",
+    "{root}/rev1",
+    "--trigger",
+    "manual"
+   ],
+   "config": "",
+   "gh": "none",
+   "code": 0,
+   "out": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/rev1\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":null,\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"},{\"name\":\"item\",\"reason\":\"no work item resolves for this branch\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"rust\",\"sql\",\"tests\",\"weird\"],[\"code-review\"]],\"trigger\":\"manual\",\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}",
+   "files": {
+    "files.txt": "db/001.sql\nnotes.txt\nsrc/lib.rs\ntests/it.rs\n",
+    "diff.patch": "diff --git a/db/001.sql b/db/001.sql\nnew file mode 100644\nindex 0000000..53c23de\n--- /dev/null\n+++ b/db/001.sql\n@@ -0,0 +1 @@\n+create table t(a int);\ndiff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+n\ndiff --git a/src/lib.rs b/src/lib.rs\nindex 82a3da1..9f09a1a 100644\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1,2 @@\n pub fn a() {}\n+pub fn b() { unsafe { } }\ndiff --git a/tests/it.rs b/tests/it.rs\nnew file mode 100644\nindex 0000000..2e941c2\n--- /dev/null\n+++ b/tests/it.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn t() {}\n",
+    "plan.json": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/rev1\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":null,\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"},{\"name\":\"item\",\"reason\":\"no work item resolves for this branch\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"rust\",\"sql\",\"tests\",\"weird\"],[\"code-review\"]],\"trigger\":\"manual\",\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}\n"
+   }
+  },
+  {
+   "name": "rerun-out",
+   "args": [
+    "--out",
+    "{root}/rev1"
+   ],
+   "config": "",
+   "gh": "none",
+   "code": 0,
+   "out": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/rev1\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":null,\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"},{\"name\":\"item\",\"reason\":\"no work item resolves for this branch\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"rust\",\"sql\",\"tests\",\"weird\"],[\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}",
+   "files": {
+    "files.txt": "db/001.sql\nnotes.txt\nsrc/lib.rs\ntests/it.rs\n",
+    "diff.patch": "diff --git a/db/001.sql b/db/001.sql\nnew file mode 100644\nindex 0000000..53c23de\n--- /dev/null\n+++ b/db/001.sql\n@@ -0,0 +1 @@\n+create table t(a int);\ndiff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+n\ndiff --git a/src/lib.rs b/src/lib.rs\nindex 82a3da1..9f09a1a 100644\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1,2 @@\n pub fn a() {}\n+pub fn b() { unsafe { } }\ndiff --git a/tests/it.rs b/tests/it.rs\nnew file mode 100644\nindex 0000000..2e941c2\n--- /dev/null\n+++ b/tests/it.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn t() {}\n",
+    "plan.json": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/rev1\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":null,\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"},{\"name\":\"item\",\"reason\":\"no work item resolves for this branch\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"rust\",\"sql\",\"tests\",\"weird\"],[\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}\n"
+   }
+  },
+  {
+   "name": "pm-exclude",
+   "args": [
+    "--base",
+    "origin/main"
+   ],
+   "config": "project-management:\n  name: github\n  project: o/r\nreview:\n  exclude: [always, code-review]\n  coderabbit:\n    enabled: false\n  max-parallel: 2\n",
+   "gh": "none",
+   "code": 0,
+   "out": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/tmp/mob-feat-12-thing-fcd8970\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":\"12\",\"panel\":\"guards\",\"personas\":[{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"item\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-item/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"always\",\"reason\":\"review.exclude\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"}],\"codeReview\":false,\"coderabbit\":false,\"startedAt\":1797000000000,\"waves\":[[\"docs\",\"item\"],[\"rust\",\"sql\"],[\"tests\",\"weird\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}",
+   "files": {
+    "files.txt": "db/001.sql\nnotes.txt\nsrc/lib.rs\ntests/it.rs\n",
+    "diff.patch": "diff --git a/db/001.sql b/db/001.sql\nnew file mode 100644\nindex 0000000..53c23de\n--- /dev/null\n+++ b/db/001.sql\n@@ -0,0 +1 @@\n+create table t(a int);\ndiff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+n\ndiff --git a/src/lib.rs b/src/lib.rs\nindex 82a3da1..9f09a1a 100644\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1,2 @@\n pub fn a() {}\n+pub fn b() { unsafe { } }\ndiff --git a/tests/it.rs b/tests/it.rs\nnew file mode 100644\nindex 0000000..2e941c2\n--- /dev/null\n+++ b/tests/it.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn t() {}\n",
+    "copilot.jsonl": "{\"path\":\"src/lib.rs\",\"line\":2,\"body\":\"c1\"}\n{\"path\":\"a\",\"line\":1,\"body\":\"c2\"}\n{\"path\":null,\"line\":null,\"body\":\"r1\"}\n",
+    "plan.json": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/tmp/mob-feat-12-thing-fcd8970\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":\"12\",\"panel\":\"guards\",\"personas\":[{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"item\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-item/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"always\",\"reason\":\"review.exclude\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"}],\"codeReview\":false,\"coderabbit\":false,\"startedAt\":1797000000000,\"waves\":[[\"docs\",\"item\"],[\"rust\",\"sql\"],[\"tests\",\"weird\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}\n"
+   }
+  },
+  {
+   "name": "personas-list",
+   "args": [],
+   "config": "review:\n  personas: [always, rust, docs, sql]\n",
+   "gh": "none",
+   "code": 0,
+   "out": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/tmp/mob-feat-12-thing-fcd8970\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":null,\"panel\":\"config\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"}],\"codeReview\":true,\"coderabbit\":false,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"rust\",\"docs\",\"sql\",\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}",
+   "files": {
+    "files.txt": "db/001.sql\nnotes.txt\nsrc/lib.rs\ntests/it.rs\n",
+    "diff.patch": "diff --git a/db/001.sql b/db/001.sql\nnew file mode 100644\nindex 0000000..53c23de\n--- /dev/null\n+++ b/db/001.sql\n@@ -0,0 +1 @@\n+create table t(a int);\ndiff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+n\ndiff --git a/src/lib.rs b/src/lib.rs\nindex 82a3da1..9f09a1a 100644\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1,2 @@\n pub fn a() {}\n+pub fn b() { unsafe { } }\ndiff --git a/tests/it.rs b/tests/it.rs\nnew file mode 100644\nindex 0000000..2e941c2\n--- /dev/null\n+++ b/tests/it.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn t() {}\n",
+    "copilot.jsonl": "{\"path\":\"src/lib.rs\",\"line\":2,\"body\":\"c1\"}\n{\"path\":\"a\",\"line\":1,\"body\":\"c2\"}\n{\"path\":null,\"line\":null,\"body\":\"r1\"}\n",
+    "plan.json": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/tmp/mob-feat-12-thing-fcd8970\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":null,\"copilot\":0,\"item\":null,\"panel\":\"config\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"}],\"codeReview\":true,\"coderabbit\":false,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"rust\",\"docs\",\"sql\",\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}\n"
+   }
+  },
+  {
+   "name": "unknown-persona",
+   "args": [],
+   "config": "review:\n  personas: [always, bogus]\n",
+   "gh": "none",
+   "code": 1,
+   "out": "overbridge: review.personas names no persona: bogus (built-in: always, badext, big, docs, docs-extra, docs-rules, item, orphan, rust, sql, tests, weird; local: none)"
+  },
+  {
+   "name": "bad-flag",
+   "args": [
+    "--wat"
+   ],
+   "config": "",
+   "gh": "none",
+   "code": 1,
+   "out": "overbridge: Unknown option '--wat'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--wat\""
+  },
+  {
+   "name": "pm-item-explicit",
+   "args": [
+    "--base",
+    "origin/main",
+    "--out",
+    "{root}/rev2"
+   ],
+   "config": "project-management:\n  name: github\n  project: o/r\n",
+   "gh": "pr",
+   "code": 0,
+   "out": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/rev2\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":{\"baseRefName\":\"main\",\"isDraft\":false,\"number\":7,\"url\":\"https://github.com/o/r/pull/7\"},\"copilot\":3,\"item\":\"12\",\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"item\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-item/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"item\",\"rust\",\"sql\",\"tests\"],[\"weird\",\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}",
+   "files": {
+    "files.txt": "db/001.sql\nnotes.txt\nsrc/lib.rs\ntests/it.rs\n",
+    "diff.patch": "diff --git a/db/001.sql b/db/001.sql\nnew file mode 100644\nindex 0000000..53c23de\n--- /dev/null\n+++ b/db/001.sql\n@@ -0,0 +1 @@\n+create table t(a int);\ndiff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..8ba3a16\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+n\ndiff --git a/src/lib.rs b/src/lib.rs\nindex 82a3da1..9f09a1a 100644\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1 +1,2 @@\n pub fn a() {}\n+pub fn b() { unsafe { } }\ndiff --git a/tests/it.rs b/tests/it.rs\nnew file mode 100644\nindex 0000000..2e941c2\n--- /dev/null\n+++ b/tests/it.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn t() {}\n",
+    "copilot.jsonl": "{\"path\":\"src/lib.rs\",\"line\":2,\"body\":\"c1\"}\n{\"path\":\"a\",\"line\":1,\"body\":\"c2\"}\n{\"path\":null,\"line\":null,\"body\":\"r1\"}\n",
+    "plan.json": "{\"empty\":false,\"scope\":{\"base\":\"origin/main\",\"mode\":\"branch\",\"dir\":\"{root}/rev2\",\"files\":4,\"stat\":\" 4 files changed, 5 insertions(+)\",\"branch\":\"feat/12-thing\",\"head\":\"fcd8970574f917f9103224d70c7e5c6c1dc84af3\",\"tree\":\"25943723d748d74816e869c6552a6bd2d5ed1961\"},\"size\":{\"lines\":5,\"split\":false},\"own\":true,\"alreadyReviewed\":false,\"pr\":{\"baseRefName\":\"main\",\"isDraft\":false,\"number\":7,\"url\":\"https://github.com/o/r/pull/7\"},\"copilot\":3,\"item\":\"12\",\"panel\":\"guards\",\"personas\":[{\"name\":\"always\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-always/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"docs\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-docs/SKILL.md\",\"model\":\"default\",\"judge\":false,\"addenda\":[\"{pkg}/plugin-review/skills/persona-docs-extra/SKILL.md\",\"{pkg}/plugin-review/skills/persona-docs-rules/SKILL.md\"]},{\"name\":\"item\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-item/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"rust\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-rust/SKILL.md\",\"model\":\"default\",\"judge\":true},{\"name\":\"sql\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-sql/SKILL.md\",\"model\":\"default\",\"judge\":false},{\"name\":\"tests\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-tests/SKILL.md\",\"model\":\"sonnet\",\"judge\":false},{\"name\":\"weird\",\"source\":\"built-in\",\"path\":\"{pkg}/plugin-review/skills/persona-weird/SKILL.md\",\"model\":\"default\",\"judge\":false}],\"skipped\":[{\"name\":\"badext\",\"reason\":\"extends: expected a persona name\"},{\"name\":\"orphan\",\"reason\":\"extends nothing-here, which is not a persona\"},{\"name\":\"big\",\"reason\":\"only 5 changed lines (needs 5000)\"}],\"codeReview\":true,\"coderabbit\":true,\"startedAt\":1797000000000,\"waves\":[[\"always\",\"docs\",\"item\",\"rust\",\"sql\",\"tests\"],[\"weird\",\"code-review\"]],\"behind\":{\"count\":1,\"lines\":5,\"afterMerge\":5,\"mergeSmaller\":false,\"conflicts\":false}}\n"
+   }
+  }
+ ]
+}
