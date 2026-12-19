@@ -1,0 +1,22 @@
+[package]
+name = "ob-sidebar"
+description = "The terminal sidebar's pure core: which group a workspace sits in, how the list is ordered and scrolled, ported from src/sidebar.ts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-cli = { path = "../ob-cli" }
+ob-proto = { path = "../ob-proto" }
+serde.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
