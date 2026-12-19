@@ -32,19 +32,18 @@ fn group(roots: Vec<ProcNode>) -> Group {
     }
 }
 
-fn config() -> MachineConfig {
+fn config() -> Result<MachineConfig, serde_json::Error> {
     serde_json::from_value(serde_json::json!({
         "enabled": true, "dryRun": false, "cpuLimit": 90.0, "memoryPercent": 90.0,
         "memoryCritical": 97.0, "swapRate": 1000.0, "psiMemory": 100.0, "psiCpu": 100.0,
         "samples": 1, "clearSamples": 3, "cooldownSeconds": 0, "sleepMaxSeconds": 300,
         "pause": false, "pauseDieSeconds": 0, "minShare": 5.0, "protect": []
     }))
-    .unwrap()
 }
 
 /// What the first hot pass does over the groups, the panel's tree among them.
-fn first_action(groups: &[Group], state: &PressureState) -> Vec<Action> {
-    let config = config();
+fn first_action(groups: &[Group], state: &PressureState) -> Result<Vec<Action>, serde_json::Error> {
+    let config = config()?;
     let sample = MachineSample {
         at: 1000.0,
         cpu_percent: Some(99.0),
@@ -66,7 +65,7 @@ fn first_action(groups: &[Group], state: &PressureState) -> Vec<Action> {
         class_count: 1,
         config: &config,
     };
-    pressure::plan(&Input {
+    Ok(pressure::plan(&Input {
         candidates,
         pausable: None,
         idle: None,
@@ -74,7 +73,7 @@ fn first_action(groups: &[Group], state: &PressureState) -> Vec<Action> {
         state,
         now: 1_000_000.0,
     })
-    .actions
+    .actions)
 }
 
 #[test]
@@ -102,7 +101,7 @@ fn a_small_panel_is_a_browser_victim() {
 }
 
 #[test]
-fn the_panel_is_killed_before_a_build_tree_is_stopped() {
+fn the_panel_is_killed_before_a_build_tree_is_stopped() -> Result<(), serde_json::Error> {
     let build = node(
         20,
         "overbridge check x -- cargo build",
@@ -116,16 +115,18 @@ fn the_panel_is_killed_before_a_build_tree_is_stopped() {
         deprioritised: vec!["ws1".to_owned()],
         ..PressureState::default()
     };
-    let actions = first_action(&groups, &reniced);
+    let actions = first_action(&groups, &reniced)?;
     let picked: Vec<(&str, u32)> = actions
         .iter()
         .filter_map(|action| action.victim().map(|victim| (action.name(), victim.pid)))
         .collect();
     assert_eq!(picked, [("kill", 10)]);
+
+    Ok(())
 }
 
 #[test]
-fn a_tiny_panel_does_not_take_the_rung_from_a_build_tree() {
+fn a_tiny_panel_does_not_take_the_rung_from_a_build_tree() -> Result<(), serde_json::Error> {
     let build = node(
         20,
         "overbridge check x -- cargo build",
@@ -138,11 +139,13 @@ fn a_tiny_panel_does_not_take_the_rung_from_a_build_tree() {
         deprioritised: vec!["ws1".to_owned()],
         ..PressureState::default()
     };
-    let picked: Vec<(&str, u32)> = first_action(&groups, &reniced)
+    let picked: Vec<(&str, u32)> = first_action(&groups, &reniced)?
         .iter()
         .filter_map(|action| action.victim().map(|victim| (action.name(), victim.pid)))
         .collect();
     assert_eq!(picked, [("sleep", 21)]);
+
+    Ok(())
 }
 
 #[test]
@@ -169,9 +172,11 @@ fn a_command_that_only_quotes_the_flag_is_not_a_panel() {
 }
 
 #[test]
-fn a_panel_alone_is_never_stopped_or_reniced() {
+fn a_panel_alone_is_never_stopped_or_reniced() -> Result<(), serde_json::Error> {
     let groups = [group(vec![node(10, PANEL, 300.0, 50_000, vec![])])];
-    let actions = first_action(&groups, &PressureState::default());
+    let actions = first_action(&groups, &PressureState::default())?;
     let names: Vec<&str> = actions.iter().map(Action::name).collect();
     assert_eq!(names, ["kill"]);
+
+    Ok(())
 }

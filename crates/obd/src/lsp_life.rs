@@ -103,8 +103,9 @@ pub fn marker_plan(state: &State, existing: &[String]) -> (Vec<String>, Vec<Stri
     (add, remove)
 }
 
-/// Whether the server of `key` must stop: its path is in no workspace, or the workspace is not served (removed, iceboxed, admin,
-/// review, or not opted in). An unreadable state serves nothing, so it also stops nothing here: the caller skips this check then.
+/// Whether the server of `key` must stop.
+///
+/// Its path is in no workspace, or the workspace is not served (removed, iceboxed, admin, review, or not opted in). An unreadable state serves nothing, so it also stops nothing here: the caller skips this check then.
 #[must_use]
 pub fn is_unserved(root: &Path, key: &Key, state: Option<&State>) -> bool {
     locate(root, &key.root).is_none_or(|found| refusal(&found.ws, state).is_some())

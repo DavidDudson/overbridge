@@ -97,7 +97,7 @@ fn resolve(base: &Path, target: &str) -> PathBuf {
             }
             Component::CurDir => {}
             Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
-                out.push(part.as_os_str())
+                out.push(part.as_os_str());
             }
         }
     }
