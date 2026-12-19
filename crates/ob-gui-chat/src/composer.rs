@@ -36,6 +36,8 @@ pub struct ComposerView {
     pub cursor_col: usize,
     /// Messages written during a turn that wait for it to end.
     pub queued: usize,
+    /// What Tab would complete the `/command` or `@file` under the cursor to, best first.
+    pub suggestions: Vec<String>,
 }
 
 const PREFIX: usize = 2;
@@ -48,6 +50,9 @@ pub struct Composer {
     width: usize,
     history: Vec<String>,
     history_size: usize,
+    suggestion_limit: usize,
+    commands: Vec<String>,
+    files: Vec<String>,
     recall: Option<usize>,
     draft: Vec<char>,
     busy: bool,
@@ -69,6 +74,9 @@ impl Composer {
             width: cells(size.width),
             history: Vec::new(),
             history_size: cells(section.history_size),
+            suggestion_limit: cells(section.suggestions),
+            commands: Vec::new(),
+            files: Vec::new(),
             recall: None,
             draft: Vec::new(),
             busy: false,
@@ -94,6 +102,22 @@ impl Composer {
         if !busy && let Some(message) = self.queue.pop_front() {
             self.intents.push_back(Intent::Send(message));
         }
+    }
+
+    /// The slash commands and skills the user may type, without the `/`.
+    pub fn set_commands(&mut self, commands: Vec<String>) {
+        self.commands = commands;
+    }
+
+    /// The files an `@` may name, as paths.
+    pub fn set_files(&mut self, files: Vec<String>) {
+        self.files = files;
+    }
+
+    /// Pastes an image the shell holds under `name`: the text gets a `[image: name]` placeholder the shell swaps for
+    /// the image when it sends the message.
+    pub fn paste_image(&mut self, name: &str) {
+        self.paste(&format!("[image: {name}]"));
     }
 
     /// Inserts pasted text at the cursor: line ends become `\n`, tabs spaces, other control characters go.
@@ -140,6 +164,60 @@ impl Composer {
             .get(at..)
             .and_then(|after| after.iter().position(|ch| *ch == '\n'))
             .map_or(self.chars.len(), |newline| at.saturating_add(newline))
+    }
+
+    /// The `/command` (first word only) or `@file` word the cursor is in: where it starts and its name so far.
+    fn token(&self) -> Option<(usize, String)> {
+        let before = self.chars.get(..self.cursor)?;
+        let start = before
+            .iter()
+            .rposition(|ch| ch.is_whitespace())
+            .map_or(0, |blank| blank.saturating_add(1));
+        let word: String = before.get(start..)?.iter().collect();
+        let name = match word.chars().next()? {
+            '/' if start == 0 => word.strip_prefix('/')?,
+            '@' => word.strip_prefix('@')?,
+            _other => return None,
+        };
+
+        Some((start, name.to_owned()))
+    }
+
+    /// What the word under the cursor may complete to, with its sigil: names that start with it, then names that contain it.
+    fn suggestions(&self) -> Vec<String> {
+        let Some((start, name)) = self.token() else {
+            return Vec::new();
+        };
+        let (sigil, pool) = if start == 0 && self.chars.first() == Some(&'/') {
+            ('/', &self.commands)
+        } else {
+            ('@', &self.files)
+        };
+        let lower = name.to_lowercase();
+        let (head, rest): (Vec<&String>, Vec<&String>) = pool
+            .iter()
+            .filter(|candidate| candidate.to_lowercase().contains(&lower))
+            .partition(|candidate| candidate.to_lowercase().starts_with(&lower));
+
+        head.into_iter()
+            .chain(rest)
+            .take(self.suggestion_limit)
+            .map(|candidate| format!("{sigil}{candidate}"))
+            .collect()
+    }
+
+    fn complete(&mut self) -> KeyOutcome {
+        let (Some((start, _name)), Some(best)) =
+            (self.token(), self.suggestions().into_iter().next())
+        else {
+            return KeyOutcome::Ignored;
+        };
+        self.remove(start, self.cursor);
+        let mut text: Vec<char> = best.chars().collect();
+        text.push(' ');
+        self.insert(&text);
+
+        KeyOutcome::Consumed
     }
 
     fn word_start(&self) -> usize {
@@ -277,6 +355,7 @@ impl Composer {
             "left" | "right" | "home" | "ctrl-a" | "end" | "ctrl-e" | "up" | "down" => {
                 self.travel(name);
             }
+            "tab" => return self.complete(),
             "shift-tab" => self.intents.push_back(Intent::CycleMode),
             "m" if alt => self.intents.push_back(Intent::CycleModel),
             "escape" | "ctrl-c" => return self.interrupt_or_clear(),
@@ -352,6 +431,7 @@ impl Pane<ComposerView> for Composer {
             cursor_row: cursor.0,
             cursor_col: cursor.1,
             queued: self.queue.len(),
+            suggestions: self.suggestions(),
         }
     }
 }
@@ -483,6 +563,39 @@ mod tests {
         tap(&mut compose, &["up", "up"]);
         let view = compose.view();
         assert_eq!((view.cursor_row, view.cursor_col), (1, 2));
+    }
+
+    #[test]
+    fn tab_completes_a_command_at_the_start_or_a_file_after_an_at_and_nothing_else() {
+        let mut compose = composer(40);
+        compose.set_commands(vec!["help".to_owned(), "model".to_owned()]);
+        compose.set_files(
+            ["src/lib.rs", "docs/src.md", "README"]
+                .map(str::to_owned)
+                .to_vec(),
+        );
+
+        typed(&mut compose, "/m");
+        assert_eq!(compose.view().suggestions, ["/model"]);
+        tap(&mut compose, &["tab"]);
+        assert_eq!(compose.text(), "/model ");
+
+        typed(&mut compose, "see @sr");
+        assert_eq!(compose.view().suggestions, ["@src/lib.rs", "@docs/src.md"]);
+        tap(&mut compose, &["tab"]);
+        assert_eq!(compose.text(), "/model see @src/lib.rs ");
+
+        typed(&mut compose, "/he");
+        assert_eq!(compose.view().suggestions, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_pasted_image_leaves_a_placeholder() {
+        let mut compose = composer(40);
+        typed(&mut compose, "look: ");
+        compose.paste_image("shot.png");
+
+        assert_eq!(compose.text(), "look: [image: shot.png]");
     }
 
     #[test]
