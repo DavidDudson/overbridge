@@ -1,5 +1,6 @@
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { frozenRows, FROZEN_CHROME, type FrozenRow, renderFrozen } from "./frozen";
+import { serverAction } from "./server-net";
 import { selfCommand } from "./paths";
 import { tryReadState } from "./state";
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
@@ -7,6 +8,10 @@ import { errorMessage } from "./util";
 
 /** Runs `overbridge thaw <ws>` as a child so the pane keeps drawing; resolves to the pane's next message, empty on success. */
 export async function runThaw(ws: string, spawn: Spawner = spawnAsync): Promise<string> {
+  const served = await serverAction("workspace.thaw", { ws }, `thaw:${ws}`, { start: false });
+
+  if (served) return served.status === "done" ? "" : `error: ${served.output.trim() || served.error || `could not thaw ${ws}`}`;
+
   const result = await spawn([...selfCommand(), "thaw", ws]).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge thaw: ${errorMessage(cause)}` }));
 
   return result.code === 0 ? "" : `error: ${childError(`overbridge thaw ${ws}`, result)}`;

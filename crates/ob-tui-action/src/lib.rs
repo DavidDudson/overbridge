@@ -7,6 +7,7 @@
 //! This is the minimal interface the stateless-frontends epic needs until the daemon's own action API (#1505) lands; the wire shape follows
 //! that issue, so the verbs here move over unchanged.
 
+mod agent;
 mod config;
 mod propose;
 mod request;
@@ -25,4 +26,4 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const ROUTE: &str = "/v1/action";
 
 /// Every action the daemon runs, by name. Each frontend feature adds its verbs here.
-pub const VERBS: &[Verb] = &[propose::DECIDE, request::APPROVE, request::DENY, workspace::RM];
+pub const VERBS: &[Verb] = &[propose::DECIDE, request::APPROVE, request::DENY, workspace::RM, agent::SEND, agent::ICEBOX, agent::THAW];
