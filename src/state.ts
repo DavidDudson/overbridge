@@ -158,6 +158,8 @@ export type WorkspaceState = {
   iceboxed?: Iceboxed;
   /** The agent the workspace runs; Claude when unset. Chosen when the workspace is created. */
   agent?: AgentKind;
+  /** Set by `overbridge lsp enable`: the workspace opted in to language servers. */
+  lsp?: true;
   /** Set by `overbridge relaunch`: env and args the agent starts with, over the root config's `agent-launch`. */
   launch?: AgentLaunch;
   /** Set by `overbridge start --zero-comments` (true) or `--no-zero-comments` (false): over the repo's `agent.zero-comments`. Unset follows the repo. */

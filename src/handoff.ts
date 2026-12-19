@@ -53,7 +53,7 @@ export function renderHandoff(h: HandoffInput): string {
 /** `YYYYMMDD-HHMM` in UTC, so file names sort in time order. */
 export const handoffStamp = (d: Date) => d.toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
 
-export const handoffDir = (ws: string) => join(wsDir(ws), ".overbridge", "handoffs");
+const handoffDir = (ws: string) => join(wsDir(ws), ".overbridge", "handoffs");
 
 /** Each claim of `ws` with its worktree's HEAD, as a handoff's State table lists them. */
 export function handoffRows(ws: string): HandoffRow[] {
