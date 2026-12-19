@@ -1,4 +1,4 @@
-//! `first_launch` over every world of `golden/agent-invocation.json`, which `golden/record-agent-invocation.ts` recorded from the
+//! `first_launch` over every world of `golden/agent-invocation.json`, which was recorded from the TypeScript `agentInvocation` before it was deleted, as the
 //! TypeScript `firstLaunch`: the spawn spec, the files the launch kept, the git hooks it wrote and what it printed on stderr.
 
 use std::os::unix::fs::PermissionsExt as _;

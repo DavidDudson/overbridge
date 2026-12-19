@@ -27,6 +27,14 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     #[test]
+    fn the_brief_keeps_its_secrets_and_approval_rules() {
+        let brief = admin_prompt();
+
+        assert!(brief.contains("secrets"));
+        assert!(brief.contains("cannot approve"));
+    }
+
+    #[test]
     fn a_name_gets_the_prefix_once() {
         assert_eq!(admin_name("home"), "admin-home");
         assert_eq!(admin_name("admin-x"), "admin-x");
