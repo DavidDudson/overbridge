@@ -43,11 +43,11 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
       done ;;
     esac
     # the up cases also keep which files its scaffolds wrote (their text is pinned by the add cases), the tmux files it wrote and what the tmux stub heard
-    case "$name" in up*)
+    case "$name" in up* | gui*)
       echo "--- scaffolded"
       (cd "$root" && LC_ALL=C ls -d */CLAUDE.md */AGENTS.md */.claude/settings.json */.agents/hooks.json .overbridge/workspaces/*.settings.json .overbridge/agent/*.zero-comments 2>/dev/null) || true ;;
     esac
-    case "$name" in up*)
+    case "$name" in up* | gui*)
       files=".overbridge/launch.log tmux.log gui.log"
       # the script is pinned whole by the layout cases, so only a few up cases keep it; the server config only where the leader or include moves it
       case "$name" in up-* | upresume* | upwidth*) files=".overbridge/layout.tmux $files" ;; esac
@@ -85,5 +85,5 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
         cat "$root/$file"
       done ;;
     esac
-  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/[0-9a-f]{40}/<sha>/g' -e 's/[0-9]{8}-[0-9]{4}-icebox/<stamp>-icebox/g' -e 's/\| [0-9a-f]{7} \|/| <short> |/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' -e 's/"atMs": [0-9]+/"atMs": <at>/g' > "$here/$name.txt"
+  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/pid=[0-9]+ ppid=[0-9]+/pid=<pid> ppid=<ppid>/' -e 's/[0-9a-f]{40}/<sha>/g' -e 's/[0-9]{8}-[0-9]{4}-icebox/<stamp>-icebox/g' -e 's/\| [0-9a-f]{7} \|/| <short> |/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' -e 's/"atMs": [0-9]+/"atMs": <at>/g' > "$here/$name.txt"
 done

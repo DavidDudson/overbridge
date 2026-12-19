@@ -43,7 +43,7 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go | next* | up* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layout* | go | next* | up* | gui* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
@@ -100,9 +100,9 @@ case "${2:-}" in
     mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
-# up variants: a tmux that logs its words to tmux.log (a session is alive while tmux.alive exists), a GUI that reports and exits 3
+# up and gui variants: a tmux that logs its words to tmux.log (a session is alive while tmux.alive exists), a GUI that reports and exits 3
 case "${2:-}" in
-  up*)
+  up* | gui*)
     mkdir -p "$root/bin" "$root/home" "$root/claude-config"
     cat > "$root/bin/tmux" <<'SH'
 #!/bin/sh
@@ -113,7 +113,7 @@ exit 0
 SH
     cat > "$root/bin/ob-gui" <<'SH'
 #!/bin/sh
-echo "gui theme=$OB_GUI_THEME args=$#" >> "$(dirname "$0")/../gui.log"
+echo "gui theme=$OB_GUI_THEME args=$# root=$OB_GUI_ROOT sock=${OB_GUI_SOCKET:+set}" >> "$(dirname "$0")/../gui.log"
 exit 3
 SH
     chmod +x "$root/bin/tmux" "$root/bin/ob-gui" ;;
@@ -137,6 +137,9 @@ case "${2:-}" in
     done ;;
   upguioff) printf '[gui]\ndefault = true\n' >> "$root/repos.toml" ;;
   upguibad) printf '[gui]\ndefault = "yes"\n' >> "$root/repos.toml" ;;
+  guirun) printf '[gui]\nenabled = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
+  guimissing) printf '[gui]\nenabled = true\n' >> "$root/repos.toml"; rm -f "$root/bin/ob-gui" ;;
+  guibad) printf '[gui]\nenabled = "yes"\n' >> "$root/repos.toml" ;;
   upguirun | upguifresh) printf '[gui]\nenabled = true\ndefault = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
   upguinotheme) printf '[gui]\nenabled = true\ndefault = true\ntheme = ""\n' >> "$root/repos.toml" ;;
 esac
