@@ -637,6 +637,8 @@ fn every_route_has_a_golden_case() {
         .filter_map(|(args, _)| args.first().copied())
         .chain([
             "phase",
+            // `inbox` is replayed from tests/golden/inbox.json by tests/inbox.rs
+            "inbox",
             "gh",
             "stack",
             "verify",

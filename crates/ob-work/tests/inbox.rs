@@ -1,0 +1,126 @@
+//! `overbridge inbox` over `tests/golden/inbox.json`, recorded from the TypeScript `inboxCommand` over the same steps: what it printed and the
+//! inbox file it left after each one.
+
+use std::error::Error;
+use std::path::Path;
+
+use ob_cli::Env;
+use ob_work::{Exit, Io, run};
+use pretty_assertions::assert_eq;
+use serde_json::Value;
+
+type Res<T> = Result<T, Box<dyn Error>>;
+
+fn text(step: &Value, key: &str) -> Option<String> {
+    step.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn file_of(root: &Path, ws: &str) -> Option<String> {
+    std::fs::read_to_string(root.join(".overbridge/inbox").join(format!("{ws}.json"))).ok()
+}
+
+#[test]
+fn inbox_prints_and_writes_what_typescript_did() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let steps: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/inbox.json"),
+    )?)?;
+
+    std::fs::create_dir_all(root.join(".overbridge"))?;
+    std::fs::write(
+        root.join(".overbridge/state.json"),
+        r#"{"version":1,"workspaces":{"w1":{},"other":{}}}"#,
+    )?;
+    let env = Env {
+        root: root.clone(),
+        cwd: root.clone(),
+        name: Some("w1".to_owned()),
+    };
+
+    for step in &steps {
+        let mut args = vec!["inbox".to_owned()];
+
+        args.extend(
+            step["args"]
+                .as_array()
+                .ok_or("args")?
+                .iter()
+                .filter_map(|word| word.as_str().map(str::to_owned)),
+        );
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            &env,
+            &args,
+            &mut Io {
+                now_ms: step["now"].as_u64().ok_or("now")?,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        let want_lines: Vec<String> = step["lines"]
+            .as_array()
+            .ok_or("lines")?
+            .iter()
+            .filter_map(|line| line.as_str().map(str::to_owned))
+            .collect();
+        let want_error = text(step, "error");
+        let got_lines: Vec<String> = String::from_utf8(out)?.lines().map(str::to_owned).collect();
+
+        assert_eq!(got_lines.join("\n"), want_lines.join("\n"), "{args:?}");
+        assert_eq!(
+            (exit, String::from_utf8(err)?.trim_end().to_owned()),
+            (
+                Exit::Code(i32::from(want_error.is_some())),
+                want_error.unwrap_or_default()
+            ),
+            "{args:?}"
+        );
+        assert_eq!(file_of(&root, "w1"), text(step, "w1"), "{args:?}");
+        assert_eq!(file_of(&root, "other"), text(step, "other"), "{args:?}");
+    }
+
+    Ok(())
+}
+
+#[test]
+fn a_workspace_that_is_not_in_the_state_is_refused() -> Res<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+
+    std::fs::create_dir_all(root.join(".overbridge"))?;
+    std::fs::write(
+        root.join(".overbridge/state.json"),
+        r#"{"version":1,"workspaces":{}}"#,
+    )?;
+    let env = Env {
+        root: root.clone(),
+        cwd: root,
+        name: Some("gone".to_owned()),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = run(
+        &env,
+        &["inbox".to_owned(), "read".to_owned()],
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    assert_eq!(
+        (
+            exit,
+            String::from_utf8(err)?.trim_end().to_owned(),
+            out.is_empty()
+        ),
+        (
+            Exit::Code(1),
+            "overbridge: no workspace 'gone'".to_owned(),
+            true
+        )
+    );
+
+    Ok(())
+}
