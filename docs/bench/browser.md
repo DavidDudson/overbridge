@@ -7,7 +7,7 @@
 - **procs, PSS**: every process whose command line names the profile; PSS from `smaps_rollup`, summed.
 - **idle CPU**: utime plus stime of that tree over 10 s after 2 s of settling, in percent of one core.
 
-Swap time, hidden CPU and Claude in Chrome rows join the harness with the layers that can measure them (compositor adapters, tmux swap).
+Swap time and hidden CPU are measured on a compositor (below) and passed in with `--swap-ms <n>` and `--hidden-cpu <pct>`; `--check` then gates them at 100 ms and 0.5 %, and a run without the flags has no row for them, so CI's headless job is unchanged. The Claude in Chrome first-call row joins with the layer that can measure it.
 
 ## Baseline
 

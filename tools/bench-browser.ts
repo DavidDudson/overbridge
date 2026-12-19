@@ -17,8 +17,13 @@ const option = (name: string, fallback: number): number => {
 
 const headless = flag("--headless");
 const idleSeconds = option("--idle-seconds", 10);
+const swapMs = args.includes("--swap-ms") ? option("--swap-ms", Number.NaN) : undefined;
+const hiddenIdleCpuPct = args.includes("--hidden-cpu") ? option("--hidden-cpu", Number.NaN) : undefined;
 
 if (!Number.isFinite(idleSeconds) || idleSeconds <= 0) throw new Error("--idle-seconds must be a positive number");
+
+for (const [name, value] of [["--swap-ms", swapMs], ["--hidden-cpu", hiddenIdleCpuPct]] as const)
+  if (value !== undefined && !(Number.isFinite(value) && value >= 0)) throw new Error(`${name} must be a non-negative number`);
 
 const cmdlines = (): Map<number, string> => {
   const map = new Map<number, string>();
@@ -98,6 +103,10 @@ try {
     pssMb: Math.round(sum(pids, (pid) => pssMb(readFileSync(`/proc/${pid}/smaps_rollup`, "utf8")))),
     idleCpuPct: Math.round(cpuPercent(ticks, idleSeconds * 1000) * 100) / 100,
   };
+
+  if (swapMs !== undefined) report.swapMs = swapMs;
+
+  if (hiddenIdleCpuPct !== undefined) report.hiddenIdleCpuPct = hiddenIdleCpuPct;
 
   console.log(JSON.stringify(report));
   const rows = evaluate(report, BUDGETS);
