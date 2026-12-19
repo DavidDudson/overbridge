@@ -139,3 +139,10 @@ gui-views:
   reconnect-max: "30s"
   # How long `overbridge config show` may run when the shell reads the settings and a button's command.
   config-timeout: "10s"
+
+# How the GUI shell offers the chat pane.
+gui-chat:
+  # Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only.
+  enabled: false
+  # How many lines of a tool call's output show before the rest folds into a count.
+  tool-output-lines: 8
