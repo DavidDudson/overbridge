@@ -1,0 +1,10 @@
+{
+  "mode": "fail",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/__snapshots__/c.test.ts.snap b/__snapshots__/c.test.ts.snap\nnew file mode 100644\nindex 0000000..ded06d0\n--- /dev/null\n+++ b/__snapshots__/c.test.ts.snap\n@@ -0,0 +1 @@\n+exports[`s`] = 1;\ndiff --git a/c.test.ts b/c.test.ts\nnew file mode 100644\nindex 0000000..635ede8\n--- /dev/null\n+++ b/c.test.ts\n@@ -0,0 +1,5 @@\n+test(\"s\", () => {\n+  expect(f()).toMatchSnapshot();\n+  expect(g()).toMatchInlineSnapshot(`x`);\n+  // expect(h()).toMatchSnapshot()\n+});\n",
+  "untracked": "",
+  "files": {
+    "c.test.ts": "test(\"s\", () => {\n  expect(f()).toMatchSnapshot();\n  expect(g()).toMatchInlineSnapshot(`x`);\n  // expect(h()).toMatchSnapshot()\n});\n",
+    "__snapshots__/c.test.ts.snap": "exports[`s`] = 1;\n"
+  }
+}

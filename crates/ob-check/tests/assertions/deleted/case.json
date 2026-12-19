@@ -1,0 +1,7 @@
+{
+  "mode": "fail",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/h.test.ts b/h.test.ts\ndeleted file mode 100644\nindex a503010..0000000\n--- a/h.test.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-test(\"a\", () => { expect(1).toBe(1); });\ndiff --git a/vitest.config.ts b/vitest.config.ts\ndeleted file mode 100644\nindex 5363d1b..0000000\n--- a/vitest.config.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-export default { test: { coverage: { lines: 90 } } };\n",
+  "untracked": "",
+  "files": {}
+}

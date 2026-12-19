@@ -92,7 +92,7 @@ ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `g
 ob-propose = 6       # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws
 ob-propose-ui = 1
 ob-mcp = 7
-ob-check = 7
+ob-check = 9
 ob-cli = 6
 ob-guard = 4
 ob-mods = 4
@@ -161,7 +161,7 @@ ob-life = 48          # +22 for the Rust `claude`, `up` and `admin`: hosted sess
 ob-ws = 138           # +5: admin_name, admin_prompt, orchestrator_system_prompt, scaffold_orchestration and scaffold_plugins for the Rust `admin`, `up` and `claude`; main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
 ob-cache = 27
-ob-check = 88
+ob-check = 90
 ob-checkq = 161
 ob-cli = 129
 ob-comments = 4
@@ -248,7 +248,7 @@ max = 1000
 
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
-"crates/ob-check/src/flow/mod.rs" = 1039     # the typed GrepError, CaptureError and NestedError of #1290
+"crates/ob-check/src/flow/mod.rs" = 1041     # the typed GrepError, CaptureError and NestedError of #1290
 "crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob-mux/src/tmux.rs" = 1055
 "crates/ob-checkq/src/run.rs" = 1033         # the typed StopError of #1287

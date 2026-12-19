@@ -1,0 +1,9 @@
+{
+  "mode": "fail",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/g.test.ts b/g.test.ts\nindex 55ebb45..80bce95 100644\n--- a/g.test.ts\n+++ b/g.test.ts\n@@ -2 +2 @@ test(\"a\", () => {\n-  expect(1).toBe(1);\n+  expect(1).toBe(2);\n",
+  "untracked": "",
+  "files": {
+    "g.test.ts": "test(\"a\", () => {\n  expect(1).toBe(2);\n});\n"
+  }
+}

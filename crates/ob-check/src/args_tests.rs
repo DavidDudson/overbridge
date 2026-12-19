@@ -124,7 +124,9 @@ fn numbers_read_as_javascript_reads_them() {
         ]));
         let tail = match got {
             Parse::Run(pred) => (pred.tail, pred.timeout_seconds),
-            other @ (Parse::Fallback | Parse::Refuse(_)) => panic!("{text}: {other:?}"),
+            other @ (Parse::Fallback | Parse::Refuse(_) | Parse::Mode(_)) => {
+                panic!("{text}: {other:?}")
+            }
         };
 
         assert_eq!(tail, (Some(want), Some(want)), "{text}");
@@ -244,7 +246,7 @@ fn the_first_bad_value_wins_in_the_order_of_the_cli() {
 
 #[test]
 fn what_typescript_judges_is_left_to_it() {
-    let cases: [Vec<&str>; 15] = [
+    let cases: [Vec<&str>; 9] = [
         vec!["--tail", "-3", "--", "x"],
         vec!["--ws"],
         vec!["--ws", "--", "x"],
@@ -252,12 +254,6 @@ fn what_typescript_judges_is_left_to_it() {
         vec!["--force=1", "--", "y"],
         vec!["--bogus", "--", "x"],
         vec!["-x", "--", "y"],
-        vec!["--changed"],
-        vec!["--pre-commit"],
-        vec!["--assertions", "--base", "main"],
-        vec!["--graph-build", "test", "-p", "a,b"],
-        vec!["--only", "--", "x"],
-        vec!["--targets", "lint", "--", "x"],
         vec!["--tail", "1e300", "--", "x"],
         vec!["--timeout-seconds", "0xffffffffffffffffff", "--", "x"],
     ];
@@ -861,4 +857,108 @@ fn an_invalid_repo_config_is_refused_with_its_text() {
             file.display()
         ))
     );
+}
+
+/// What a mode run read: the mode, `--base`, `--targets` and `-p`.
+#[derive(Debug, PartialEq, Eq)]
+struct Seen {
+    mode: Mode,
+    base: Option<String>,
+    targets: Option<Vec<String>>,
+    projects: Option<Vec<String>>,
+}
+
+fn seen(
+    mode: Mode,
+    base: Option<&str>,
+    targets: Option<&[&str]>,
+    projects: Option<&[&str]>,
+) -> Seen {
+    let list = |words: Option<&[&str]>| words.map(argv);
+
+    Seen {
+        mode,
+        base: base.map(str::to_owned),
+        targets: list(targets),
+        projects: list(projects),
+    }
+}
+
+fn mode_of(words: &[&str]) -> Option<Seen> {
+    match parse(&argv(words)) {
+        Parse::Mode(run) => Some(Seen {
+            mode: run.mode,
+            base: run.base,
+            targets: run.targets,
+            projects: run.projects,
+        }),
+        Parse::Run(_) | Parse::Fallback | Parse::Refuse(_) => None,
+    }
+}
+
+#[test]
+fn a_mode_reads_its_flags() {
+    assert_eq!(
+        mode_of(&[
+            "--changed",
+            "--base",
+            "origin/dev",
+            "--targets",
+            "lint, test,,"
+        ]),
+        Some(seen(
+            Mode::Changed,
+            Some("origin/dev"),
+            Some(&["lint", "test"]),
+            None
+        ))
+    );
+    assert_eq!(
+        mode_of(&["x", "--graph-build", "build", "-p", "a, b"]),
+        Some(seen(
+            Mode::GraphBuild("build".to_owned()),
+            None,
+            None,
+            Some(&["a", "b"])
+        ))
+    );
+    assert_eq!(
+        mode_of(&["--assertions"]),
+        Some(seen(Mode::Assertions, None, None, None))
+    );
+}
+
+#[test]
+fn a_mode_refuses_what_runcheck_refuses() {
+    let combos = [
+        (
+            &["--pre-commit", "--changed"][..],
+            "--pre-commit takes no command and cannot combine with --assertions, --changed or --graph-build",
+        ),
+        (
+            &["--assertions", "--", "x"][..],
+            "--assertions takes no command and cannot combine with --changed or --graph-build",
+        ),
+        (
+            &["--changed", "--graph-build", "t"][..],
+            "--changed takes no command and cannot combine with --graph-build",
+        ),
+        (
+            &["--changed", "--fresh"][..],
+            "--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache",
+        ),
+        (
+            &["--changed", "--quiet"][..],
+            "--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary",
+        ),
+    ];
+
+    for (words, text) in combos {
+        assert_eq!(parse(&argv(words)), usage_after(text), "{words:?}");
+    }
+    assert_eq!(
+        parse(&argv(&["--graph-build", "t", "--", "x"])),
+        refused(USAGE)
+    );
+    assert_eq!(parse(&argv(&["a", "b", "--assertions"])), refused(USAGE));
 }

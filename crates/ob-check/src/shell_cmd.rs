@@ -26,7 +26,7 @@ fn warn_on_stderr(message: &str) {
 pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit {
     let parsed = match args::parse_shell(args) {
         Parse::Run(parsed) => *parsed,
-        Parse::Fallback => return Exit::Fallback,
+        Parse::Fallback | Parse::Mode(_) => return Exit::Fallback,
         Parse::Refuse(message) => return refused(log, &message),
     };
     let target = args::locate(env, &parsed).and_then(|located| args::load(env, &located));

@@ -4668,7 +4668,9 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-diff",
  "ob-fs",
+ "ob-git",
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
@@ -4680,6 +4682,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

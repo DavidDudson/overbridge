@@ -1,0 +1,9 @@
+{
+  "mode": "warn",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/b.test.ts b/b.test.ts\nindex f1d8aac..15cbb20 100644\n--- a/b.test.ts\n+++ b/b.test.ts\n@@ -2,3 +2 @@ test(\"a\", () => {\n-  expect(x).toBe(1);\n-  expect(y).toEqual(2);\n-  expect(z).toBe(3);\n+  expect(x).toBeTruthy();\n@@ -5,0 +4 @@ test(\"a\", () => {\n+it.skip(\"b\", () => { expect(1).toBe(1); });\n",
+  "untracked": "",
+  "files": {
+    "b.test.ts": "test(\"a\", () => {\n  expect(x).toBeTruthy();\n});\nit.skip(\"b\", () => { expect(1).toBe(1); });\n"
+  }
+}

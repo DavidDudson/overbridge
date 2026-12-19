@@ -1,0 +1,12 @@
+{
+  "mode": "fail",
+  "helpers": [
+    "expectOk",
+    "a.b"
+  ],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/e.test.ts b/e.test.ts\nnew file mode 100644\nindex 0000000..cbd1a6a\n--- /dev/null\n+++ b/e.test.ts\n@@ -0,0 +1,9 @@\n+test(\"h\", () => {\n+  expectOk(run());\n+});\n+test(\"i\", () => {\n+  expect.assertions(0);\n+  run();\n+});\n+test(`tpl ${1}`, () => { assert.equal(1, 1); });\n+test(\"é ünï\", () => { t.is(1, 1); });\n",
+  "untracked": "",
+  "files": {
+    "e.test.ts": "test(\"h\", () => {\n  expectOk(run());\n});\ntest(\"i\", () => {\n  expect.assertions(0);\n  run();\n});\ntest(`tpl ${1}`, () => { assert.equal(1, 1); });\ntest(\"é ünï\", () => { t.is(1, 1); });\n"
+  }
+}

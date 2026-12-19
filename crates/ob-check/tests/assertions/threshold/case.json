@@ -1,0 +1,9 @@
+{
+  "mode": "fail",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/vitest.config.ts b/vitest.config.ts\nindex 932ac6e..896bad0 100644\n--- a/vitest.config.ts\n+++ b/vitest.config.ts\n@@ -1 +1 @@\n-export default { coverage: { thresholds: { lines: 80, branches: 70 } } };\n+export default { coverage: { thresholds: { lines: 60, branches: 70 } } };\n",
+  "untracked": "",
+  "files": {
+    "vitest.config.ts": "export default { coverage: { thresholds: { lines: 60, branches: 70 } } };\n"
+  }
+}

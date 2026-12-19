@@ -1,0 +1,2 @@
+overbridge check --assertions: no assertion problems in the diff
+exit 0

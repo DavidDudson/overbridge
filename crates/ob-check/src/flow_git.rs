@@ -18,7 +18,7 @@ const GIT_QUERY_TIMEOUT_MS: u64 = 30_000;
 const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
 
 /// The output of a bounded `git` (or other) call, or none when it fails, runs over `timeout_ms` or prints over `max_bytes`.
-fn bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String> {
+pub(crate) fn run_bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -39,7 +39,7 @@ fn bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String
         .then(|| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn git(dir: &Path) -> Command {
+pub(crate) fn git_in(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
     cmd.arg("-C").arg(dir);
 
@@ -59,10 +59,10 @@ pub(super) fn worktree_tree(dir: &Path) -> Option<String> {
     std::fs::create_dir_all(&tmp).ok()?;
     let index = tmp.join("index");
     let step = |args: &[&str]| {
-        let mut cmd = git(dir);
+        let mut cmd = git_in(dir);
         cmd.args(args).env("GIT_INDEX_FILE", &index);
 
-        bounded(cmd, GIT_TIMEOUT_MS, 64 * 1024 * 1024)
+        run_bounded(cmd, GIT_TIMEOUT_MS, 64 * 1024 * 1024)
     };
     // no commit yet: the index then starts empty
     drop(step(&["read-tree", "HEAD"]));
@@ -77,11 +77,11 @@ pub(super) fn worktree_tree(dir: &Path) -> Option<String> {
 
 /// `resolveRef`: the commit `reference` names in `dir`.
 pub(super) fn resolve_ref(dir: &Path, reference: &str) -> Option<String> {
-    let mut cmd = git(dir);
+    let mut cmd = git_in(dir);
     cmd.args(["rev-parse", "--verify", "--quiet"])
         .arg(format!("{reference}^{{commit}}"));
 
-    bounded(cmd, GIT_QUERY_TIMEOUT_MS, 1024 * 1024)
+    run_bounded(cmd, GIT_QUERY_TIMEOUT_MS, 1024 * 1024)
         .map(|string| string.trim().to_owned())
         .filter(|string| !string.is_empty())
 }
@@ -101,7 +101,7 @@ impl Worktree for GitWorktree {
         ])
         .current_dir(dir);
 
-        bounded(cmd, GIT_QUERY_TIMEOUT_MS, LS_FILES_MAX_BYTES)
+        run_bounded(cmd, GIT_QUERY_TIMEOUT_MS, LS_FILES_MAX_BYTES)
     }
 
     fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>> {

@@ -38,6 +38,7 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
+mod modes;
 mod session;
 
 use crate::args::shell;
@@ -880,6 +881,7 @@ pub fn run(
 ) -> Exit {
     let parsed = match args::parse(args) {
         Parse::Run(pred) => *pred,
+        Parse::Mode(mode) => return modes::run(env, &mode, log),
         Parse::Fallback => return Exit::Fallback,
         Parse::Refuse(message) => return refused(log, &message),
     };

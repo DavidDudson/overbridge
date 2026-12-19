@@ -1,0 +1,9 @@
+{
+  "mode": "off",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/f.test.ts b/f.test.ts\nnew file mode 100644\nindex 0000000..60db884\n--- /dev/null\n+++ b/f.test.ts\n@@ -0,0 +1 @@\n+test(\"z\", () => {});\n",
+  "untracked": "",
+  "files": {
+    "f.test.ts": "test(\"z\", () => {});\n"
+  }
+}

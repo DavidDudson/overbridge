@@ -1,0 +1,3 @@
+overbridge check --assertions: 1 finding
+  FAIL  vitest.config.ts:1  coverage threshold "lin" lowered or removed (was 80, now 60)
+exit 1
