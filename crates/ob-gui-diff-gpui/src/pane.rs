@@ -99,7 +99,11 @@ impl DiffPane {
             .current_file()
             .and_then(|index| self.state.files().get(index))
             .map(|file| file.path.clone());
-        let index = path.and_then(|path| files.iter().position(|file| file.path == path));
+        let current = self.state.current_file();
+        let index = path.and_then(|path| {
+            let stays = current.filter(|at| files.get(*at).is_some_and(|file| file.path == path));
+            stays.or_else(|| files.iter().position(|file| file.path == path))
+        });
         self.set_files(files);
         if let Some(index) = index {
             self.state.goto_file(index, self.rows);
