@@ -586,12 +586,6 @@ async function runReview({ rest }: Ctx): Promise<number> {
   return reviewCommand(rest);
 }
 
-async function runGh({ rest }: Ctx): Promise<number> {
-  const { ghMain } = await import("./gh-bulk-run");
-
-  return ghMain(rest);
-}
-
 async function runWatch({ rest }: Ctx): Promise<number> {
   // a bare `watch` lists, which ob serves
   if (!rest.length) return await viaOb("watch", ["ls"]);
@@ -771,7 +765,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["status", runStatus],
   ["request", runRequest],
   ["review", runReview],
-  ["gh", runGh],
   ["watch", runWatch],
   ["shell", runShell],
   ["check", runCheck],

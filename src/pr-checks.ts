@@ -112,12 +112,3 @@ export function parseServedView(body: string): ServedView | undefined {
     return undefined;
   }
 }
-
-export interface PrChecksTarget {
-  /** `owner/name`. */
-  slug: string;
-  pr: number;
-  dir: string;
-  /** The local HEAD, when the PR is the one this worktree's branch holds. */
-  head?: string;
-}

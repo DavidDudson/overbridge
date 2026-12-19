@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ageText, buildHeadsQuery, buildItemsQuery, buildSearchQuery, defaultPolicy, GhBulk, type GhRun, type Held, isImmutable, itemLine, linkedLines, mapItem, Need, parseItems, ttlOf } from "../src/gh-bulk";
+import { buildHeadsQuery, buildItemsQuery, buildSearchQuery, defaultPolicy, GhBulk, type GhRun, type Held, isImmutable, mapItem, Need, parseItems, ttlOf } from "../src/gh-bulk";
 import { requestProblem, runGhRequest } from "../src/gh-bulk-api";
 import type { JsonObject } from "../src/json";
 import type { PrView } from "../src/top";
@@ -111,15 +111,6 @@ describe("query and parse", () => {
 
     expect(parseItems(body("NOT_FOUND"), REPO, [1]).value[1]).toBeNull();
     expect(() => parseItems(body("INTERNAL"), REPO, [1])).toThrow("boom");
-  });
-
-  test("lines: closed issue shows its date, an open PR its live state", () => {
-    expect(itemLine(mapItem(issueNode(7, "CLOSED"), REPO)!)).toBe('#7 issue CLOSED 2026-01-02 "issue 7" [bug] https://x/7');
-    expect(itemLine(mapItem(prNode(8), REPO)!)).toContain("checks:SUCCESS merge:MERGEABLE/CLEAN review:NONE threads:1");
-    expect(linkedLines([mapItem(issueNode(7), REPO)!, mapItem(prNode(8), REPO)!, null], [7, 8, 9])).toEqual(["#7 issue closed by #907 MERGED", "#8 pr closes #1", "#9 not found"]);
-    expect(ageText(30_000)).toBe("30s");
-    expect(ageText(10 * 60_000)).toBe("10m");
-    expect(ageText(3 * 3600_000)).toBe("3h");
   });
 });
 
