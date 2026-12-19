@@ -240,10 +240,28 @@ fn forward(words: &[String]) -> Option<i32> {
             write!(std::io::stderr(), "{}", done.error).unwrap_or_default();
             std::io::stdout().flush().unwrap_or_default();
 
+            if done.status == ob_action::Status::Running {
+                writeln!(
+                    std::io::stderr(),
+                    "overbridge: action {} is still running",
+                    done.id
+                )
+                .unwrap_or_default();
+            }
+
             Some(i32::from(done.status != ob_action::Status::Ok))
         }
         obd_client::Sent::Refused(refusal) => {
             writeln!(std::io::stderr(), "overbridge: {}", refusal.error).unwrap_or_default();
+
+            Some(1)
+        }
+        obd_client::Sent::Indeterminate(why) => {
+            writeln!(
+                std::io::stderr(),
+                "overbridge: {why}; the command may have run, check before repeating it"
+            )
+            .unwrap_or_default();
 
             Some(1)
         }
