@@ -68,7 +68,7 @@ fn card_lane(card: &StateCard) -> Lane {
 }
 
 /// Whether the agent is at rest (`isResting` of `src/watch.ts`).
-const fn is_resting(state: Option<&AgentState>) -> bool {
+pub(crate) const fn is_resting(state: Option<&AgentState>) -> bool {
     matches!(
         state,
         Some(AgentState::Empty | AgentState::Idle | AgentState::Done | AgentState::End)
@@ -114,7 +114,7 @@ pub fn lane_of(entry: &Entry) -> Option<Lane> {
             .as_deref()
             .is_some_and(|text| !text.is_empty());
 
-    if flagged || entry.unsaved {
+    if flagged || entry.marks.unsaved {
         return Some(Lane::NeedsYou);
     }
 

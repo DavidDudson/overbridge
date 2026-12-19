@@ -770,7 +770,7 @@ function flaggedStatus(e: Entry): StatusLine | undefined {
 }
 
 /** An entry's status line, by priority: unreadable, cleanup failed, kept by the sweep, unsaved work, an icebox suggestion (unless the agent wants you), a raised class waiting on a restart (unless the agent is working or wants you), then `claude status - task status`. */
-function statusFor(e: Entry): StatusLine | undefined {
+export function statusFor(e: Entry): StatusLine | undefined {
   const flagged = flaggedStatus(e);
 
   if (flagged) return flagged;

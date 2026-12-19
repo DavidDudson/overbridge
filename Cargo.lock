@@ -5315,6 +5315,7 @@ version = "2.0.0"
 dependencies = [
  "ob-cli",
  "ob-proto",
+ "ob-termtext",
  "pretty_assertions",
  "serde",
  "serde_json",
