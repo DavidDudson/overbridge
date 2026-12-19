@@ -30,6 +30,7 @@ mod cleanup_tracker;
 pub mod config;
 mod failure;
 mod go;
+mod gui;
 mod heads;
 mod host;
 mod hosted;
@@ -107,6 +108,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["block"],
     &["relaunch"],
     &["claude"],
+    &["gui"],
     &["up"],
     &["admin"],
     &["model"],
@@ -184,6 +186,11 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     }
     if let ["up", rest @ ..] = words.as_slice() {
         let done = up::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["gui", rest @ ..] = words.as_slice() {
+        let done = gui::run(&mut ctx, rest);
 
         return finish(&mut ctx, done);
     }

@@ -350,7 +350,7 @@ fn words(line: &str) -> Vec<String> {
 
 /// What a case keeps besides the state: the scaffold of the add, new and thaw cases (with the trust files of new), the frozen files of the frz cases, the tmux files of the up cases.
 fn case_files(name: &str, root: &Path, heard: &[String]) -> Res<String> {
-    if name.starts_with("up") {
+    if name.starts_with("up") || name.starts_with("gui") {
         return up_files(name, root, heard);
     }
 
@@ -417,7 +417,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         .with_pause(|_ms| {});
         let none = Client::new(NoTmux, Options::default());
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
-        let is_up = name.starts_with("up");
+        let is_up = name.starts_with("up") || name.starts_with("gui");
         let (stub, heard) = stub_tmux(name, &world.root);
         let mux: &dyn ob_life::Session = if is_up {
             &stub
