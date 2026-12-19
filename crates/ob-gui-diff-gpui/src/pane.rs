@@ -115,11 +115,21 @@ impl DiffPane {
 
     /// Shows a new diff after a change to the files. The cursor stays on the file it was on when that file is
     /// still in the diff; in follow mode it moves to the first file that changed, when one did.
-    pub fn refresh(&mut self, files: Vec<FileDiff>) {
+    /// True when the diff differs from the one shown.
+    pub fn refresh(&mut self, files: Vec<FileDiff>) -> bool {
+        self.refresh_with(files, self.follow)
+    }
+
+    /// Like [`Self::refresh`] but the cursor never follows a change: for a reload the user's own action caused.
+    pub fn refresh_in_place(&mut self, files: Vec<FileDiff>) -> bool {
+        self.refresh_with(files, false)
+    }
+
+    fn refresh_with(&mut self, files: Vec<FileDiff>, follow: bool) -> bool {
         if files.as_slice() == self.state.files() {
-            return;
+            return false;
         }
-        let changed = first_changed(self.state.files(), &files).filter(|_| self.follow);
+        let changed = first_changed(self.state.files(), &files).filter(|_| follow);
         let path = self
             .state
             .current_file()
@@ -135,6 +145,7 @@ impl DiffPane {
         if let Some(index) = index {
             self.state.goto_file(index, self.rows);
         }
+        true
     }
 
     /// Scrolls the window by `rows` (negative is up), as a wheel does.
