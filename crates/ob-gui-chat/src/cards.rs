@@ -145,7 +145,7 @@ fn edit_of(call: &ToolCall, root: &str) -> Option<Edit> {
     }
     let response = call.response.as_ref()?;
     let path = field(response, "filePath").or_else(|| field(&call.input, "file_path"))?;
-    if !path.starts_with('/') {
+    if !path.starts_with('/') || path.chars().any(char::is_control) {
         return None;
     }
     let shown = shown_path(root, path);
@@ -380,6 +380,13 @@ mod tests {
             json!({ "file_path": "/ws/demo/a" }),
             Some(json!({ "structuredPatch": [] })),
         );
+        let forged = call(
+            "Edit",
+            json!({ "file_path": "/ws/demo/a\n+++ b/x" }),
+            Some(json!({ "structuredPatch": [{
+                "oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 1, "lines": ["-a", "+b"]
+            }] })),
+        );
         let relative = call(
             "Edit",
             json!({ "file_path": "a" }),
@@ -388,10 +395,10 @@ mod tests {
             }] })),
         );
 
-        let edits: Vec<Option<Edit>> = [failed, empty, relative]
+        let edits: Vec<Option<Edit>> = [failed, empty, forged, relative]
             .iter()
             .map(|each| card(each, ROOT).edit)
             .collect();
-        assert_eq!(edits, [None, None, None]);
+        assert_eq!(edits, [None, None, None, None]);
     }
 }
