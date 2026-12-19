@@ -152,10 +152,7 @@ mod tests {
             fault: None,
             error: None,
             blocked: None,
-            unsaved: false,
-            since: None,
-            card: None,
-            decor: None,
+            ..Entry::default()
         }
     }
 
@@ -196,6 +193,7 @@ mod tests {
             item.decor = Some(Decor {
                 sort: BTreeMap::from([("rank".to_owned(), value)]),
                 group: BTreeMap::new(),
+                badges: Vec::new(),
             });
             item
         };

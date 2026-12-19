@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-cli = { path = "../ob-cli" }
 ob-proto = { path = "../ob-proto" }
+ob-termtext = { path = "../ob-termtext" }
 serde.workspace = true
 
 [dev-dependencies]
