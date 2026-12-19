@@ -15,7 +15,7 @@ use crate::{Exit, Io};
 
 /// What the panel shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Target {
+pub(crate) enum Target {
     Edit {
         id: String,
         path: String,
@@ -28,7 +28,7 @@ enum Target {
 
 /// The stored state: closed, or open on a target.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum State {
+pub(crate) enum State {
     Closed {
         seq: i64,
     },
@@ -41,12 +41,12 @@ enum State {
 
 /// A toggle (with the clock) or a close.
 #[derive(Debug, Clone, Copy)]
-enum Event<'a> {
+pub(crate) enum Event<'a> {
     Toggle { target: &'a Target, now: i64 },
     Close,
 }
 
-const CLOSED: State = State::Closed { seq: 0 };
+pub(crate) const CLOSED: State = State::Closed { seq: 0 };
 
 /// A whole number the field holds; None when absent or not a number, Err when it is not a whole one.
 fn whole(object: &serde_json::Map<String, Value>, key: &str) -> Result<Option<i64>, ()> {
@@ -61,7 +61,7 @@ fn text<'a>(object: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a
 }
 
 /// `parsePanel`; Err for a number TypeScript would keep as a fraction.
-fn parse(raw: &str) -> Result<State, ()> {
+pub(crate) fn parse(raw: &str) -> Result<State, ()> {
     let Ok(Value::Object(object)) = serde_json::from_str::<Value>(raw) else {
         return Ok(CLOSED);
     };
@@ -284,7 +284,7 @@ impl Panes for Tmux {
 }
 
 /// Write `state` to the panel's file; false when the lock is held or the folder is not writable.
-fn store(meta: &Path, ws: &str, event: Event<'_>) -> Option<State> {
+pub(crate) fn store(meta: &Path, ws: &str, event: Event<'_>) -> Option<State> {
     let dir = meta.join("diff-panel");
     let file = dir.join(format!("{ws}.json"));
     let lock = dir.join(format!("{ws}.json.lock"));

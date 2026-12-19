@@ -4,7 +4,7 @@
 //! a held file this port reads differently) is `Exit::Fallback`: the TypeScript CLI words the error.
 
 mod facts;
-mod held;
+pub(crate) mod held;
 mod hold;
 #[cfg(test)]
 mod hold_tests;
