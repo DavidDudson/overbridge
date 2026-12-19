@@ -62,7 +62,7 @@ pub(super) fn text_width(text: &str) -> usize {
 }
 
 /// The text cut or padded to exactly the width in columns; a cut ends in an ellipsis.
-pub(super) fn fit(text: &str, width: usize) -> String {
+pub(crate) fn fit(text: &str, width: usize) -> String {
     if width == 0 {
         return String::new();
     }
