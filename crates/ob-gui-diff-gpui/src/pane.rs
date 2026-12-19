@@ -91,6 +91,21 @@ impl DiffPane {
         self.state = DiffState::new(files, self.state.mode());
     }
 
+    /// Shows a new diff after a change to the files, keeping the cursor on the file it was on when that file is
+    /// still in the diff.
+    pub fn refresh(&mut self, files: Vec<FileDiff>) {
+        let path = self
+            .state
+            .current_file()
+            .and_then(|index| self.state.files().get(index))
+            .map(|file| file.path.clone());
+        let index = path.and_then(|path| files.iter().position(|file| file.path == path));
+        self.set_files(files);
+        if let Some(index) = index {
+            self.state.goto_file(index, self.rows);
+        }
+    }
+
     /// Scrolls the window by `rows` (negative is up), as a wheel does.
     pub fn scroll(&mut self, rows: i32) {
         let by = usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX);

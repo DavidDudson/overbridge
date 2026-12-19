@@ -254,9 +254,16 @@ impl Shell {
             return false;
         };
         let used = pane.key(key) == KeyOutcome::Consumed;
-        for effect in pane.take_effects() {
-            if let Effect::Copy(text) = effect {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+        let effects = pane.take_effects();
+        for effect in effects {
+            match effect {
+                Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                Effect::Patch { action, patch } => {
+                    if let Err(message) = self.diffs.apply(workspace, action, &patch) {
+                        self.diff_error = Some(message);
+                    }
+                }
+                Effect::None => {}
             }
         }
         used
