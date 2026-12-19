@@ -1,6 +1,6 @@
 //! Config for overbridge: the root `config.yml`, a repo's `overbridge.yml`, and how they layer.
 //!
-//! This is a port of `src/project-config.ts`. Values stay JSON (`serde_json::Value`) in the shape the TypeScript
+//! This is the port of the deleted TypeScript parser (`src/project-config.ts` keeps only the types and defaults). Values stay JSON (`serde_json::Value`) in the shape the TypeScript
 //! side produces, so a resolved config compares equal with the TS one and `config get` can walk it by key.
 //! `test/fixtures/config-corpus.json` (frozen from the TypeScript parser, edited by hand) holds the TS outcome of every corpus
 //! case; `tests/corpus.rs` replays it and requires the same config or the same error text.

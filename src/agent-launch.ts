@@ -23,7 +23,7 @@ const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED_ENV_PREFIX = "OVERBRIDGE_";
 
 /** Why `name` cannot be a launch env variable, or undefined when it can. */
-export function envNameFault(name: string): string | undefined {
+function envNameFault(name: string): string | undefined {
   if (!ENV_NAME_RE.test(name)) return "expected a name made of letters, digits and _, not starting with a digit";
 
   if (name.startsWith(RESERVED_ENV_PREFIX)) return `${RESERVED_ENV_PREFIX}* variables are set by overbridge`;

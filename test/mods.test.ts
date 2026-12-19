@@ -12,7 +12,6 @@ import {
 } from "../src/mods";
 import { root } from "../src/paths";
 import { workspacePluginSettings } from "../src/plugins";
-import { rootLayersFrom, parseYaml } from "../src/project-config";
 
 const tmp = mkdtempSync(join(tmpdir(), "overbridge-mods-"));
 
@@ -31,10 +30,6 @@ describe("modsDir", () => {
     expect(modsDir("/abs/mods", "/home/u")).toBe("/abs/mods");
   });
 
-  test("comes from the root config's mods-dir", () => {
-    expect(rootLayersFrom(parseYaml("mods-dir: ~/my-mods\n", "c.yml"), "c.yml").modsDir).toBe("~/my-mods");
-    expect(rootLayersFrom(undefined, "c.yml").modsDir).toBeUndefined();
-  });
 });
 
 describe("agentModsRefusal", () => {
@@ -95,9 +90,5 @@ describe("bundled mods packaging and config", () => {
     expect(flake).toMatch(/cp -r src [^\n]*\bmods\b/);
   });
 
-  test("bundled-mods in the root config turns them off, and defaults to on", () => {
-    expect(rootLayersFrom(parseYaml("bundled-mods: false\n", "c.yml"), "c.yml").bundledMods).toBe(false);
-    expect(rootLayersFrom(undefined, "c.yml").bundledMods).toBe(true);
-  });
 
 });

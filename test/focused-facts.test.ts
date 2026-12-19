@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { difftFacts, parseFactsOutput } from "../src/difft-facts";
 import { analyze, type FileFacts, focusedDiff, Noise, parseDiff, renderStats, statsOf } from "../src/focused-diff";
 import type { JsonObject } from "../src/json";
-import { validateConfig } from "../src/project-config";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -251,13 +250,5 @@ describe("stats", () => {
     expect(stats.hidden.get(Noise.Format)).toMatchObject({ blocks: 1, lines: 2 });
     expect(stats.hidden.get(Noise.Generated)).toMatchObject({ files: 1, lines: 2 });
     expect(renderStats(stats)).toContain("files  3 → 1  (-67%)");
-  });
-});
-
-describe("diff config", () => {
-  test("generated globs come from the root config only", () => {
-    expect(validateConfig({ diff: { generated: ["a/**"] } }, "config.yml", { root: true }).diff.generated).toEqual(["a/**"]);
-    expect(() => validateConfig({ diff: { generated: ["a/**"] } }, "overbridge.yml")).toThrow(/only allowed in the root config/);
-    expect(() => validateConfig({ diff: { nope: [] } }, "config.yml", { root: true })).toThrow(/nope/);
   });
 });

@@ -1,55 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_LINKS, fileLinkSection, fillLink, GITHUB_LINK, linkTemplateProblems } from "../src/file-links";
+import { resolveCommitted } from "../src/config-read";
 import { ideFromEnv, IdeName } from "../src/ide";
-import { parseConfig, parseYaml, resolveConfig, rootLayersFrom } from "../src/project-config";
 
-const ideOf = (yaml: string) => parseConfig(yaml, "f.yml").ide;
-
-describe("ide config", () => {
-  test("a bare name gets its default link and the GitHub link", () => {
-    expect(ideOf("ide: zed\n")).toEqual({ name: IdeName.Zed, link: "zed://file{path}:{line}", github: true });
-    expect(ideOf("ide: vscode\n")).toEqual({ name: IdeName.VsCode, link: "vscode://file{path}:{line}", github: true });
-    expect(ideOf("ide: none\n")).toEqual({ name: IdeName.None, github: true });
-  });
-
-  test("the mapping form sets its own link and can turn the GitHub link off", () => {
-    expect(ideOf('ide:\n  name: zed\n  link: "zed://file/{path}:{line}:1"\n  github: false\n')).toEqual({
-      name: IdeName.Zed,
-      link: "zed://file/{path}:{line}:1",
-      github: false,
-    });
-    expect(ideOf("ide: { name: vscode }\n")).toEqual({ name: IdeName.VsCode, link: DEFAULT_LINKS[IdeName.VsCode], github: true });
-  });
-
-  test("leaving ide out leaves it unset", () => {
-    expect(ideOf("version: 1\n")).toBeUndefined();
-  });
-});
-
-describe("ide across config layers", () => {
-  const resolved = (root: string, repo: string) => resolveConfig(parseYaml(repo, "r.yml"), "app", "r.yml", rootLayersFrom(parseYaml(root, "c.yml"), "c.yml")).ide;
-
-  test("a plain name below a mapping that sets only github keeps the name", () => {
-    expect(resolved("defaults:\n  ide: zed\n", "ide: { github: false }\n")).toEqual({ name: IdeName.Zed, link: DEFAULT_LINKS[IdeName.Zed], github: false });
-  });
-
-  test("naming another editor drops the lower layer's link for the first one", () => {
-    expect(resolved('defaults:\n  ide: { name: zed, link: "zed://file{path}:{line}:1" }\n', "ide: { name: vscode }\n")).toEqual({
-      name: IdeName.VsCode,
-      link: DEFAULT_LINKS[IdeName.VsCode],
-      github: true,
-    });
-    expect(resolved('defaults:\n  ide: { name: zed, link: "zed://file{path}:{line}:1" }\n', "ide: vscode\n")?.link).toBe(DEFAULT_LINKS[IdeName.VsCode]);
-  });
-
-  test("a layer with no name keeps the lower layer's name and link", () => {
-    expect(resolved('defaults:\n  ide: { name: zed, link: "zed://file{path}:{line}:1" }\n', "ide: { github: false }\n")).toEqual({
-      name: IdeName.Zed,
-      link: "zed://file{path}:{line}:1",
-      github: false,
-    });
-  });
-});
+const ideOf = (yaml: string) => resolveCommitted(yaml, undefined, "f.yml").ide;
 
 describe("linkTemplateProblems", () => {
   test("every default and the GitHub link are valid", () => {

@@ -12,9 +12,6 @@ export interface AgentRule {
   parent: readonly string[];
 }
 
-/** The keys a rule can match on; a rule needs at least one. */
-export const RULE_CRITERIA = ["priority", "labels", "parent"] as const;
-
 const comparable = (s: string) => s.trim().toLowerCase();
 
 const anyOf = (wanted: readonly string[], have: readonly string[]) => {

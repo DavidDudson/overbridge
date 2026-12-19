@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { githubProvider } from "../src/pm/github";
 import { jiraProvider } from "../src/pm/jira";
-import { defaultConfig, parseConfig } from "../src/project-config";
 
 describe("stamped names", () => {
   const gh = githubProvider({ name: "github", project: "acme/app" }, "/w");
@@ -27,10 +26,4 @@ describe("stamped names", () => {
     expect(stamped.endsWith("-0hv05c")).toBe(true);
     expect(stamped).not.toContain("--");
   });
-});
-
-describe("branch.unique config", () => {
-  test("defaults to collision", () => expect(defaultConfig().branch.unique).toBe("collision"));
-  test.each(["collision", "always", "never"])("accepts %s", (mode) => expect(parseConfig(`branch:\n  unique: ${mode}\n`).branch.unique).toBe(mode));
-  test("rejects anything else", () => expect(() => parseConfig("branch:\n  unique: sometimes\n")).toThrow("branch.unique"));
 });
