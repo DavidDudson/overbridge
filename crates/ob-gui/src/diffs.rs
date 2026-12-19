@@ -119,6 +119,17 @@ impl Diffs {
         Ok(pane)
     }
 
+    /// Loads the diff of `workspace` again; a pane that follows moves to the first file that changed.
+    pub(crate) fn reload(&mut self, workspace: &str) -> Result<(), String> {
+        let (files, origins) = load(&self.root.join(workspace))?;
+        self.origins.insert(workspace.to_owned(), origins);
+        self.panes
+            .get_mut(workspace)
+            .ok_or("no diff pane")?
+            .refresh(files);
+        Ok(())
+    }
+
     /// The path on disk of file `file` of the pane of `workspace`.
     pub(crate) fn path_of(&self, workspace: &str, file: usize) -> Option<PathBuf> {
         let dir = self.origins.get(workspace)?.get(file)?;
@@ -142,11 +153,7 @@ impl Diffs {
             .and_then(|(file, origins)| origins.get(file).cloned())
             .ok_or("no file under the cursor")?;
         git(&dir, action.git_args(), patch)?;
-        let (files, origins) = load(&self.root.join(workspace))?;
-        self.origins.insert(workspace.to_owned(), origins);
-        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
-        pane.refresh(files);
-        Ok(())
+        self.reload(workspace)
     }
 
     /// The pane of `workspace` once opened.

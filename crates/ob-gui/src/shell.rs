@@ -96,6 +96,8 @@ pub(crate) struct Shell {
     diff_open: HashSet<String>,
     /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
+    /// The reload loop of each workspace whose diff is in follow mode. Dropping a task stops its loop.
+    follows: HashMap<String, Task<()>>,
 }
 
 impl Shell {
@@ -106,6 +108,7 @@ impl Shell {
             diffs: Diffs::new(root.clone(), launch.theme.clone()),
             diff_open: HashSet::new(),
             diff_error: None,
+            follows: HashMap::new(),
             options: launch.options,
             theme: launch.theme,
             controller,
@@ -285,10 +288,42 @@ impl Shell {
                         self.open_editor_at(workspace, (&path, line), window, cx);
                     }
                 }
+                Effect::Follow => self.set_follow(workspace, cx),
                 Effect::None => {}
             }
         }
         used
+    }
+
+    /// Start or stop the loop that reloads the diff of `workspace`, as its pane's follow mode says.
+    fn set_follow(&mut self, workspace: &str, cx: &mut Context<'_, Self>) {
+        let Some(interval) = self
+            .diffs
+            .get(workspace)
+            .filter(|pane| pane.following())
+            .map(|pane| pane.follow_interval())
+        else {
+            self.follows.remove(workspace);
+            return;
+        };
+        let name = workspace.to_owned();
+        let task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(interval).await;
+                let ticked = this.update(cx, |shell, cx| {
+                    if shell.diff_open.contains(&name)
+                        && let Err(message) = shell.diffs.reload(&name)
+                    {
+                        shell.diff_error = Some(message);
+                    }
+                    cx.notify();
+                });
+                if ticked.is_err() {
+                    break;
+                }
+            }
+        });
+        self.follows.insert(workspace.to_owned(), task);
     }
 
     /// Give the keyboard to the pane of the focused tab, starting its session on first use.
