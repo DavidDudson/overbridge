@@ -384,6 +384,57 @@ impl Shell {
         })
     }
 
+    /// The Alt chords that show, hide or hand over a pane; true when one matched.
+    fn on_pane_chord(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if is_leave(event) {
+            self.focus_top(false);
+            window.focus(&self.focus, cx);
+        } else if is_toggle_top(event) {
+            self.toggle_top(window, cx);
+        } else if is_toggle_diff(event) {
+            self.toggle_diff(window, cx);
+        } else if is_toggle_shell(event) {
+            self.toggle_shell();
+            self.focus_tab(window, cx);
+        } else if is_open_editor(event) {
+            self.open_editor(window, cx);
+        } else if is_resume(event) {
+            self.resume_in_shell(window, cx);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// The Alt chords that move between, open or close tabs; true when one matched.
+    fn on_tab_chord(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if is_next_waiting(event) {
+            self.controller.open_next_waiting();
+            self.sync_top(cx);
+        } else if is_close_tab(event) {
+            self.controller.close_tab();
+        } else if let Some(tab) = tab_move(event.keystroke.modifiers.alt, &event.keystroke.key) {
+            match tab {
+                TabMove::Step(forward) => self.controller.cycle_tab(forward),
+                TabMove::Goto(index) => self.controller.goto_tab(index),
+            }
+        } else {
+            return false;
+        }
+        self.focus_tab(window, cx);
+        true
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.focus.is_focused(window) {
             return;
@@ -523,40 +574,10 @@ impl Shell {
             .flex()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if is_leave(event) {
-                    this.focus_top(false);
-                    window.focus(&this.focus, cx);
-                } else if is_toggle_top(event) {
-                    this.toggle_top(window, cx);
-                } else if is_toggle_diff(event) {
-                    this.toggle_diff(window, cx);
-                } else if is_toggle_shell(event) {
-                    this.toggle_shell();
-                    this.focus_tab(window, cx);
-                } else if is_open_editor(event) {
-                    this.open_editor(window, cx);
-                } else if is_next_waiting(event) {
-                    this.controller.open_next_waiting();
-                    this.sync_top(cx);
-                    this.focus_tab(window, cx);
-                } else if is_close_tab(event) {
-                    this.controller.close_tab();
-                    this.focus_tab(window, cx);
-                } else if is_resume(event) {
-                    this.resume_in_shell(window, cx);
-                } else if let Some(tab) =
-                    tab_move(event.keystroke.modifiers.alt, &event.keystroke.key)
-                {
-                    match tab {
-                        TabMove::Step(forward) => this.controller.cycle_tab(forward),
-                        TabMove::Goto(index) => this.controller.goto_tab(index),
-                    }
-                    this.focus_tab(window, cx);
-                } else {
-                    return;
+                if this.on_pane_chord(event, window, cx) || this.on_tab_chord(event, window, cx) {
+                    cx.stop_propagation();
+                    cx.notify();
                 }
-                cx.stop_propagation();
-                cx.notify();
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.on_key(event, window, cx);
