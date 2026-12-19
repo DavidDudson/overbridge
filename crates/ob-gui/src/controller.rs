@@ -40,6 +40,21 @@ impl Controller {
         self.workspaces.cycle_tab(forward);
     }
 
+    /// Close the focused tab.
+    pub(crate) fn close_tab(&mut self) {
+        self.workspaces.close_focused();
+    }
+
+    /// Open the next workspace that waits on the user.
+    pub(crate) fn open_next_waiting(&mut self) {
+        self.workspaces.open_next_waiting();
+    }
+
+    /// Focus the tab at `index` (0-based).
+    pub(crate) fn goto_tab(&mut self, index: usize) {
+        self.workspaces.focus_tab(index);
+    }
+
     pub(crate) const fn palette(&self) -> Option<&Palette> {
         self.palette.as_ref()
     }

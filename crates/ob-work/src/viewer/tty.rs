@@ -58,7 +58,9 @@ impl Term for Tty {
         tcgetwinsize(rustix::stdio::stdout())
             .ok()
             .filter(|size| size.ws_col > 0 && size.ws_row > 0)
-            .map_or(FALLBACK_SIZE, |size| (usize::from(size.ws_col), usize::from(size.ws_row)))
+            .map_or(FALLBACK_SIZE, |size| {
+                (usize::from(size.ws_col), usize::from(size.ws_row))
+            })
     }
 
     fn write(&mut self, text: &str) {

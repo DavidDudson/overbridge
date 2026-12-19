@@ -5298,6 +5298,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-sidebar"
+version = "2.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-proto",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-smoke"
 version = "2.0.0"
 dependencies = [
@@ -5385,6 +5396,14 @@ dependencies = [
  "ob-gui-api",
  "ob-terminal",
  "pretty_assertions",
+]
+
+[[package]]
+name = "ob-termtext"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde_json",
 ]
 
 [[package]]

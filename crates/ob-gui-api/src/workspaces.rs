@@ -165,6 +165,48 @@ impl Workspaces {
         }
     }
 
+    /// The window title: the app name, with how many agents wait on the user when any do.
+    #[must_use]
+    pub fn title(&self) -> String {
+        let waiting = self
+            .cards
+            .iter()
+            .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
+            .count();
+        if waiting == 0 {
+            "overbridge".to_owned()
+        } else {
+            format!("overbridge ({waiting} waiting)")
+        }
+    }
+
+    /// Close the focused tab; focus passes as `close` says.
+    pub fn close_focused(&mut self) {
+        if let Some(name) = self.focus.clone() {
+            self.close(&name);
+        }
+    }
+
+    /// Select and open the next workspace after the selected one whose agent waits, wrapping and skipping
+    /// iceboxed cards; returns its name, or `None` (nothing changes) when no card waits.
+    pub fn open_next_waiting(&mut self) -> Option<&str> {
+        let count = self.cards.len();
+        let found = (1..=count).find_map(|offset| {
+            let at = self.selected.saturating_add(offset).checked_rem(count)?;
+            let card = self.cards.get(at)?;
+            (card.activity == Activity::Waiting && !card.iceboxed).then_some(at)
+        })?;
+        self.selected = found;
+        self.open_selected()
+    }
+
+    /// Focus the tab at `index` (0-based); an index past the last tab changes nothing.
+    pub fn focus_tab(&mut self, index: usize) {
+        if let Some(name) = self.tabs.get(index) {
+            self.focus = Some(name.clone());
+        }
+    }
+
     /// Focus the next tab (or the previous), wrapping at the ends.
     pub fn cycle_tab(&mut self, forward: bool) {
         let count = self.tabs.len();
@@ -276,6 +318,77 @@ mod tests {
         list.close("a");
         list.close("b");
         assert_eq!((list.focused(), list.tabs().len()), (None, 0));
+    }
+
+    #[test]
+    fn the_next_waiting_workspace_opens_wrapping_past_iceboxed_cards() {
+        let mut list = Workspaces::new(
+            [
+                ("a", Activity::Waiting, false),
+                ("b", Activity::Busy, false),
+                ("c", Activity::Waiting, true),
+                ("d", Activity::Waiting, false),
+            ]
+            .map(|(ws, activity, iceboxed)| Card {
+                activity,
+                iceboxed,
+                ..card(ws)
+            })
+            .to_vec(),
+        );
+        for expect in ["d", "a", "d"] {
+            assert_eq!(list.open_next_waiting(), Some(expect));
+            assert_eq!(list.focused(), Some(expect));
+        }
+        let mut quiet = Workspaces::new(vec![card("a")]);
+        assert_eq!(quiet.open_next_waiting(), None);
+    }
+
+    #[test]
+    fn the_title_counts_waiting_agents_that_are_not_iceboxed() {
+        let cards = [
+            (Activity::Waiting, false),
+            (Activity::Waiting, true),
+            (Activity::Waiting, false),
+            (Activity::Busy, false),
+        ]
+        .map(|(activity, iceboxed)| Card {
+            activity,
+            iceboxed,
+            ..card("w")
+        });
+        assert_eq!(Workspaces::new(cards[1..2].to_vec()).title(), "overbridge");
+        assert_eq!(
+            Workspaces::new(cards.to_vec()).title(),
+            "overbridge (2 waiting)"
+        );
+    }
+
+    #[test]
+    fn closing_the_focused_tab_focuses_its_neighbour() {
+        let mut list = list(&["a", "b"]);
+        list.close_focused();
+        for step in [Step::First, Step::Next] {
+            list.select(step);
+            list.open_selected();
+        }
+        list.close_focused();
+        assert_eq!((list.focused(), list.tabs().len()), (Some("a"), 1));
+        list.close_focused();
+        assert_eq!(list.focused(), None);
+    }
+
+    #[test]
+    fn a_tab_is_focused_by_its_position() {
+        let mut list = list(&["a", "b", "c"]);
+        for step in [Step::First, Step::Next, Step::Next] {
+            list.select(step);
+            list.open_selected();
+        }
+        for (index, expect) in [(0, "a"), (1, "b"), (9, "b"), (2, "c")] {
+            list.focus_tab(index);
+            assert_eq!(list.focused(), Some(expect), "{index}");
+        }
     }
 
     #[test]

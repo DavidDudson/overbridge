@@ -1,7 +1,7 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
 use ob_diff::FileDiff;
-use ob_diffview::{Folds, HunkId, Layout, Mode, Row};
+use ob_diffview::{Folds, HunkId, Layout, Mode, Row, line_of};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
@@ -274,6 +274,22 @@ impl DiffState {
         hunk_patch(self.files.get(id.file)?, id.hunk)
     }
 
+    /// The file under the cursor and the line to open it at: the new-file line of a context or added row, the
+    /// first line of a hunk header's hunk, and no line on a file header. A removed row has no new-file line, so it
+    /// gives its old number, the nearest place the file still has.
+    #[must_use]
+    pub fn cursor_target(&self) -> Option<(usize, Option<usize>)> {
+        let row = self.layout.row(self.cursor)?;
+        match anchor_of(row) {
+            Anchor::File(file) => Some((file, None)),
+            Anchor::Hunk(id) => {
+                let first = self.files.get(id.file)?.hunks.get(id.hunk)?.lines.first()?;
+                Some((id.file, Some(first.no)))
+            }
+            Anchor::Line(id, line) => Some((id.file, Some(line_of(&self.files, id, line)?.no))),
+        }
+    }
+
     /// What copying the selection puts on the clipboard; the cursor row alone when none is on.
     #[must_use]
     pub fn selected_text(&self) -> String {
@@ -372,6 +388,25 @@ diff --git a/b.rs b/b.rs
 
     fn state() -> DiffState {
         DiffState::new(parse_diff(DIFF).unwrap_or_default(), Mode::Split)
+    }
+
+    #[test]
+    fn the_cursor_target_is_the_file_and_the_line_to_open() {
+        // (cursor row, file, line): a file header has no line; a pair stands on its added line; a lone removed
+        // line gives its old number.
+        let cases = [
+            (0, 0, None),
+            (1, 0, Some(1)),
+            (2, 0, Some(1)),
+            (3, 0, Some(2)),
+            (8, 0, Some(21)),
+            (12, 1, Some(1)),
+        ];
+        for (row, file, line) in cases {
+            let mut diff = state();
+            diff.move_cursor(Move::Down(row), 20);
+            assert_eq!(diff.cursor_target(), Some((file, line)), "row {row}");
+        }
     }
 
     /// `(top, cursor)` after one move.

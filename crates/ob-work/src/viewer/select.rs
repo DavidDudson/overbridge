@@ -17,10 +17,18 @@ pub(super) struct Selection {
 }
 
 /// The columns of a screen row the selection covers, as a half-open range (None end: to the end of the row); None outside it.
-pub(super) fn selected_cols(selection: Option<&Selection>, row: usize) -> Option<(usize, Option<usize>)> {
+pub(super) fn selected_cols(
+    selection: Option<&Selection>,
+    row: usize,
+) -> Option<(usize, Option<usize>)> {
     let sel = selection?;
-    let forward = sel.from.row < sel.to.row || (sel.from.row == sel.to.row && sel.from.col <= sel.to.col);
-    let (first, last) = if forward { (sel.from, sel.to) } else { (sel.to, sel.from) };
+    let forward =
+        sel.from.row < sel.to.row || (sel.from.row == sel.to.row && sel.from.col <= sel.to.col);
+    let (first, last) = if forward {
+        (sel.from, sel.to)
+    } else {
+        (sel.to, sel.from)
+    };
 
     if row < first.row || row > last.row {
         return None;
@@ -70,7 +78,10 @@ pub(super) fn plain_cols(text: &str, from: usize, to: Option<usize>) -> String {
 
 /// The columns moved left by the offset (the list column), so they index the right column's own text.
 pub(super) fn shift_cols(cols: (usize, Option<usize>), offset: usize) -> (usize, Option<usize>) {
-    (cols.0.saturating_sub(offset), cols.1.map(|end| end.saturating_sub(offset)))
+    (
+        cols.0.saturating_sub(offset),
+        cols.1.map(|end| end.saturating_sub(offset)),
+    )
 }
 
 /// The plain text under the selection: each row's covered cells of the right column, rows joined by newlines.
@@ -81,7 +92,11 @@ pub(super) fn selected_text(rows: &[String], sel: &Selection, offset: usize) -> 
         .filter_map(|row| {
             let (from, to) = shift_cols(selected_cols(Some(sel), row)?, offset);
 
-            Some(plain_cols(rows.get(row).map_or("", String::as_str), from, to))
+            Some(plain_cols(
+                rows.get(row).map_or("", String::as_str),
+                from,
+                to,
+            ))
         })
         .collect();
 

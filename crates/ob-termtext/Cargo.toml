@@ -1,0 +1,17 @@
+[package]
+name = "ob-termtext"
+description = "Terminal text primitives shared by the panes: display width, fit, pad, strip control characters and colour codes, ported from src/term.ts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
