@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::time::Instant;
 
@@ -10,12 +10,12 @@ use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
 use ob_gui_diff_gpui::Effect;
 use ob_gui_views::TopView;
-use ob_terminal_gpui::PaneKind;
+use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
 use crate::diffs::Diffs;
 use crate::options::Options;
-use crate::terminals::{Terminals, root_from};
+use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
 use crate::worker::{self, Event, Link, Settings};
@@ -88,6 +88,8 @@ pub(crate) struct Shell {
     terminals: Terminals,
     /// Workspaces whose tab shows the shell instead of the agent.
     shells: HashSet<String>,
+    /// The editor session each workspace's tab shows over its pane, until the editor exits.
+    editors: HashMap<String, Vec<String>>,
     diffs: Diffs,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
@@ -112,6 +114,7 @@ impl Shell {
             top: None,
             top_focused: false,
             shells: HashSet::new(),
+            editors: HashMap::new(),
             terminals: Terminals::new(root),
         }
     }
@@ -133,6 +136,68 @@ impl Shell {
         if !self.shells.remove(&workspace) {
             self.shells.insert(workspace);
         }
+    }
+
+    /// Open the file named by `OB_GUI_EDIT` (`path[:line]`) in an editor over the focused tab. The diff view's
+    /// "open in editor" will call the same path with the file and line of its cursor.
+    fn open_editor(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let Some(target) = std::env::var("OB_GUI_EDIT")
+            .ok()
+            .filter(|text| !text.is_empty())
+        else {
+            return;
+        };
+        let (file, line) = split_target(&target);
+        let id = self.terminals.open_editor(&workspace, (&file, line), cx);
+        if let Some(message) = self.terminals.take_failure(&id) {
+            writeln!(
+                std::io::stderr(),
+                "ob-gui: editor {}: {message}",
+                file.display()
+            )
+            .unwrap_or_default();
+            return;
+        }
+        let stack = self.editors.entry(workspace).or_default();
+        if !stack.contains(&id) {
+            stack.push(id);
+        }
+        self.focus_tab(window, cx);
+    }
+
+    /// Close the editor of the focused tab once its program has exited, back to the pane under it.
+    fn close_finished_editor(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let Some(id) = self
+            .editors
+            .get(&workspace)
+            .and_then(|stack| stack.last())
+            .cloned()
+        else {
+            return;
+        };
+        if self.terminals.is_over(&id) {
+            self.terminals.close(&id);
+            if let Some(stack) = self.editors.get_mut(&workspace) {
+                stack.pop();
+            }
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// The session the focused tab shows: its editor when one is open, else the agent or the shell.
+    fn session_of(&mut self, workspace: &str, cx: &mut App) -> String {
+        if let Some(id) = self.editors.get(workspace).and_then(|stack| stack.last()) {
+            return id.clone();
+        }
+        let kind = self.kind_of(workspace);
+        self.terminals.ensure(workspace, kind, cx);
+        session_id(workspace, kind)
     }
 
     /// Show the shell and type the resume line for the focused workspace's session into it.
@@ -202,9 +267,8 @@ impl Shell {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        let kind = self.kind_of(&workspace);
-        self.terminals.ensure(&workspace, kind, cx);
-        if let Some(handle) = self.terminals.focus_handle(&workspace, kind, cx) {
+        let id = self.session_of(&workspace, cx);
+        if let Some(handle) = self.terminals.focus_handle(&id, cx) {
             window.focus(&handle, cx);
         }
     }
@@ -294,8 +358,13 @@ impl Shell {
         {
             return Some(pane.view());
         }
-        let kind = self.kind_of(&workspace);
-        Some(match self.terminals.view(&workspace, kind) {
+        let id = self
+            .editors
+            .get(&workspace)
+            .and_then(|stack| stack.last())
+            .cloned()
+            .unwrap_or_else(|| session_id(&workspace, self.kind_of(&workspace)));
+        Some(match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => div()
                 .p(px(PALETTE_PAD))
@@ -405,6 +474,11 @@ fn is_toggle_shell(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "s"
 }
 
+/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
+fn is_open_editor(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "e"
+}
+
 /// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
 fn is_resume(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
@@ -443,6 +517,7 @@ impl Render for Shell {
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
             window.focus(&self.focus, cx);
         }
+        self.close_finished_editor(window, cx);
         if let Some(workspace) = self.diff_workspace()
             && let Some(pane) = self.diffs.get(&workspace)
         {
@@ -480,6 +555,8 @@ impl Render for Shell {
                 } else if is_toggle_shell(event) {
                     this.toggle_shell();
                     this.focus_tab(window, cx);
+                } else if is_open_editor(event) {
+                    this.open_editor(window, cx);
                 } else if is_resume(event) {
                     this.resume_in_shell(window, cx);
                 } else if let Some(forward) = tab_step(event) {
