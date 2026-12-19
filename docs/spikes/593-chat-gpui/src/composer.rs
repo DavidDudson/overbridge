@@ -28,6 +28,7 @@ pub struct Composer {
     line_ranges: Vec<Range<usize>>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    first_line: usize,
 }
 
 fn line_ranges(content: &str) -> Vec<Range<usize>> {
@@ -55,6 +56,7 @@ impl Composer {
             line_ranges: vec![0..0],
             last_bounds: None,
             is_selecting: false,
+            first_line: 0,
         }
     }
 
@@ -193,7 +195,8 @@ impl Composer {
             return 0;
         };
         let line_height = bounds.size.height / VISIBLE_LINES.min(self.layouts.len()) as f32;
-        let line = (((position.y - bounds.top()) / line_height).floor().max(0.0) as usize).min(self.layouts.len() - 1);
+        let row = ((position.y - bounds.top()) / line_height).floor().max(0.0) as usize;
+        let line = (self.first_line + row).min(self.layouts.len() - 1);
         let range = &self.line_ranges[line];
         range.start + self.layouts[line].closest_index_for_x(position.x - bounds.left()).min(range.end - range.start)
     }
@@ -297,10 +300,11 @@ impl EntityInputHandler for Composer {
     fn bounds_for_range(&mut self, range_utf16: Range<usize>, bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
         let range = self.range_from_utf16(&range_utf16);
         let line = self.line_of(range.start);
+        let row = line.checked_sub(self.first_line).filter(|row| *row < VISIBLE_LINES)?;
         let layout = self.layouts.get(line)?;
         let line_height = bounds.size.height / VISIBLE_LINES.min(self.layouts.len()) as f32;
         let line_start = self.line_ranges[line].start;
-        let top = bounds.top() + line_height * line as f32;
+        let top = bounds.top() + line_height * row as f32;
         Some(Bounds::from_corners(
             point(bounds.left() + layout.x_for_index(range.start - line_start), top),
             point(bounds.left() + layout.x_for_index(range.end.saturating_sub(line_start).min(layout.len())), top + line_height),
@@ -321,6 +325,7 @@ struct Prepaint {
     lines: Vec<ShapedLine>,
     cursor: Option<PaintQuad>,
     selections: Vec<PaintQuad>,
+    first_line: usize,
 }
 
 impl Element for ComposerElement {
@@ -354,6 +359,14 @@ impl Element for ComposerElement {
         let mut selections = Vec::new();
         let mut cursor = None;
         let cursor_offset = input.cursor();
+        let cursor_line = input.line_of(cursor_offset);
+        let first_line = if cursor_line < input.first_line {
+            cursor_line
+        } else if cursor_line >= input.first_line + VISIBLE_LINES {
+            cursor_line + 1 - VISIBLE_LINES
+        } else {
+            input.first_line
+        };
         for (index, range) in input.line_ranges.iter().enumerate() {
             let text: SharedString = content[range.clone()].to_string().into();
             let base = TextRun { len: text.len(), font: style.font(), color: style.color, background_color: None, underline: None, strikethrough: None };
@@ -374,19 +387,20 @@ impl Element for ComposerElement {
                 None => vec![base],
             };
             let shaped = window.text_system().shape_line(text, font_size, &runs, None);
-            let top = bounds.top() + line_height * index as f32;
+            let visible = index >= first_line && index < first_line + VISIBLE_LINES;
+            let top = bounds.top() + line_height * index.saturating_sub(first_line) as f32;
             let selected = input.selected_range.clone();
-            if !selected.is_empty() && selected.start <= range.end && selected.end >= range.start {
+            if visible && !selected.is_empty() && selected.start <= range.end && selected.end >= range.start {
                 let from = selected.start.max(range.start) - range.start;
                 let to = selected.end.min(range.end) - range.start;
                 selections.push(fill(Bounds::from_corners(point(bounds.left() + shaped.x_for_index(from), top), point(bounds.left() + shaped.x_for_index(to), top + line_height)), rgba(0x3311ff30)));
             }
-            if selected.is_empty() && cursor_offset >= range.start && cursor_offset <= range.end {
+            if visible && selected.is_empty() && cursor_offset >= range.start && cursor_offset <= range.end {
                 cursor = Some(fill(Bounds::new(point(bounds.left() + shaped.x_for_index(cursor_offset - range.start), top), size(px(2.), line_height)), rgb(0x3366ff)));
             }
             lines.push(shaped);
         }
-        Prepaint { lines, cursor, selections }
+        Prepaint { lines, cursor, selections, first_line }
     }
 
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&gpui::InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), prepaint: &mut Prepaint, window: &mut Window, cx: &mut App) {
@@ -396,17 +410,19 @@ impl Element for ComposerElement {
             window.paint_quad(selection);
         }
         let line_height = window.line_height();
-        for (index, line) in prepaint.lines.iter().enumerate() {
-            let origin = point(bounds.left(), bounds.top() + line_height * index as f32);
+        for (row, line) in prepaint.lines.iter().skip(prepaint.first_line).take(VISIBLE_LINES).enumerate() {
+            let origin = point(bounds.left(), bounds.top() + line_height * row as f32);
             line.paint(origin, line_height, gpui::TextAlign::Left, None, window, cx).ok();
         }
         if focus_handle.is_focused(window) && let Some(cursor) = prepaint.cursor.take() {
             window.paint_quad(cursor);
         }
         let lines = std::mem::take(&mut prepaint.lines);
+        let first_line = prepaint.first_line;
         self.input.update(cx, |input, _| {
             input.layouts = lines;
             input.last_bounds = Some(bounds);
+            input.first_line = first_line;
         });
     }
 }

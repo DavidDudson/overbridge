@@ -1,4 +1,4 @@
-//! Chat transcript and composer on GPUI (issue 593): a 10,000-entry virtualised transcript, streaming markdown,
+//! Chat transcript and composer on GPUI: a 10,000-entry virtualised transcript, streaming markdown,
 //! code blocks, tool cards and a multi-line composer, driven through scripted phases while frame intervals, CPU and
 //! memory are read. Prints one line per phase on stderr and quits.
 //!

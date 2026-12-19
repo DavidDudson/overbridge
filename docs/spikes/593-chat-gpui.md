@@ -11,7 +11,7 @@ Harness: [593-chat-gpui/](593-chat-gpui/) (own workspace, not a member of ours).
 - 10,000 deterministic entries in a three-step cycle: a user turn, an assistant answer (a heading, one to three paragraphs with inline code and bold, up to three bullets and, one answer in three, a 6 to 19 line Rust block) and a tool card (header, six output lines and a "N more lines" footer). 16,132 markdown blocks in all.
 - Transcript: `gpui::list` over a `ListState::new(count, ListAlignment::Bottom, px(600.))`. Markdown is parsed once per entry into blocks; text is `StyledText::with_highlights`. The parser (`transcript.rs`, about 100 lines) and the tokenizer (keywords, comments, numbers) are ours.
 - Composer (`composer.rs`): an `EntityInputHandler` over a string, one `ShapedLine` per logical line, selection, cursor, up/down/home/end, cut/copy/paste, mouse selection, marked text for an IME. Adapted from GPUI's single-line `input` example.
-- A scripted run, one phase after another, each frame driven by `window.on_next_frame` plus `window.refresh()`: **scroll** (240 frames of 60 px, up through the history then back), **jump** (59 random items), **resize** (1280 and 960 px wide every two frames), **stream** (three words and a bullet now and then appended to the last answer every frame, re-parsed and re-measured, tail following on), **type** (299 keystrokes, a newline every 40, plus a scripted composition), **paste** (250 lines, 20 KB, in one frame), **idle** (10 s with nothing scheduled).
+- A scripted run, one phase after another, each frame driven by `window.on_next_frame` plus `window.refresh()`: **scroll** (240 frames of 60 px, up through the history then back), **jump** (59 random items), **resize** (1280 and 960 px wide every two frames), **stream** (three words and a bullet now and then appended to the last answer every frame, re-parsed and re-measured, tail following on), **type** (299 keystrokes, a newline every 40, plus a scripted composition), **paste** (250 lines, 20 KB, in one frame), **idle** (10 s, or 60 s with `OB_IDLE_SECS=60`, with nothing scheduled).
 
 ## Numbers
 
@@ -31,6 +31,7 @@ Three runs at 10,000 entries (a, b, c), one with a single entry (the GPUI floor 
 | Model build and markdown parse | 18 to 27 ms | 0 ms | 90 ms |
 | First frame, from `main()` | 194 to 263 ms | 232 ms | 307 ms |
 | Idle, 10 s: CPU / renders after the phase switch | 0.00 to 0.10 % / 0 | 0.20 % / 0 | 0.10 % / 0 |
+| Idle, 60 s (the budget window), one run | 0.08 % / 0 | not run | not run |
 | PSS at the end | 161.5 to 161.8 MB | 143.0 MB | 231.8 MB |
 | RSS at the end | 180.5 to 180.7 MB | 161.9 MB | 250.9 MB |
 
@@ -51,7 +52,7 @@ What it says:
 Found while building the harness; each is something we write or live without.
 
 1. **No selectable text.** `StyledText` has no selection and gpui 0.3.0 has no selectable text element. Selecting and copying from the transcript needs our own hit test over shaped lines and a selection model across items. Not built, not measured.
-2. **No multi-line text input.** Only the single-line `input` example exists, and it depends on `unicode-segmentation` for grapheme movement. The composer shapes one `ShapedLine` per logical line (`shape_line` rejects a newline), so there is no soft wrap, no word movement, no undo and no scrolling inside the box beyond eight lines. `shape_text` and `WrappedLine` can wrap; wiring them is the next step.
+2. **No multi-line text input.** Only the single-line `input` example exists, and it depends on `unicode-segmentation` for grapheme movement. The composer shapes one `ShapedLine` per logical line (`shape_line` rejects a newline), so there is no soft wrap, no word movement and no undo. The box shows eight lines and scrolls to keep the cursor line in view; every line is still shaped each frame, so the paste numbers include shaping all 250. `shape_text` and `WrappedLine` can wrap; wiring them is the next step.
 3. **No markdown or highlighting element.** We wrote a block parser and a toy tokenizer. Tables, links, images, nested lists and real grammars (tree-sitter) are not covered and not measured.
 4. **No scrollbar for `list`.** The `list_example` draws its own, and its own readout flags a thumb that can pass the track end. Ours is not drawn here.
 5. **Real input methods and clipboard.** No IME daemon was available and the harness fed keystrokes and the paste through the handler, so `bounds_for_range` (the candidate window anchor), the clipboard `Paste` action and key bindings are untested in a live session.
