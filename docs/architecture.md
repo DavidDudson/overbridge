@@ -593,7 +593,7 @@ Legend: **Rust+fb** = `ob` serves it and the TS arm answers only what the route 
 | 4 | `diff` | Rust+fb (`WORK`) | `diff_show` leaves some views to TS | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 5 | `diff focus` | Rust+fb | usage and root failures | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 6 | `diff panel` | Rust+fb | `Plan::Fallback` and usage | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
-| 7 | `diff open` | Rust+fb | unknown flag, no opener | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
+| 7 | `diff open` | Rust | none | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 8 | `turns` | Bun pane | no route | port4-turns-perf-review |
 | 9 | `diff pane` | Rust+fb | viewer falls back on usage and root | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 10 | `diff viewer` | Rust+fb | same as `diff pane` | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |

@@ -636,12 +636,28 @@ mod tests {
         assert_eq!(file(&env), r#"{"open":false,"seq":2}"#);
     }
 
+    #[test]
+    fn a_path_with_dots_is_normalised_as_node_resolves_it() {
+        let (_d, env) = world();
+        let panes = Fake::new(Plan::Nothing, true);
+
+        assert_eq!(
+            go(
+                &env,
+                &panes,
+                &["toggle", "--path", "/a/../b", "--edit", "x"]
+            )
+            .0,
+            Exit::Code(0)
+        );
+        assert!(file(&env).contains(r#""path":"/b""#), "{}", file(&env));
+    }
+
     #[rstest]
     #[case(&["toggle"])]
     #[case(&["toggle", "--edit", "x"])]
     #[case(&["toggle", "--turn-at", "1.5"])]
     #[case(&["toggle", "--turn-at", "5", "--ws", "other"])]
-    #[case(&["toggle", "--path", "a/../b", "--edit", "x"])]
     #[case(&["close", "--turn-at", "5"])]
     #[case(&["open"])]
     #[case(&[])]

@@ -11,21 +11,24 @@ use crate::Exit;
 /// The most paths `recent` keeps (`RECENT_MAX`).
 const RECENT_MAX: usize = 30;
 
-/// The absolute path TypeScript's `resolve` gives `path`, when that is the path joined to the folder as written.
+/// The absolute path TypeScript's `resolve` gives `path`: joined to the folder, `.`, `..` and empty parts folded away.
 pub(crate) fn absolute(env: &Env, path: &str) -> Option<String> {
     let joined = if path.starts_with('/') {
         path.to_owned()
     } else {
         format!("{}/{path}", env.cwd.to_str()?)
     };
-    let steady = joined.len() > 1
-        && !joined.ends_with('/')
-        && joined
-            .split('/')
-            .skip(1)
-            .all(|part| !matches!(part, "" | "." | ".."));
+    let mut parts: Vec<&str> = Vec::new();
 
-    steady.then_some(joined)
+    for part in joined.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => drop(parts.pop()),
+            other => parts.push(other),
+        }
+    }
+
+    Some(format!("/{}", parts.join("/")))
 }
 
 /// What the file holds now: the sequence and the paths. None for a missing or unreadable file, as `parseFocus` reads it.
@@ -162,6 +165,22 @@ mod tests {
         assert_eq!(kept["recent"][0], "/f/39");
     }
 
+    #[rstest]
+    #[case("/a/b", "/a/b")]
+    #[case("x/../y", "/r/w/app/y")]
+    #[case("./a//b/", "/r/w/app/a/b")]
+    #[case("/", "/")]
+    #[case("/../a", "/a")]
+    fn a_path_resolves_as_node_resolves_it(#[case] path: &str, #[case] want: &str) {
+        let env = Env {
+            root: "/r".into(),
+            cwd: "/r/w/app".into(),
+            name: None,
+        };
+
+        assert_eq!(absolute(&env, path).as_deref(), Some(want));
+    }
+
     #[test]
     fn a_damaged_file_starts_again() {
         let (_d, env) = world();
@@ -177,12 +196,7 @@ mod tests {
     #[case::no_path(&[])]
     #[case::open_flag(&["/a", "--open"])]
     #[case::ws_flag(&["--ws", "x", "/a"])]
-    #[case::dotdot(&["../a"])]
-    #[case::dot(&["./a"])]
-    #[case::double_slash(&["/a//b"])]
-    #[case::trailing_slash(&["/a/"])]
-    #[case::root(&["/"])]
-    fn what_typescript_normalises_or_words_is_left_to_it_and_writes_nothing(#[case] args: &[&str]) {
+    fn what_typescript_words_is_left_to_it_and_writes_nothing(#[case] args: &[&str]) {
         let (_d, env) = world();
 
         assert_eq!(run(&env, args), Exit::Fallback);
