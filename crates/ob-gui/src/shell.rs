@@ -333,11 +333,15 @@ impl Shell {
             return false;
         };
         let used = pane.key(key) == KeyOutcome::Consumed;
-        for effect in pane.take_effects() {
+        let effects = pane.take_effects();
+        for effect in effects {
             match effect {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Edit { file, line } => self.edit_request = Some((file, line)),
-                Effect::Patch { .. } | Effect::None => {}
+                Effect::Patch { action, patch } => {
+                    self.diff_error = self.diffs.apply(workspace, action, &patch).err();
+                }
+                Effect::None => {}
             }
         }
         used

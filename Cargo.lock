@@ -4868,6 +4868,7 @@ dependencies = [
  "ob-browser",
  "ob-diff",
  "ob-gui-api",
+ "ob-gui-diff",
  "ob-gui-diff-gpui",
  "ob-gui-views",
  "ob-proto",
