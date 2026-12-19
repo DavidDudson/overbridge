@@ -11,4 +11,4 @@ pub use spec::{
     Found, Record, Spec, Status, apps_dir, describe, log_path, read_record, record_path, spec_of,
     specs_of, status_of, stoppable_of, write_record,
 };
-pub use stop::{StopError, close_browsers, kill_group, kill_recorded, stop_app};
+pub use stop::{StopError, close_browsers, kill_group, kill_recorded, open_browser, stop_app};
