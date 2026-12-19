@@ -4,8 +4,8 @@
 //! Everything that touches the machine goes through [`Host`], so the command's rules are tested with a fake. Every shape of the command
 //! line is answered here: a failure is worded as `overbridge: <message>` with exit 1, as the TypeScript command worded it.
 
+use ob_argv::{Opt, parse};
 use ob_cli::Env;
-use ob_cli::node_args::{Opt, parse};
 use ob_config::{load_config_file, load_root_layers};
 use serde_json::Value;
 
@@ -30,7 +30,7 @@ const POLL_MS: u64 = 250;
 /// How a command stopped before it was done: the line TypeScript prints after `overbridge: `.
 struct Fail(String);
 
-type Done = Result<(), Fail>;
+type Done<T = ()> = Result<T, Fail>;
 
 fn fail<T>(msg: impl Into<String>) -> Result<T, Fail> {
     Err(Fail(msg.into()))
@@ -247,8 +247,8 @@ const OPTIONS: [Opt; 3] = [
 ];
 
 /// `state.json` as TypeScript reads it: a file that is missing holds no workspaces.
-fn read_state(env: &Env) -> Result<Value, String> {
-    let odd = |what: &str| format!("state.json: {what}");
+fn read_state(env: &Env) -> Done<Value> {
+    let odd = |what: &str| Fail(format!("state.json: {what}"));
 
     match std::fs::read_to_string(env.meta().join("state.json")) {
         Ok(text) => serde_json::from_str::<Value>(&text)
@@ -305,7 +305,7 @@ pub(crate) fn run(env: &Env, host: &dyn Host, args: &[&str], io: &mut Io<'_>) ->
 }
 
 fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> Done {
-    let parsed = parse(words, &OPTIONS).or_else(|msg| fail(msg))?;
+    let parsed = parse(words, &OPTIONS).or_else(|err| fail(err.to_string()))?;
     let ws = parsed
         .value("--ws")
         .map(str::to_owned)
@@ -314,7 +314,7 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
     let Some(ws) = ws else {
         return fail("not inside a workspace; cd into one or pass --ws <name>");
     };
-    let state = read_state(env).or_else(|msg| fail(msg))?;
+    let state = read_state(env)?;
     let all = state
         .get("workspaces")
         .and_then(Value::as_object)
@@ -345,8 +345,8 @@ fn run_words(env: &Env, host: &dyn Host, words: &[String], io: &mut Io<'_>) -> D
     dispatch(
         &ch,
         &found,
-        parsed.positionals.first().map(String::as_str),
-        parsed.positionals.get(1).map_or("status", String::as_str),
+        parsed.positionals().first().map(String::as_str),
+        parsed.positionals().get(1).map_or("status", String::as_str),
         io,
     )
 }

@@ -37,10 +37,10 @@ fn runs_the_typescript_cli_with_every_argument_and_its_exit_code() -> Res {
     let cli = fake_cli(dir.path(), "ts-ran")?;
 
     ob(&cli)?
-        .args(["status", "--all", "two words"])
+        .args(["no-such-command", "--all", "two words"])
         .assert()
         .code(3)
-        .stdout("arg:status\narg:--all\narg:two words\nts-ran\n");
+        .stdout("arg:no-such-command\narg:--all\narg:two words\nts-ran\n");
 
     Ok(())
 }

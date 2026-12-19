@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-argv = { path = "../ob-argv" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }

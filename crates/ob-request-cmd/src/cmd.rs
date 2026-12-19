@@ -1,8 +1,9 @@
 //! `overbridge request`: what an agent sees of its own requests (`status`, `wait`) and the user's side that only reads or revokes
 //! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
 
-use ob_cli::node_args::{Opt, parse};
+use ob_argv::{Opt, parse};
 
+use crate::error::CommandError;
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
 use crate::reply::{Facts, Reply, USAGE, USER_USAGE, reply, reply_owned};
 use crate::store::{
@@ -157,7 +158,7 @@ fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, 
 }
 
 /// The id and the seconds to wait of `status` and `wait`: one id and an optional `--wait`. The error is what the TypeScript parser throws.
-fn parse_follow_up(rest: &[String]) -> Result<(String, i64), String> {
+fn parse_follow_up(rest: &[String]) -> Result<(String, i64), CommandError> {
     let parsed = parse(
         rest,
         &[Opt {
@@ -169,14 +170,14 @@ fn parse_follow_up(rest: &[String]) -> Result<(String, i64), String> {
         .value("--wait")
         .map_or(Some(DEFAULT_WAIT_SECONDS), crate::submit::js_integer);
 
-    match (parsed.positionals.as_slice(), seconds) {
+    match (parsed.positionals(), seconds) {
         ([id], Some(count)) if count >= 0 => Ok((id.clone(), count)),
-        _ => Err(USAGE.to_owned()),
+        _ => Err(CommandError::Usage),
     }
 }
 
 /// The reply to `overbridge request ${args}`; the error is a failure to print as `overbridge: <it>`.
-pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Result<Reply, String> {
+pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Result<Reply, CommandError> {
     let first = args.first().map(String::as_str);
     let help = matches!(first, None | Some("help" | "--help"));
 
@@ -195,7 +196,7 @@ pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Result<Reply, String>
             parse_follow_up(rest).map(|(id, seconds)| follow_up(sub == "wait", &id, seconds, facts))
         }
         Some(sub @ ("ls" | "show" | "approve" | "grants" | "revoke" | "deny")) => {
-            user_command(sub, rest, facts).map_err(|err| err.to_string())
+            user_command(sub, rest, facts).map_err(CommandError::from)
         }
         None => Ok(reply(1, &[USAGE, USER_USAGE])),
         Some("help" | "--help") => Ok(reply(0, &[USAGE, USER_USAGE])),
@@ -230,7 +231,9 @@ mod tests {
         assert_eq!(list.len(), 19);
         for case in list {
             let args = words(&case["args"]);
-            let got = parse_follow_up(&args).map(|(id, _)| id);
+            let got = parse_follow_up(&args)
+                .map(|(id, _)| id)
+                .map_err(|err| err.to_string());
             let wanted = case["error"].as_str().map_or_else(
                 || Ok(case["id"].as_str().expect("id").to_owned()),
                 |message| Err(message.to_owned()),
@@ -245,7 +248,9 @@ mod tests {
         let seconds = |list: &[&str]| {
             let args: Vec<String> = list.iter().map(|word| (*word).to_owned()).collect();
 
-            parse_follow_up(&args).map(|(_, count)| count)
+            parse_follow_up(&args)
+                .map(|(_, count)| count)
+                .map_err(|err| err.to_string())
         };
 
         assert_eq!(

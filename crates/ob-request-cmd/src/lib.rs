@@ -13,8 +13,11 @@ use ob_cli::Env;
 use ob_fs::{Pace as _, SystemPace};
 use ob_proc::under_agent;
 
+use crate::error::CommandError;
+
 mod cmd;
 mod decide;
+mod error;
 mod history;
 mod outcome;
 mod redact;
@@ -87,9 +90,8 @@ fn bound_workspace(env: &Env) -> Option<String> {
 }
 
 /// The root config's `request` block, or the message of the config that cannot be read.
-fn request_config(env: &Env) -> Result<serde_json::Value, String> {
-    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))
-        .map_err(|error| error.refusal())?;
+fn request_config(env: &Env) -> Result<serde_json::Value, CommandError> {
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml"))?;
 
     Ok(layers
         .to_json()
@@ -132,7 +134,7 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> i32 {
     }
 }
 
-fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, String> {
+fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, CommandError> {
     let meta = env.meta();
     let ws = bound_workspace(env);
     let sleep = |ms: i64| {
