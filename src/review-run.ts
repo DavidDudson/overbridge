@@ -14,16 +14,15 @@ import { localStacks, stackOf } from "./stack";
 import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
 import { type HistoryStore, historyStore, type ReviewRecord, type ReviewTrigger } from "./history";
-import { type ReviewFilter, statsReport, type WsReview } from "./review-metrics";
+import type { WsReview } from "./review-metrics";
 import { PANEL_LOOKBACK_MS, panelsOf } from "./review-enrich";
 import { type OutcomeSets, panelSummary } from "./review-summary";
 import type { PriceTable } from "./prices";
-import { rootPerf } from "./perf-deps";
 import { recordReviewFindings, recordReviewFixed, recordReviewMarked } from "./progress-facts";
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
 import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
 import { readState, ReviewStatus, withState } from "./state";
-import { type Disposition, findingsStats, renderFindingsStats, resolve } from "./findings";
+import type { Disposition } from "./findings";
 import { findingsStore } from "./findings-store";
 import { type PanelMeta, panelRecords } from "./findings-panel";
 import { findingsToFix, outcomeRecord, type PlanFacts, reviewRecord, runId } from "./review-stats";
@@ -326,32 +325,6 @@ export function reviewOutcome(dir: string, sets: OutcomeSets): string {
 
 /** Every workspace's review records at or after `since`. */
 export const reviewRecords = (store: HistoryStore, since: number, prices?: PriceTable, names = store.workspaces()): WsReview[] => names.flatMap((ws) => panelsOf(ws, store.read(ws, since - PANEL_LOOKBACK_MS), prices).filter((p) => p.record.at >= since));
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export interface StatsOptions {
-  repo?: string;
-  ws?: string;
-  json?: boolean;
-}
-
-/** `review stats`: every workspace's panels over the last `days`, as a table. */
-export function reviewStatsText(days: number, opts: StatsOptions = {}, now = Date.now()): string {
-  const since = now - days * DAY_MS;
-  const filter: ReviewFilter = { since };
-
-  if (opts.repo) filter.repo = opts.repo;
-
-  if (opts.ws) filter.ws = opts.ws;
-
-  const text = statsReport(reviewRecords(historyStore(), since, rootPerf().prices), days, filter, opts.json === true);
-
-  if (opts.json === true) return text;
-  const { findings, links } = resolve(findingsStore().all(), since);
-  const mine = findings.filter((f) => (opts.repo === undefined || f.repo === opts.repo) && (opts.ws === undefined || f.ws === opts.ws));
-
-  return mine.length ? `${text}\n\n${renderFindingsStats(findingsStats(mine, links), days)}` : text;
-}
 
 /** `review hold <dir>`: keep the panel's aggregated findings for the user to post, and mark the review environment ready. Posts nothing. */
 export function reviewHold(dir: string, summary: string): string {

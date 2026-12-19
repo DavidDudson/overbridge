@@ -293,7 +293,8 @@ mod tests {
         );
     }
 
-    const USAGE_HEAD: &str = "overbridge: usage: overbridge gh issues <n|owner/repo#n>... [--repo r]";
+    const USAGE_HEAD: &str =
+        "overbridge: usage: overbridge gh issues <n|owner/repo#n>... [--repo r]";
 
     // the wording is the TypeScript CLI's, recorded from `gh` runs
     #[rstest]
@@ -301,7 +302,10 @@ mod tests {
     #[case::no_number(&["issues"], USAGE_HEAD)]
     #[case::bad_repo(&["issues", "1", "--repo", "nope"], "overbridge: --repo must be owner/name, got 'nope'; for example: overbridge gh issues 12 --repo acme/app\n")]
     #[case::no_claimed_pr(&["pr-state"], "overbridge: no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...\n")]
-    fn a_refusal_is_worded_on_stderr_with_nothing_on_stdout(#[case] args: &[&str], #[case] said: &str) {
+    fn a_refusal_is_worded_on_stderr_with_nothing_on_stdout(
+        #[case] args: &[&str],
+        #[case] said: &str,
+    ) {
         let (exit, out, err) = go(&Canned(None), args);
 
         assert_eq!((exit, out), (Exit::Code(1), String::new()));

@@ -435,6 +435,40 @@ fn by_reviews(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], sinc
     out
 }
 
+/// What `overbridge review stats` asks of the history: the window, the filters and the output form.
+#[derive(Debug, Clone, Copy)]
+pub struct ReviewWindow<'a> {
+    pub now: f64,
+    pub days: f64,
+    pub ws: Option<&'a str>,
+    pub repo: Option<&'a str>,
+    pub json: bool,
+}
+
+/// `reviewStatsText` without its findings half: the reviewer report over the review records of the last `days`, kept to `ws` and `repo`.
+///
+/// # Errors
+/// A history reader thread panicked.
+pub fn review_stats(
+    meta: &Path,
+    prices: Option<&Prices>,
+    window: &ReviewWindow<'_>,
+) -> Result<String, HistoryError> {
+    let dir = meta.join("history");
+    let all = window.ws.map_or_else(
+        || perf::read_all(&dir),
+        |ws| Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
+    )?;
+    let since = window.days.mul_add(-86_400_000.0, window.now);
+    let mut panels = reviews::panels_since(&all, prices, since);
+
+    if let Some(repo) = window.repo {
+        panels.retain(|(_, panel)| text(panel, "repo") == repo);
+    }
+
+    Ok(review_report::report(&panels, window.days, window.json))
+}
+
 /// `--by usage` and `--by machine`: every workspace's memory and CPU, or the whole machine, and Claude's limits.
 fn by_usage(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let series = series::read(&env.meta.join("usage-history"));

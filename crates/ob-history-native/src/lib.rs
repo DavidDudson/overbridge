@@ -340,6 +340,20 @@ pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
     .ok_or_else(|| Declined(format!("the links of {ws} need TypeScript")))
 }
 
+/// `overbridge review stats`'s reviewer report: the history under `meta` priced from the root config at `root`.
+///
+/// # Errors
+/// The history files could not be read.
+pub fn review_stats(
+    root: &Path,
+    meta: &Path,
+    window: &views::ReviewWindow<'_>,
+) -> Result<String, ob_history::HistoryError> {
+    let priced = settings(root);
+
+    views::review_stats(meta, priced.prices.as_ref(), window)
+}
+
 /// What `ob history` prints for `argv`: stdout, stderr and the exit code, always answered.
 #[must_use]
 pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
