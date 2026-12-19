@@ -91,6 +91,8 @@ pub enum FrameError {
 pub struct FrameDecoder {
     pending: Vec<u8>,
     max_payload: usize,
+    /// The announced length that ended the stream, once one did.
+    refused: Option<usize>,
 }
 
 impl Default for FrameDecoder {
@@ -106,6 +108,7 @@ impl FrameDecoder {
         Self {
             pending: Vec::new(),
             max_payload,
+            refused: None,
         }
     }
 
@@ -118,25 +121,33 @@ impl FrameDecoder {
     /// Adds bytes and returns every frame they complete.
     ///
     /// # Errors
-    /// [`FrameError::TooLarge`] when a header announces more than the limit. The buffered bytes are dropped: the
-    /// stream cannot be trusted past that point, so the caller reattaches.
+    /// [`FrameError::TooLarge`] when a header announces more than the limit. The stream cannot be trusted past that
+    /// point: frames that came before the header are returned by that call, and every later call fails the same way, so
+    /// the caller reattaches.
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Frame>, FrameError> {
-        self.pending.extend_from_slice(bytes);
-        let (raws, used) = parse(&self.pending);
-        let too_large = raws
-            .iter()
-            .map(|raw| raw.payload.len())
-            .chain(self.pending.get(used..).and_then(announced))
-            .find(|length| *length > self.max_payload);
-        if let Some(length) = too_large {
-            self.pending.clear();
-
+        if let Some(length) = self.refused {
             return Err(FrameError::TooLarge {
                 length,
                 max: self.max_payload,
             });
         }
-        let frames = raws
+        self.pending.extend_from_slice(bytes);
+        let (raws, used) = parse(&self.pending);
+        let limit = self.max_payload;
+        let cut = raws.iter().position(|raw| raw.payload.len() > limit);
+        let (kept, oversize) = cut.map_or_else(
+            || {
+                let announced = self
+                    .pending
+                    .get(used..)
+                    .and_then(announced)
+                    .filter(|length| *length > limit);
+
+                (raws.as_slice(), announced)
+            },
+            |at| (raws.get(..at).unwrap_or_default(), raws.get(at).map(|raw| raw.payload.len())),
+        );
+        let frames: Vec<Frame> = kept
             .iter()
             .filter_map(|raw| match raw.tag {
                 TAG_OUTPUT => Some(Frame::Output(raw.payload.to_vec())),
@@ -144,6 +155,15 @@ impl FrameDecoder {
                 _ => None,
             })
             .collect();
+        if let Some(length) = oversize {
+            self.pending.clear();
+            self.refused = Some(length);
+            if frames.is_empty() {
+                return Err(FrameError::TooLarge { length, max: limit });
+            }
+
+            return Ok(frames);
+        }
         self.pending.drain(..used);
 
         Ok(frames)
@@ -200,16 +220,30 @@ mod tests {
     }
 
     #[test]
-    fn an_oversize_header_is_refused_and_the_next_frames_decode() {
+    fn an_oversize_header_ends_the_stream_after_the_frames_before_it() {
+        let mut decoder = FrameDecoder::new(4);
+        let mut bytes = encode(TAG_OUTPUT, b"ok");
+        bytes.extend([TAG_OUTPUT, 0, 0, 0, 8]);
+
+        assert_eq!(decoder.push(&bytes), Ok(vec![Frame::Output(b"ok".to_vec())]));
+        assert_eq!(
+            decoder.push(&encode(TAG_OUTPUT, b"more")),
+            Err(FrameError::TooLarge { length: 8, max: 4 }),
+            "the payload of the refused frame is never read as a header"
+        );
+        assert_eq!(
+            decoder.push(&[]),
+            Err(FrameError::TooLarge { length: 8, max: 4 })
+        );
+    }
+
+    #[test]
+    fn a_lone_oversize_header_is_an_error_at_once() {
         let mut decoder = FrameDecoder::new(4);
 
         assert_eq!(
             decoder.push(&[0, 0, 0, 0, 8]),
             Err(FrameError::TooLarge { length: 8, max: 4 })
-        );
-        assert_eq!(
-            decoder.push(&encode(0, b"ok")),
-            Ok(vec![Frame::Output(b"ok".to_vec())])
         );
     }
 }

@@ -54,12 +54,12 @@ fn unknown_tags_are_skipped_not_fatal() {
 }
 
 #[test]
-fn an_oversized_header_is_refused_and_drops_the_buffer() {
+fn an_oversized_header_ends_the_stream() {
     let mut decoder = FrameDecoder::new(4);
 
     let refused = decoder.push(&wire(0, b"too long"));
     let after = decoder.push(&wire(0, b"ok"));
 
     assert_eq!(refused, Err(FrameError::TooLarge { length: 8, max: 4 }));
-    assert_eq!(after, Ok(vec![Frame::Output(b"ok".to_vec())]));
+    assert_eq!(after, Err(FrameError::TooLarge { length: 8, max: 4 }));
 }
