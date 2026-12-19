@@ -5,6 +5,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 mod batch_run;
+mod button_run;
 mod ci_run;
 mod claims;
 pub mod context_run;

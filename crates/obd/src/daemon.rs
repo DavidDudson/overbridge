@@ -449,8 +449,23 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             refresh(core, &refreshing, req, now).await
         }
         Route::Session(call) => session(core, call, req).await,
+        Route::Press => press(core, req.uri().path().to_owned()).await,
         Route::Proxy => proxy(core, req, now).await,
     }
+}
+
+/// `POST /button/press/<ws>/<repo>/<id>`. Its own task, so a client that goes away does not stop a press that already started.
+async fn press(core: &Arc<Core>, path: String) -> Response<Body> {
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.view()?;
+        Some(crate::button_run::answer(handle, core.events(), &path).await)
+    })
+    .await
+    .ok()
+    .flatten();
+
+    reply(&answered.unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "press aborted" }))))
 }
 
 /// `POST /refresh/prlist/*` read in obd. Its own task, so a client that goes away does not stop the publish that follows the read.
@@ -609,6 +624,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::Top
         | Route::Perf
         | Route::View
+        | Route::Press
         | Route::Session(_)
         | Route::Proxy => reply(&Reply::json(
             404,

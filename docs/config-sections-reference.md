@@ -98,7 +98,7 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.request-timeout` | string (such as 30s) | `"5s"` | How long one read or refresh request to the server may take before it is given up as failed. |
 | `gui-views.reconnect-delay` | string (such as 30s) | `"1s"` | How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`. |
 | `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
-| `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long `overbridge config show` may run when the shell reads the settings and a button's command. |
+| `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
 
 ## gui-chat
 

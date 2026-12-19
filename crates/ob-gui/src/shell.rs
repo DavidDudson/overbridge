@@ -146,7 +146,7 @@ impl Shell {
         cx: &Context<'_, Self>,
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
-        let list = worker::start(None, launch.settings.clone()).map(|link| {
+        let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
         });
@@ -454,7 +454,7 @@ impl Shell {
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
             return;
         }
-        let link = worker::start(Some(&ws), self.settings.clone());
+        let link = worker::start(Some(&ws), &self.settings);
         let host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
         self.top = Some(TopState {
