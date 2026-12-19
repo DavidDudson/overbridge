@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 ob-proto = { path = "../ob-proto" }
 ob-termtext = { path = "../ob-termtext" }
+jiff.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

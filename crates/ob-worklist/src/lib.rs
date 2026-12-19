@@ -5,6 +5,7 @@
 
 mod columns;
 mod filter;
+mod frozen;
 mod look;
 mod rank;
 mod table;
@@ -14,6 +15,7 @@ pub use columns::{
     resort_tickets, row_key,
 };
 pub use filter::{detail_lines, filter_ranked, matches_filter};
+pub use frozen::{FROZEN_CHROME, FrozenRow, FrozenView, age, frozen_rows, render_frozen};
 pub use look::{Glyph, status_glyph, work_animated};
 pub use rank::{Class, Ranked, key_of, rank, row_repos};
 pub use table::{Cell, Column, Kind, SortState, keep_selected, mark_cell, sort_rows, sort_title};

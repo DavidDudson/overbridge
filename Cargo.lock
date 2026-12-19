@@ -5592,6 +5592,7 @@ dependencies = [
 name = "ob-worklist"
 version = "2.0.0"
 dependencies = [
+ "jiff",
  "ob-proto",
  "ob-termtext",
  "pretty_assertions",

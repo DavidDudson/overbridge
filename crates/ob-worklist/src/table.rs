@@ -59,7 +59,7 @@ fn primary(letter: char) -> (u8, u32) {
 
 /// `a.localeCompare(b)`: punctuation, then digits, then letters ignoring case, a lowercase letter before its capital.
 /// Exact for ASCII; other characters fall back to their lowercase code point.
-fn locale_cmp(first: &str, second: &str) -> Ordering {
+pub(crate) fn locale_cmp(first: &str, second: &str) -> Ordering {
     first
         .chars()
         .map(primary)
