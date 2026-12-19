@@ -2,6 +2,7 @@
 //!
 //! The decision is a pure function over a registry of ported commands, so porting a command only adds a registry row.
 
+pub mod action_call;
 pub mod sections;
 
 use std::ffi::OsString;

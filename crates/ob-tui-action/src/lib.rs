@@ -8,6 +8,7 @@
 //! that issue, so the verbs here move over unchanged.
 
 mod config;
+mod propose;
 mod verb;
 mod wire;
 
@@ -22,4 +23,4 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const ROUTE: &str = "/v1/action";
 
 /// Every action the daemon runs, by name. Each frontend feature adds its verbs here.
-pub const VERBS: &[Verb] = &[];
+pub const VERBS: &[Verb] = &[propose::DECIDE];

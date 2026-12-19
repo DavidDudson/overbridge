@@ -37,6 +37,7 @@ ob-explore = { path = "../ob-explore" }
 ob-request-cmd = { path = "../ob-request-cmd" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }
+serde_json.workspace = true
 obd-cmd = { path = "../obd-cmd" }
 rustix.workspace = true
 
@@ -45,7 +46,6 @@ ob-config = { path = "../ob-config" }
 assert_cmd.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
-serde_json.workspace = true
 predicates.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

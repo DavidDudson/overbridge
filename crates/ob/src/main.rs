@@ -460,6 +460,38 @@ fn own_command() -> Vec<String> {
         )
 }
 
+/// Asks the daemon to decide a proposal; false when it cannot take the action or the action is not a verdict.
+fn decide_remote(
+    client: &obd_client::Client,
+    ws: &str,
+    id: u64,
+    rev: u64,
+    action: &ob_propose_ui::Action,
+) -> bool {
+    let (verdict, note) = match action {
+        ob_propose_ui::Action::Approve => ("approve", None),
+        ob_propose_ui::Action::Deny => ("deny", None),
+        ob_propose_ui::Action::Change(text) => ("change", Some(text.as_str())),
+        ob_propose_ui::Action::Edit | ob_propose_ui::Action::None | ob_propose_ui::Action::Quit => {
+            return false;
+        }
+    };
+    let mut args = serde_json::Map::new();
+
+    args.insert("ws".to_owned(), ws.into());
+    args.insert("id".to_owned(), id.into());
+    args.insert("rev".to_owned(), rev.into());
+    args.insert("verdict".to_owned(), verdict.into());
+
+    if let Some(text) = note {
+        args.insert("note".to_owned(), text.into());
+    }
+
+    // the key is what both frontends see: the same decision of the same revision is one action
+    ob::action_call::call(client, "proposal.decide", args, &format!("{ws}:{id}:{rev}:{verdict}"))
+        .is_some()
+}
+
 /// Run `propose-ui` in Rust: the review pane. With `--pane` the process becomes the diff pane again when the review closes.
 fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let env = Env::from_process()?;
@@ -472,14 +504,17 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
         .skip(1)
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+    let deciding = words.first().is_some_and(|word| word == "decide");
     let mut named: Option<String> = None;
     let mut pane = false;
-    let mut rest = words.iter();
+    let mut decision: Vec<String> = Vec::new();
+    let mut rest = words.iter().skip(usize::from(deciding));
 
     while let Some(word) = rest.next() {
         match word.as_str() {
-            "--pane" => pane = true,
+            "--pane" if !deciding => pane = true,
             "--ws" => named = Some(rest.next()?.clone()),
+            other if deciding && !other.starts_with("--ws=") => decision.push(other.to_owned()),
             other => named = Some(other.strip_prefix("--ws=")?.to_owned()),
         }
     }
@@ -500,12 +535,45 @@ fn propose_ui(args: &[std::ffi::OsString]) -> Handled {
     let type_text = |text: &str| ob_propose::type_into(&ws, &mux, text);
     let apply = |dir: &std::path::Path, diff: &str, mode| ob_propose::apply_diff(dir, diff, mode);
 
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+    let remote = |id: u64, rev: u64, action: &ob_propose_ui::Action| {
+        decide_remote(&client, &ws, id, rev, action)
+    };
+
+    if deciding {
+        let edit = |_file: &std::path::Path, _line: u64| None;
+        let deps = ob_propose_ui::ActDeps {
+            meta: &meta,
+            ws: &ws,
+            apply: &apply,
+            edit: &edit,
+            alive: &alive,
+            type_text: &type_text,
+        };
+        let (text, code) = match ob_propose_ui::decide(&deps, &decision) {
+            Ok(status) => (status, 0),
+            Err(why) => (why, 1),
+        };
+
+        // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+        writeln!(std::io::stdout(), "{text}").unwrap_or_default();
+
+        return Some(code);
+    }
+
     ob_propose_ui::review_pane(&ob_propose_ui::Pane {
         meta: &meta,
         ws: &ws,
         apply: &apply,
         alive: &alive,
         type_text: &type_text,
+        remote: &remote,
     });
 
     if pane {

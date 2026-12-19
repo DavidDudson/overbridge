@@ -21,6 +21,25 @@ pub struct Request {
     pub client_id: String,
 }
 
+impl Request {
+    /// A request of the current envelope version.
+    #[must_use]
+    pub fn new(
+        action: &str,
+        args: Map<String, Value>,
+        idempotency_key: &str,
+        client_id: &str,
+    ) -> Self {
+        Self {
+            schema: crate::SCHEMA_VERSION,
+            action: action.to_owned(),
+            args,
+            idempotency_key: idempotency_key.to_owned(),
+            client_id: client_id.to_owned(),
+        }
+    }
+}
+
 /// How an action ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,12 +68,39 @@ pub struct Reply {
     pub error: Option<String>,
 }
 
+impl Reply {
+    /// The reply in an HTTP answer. None for any answer but a 200 with a reply in it: a refusal or an old daemon is the caller's to
+    /// handle by doing the work itself.
+    #[must_use]
+    pub fn from_http(status: u16, body: &str) -> Option<Self> {
+        if status == 200 {
+            serde_json::from_str(body).ok()
+        } else {
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn only_a_200_with_a_reply_is_a_reply() {
+        let body = r#"{"id":"k","status":"done","output":"ok"}"#;
+
+        assert_eq!(
+            (
+                Reply::from_http(200, body).map(|got| got.status),
+                Reply::from_http(404, body),
+                Reply::from_http(200, "nope"),
+            ),
+            (Some(Status::Done), None, None)
+        );
+    }
 
     #[test]
     fn a_request_reads_the_camel_case_envelope() {
