@@ -61,13 +61,23 @@ fn mouse(text: &str) -> Option<(u32, usize, usize, bool, usize)> {
         return None;
     }
 
-    Some((button, col, row, body.get(end..)?.starts_with('m'), end.saturating_add(4)))
+    Some((
+        button,
+        col,
+        row,
+        body.get(end..)?.starts_with('m'),
+        end.saturating_add(4),
+    ))
 }
 
 /// One mouse report as an input: a wheel notch or a left button event; None for any other button.
 fn decode_mouse(button: u32, col: usize, row: usize, released: bool) -> Option<Input> {
     if button == 64 || button == 65 {
-        return Some(Input::Wheel(if button == 64 { -WHEEL_LINES } else { WHEEL_LINES }));
+        return Some(Input::Wheel(if button == 64 {
+            -WHEEL_LINES
+        } else {
+            WHEEL_LINES
+        }));
     }
     let col = col.saturating_sub(1);
     let row = row.saturating_sub(1);
@@ -90,7 +100,10 @@ fn csi_len(text: &str) -> Option<usize> {
     let mut length = 0_usize;
     let mut chars = body.chars().peekable();
 
-    while chars.next_if(|ch| ch.is_ascii_digit() || matches!(ch, ';' | '?')).is_some() {
+    while chars
+        .next_if(|ch| ch.is_ascii_digit() || matches!(ch, ';' | '?'))
+        .is_some()
+    {
         length = length.saturating_add(1);
     }
 
@@ -120,7 +133,9 @@ pub(super) fn decode(data: &str) -> Vec<Input> {
             }
             rest = rest.get(csi_len(rest).unwrap_or(1)..).unwrap_or_default();
         } else {
-            out.push(Input::Key(control_key(ch).map_or_else(|| ch.to_string(), str::to_owned)));
+            out.push(Input::Key(
+                control_key(ch).map_or_else(|| ch.to_string(), str::to_owned),
+            ));
             rest = rest.get(ch.len_utf8()..).unwrap_or_default();
         }
     }

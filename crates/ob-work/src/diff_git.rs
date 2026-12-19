@@ -28,14 +28,21 @@ pub(crate) trait DiffGit {
         false
     }
     /// `input` through delta at `columns` wide; None when delta fails.
-    fn pipe_delta(&self, _dir: &Path, _input: &str, _columns: usize, _side_by_side: bool) -> Option<String> {
+    fn pipe_delta(
+        &self,
+        _dir: &Path,
+        _input: &str,
+        _columns: usize,
+        _side_by_side: bool,
+    ) -> Option<String> {
         None
     }
 }
 
 /// Whether a program is on PATH.
 fn on_path(name: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
 }
 
 /// Delta needs room for side-by-side; below this many columns it is turned off.
@@ -77,11 +84,16 @@ impl DiffGit for Proc {
         std::thread::spawn(move || {
             let mut buf = Vec::new();
 
-            sender.send(pipe.read_to_end(&mut buf).ok().map(|_| buf)).unwrap_or_default();
+            sender
+                .send(pipe.read_to_end(&mut buf).ok().map(|_| buf))
+                .unwrap_or_default();
         });
         let status = ob_spawn::wait_within(&mut child, limit)?;
         // a background process that inherited stdout keeps the pipe open past the child: only the time left is waited
-        let buf = receiver.recv_timeout(limit.saturating_sub(started.elapsed())).ok().flatten()?;
+        let buf = receiver
+            .recv_timeout(limit.saturating_sub(started.elapsed()))
+            .ok()
+            .flatten()?;
 
         status
             .success()
@@ -100,7 +112,13 @@ impl DiffGit for Proc {
         on_path("delta")
     }
 
-    fn pipe_delta(&self, dir: &Path, input: &str, columns: usize, side_by_side: bool) -> Option<String> {
+    fn pipe_delta(
+        &self,
+        dir: &Path,
+        input: &str,
+        columns: usize,
+        side_by_side: bool,
+    ) -> Option<String> {
         use std::io::Write as _;
 
         let mut child = Command::new("delta")
@@ -131,6 +149,7 @@ impl DiffGit for Proc {
         let status = ob_spawn::wait_within(&mut child, DELTA_LIMIT)?;
         let buf = reader.join().ok().flatten()?;
 
-        (writer.join().ok()? && status.success()).then(|| String::from_utf8_lossy(&buf).into_owned())
+        (writer.join().ok()? && status.success())
+            .then(|| String::from_utf8_lossy(&buf).into_owned())
     }
 }

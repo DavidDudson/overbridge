@@ -46,7 +46,10 @@ fn seg_cell(sign: &str, segs: &[Seg], width: usize, color: &str) -> String {
         return format!("{body}{}", " ".repeat(width.saturating_sub(used)));
     }
 
-    format!("{}{color}…{RESET}", clip_ansi(&body, width.saturating_sub(1)))
+    format!(
+        "{}{color}…{RESET}",
+        clip_ansi(&body, width.saturating_sub(1))
+    )
 }
 
 /// Side-by-side rows laid out in the width: the old line on the left, red when removed, the new one on the right, green when added.
@@ -63,11 +66,19 @@ pub(super) fn pair_rows(rows: &[SideRow], width: usize) -> Vec<String> {
             };
             let words = words_of(left.as_ref(), right.as_ref());
             let cell = |side: Option<&SideText>, color: &str| {
-                side.map_or_else(|| " ".repeat(half), |text| colour_cell(&text.text, half, if text.changed { color } else { "" }))
+                side.map_or_else(
+                    || " ".repeat(half),
+                    |text| colour_cell(&text.text, half, if text.changed { color } else { "" }),
+                )
             };
             let (old, new) = words.map_or_else(
                 || (cell(left.as_ref(), RED), cell(right.as_ref(), GREEN)),
-                |pair| (seg_cell("", &pair.old, half, RED), seg_cell("", &pair.new, half, GREEN)),
+                |pair| {
+                    (
+                        seg_cell("", &pair.old, half, RED),
+                        seg_cell("", &pair.new, half, GREEN),
+                    )
+                },
             );
 
             format!("{old}{}{new}", dim(" │ "))
@@ -81,15 +92,32 @@ fn is_change(row: &SideRow) -> bool {
 
 /// One run of changed rows: its removed lines in red, then its added lines in green.
 fn run_lines(run: &[(Option<&SideText>, Option<&SideText>)], width: usize) -> Vec<String> {
-    let words: Vec<Option<WordPair>> = run.iter().map(|(left, right)| words_of(*left, *right)).collect();
+    let words: Vec<Option<WordPair>> = run
+        .iter()
+        .map(|(left, right)| words_of(*left, *right))
+        .collect();
     let line = |sign: &str, text: &SideText, color: &str| {
-        colour_cell(&format!("{sign}{}", text.text), width, if text.changed { color } else { "" })
+        colour_cell(
+            &format!("{sign}{}", text.text),
+            width,
+            if text.changed { color } else { "" },
+        )
     };
     let removed = run.iter().zip(&words).filter_map(|((left, _), pair)| {
-        left.map(|text| pair.as_ref().map_or_else(|| line("-", text, RED), |found| seg_cell("-", &found.old, width, RED)))
+        left.map(|text| {
+            pair.as_ref().map_or_else(
+                || line("-", text, RED),
+                |found| seg_cell("-", &found.old, width, RED),
+            )
+        })
     });
     let added = run.iter().zip(&words).filter_map(|((_, right), pair)| {
-        right.map(|text| pair.as_ref().map_or_else(|| line("+", text, GREEN), |found| seg_cell("+", &found.new, width, GREEN)))
+        right.map(|text| {
+            pair.as_ref().map_or_else(
+                || line("+", text, GREEN),
+                |found| seg_cell("+", &found.new, width, GREEN),
+            )
+        })
     });
 
     removed.chain(added).collect()
@@ -107,7 +135,10 @@ pub(super) fn inline_rows(rows: &[SideRow], width: usize) -> Vec<String> {
         match row {
             SideRow::Note(note) => out.push(dim(&fit(note, width))),
             SideRow::Pair { left, right } if !is_change(row) => {
-                let text = right.as_ref().or(left.as_ref()).map_or("", |side| side.text.as_str());
+                let text = right
+                    .as_ref()
+                    .or(left.as_ref())
+                    .map_or("", |side| side.text.as_str());
 
                 out.push(colour_cell(&format!(" {text}"), width, ""));
             }

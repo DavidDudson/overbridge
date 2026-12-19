@@ -55,9 +55,17 @@ pub(crate) enum Mode {
 fn local_clock(ms: i64) -> String {
     let secs = (ms / 1000).to_string();
     let run = |args: [&str; 3]| {
-        let out = Command::new("date").args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+        let out = Command::new("date")
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
 
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned()).filter(|text| text.len() == 5)
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+            .filter(|text| text.len() == 5)
     };
 
     run(["-d", &format!("@{secs}"), "+%H:%M"])
@@ -97,28 +105,56 @@ fn show(deps: &Deps<'_>, column: Column) {
 }
 
 /// Run `diff pane` or `diff viewer` with `args` (the words after it).
-pub(crate) fn run(env: &Env, git: &dyn DiffGit, mode: Mode, args: &[&str], _io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn DiffGit,
+    mode: Mode,
+    args: &[&str],
+    _io: &mut Io<'_>,
+) -> Exit {
     let Some((flag, pane)) = parse_args(mode, args) else {
         return Exit::Fallback;
     };
     // `--ws` names another workspace than the one the session is in: TypeScript resolves it
-    let Some(ws) = flag.or(env.name.as_deref()).filter(|ws| !ws.is_empty() && !ws.contains('/')) else {
+    let Some(ws) = flag
+        .or(env.name.as_deref())
+        .filter(|ws| !ws.is_empty() && !ws.contains('/'))
+    else {
         return Exit::Fallback;
     };
     let (Some(repos), Ok(layers)) = (repos_of(env, ws), root_layers(env)) else {
         return Exit::Fallback;
     };
 
-    if repos.iter().any(|repo| settings_in(layers.as_ref(), &env.root.join(ws).join(repo), repo).is_none()) {
+    if repos
+        .iter()
+        .any(|repo| settings_in(layers.as_ref(), &env.root.join(ws).join(repo), repo).is_none())
+    {
         return Exit::Fallback;
     }
     if !view::representable(&env.meta(), ws) {
         return Exit::Fallback;
     }
     let cache = std::cell::RefCell::new(HashMap::new());
-    let clock = |ms: i64| cache.borrow_mut().entry(ms).or_insert_with(|| local_clock(ms)).clone();
-    let deps = Deps { env, git, ws, layers: layers.as_ref(), clock: &clock };
-    let column = if mode == Mode::Pane || pane { Column::Tab } else { Column::Overlay };
+    let clock = |ms: i64| {
+        cache
+            .borrow_mut()
+            .entry(ms)
+            .or_insert_with(|| local_clock(ms))
+            .clone()
+    };
+    let deps = Deps {
+        env,
+        git,
+        ws,
+        layers: layers.as_ref(),
+        clock: &clock,
+    };
+    let column = if mode == Mode::Pane || pane {
+        Column::Tab
+    } else {
+        Column::Overlay
+    };
 
     if mode == Mode::Viewer {
         show(&deps, column);

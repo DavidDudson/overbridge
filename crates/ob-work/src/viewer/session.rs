@@ -7,14 +7,20 @@ use std::time::Duration;
 use crate::diff::read_focus;
 use crate::diff_panel::{CLOSED, Event, State, parse, store};
 
-use super::data::{Deps, Doc, LoadedFile, build_doc, empty_message, focused_summary, load_files, visible_files};
+use super::data::{
+    Deps, Doc, LoadedFile, build_doc, empty_message, focused_summary, load_files, visible_files,
+};
 use super::input::{Input, decode};
 use super::panel_data::load_panel;
 use super::select::{Cell, Selection, paint_selection, selected_cols, selected_text, shift_cols};
 use super::step::{
-    Action, Column, Context, Layout, ViewerFile, ViewerState, Widths, footer, jump, list_row, list_top_for, step, summary_lines, widths,
+    Action, Column, Context, Layout, ViewerFile, ViewerState, Widths, footer, jump, list_row,
+    list_top_for, step, summary_lines, widths,
 };
-use super::term::{ENTER_SCREEN, FRAME_END, FRAME_START, LEAVE_SCREEN, RESET, bold, clip_ansi, copy_sequence, dim, fit};
+use super::term::{
+    ENTER_SCREEN, FRAME_END, FRAME_START, LEAVE_SCREEN, RESET, bold, clip_ansi, copy_sequence, dim,
+    fit,
+};
 use super::view::{self, DiffView, Numstat, Switch, header_line};
 
 /// How often the viewer looks at the diff-focus, diff-view and panel files.
@@ -106,13 +112,22 @@ impl<'a, T: Term> Session<'a, T> {
             deps,
             term,
             column,
-            layout: if column == Column::Tab { Layout::Inline } else { Layout::Split },
+            layout: if column == Column::Tab {
+                Layout::Inline
+            } else {
+                Layout::Split
+            },
             view: view::read(&meta, deps.ws).unwrap_or_default(),
             files: Vec::new(),
             doc: Doc::default(),
             summary: Vec::new(),
             failed: Vec::new(),
-            state: ViewerState { sel: 0, top: 0, list_top: 0, summary: false },
+            state: ViewerState {
+                sel: 0,
+                top: 0,
+                list_top: 0,
+                summary: false,
+            },
             last: String::new(),
             seen_seq: read_focus(&meta, deps.ws).map_or(0.0, |(seq, _)| seq),
             recent_at: 0,
@@ -137,14 +152,22 @@ impl<'a, T: Term> Session<'a, T> {
     }
 
     fn read_panel(&self) -> State {
-        std::fs::read_to_string(self.deps.meta().join("diff-panel").join(format!("{}.json", self.deps.ws)))
-            .ok()
-            .and_then(|raw| parse(&raw).ok())
-            .unwrap_or(CLOSED)
+        std::fs::read_to_string(
+            self.deps
+                .meta()
+                .join("diff-panel")
+                .join(format!("{}.json", self.deps.ws)),
+        )
+        .ok()
+        .and_then(|raw| parse(&raw).ok())
+        .unwrap_or(CLOSED)
     }
 
     fn entries(&self) -> Vec<ViewerFile> {
-        self.files.iter().map(|loaded| loaded.entry.clone()).collect()
+        self.files
+            .iter()
+            .map(|loaded| loaded.entry.clone())
+            .collect()
     }
 
     /// Read git again and rebuild the lines; the chosen file stays chosen when it is still there.
@@ -155,20 +178,39 @@ impl<'a, T: Term> Session<'a, T> {
         if self.saved.is_some() {
             return self.load_panel_doc();
         }
-        let chosen = self.files.get(self.state.sel).map(|loaded| loaded.entry.label.clone());
+        let chosen = self
+            .files
+            .get(self.state.sel)
+            .map(|loaded| loaded.entry.label.clone());
         let loaded = load_files(self.deps, &self.view);
         let stats = focused_summary(&loaded.files);
 
         self.failed = loaded.failed;
         self.files = visible_files(loaded.files, &self.view);
-        self.doc = build_doc(self.deps, &self.files, &self.view, self.right_width(), self.layout);
+        self.doc = build_doc(
+            self.deps,
+            &self.files,
+            &self.view,
+            self.right_width(),
+            self.layout,
+        );
         self.summary = summary_lines(&self.entries(), &self.view, &stats, self.deps.clock);
 
         let sel = chosen
-            .and_then(|label| self.files.iter().position(|loaded| loaded.entry.label == label))
+            .and_then(|label| {
+                self.files
+                    .iter()
+                    .position(|loaded| loaded.entry.label == label)
+            })
             .unwrap_or(0);
         let body = self.body();
-        let top = self.doc.starts.get(sel).copied().unwrap_or(0).min(self.doc.lines.len().saturating_sub(body));
+        let top = self
+            .doc
+            .starts
+            .get(sel)
+            .copied()
+            .unwrap_or(0)
+            .min(self.doc.lines.len().saturating_sub(body));
 
         self.state = ViewerState {
             sel,
@@ -184,14 +226,28 @@ impl<'a, T: Term> Session<'a, T> {
             return;
         };
         let panel = load_panel(self.deps, target);
-        let view = DiffView { full: false, ..self.view };
+        let view = DiffView {
+            full: false,
+            ..self.view
+        };
 
         self.panel_title = panel.title;
         self.failed = panel.loaded.failed;
         self.files = panel.loaded.files;
-        self.doc = build_doc(self.deps, &self.files, &view, self.right_width(), self.layout);
+        self.doc = build_doc(
+            self.deps,
+            &self.files,
+            &view,
+            self.right_width(),
+            self.layout,
+        );
         self.summary = Vec::new();
-        self.state = ViewerState { sel: 0, top: 0, list_top: 0, summary: false };
+        self.state = ViewerState {
+            sel: 0,
+            top: 0,
+            list_top: 0,
+            summary: false,
+        };
     }
 
     /// The panel opened (or moved to another target): keep what is shown and show it.
@@ -200,7 +256,11 @@ impl<'a, T: Term> Session<'a, T> {
             self.saved = Some(self.state);
         }
         self.panel = match next {
-            State::Open { target, seq, .. } => State::Open { target, seq, last_input_at: self.term.now_ms() },
+            State::Open { target, seq, .. } => State::Open {
+                target,
+                seq,
+                last_input_at: self.term.now_ms(),
+            },
             closed @ State::Closed { .. } => closed,
         };
         self.load_panel_doc();
@@ -217,7 +277,10 @@ impl<'a, T: Term> Session<'a, T> {
         self.reload();
 
         if let Some(covered) = covered {
-            self.state = ViewerState { list_top: list_top_for(covered.sel, 0, self.body(), self.files.len()), ..covered };
+            self.state = ViewerState {
+                list_top: list_top_for(covered.sel, 0, self.body(), self.files.len()),
+                ..covered
+            };
         }
 
         // an agent's edits meanwhile were held: jump to the newest
@@ -273,7 +336,8 @@ impl<'a, T: Term> Session<'a, T> {
     /// Show the recent path at `from` or the next one that still has a change (`only_this`: that path alone); false when none has.
     fn show_recent(&mut self, from: usize, seek: Seek) -> bool {
         let absolute: Vec<String> = self.files.iter().map(LoadedFile::absolute).collect();
-        let recent = read_focus(&self.deps.meta(), self.deps.ws).map_or_else(Vec::new, |(_, recent)| recent);
+        let recent =
+            read_focus(&self.deps.meta(), self.deps.ws).map_or_else(Vec::new, |(_, recent)| recent);
         let mut at = Some(from);
 
         while let Some(index) = at {
@@ -337,10 +401,21 @@ impl<'a, T: Term> Session<'a, T> {
         if let Some(first) = self.failed.first() {
             return format!("{title} {RED}\u{b7} {first}{RESET}");
         }
-        let (added, removed) = self.files.iter().fold((0_usize, 0_usize), |sum, loaded| (sum.0.saturating_add(loaded.entry.added), sum.1.saturating_add(loaded.entry.removed)));
+        let (added, removed) = self.files.iter().fold((0_usize, 0_usize), |sum, loaded| {
+            (
+                sum.0.saturating_add(loaded.entry.added),
+                sum.1.saturating_add(loaded.entry.removed),
+            )
+        });
         let count = self.files.len();
 
-        format!("{title}{}", dim(&format!(" \u{b7} {count} file{} +{added} \u{2212}{removed}", if count == 1 { "" } else { "s" })))
+        format!(
+            "{title}{}",
+            dim(&format!(
+                " \u{b7} {count} file{} +{added} \u{2212}{removed}",
+                if count == 1 { "" } else { "s" }
+            ))
+        )
     }
 
     fn base_head(&self) -> String {
@@ -349,10 +424,18 @@ impl<'a, T: Term> Session<'a, T> {
         }
 
         if self.files.is_empty() {
-            return self.failed.first().cloned().unwrap_or_else(|| empty_message(self.deps, &self.view));
+            return self
+                .failed
+                .first()
+                .cloned()
+                .unwrap_or_else(|| empty_message(self.deps, &self.view));
         }
         let stat = self.files.iter().fold(Numstat::default(), |sum, loaded| {
-            sum.plus(Numstat { files: 1, added: loaded.entry.added, deleted: loaded.entry.removed })
+            sum.plus(Numstat {
+                files: 1,
+                added: loaded.entry.added,
+                deleted: loaded.entry.removed,
+            })
         });
 
         header_line(&self.view, stat, None, self.deps.clock)
@@ -365,7 +448,10 @@ impl<'a, T: Term> Session<'a, T> {
             Some(first) if !self.files.is_empty() => {
                 let count = self.failed.len();
 
-                format!("{base} {RED}\u{b7} {count} repo{} failed: {first}{RESET}", if count > 1 { "s" } else { "" })
+                format!(
+                    "{base} {RED}\u{b7} {count} repo{} failed: {first}{RESET}",
+                    if count > 1 { "s" } else { "" }
+                )
             }
             _ => base,
         }
@@ -380,7 +466,11 @@ impl<'a, T: Term> Session<'a, T> {
         let cell = if row == 0 {
             bold(&fit(&format!(" Files ({})", self.files.len()), list))
         } else if let Some(loaded) = self.files.get(at) {
-            list_row(&loaded.entry, at == self.state.sel && !self.state.summary, list)
+            list_row(
+                &loaded.entry,
+                at == self.state.sel && !self.state.summary,
+                list,
+            )
         } else {
             " ".repeat(list)
         };
@@ -391,8 +481,16 @@ impl<'a, T: Term> Session<'a, T> {
     fn draw(&mut self) {
         let (cols, rows) = self.size;
         let Widths { list, right } = widths(cols, self.layout);
-        let shown = if self.state.summary { &self.summary } else { &self.doc.lines };
-        let offset = if self.layout == Layout::Split { list.saturating_add(1) } else { 0 };
+        let shown = if self.state.summary {
+            &self.summary
+        } else {
+            &self.doc.lines
+        };
+        let offset = if self.layout == Layout::Split {
+            list.saturating_add(1)
+        } else {
+            0
+        };
         let mut out = String::from(FRAME_START);
         let mut drawn = Vec::new();
 
@@ -400,7 +498,10 @@ impl<'a, T: Term> Session<'a, T> {
             let text = if row == 0 {
                 self.head()
             } else {
-                shown.get(self.state.top.saturating_add(row).saturating_sub(1)).cloned().unwrap_or_default()
+                shown
+                    .get(self.state.top.saturating_add(row).saturating_sub(1))
+                    .cloned()
+                    .unwrap_or_default()
             };
             let clipped = clip_ansi(&text, right);
             let cell = selected_cols(self.selection.as_ref(), row).map_or_else(
@@ -412,13 +513,23 @@ impl<'a, T: Term> Session<'a, T> {
                 },
             );
 
-            write!(out, "\u{1b}[{};1H{}{cell}\u{1b}[K", row.saturating_add(1), self.list_cell(row, list)).unwrap_or_default();
+            write!(
+                out,
+                "\u{1b}[{};1H{}{cell}\u{1b}[K",
+                row.saturating_add(1),
+                self.list_cell(row, list)
+            )
+            .unwrap_or_default();
             drawn.push(clipped);
         }
         self.drawn = drawn;
 
         let foot = if self.note.is_empty() {
-            if self.saved.is_some() { PANEL_FOOTER.to_owned() } else { footer(&self.view, self.state.summary, self.column) }
+            if self.saved.is_some() {
+                PANEL_FOOTER.to_owned()
+            } else {
+                footer(&self.view, self.state.summary, self.column)
+            }
         } else {
             self.note.clone()
         };
@@ -438,7 +549,13 @@ impl<'a, T: Term> Session<'a, T> {
         let Some(selection) = self.selection.filter(|_| self.dragging) else {
             return;
         };
-        let next = Selection { from: selection.from, to: Cell { col: offset.max(col), row } };
+        let next = Selection {
+            from: selection.from,
+            to: Cell {
+                col: offset.max(col),
+                row,
+            },
+        };
 
         self.selection = Some(next);
 
@@ -446,7 +563,11 @@ impl<'a, T: Term> Session<'a, T> {
             return;
         }
         self.dragging = false;
-        let text = if next.from == next.to { String::new() } else { selected_text(&self.drawn, &next, offset) };
+        let text = if next.from == next.to {
+            String::new()
+        } else {
+            selected_text(&self.drawn, &next, offset)
+        };
 
         if text.is_empty() {
             self.selection = None;
@@ -456,7 +577,10 @@ impl<'a, T: Term> Session<'a, T> {
         self.term.write(&copy_sequence(&text));
         let count = text.chars().count();
 
-        self.note = format!(" copied {count} character{}", if count == 1 { "" } else { "s" });
+        self.note = format!(
+            " copied {count} character{}",
+            if count == 1 { "" } else { "s" }
+        );
     }
 
     /// The action of an input on the diff itself. True when the viewer quit.
@@ -476,7 +600,11 @@ impl<'a, T: Term> Session<'a, T> {
                 let next = self.view.toggled(match switch {
                     Action::Mode => Switch::Mode,
                     Action::Scope => Switch::Scope,
-                    Action::Context | Action::Quit | Action::Refresh | Action::Older | Action::Newer => Switch::Context,
+                    Action::Context
+                    | Action::Quit
+                    | Action::Refresh
+                    | Action::Older
+                    | Action::Newer => Switch::Context,
                 });
 
                 if view::write(&self.deps.meta(), self.deps.ws, &next) {
@@ -510,7 +638,11 @@ impl<'a, T: Term> Session<'a, T> {
 
     /// One decoded input. True when the viewer closed and the rest of the batch is moot.
     fn handle(&mut self, input: &Input) -> bool {
-        let offset = if self.layout == Layout::Split { widths(self.size.0, self.layout).list.saturating_add(1) } else { 0 };
+        let offset = if self.layout == Layout::Split {
+            widths(self.size.0, self.layout).list.saturating_add(1)
+        } else {
+            0
+        };
 
         match input {
             Input::Drag { col, row } | Input::Release { col, row } => {
@@ -519,7 +651,10 @@ impl<'a, T: Term> Session<'a, T> {
                 return false;
             }
             Input::Click { col, row } if *col >= offset => {
-                let at = Cell { col: *col, row: *row };
+                let at = Cell {
+                    col: *col,
+                    row: *row,
+                };
 
                 self.note.clear();
                 self.selection = Some(Selection { from: at, to: at });
