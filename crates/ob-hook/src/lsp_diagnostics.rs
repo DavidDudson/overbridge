@@ -3,8 +3,7 @@
 //!
 //! It never blocks and stays silent when nothing is known: the nudge is off, the host marker (`<meta>/lsp/<ws>.json`) does not
 //! list the language as ready, the host does not answer within [`BOUND_MS`], or the file has no errors. The host is a port
-//! ([`Host`]); until the obd host exists the hook runs with [`NoHost`], which answers nothing, so the rule is inert and costs a
-//! marker read. rust-analyzer reports errors on code that compiles, so the text says so and `overbridge check` stays the gate;
+//! ([`Host`]); the hook's is [`DaemonHost`], the obd route `POST /lsp/diagnostics`, and it only runs for a workspace that opted in. rust-analyzer reports errors on code that compiles, so the text says so and `overbridge check` stays the gate;
 //! the next check judges every shown set (`lsp_rules::check_finished`) and the verdicts feed the false-positive count.
 
 use std::path::Path;
@@ -42,13 +41,42 @@ pub(crate) trait Host {
     fn diagnostics(&self, path: &str, bound_ms: u64) -> Option<Fresh>;
 }
 
-/// No host is running: every ask goes unanswered.
-pub(crate) struct NoHost;
+/// The daemon's `POST /lsp/diagnostics`, reached through a port that posts a body with a time limit and returns the answer's
+/// text when the daemon says 200.
+pub(crate) struct DaemonHost<'a>(pub &'a dyn Fn(&str, u64) -> Option<String>);
 
-impl Host for NoHost {
-    fn diagnostics(&self, _path: &str, _bound_ms: u64) -> Option<Fresh> {
-        None
+impl Host for DaemonHost<'_> {
+    fn diagnostics(&self, path: &str, bound_ms: u64) -> Option<Fresh> {
+        let body = serde_json::json!({"file": path, "waitMs": bound_ms}).to_string();
+
+        fresh_of(&(self.0)(&body, bound_ms)?)
     }
+}
+
+/// The errors in the daemon's answer, when it is a ready one.
+fn fresh_of(text: &str) -> Option<Fresh> {
+    let answer: Value = serde_json::from_str(text).ok()?;
+
+    if answer.get("state").and_then(Value::as_str) != Some("ready") {
+        return None;
+    }
+
+    let errors = answer
+        .get("errors")?
+        .as_array()?
+        .iter()
+        .filter_map(|item| {
+            Some(Diagnostic {
+                line: u32::try_from(item.get("line")?.as_u64()?).ok()?,
+                message: item.get("message")?.as_str()?.to_owned(),
+            })
+        })
+        .collect();
+
+    Some(Fresh {
+        errors,
+        age_ms: answer.get("ageMs")?.as_u64()?,
+    })
 }
 
 /// The file an Edit, Write or `MultiEdit` call changed, with its language, when it is Rust or TypeScript.
@@ -64,6 +92,11 @@ fn edited(input: &Value) -> Option<(&str, &'static str)> {
     let lang = lang_of(path);
 
     (!lang.is_empty()).then_some((path, lang))
+}
+
+/// Whether the call is an edit of a Rust or TypeScript file, which the rule answers.
+pub(crate) fn is_code_edit(input: &Value) -> bool {
+    edited(input).is_some()
 }
 
 fn context(path: &str, fresh: &Fresh) -> String {
@@ -232,9 +265,53 @@ mod tests {
             );
         }
         assert_eq!(
-            diagnostics_advice(&edit("/w/a.rs"), ready.path(), "ws", 1, &NoHost),
+            diagnostics_advice(
+                &edit("/w/a.rs"),
+                ready.path(),
+                "ws",
+                1,
+                &DaemonHost(&|_, _| None)
+            ),
             None
         );
+    }
+
+    #[test]
+    fn the_daemons_answer_becomes_errors_only_when_ready() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let ask = |body: &str, bound: u64| {
+            asked.borrow_mut().push((body.to_owned(), bound));
+            Some(
+                json!({"state": "ready", "total": 1, "ageMs": 12,
+                    "errors": [{"line": 7, "message": "mismatched types"}]})
+                .to_string(),
+            )
+        };
+
+        assert_eq!(
+            DaemonHost(&ask).diagnostics("/w/a.rs", 300),
+            Some(Fresh {
+                errors: vec![Diagnostic {
+                    line: 7,
+                    message: "mismatched types".into()
+                }],
+                age_ms: 12
+            })
+        );
+        assert_eq!(
+            asked.into_inner(),
+            [(r#"{"file":"/w/a.rs","waitMs":300}"#.to_owned(), 300)]
+        );
+        for silent in [
+            None,
+            Some(json!({"state": "not-ready"}).to_string()),
+            Some("not json".to_owned()),
+        ] {
+            assert_eq!(
+                DaemonHost(&|_, _| silent.clone()).diagnostics("/w/a.rs", 300),
+                None
+            );
+        }
     }
 
     #[test]
