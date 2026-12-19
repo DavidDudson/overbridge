@@ -40,6 +40,11 @@ impl Controller {
         self.workspaces.cycle_tab(forward);
     }
 
+    /// Focus the tab at `index` (0-based).
+    pub(crate) fn goto_tab(&mut self, index: usize) {
+        self.workspaces.focus_tab(index);
+    }
+
     pub(crate) const fn palette(&self) -> Option<&Palette> {
         self.palette.as_ref()
     }
