@@ -68,7 +68,7 @@ fn parse(args: &[&str]) -> Option<Ask> {
 }
 
 /// Whether `ws` is a workspace in the state file (TypeScript fails for one that is not).
-fn in_state(env: &Env, ws: &str) -> bool {
+pub(crate) fn in_state(env: &Env, ws: &str) -> bool {
     std::fs::read_to_string(env.meta().join("state.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())

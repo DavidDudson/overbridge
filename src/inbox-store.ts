@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { appendEvent, EMPTY_INBOX, type InboxEvent, type InboxFile, isCategory, markRead, PRIORITY, unread, withoutOldRead } from "./inbox";
+import { EMPTY_INBOX, type InboxEvent, type InboxFile, isCategory, PRIORITY } from "./inbox";
 import { metaDir } from "./paths";
 import { withLock, writeJsonAtomic } from "./progress-facts";
 import { isNumber, isRecord, isString, type Json } from "./util";
@@ -62,17 +62,4 @@ export function updateInbox(ws: string, fn: (file: InboxFile) => InboxFile, meta
       rmSync(inboxPath(ws, meta), { force: true });
     }
   });
-}
-
-export const pushEvent = (ws: string, event: InboxEvent, meta?: string): boolean => updateInbox(ws, (f) => appendEvent(f, event), meta);
-
-/** The unread events, most urgent first; they are marked read unless `peek`. */
-export function takeUnread(ws: string, nowMs: number, peek: boolean, meta?: string): InboxEvent[] {
-  const events = unread(readInbox(ws, meta));
-
-  if (!peek && events.length) {
-    updateInbox(ws, (f) => withoutOldRead(markRead(f, events.map((e) => e.id), nowMs), nowMs), meta);
-  }
-
-  return events;
 }

@@ -92,14 +92,3 @@ export const withoutOldRead = (file: InboxFile, nowMs: number): InboxFile => ({
 export const patchEvent = (file: InboxFile, id: string, patch: Partial<InboxEvent>): InboxFile => ({
   events: file.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
 });
-
-export function renderEvents(events: readonly InboxEvent[]): string {
-  return events
-    .map((e) => {
-      const body = e.body.trim() ? `\n${e.body.trimEnd()}` : "";
-      const report = e.reportPath ? `\nfull output: ${e.reportPath}` : "";
-
-      return `[${e.category}] ${e.summary}${body}${report}`;
-    })
-    .join("\n\n");
-}

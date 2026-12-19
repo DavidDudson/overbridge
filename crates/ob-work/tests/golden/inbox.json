@@ -1,0 +1,254 @@
+[
+ {
+  "args": [
+   "read"
+  ],
+  "now": 1000,
+  "lines": [
+   "inbox: nothing unread"
+  ],
+  "error": null,
+  "w1": null,
+  "other": null
+ },
+ {
+  "args": [
+   "read",
+   "--json"
+  ],
+  "now": 1000,
+  "lines": [
+   "[]"
+  ],
+  "error": null,
+  "w1": null,
+  "other": null
+ },
+ {
+  "args": [
+   "push",
+   "--category",
+   "info",
+   "--summary",
+   "later",
+   "--id",
+   "i1"
+  ],
+  "now": 2000,
+  "lines": [
+   "inbox: pushed info (priority 6) to w1"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "push",
+   "--category",
+   "conflict",
+   "--summary",
+   "main moved",
+   "--body",
+   "files a.ts\nb.ts\n",
+   "--id",
+   "c1"
+  ],
+  "now": 3000,
+  "lines": [
+   "inbox: pushed conflict (priority 0) to w1"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "push",
+   "--category",
+   "ci-failure",
+   "--summary",
+   "tests red",
+   "--id",
+   "f1"
+  ],
+  "now": 2500,
+  "lines": [
+   "inbox: pushed ci-failure (priority 1) to w1"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "push",
+   "--category",
+   "info",
+   "--summary",
+   "dup ignored",
+   "--id",
+   "i1"
+  ],
+  "now": 4000,
+  "lines": [
+   "inbox: pushed info (priority 6) to w1"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "push",
+   "--category",
+   "check-result",
+   "--summary",
+   "default id"
+  ],
+  "now": 5000,
+  "lines": [
+   "inbox: pushed check-result (priority 3) to w1"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read",
+   "--peek"
+  ],
+  "now": 6000,
+  "lines": [
+   "[conflict] main moved\nfiles a.ts\nb.ts\n\n[ci-failure] tests red\n\n[check-result] default id\n\n[info] later"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read",
+   "--peek",
+   "--json"
+  ],
+  "now": 6000,
+  "lines": [
+   "[{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\"},{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"}]"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read",
+   "--ws",
+   "other"
+  ],
+  "now": 7000,
+  "lines": [
+   "inbox: nothing unread"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\"},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\"},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\"},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\"}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read"
+  ],
+  "now": 7000,
+  "lines": [
+   "[conflict] main moved\nfiles a.ts\nb.ts\n\n[ci-failure] tests red\n\n[check-result] default id\n\n[info] later"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read"
+  ],
+  "now": 8000,
+  "lines": [
+   "inbox: nothing unread"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read",
+   "--json"
+  ],
+  "now": 8000,
+  "lines": [
+   "[]"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "frob"
+  ],
+  "now": 9000,
+  "lines": [],
+  "error": "usage: overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read",
+   "--nope"
+  ],
+  "now": 9000,
+  "lines": [],
+  "error": "usage: overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "push",
+   "--category",
+   "bogus",
+   "--summary",
+   "x"
+  ],
+  "now": 9000,
+  "lines": [],
+  "error": "usage: overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "push",
+   "--category",
+   "conflict"
+  ],
+  "now": 9000,
+  "lines": [],
+  "error": "usage: overbridge inbox read [--peek] [--json] [--ws name]\n       overbridge inbox push --category <conflict|ci-failure|review-feedback|check-result|next-stack|info> --summary <text> [--body <text>] [--id <id>] [--ws name]",
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ },
+ {
+  "args": [
+   "read"
+  ],
+  "now": 86409001,
+  "lines": [
+   "inbox: nothing unread"
+  ],
+  "error": null,
+  "w1": "{\"events\":[{\"id\":\"i1\",\"category\":\"info\",\"priority\":6,\"atMs\":2000,\"summary\":\"later\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"c1\",\"category\":\"conflict\",\"priority\":0,\"atMs\":3000,\"summary\":\"main moved\",\"body\":\"files a.ts\\nb.ts\\n\",\"readAtMs\":7000},{\"id\":\"f1\",\"category\":\"ci-failure\",\"priority\":1,\"atMs\":2500,\"summary\":\"tests red\",\"body\":\"\",\"readAtMs\":7000},{\"id\":\"check-result:5000\",\"category\":\"check-result\",\"priority\":3,\"atMs\":5000,\"summary\":\"default id\",\"body\":\"\",\"readAtMs\":7000}]}\n",
+  "other": null
+ }
+]

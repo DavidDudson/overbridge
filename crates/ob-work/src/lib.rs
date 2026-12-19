@@ -31,6 +31,7 @@ mod diff_toggle;
 mod explore_sync;
 mod gh;
 mod git;
+mod inbox;
 mod item;
 mod lsp;
 mod phase;
@@ -84,6 +85,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "resolve"],
     &["whoami"],
     &["phase"],
+    &["inbox"],
     &["ahead"],
     &["prereqs"],
     &["skill"],
@@ -249,6 +251,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
         ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
+        ["inbox", rest @ ..] => inbox::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs", ..] => match skill::Host::from_process() {
             Some(host) => skill::prereqs(&host, io),
@@ -284,6 +287,7 @@ mod tests {
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
+                "inbox",
                 "decorators",
                 "silence",
                 "widths",
