@@ -12,7 +12,7 @@ use ob_termtext::{Color, bold, cell, colorize, dim, fit, inverse, text_width};
 use crate::Io;
 use crate::decide::deny_shown;
 use crate::outcome::EXIT_REFUSED;
-use crate::reply::Facts;
+use crate::reply::{DaemonDecision, Facts};
 use crate::run::{self, Decision};
 use crate::store::{Record, Status, list_requests, read_request};
 use crate::view::{age_text, describe_request, escape_arg, short_id};
@@ -370,9 +370,47 @@ fn outcome_words(result: &crate::store::Finished) -> String {
     }
 }
 
+/// The footer line for a decision the daemon carried out: its first line of output says how it went.
+fn daemon_words(action: &Action, permission: bool, done: &DaemonDecision) -> String {
+    let first = done.text.lines().next().unwrap_or_default();
+
+    match (action, done.ok, permission) {
+        (Action::Deny { .. }, true, true) => "declined: the agent is told to carry on with other work".to_owned(),
+        (Action::Deny { .. }, true, false) => "denied: the agent is told and the same command is blocked for an hour (a sudo request is only cleared)".to_owned(),
+        (Action::Deny { .. }, false, true) => format!("not declined: {first}"),
+        (Action::Deny { .. }, false, false) => format!("not denied: {first}"),
+        (Action::Approve { .. }, true, true) => "allowed once: the agent's tool call goes ahead".to_owned(),
+        (Action::Approve { .. }, true, false) => format!("ran: {first}; the output went to the agent"),
+        (Action::Approve { .. }, false, true) => format!("not allowed: {first}"),
+        (Action::Approve { .. }, false, false) => format!("not run: {first}"),
+    }
+}
+
+/// The decision handed to the daemon, bound to the digest the user read; None when there is no daemon to take it.
+fn via_daemon(action: &Action, permission: bool, facts: &Facts<'_>) -> Option<String> {
+    let remote = facts.remote?;
+    let verdict = match action {
+        Action::Deny { .. } => "deny",
+        Action::Approve {
+            scope: Scope::Once, ..
+        } => "approve",
+        Action::Approve {
+            scope: Scope::Workspace,
+            ..
+        } => "workspace",
+    };
+    let done = remote(verdict, action.id(), action.digest())?;
+
+    Some(daemon_words(action, permission, &done))
+}
+
 /// Carry out a confirmed decision and say how it went in one line.
 fn decide(action: &Action, facts: &Facts<'_>) -> String {
     let permission = read_request(facts.meta, action.id()).is_some_and(|record| record.permission);
+
+    if let Some(words) = via_daemon(action, permission, facts) {
+        return words;
+    }
 
     match action {
         Action::Deny { id, digest } => match deny_shown(id, digest, facts, (facts.now)()) {

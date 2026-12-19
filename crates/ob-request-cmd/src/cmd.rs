@@ -153,6 +153,7 @@ fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, 
         "revoke" => revoke_command(args, facts, now),
         "deny" => Ok(crate::decide::deny(args, facts, now)),
         "approve" => Ok(crate::decide::approve(args, facts, now)),
+        "decide" => Ok(crate::decide::decide_shown(args, facts, now)),
         _ => Ok(reply(1, &[USER_USAGE])),
     }
 }

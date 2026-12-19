@@ -27,6 +27,7 @@ fn ask(rig: &Rig, ctx: &RunCtx<'_>, ws: Option<&str>, args: &[&str]) -> Option<(
         admin: false,
         confirm: None,
         runner: ctx,
+        remote: None,
     };
 
     submit(&strings(args), &facts)

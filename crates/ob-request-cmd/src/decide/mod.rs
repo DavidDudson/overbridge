@@ -10,6 +10,9 @@ use crate::run::{self, Decision};
 use crate::store::{Record, Status, StoreError, audit, find_by_prefix, read_request, transition};
 use crate::view::{describe_request, short_id};
 
+#[cfg(test)]
+mod tests;
+
 /// Why a request could not be denied.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DenyError {
@@ -101,6 +104,33 @@ pub(crate) fn approve(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
         Ok(ran) => outcome_reply(&ran, (facts.now)()),
         Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
     }
+}
+
+/// `decide <approve|workspace|deny> <id> <digest>`: a decision the user already confirmed in a pane, made without a terminal. The id is the whole
+/// id and the digest is what they were shown, so a request that changed since is neither run nor denied. Two of these for one request settle it
+/// once: the second finds it decided.
+pub(crate) fn decide_shown(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
+    let [verdict, id, digest] = args else {
+        return reply(1, &[USER_USAGE]);
+    };
+    let scope = match verdict.as_str() {
+        "approve" => Some(Decision::Once),
+        "workspace" => Some(Decision::Workspace),
+        "deny" => None,
+        _ => return reply(1, &[USER_USAGE]),
+    };
+
+    let denied = || {
+        deny_shown(id, digest, facts, now)
+            .map(|()| reply(0, &["denied"]))
+            .map_err(|reason| reason.to_string())
+    };
+    let settled = scope.map_or_else(denied, |scope| {
+        run::approve(id, scope, digest, facts.runner, facts.now)
+            .map(|ran| outcome_reply(&ran, (facts.now)()))
+    });
+
+    settled.unwrap_or_else(|reason| reply_owned(1, &[format!("overbridge request: {reason}")]))
 }
 
 /// The request is denied and the denial recorded.

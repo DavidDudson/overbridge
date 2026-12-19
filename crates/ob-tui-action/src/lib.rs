@@ -9,6 +9,7 @@
 
 mod config;
 mod propose;
+mod request;
 mod verb;
 mod wire;
 
@@ -23,4 +24,4 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const ROUTE: &str = "/v1/action";
 
 /// Every action the daemon runs, by name. Each frontend feature adds its verbs here.
-pub const VERBS: &[Verb] = &[propose::DECIDE];
+pub const VERBS: &[Verb] = &[propose::DECIDE, request::APPROVE, request::DENY];

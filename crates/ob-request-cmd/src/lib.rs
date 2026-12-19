@@ -25,6 +25,8 @@ mod redact;
 #[cfg(test)]
 mod replay;
 mod reply;
+
+pub use reply::{DaemonDecision, Remote};
 mod run;
 mod store;
 mod submit;
@@ -138,6 +140,7 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> i32 {
 /// Build the facts a command reads (the root config's `request` block, the clock, the runner) and hand them to `body`.
 fn with_facts<T>(
     env: &Env,
+    remote: Option<Remote<'_>>,
     body: impl FnOnce(&reply::Facts<'_>) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
     let meta = env.meta();
@@ -228,6 +231,7 @@ fn with_facts<T>(
         admin: is_admin(&meta, ws.as_deref()),
         confirm: std::io::stdin().is_terminal().then_some(confirm),
         runner: &runner,
+        remote,
     };
     body(&facts)
 }
@@ -235,7 +239,7 @@ fn with_facts<T>(
 fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, CommandError> {
     let args = words.get(1..).unwrap_or_default();
 
-    with_facts(env, |facts| {
+    with_facts(env, None, |facts| {
         let reply = cmd::route(args, facts)?;
 
         if !reply.text.is_empty() {
@@ -253,9 +257,10 @@ fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, Comman
     })
 }
 
-/// Run `overbridge requests`: the inbox pane, over the same facts as the commands. The exit code.
-pub fn requests_pane(env: &Env, io: &mut Io<'_>) -> i32 {
-    match with_facts(env, |facts| Ok(pane::run(facts, io))) {
+/// Run `overbridge requests`: the inbox pane, over the same facts as the commands. A decision goes to `remote` when there is one and it can
+/// take it. The exit code.
+pub fn requests_pane(env: &Env, remote: Option<Remote<'_>>, io: &mut Io<'_>) -> i32 {
+    match with_facts(env, remote, |facts| Ok(pane::run(facts, io))) {
         Ok(code) => code,
         Err(message) => {
             // a closed stderr cannot be reported anywhere

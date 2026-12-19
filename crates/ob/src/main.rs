@@ -252,8 +252,18 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
         out: &mut stdout,
         err: &mut stderr,
     };
+    let client = obd_client::Client::from_env(
+        |key| std::env::var(key).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    );
+    let remote = |verdict: &str, id: &str, digest: &str| {
+        ob::action_call::decide_request(&client, verdict, id, digest)
+    };
     let code = if words.first().is_some_and(|word| word == "requests") {
-        ob_request_cmd::requests_pane(&env, &mut io)
+        ob_request_cmd::requests_pane(&env, Some(&remote), &mut io)
     } else {
         ob_request_cmd::run(&env, &words, &mut io)
     };

@@ -46,4 +46,19 @@ pub(crate) struct Facts<'a> {
     pub(crate) confirm: Option<&'a dyn Fn(&str) -> bool>,
     /// What running a request reads and spawns.
     pub(crate) runner: &'a crate::run::RunCtx<'a>,
+    /// Hands a decision the user confirmed (verdict, whole id, digest) to the daemon; None when the daemon cannot take it and the pane
+    /// decides itself.
+    pub(crate) remote: Option<Remote<'a>>,
 }
+
+/// How the daemon ended a decision: whether it worked and what it printed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DaemonDecision {
+    /// The command exited 0.
+    pub ok: bool,
+    /// What it printed, or why it failed.
+    pub text: String,
+}
+
+/// Asks the daemon to decide a request: verdict (`approve`, `workspace` or `deny`), whole id, digest.
+pub type Remote<'a> = &'a dyn Fn(&str, &str, &str) -> Option<DaemonDecision>;

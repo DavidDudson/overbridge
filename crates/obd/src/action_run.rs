@@ -57,6 +57,8 @@ impl Runner for ChildRunner {
         command
             .args(&plan.argv)
             .env("OVERBRIDGE_ROOT", &self.root)
+            // an action is the user's, asked from a pane they confirmed it in; a daemon started under an agent must not make it the agent's
+            .env_remove("CLAUDECODE")
             .envs(plan.env.iter().map(|(key, value)| (key, value)))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())

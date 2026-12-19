@@ -159,6 +159,7 @@ fn every_recorded_command_prints_what_typescript_printed() {
             admin: flag("admin", false),
             confirm: flag("interactive", false).then_some(confirm),
             runner: &runner,
+            remote: None,
         };
         let reply =
             route(&words(&case["args"]), &facts).unwrap_or_else(|err| panic!("{name}: {err}"));
