@@ -288,11 +288,17 @@ pub struct Decision {
 
 /// Records `decision` on proposal `id`.
 ///
+/// A proposal that is not pending is already settled: it is returned as it is, so a second decision (the GUI and the TUI
+/// answering at once) cannot undo the first and the caller reads the settled status from the batch.
+///
 /// # Errors
 ///
 /// No such proposal.
 pub fn decide(batch: &Batch, id: u64, decision: &Decision) -> Result<Batch, ModelError> {
     map_one(batch, id, |proposal| {
+        if proposal.status != Status::Pending {
+            return Ok(proposal.clone());
+        }
         let failed = decision.error.as_deref().filter(|text| !text.is_empty());
         let mut next = ChangeProposal {
             status: if failed.is_some() {
