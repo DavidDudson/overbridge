@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 ob-gui-api = { path = "../ob-gui-api" }
 ob-gui-views = { path = "../ob-gui-views" }
+ob-section = { path = "../ob-section" }
+schemars.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
