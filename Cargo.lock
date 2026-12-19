@@ -4603,6 +4603,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-guardprop",
+ "ob-gui-chat",
  "ob-gui-views",
  "ob-history-native",
  "ob-job",
