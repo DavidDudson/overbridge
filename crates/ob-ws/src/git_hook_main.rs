@@ -35,7 +35,10 @@ impl GitHookHost for Process {
         let repo = repo_of(&self.root, top);
         let config =
             load_config_file(&top.join("overbridge.yml"), repo.as_deref(), &layers, None).ok()?;
-        let skip = config.pointer("/preCommit/skip")?.as_bool()?;
+        let skip = config
+            .pointer("/preCommit/skip")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
         let run = config
             .pointer("/preCommit/run")
             .and_then(serde_json::Value::as_str)

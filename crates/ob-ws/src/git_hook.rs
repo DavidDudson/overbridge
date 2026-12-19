@@ -58,7 +58,7 @@ pub(crate) fn run_git_hook(args: &[String], site: &GitHookSite, host: &dyn GitHo
         return 0;
     };
 
-    if dir == resolve(Path::new("/"), Path::new(ours)) {
+    if dir == resolve(&site.cwd, Path::new(ours)) {
         return 0;
     }
     let top = git(&site.cwd, &["rev-parse", "--show-toplevel"])
@@ -273,6 +273,28 @@ mod tests {
                 3,
                 vec!["overbridge: the push stopped because the pre-commit tools (`lint-staged --diff={base}...HEAD`) failed; fix the cause, commit, and push again".to_owned()],
                 vec![words(&["overbridge", "check", "--pre-commit"])]
+            )
+        );
+    }
+
+    #[test]
+    fn a_push_outside_a_workspace_runs_only_the_repo_hook() {
+        let (dir, fake) = repo(&[
+            ("pre-commit", "#!/bin/sh\nlint-staged\n"),
+            ("pre-push", "#!/bin/sh\n"),
+        ]);
+        let mut human = site(dir.path());
+        human.in_workspace = false;
+
+        let code = run_git_hook(&words(&["--dir", "/ours", "pre-push"]), &human, &fake);
+
+        assert_eq!(
+            (code, fake.ran.take()),
+            (
+                0,
+                vec![vec![
+                    dir.path().join(".git/hooks/pre-push").display().to_string()
+                ]]
             )
         );
     }
