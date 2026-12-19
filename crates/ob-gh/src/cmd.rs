@@ -1,4 +1,4 @@
-//! `overbridge gh`: bulk, cached GitHub reads (port of `src/gh-bulk-cmd.ts`). Each subcommand is one request to the server, which
+//! `overbridge gh`: bulk, cached GitHub reads. Each subcommand is one request to the server, which
 //! answers from its shared cache or one GraphQL call. Pure over [`GhDeps`]: the server, the directory and stdio are injected.
 
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-//! What the automated reviewers (Copilot, `CodeRabbit`) have done on a PR (port of `src/reviewers.ts`): the status of each, and
+//! What the automated reviewers (Copilot, `CodeRabbit`) have done on a PR: the status of each, and
 //! the unresolved review threads each opened. Logins match as JavaScript's `/copilot/i` does, by ASCII case only.
 
 use std::sync::LazyLock;

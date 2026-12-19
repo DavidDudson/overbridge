@@ -1,4 +1,4 @@
-//! When each PR's CI first went green (port of `src/pr-green.ts`).
+//! When each PR's CI first went green.
 //!
 //! The PR batch already reads every claimed PR's checks, so it notes the moment here with no new call: the newest check's
 //! `completedAt` once every check on the head commit has passed (the observation time when GitHub gave none). Only the

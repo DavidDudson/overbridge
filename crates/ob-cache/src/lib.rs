@@ -1,5 +1,5 @@
 //! The server's cache: single flight per key, TTL, stale-while-revalidate, cached errors with backoff and a global
-//! limit on fetches in flight. A port of `src/server-cache.ts`.
+//! limit on fetches in flight..
 //!
 //! Runtime-free: the crate depends on `std` alone. A flight is a shared future that every waiter polls
 //! cooperatively, so no task is spawned and any executor can drive it. The clock is injected, so tests need no timers.

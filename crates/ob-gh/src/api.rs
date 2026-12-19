@@ -1,4 +1,4 @@
-//! What `overbridge gh` asks the server (`POST /gh/read`) and what comes back (port of `src/gh-bulk-api.ts`), plus the
+//! What `overbridge gh` asks the server (`POST /gh/read`) and what comes back, plus the
 //! `/gh/read` and `/gh/invalidate` handlers. Both are pure over the store: the HTTP layer only carries bodies and queries.
 
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-//! The GUI file watch in obd (port of `src/gui-watch-run.ts` and `src/gui-keys.ts`).
+//! The GUI file watch in obd.
 //!
 //! It watches the meta dir's folders and publishes the view keys a write changes (`changed` frames), so the GUI reads a view when
 //! it moves instead of polling. `keys_for_change` and `KeyBatch` are pure; on Linux a thread reads inotify (the `rustix` wrapper,

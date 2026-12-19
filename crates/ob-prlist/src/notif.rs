@@ -1,4 +1,4 @@
-//! The notification probe's judge and state (port of `src/notif-probe.ts` and `src/notif-state.ts`): a free read of whether anything
+//! The notification probe's judge and state: a free read of whether anything
 //! moved on the PRs you follow. `GET /notifications` with `If-None-Match` and `If-Modified-Since`; a 304 costs no GraphQL points
 //! (it is REST budget). Pure over a [`RestReply`]; the callers keep their old full read as the fallback for every outcome that is
 //! not a clear answer. The state is the `<meta>/notif-probe.json` the TypeScript server reads and writes too.

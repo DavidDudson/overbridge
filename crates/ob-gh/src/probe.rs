@@ -1,4 +1,4 @@
-//! The one-point PR list probe (port of `src/prlist-probe.ts`): a cheap read of each listed PR's URL, update time and CI
+//! The one-point PR list probe: a cheap read of each listed PR's URL, update time and CI
 //! state, so a refresh skips the costly full read while the list is unchanged. The searches are the ones the full read runs
 //! (`searchQuery` in `src/prs-refresh.ts`, `searchString` in `src/review-batch.ts`).
 
