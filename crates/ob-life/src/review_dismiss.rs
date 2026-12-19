@@ -9,8 +9,7 @@ use crate::state::update_state;
 use crate::{Begin, BeginIo, Io, Landing, begin_removal, worker_spawner};
 
 const USAGE: &str = "usage: overbridge review dismiss [--ws <name>]";
-const USER_ONLY: &str =
-    "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude";
+const USER_ONLY: &str = "posting, approving and dismissing a review are the user's: run this from a terminal outside Claude";
 const NAMELESS: &str = "name a review environment with --ws <name>";
 
 /// The key a review request goes by in `reviewDismissed`: the lower-cased `owner/name` and the PR number.
@@ -22,7 +21,10 @@ fn review_key(slug: &str, pr: i64) -> String {
 fn key_of(state: &Value, ws: &str) -> Option<String> {
     let review = state.get("workspaces")?.get(ws)?.get("review")?;
 
-    Some(review_key(review.get("slug")?.as_str()?, review.get("pr")?.as_i64()?))
+    Some(review_key(
+        review.get("slug")?.as_str()?,
+        review.get("pr")?.as_i64()?,
+    ))
 }
 
 /// `state` with `key` among its dismissed requests, once.
@@ -62,7 +64,10 @@ fn dismiss(env: &Env, words: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
         .map_err(|unreadable| Failure::say(format!("state.json: {unreadable}")))?
         .unwrap_or(Value::Null);
     let key = key_of(&state, &name).ok_or_else(|| Failure::say(NAMELESS))?;
-    let own = vec![std::env::current_exe().map_or_else(|_gone| "ob".to_owned(), |path| path.display().to_string())];
+    let own = vec![
+        std::env::current_exe()
+            .map_or_else(|_gone| "ob".to_owned(), |path| path.display().to_string()),
+    ];
     let spawn = worker_spawner(env, own);
     let begun = begin_removal(
         env,
