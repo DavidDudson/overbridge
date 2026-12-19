@@ -7,6 +7,7 @@ use gpui::{
     Task, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
+use ob_browser::{Backing, SlotAction};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
 use ob_gui_diff_gpui::Effect;
 use ob_gui_views::TopView;
@@ -404,6 +405,14 @@ impl Shell {
         match self.controller.press(&key, keystroke.key_char.as_deref()) {
             Outcome::Idle => {}
             Outcome::Quit => cx.quit(),
+            Outcome::Slot(action) => {
+                let shown = match action {
+                    SlotAction::ShowDiff => "diff",
+                    SlotAction::ShowBrowser(Backing::Window) => "browser window",
+                    SlotAction::ShowBrowser(Backing::Screencast) => "browser screencast",
+                };
+                writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
+            }
             Outcome::Press(button) => self.press_button(&button),
         }
         self.sync_top(cx);

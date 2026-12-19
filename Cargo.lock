@@ -4864,6 +4864,7 @@ dependencies = [
  "async-channel",
  "gpui",
  "gpui_platform",
+ "ob-browser",
  "ob-diff",
  "ob-gui-api",
  "ob-gui-diff-gpui",
