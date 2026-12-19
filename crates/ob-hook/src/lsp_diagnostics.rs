@@ -1,4 +1,4 @@
-//! The post-edit diagnostics rule (`docs/lsp-system.md` section 4c, rule 3): after an Edit, Write or `MultiEdit` of a Rust or
+//! The post-edit diagnostics rule: after an Edit, Write or `MultiEdit` of a Rust or
 //! TypeScript file, ask the language-server host for that file's errors and add them as context, labelled as the server's view.
 //!
 //! It never blocks and stays silent when nothing is known: the nudge is off, the host marker (`<meta>/lsp/<ws>.json`) does not

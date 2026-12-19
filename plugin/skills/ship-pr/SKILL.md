@@ -132,6 +132,7 @@ The steps above own the rest (panel before push, drafts, template, gaps in chat 
 - End commits and PR bodies with the session's attribution lines only; never invent one. Commit with the user's git identity.
 - Don't name a personal skill, agent or review tool in a PR body or title; describe outcomes, not tooling. Don't mention manual testing.
 - Write the body for the reviewer, about the change, not the process: what changed, why, where to look and what proves it, in the fewest words. No first person, author checklist or narrated investigation ("I first thought", "turned out to be", "worth flagging"). Don't revise a claim in place: publish the correct one and delete the wrong one, and after review feedback or a red build rewrite the affected section as though it were always correct. Cut anything that would not change a reviewer's decision (verbatim changelogs, which local check caught what, how the work went).
+- Don't add or keep a spike doc, decision record, ADR, architecture note or migration note in the diff; `just lint` rejects new files under `docs/`. Put the outcome in the issue or epic and the binding rule in `.agents/rules`.
 - Don't commit a screenshot, paste an empty or `null` attachment URL into a body, or drive an SSO or MFA login yourself.
 - The final summary names every check known to be failing, or says CI is left to the watch.
 

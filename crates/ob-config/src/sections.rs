@@ -1,8 +1,6 @@
 //! Config sections: layering, provenance, validation and rendering over the sections `ob-section` describes.
 //!
-//! This module knows no concrete section: the `ob` binary hands it the list. Design:
-//! `docs/decisions/config-per-crate.md`.
-
+//! This module knows no concrete section: the `ob` binary hands it the list.
 use std::collections::BTreeMap;
 use std::fmt;
 

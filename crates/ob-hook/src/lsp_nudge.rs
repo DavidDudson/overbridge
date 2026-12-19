@@ -1,4 +1,4 @@
-//! After-the-call advice for the language-server rules in `docs/lsp-system.md` section 4c: "symbol-grep" (a text search aimed at a
+//! After-the-call advice for the language-server rules: "symbol-grep" (a text search aimed at a
 //! Rust or TypeScript symbol, from Bash, the REPL's dollar-template form or the Grep tool) and "whole-file-read" (a whole read of a long Rust or
 //! TypeScript file, from Read or `cat`).
 //!

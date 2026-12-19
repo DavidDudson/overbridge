@@ -1,4 +1,4 @@
-//! The workspace state machine (decision record: `docs/decisions/workspace-state.md`).
+//! The workspace state machine.
 //!
 //! A workspace is the product of orthogonal regions that each hold exactly one state: the agent, the local phase, CI, review,
 //! merge and watch, plus a set of pending items for the user. [`step()`] is the pure transition function over an [`Event`];
