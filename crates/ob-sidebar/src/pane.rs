@@ -120,7 +120,7 @@ fn is_key(input: &Input, wanted: &str) -> bool {
 }
 
 impl Pane {
-    /// What the row under the limits shows.
+    /// The footer row shown under the list.
     #[must_use]
     pub const fn footer(&self) -> &Footer {
         &self.footer
@@ -160,6 +160,10 @@ impl Pane {
         matches!(self.footer, Footer::Busy { .. })
     }
 
+    fn drop_pending(&mut self) {
+        self.pending.clear();
+    }
+
     fn hold(&mut self, digit: &str) {
         digit.clone_into(&mut self.pending);
     }
@@ -181,7 +185,7 @@ impl Pane {
     pub fn commit(&mut self, scene: &Scene<'_>, focused: Option<&str>, host: &mut dyn PaneHost) {
         let target = commit_digit(&self.pending, scene.list, scene.own, focused);
 
-        self.hold("");
+        self.drop_pending();
 
         if let Some(entry) = target.and_then(|index| scene.list.get(index)) {
             host.visit(&entry.tab);
@@ -195,13 +199,13 @@ impl Pane {
 
         if let Footer::Prompt { prompt } = self.footer.clone() {
             self.prompt_takes(&prompt, inputs.get(at..).unwrap_or_default(), scene, host);
-            self.hold("");
+            self.drop_pending();
 
             return Feed::Stop;
         }
 
         if self.footer_takes(input) {
-            self.hold("");
+            self.drop_pending();
 
             return Feed::Next;
         }
@@ -282,7 +286,7 @@ impl Pane {
             return false;
         }
 
-        self.hold("");
+        self.drop_pending();
 
         if let HelpStep::Scroll(delta) = step {
             self.help.offset = scroll_help(self.help.offset, delta, self.help.lines, self.help.rows);
@@ -309,7 +313,7 @@ impl Pane {
             return false;
         };
 
-        self.hold("");
+        self.drop_pending();
         self.footer = footer;
 
         true
@@ -323,7 +327,7 @@ impl Pane {
             return false;
         }
 
-        self.hold("");
+        self.drop_pending();
 
         match key {
             NEXT_KEY => host.go_next(),
@@ -336,7 +340,8 @@ impl Pane {
             GROUP_KEY => host.cycle_group(),
             FOCUS_KEY => host.toggle_focus(),
             LAYOUT_KEY => host.toggle_layout(),
-            _ => self.toggle_expanded(),
+            EXPAND_KEY => self.toggle_expanded(),
+            _ => {}
         }
 
         true

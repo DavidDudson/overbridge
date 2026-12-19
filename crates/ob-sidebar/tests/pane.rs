@@ -10,6 +10,8 @@ mod cases {
         calls: Vec<String>,
         waiting: bool,
         orchestration: bool,
+        bound_key: Option<String>,
+        binding_busy: bool,
     }
 
     impl TabHost for Recorder {
@@ -73,14 +75,16 @@ mod cases {
         fn run_start(&mut self, repo: &str, id: &str) {
             self.calls.push(format!("start {repo} {id}"));
         }
-        fn binding_press(&mut self, _key: &str) -> Option<Footer> {
-            None
+        fn binding_press(&mut self, key: &str) -> Option<Footer> {
+            self.calls.push(format!("binding {key}"));
+            (self.bound_key.as_deref() == Some(key)).then(|| Footer::Note { message: "bound".to_owned() })
         }
         fn binding_feed(&mut self, _inputs: &[Input]) -> Footer {
+            self.calls.push("binding feed".to_owned());
             Footer::Idle
         }
         fn binding_busy(&self) -> bool {
-            false
+            self.binding_busy
         }
     }
 
@@ -130,7 +134,7 @@ mod cases {
     }
 
     #[test]
-    fn the_kill_key_needs_two_presses_in_a_row_within_five_seconds() {
+    fn the_kill_key_needs_two_presses_in_a_row_and_disarms_on_other_keys() {
         let (mut pane, mut host) = (Pane::default(), Recorder::default());
 
         run(&mut pane, &mut host, &keys("d"), 1000.0);
@@ -149,7 +153,7 @@ mod cases {
         run(&mut pane, &mut host, &[Input::Click { col: 3, row: 3 }], 0.0);
         run(&mut pane, &mut host, &keys("l"), 0.0);
 
-        assert_eq!(host.calls, ["visit w2", "click w3", "travel Forward"]);
+        assert_eq!(host.calls, ["binding 2", "visit w2", "click w3", "binding l", "travel Forward"]);
     }
 
     #[test]
@@ -172,5 +176,68 @@ mod cases {
         run(&mut pane, &mut host, &keys("z"), 0.0);
         assert_eq!(host.calls, ["freeze"]);
         assert!(matches!(pane.footer(), Footer::Busy { id, .. } if id == "w1"));
+        }
+
+    #[test]
+    fn a_kill_after_the_window_arms_again_and_busy_or_orchestration_refuse() {
+        let (mut pane, mut host) = (Pane::default(), Recorder::default());
+
+        run(&mut pane, &mut host, &keys("d"), 1000.0);
+        run(&mut pane, &mut host, &keys("d"), 7000.0);
+        assert_eq!(host.calls, Vec::<String>::new(), "the second press came too late");
+
+        host.orchestration = true;
+        run(&mut pane, &mut host, &keys("d"), 8000.0);
+        assert!(matches!(pane.footer(), Footer::Error { message } if message.contains("orchestration tab")));
+        assert_eq!(host.calls, Vec::<String>::new());
+    }
+
+    #[test]
+    fn review_with_proposals_waiting_spawns_and_freeze_refuses_an_orchestration_tab() {
+        let (mut pane, mut host) = (Pane::default(), Recorder { waiting: true, ..Recorder::default() });
+
+        run(&mut pane, &mut host, &keys("R"), 0.0);
+        assert_eq!(host.calls, ["review"]);
+
+        host.orchestration = true;
+        run(&mut pane, &mut host, &keys("z"), 0.0);
+        assert!(matches!(pane.footer(), Footer::Error { message } if message.contains("can be frozen")));
+        assert_eq!(host.calls, ["review"]);
+    }
+
+    #[test]
+    fn a_held_digit_commits_to_its_workspace_only_while_this_tab_is_focused() {
+        let list: Vec<Entry> = (1..=12).map(|number| entry(&format!("w{number}"))).collect();
+        let heights = [1; 12];
+        let scene = Scene { list: &list, own: "w3", height: 24, layout: ListLayout { offset: 0, heights: &heights, rows: 20, pinned: 0 }, holds: &[], now_ms: 0.0 };
+        let (mut pane, mut host) = (Pane::default(), Recorder::default());
+
+        pane.on_chunk(&keys("1"), &scene, &mut host);
+        assert_eq!(pane.pending(), "1", "a second digit could still make 10 to 12");
+        pane.commit(&scene, Some("w2"), &mut host);
+        assert_eq!(pane.pending(), "");
+        assert_eq!(host.calls, ["binding 1"], "another tab has focus, so nothing is visited");
+
+        pane.on_chunk(&keys("1"), &scene, &mut host);
+        pane.commit(&scene, Some("w3"), &mut host);
+        assert_eq!(host.calls.last().map(String::as_str), Some("visit w1"));
+    }
+
+    #[test]
+    fn a_binding_takes_its_key_a_busy_footer_defers_and_a_binding_prompt_gets_the_chunk() {
+        let (mut pane, mut host) = (Pane::default(), Recorder { bound_key: Some("x".to_owned()), ..Recorder::default() });
+
+        run(&mut pane, &mut host, &keys("x"), 0.0);
+        assert_eq!(pane.footer(), &Footer::Note { message: "bound".to_owned() });
+        assert_eq!(host.calls, ["binding x"]);
+
+        pane.show(Footer::Busy { id: "w1".to_owned(), verb: None });
+        host.calls.clear();
+        run(&mut pane, &mut host, &keys("x"), 0.0);
+        assert!(!host.calls.contains(&"binding x".to_owned()), "a busy footer keeps the key from a binding");
+
+        pane.show(Footer::Prompt { prompt: Prompt { binding: Some("x".to_owned()), ..Prompt::default() } });
+        run(&mut pane, &mut host, &keys("a b"), 0.0);
+        assert_eq!(host.calls.last().map(String::as_str), Some("binding feed"));
     }
 }
