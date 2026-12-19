@@ -14,7 +14,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::lsp_nudge::lang_of;
-use crate::lsp_rules::{Hit, Tuning, WHOLE_FILE_READ, refuse_once};
+use crate::lsp_rules::{Hit, Tuning, WHOLE_FILE_READ, opted_in, refuse_once};
 use crate::util::str_field;
 
 /// The promotion marker is trusted this long.
@@ -90,7 +90,8 @@ pub(crate) fn refusal(
     now: u64,
     tuning: Tuning,
 ) -> Option<String> {
-    if str_field(input, "tool_name") != Some("Read")
+    if !opted_in(meta, ws)
+        || str_field(input, "tool_name") != Some("Read")
         || str_field(input, "agent_id").is_some_and(|id| !id.is_empty())
     {
         return None;
@@ -147,6 +148,8 @@ mod tests {
         fs::write(dir.path().join("lsp-promotion.json"), marker.to_string()).unwrap();
         fs::create_dir_all(dir.path().join("lsp")).unwrap();
         fs::write(dir.path().join("lsp/ws.json"), ready.to_string()).unwrap();
+        fs::create_dir_all(dir.path().join("lsp-optin")).unwrap();
+        fs::write(dir.path().join("lsp-optin/ws"), "").unwrap();
 
         Setup {
             file: file.to_string_lossy().into_owned(),
@@ -217,6 +220,15 @@ mod tests {
             (
                 "server not ready",
                 setup(400, &active(), &json!({"ready": []})),
+                json!({}),
+            ),
+            (
+                "not opted in",
+                {
+                    let env = setup(400, &active(), &ready);
+                    fs::remove_file(env.dir.path().join("lsp-optin/ws")).unwrap();
+                    env
+                },
                 json!({}),
             ),
             ("short file", setup(50, &active(), &ready), json!({})),

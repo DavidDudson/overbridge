@@ -41,19 +41,19 @@ import { CHECKS_POLL_MS, createChecksController } from "./checks-run";
 import { ChecksMode } from "./checks";
 import { COMMAND_KINDS, criteriaOf, filterCommands, filterNote, initialFilter, nextKind, nextThreshold } from "./call-filter";
 
-export { rankedRepos, WINDOWS };
+export { rankedRepos };
 
 /** How long the hooks view keeps what it read from the hook timing files. */
 const HOOKS_MAX_AGE_MS = 10_000;
 const HUMAN_MAX_AGE_MS = 10_000;
 
 /** What a row is: one workspace, or one repo (its check runs from every workspace). */
-export type Grouping = "workspace" | "repo";
+type Grouping = "workspace" | "repo";
 
-export const PERF_REFRESH_MS = 5_000;
+const PERF_REFRESH_MS = 5_000;
 
 /** How often the process view samples while it is on screen: htop's pace, not the server's. */
-export const PROCS_REFRESH_MS = 2_000;
+const PROCS_REFRESH_MS = 2_000;
 
 /** Workspaces with the most time first; those with no recorded time go last. */
 export function ranked(list: readonly WorkspaceSummary[]): WorkspaceSummary[] {
@@ -85,7 +85,7 @@ export const REPO_COLUMNS: readonly Column<RepoSummary>[] = [
 ];
 
 /** Where the selected workspace's waiting went: blocked on the user (and why), idle, away, and its calls per turn. */
-export function waitsLine(s: Summary): string {
+function waitsLine(s: Summary): string {
   const blocked = `blocked ${duration(s.blockedMs)} (permission ${duration(s.permissionMs)} ${s.permissions}×, questions ${duration(s.questionMs)} ${s.questions}×)`;
   const away = s.awayMs > 0 ? `  away ${duration(s.awayMs)} (over 30m, not idle)` : "";
 
@@ -93,7 +93,7 @@ export function waitsLine(s: Summary): string {
 }
 
 /** The selected workspace's tokens: input, output, cache, hit rate and context. */
-export function tokensLine(s: Summary): string {
+function tokensLine(s: Summary): string {
   const t = s.tokens;
   const hit = cacheHitRate(t);
 
@@ -101,7 +101,7 @@ export function tokensLine(s: Summary): string {
 }
 
 /** The selected workspace's cost, compactions and subagents on one line. */
-export function extraLine(s: Summary): string {
+function extraLine(s: Summary): string {
   const parts: string[] = [];
 
   if (s.cost.priced + s.cost.unpriced > 0) parts.push(`cost ${costLabel(s.cost)}`);
@@ -267,7 +267,7 @@ export function renderRepos(list: readonly RepoSummary[], selected: number, view
 
 
 /** The rows on screen, tagged with what they are, so the renderer needs no cast. */
-export type PerfList =
+type PerfList =
   | { kind: "repo"; rows: readonly RepoSummary[] }
   | { kind: "workspace"; rows: readonly WorkspaceSummary[] }
   | { kind: "commands"; rows: readonly CommandRow[] }

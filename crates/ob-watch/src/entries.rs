@@ -591,6 +591,7 @@ mod tests {
             agent: None,
             launch: None,
             zero_comments: None,
+            lsp: None,
             extra: ob_proto::Extra::new(),
         };
         assert_eq!(
@@ -628,6 +629,7 @@ mod tests {
             agent: None,
             launch: None,
             zero_comments: None,
+            lsp: None,
             extra: ob_proto::Extra::new(),
         };
         state.workspaces.insert("w".into(), watching);

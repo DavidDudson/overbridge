@@ -3,7 +3,9 @@
 
 use ob_checkq::config::CheckqSection;
 use ob_cli::{Registry, SectionInfo};
+use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
+use ob_lsp::config::LspSection;
 use ob_state::StateSection;
 
 /// Every section, in the order `config show` prints them.
@@ -12,7 +14,9 @@ pub fn all() -> Vec<SectionInfo> {
     vec![
         SectionInfo::of::<CheckqSection>(),
         SectionInfo::of::<LifeSection>(),
+        SectionInfo::of::<LspSection>(),
         SectionInfo::of::<StateSection>(),
+        SectionInfo::of::<GuiViewsSection>(),
     ]
 }
 

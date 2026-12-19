@@ -1,0 +1,26 @@
+[package]
+name = "ob-propose-ui"
+description = "The propose review pane: keys, screen and tty loop (src/change-proposal-ui.ts, -act.ts, -run.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_propose_ui"
+
+[dependencies]
+ob-propose = { path = "../ob-propose" }
+regex.workspace = true
+rustix.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

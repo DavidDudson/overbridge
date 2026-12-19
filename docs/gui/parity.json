@@ -9,15 +9,15 @@
   {
     "id": "terminal",
     "surface": "Agent terminal of each workspace",
-    "status": "missing",
-    "note": "No terminal pane crate is on main, so the window cannot host an agent session.",
+    "status": "partial",
+    "note": "The Claude pane of the opened tab runs on ptyd and takes the keyboard (Alt-Escape returns to the list); the keystroke-to-paint budget, idle CPU with 17 sessions, and the Wayland, X11 and macOS runs are unmeasured.",
     "blocking": true
   },
   {
     "id": "top",
     "surface": "Top panel: lineage, PRs and buttons",
-    "status": "partial",
-    "note": "Configured buttons reach the palette; the lineage and PR rows are not drawn.",
+    "status": "done",
+    "note": "The pane draws the lineage (item and PR lines), the configured buttons, the filter and the worklist; hosted in the shell behind Alt-T (crates/ob-gui/src/top_view.rs, top_host.rs).",
     "blocking": true
   },
   {
@@ -37,9 +37,9 @@
   {
     "id": "diff",
     "surface": "Diff panel",
-    "status": "missing",
-    "note": "ob-gui-diff exists; it is not mounted in the window.",
-    "blocking": true
+    "status": "partial",
+    "note": "Alt-D mounts the diff pane over git diff HEAD; hunk stage, revert, syntax highlighting and open-in-editor are not wired.",
+    "blocking": false
   },
   {
     "id": "keys",

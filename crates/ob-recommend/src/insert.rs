@@ -27,7 +27,7 @@ fn indent_of(line: &str) -> &str {
         .unwrap_or_default()
 }
 
-fn line_of(row: &Row) -> usize {
+pub(crate) fn line_of(row: &Row) -> usize {
     usize::try_from(row.proposal.line.unwrap_or_default()).unwrap_or_default()
 }
 

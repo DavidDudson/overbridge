@@ -1,0 +1,298 @@
+//! The terminal panes of the window: one `ptyd` session per opened workspace, started on first use.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use gpui::{AnyElement, App, FocusHandle};
+use ob_gui_api::Pane as _;
+use ob_terminal::{
+    ClientConfig, EditorSetup, PtydClient, SpawnRequest, editor_argv, editor_request,
+};
+use ob_terminal_gpui::{PaneConfig, PaneKind, TerminalPane, editor_session_id, session_id};
+
+const COLUMNS: u16 = 80;
+const ROWS: u16 = 24;
+
+/// What a workspace's pane is: a live terminal, or why there is none.
+enum Slot {
+    Live(Box<TerminalPane>),
+    Failed(String),
+}
+
+/// The root `ptyd` and the workspaces live under: `OVERBRIDGE_ROOT`, else `~/workspaces`.
+pub(crate) fn root_from(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
+    lookup("OVERBRIDGE_ROOT")
+        .filter(|root| !root.is_empty())
+        .map_or_else(
+            || PathBuf::from(lookup("HOME").unwrap_or_default()).join("workspaces"),
+            PathBuf::from,
+        )
+}
+
+/// The daemon's socket under `root`.
+fn socket(root: &Path) -> PathBuf {
+    root.join(".overbridge").join("ptyd.sock")
+}
+
+/// The line that opens the agent's session in the real `claude` TUI, from the workspace's `origin.json`; none when the
+/// file names no session or an id with anything but letters, digits, `-` and `_`, which a shell must never see.
+fn resume_line(origin: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(origin).ok()?;
+    let session = value.get("session")?.as_str()?;
+    let plain = !session.is_empty()
+        && session
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_');
+    plain.then(|| format!("claude --resume {session}"))
+}
+
+/// The program a pane of `kind` runs.
+fn argv(kind: PaneKind) -> Vec<String> {
+    match kind {
+        PaneKind::Claude | PaneKind::Editor => vec!["claude".to_owned()],
+        PaneKind::Shell => vec![std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned())],
+    }
+}
+
+/// Splits `path[:line]` into the file and the line; a suffix that is not a number belongs to the file name.
+pub(crate) fn split_target(text: &str) -> (PathBuf, Option<u32>) {
+    text.rsplit_once(':')
+        .and_then(|(file, line)| Some((file, line.parse().ok()?)))
+        .map_or_else(
+            || (PathBuf::from(text), None),
+            |(file, line)| (PathBuf::from(file), Some(line)),
+        )
+}
+
+/// Whether a program called `name` sits in a folder of `path`.
+fn on_path(name: &str, path: &str) -> bool {
+    std::env::split_paths(path).any(|folder| folder.join(name).is_file())
+}
+
+/// The request that starts a pane of `kind` in the workspace folder `cwd`.
+fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
+    SpawnRequest {
+        argv: argv(kind),
+        env: [("TERM".to_owned(), "xterm-256color".to_owned())].into(),
+        cwd,
+        columns: COLUMNS,
+        rows: ROWS,
+    }
+}
+
+pub(crate) struct Terminals {
+    client: PtydClient,
+    root: PathBuf,
+    slots: BTreeMap<String, Slot>,
+}
+
+impl Terminals {
+    pub(crate) fn new(root: PathBuf) -> Self {
+        Self {
+            client: PtydClient::new(socket(&root), ClientConfig::default()),
+            root,
+            slots: BTreeMap::new(),
+        }
+    }
+
+    /// Attach to the `workspace` pane of `kind`, starting it when it is not running; the failure stays as the
+    /// pane's message, so the window says why instead of staying blank.
+    pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
+        let id = session_id(workspace, kind);
+        let cwd = self.root.join(workspace);
+        self.start(id, kind, &request(kind, cwd), cx);
+    }
+
+    /// Open `file` at `line` in an editor pane of `workspace` and return its session id. One editor runs per
+    /// file: asking again for the same file returns the editor still running.
+    pub(crate) fn open_editor(
+        &mut self,
+        workspace: &str,
+        (file, line): (&Path, Option<u32>),
+        cx: &mut App,
+    ) -> String {
+        let id = editor_session_id(workspace, file);
+        if self.slots.contains_key(&id) {
+            return id;
+        }
+        let path = std::env::var("PATH").unwrap_or_default();
+        let setup = EditorSetup::helix(
+            on_path("hx", &path),
+            std::env::var("VISUAL").ok(),
+            std::env::var("EDITOR").ok(),
+        );
+        match editor_argv(&setup, file, line) {
+            Ok(argv) => {
+                let request = editor_request(argv, self.root.join(workspace), COLUMNS, ROWS);
+                self.start(id.clone(), PaneKind::Editor, &request, cx);
+            }
+            Err(error) => {
+                self.slots
+                    .insert(id.clone(), Slot::Failed(error.to_string()));
+            }
+        }
+        id
+    }
+
+    fn start(&mut self, id: String, kind: PaneKind, request: &SpawnRequest, cx: &mut App) {
+        if self.slots.contains_key(&id) {
+            return;
+        }
+        let slot = match TerminalPane::open(
+            self.client.clone(),
+            (&id, kind),
+            request,
+            PaneConfig::default(),
+            cx,
+        ) {
+            Ok(pane) => Slot::Live(Box::new(pane)),
+            Err(error) => Slot::Failed(error.to_string()),
+        };
+        self.slots.insert(id, slot);
+    }
+
+    /// Whether the session `id` has ended or never started: an editor pane closes then.
+    pub(crate) fn is_over(&self, id: &str) -> bool {
+        match self.slots.get(id) {
+            Some(Slot::Live(pane)) => pane.has_exited(),
+            Some(Slot::Failed(_)) | None => false,
+        }
+    }
+
+    /// The message of a pane that failed to start, removing it so the tab keeps its own pane.
+    pub(crate) fn take_failure(&mut self, id: &str) -> Option<String> {
+        match self.slots.remove(id)? {
+            Slot::Failed(message) => Some(message),
+            live @ Slot::Live(_) => {
+                self.slots.insert(id.to_owned(), live);
+                None
+            }
+        }
+    }
+
+    /// Forget the session `id`, so asking for it again starts it anew.
+    pub(crate) fn close(&mut self, id: &str) {
+        self.slots.remove(id);
+    }
+
+    /// Type the resume line for the workspace's agent session into its shell pane, without Enter, so the user sees it
+    /// first. Says why when there is no shell pane or no session on record.
+    pub(crate) fn resume_in_shell(&self, workspace: &str) -> Result<(), String> {
+        let Some(Slot::Live(pane)) = self.slots.get(&session_id(workspace, PaneKind::Shell)) else {
+            return Err("no shell pane".to_owned());
+        };
+        let origin = self
+            .root
+            .join(".overbridge")
+            .join("agent")
+            .join(format!("{workspace}.origin.json"));
+        let text = std::fs::read_to_string(&origin)
+            .map_err(|error| format!("{}: {error}", origin.display()))?;
+        let line = resume_line(&text).ok_or_else(|| "no session recorded yet".to_owned())?;
+        pane.paste(&line);
+        Ok(())
+    }
+
+    /// The focus handle of the pane, when it is live.
+    pub(crate) fn focus_handle(&self, id: &str, cx: &App) -> Option<FocusHandle> {
+        match self.slots.get(id)? {
+            Slot::Live(pane) => Some(pane.focus_handle(cx)),
+            Slot::Failed(_) => None,
+        }
+    }
+
+    /// The pane's view, or the reason it has none. The pane returned is the one on screen: every other pane is told it
+    /// is hidden, so it stops sending frames to the window.
+    pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
+        for (other, slot) in &self.slots {
+            if let Slot::Live(pane) = slot {
+                pane.set_visible(other == id);
+            }
+        }
+        match self.slots.get_mut(id) {
+            Some(Slot::Live(pane)) => Ok(pane.view()),
+            Some(Slot::Failed(message)) => Err(message.clone()),
+            None => Err("not started".to_owned()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn the_resume_line_needs_a_plain_session_id() {
+        let cases = [
+            (
+                r#"{"turn":"t","session":"3f2a-91_b"}"#,
+                Some("claude --resume 3f2a-91_b"),
+            ),
+            (r#"{"turn":"t"}"#, None),
+            (r#"{"session":""}"#, None),
+            (r#"{"session":"x; rm -rf ~"}"#, None),
+            (r#"{"session":7}"#, None),
+            ("not json", None),
+        ];
+        for (origin, expect) in cases {
+            assert_eq!(resume_line(origin).as_deref(), expect, "{origin}");
+        }
+    }
+
+    #[test]
+    fn the_root_is_the_variable_else_the_workspaces_folder_of_home() {
+        let cases = [
+            (vec![("OVERBRIDGE_ROOT", "/r")], "/r"),
+            (
+                vec![("OVERBRIDGE_ROOT", ""), ("HOME", "/h")],
+                "/h/workspaces",
+            ),
+            (vec![("HOME", "/h")], "/h/workspaces"),
+        ];
+        for (vars, expect) in cases {
+            let lookup = |name: &str| {
+                vars.iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| (*value).to_owned())
+            };
+            assert_eq!(root_from(lookup), PathBuf::from(expect), "{vars:?}");
+        }
+    }
+
+    #[test]
+    fn the_socket_sits_under_the_dot_overbridge_folder() {
+        assert_eq!(
+            socket(Path::new("/r")),
+            PathBuf::from("/r/.overbridge/ptyd.sock")
+        );
+    }
+
+    #[test]
+    fn a_target_splits_into_file_and_line() {
+        let cases = [
+            ("src/a.rs:42", ("src/a.rs", Some(42))),
+            ("src/a.rs", ("src/a.rs", None)),
+            ("a:b", ("a:b", None)),
+        ];
+        for (text, (file, line)) in cases {
+            assert_eq!(split_target(text), (PathBuf::from(file), line), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_program_is_found_in_a_folder_of_the_path() {
+        assert!(on_path("sh", "/nonexistent:/bin:/usr/bin"));
+        assert!(!on_path("no-such-program-ob", "/bin:/usr/bin"));
+    }
+
+    #[test]
+    fn a_claude_pane_starts_claude_in_the_workspace() {
+        let request = request(PaneKind::Claude, PathBuf::from("/r/w"));
+        assert_eq!(
+            (request.argv, request.cwd, request.columns, request.rows),
+            (vec!["claude".to_owned()], PathBuf::from("/r/w"), 80, 24)
+        );
+    }
+}

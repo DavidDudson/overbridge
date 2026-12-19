@@ -4601,13 +4601,18 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-fs",
  "ob-guardprop",
+ "ob-gui-views",
  "ob-history-native",
  "ob-job",
  "ob-life",
+ "ob-lsp",
  "ob-mcp",
  "ob-mods",
  "ob-proc",
+ "ob-propose",
+ "ob-propose-ui",
  "ob-request-cmd",
  "ob-state",
  "ob-testkit",
@@ -4716,6 +4721,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "ob-comments"
+version = "2.0.0"
+dependencies = [
+ "ob-shellview",
+ "regress",
 ]
 
 [[package]]
@@ -4848,11 +4861,19 @@ dependencies = [
 name = "ob-gui"
 version = "2.0.0"
 dependencies = [
+ "async-channel",
  "gpui",
  "gpui_platform",
+ "ob-diff",
  "ob-gui-api",
+ "ob-gui-diff-gpui",
+ "ob-gui-views",
  "ob-proto",
+ "ob-section",
+ "ob-terminal",
+ "ob-terminal-gpui",
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
 ]
@@ -4894,8 +4915,11 @@ version = "2.0.0"
 dependencies = [
  "ob-gui-api",
  "ob-proto",
+ "ob-section",
+ "ob-units",
  "pretty_assertions",
  "rstest",
+ "schemars",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -4941,6 +4965,7 @@ version = "2.0.0"
 dependencies = [
  "assert_cmd",
  "ob-checkq",
+ "ob-comments",
  "ob-config",
  "ob-fs",
  "ob-guard",
@@ -5034,8 +5059,12 @@ dependencies = [
 name = "ob-lsp"
 version = "2.0.0"
 dependencies = [
+ "ob-section",
+ "ob-units",
  "pretty_assertions",
  "rstest",
+ "schemars",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
 ]
@@ -5121,6 +5150,36 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "ob-propose"
+version = "2.0.0"
+dependencies = [
+ "ob-comments",
+ "ob-fs",
+ "ob-mux",
+ "ob-recommend",
+ "ob-spawn",
+ "ob-ws",
+ "pretty_assertions",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-propose-ui"
+version = "2.0.0"
+dependencies = [
+ "ob-propose",
+ "pretty_assertions",
+ "regex",
+ "rustix",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5407,6 +5466,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha1",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -5453,6 +5513,7 @@ dependencies = [
  "ob-history",
  "ob-history-native",
  "ob-job",
+ "ob-lsp",
  "ob-meter",
  "ob-mux",
  "ob-prlist",

@@ -1,0 +1,114 @@
+//! The `propose` commands against a scratch meta folder, with git and the file system faked.
+
+use std::path::Path;
+
+use ob_propose::{ApplyMode, Clock, Env, run};
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+const DIFF: &str = "--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n old\n+new\n";
+
+fn words(parts: &[&str]) -> Vec<String> {
+    parts.iter().map(|part| (*part).to_owned()).collect()
+}
+
+fn call(
+    meta: &Path,
+    parts: &[&str],
+    apply: &dyn Fn(&Path, &str, ApplyMode) -> Option<String>,
+) -> (i32, Value, String) {
+    let root = |dir: &Path| Some(dir.to_path_buf());
+    let read = |_: &Path| None;
+    let clock = Clock {
+        pid: 1,
+        now_ms: &|| 0,
+        alive: &|_| true,
+        pause: &|_| {},
+        open: &|| None,
+    };
+    let env = Env {
+        meta,
+        ws: "work",
+        cwd: Path::new("/repo"),
+        ws_dir: Some(Path::new("/ws/work")),
+        repo_root: &root,
+        apply,
+        read_file: &read,
+        clock: &clock,
+    };
+    let Some(reply) = run(&words(parts), &env) else {
+        return (-1, Value::Null, "word not served".to_owned());
+    };
+
+    (
+        reply.code,
+        serde_json::from_str(reply.stdout.trim()).unwrap_or(Value::Null),
+        reply.stderr,
+    )
+}
+
+const fn fits(_: &Path, _: &str, _: ApplyMode) -> Option<String> {
+    None
+}
+
+#[test]
+fn add_then_status_lists_the_pending_proposal() {
+    let meta = tempfile::tempdir().expect("scratch");
+    let (code, added, _) = call(
+        meta.path(),
+        &["add", "--why", "explain", "--diff", DIFF],
+        &fits,
+    );
+
+    assert_eq!(
+        (code, added),
+        (
+            0,
+            json!({"ok": true, "id": 1, "kind": "docs", "pending": 1})
+        )
+    );
+
+    let (_, status, _) = call(meta.path(), &["status"], &fits);
+
+    assert_eq!(
+        status["proposals"],
+        json!([{"id": 1, "status": "pending", "kind": "docs", "file": "README.md", "rev": 0}])
+    );
+}
+
+#[test]
+fn a_diff_that_does_not_apply_is_refused() {
+    let meta = tempfile::tempdir().expect("scratch");
+    let (code, reply, _) = call(
+        meta.path(),
+        &["add", "--why", "x", "--diff", DIFF],
+        &|_, _, _| Some("patch failed".to_owned()),
+    );
+
+    assert_eq!(code, 1);
+    assert_eq!(reply["ok"], json!(false));
+}
+
+#[test]
+fn add_without_why_is_an_error() {
+    let meta = tempfile::tempdir().expect("scratch");
+    let (code, _, stderr) = call(meta.path(), &["add", "--diff", DIFF], &fits);
+
+    assert_eq!(code, 1);
+    assert!(stderr.starts_with("overbridge: --why is required"));
+}
+
+#[test]
+fn clear_refuses_while_proposals_are_open() {
+    let meta = tempfile::tempdir().expect("scratch");
+
+    call(
+        meta.path(),
+        &["add", "--why", "explain", "--diff", DIFF],
+        &fits,
+    );
+
+    let (code, reply, _) = call(meta.path(), &["clear"], &fits);
+
+    assert_eq!((code, reply["ok"].clone()), (1, json!(false)));
+}

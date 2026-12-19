@@ -1,7 +1,7 @@
 //! The real browser process: a program spawned in a process group of its own and ended by group.
 
 use std::os::unix::process::CommandExt as _;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::Duration;
 
 use ob_fs::{Pace as _, SystemPace};
@@ -38,6 +38,60 @@ impl ChildProcess {
     /// Lets go of the child without ending it: the browser outlives the process that started it.
     pub fn release(&mut self) {
         self.child = None;
+    }
+
+    /// Starts the browser with CDP's pipe: the browser reads requests on fd 3 and writes on fd 4, which this process
+    /// holds the other ends of. Safe Rust cannot place a fd number, so `sh` does it (`3<&0 4>&1`) before it `exec`s
+    /// the program, with stdin and stdout of the program on /dev/null.
+    ///
+    /// # Errors
+    ///
+    /// The program could not be spawned.
+    pub fn launch_piped(&mut self) -> Result<(u32, ChildStdin, ChildStdout), ProcessError> {
+        if !self.args.iter().any(|arg| arg == "--remote-debugging-pipe") {
+            return Err(ProcessError(
+                "the browser would never read its pipe without --remote-debugging-pipe".to_owned(),
+            ));
+        }
+
+        let mut command = Command::new("sh");
+
+        command
+            .args(["-c", "exec \"$0\" \"$@\" 3<&0 4>&1 0</dev/null 1>/dev/null"])
+            .arg(&self.program)
+            .args(&self.args);
+
+        let (pid, pipe) = self.spawn(&mut command, true)?;
+
+        pipe.ok_or_else(|| ProcessError("the browser's pipe was not opened".to_owned()))
+            .map(|(input, output)| (pid, input, output))
+    }
+
+    fn spawn(
+        &mut self,
+        command: &mut Command,
+        piped: bool,
+    ) -> Result<(u32, Option<(ChildStdin, ChildStdout)>), ProcessError> {
+        if let Some(pid) = self.child.as_ref().map(Child::id) {
+            self.terminate(pid);
+        }
+
+        let pipe_mode = if piped { Stdio::piped } else { Stdio::null };
+        let mut child = command
+            .env("TMPDIR", BROWSER_TMPDIR)
+            .envs(self.env.iter().map(|(key, value)| (key, value)))
+            .stdin(pipe_mode())
+            .stdout(pipe_mode())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .map_err(|error| ProcessError(format!("{}: {error}", self.program)))?;
+        let pid = child.id();
+        let pipe = child.stdin.take().zip(child.stdout.take());
+
+        self.child = Some(child);
+
+        Ok((pid, pipe))
     }
 
     fn exited(&mut self) -> bool {
@@ -77,29 +131,12 @@ impl Process for ChildProcess {
     fn launch(&mut self) -> Result<u32, ProcessError> {
         if self.args.iter().any(|arg| arg == "--remote-debugging-pipe") {
             return Err(ProcessError(
-                "--remote-debugging-pipe needs the pipe fds of the screencast layer".to_owned(),
+                "--remote-debugging-pipe needs launch_piped, which hands back the pipe".to_owned(),
             ));
         }
 
-        if let Some(pid) = self.child.as_ref().map(Child::id) {
-            self.terminate(pid);
-        }
-
-        let child = Command::new(&self.program)
-            .args(&self.args)
-            .env("TMPDIR", BROWSER_TMPDIR)
-            .envs(self.env.iter().map(|(key, value)| (key, value)))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn()
-            .map_err(|error| ProcessError(format!("{}: {error}", self.program)))?;
-        let pid = child.id();
-
-        self.child = Some(child);
-
-        Ok(pid)
+        self.spawn(Command::new(&self.program).args(&self.args), false)
+            .map(|(pid, _)| pid)
     }
 
     fn alive(&mut self, _pid: u32) -> bool {
@@ -143,6 +180,18 @@ mod tests {
         process.terminate(pid);
         assert!(!process.alive(pid));
         assert!(!group_alive(pid), "a member of the group survived");
+    }
+
+    #[test]
+    fn a_piped_launch_without_the_pipe_flag_is_refused() {
+        let mut process = ChildProcess::new("sh".to_owned(), Vec::new(), Vec::new());
+
+        assert_eq!(
+            process.launch_piped().map(|(pid, _, _)| pid),
+            Err(ProcessError(
+                "the browser would never read its pipe without --remote-debugging-pipe".to_owned()
+            ))
+        );
     }
 
     #[test]

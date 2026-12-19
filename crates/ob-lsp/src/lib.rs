@@ -6,9 +6,13 @@
 //! I/O. The design is in `docs/lsp-system.md`.
 
 mod client;
+pub mod config;
 mod frame;
+pub mod host;
+pub mod policy;
+pub mod watch;
 mod ready;
 
-pub use client::{Client, ClientError, file_uri};
+pub use client::{Client, ClientError, Report, file_uri};
 pub use frame::{Decoder, FrameError, encode};
 pub use ready::{Readiness, Tracker};

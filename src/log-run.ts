@@ -8,9 +8,9 @@ import { overbridgeBuildTime, overbridgeVersion } from "./version";
 // The real side of `src/log.ts`: files under `<meta>/logs` (0600), one logger per component per process, the root `logs` config.
 // Not imported by the agent hook.
 
-export const logsDir = () => join(metaDir(), "logs");
+const logsDir = () => join(metaDir(), "logs");
 
-export const realLogFs: LogFs = {
+const realLogFs: LogFs = {
   mkdir: (dir) => void mkdirSync(dir, { recursive: true, mode: 0o700 }),
   append: (path, data) => appendFile(path, data, { mode: 0o600 }),
   appendSync: (path, data) => appendFileSync(path, data, { mode: 0o600 }),
@@ -48,21 +48,21 @@ export const realLogFs: LogFs = {
 let config: LogConfig = defaultLogConfig();
 
 /** The log settings in force; `OVERBRIDGE_LOG_LEVEL` wins over the config's level. */
-export const logConfig = (): LogConfig => {
+const logConfig = (): LogConfig => {
   const level = process.env.OVERBRIDGE_LOG_LEVEL;
 
   return isLogLevel(level) ? { ...config, level } : config;
 };
 
 /** Applies the root `logs` block (`RootLayers.logs`). */
-export const setLogConfig = (next: LogConfig): void => {
+const setLogConfig = (next: LogConfig): void => {
   config = next;
 };
 
 const SESSION = `${Date.now().toString(36)}${process.pid.toString(36)}`;
 
 /** The session id every log line of this process carries. */
-export const logSession = () => envVar("SESSION") ? `${envVar("SESSION")}-${SESSION}` : SESSION;
+const logSession = () => envVar("SESSION") ? `${envVar("SESSION")}-${SESSION}` : SESSION;
 
 const buildId = (): string => {
   const t = overbridgeBuildTime();

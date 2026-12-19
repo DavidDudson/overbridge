@@ -56,6 +56,13 @@ impl Tracker {
         }
     }
 
+    /// A server that sends no status notification is trusted from the end of its handshake.
+    pub const fn assume_ready(&mut self) {
+        if matches!(self.state, Readiness::Indexing) {
+            self.state = Readiness::Ready;
+        }
+    }
+
     /// Look at one message from the server and move the state if it is a status notification.
     pub fn observe(&mut self, message: &Value) {
         if message.get("method").and_then(Value::as_str) != Some(STATUS_METHOD) {
@@ -107,6 +114,18 @@ mod tests {
         tracker.observe(&json!({"id": 1, "result": null}));
 
         assert_eq!(tracker.state(), Readiness::Starting);
+    }
+
+    #[test]
+    fn a_server_with_no_status_is_ready_once_the_handshake_is_done() {
+        let mut tracker = Tracker::new();
+        tracker.assume_ready();
+        assert_eq!(tracker.state(), Readiness::Starting);
+
+        tracker.handshake_done();
+        tracker.assume_ready();
+
+        assert_eq!(tracker.state(), Readiness::Ready);
     }
 
     #[test]

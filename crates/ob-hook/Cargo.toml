@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 ob-checkq = { path = "../ob-checkq" }
+ob-comments = { path = "../ob-comments" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-guard = { path = "../ob-guard" }

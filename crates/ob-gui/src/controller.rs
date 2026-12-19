@@ -35,6 +35,11 @@ impl Controller {
         &self.workspaces
     }
 
+    /// Focus the next or the previous opened tab.
+    pub(crate) fn cycle_tab(&mut self, forward: bool) {
+        self.workspaces.cycle_tab(forward);
+    }
+
     pub(crate) const fn palette(&self) -> Option<&Palette> {
         self.palette.as_ref()
     }

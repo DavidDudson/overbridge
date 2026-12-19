@@ -458,6 +458,8 @@ type StatusRow = {
   /** Being removed: it has no tab, and its claims go once the removal ends. */
   removing: boolean;
   proposals: number;
+  /** The workspace opted in to language servers (`overbridge lsp enable`); unset when it did not. */
+  lsp?: true;
 };
 
 export function status(all: boolean, json: boolean) {
@@ -476,9 +478,15 @@ export function status(all: boolean, json: boolean) {
     const cleanup = live && mark ? markText(mark) : undefined;
     const removing = isRemoving(getWorkspace(s, ws));
     const proposals = openProposals(metaDir(), ws);
+    const lsp = Boolean((getWorkspace(s, ws) as { lsp?: unknown }).lsp);
 
-    if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing, proposals }];
+    if (!repos.length) {
+      const bare: StatusRow = { ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing, proposals };
+
+      if (lsp) bare.lsp = true;
+
+      return [bare];
+    }
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -491,6 +499,7 @@ export function status(all: boolean, json: boolean) {
       const row: StatusRow = { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: changed.length > 0, iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing, proposals };
 
       if (changed.length) row.changed = changed;
+      if (lsp) row.lsp = true;
 
       return row;
     });
@@ -515,7 +524,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.proposals ? `${proposalsText(r.proposals)} waiting` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.lsp ? "lsp" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.proposals ? `${proposalsText(r.proposals)} waiting` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }

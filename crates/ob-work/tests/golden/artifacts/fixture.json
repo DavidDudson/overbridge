@@ -1,0 +1,121 @@
+{
+ "root": "/tmp/ob-artifacts-golden",
+ "now": 1750000000000,
+ "files": [
+  {
+   "path": ".overbridge/state.json",
+   "content": "{\"version\":1,\"workspaces\":{\"w\":{\"repos\":{\"app\":{\"branch\":\"b\"}}},\"z\":{\"iceboxed\":{\"since\":\"x\",\"reason\":\"frozen\"},\"repos\":{}},\"y\":{\"agent\":\"agy\",\"repos\":{\"app\":{}}}}}",
+   "mtime": 1749996400
+  },
+  {
+   "path": "w/.overbridge/handoffs/h1.md",
+   "content": "# Handoff one\n\nNext: do *the* thing.\n- item one is long enough that it needs to wrap over more than one row of the viewer okay\n- item two\n1. first\n2) second\n\n> quoted words\n\n```sh\nls -la\n```\n\n| a | b |\n|---|---|\n    indented code\n",
+   "mtime": 1749992800
+  },
+  {
+   "path": "w/.overbridge/handoffs/skip.json",
+   "content": "{}",
+   "mtime": 1749992800
+  },
+  {
+   "path": "w/app/.overbridge-plans/p.md",
+   "content": "---\nfront matter\n---\n\nPlan **bold_name** text\n",
+   "mtime": 1749989200
+  },
+  {
+   "path": "w/.overbridge-plans/q.md",
+   "content": "###### Deep é heading xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "mtime": 1749985600
+  },
+  {
+   "path": "y/.overbridge-plans/ay.md",
+   "content": "```\ncode first\n```\nreal line\n",
+   "mtime": 1749982000
+  },
+  {
+   "path": ".overbridge/orchestration/plans/o.md",
+   "content": "\n\n  \n",
+   "mtime": 1749978400
+  },
+  {
+   "path": ".overbridge/artifacts/w/17~test-plan-x.md",
+   "content": "# Test plan X\nsteps\n",
+   "mtime": 1749974800
+  },
+  {
+   "path": ".overbridge/artifacts/w/18~pr-body-y.md",
+   "content": "## PR body\n",
+   "mtime": 1749971200
+  },
+  {
+   "path": ".overbridge/artifacts/w/19~weird.md",
+   "content": "plain\r\nwindows\tline\n",
+   "mtime": 1749967600
+  },
+  {
+   "path": ".overbridge/tmp/w/test-plan.md",
+   "content": "# tmp test plan\n",
+   "mtime": 1749964000
+  },
+  {
+   "path": ".overbridge/tmp/w/notes.txt",
+   "content": "just notes\n",
+   "mtime": 1749960400
+  },
+  {
+   "path": ".overbridge/tmp/w/Handoff-x.md",
+   "content": "handoff text\n",
+   "mtime": 1749956800
+  },
+  {
+   "path": ".overbridge/tmp/w/pr_body.md",
+   "content": "body\n",
+   "mtime": 1749953200
+  },
+  {
+   "path": ".overbridge/tmp/w/rev1/plan.json",
+   "content": "{}",
+   "mtime": 1749949600
+  },
+  {
+   "path": ".overbridge/tmp/w/rev1/aggregate.json",
+   "content": "{\"table\":\"| p | n |\",\"notes\":[\"one\",\"two\"],\"findings\":[{\"severity\":\"high\",\"summary\":\"S1\",\"file\":\"a.ts\",\"line\":12,\"persona\":\"sec\",\"category\":\"bug\",\"detail\":\"D1\",\"suggestion\":\"fix it\"},{\"severity\":\"low\",\"summary\":\"S2\",\"file\":\"b.ts\",\"line\":\"3\",\"persona\":\"x\",\"category\":\"y\",\"detail\":\"D2\"},7]}",
+   "mtime": 1749946000
+  },
+  {
+   "path": ".overbridge/tmp/w/rev2/plan.json",
+   "content": "{}",
+   "mtime": 1749942400
+  },
+  {
+   "path": ".overbridge/tmp/w/rev3/plan.json",
+   "content": "{}",
+   "mtime": 1749938800
+  },
+  {
+   "path": ".overbridge/tmp/w/rev3/aggregate.json",
+   "content": "not json",
+   "mtime": 1749935200
+  },
+  {
+   "path": ".overbridge/history/w.jsonl",
+   "content": "{\"kind\":\"check\",\"at\":1749996400000,\"repo\":\"app\",\"command\":\"vitest\",\"full\":\"vitest run a.ts\",\"cls\":\"test\",\"queuedMs\":250,\"runMs\":61940,\"exit\":0}\n{\"kind\":\"check\",\"at\":1749992800000,\"repo\":\"app\",\"command\":\"tsc\",\"cls\":\"typecheck\",\"queuedMs\":0,\"runMs\":1500,\"exit\":2}\n{\"kind\":\"check\",\"at\":1749991000000,\"repo\":\"app\",\"command\":\"lint\",\"cls\":\"lint\",\"queuedMs\":12,\"runMs\":333,\"exit\":137,\"killed\":true}\n{\"kind\":\"check\",\"at\":1749222400000,\"repo\":\"app\",\"command\":\"old\",\"cls\":\"x\",\"queuedMs\":0,\"runMs\":1,\"exit\":0}\n{\"kind\":\"claude\",\"at\":1749999999990}\ngarbage\n",
+   "mtime": 1749996400
+  },
+  {
+   "path": "claude/projects/-tmp-ob-artifacts-golden-w/s.jsonl",
+   "content": "{}",
+   "mtime": 1749996400
+  },
+  {
+   "path": "in.md",
+   "content": "text for add\nmore\n",
+   "mtime": 1749996400
+  },
+  {
+   "path": "blank.md",
+   "content": "  \n\n",
+   "mtime": 1749996400
+  }
+ ]
+}

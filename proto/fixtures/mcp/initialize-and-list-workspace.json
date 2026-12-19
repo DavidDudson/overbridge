@@ -2070,6 +2070,395 @@
             "annotations": {
               "readOnlyHint": true
             }
+          },
+          {
+            "name": "lsp_status",
+            "description": "The language servers the daemon holds (language, root, state, resident memory, idle seconds), the workspaces that opted in, and the bounds in force (maxServers, onFull, idleTimeoutSeconds).",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_enable",
+            "description": "Opt this workspace in to language servers. Nothing starts now: a server starts on your first lsp_* query, only while lsp.enabled is true in the root config, and at most lsp.max-servers run on the whole machine (a query over the cap is refused, not queued). Opt out with lsp_disable when you are done: it frees the server.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ws": {
+                  "type": "string",
+                  "description": "Workspace to change; default: this one [string, e.g. \"my-workspace\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "lsp_disable",
+            "description": "Opt this workspace out of language servers; the daemon stops its servers on its next sweep and frees their memory.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ws": {
+                  "type": "string",
+                  "description": "Workspace to change; default: this one [string, e.g. \"my-workspace\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "lsp_definition",
+            "description": "Where the symbol at file:line:col is defined, from a language server. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_references",
+            "description": "Every reference to the symbol at file:line:col, declaration included. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_hover",
+            "description": "Type and docs of the symbol at file:line:col. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_symbols",
+            "description": "The symbols of a file, or with query a project-wide symbol search. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "query": {
+                  "type": "string",
+                  "description": "Search the whole project for this name instead of outlining the file [string, e.g. \"Host\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_diagnostics",
+            "description": "The errors a language server reports in a file, with 1-based lines, their total and ageMs, how long ago the server published them. A server view that can be wrong on code that compiles: overbridge check decides. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "wait": {
+                  "type": "string",
+                  "description": "Milliseconds to wait for the server to publish after it is shown the file's current text; default 0, capped at lsp.query-timeout [string, e.g. \"300\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "lsp_rename_preview",
+            "description": "The edit a rename of the symbol at file:line:col would make, per file. It is a preview: nothing is changed. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "line": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based line [number or string, e.g. \"10\"]"
+                },
+                "col": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "1-based column [number or string, e.g. \"5\"]"
+                },
+                "new-name": {
+                  "type": "string",
+                  "description": "The new name [string, e.g. \"better\"]"
+                },
+                "lang": {
+                  "type": "string",
+                  "description": "Language server to use; default: the one the file's extension picks [string, e.g. \"rust\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "col",
+                "new-name"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "browser_status",
+            "description": "Whether the repo's browser panel is open (pid and profile).",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "browser_open",
+            "description": "Open the repo's browser panel on a url: its own Chromium profile per workspace, sandbox on, no debugging port. Refused when the repo's browser is off.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "description": "Page to open (default: a blank page) [string]"
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "headless": {
+                  "type": "boolean",
+                  "description": "Start without a window [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "browser_close",
+            "description": "Close the repo's browser panel and everything it started.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
           }
         ]
       }

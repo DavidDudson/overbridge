@@ -328,6 +328,17 @@ pub struct Workspace {
     pub launch: Option<AgentLaunch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zero_comments: Option<bool>,
+    /// The workspace opted in to language servers (`overbridge lsp enable`). Servers never start for a workspace without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lsp: Option<LspOptIn>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A workspace's opt-in to language servers: when (ISO) it was given.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LspOptIn {
+    pub since: String,
     #[serde(flatten)]
     pub extra: Extra,
 }

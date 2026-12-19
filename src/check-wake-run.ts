@@ -231,7 +231,7 @@ export async function wakeTick(deps: WakeDeps): Promise<WakeReport> {
   return report;
 }
 
-export const defaultWakeDeps = (mux: Mux = defaultMux()): WakeDeps => ({
+const defaultWakeDeps = (mux: Mux = defaultMux()): WakeDeps => ({
   config: () => loadRootLayers().checkWake,
   workspaces: () => wakeWorkspaces(),
   read: (ws) => readWake(ws),

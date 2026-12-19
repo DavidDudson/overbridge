@@ -254,8 +254,6 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
-  overbridge propose add|add-comments|update|status|review|clear   the human approval gate for rules, docs, markdown and comment changes: submit each as a diff, the user steps through them (y approve, n deny, c change, e edit) in the diff pane, and review returns what to commit
-  overbridge propose-ui [--ws name] [--pane]    the review pane itself (opened by propose review; not for typing)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
@@ -558,12 +556,6 @@ async function runPrs({ rest, sub }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runPassTick({ rest }: Ctx): Promise<number> {
-  const { passTickCommand } = await import("./pass-tick");
-
-  return passTickCommand(rest);
-}
-
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
@@ -681,22 +673,6 @@ async function runGui({ rest }: Ctx): Promise<number> {
   return guiCommand(rest);
 }
 
-async function runPropose({ rest }: Ctx): Promise<number> {
-  const { proposeCommand } = await import("./change-proposal-cmd");
-  const { proposeKey, realDeps } = await import("./change-proposal-run");
-
-  return proposeCommand(rest, realDeps(proposeKey()));
-}
-
-async function runProposeUi({ rest, ws }: Ctx): Promise<number> {
-  const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
-  const { proposeKey, reviewPane } = await import("./change-proposal-run");
-
-  await reviewPane(values.ws ?? proposeKey(), values.pane ?? false);
-
-  return 0;
-}
-
 async function runRequest({ rest }: Ctx): Promise<number> {
   const { requestCommand } = await import("./request-cmd");
 
@@ -707,12 +683,6 @@ async function runReview({ rest }: Ctx): Promise<number> {
   const { reviewCommand } = await import("./review-cmd");
 
   return reviewCommand(rest);
-}
-
-async function runArtifacts({ rest }: Ctx): Promise<number> {
-  const { artifactsCommand } = await import("./artifacts-cmd");
-
-  return artifactsCommand(rest);
 }
 
 async function runGh({ rest }: Ctx): Promise<number> {
@@ -939,7 +909,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["explore", runExplore],
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
-  ["pass-tick", runPassTick],
   ["agent-spawn-spec", runAgentSpawnSpec],
   ["top", runTop],
   ["server", runServer],
@@ -951,11 +920,8 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["whoami", runWhoami],
   ["logs", runLogs],
   ["gui", runGui],
-  ["propose", runPropose],
-  ["propose-ui", runProposeUi],
   ["request", runRequest],
   ["review", runReview],
-  ["artifacts", runArtifacts],
   ["gh", runGh],
   ["up", runUp],
   ["watch", runWatch],

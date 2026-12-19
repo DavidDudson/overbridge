@@ -1,8 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { committedConfig } from "./committed-config";
-import { loadRepos } from "./config";
-import { loadRootLayers } from "./project-config";
 import { metaDir } from "./paths";
 import { githubRows, parseProject, projectRows, slugFromUrl, type ProjectBoard, type WorklistScope } from "./pm/board-github";
 import { jiraRows } from "./pm/board-jira";
@@ -67,15 +64,8 @@ export function readWorklist(): WorklistCache {
   }
 }
 
-function writeWorklist(cache: WorklistCache) {
-  mkdirSync(metaDir(), { recursive: true });
-  const tmp = `${worklistPath()}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(cache, null, 2) + "\n");
-  renameSync(tmp, worklistPath());
-}
-
 /** One board read: a GitHub repo, or a Jira project shared by every repo that names it. */
-export interface GithubSource {
+interface GithubSource {
   kind: "github";
   repo: string;
   slug: string;
@@ -84,7 +74,7 @@ export interface GithubSource {
   project?: ProjectBoard;
 }
 
-export interface JiraSource {
+interface JiraSource {
   kind: "jira";
   project: string;
   repos: string[];
@@ -100,13 +90,13 @@ export interface WorklistPlan {
   notes: string[];
 }
 
-export interface GithubReadOptions {
+interface GithubReadOptions {
   columns?: Record<string, WorkStatus>;
   scope?: WorklistScope;
   project?: ProjectBoard;
 }
 
-export interface JiraReadOptions {
+interface JiraReadOptions {
   filter?: string;
   site?: string;
 }
@@ -208,7 +198,7 @@ function jiraReadOptions(s: JiraSource): JiraReadOptions {
 }
 
 /** Read one source. A source that fails adds a note and no rows. */
-export function readSource(s: BoardSource, readers: BoardReaders = defaultReaders): SourceRead {
+function readSource(s: BoardSource, readers: BoardReaders = defaultReaders): SourceRead {
   try {
     const rows = s.kind === "github" ? readers.github(s.slug, s.repo, githubReadOptions(s)) : readers.jira(s.project, s.repos, jiraReadOptions(s));
 
@@ -223,24 +213,11 @@ export function readBoards(sources: readonly BoardSource[], readers: BoardReader
   return mergeReads(sources.map((s) => readSource(s, readers)));
 }
 
-export const mergeReads = (results: readonly SourceRead[]): SourceRead => ({
+const mergeReads = (results: readonly SourceRead[]): SourceRead => ({
   rows: results.flatMap((r) => r.rows),
   notes: results.flatMap((r) => r.notes),
   failedRepos: results.flatMap((r) => r.failedRepos),
 });
-
-/**
- * The server's cache key for a source's read. A GitHub source is its slug, the local repo (two registered repos may share a URL, and a read's rows carry the repo name) and what shapes the rows (scope, project board,
- * column mapping); a Jira source is its project, filter and site, so every repo that names the same project and filter
- * shares one read (`boardSources` has already grouped them).
- */
-export function sourceKey(s: BoardSource): string {
-  const digest = <T>(parts: T) => new Bun.CryptoHasher("sha1").update(JSON.stringify(parts ?? null)).digest("hex").slice(0, 10);
-
-  return s.kind === "github"
-    ? `board:gh:${s.slug}:${s.repo}:${digest([s.scope, s.project, s.columns])}`
-    : `board:jira:${s.project}:${digest([s.filter, s.site])}`;
-}
 
 /**
  * The rows to cache after a refresh: the fresh ones, plus the last good rows of every repo whose read failed,
@@ -259,36 +236,5 @@ export function filterBoardsByOrg(sources: readonly BoardSource[], orgs: readonl
   const owners = new Set(orgs.map((o) => o.toLowerCase()));
 
   return sources.filter((s) => s.kind !== "github" || owners.has((s.slug.split("/")[0] ?? "").toLowerCase()));
-}
-
-/** The reads a refresh makes, and the notes for repos whose config cannot be read: one line per repo. */
-export function planWorklist(): WorklistPlan {
-  const boards: RepoBoard[] = [];
-  const notes: string[] = [];
-
-  for (const spec of Object.values(loadRepos())) {
-    try {
-      const config = committedConfig(spec);
-      const pm = config.projectManagement;
-      const board: RepoBoard = { repo: spec.name, url: spec.url, columns: config.boardColumns };
-
-      if (pm) board.pm = pm;
-      boards.push(board);
-    } catch (e) {
-      notes.push(`${spec.name}: ${errorMessage(e).split("\n")[0]}`);
-    }
-  }
-
-  const planned = boardSources(boards);
-
-  return { sources: filterBoardsByOrg(planned.sources, loadRootLayers().githubOrgs), notes: [...notes, ...planned.notes] };
-}
-
-/** Write the cache from a plan's notes and what its reads returned, keeping the last good rows of a failed repo. */
-export function finishWorklist(planNotes: readonly string[], read: SourceRead, now = Date.now()): WorklistCache {
-  const cache = { at: now, rows: keepLastGood(readWorklist().rows, read.rows, read.failedRepos), notes: [...planNotes, ...read.notes] };
-  writeWorklist(cache);
-
-  return cache;
 }
 

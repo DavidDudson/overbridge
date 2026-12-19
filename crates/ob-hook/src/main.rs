@@ -82,6 +82,9 @@ fn permission_gate(env: &Env) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// What the hook allows the daemon past the bound it asked for: the socket round trip and the read of the file.
+const DIAGNOSTICS_SLACK: Duration = Duration::from_millis(150);
+
 /// Run `f` with the real ports: the clock, the server client and the refresh spawner.
 fn with_ports<Output>(
     env: &Env,
@@ -113,6 +116,18 @@ fn with_ports<Output>(
             )
             .is_some()
     };
+    let diagnostics = |body: &str, bound_ms: u64| {
+        let reply = client.call(
+            "POST",
+            "/lsp/diagnostics",
+            &CallOptions {
+                timeout: Some(Duration::from_millis(bound_ms).saturating_add(DIAGNOSTICS_SLACK)),
+                body: Some(body.to_owned()),
+            },
+        )?;
+
+        (reply.status == 200).then_some(reply.body)
+    };
     let notify = |ws: &str| client.notify_refresh(ws, &NotifyOptions::default());
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, home);
     let background =
@@ -124,6 +139,7 @@ fn with_ports<Output>(
         notify_refresh: &notify,
         spawn_refresh: &spawn,
         background: &background,
+        diagnostics: &diagnostics,
     })
 }
 

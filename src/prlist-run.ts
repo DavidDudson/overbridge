@@ -48,12 +48,12 @@ export { age, type PrRow };
 
 export * from "./prlist-data";
 
-export { readPrs, readReviews, refreshPrList } from "./prlist-refresh";
+export { readPrs, refreshPrList } from "./prlist-refresh";
 
-export const PRLIST_REFRESH_MS = 60_000;
+const PRLIST_REFRESH_MS = 60_000;
 
 /** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
-export function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
+function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
   return selfInChild(["prs", "act", action, `${row.repo}#${row.number}`, ...(row.head ? ["--head", row.head] : [])]);
 }
 
@@ -79,7 +79,7 @@ export function watchKeyStep(key: string, row: PrRow | undefined, mark: WatchMar
 }
 
 /** The watch part of the view: watched rows by URL and when the watch last ran. */
-export const watchViewOf = (state: Pick<State, "watching" | "watchAt">, rows: readonly PrRow[]) => ({
+const watchViewOf = (state: Pick<State, "watching" | "watchAt">, rows: readonly PrRow[]) => ({
   marks: watchMarks(state, rows),
   checkedAt: state.watchAt,
   entries: new Map(
@@ -104,7 +104,7 @@ function memoByRepo<T>(read: (repo: string) => T): (repo: string) => T {
 }
 
 /** The workspace behind each PR of `rows`, from the real state, tab order and agent records. */
-export function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, WsCell> {
+function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, WsCell> {
   // the numbers the focused sidebar published; before it has, the default order
   const numbers =
     readDigits() ??
@@ -164,7 +164,7 @@ export function keyStep(pending: Pending, key: string, chosen: PrRow | undefined
 }
 
 /** The footer text while a merge waits for its confirmation. */
-export const confirmPrompt = (row: PrRow): string => `merge ${row.repo}#${row.number}? y/enter to confirm, any other key cancels`;
+const confirmPrompt = (row: PrRow): string => `merge ${row.repo}#${row.number}? y/enter to confirm, any other key cancels`;
 
 /** The key's panel action for `row` (`m`, `y`, `u`, `R`, `A`), when the row's stage allows it. */
 export function actionForKey(key: string, row: PrRow | undefined): PrAction | undefined {
@@ -175,7 +175,7 @@ export function actionForKey(key: string, row: PrRow | undefined): PrAction | un
   return allowed.find((a) => ACTION_KEY[a].key === key);
 }
 
-export const SEARCH_FIELDS = "number,title,url,repository,author,isDraft,updatedAt";
+const SEARCH_FIELDS = "number,title,url,repository,author,isDraft,updatedAt";
 
 /** The `gh search prs` command for a list. No orgs means every owner `gh` can see. */
 export function searchCommand(kind: PrListKind, orgs: readonly string[]): string[] {
@@ -216,7 +216,7 @@ export function rowsFromSearch(json: string): PrRow[] {
 }
 
 /** Runs `overbridge <kind> refresh` in a child, so the pane keeps drawing while `gh` runs. */
-export async function refreshPrListInChild(kind: PrListKind, o: { force?: boolean } = {}): Promise<{ ok: boolean; error: string }> {
+async function refreshPrListInChild(kind: PrListKind, o: { force?: boolean } = {}): Promise<{ ok: boolean; error: string }> {
   const child = Bun.spawn({ cmd: [...selfCommand(), kind, "refresh", ...(o.force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
   const [code, stderr] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stderr).text()]);
   const first = stderr.split("\n").find((l) => l.trim())?.trim();
@@ -225,7 +225,7 @@ export async function refreshPrListInChild(kind: PrListKind, o: { force?: boolea
 }
 
 /** Refresh through the server when one answers, so the rate-limit pause applies; else in a child. */
-export async function refreshPrListAny(kind: PrListKind, o: { force?: boolean } = {}, server = serverRefreshPrList, child = refreshPrListInChild): Promise<{ ok: boolean; error: string }> {
+async function refreshPrListAny(kind: PrListKind, o: { force?: boolean } = {}, server = serverRefreshPrList, child = refreshPrListInChild): Promise<{ ok: boolean; error: string }> {
   return (await server(kind, o)) ?? (await child(kind, o));
 }
 
@@ -233,7 +233,7 @@ export async function refreshPrListAny(kind: PrListKind, o: { force?: boolean } 
 const VIEWS = { prs: prsView, reviews: reviewsView } as const;
 
 /** The panel's tables, top to bottom: my PRs, then the reviews asked of me. */
-export const KINDS: readonly PrListKind[] = ["prs", "reviews"];
+const KINDS: readonly PrListKind[] = ["prs", "reviews"];
 
 /** The panel as screen rows for one list. Pure, so it is snapshot-tested. */
 export function renderPrList(kind: PrListKind, rows: readonly PrRow[], frame: PrListFrame): string[] {
@@ -251,10 +251,10 @@ interface PrListFrame {
 }
 
 /** The fewest lines a table keeps: its frame and one row. */
-export const minHeight = (kind: PrListKind): number => (VIEWS[kind].chrome ?? CHROME) + 1;
+const minHeight = (kind: PrListKind): number => (VIEWS[kind].chrome ?? CHROME) + 1;
 
 /** The lines a table needs to show every row it has (one for its empty note). */
-export function heightNeeded(kind: PrListKind, rows: readonly PrRow[]): number {
+function heightNeeded(kind: PrListKind, rows: readonly PrRow[]): number {
   const view = VIEWS[kind];
 
   return (view.chrome ?? CHROME) + Math.max(1, view.lineCount(rows));

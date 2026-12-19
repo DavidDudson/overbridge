@@ -378,6 +378,313 @@
       "x-reload": "hot",
       "x-scope": "root"
     },
+    "lsp": {
+      "additionalProperties": false,
+      "title": "LspSection",
+      "description": "The language server host.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Whether obd hosts language servers at all. Off by default.",
+          "type": "boolean",
+          "default": false
+        },
+        "max-servers": {
+          "description": "The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that\nopted in (`overbridge lsp enable`); this caps how many of those run together.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "default": 2
+        },
+        "on-full": {
+          "description": "What a call that needs a new server does when `max-servers` are already running.",
+          "oneOf": [
+            {
+              "description": "Refuse the call with a message naming the cap; no running server is touched.",
+              "type": "string",
+              "const": "refuse"
+            },
+            {
+              "description": "Stop the least recently used idle server to make room; refuse only when every server is busy.",
+              "type": "string",
+              "const": "evict-idle"
+            }
+          ],
+          "default": "refuse"
+        },
+        "idle-timeout": {
+          "description": "How long a server may go without a query before obd stops it and frees its memory.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "3m"
+        },
+        "max-target-size": {
+          "description": "All servers' build folders together may take this much disk; the quietest workspace's folder goes first.",
+          "type": "string",
+          "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+          "examples": [
+            "64MiB"
+          ],
+          "default": "12GiB"
+        },
+        "max-rss": {
+          "description": "A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without\nbound. A server entry's own `max-rss` replaces it for that language.",
+          "type": "string",
+          "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+          "examples": [
+            "64MiB"
+          ],
+          "default": "4GiB"
+        },
+        "start-wait": {
+          "description": "How long a call that has to start a server waits for it to be ready before it answers \"not ready\".",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "5s"
+        },
+        "query-timeout": {
+          "description": "How long one query to a ready server may take.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "30s"
+        },
+        "watch-interval": {
+          "description": "How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch)\nand tells the server. Zero turns the look off.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "2s"
+        },
+        "watch-max-files": {
+          "description": "A project with more watched files than this is not watched: past it a look would cost more than it saves.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 20000
+        },
+        "watch-skip": {
+          "description": "Folder names the look never enters.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git",
+            "target",
+            "node_modules",
+            "dist",
+            "build",
+            ".next",
+            ".nx"
+          ]
+        },
+        "restart": {
+          "description": "When a crashed server is started again and when obd stops trying.",
+          "type": "object",
+          "properties": {
+            "backoff": {
+              "description": "The wait before the first restart; it doubles after each crash.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2s"
+            },
+            "backoff-max": {
+              "description": "The longest wait between restarts.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "1m"
+            },
+            "give-up-after": {
+              "description": "Crashes inside `window` after which the server stays failed and calls answer \"unavailable\".",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 5
+            },
+            "window": {
+              "description": "How far back a crash counts toward `give-up-after`.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10m"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "backoff": "2s",
+            "backoff-max": "1m",
+            "give-up-after": 5,
+            "window": "10m"
+          }
+        },
+        "polite": {
+          "description": "Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine.",
+          "type": "boolean",
+          "default": true
+        },
+        "servers": {
+          "description": "The servers, one entry per language. A list in the user's file replaces this one.",
+          "type": "array",
+          "items": {
+            "description": "One language server.",
+            "type": "object",
+            "properties": {
+              "lang": {
+                "description": "The language name a query names.",
+                "type": "string"
+              },
+              "max-rss": {
+                "description": "Stop this language's server above this much resident memory; left out, the section's `max-rss` applies.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+                "examples": [
+                  "64MiB"
+                ]
+              },
+              "command": {
+                "description": "The program to run, found on `PATH`.",
+                "type": "string"
+              },
+              "args": {
+                "description": "Its arguments.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "root-markers": {
+                "description": "File names whose nearest ancestor folder is the server's project root.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "extensions": {
+                "description": "The file extensions this server answers for, without the dot.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "outermost-root": {
+                "description": "Take the outermost folder under the worktree that holds a root marker (a Cargo workspace root) instead of the nearest.",
+                "type": "boolean",
+                "default": false
+              },
+              "ready-after-handshake": {
+                "description": "The server sends no status notification: it counts as ready once it has answered `initialize`, and a query that\narrives early waits inside the server until its project has loaded.",
+                "type": "boolean",
+                "default": false
+              },
+              "init-options": {
+                "description": "The `initializationOptions` the server starts with. A string equal to `{target-dir}` becomes the workspace's own build\nfolder under the daemon's metadata folder, so a server never builds into the worktree."
+              },
+              "language-ids": {
+                "description": "The language id a document is opened with, by file extension; an extension not listed here opens as `lang`.",
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {}
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "lang",
+              "command"
+            ]
+          },
+          "default": [
+            {
+              "lang": "rust",
+              "command": "rust-analyzer",
+              "args": [],
+              "root-markers": [
+                "Cargo.toml"
+              ],
+              "extensions": [
+                "rs"
+              ],
+              "outermost-root": true,
+              "ready-after-handshake": false,
+              "init-options": {
+                "checkOnSave": false,
+                "cargo": {
+                  "targetDir": "{target-dir}"
+                },
+                "files": {
+                  "watcher": "server"
+                }
+              },
+              "language-ids": {}
+            },
+            {
+              "lang": "typescript",
+              "command": "typescript-language-server",
+              "args": [
+                "--stdio"
+              ],
+              "root-markers": [
+                "tsconfig.json",
+                "jsconfig.json",
+                "package.json"
+              ],
+              "extensions": [
+                "ts",
+                "tsx",
+                "mts",
+                "cts",
+                "js",
+                "jsx",
+                "mjs",
+                "cjs"
+              ],
+              "outermost-root": false,
+              "ready-after-handshake": true,
+              "init-options": {
+                "tsserver": {
+                  "useSyntaxServer": "never"
+                }
+              },
+              "language-ids": {
+                "cjs": "javascript",
+                "js": "javascript",
+                "jsx": "javascriptreact",
+                "mjs": "javascript",
+                "tsx": "typescriptreact"
+              }
+            }
+          ]
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
+    },
     "state": {
       "additionalProperties": false,
       "title": "StateSection",
@@ -427,6 +734,52 @@
         }
       },
       "x-reload": "hot",
+      "x-scope": "root"
+    },
+    "gui-views": {
+      "additionalProperties": false,
+      "title": "GuiViewsSection",
+      "description": "How the GUI shell reads and refreshes the data views.",
+      "type": "object",
+      "properties": {
+        "request-timeout": {
+          "description": "How long one read or refresh request to the server may take before it is given up as failed.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "5s"
+        },
+        "reconnect-delay": {
+          "description": "How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "1s"
+        },
+        "reconnect-max": {
+          "description": "The longest wait between two attempts to open the change stream while the server is away.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "30s"
+        },
+        "config-timeout": {
+          "description": "How long `overbridge config show` may run when the shell reads the settings and a button's command.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "10s"
+        }
+      },
+      "x-reload": "restart",
       "x-scope": "root"
     }
   }

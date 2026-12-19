@@ -5,12 +5,15 @@
 //! the last model that read well. The panes (a later layer) implement `ob_gui_api::Pane` over the models; nothing
 //! here names a window system or polls.
 
+mod config;
 mod fetch;
 mod key;
 mod lines;
+mod press;
 mod prs;
 mod requests;
 mod slot;
+mod sse;
 mod stats;
 mod stats_pane;
 mod top;
@@ -19,14 +22,17 @@ mod turns;
 mod turns_pane;
 mod worklist;
 
+pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use lines::{Span, ViewLine};
+pub use press::{Press, Refusal as PressRefusal, plan as press_plan};
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,
 };
 pub use slot::{Slot, compat_notice};
+pub use sse::Frames;
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
 pub use stats_pane::StatsPane;
 pub use top::{

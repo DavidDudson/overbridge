@@ -31,7 +31,7 @@ export interface RunDeps {
 }
 
 /** The environment of a request's process. */
-export type RequestEnv = Record<string, string>;
+type RequestEnv = Record<string, string>;
 
 export interface ExecInput {
   /** The real file to run. */

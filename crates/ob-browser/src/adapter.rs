@@ -3,6 +3,7 @@
 use crate::compositor::{Compositor, CompositorError, Hyprland};
 use crate::detect::{Missing, Session};
 use crate::geometry::Rect;
+use crate::macos::Osascript;
 use crate::runner::CommandRunner;
 use crate::sway::Swaymsg;
 use crate::xdotool::Xdotool;
@@ -13,6 +14,7 @@ pub enum Adapter {
     Hyprland(Hyprland<CommandRunner>),
     Sway(Swaymsg<CommandRunner>),
     Xdotool(Xdotool<CommandRunner>),
+    Osascript(Osascript<CommandRunner>),
 }
 
 impl Adapter {
@@ -26,6 +28,7 @@ impl Adapter {
             Session::Sway => Ok(Self::Sway(Swaymsg::sway(runner))),
             Session::I3 => Ok(Self::Sway(Swaymsg::i3(runner))),
             Session::X11 => Ok(Self::Xdotool(Xdotool::new(runner))),
+            Session::MacOs => Ok(Self::Osascript(Osascript::new(runner))),
             Session::Unsupported(missing) => Err(missing),
         }
     }
@@ -37,6 +40,7 @@ impl Compositor for Adapter {
             Self::Hyprland(adapter) => adapter.show(class, workspace, rect),
             Self::Sway(adapter) => adapter.show(class, workspace, rect),
             Self::Xdotool(adapter) => adapter.show(class, workspace, rect),
+            Self::Osascript(adapter) => adapter.show(class, workspace, rect),
         }
     }
 
@@ -45,6 +49,7 @@ impl Compositor for Adapter {
             Self::Hyprland(adapter) => adapter.hide(class),
             Self::Sway(adapter) => adapter.hide(class),
             Self::Xdotool(adapter) => adapter.hide(class),
+            Self::Osascript(adapter) => adapter.hide(class),
         }
     }
 }
@@ -60,7 +65,7 @@ mod tests {
     #[case::sway(Session::Sway, true)]
     #[case::i3(Session::I3, true)]
     #[case::x11(Session::X11, true)]
-    #[case::macos(Session::Unsupported(Missing::MacOs), false)]
+    #[case::macos(Session::MacOs, true)]
     fn only_a_session_with_an_adapter_gets_one(#[case] session: Session, #[case] has: bool) {
         assert_eq!(
             Adapter::for_session(session, CommandRunner::default()).is_ok(),

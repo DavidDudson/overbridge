@@ -1,0 +1,178 @@
+//! What a key does to the batch and the tree, with git, the editor and the agent pane faked.
+
+use std::cell::RefCell;
+use std::path::Path;
+
+use ob_propose::{
+    ApplyMode, Batch, Kind, ModelError, NewProposal, Status, add, read_batch, update_batch,
+};
+use ob_propose_ui::{ActDeps, Action, act};
+use pretty_assertions::assert_eq;
+
+fn seed(meta: &Path, applied: bool) {
+    let item = NewProposal {
+        dir: "/repo".to_owned(),
+        file: "README.md".to_owned(),
+        kind: Kind::Docs,
+        why: "why".to_owned(),
+        diff: "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\n".to_owned(),
+        applied,
+    };
+
+    drop(update_batch::<ModelError>(meta, "work", |batch: Batch| {
+        Ok(add(&batch, vec![item]).0)
+    }));
+}
+
+struct Calls {
+    applied: RefCell<Vec<&'static str>>,
+    typed: RefCell<Vec<String>>,
+}
+
+fn run(meta: &Path, action: &Action, fail: Option<&str>, waiter_alive: bool) -> Calls {
+    let calls = Calls {
+        applied: RefCell::new(Vec::new()),
+        typed: RefCell::new(Vec::new()),
+    };
+    let apply = |_: &Path, _: &str, mode: ApplyMode| {
+        calls.applied.borrow_mut().push(match mode {
+            ApplyMode::Apply => "apply",
+            ApplyMode::Revert => "revert",
+            ApplyMode::CheckApply => "check",
+            ApplyMode::CheckRevert => "check-revert",
+        });
+
+        fail.map(str::to_owned)
+    };
+    let edit = |_: &Path, _: u64| None;
+    let alive = |_: u32| waiter_alive;
+    let type_text = |text: &str| {
+        calls.typed.borrow_mut().push(text.to_owned());
+
+        true
+    };
+    let deps = ActDeps {
+        meta,
+        ws: "work",
+        apply: &apply,
+        edit: &edit,
+        alive: &alive,
+        type_text: &type_text,
+    };
+
+    drop(act(&deps, 1, 0, action));
+
+    calls
+}
+
+#[test]
+fn approve_applies_the_diff_and_records_it() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), false);
+
+    let calls = run(meta.path(), &Action::Approve, None, false);
+    let batch = read_batch(meta.path(), "work");
+
+    assert_eq!(calls.applied.borrow().as_slice(), ["apply"]);
+    assert_eq!(
+        batch
+            .proposals
+            .first()
+            .map(|proposal| (proposal.status, proposal.applied)),
+        Some((Status::Approved, true))
+    );
+}
+
+#[test]
+fn a_failed_apply_leaves_the_proposal_pending_with_the_error() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), false);
+    run(meta.path(), &Action::Approve, Some("patch failed"), false);
+
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(
+        first.map(|proposal| (proposal.status, proposal.error)),
+        Some((Status::Pending, Some("patch failed".to_owned())))
+    );
+}
+
+#[test]
+fn deny_takes_an_applied_diff_back_out() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), true);
+
+    let calls = run(meta.path(), &Action::Deny, None, false);
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(calls.applied.borrow().as_slice(), ["revert"]);
+    assert_eq!(
+        first.map(|proposal| (proposal.status, proposal.applied)),
+        Some((Status::Denied, false))
+    );
+}
+
+#[test]
+fn a_change_note_is_typed_to_the_agent_unless_a_review_call_waits() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), false);
+
+    let calls = run(
+        meta.path(),
+        &Action::Change("shorter".to_owned()),
+        None,
+        false,
+    );
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(
+        calls.typed.borrow().as_slice(),
+        [
+            "The user wants proposal 1 (README.md) changed: shorter. Revise it with the propose_update tool, then call propose_review again."
+        ]
+    );
+    assert_eq!(
+        first.map(|proposal| (proposal.status, proposal.reported)),
+        Some((Status::Changed, Some(true)))
+    );
+}
+
+#[test]
+fn a_decision_on_a_revision_the_agent_replaced_is_ignored() {
+    let Ok(meta) = tempfile::tempdir() else {
+        return;
+    };
+
+    seed(meta.path(), false);
+
+    let apply = |_: &Path, _: &str, _: ApplyMode| None;
+    let edit = |_: &Path, _: u64| None;
+    let alive = |_: u32| false;
+    let type_text = |_: &str| true;
+    let deps = ActDeps {
+        meta: meta.path(),
+        ws: "work",
+        apply: &apply,
+        edit: &edit,
+        alive: &alive,
+        type_text: &type_text,
+    };
+
+    drop(act(&deps, 1, 7, &Action::Approve));
+
+    let first = read_batch(meta.path(), "work").proposals.into_iter().next();
+
+    assert_eq!(first.map(|proposal| proposal.status), Some(Status::Pending));
+}

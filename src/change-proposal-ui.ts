@@ -1,6 +1,6 @@
 /**
  * The review pane of `overbridge propose`, pure: the keys and the screen. It shows one proposal at a time with its diff; the tty loop
- * (`change-proposal-run.ts`) feeds it input and does what its actions say.
+ * (`crates/ob-propose-ui`) is the Rust pane; this stays for the local review pane.
  */
 import { type Batch, type ChangeProposal, nextPending, progressOf, resultOf, Status, isDone, unreported } from "./change-proposal";
 import { clipAnsi, type ViewerInput } from "./diff-viewer";
@@ -225,7 +225,7 @@ function restLines(batch: Batch): string[] {
 }
 
 /** The body: the diff of the current proposal, or the resting screen. */
-export const bodyOf = (batch: Batch, p: ChangeProposal | undefined): string[] => (p ? diffLines(p) : restLines(batch));
+const bodyOf = (batch: Batch, p: ChangeProposal | undefined): string[] => (p ? diffLines(p) : restLines(batch));
 
 /** The whole screen as `rows` lines of at most `cols` columns. */
 export function screen(state: UiState, batch: Batch, size: { rows: number; cols: number }): string[] {
@@ -239,6 +239,3 @@ export function screen(state: UiState, batch: Batch, size: { rows: number; cols:
 
   return out.map((l) => clipAnsi(l, size.cols));
 }
-
-/** Rows the diff has room for under the header on a screen of `rows` lines. */
-export const bodyHeight = (rows: number, p: ChangeProposal | undefined, batch: Batch): number => Math.max(1, rows - (p ? headerRows(batch, p).length : 1) - 1);

@@ -53,6 +53,15 @@ struct Published {
     at: Instant,
 }
 
+/// The diagnostics a server last published for one file, and how long ago.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// The LSP diagnostic objects.
+    pub items: Vec<Value>,
+    /// Time since the server published them.
+    pub age: Duration,
+}
+
 /// A running server and the conversation with it.
 #[derive(Debug)]
 pub struct Client {
@@ -103,10 +112,26 @@ impl Client {
         self.child.id()
     }
 
+    /// Kill the process and reap it, with no goodbye. For a server that never finished its handshake.
+    pub fn kill(mut self) {
+        drop(self.child.kill());
+        drop(self.child.wait());
+    }
+
+    /// Whether the process still runs.
+    pub fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
     /// Where the server is in its start.
     #[must_use]
     pub const fn readiness(&self) -> Readiness {
         self.tracker.state()
+    }
+
+    /// Count a server that sends no status notification as ready once its handshake is done. Call it after `initialize`.
+    pub const fn assume_ready(&mut self) {
+        self.tracker.assume_ready();
     }
 
     /// The handshake: `initialize`, then `initialized`. `options` is the server's own initialization options.
@@ -211,6 +236,37 @@ impl Client {
         self.diagnostics
             .get(uri)
             .map(|published| (published.items.as_slice(), published.at.elapsed()))
+    }
+
+    /// The diagnostics for `uri`, waiting up to `wait` for a list published at or after `since`. Past the wait it answers with
+    /// the last list the server published, whose `age` says how stale it is, or none when it never published one.
+    ///
+    /// # Errors
+    /// [`ClientError::Exited`] when the server closes its output while waiting.
+    pub fn fresh_diagnostics(
+        &mut self,
+        uri: &str,
+        since: Instant,
+        wait: Duration,
+    ) -> Result<Option<Report>, ClientError> {
+        let until = deadline_from(Instant::now(), wait);
+
+        while self
+            .diagnostics
+            .get(uri)
+            .is_none_or(|published| published.at < since)
+        {
+            let remaining = until.saturating_duration_since(Instant::now());
+
+            if remaining.is_zero() || !self.pump(remaining)? {
+                break;
+            }
+        }
+
+        Ok(self.diagnostics.get(uri).map(|published| Report {
+            items: published.items.clone(),
+            age: published.at.elapsed(),
+        }))
     }
 
     /// Ask the server to exit and reap it. A server that ignores the request is killed.
@@ -330,10 +386,23 @@ fn read_messages(mut stdout: impl Read, sender: &mpsc::Sender<Value>) {
     }
 }
 
-/// A `file://` URI for an absolute path. Paths here hold no characters that need escaping beyond space.
+/// A `file://` URI for an absolute path, with the characters a URI reserves escaped.
 #[must_use]
 pub fn file_uri(path: &Path) -> String {
-    format!("file://{}", path.display()).replace(' ', "%20")
+    let mut uri = String::from("file://");
+    for ch in path.display().to_string().chars() {
+        match ch {
+            ' ' => uri.push_str("%20"),
+            '%' => uri.push_str("%25"),
+            '#' => uri.push_str("%23"),
+            '?' => uri.push_str("%3F"),
+            '[' => uri.push_str("%5B"),
+            ']' => uri.push_str("%5D"),
+            other => uri.push(other),
+        }
+    }
+
+    uri
 }
 
 #[cfg(test)]
@@ -342,8 +411,12 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     #[test]
-    fn a_file_uri_escapes_a_space() {
+    fn a_file_uri_escapes_what_a_uri_reserves() {
         assert_eq!(file_uri(Path::new("/a b/c")), "file:///a%20b/c");
+        assert_eq!(
+            file_uri(Path::new("/app/[id]/50%#a?.tsx")),
+            "file:///app/%5Bid%5D/50%25%23a%3F.tsx"
+        );
     }
 
     #[test]

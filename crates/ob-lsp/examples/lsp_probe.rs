@@ -1,11 +1,13 @@
-//! Measures one rust-analyzer on a real worktree: cold start, warm query latency, diagnostics latency, idle memory and CPU.
+//! Measures one language server on a real worktree: cold start, warm query latency, diagnostics latency, idle memory and CPU.
 //!
-//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]`. It prints one JSON object. The numbers in
-//! `docs/spikes/lsp-slice.md` come from this program.
+//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]`. It prints one JSON object; the numbers in
+//! `docs/spikes/lsp-slice.md` come from this program. `PROBE_TSSERVER` names a `tsserver.js` for a root with no
+//! `node_modules/typescript`; `PROBE_ARGS` replaces the server's arguments (`--lsp --stdio` for the native compiler).
 
 use std::error::Error;
 use std::fs;
 use std::io::Write as _;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use ob_lsp::{Client, ClientError, file_uri};
@@ -15,7 +17,8 @@ const START_DEADLINE: Duration = Duration::from_mins(15);
 const QUERY_DEADLINE: Duration = Duration::from_secs(30);
 const QUERIES: usize = 20;
 const DEFAULT_IDLE_SECONDS: u64 = 10;
-const BROKEN_LINE: &str = "\nfn lsp_probe_broken() -> u32 { \"text\" }\n";
+const BROKEN_RUST: &str = "\nfn lsp_probe_broken() -> u32 { \"text\" }\n";
+const BROKEN_TS: &str = "\nconst lspProbeBroken: number = \"text\";\n";
 const PAGE_KIB: u64 = 4;
 
 fn millis(duration: Duration) -> f64 {
@@ -87,6 +90,70 @@ fn cpu_ticks(pid: u32) -> u64 {
     total
 }
 
+/// Which server family the file belongs to.
+#[derive(Clone, Copy)]
+enum Kind {
+    Rust,
+    TypeScript,
+}
+
+impl Kind {
+    fn of(file: &Path) -> Self {
+        match file.extension().and_then(|item| item.to_str()) {
+            Some("ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "mjs" | "cjs") => Self::TypeScript,
+            _ => Self::Rust,
+        }
+    }
+
+    fn args(self) -> Vec<String> {
+        match (self, std::env::var("PROBE_ARGS")) {
+            (_, Ok(words)) => words.split_whitespace().map(str::to_owned).collect(),
+            (Self::Rust, Err(_)) => Vec::new(),
+            (Self::TypeScript, Err(_)) => vec!["--stdio".to_owned()],
+        }
+    }
+
+    fn options(self) -> Value {
+        match self {
+            Self::Rust => {
+                json!({"checkOnSave": false, "cargo": {"targetDir": true}, "files": {"watcher": "server"}})
+            }
+            Self::TypeScript => std::env::var("PROBE_TSSERVER").map_or_else(
+                |_| json!({"tsserver": {"useSyntaxServer": "never"}}),
+                |path| json!({"tsserver": {"useSyntaxServer": "never", "path": path}}),
+            ),
+        }
+    }
+
+    fn language_id(self, file: &Path) -> &'static str {
+        match (self, file.extension().and_then(|item| item.to_str())) {
+            (Self::Rust, _) => "rust",
+            (Self::TypeScript, Some("tsx")) => "typescriptreact",
+            (Self::TypeScript, Some("jsx")) => "javascriptreact",
+            (Self::TypeScript, Some("js" | "mjs" | "cjs")) => "javascript",
+            (Self::TypeScript, _) => "typescript",
+        }
+    }
+
+    const fn broken_line(self) -> &'static str {
+        match self {
+            Self::Rust => BROKEN_RUST,
+            Self::TypeScript => BROKEN_TS,
+        }
+    }
+
+    /// Wait until the server may be asked: rust-analyzer says so, the TypeScript server is trusted after its handshake.
+    fn settle(self, client: &mut Client) -> Result<(), ClientError> {
+        match self {
+            Self::Rust => client.wait_ready(START_DEADLINE).map(|_| ()),
+            Self::TypeScript => {
+                client.assume_ready();
+                Ok(())
+            }
+        }
+    }
+}
+
 fn position_of(text: &str, symbol: &str) -> Option<(usize, usize)> {
     text.lines().enumerate().find_map(|(line, content)| {
         content.find(symbol).map(|column| {
@@ -119,17 +186,17 @@ fn run(args: &[String]) -> Result<Value, Box<dyn Error>> {
     let uri = file_uri(&file);
     let (line, character) = position_of(&text, symbol).ok_or("symbol not found in file")?;
 
+    let kind = Kind::of(&file);
     let started = Instant::now();
-    let mut client = Client::spawn(server, &[], &root)?;
-    let options =
-        json!({"checkOnSave": false, "cargo": {"targetDir": true}, "files": {"watcher": "server"}});
-    client.initialize(&root, &options, START_DEADLINE)?;
+    let args = kind.args();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut client = Client::spawn(server, &words, &root)?;
+    client.initialize(&root, &kind.options(), START_DEADLINE)?;
     let initialized_ms = millis(started.elapsed());
-    client.wait_ready(START_DEADLINE)?;
+    kind.settle(&mut client)?;
     let ready_ms = millis(started.elapsed());
 
-    let open =
-        json!({"textDocument": {"uri": uri, "languageId": "rust", "version": 1, "text": text}});
+    let open = json!({"textDocument": {"uri": uri, "languageId": kind.language_id(&file), "version": 1, "text": text}});
     client.notify("textDocument/didOpen", &open)?;
 
     let mut symbol_ms = Vec::new();
@@ -153,7 +220,7 @@ fn run(args: &[String]) -> Result<Value, Box<dyn Error>> {
     let outline_len = outline.as_array().map_or(0, Vec::len);
 
     let edit_start = Instant::now();
-    let changed = format!("{text}{BROKEN_LINE}");
+    let changed = format!("{text}{}", kind.broken_line());
     let change =
         json!({"textDocument": {"uri": uri, "version": 2}, "contentChanges": [{"text": changed}]});
     client.notify("textDocument/didChange", &change)?;
@@ -171,7 +238,7 @@ fn run(args: &[String]) -> Result<Value, Box<dyn Error>> {
         }
     }
 
-    client.wait_ready(START_DEADLINE)?;
+    kind.settle(&mut client)?;
     let pid = client.pid();
     let rss_busy = rss_mib(pid);
     let ticks_before = cpu_ticks(pid);

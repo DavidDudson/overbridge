@@ -1934,6 +1934,352 @@
         "issues"
       ],
       "description": "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_status",
+      "cli": [
+        "lsp",
+        "status"
+      ],
+      "description": "The language servers the daemon holds (language, root, state, resident memory, idle seconds), the workspaces that opted in, and the bounds in force (maxServers, onFull, idleTimeoutSeconds).",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "ws",
+          "description": "Workspace to change; default: this one",
+          "type": "string",
+          "example": "my-workspace"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "lsp_enable",
+      "cli": [
+        "lsp",
+        "enable"
+      ],
+      "description": "Opt this workspace in to language servers. Nothing starts now: a server starts on your first lsp_* query, only while lsp.enabled is true in the root config, and at most lsp.max-servers run on the whole machine (a query over the cap is refused, not queued). Opt out with lsp_disable when you are done: it frees the server."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "ws",
+          "description": "Workspace to change; default: this one",
+          "type": "string",
+          "example": "my-workspace"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "lsp_disable",
+      "cli": [
+        "lsp",
+        "disable"
+      ],
+      "description": "Opt this workspace out of language servers; the daemon stops its servers on its next sweep and frees their memory."
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "File to ask about: absolute, or relative to this worktree",
+          "required": true,
+          "example": "crates/ob-lsp/src/host.rs"
+        },
+        {
+          "name": "line",
+          "description": "1-based line",
+          "required": true,
+          "numeric": true,
+          "example": "10"
+        },
+        {
+          "name": "col",
+          "description": "1-based column",
+          "required": true,
+          "numeric": true,
+          "example": "5"
+        }
+      ],
+      "flags": [
+        {
+          "name": "lang",
+          "description": "Language server to use; default: the one the file's extension picks",
+          "type": "string",
+          "example": "rust"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_definition",
+      "cli": [
+        "lsp",
+        "definition"
+      ],
+      "description": "Where the symbol at file:line:col is defined, from a language server. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "File to ask about: absolute, or relative to this worktree",
+          "required": true,
+          "example": "crates/ob-lsp/src/host.rs"
+        },
+        {
+          "name": "line",
+          "description": "1-based line",
+          "required": true,
+          "numeric": true,
+          "example": "10"
+        },
+        {
+          "name": "col",
+          "description": "1-based column",
+          "required": true,
+          "numeric": true,
+          "example": "5"
+        }
+      ],
+      "flags": [
+        {
+          "name": "lang",
+          "description": "Language server to use; default: the one the file's extension picks",
+          "type": "string",
+          "example": "rust"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_references",
+      "cli": [
+        "lsp",
+        "references"
+      ],
+      "description": "Every reference to the symbol at file:line:col, declaration included. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "File to ask about: absolute, or relative to this worktree",
+          "required": true,
+          "example": "crates/ob-lsp/src/host.rs"
+        },
+        {
+          "name": "line",
+          "description": "1-based line",
+          "required": true,
+          "numeric": true,
+          "example": "10"
+        },
+        {
+          "name": "col",
+          "description": "1-based column",
+          "required": true,
+          "numeric": true,
+          "example": "5"
+        }
+      ],
+      "flags": [
+        {
+          "name": "lang",
+          "description": "Language server to use; default: the one the file's extension picks",
+          "type": "string",
+          "example": "rust"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_hover",
+      "cli": [
+        "lsp",
+        "hover"
+      ],
+      "description": "Type and docs of the symbol at file:line:col. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "File to ask about: absolute, or relative to this worktree",
+          "required": true,
+          "example": "crates/ob-lsp/src/host.rs"
+        }
+      ],
+      "flags": [
+        {
+          "name": "query",
+          "description": "Search the whole project for this name instead of outlining the file",
+          "type": "string",
+          "example": "Host"
+        },
+        {
+          "name": "lang",
+          "description": "Language server to use; default: the one the file's extension picks",
+          "type": "string",
+          "example": "rust"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_symbols",
+      "cli": [
+        "lsp",
+        "symbols"
+      ],
+      "description": "The symbols of a file, or with query a project-wide symbol search. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "File to ask about: absolute, or relative to this worktree",
+          "required": true,
+          "example": "crates/ob-lsp/src/host.rs"
+        }
+      ],
+      "flags": [
+        {
+          "name": "wait",
+          "description": "Milliseconds to wait for the server to publish after it is shown the file's current text; default 0, capped at lsp.query-timeout",
+          "type": "string",
+          "example": "300"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_diagnostics",
+      "cli": [
+        "lsp",
+        "diagnostics"
+      ],
+      "description": "The errors a language server reports in a file, with 1-based lines, their total and ageMs, how long ago the server published them. A server view that can be wrong on code that compiles: overbridge check decides. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "File to ask about: absolute, or relative to this worktree",
+          "required": true,
+          "example": "crates/ob-lsp/src/host.rs"
+        },
+        {
+          "name": "line",
+          "description": "1-based line",
+          "required": true,
+          "numeric": true,
+          "example": "10"
+        },
+        {
+          "name": "col",
+          "description": "1-based column",
+          "required": true,
+          "numeric": true,
+          "example": "5"
+        },
+        {
+          "name": "new-name",
+          "description": "The new name",
+          "required": true,
+          "example": "better"
+        }
+      ],
+      "flags": [
+        {
+          "name": "lang",
+          "description": "Language server to use; default: the one the file's extension picks",
+          "type": "string",
+          "example": "rust"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "lsp_rename_preview",
+      "cli": [
+        "lsp",
+        "rename-preview"
+      ],
+      "description": "The edit a rename of the symbol at file:line:col would make, per file. It is a preview: nothing is changed. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "browser_status",
+      "cli": [
+        "browser",
+        "status"
+      ],
+      "description": "Whether the repo's browser panel is open (pid and profile)."
+    },
+    {
+      "positionals": [
+        {
+          "name": "page",
+          "description": "Page to open (default: a blank page)",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string"
+        },
+        {
+          "name": "headless",
+          "description": "Start without a window",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "browser_open",
+      "cli": [
+        "browser",
+        "open"
+      ],
+      "description": "Open the repo's browser panel on a url: its own Chromium profile per workspace, sandbox on, no debugging port. Refused when the repo's browser is off."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "browser_close",
+      "cli": [
+        "browser",
+        "close"
+      ],
+      "description": "Close the repo's browser panel and everything it started."
     }
   ],
   "staysShell": [
