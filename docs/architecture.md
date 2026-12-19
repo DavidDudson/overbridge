@@ -612,7 +612,7 @@ Legend: **Rust+fb** = `ob` serves it and the TS arm answers only what the route 
 | 22 | `phase` | Rust (`WORK`), total | none: refusals are worded in Rust | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803) |
 | 23 | `gui` | TS | `gui-cmd` | port4-gui-admin-up-claude |
 | 24 | `request` | Rust (`REQUEST`, no fallback) | the TS arm and `requestCommand` are gone; `src/request-cmd.ts` stays for the `@requests` pane (`defaultDeps`, `runDeps`) and its tests | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
-| 25 | `review` | `status`, `show`, `stats`, `toggle`, `hold`, `mark`, `post`, `approve` Rust+fb; `plan`, `coderabbit`, `aggregate`, `outcome`, `dismiss` TS | review-cmd.ts and its runners | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803) |
+| 25 | `review` | `status`, `show`, `stats`, `outcome`, `toggle`, `hold`, `mark`, `post`, `approve` Rust+fb; `plan`, `coderabbit`, `aggregate`, `dismiss` TS | review-cmd.ts and its runners | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803) |
 | 26 | `gh` | Rust (`WORK`), total | none: refusals are worded in Rust | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803), port3-server-lifecycle |
 | 27 | `up` | TS | tmux session launch | port4-gui-admin-up-claude |
 | 28 | `watch` | `ls`, `rm`, `toggle` Rust (`DAEMON`, no fallback); `tick`, `wake` TS | `watch-cmd.ts`; bare `watch` forwards to `ob watch ls` | [#806 port server, watch and obd-owned commands](https://github.com/DavidDudson/overbridge/issues/806) |

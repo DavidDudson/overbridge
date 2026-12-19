@@ -133,6 +133,39 @@ const fn lock_policy() -> LockPolicy {
     )
 }
 
+/// Add `fixed` to the last panel's fixed count in `ws`'s facts under the writers' lock (`recordReviewFixed`); a workspace with no panel recorded is left as it is. False when the facts
+/// hold a number this port does not print as JavaScript does (nothing is written then, and TypeScript makes the write); a lock or a write that fails is best effort.
+pub(super) fn record_fixed(meta: &Path, ws: &str, fixed: u64) -> bool {
+    let file = path(meta, ws);
+    let lock = PathBuf::from(format!("{}.lock", file.display()));
+    let Ok(held) = StateLock::acquire(&lock, lock_policy(), &SystemPace) else {
+        return true;
+    };
+    let raw = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let facts = raw.as_ref().map_or_else(|| Some(Map::new()), parsed);
+    let known = facts.is_some();
+
+    if let Some(mut facts) = facts
+        && let Some(Value::Object(review)) = facts.get_mut("review")
+    {
+        let before = review.get("fixed").and_then(Value::as_u64).unwrap_or(0);
+
+        review.insert("fixed".to_owned(), json!(before.saturating_add(fixed)));
+        facts.insert("v".to_owned(), json!(VERSION));
+
+        drop(ob_fs::write_atomic_mode(
+            &file,
+            format!("{}\n", Value::Object(facts)).as_bytes(),
+            0o600,
+        ));
+    }
+    drop(held);
+
+    known
+}
+
 /// Set `markedAt` in `ws`'s facts under the writers' lock. False when the facts hold a number this port does not print as JavaScript does
 /// (nothing is written then, and TypeScript makes the write); a lock that cannot be taken or a file that cannot be written is best effort.
 pub(super) fn record_marked(meta: &Path, ws: &str, at_ms: u64) -> bool {

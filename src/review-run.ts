@@ -16,9 +16,9 @@ import { worktreeTree } from "./turn-snapshot";
 import { type HistoryStore, historyStore, type ReviewRecord, type ReviewTrigger } from "./history";
 import type { WsReview } from "./review-metrics";
 import { PANEL_LOOKBACK_MS, panelsOf } from "./review-enrich";
-import { type OutcomeSets, panelSummary } from "./review-summary";
+import { panelSummary } from "./review-summary";
 import type { PriceTable } from "./prices";
-import { recordReviewFindings, recordReviewFixed, recordReviewMarked } from "./progress-facts";
+import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
 import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
 import { readState, ReviewStatus, withState } from "./state";
@@ -278,49 +278,6 @@ function inferPreviousOutcomes(ws: string, current: ReviewRecord, top: string): 
   } catch (e) {
     console.error(`overbridge review: could not infer the previous panel's outcomes (${e instanceof Error ? e.message : String(e)})`);
   }
-}
-
-/** `review outcome <dir>`: record what became of the panel's findings, named by the ids in `dir/aggregate.json`. */
-export function reviewOutcome(dir: string, sets: OutcomeSets): string {
-  const ws = currentWorkspace();
-
-  if (!ws) fail("review outcome runs in a workspace");
-  const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
-
-  const parse = <T>(name: string): T | undefined => {
-    try {
-      return read(name) ? JSON.parse(read(name)) : undefined;
-    } catch (e) {
-      return fail(`${join(dir, name)} is not valid JSON (${e instanceof Error ? e.message : String(e)})`);
-    }
-  };
-
-
-  const plan = parse<PlanFacts>("plan.json");
-  const agg = parse<Aggregate>("aggregate.json");
-
-  if (!plan?.startedAt || !agg) fail(`${dir} has no plan.json and aggregate.json from this panel: run review plan and aggregate first`);
-  const known = new Set(agg.findings.map((f) => f.id));
-  const record = outcomeRecord(runId(plan.startedAt, plan.scope?.branch, plan.scope?.head), known, sets, Date.now());
-
-  if (record.outcomes.length === 0) fail("name at least one finding: --fixed, --skipped, --confirmed or --contradicted, each a comma-separated list of ids");
-  const top = run(["git", "rev-parse", "--show-toplevel"]).stdout;
-
-  if (!top || loadRepoConfig(top).review.record) historyStore().append(ws, record);
-
-  // a finding the apply step fixed is an actioned finding; a skipped one needs a reason, which `findings dispose` takes
-  try {
-    const now = Date.now();
-    findingsStore().append(ws, (sets.fixed ?? []).filter((id) => known.has(id)).map((id): Disposition => ({ kind: "disposition", at: now, ws, id, outcome: "actioned", note: "fixed in the mob-review apply step", by: "review-outcome" })));
-  } catch (e) {
-    console.error(`overbridge review: could not record the fixed findings (${e instanceof Error ? e.message : String(e)})`);
-  }
-
-  const fixed = new Set(sets.fixed ?? []).size;
-
-  if (fixed > 0) recordReviewFixed(ws, fixed);
-
-  return `recorded ${record.outcomes.length} outcome(s)`;
 }
 
 /** Every workspace's review records at or after `since`. */

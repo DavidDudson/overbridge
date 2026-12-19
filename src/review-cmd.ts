@@ -1,7 +1,6 @@
 import { parseArgs } from "node:util";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { REVIEW_TRIGGERS, type ReviewTrigger } from "./history";
-import type { OutcomeSets } from "./review-summary";
 import { ReviewEvent } from "./review-post";
 import { OverbridgeError } from "./util";
 
@@ -10,7 +9,6 @@ const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>] [--tri
        overbridge review coderabbit <dir>
        overbridge review status <dir>
        overbridge review mark
-       overbridge review outcome <dir> [--fixed <ids>] [--skipped <ids>] [--confirmed <ids>] [--contradicted <ids>]
        overbridge review hold <dir> [--summary <text>]
        overbridge review show [--ws <name>]
        overbridge review toggle <id>...|all [--keep | --drop] [--ws <name>]
@@ -42,25 +40,6 @@ function planText(values: Values, run: Run): string {
   return JSON.stringify(run.reviewPlan(values.base, values.out, trigger));
 }
 
-function outcomeText(values: Values, dir: string, run: Run): string {
-  const ids = (v: string | undefined) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined);
-  const sets: OutcomeSets = {};
-  const fixed = ids(values.fixed);
-  const skipped = ids(values.skipped);
-  const confirmed = ids(values.confirmed);
-  const contradicted = ids(values.contradicted);
-
-  if (fixed) sets.fixed = fixed;
-
-  if (skipped) sets.skipped = skipped;
-
-  if (confirmed) sets.confirmed = confirmed;
-
-  if (contradicted) sets.contradicted = contradicted;
-
-  return run.reviewOutcome(dir, sets);
-}
-
 function postText(sub: string, values: Values, run: Run): string {
   const approve = sub === "approve";
   const event = approve ? ReviewEvent.Approve : values["request-changes"] ? ReviewEvent.RequestChanges : ReviewEvent.Comment;
@@ -85,7 +64,6 @@ const HANDLERS = new Map<string, Factory>(Object.entries<Factory>({
 
     return await reviewCoderabbitCommand(pos[0] ?? "");
   },
-  outcome: () => (values, pos, run) => (pos.length === 1 ? outcomeText(values, pos[0] ?? "", run) : undefined),
   hold: () => (values, pos, run) => (pos.length === 1 ? run.reviewHold(pos[0] ?? "", values.summary ?? "") : undefined),
   show: () => (values, pos, run) => (pos.length === 0 ? run.reviewShow(values.ws) : undefined),
   toggle: () => (values, pos, run) => (pos.length > 0 && !(values.keep && values.drop) ? run.reviewToggle(values.ws, pos, values.keep ? true : values.drop ? false : undefined) : undefined),
