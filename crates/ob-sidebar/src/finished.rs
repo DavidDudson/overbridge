@@ -22,6 +22,9 @@ pub struct Finished {
     pub ws: String,
     pub label: String,
     pub at_ms: f64,
+    /// `removed` or `failed`; only a removal is listed.
+    #[serde(default)]
+    pub outcome: Option<String>,
     pub cause: String,
     #[serde(default)]
     pub stage: Option<String>,
