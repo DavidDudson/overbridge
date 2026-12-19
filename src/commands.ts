@@ -9,13 +9,11 @@ import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
 import { CheckScopeMode, type ProjectConfig } from "./project-config";
 import { loadRepoConfig, loadRootLayers } from "./config-read";
-import { aheadRows } from "./ahead";
 import { noUnsavedWork, refreshTop } from "./top";
-import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
-import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
+import { CheckResult, checkKey, recordCheckOutcome } from "./progress-facts";
 import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { clearSubagents } from "./agent-state";
@@ -1167,40 +1165,6 @@ function claimContexts(ws: string, repo: string, config: ProjectConfig): ClaimCo
       return [];
     }
   });
-}
-
-/** `overbridge ahead`: the workspaces whose branch is ahead of the default branch. */
-export function ahead(json: boolean) {
-  const rows = aheadRows();
-
-  if (json) return console.log(JSON.stringify(rows, null, 2));
-
-  if (!rows.length) return console.log("no workspace is ahead of its default branch");
-  table(
-    ["ws", "repo", "branch", "ahead", "behind", "pr", "last commit", ""],
-    rows.map((r) => [r.ws, r.repo, r.branch, String(r.ahead), String(r.behind), r.pr ? `#${r.pr}` : "", r.lastCommit.slice(0, 10), r.dirty ? "dirty" : ""]),
-  );
-}
-
-/** `overbridge phase <phase> [--stack n/m]`: record this workspace's phase before its PR exists; `--clear` forgets it. */
-export function phase(args: string[], stack: string | undefined, clear: boolean) {
-  const ws = requireWs();
-
-  if (clear) return clearPhase(ws);
-  const [name, ...extra] = args;
-  const known = PHASES.find((p) => p === name);
-
-  if (!known || extra.length) fail(`usage: overbridge phase <${PHASES.join("|")}> [--stack n/m] | --clear`);
-  const layer = stack === undefined ? undefined : (parseLayer(stack) ?? fail("--stack takes the layer and the stack size, like 2/3"));
-
-  if (layer && known !== "implement") fail("--stack only applies to the implement phase");
-
-  // planning starts new work: the last item's checks and reviews no longer describe it
-  if (known === "plan") {
-    clearLocalFacts(ws);
-  }
-
-  writePhase(ws, known, layer);
 }
 
 function table(header: string[], rows: string[][]) {

@@ -1,7 +1,7 @@
 //! `overbridge ahead [--json]`: the workspaces whose branch is ahead of the default branch.
 //!
-//! A read TypeScript derives more from than this reads (an unregistered repo, an unknown default branch, a workspace
-//! name whose sort order is not known here, a state file it cannot parse) is left to TypeScript.
+//! A worktree whose repo is unregistered, or whose default branch cannot be read, is reported on stderr and skipped, so one bad
+//! workspace never hides the rest.
 
 use std::path::Path;
 
@@ -10,6 +10,7 @@ use ob_cli::natural;
 use serde_json::{Map, Value, json};
 
 use crate::git::AheadGit;
+use crate::skill::{refuse, unknown_option};
 use crate::{Exit, Io};
 
 /// Most commit subjects a row lists.
@@ -54,7 +55,7 @@ impl Row {
     }
 }
 
-/// The default branch of `repo`: its `repos.toml` entry, else the bare clone's HEAD. None when TypeScript must judge.
+/// The default branch of `repo`: its `repos.toml` entry, else the bare clone's HEAD. None when the repo is not registered or has none.
 pub(crate) fn default_branch(env: &Env, git: &dyn AheadGit, repo: &str) -> Option<String> {
     let text = std::fs::read_to_string(env.root.join("repos.toml")).ok()?;
     let data: toml::Table = toml::from_str(&text).ok()?;
@@ -78,18 +79,17 @@ fn count(git: &dyn AheadGit, wt: &Path, range: &str) -> Option<u64> {
         .then(|| count.parse().ok())?
 }
 
-/// A case TypeScript must judge.
-#[derive(Debug, Clone, Copy)]
-struct LeftToTypeScript;
+/// Why a worktree cannot be compared: its repo is not registered.
+struct Unreadable(String);
 
-/// One worktree's row: Ok(None) when it is not ahead or cannot be read, Err when TypeScript must judge.
+/// One worktree's row: Ok(None) when it is not ahead or cannot be read, Err when its repo is unknown.
 fn row(
     env: &Env,
     git: &dyn AheadGit,
     ws: &str,
     repo: &str,
     pr: Option<u64>,
-) -> Result<Option<Row>, LeftToTypeScript> {
+) -> Result<Option<Row>, Unreadable> {
     let wt = env.root.join(ws).join(repo);
 
     if !wt.exists() {
@@ -98,7 +98,9 @@ fn row(
     let branch = git.head(&wt);
     let base = format!(
         "origin/{}",
-        default_branch(env, git, repo).ok_or(LeftToTypeScript)?
+        default_branch(env, git, repo).ok_or_else(|| Unreadable(format!(
+            "unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`"
+        )))?
     );
 
     if branch == "HEAD" || format!("origin/{branch}") == base {
@@ -152,20 +154,25 @@ fn row(
     Ok(Some(Row { json: fields }))
 }
 
-fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
-    let state: Value =
-        serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
-    let workspaces = state.get("workspaces")?.as_object()?;
+/// The rows, and a line for each worktree that was skipped. Err when the workspace state cannot be read.
+fn rows(env: &Env, git: &dyn AheadGit) -> Result<(Vec<Row>, Vec<String>), String> {
+    let unreadable = || "cannot read the workspace state".to_owned();
+    let text =
+        std::fs::read_to_string(env.meta().join("state.json")).map_err(|_gone| unreadable())?;
+    let state: Value = serde_json::from_str(&text).map_err(|_bad| unreadable())?;
+    let workspaces = state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .ok_or_else(unreadable)?;
     let mut names: Vec<&String> = workspaces.keys().collect();
 
-    if !names.iter().all(|count| natural::judgeable(count)) {
-        return None;
-    }
     names.sort_by(|left, right| natural::compare(left, right));
-    let mut out = Vec::new();
+    let (mut out, mut skipped) = (Vec::new(), Vec::new());
 
     for ws in names {
-        let entry = workspaces.get(ws)?.as_object()?;
+        let Some(entry) = workspaces.get(ws).and_then(Value::as_object) else {
+            continue;
+        };
 
         if entry.get("iceboxed").is_some_and(|value| !value.is_null()) {
             continue;
@@ -177,49 +184,55 @@ fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
         for (repo, claim) in repos {
             let pr = claim.get("pr").and_then(Value::as_u64);
 
-            if let Some(row) = row(env, git, ws, repo, pr).ok()? {
-                out.push(row);
+            match row(env, git, ws, repo, pr) {
+                Ok(Some(found)) => out.push(found),
+                Ok(None) => {}
+                Err(Unreadable(why)) => skipped.push(format!("ahead: skipped {ws}/{repo}: {why}")),
             }
         }
     }
 
-    Some(out)
+    Ok((out, skipped))
 }
 
-/// `ahead`'s text, or None to leave it to TypeScript.
-pub(crate) fn render(env: &Env, git: &dyn AheadGit, json: bool) -> Option<String> {
-    let rows = rows(env, git)?;
+/// `ahead`'s text and the skipped worktrees' lines, or why the state cannot be read.
+pub(crate) fn render(
+    env: &Env,
+    git: &dyn AheadGit,
+    json: bool,
+) -> Result<(String, Vec<String>), String> {
+    let (rows, skipped) = rows(env, git)?;
 
     if json {
         let rows: Vec<Value> = rows
             .into_iter()
             .map(|row| Value::Object(row.json))
             .collect();
+        let text =
+            serde_json::to_string_pretty(&Value::Array(rows)).map_err(|err| err.to_string())?;
 
-        return Some(format!(
-            "{}\n",
-            serde_json::to_string_pretty(&Value::Array(rows)).ok()?
-        ));
+        return Ok((format!("{text}\n"), skipped));
     }
 
     if rows.is_empty() {
-        return Some("no workspace is ahead of its default branch\n".to_owned());
+        return Ok((
+            "no workspace is ahead of its default branch\n".to_owned(),
+            skipped,
+        ));
     }
     let cells: Vec<Vec<String>> = rows.iter().map(Row::cells).collect();
+    let header = [
+        "ws",
+        "repo",
+        "branch",
+        "ahead",
+        "behind",
+        "pr",
+        "last commit",
+        "",
+    ];
 
-    Some(ob_cli::table::render(
-        &[
-            "ws",
-            "repo",
-            "branch",
-            "ahead",
-            "behind",
-            "pr",
-            "last commit",
-            "",
-        ],
-        &cells,
-    ))
+    Ok((ob_cli::table::render(&header, &cells), skipped))
 }
 
 /// Run `ahead` with its arguments after the command word.
@@ -227,11 +240,17 @@ pub(crate) fn run(env: &Env, git: &dyn AheadGit, args: &[&str], io: &mut Io<'_>)
     let json = match args {
         [] => false,
         ["--json"] => true,
-        _ => return Exit::Fallback,
+        [flag, ..] if flag.starts_with('-') => return refuse(io, &unknown_option(flag)),
+        _ => return refuse(io, "usage: overbridge ahead [--json]"),
     };
-    let Some(text) = render(env, git, json) else {
-        return Exit::Fallback;
+    let (text, skipped) = match render(env, git, json) {
+        Ok(found) => found,
+        Err(why) => return refuse(io, &why),
     };
+
+    for line in skipped {
+        drop(writeln!(io.err, "{line}"));
+    }
 
     match io.out.write_all(text.as_bytes()) {
         Ok(()) => Exit::Code(0),
@@ -308,7 +327,7 @@ mod tests {
         let (_d, env) = root(STATE);
 
         assert_eq!(
-            render(&env, &fake("3"), false).expect("text"),
+            render(&env, &fake("3"), false).expect("text").0,
             "ws   repo  branch  ahead  behind  pr  last commit\nw2   app   feat/x  3      2           2026-12-16   dirty\nw10  app   feat/x  3      2       #7  2026-12-16   dirty\n"
         );
     }
@@ -316,7 +335,7 @@ mod tests {
     #[test]
     fn json_keeps_the_key_order_with_pr_last() {
         let (_d, env) = root(STATE);
-        let text = render(&env, &fake("3"), true).expect("json");
+        let text = render(&env, &fake("3"), true).expect("json").0;
         let second: Value = serde_json::from_str(&text).expect("parse");
         let keys: Vec<&str> = second
             .get(1)
@@ -349,20 +368,66 @@ mod tests {
         let (_d, env) = root(STATE);
 
         assert_eq!(
-            render(&env, &fake("0"), false).expect("text"),
+            render(&env, &fake("0"), false).expect("text").0,
             "no workspace is ahead of its default branch\n"
         );
-        assert_eq!(render(&env, &fake("0"), true).expect("json"), "[]\n");
+        assert_eq!(render(&env, &fake("0"), true).expect("json").0, "[]\n");
     }
 
     #[test]
-    fn an_odd_workspace_name_or_unregistered_repo_is_left_to_typescript() {
-        let (_d, env) = root(&STATE.replace("w10", "w\u{e9}"));
-        assert_eq!(render(&env, &fake("3"), false), None);
-
+    fn an_unregistered_repo_is_reported_and_skipped() {
         let (_d, env) =
             root(&STATE.replace("\"app\":{\"branch\":\"feat/x\",\"pr\":7}", "\"nope\":{}"));
         std::fs::create_dir_all(env.root.join("w10/nope")).expect("wt");
-        assert_eq!(render(&env, &fake("3"), false), None);
+        let (_text, skipped) = render(&env, &fake("3"), false).expect("render");
+
+        assert_eq!(
+            skipped,
+            [
+                "ahead: skipped w10/nope: unknown repo 'nope'; register it with `overbridge repo add nope <url>`"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_state_is_refused() {
+        let (_d, env) = root("not json");
+
+        assert_eq!(
+            render(&env, &fake("3"), false).err().as_deref(),
+            Some("cannot read the workspace state")
+        );
+    }
+
+    #[test]
+    fn what_ahead_refuses_is_worded_as_typescript_worded_it() {
+        let (_d, env) = root(STATE);
+        let said = |args: &[&str]| {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let exit = run(
+                &env,
+                &fake("3"),
+                args,
+                &mut Io {
+                    now_ms: 0,
+                    out: &mut out,
+                    err: &mut err,
+                },
+            );
+
+            (exit, String::from_utf8(err).expect("utf8"))
+        };
+
+        assert_eq!(
+            said(&["--wat"]),
+            (Exit::Code(1), "overbridge: Unknown option '--wat'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--wat\"\n".to_owned())
+        );
+        assert_eq!(
+            said(&["extra"]),
+            (
+                Exit::Code(1),
+                "overbridge: usage: overbridge ahead [--json]\n".to_owned()
+            )
+        );
     }
 }

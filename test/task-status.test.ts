@@ -2,16 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { type AheadDeps, aheadRows } from "../src/ahead";
-import { phase } from "../src/commands";
 import { metaDir } from "../src/paths";
 import { Cell, Stage } from "../src/progress";
 import { progressStub } from "./helpers/progress";
-import { CheckResult, readLocalFacts, recordCheckOutcome } from "../src/progress-facts";
 import { colorize } from "../src/term";
 import { entries, entryLines, type Entry, Section } from "../src/sidebar";
-import { type State, withState } from "../src/state";
-import { clearPhase, parseLayer, type PhaseRecord, phasePath, readPhase, writePhase } from "../src/task-status";
+import { type State } from "../src/state";
+import { clearPhase, type PhaseRecord, phasePath, readPhase, writePhase } from "../src/task-status";
 
 const stripAnsi = (s: string) => s.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
 
@@ -54,45 +51,6 @@ describe("phase store", () => {
       raw("w", `{"phase":"implement","layer":${layer},"at":1}`);
       expect(readPhase("w")).toEqual<PhaseRecord>({ phase: "implement", at: 1 });
     }
-  });
-  test("parseLayer", () => {
-    expect(parseLayer("2/3")).toEqual({ n: 2, of: 3 });
-
-    for (const bad of ["0/3", "4/3", "x", "2", "2/"]) expect(parseLayer(bad)).toBeUndefined();
-  });
-});
-
-describe("overbridge phase", () => {
-  beforeEach(() => {
-    withState((s) => {
-      s.workspaces.w = { created: "t", repos: {} };
-    });
-    process.env.OVERBRIDGE_NAME = "w";
-  });
-  test("planning clears the last item's progress facts; the other phases keep them", () => {
-    recordCheckOutcome("w", "lint", CheckResult.Failed, 5);
-    phase(["implement"], undefined, false);
-    phase(["mob-review"], undefined, false);
-    expect(readLocalFacts("w").checks).toEqual({ lint: { failAt: 5 } });
-    phase(["plan"], undefined, false);
-    expect(readLocalFacts("w")).toEqual({});
-  });
-  test("records a phase and its layer, and --clear forgets it", () => {
-    phase(["implement"], "2/3", false);
-    expect(readPhase("w")).toMatchObject({ phase: "implement", layer: { n: 2, of: 3 } });
-    phase([], undefined, true);
-    expect(readPhase("w")).toBeUndefined();
-  });
-  test.each<[string, string[], string | undefined]>([
-    ["an unknown phase", ["bogus"], undefined],
-    ["no phase", [], undefined],
-    ["extra arguments", ["plan", "x"], undefined],
-    ["a layer past the stack", ["implement"], "4/3"],
-    ["a malformed layer", ["implement"], "x"],
-    ["a layer on a phase that has none", ["plan"], "1/2"],
-  ])("rejects %s and writes nothing", (_name, args, stack) => {
-    expect(() => phase(args, stack, false)).toThrow();
-    expect(readPhase("w")).toBeUndefined();
   });
 });
 
@@ -148,66 +106,3 @@ describe("status line", () => {
   });
 });
 
-describe("aheadRows", () => {
-  const state: State = {
-    version: 1,
-    workspaces: {
-      a: { created: "t", repos: { app: { branch: "feat/x", pr: 4 } } },
-      b: { created: "t", repos: { app: { branch: "main" } } },
-      c: { created: "t", repos: { app: { branch: "feat/y" } }, iceboxed: { since: "t" } },
-      d: { created: "t", repos: { app: { branch: "feat/z" } } },
-    },
-  };
-
-  type Counts = { ahead?: string | undefined; behind?: string | undefined };
-
-  const deps = (heads: Record<string, string>, counts: Counts, over: Partial<AheadDeps> = {}): AheadDeps => ({
-    state: () => state,
-    base: () => "origin/main",
-    exists: () => true,
-    head: (wt) => heads[wt.split("/").at(-2)!] ?? "HEAD",
-    dirty: () => false,
-    git: (_wt, args) => {
-      if (args[0] === "rev-list") return args[2]!.startsWith("HEAD") ? counts.behind : counts.ahead;
-
-      return args.includes("--format=%aI") ? "2026-11-01T00:00:00+00:00" : "one\ntwo";
-    },
-    ...over,
-  });
-
-  const quiet = () => {};
-
-  test("lists live branches with commits main lacks, by workspace name", () => {
-    const rows = aheadRows(deps({ a: "feat/x", b: "main", c: "feat/y", d: "HEAD" }, { ahead: "2", behind: "5" }), quiet);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ ws: "a", session: "a", branch: "feat/x", ahead: 2, behind: 5, pr: 4, dirty: false, subjects: ["one", "two"] });
-  });
-  test("a claim with no PR has no pr, and a dirty worktree says so", () => {
-    const [row] = aheadRows(deps({ d: "feat/z" }, { ahead: "1", behind: "0" }, { dirty: () => true }), quiet);
-    expect(row).toMatchObject({ ws: "d", dirty: true });
-    expect("pr" in row!).toBe(false);
-  });
-  test.each<[string, Counts, Partial<AheadDeps>]>([
-    ["nothing ahead", { ahead: "0", behind: "1" }, {}],
-    ["both counts fail", { ahead: undefined, behind: undefined }, {}],
-    ["only the behind count fails", { ahead: "2", behind: undefined }, {}],
-    ["a missing worktree", { ahead: "2", behind: "0" }, { exists: () => false }],
-  ])("is left out: %s", (_name, counts, over) => {
-    expect(aheadRows(deps({ a: "feat/x" }, counts, over), quiet)).toEqual([]);
-  });
-  test("a worktree whose read throws is reported and skipped, the rest still listed", () => {
-    const warnings: string[] = [];
-
-    const throwing = deps({ a: "feat/x", d: "feat/z" }, { ahead: "1", behind: "0" }, {
-      base: (repo) => {
-        if (warnings.length === 0 && repo === "app") throw new Error("repo app is not registered");
-
-        return "origin/main";
-      },
-    });
-
-    const rows = aheadRows(throwing, (m) => warnings.push(m));
-    expect(warnings).toEqual(["ahead: skipped a/app: repo app is not registered"]);
-    expect(rows.map((r) => r.ws)).toEqual(["d"]);
-  });
-});

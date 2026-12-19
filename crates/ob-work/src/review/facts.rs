@@ -1,6 +1,6 @@
 //! `<meta>/progress/<ws>.json`: what a workspace's own checks and reviews found, for the progress bar (`src/progress-facts.ts`).
 //!
-//! Only the `markedAt` write that `review mark` makes is here. A write is best effort, as in TypeScript: the bar is a view, and a mark
+//! The `markedAt` write that `review mark` makes and the clear that `phase plan` makes are here. A write is best effort, as in TypeScript: the bar is a view, and a mark
 //! must not fail because of it. The writers' lock is the same path TypeScript makes a folder at, so a held lock of either kind stops the other.
 
 use std::path::{Path, PathBuf};
@@ -105,17 +105,40 @@ fn parsed(raw: &Value) -> Option<Map<String, Value>> {
     Some(facts)
 }
 
+/// Forget `ws`'s facts under the writers' lock, so new work does not inherit the last item's checks and reviews. Best effort.
+pub(crate) fn clear(meta: &Path, ws: &str) {
+    let file = path(meta, ws);
+    let lock = PathBuf::from(format!("{}.lock", file.display()));
+
+    if let Some(dir) = file.parent() {
+        drop(std::fs::create_dir_all(dir));
+    }
+    let Ok(held) = StateLock::acquire(&lock, lock_policy(), &SystemPace) else {
+        return;
+    };
+
+    drop(ob_fs::write_atomic_mode(
+        &file,
+        format!("{}\n", json!({ "v": VERSION })).as_bytes(),
+        0o600,
+    ));
+    drop(held);
+}
+
+const fn lock_policy() -> LockPolicy {
+    LockPolicy::new(
+        Duration::from_secs(2),
+        Duration::from_secs(10),
+        Duration::from_millis(10),
+    )
+}
+
 /// Set `markedAt` in `ws`'s facts under the writers' lock. False when the facts hold a number this port does not print as JavaScript does
 /// (nothing is written then, and TypeScript makes the write); a lock that cannot be taken or a file that cannot be written is best effort.
 pub(super) fn record_marked(meta: &Path, ws: &str, at_ms: u64) -> bool {
     let file = path(meta, ws);
     let lock = PathBuf::from(format!("{}.lock", file.display()));
-    let policy = LockPolicy::new(
-        Duration::from_secs(2),
-        Duration::from_secs(10),
-        Duration::from_millis(10),
-    );
-    let Ok(held) = StateLock::acquire(&lock, policy, &SystemPace) else {
+    let Ok(held) = StateLock::acquire(&lock, lock_policy(), &SystemPace) else {
         return true;
     };
     let raw = std::fs::read_to_string(&file)

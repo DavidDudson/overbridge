@@ -1,12 +1,14 @@
 //! `overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear`: the phase this workspace's agent is in before its PR exists.
 //!
-//! `plan` also forgets the last item's local facts, which this port does not read yet, so it stays with TypeScript.
+//! `plan` also forgets the last item's local progress facts.
 
 use std::path::Path;
 
 use ob_cli::Env;
 use serde_json::{Map, Value, json};
 
+use crate::review::facts;
+use crate::skill::{refuse, unknown_option};
 use crate::{Exit, Io};
 
 const PHASES: [&str; 3] = ["plan", "implement", "mob-review"];
@@ -24,7 +26,7 @@ fn parse_layer(text: &str) -> Option<(u64, u64)> {
     (layer >= 1 && layer <= of).then_some((layer, of))
 }
 
-/// What the arguments ask for, or None when TypeScript words the error.
+/// What the arguments ask for, or the refusal to word.
 enum Ask {
     Clear,
     Set {
@@ -33,7 +35,9 @@ enum Ask {
     },
 }
 
-fn parse(args: &[&str]) -> Option<Ask> {
+const USAGE: &str = "usage: overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear";
+
+fn parse(args: &[&str]) -> Result<Ask, String> {
     let mut stack: Option<&str> = None;
     let mut clear = false;
     let mut positionals: Vec<&str> = Vec::new();
@@ -42,32 +46,41 @@ fn parse(args: &[&str]) -> Option<Ask> {
     while let Some(arg) = it.next() {
         match arg {
             "--clear" => clear = true,
-            "--stack" => stack = Some(it.next()?),
-            flag if flag.starts_with('-') => return None,
+            "--stack" => {
+                stack = Some(
+                    it.next()
+                        .ok_or_else(|| "Option '--stack <value>' argument missing".to_owned())?,
+                );
+            }
+            flag if flag.starts_with('-') => return Err(unknown_option(flag)),
             word => positionals.push(word),
         }
     }
 
     if clear {
-        return Some(Ask::Clear);
+        return Ok(Ask::Clear);
     }
-    let [name] = positionals.as_slice() else {
-        return None;
-    };
-    let phase = PHASES.iter().copied().find(|known| known == name)?;
+    let phase = match positionals.as_slice() {
+        [name] => PHASES.iter().copied().find(|known| known == name),
+        _ => None,
+    }
+    .ok_or_else(|| USAGE.to_owned())?;
     let layer = match stack {
         None => None,
-        Some(text) => Some(parse_layer(text)?),
+        Some(text) => Some(
+            parse_layer(text)
+                .ok_or_else(|| "--stack takes the layer and the stack size, like 2/3".to_owned())?,
+        ),
     };
 
     if layer.is_some() && phase != "implement" {
-        return None;
+        return Err("--stack only applies to the implement phase".to_owned());
     }
 
-    Some(Ask::Set { phase, layer })
+    Ok(Ask::Set { phase, layer })
 }
 
-/// Whether `ws` is a workspace in the state file (TypeScript fails for one that is not).
+/// Whether `ws` is a workspace in the state file.
 pub(crate) fn in_state(env: &Env, ws: &str) -> bool {
     std::fs::read_to_string(env.meta().join("state.json"))
         .ok()
@@ -96,14 +109,22 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
     ob_fs::write_atomic(path, text.as_bytes()).map_err(Into::into)
 }
 
-/// Record or clear this workspace's phase.
-pub(crate) fn run(env: &Env, args: &[&str], io: &Io<'_>) -> Exit {
-    let Some(ws) = env.name.as_deref().filter(|ws| in_state(env, ws)) else {
-        return Exit::Fallback;
+/// Record or clear this workspace's phase. `plan` starts new work, so it also forgets the last item's checks and reviews.
+pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let ask = match parse(args) {
+        Ok(ask) => ask,
+        Err(why) => return refuse(io, &why),
     };
-    let Some(ask) = parse(args) else {
-        return Exit::Fallback;
+    let Some(ws) = env.name.as_deref() else {
+        return refuse(
+            io,
+            "not inside a workspace; cd into one or pass --ws <name>",
+        );
     };
+
+    if !in_state(env, ws) {
+        return refuse(io, &format!("no workspace '{ws}'"));
+    }
     let path = env.meta().join("phase").join(format!("{ws}.json"));
 
     let done = match ask {
@@ -112,14 +133,17 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &Io<'_>) -> Exit {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(err),
         },
-        Ask::Set { phase: "plan", .. } => return Exit::Fallback,
-        Ask::Set { phase, layer } => write(&path, &record(phase, layer, io.now_ms)),
+        Ask::Set { phase, layer } => {
+            if phase == "plan" {
+                facts::clear(&env.meta(), ws);
+            }
+            write(&path, &record(phase, layer, io.now_ms))
+        }
     };
 
     match done {
         Ok(()) => Exit::Code(0),
-        // nothing was printed, so TypeScript words the failure
-        Err(_) => Exit::Fallback,
+        Err(err) => refuse(io, &format!("could not write the phase: {err}")),
     }
 }
 
@@ -147,18 +171,20 @@ mod tests {
         (dir, env)
     }
 
-    fn go(env: &Env, args: &[&str], now: u64) -> Exit {
+    fn go(env: &Env, args: &[&str], now: u64) -> (Exit, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
 
-        run(
+        let exit = run(
             env,
             args,
-            &Io {
+            &mut Io {
                 now_ms: now,
                 out: &mut out,
                 err: &mut err,
             },
-        )
+        );
+
+        (exit, String::from_utf8(err).expect("utf8"))
     }
 
     #[rstest]
@@ -168,27 +194,34 @@ mod tests {
     fn a_phase_is_written_in_the_typescript_shape(#[case] args: &[&str], #[case] file: &str) {
         let (dir, env) = root_with("w");
 
-        assert_eq!(go(&env, args, 42), Exit::Code(0));
+        assert_eq!(go(&env, args, 42), (Exit::Code(0), String::new()));
         assert_eq!(
             std::fs::read_to_string(dir.path().join(".overbridge/phase/w.json")).expect("phase"),
             file
         );
     }
 
+    const USAGE_LINE: &str =
+        "overbridge: usage: overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear\n";
+
+    // the wording is the TypeScript CLI's, recorded from `phase` runs
     #[rstest]
-    #[case::unknown(&["nope"])]
-    #[case::none(&[])]
-    #[case::two(&["implement", "x"])]
-    #[case::stack_on_review(&["mob-review", "--stack", "1/2"])]
-    #[case::layer_past_size(&["implement", "--stack", "3/2"])]
-    #[case::layer_zero(&["implement", "--stack", "0/2"])]
-    #[case::bad_layer(&["implement", "--stack", "x"])]
-    #[case::unknown_flag(&["implement", "--wat"])]
-    #[case::plan_clears_facts_in_typescript(&["plan"])]
-    fn what_typescript_rejects_or_owns_falls_back_and_writes_nothing(#[case] args: &[&str]) {
+    #[case::unknown(&["nope"], USAGE_LINE)]
+    #[case::none(&[], USAGE_LINE)]
+    #[case::two(&["implement", "x"], USAGE_LINE)]
+    #[case::stack_on_review(&["mob-review", "--stack", "1/2"], "overbridge: --stack only applies to the implement phase\n")]
+    #[case::layer_past_size(&["implement", "--stack", "3/2"], "overbridge: --stack takes the layer and the stack size, like 2/3\n")]
+    #[case::layer_zero(&["implement", "--stack", "0/2"], "overbridge: --stack takes the layer and the stack size, like 2/3\n")]
+    #[case::bad_layer(&["implement", "--stack", "x"], "overbridge: --stack takes the layer and the stack size, like 2/3\n")]
+    #[case::stack_without_value(&["implement", "--stack"], "overbridge: Option '--stack <value>' argument missing\n")]
+    #[case::unknown_flag(&["--wat"], "overbridge: Unknown option '--wat'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--wat\"\n")]
+    fn what_the_command_rejects_is_worded_and_writes_nothing(
+        #[case] args: &[&str],
+        #[case] said: &str,
+    ) {
         let (dir, env) = root_with("w");
 
-        assert_eq!(go(&env, args, 1), Exit::Fallback);
+        assert_eq!(go(&env, args, 1), (Exit::Code(1), said.to_owned()));
         assert!(!dir.path().join(".overbridge/phase/w.json").exists());
     }
 
@@ -196,17 +229,49 @@ mod tests {
     fn clear_removes_the_file_and_a_missing_one_is_fine() {
         let (dir, env) = root_with("w");
 
-        assert_eq!(go(&env, &["implement"], 1), Exit::Code(0));
-        assert_eq!(go(&env, &["--clear"], 2), Exit::Code(0));
+        assert_eq!(go(&env, &["implement"], 1).0, Exit::Code(0));
+        assert_eq!(go(&env, &["--clear"], 2).0, Exit::Code(0));
         assert!(!dir.path().join(".overbridge/phase/w.json").exists());
-        assert_eq!(go(&env, &["--clear"], 3), Exit::Code(0));
+        assert_eq!(go(&env, &["--clear"], 3).0, Exit::Code(0));
     }
 
     #[test]
-    fn a_workspace_missing_from_the_state_falls_back() {
+    fn plan_forgets_the_last_items_progress_facts() {
+        let (dir, env) = root_with("w");
+        let facts = dir.path().join(".overbridge/progress/w.json");
+        std::fs::create_dir_all(facts.parent().expect("dir")).expect("dir");
+        std::fs::write(&facts, "{\"markedAt\":5,\"v\":2}\n").expect("facts");
+
+        assert_eq!(go(&env, &["plan"], 9), (Exit::Code(0), String::new()));
+        assert_eq!(
+            std::fs::read_to_string(&facts).expect("facts"),
+            "{\"v\":2}\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(".overbridge/phase/w.json")).expect("phase"),
+            "{\"phase\":\"plan\",\"at\":9}\n"
+        );
+    }
+
+    #[test]
+    fn a_workspace_missing_from_the_state_is_refused() {
         let (_dir, mut env) = root_with("w");
         env.name = Some("other".to_owned());
 
-        assert_eq!(go(&env, &["implement"], 1), Exit::Fallback);
+        assert_eq!(
+            go(&env, &["implement"], 1),
+            (
+                Exit::Code(1),
+                "overbridge: no workspace 'other'\n".to_owned()
+            )
+        );
+        env.name = None;
+        assert_eq!(
+            go(&env, &["implement"], 1),
+            (
+                Exit::Code(1),
+                "overbridge: not inside a workspace; cd into one or pass --ws <name>\n".to_owned()
+            )
+        );
     }
 }

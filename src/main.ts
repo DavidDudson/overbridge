@@ -551,22 +551,6 @@ async function runStatus({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runAhead({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { json: { type: "boolean" } });
-
-  if (positionals.length) throw new OverbridgeError("usage: overbridge ahead [--json]");
-  cmd.ahead(!!values.json);
-
-  return 0;
-}
-
-async function runPhase({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { stack: { type: "string" }, clear: { type: "boolean" } });
-  cmd.phase(positionals, values.stack, !!values.clear);
-
-  return 0;
-}
-
 /** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
 async function viaOb(command: string, rest: readonly string[]): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
@@ -774,8 +758,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
   ["status", runStatus],
-  ["ahead", runAhead],
-  ["phase", runPhase],
   ["request", runRequest],
   ["review", runReview],
   ["gh", runGh],

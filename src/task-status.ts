@@ -9,7 +9,7 @@ import { metaDir } from "./paths";
  */
 
 /** Phases before a PR exists, which only the agent knows. */
-export const PHASES = ["plan", "implement", "mob-review"] as const;
+const PHASES = ["plan", "implement", "mob-review"] as const;
 
 export type Phase = (typeof PHASES)[number];
 
@@ -27,15 +27,6 @@ export interface PhaseRecord {
 }
 
 export const phasePath = (ws: string) => join(metaDir(), "phase", `${ws}.json`);
-
-/** `2/3` → `{n: 2, of: 3}`; undefined for anything else. */
-export function parseLayer(text: string): Layer | undefined {
-  const m = /^(\d+)\/(\d+)$/.exec(text);
-
-  if (!m) return undefined;
-
-  return validLayer(Number(m[1]), Number(m[2]));
-}
 
 const validLayer = (n: number, of: number): Layer | undefined => (Number.isInteger(n) && Number.isInteger(of) && n >= 1 && n <= of ? { n, of } : undefined);
 
