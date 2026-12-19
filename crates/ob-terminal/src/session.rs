@@ -52,14 +52,39 @@ impl Session {
         if fresh {
             client.spawn(id, spawn)?;
         }
+        Self::join(client, id, (spawn.columns, spawn.rows), (screen, fresh))
+    }
+
+    /// Attaches to the running session `id` and never starts one: the daemon owns the program, this client only views it.
+    ///
+    /// # Errors
+    /// [`SessionError::Daemon`] when no session called `id` runs; otherwise as [`Session::open`].
+    pub fn attach(
+        client: PtydClient,
+        id: &str,
+        size: (u16, u16),
+        screen: ScreenConfig,
+    ) -> Result<Self, SessionError> {
+        if !client.running(id)? {
+            return Err(SessionError::Daemon(format!("no session {id} is running")));
+        }
+        Self::join(client, id, size, (screen, false))
+    }
+
+    fn join(
+        client: PtydClient,
+        id: &str,
+        (columns, rows): (u16, u16),
+        (screen, fresh): (ScreenConfig, bool),
+    ) -> Result<Self, SessionError> {
         let attachment = client.attach(id)?;
-        client.resize(id, spawn.columns, spawn.rows)?;
+        client.resize(id, columns, rows)?;
         Ok(Self {
             id: id.to_owned(),
-            screen: Screen::new(usize::from(spawn.columns), usize::from(spawn.rows), screen),
+            screen: Screen::new(usize::from(columns), usize::from(rows), screen),
             attachment,
-            columns: spawn.columns,
-            rows: spawn.rows,
+            columns,
+            rows,
             answer_replay: fresh,
             replay_pending: true,
             client,

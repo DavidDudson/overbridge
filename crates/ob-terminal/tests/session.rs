@@ -223,6 +223,47 @@ fn a_running_session_is_attached_without_a_spawn_and_its_replay_fills_the_screen
 }
 
 #[test]
+fn attach_joins_a_running_session_and_never_starts_one() -> Outcome {
+    let running = Daemon::start(
+        "attach-up",
+        Script {
+            running: true,
+            frames: vec![output("one")],
+            refuse: None,
+        },
+    )?;
+    let absent = Daemon::start(
+        "attach-down",
+        Script {
+            running: false,
+            frames: Vec::new(),
+            refuse: None,
+        },
+    )?;
+
+    let mut session = Session::attach(
+        running.client(ClientConfig::default()),
+        "agent",
+        (80, 24),
+        ScreenConfig::default(),
+    )?;
+    pump_all(&mut session)?;
+    let refused = Session::attach(
+        absent.client(ClientConfig::default()),
+        "agent",
+        (80, 24),
+        ScreenConfig::default(),
+    )
+    .map(|_| ());
+
+    assert_eq!(running.ops()?, ["list", "attach", "resize"]);
+    assert_eq!(row_text(&session, 0), "one");
+    assert_eq!(refused.map_err(|error| error.to_string()), Err("ptyd refused: no session agent is running".to_owned()));
+    assert_eq!(absent.ops()?, ["list"]);
+    Ok(())
+}
+
+#[test]
 fn a_query_in_the_replay_is_answered_only_for_a_session_just_started() -> Outcome {
     let query = || vec![output("\x1b[5n")];
     let fresh = Daemon::start(

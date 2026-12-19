@@ -5,7 +5,7 @@
 //! as [`Event`]s on a channel the window waits on, so it redraws when a read arrived and at no other time. Dropping the [`Link`] ends both:
 //! the commands thread when its channel closes, the events thread at its next wait or frame.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::mpsc;
 
@@ -235,19 +235,25 @@ impl Worker {
 }
 
 /// Starts the threads for the pane of `ws`, or for the workspace list when `ws` is none; none when `settings` names no socket.
+/// The `gui-views` section as the server serves it; the defaults when it cannot be read.
+pub(crate) fn load_section(sock: &Path) -> GuiViewsSection {
+    let defaults = GuiViewsSection::default();
+
+    Daemon::new(sock.to_path_buf(), std_duration(defaults.request_timeout))
+        .get("/view/config/gui-views")
+        .ok()
+        .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+        .and_then(|value| GuiViewsSection::load(&serde_json::json!({ "gui-views": value })).ok())
+        .unwrap_or(defaults)
+}
+
 pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
     let (commands, wanted) = mpsc::channel();
     let (events, arrived) = async_channel::unbounded();
     let ws = ws.map(str::to_owned);
     std::thread::spawn(move || {
-        let defaults = GuiViewsSection::default();
-        let section = Daemon::new(sock.clone(), std_duration(defaults.request_timeout))
-            .get("/view/config/gui-views")
-            .ok()
-            .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
-            .and_then(|value| GuiViewsSection::load(&serde_json::json!({ "gui-views": value })).ok())
-            .unwrap_or(defaults);
+        let section = load_section(&sock);
         let worker = std::sync::Arc::new(Worker {
             ws,
             presser: Daemon::new(sock.clone(), std_duration(section.config_timeout)),
@@ -275,7 +281,6 @@ pub(crate) fn start(ws: Option<&str>, settings: &Settings) -> Option<Link> {
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
-    use std::path::Path;
     use std::time::Duration;
 
     use pretty_assertions::assert_eq;
