@@ -103,6 +103,8 @@ pub(crate) struct Shell {
     diff_open: HashSet<String>,
     /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
+    /// The title last given to the window, so the platform is told only when it changes.
+    title: String,
 }
 
 impl Shell {
@@ -113,6 +115,7 @@ impl Shell {
             diffs: Diffs::new(root.clone(), launch.theme.clone()),
             diff_open: HashSet::new(),
             diff_error: None,
+            title: String::new(),
             options: launch.options,
             theme: launch.theme,
             controller,
@@ -420,10 +423,9 @@ impl Shell {
     ) -> bool {
         if is_next_waiting(event) {
             self.controller.open_next_waiting();
-            self.sync_top(cx);
         } else if is_close_tab(event) {
             self.controller.close_tab();
-        } else if let Some(tab) = tab_move(event.keystroke.modifiers.alt, &event.keystroke.key) {
+        } else if let Some(tab) = tab_move(plain_alt(event), &event.keystroke.key) {
             match tab {
                 TabMove::Step(forward) => self.controller.cycle_tab(forward),
                 TabMove::Goto(index) => self.controller.goto_tab(index),
@@ -431,6 +433,7 @@ impl Shell {
         } else {
             return false;
         }
+        self.sync_top(cx);
         self.focus_tab(window, cx);
         true
     }
@@ -547,6 +550,11 @@ impl Shell {
             }
         }
         self.close_finished_editor(window, cx);
+        let title = self.controller.workspaces().title();
+        if title != self.title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         if let Some(workspace) = self.diff_workspace()
             && let Some(pane) = self.diffs.get(&workspace)
         {
@@ -643,12 +651,18 @@ fn is_open_editor(event: &KeyDownEvent) -> bool {
 
 /// Alt-W opens the next workspace that waits on the user, as tmux's `next` does.
 fn is_next_waiting(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "w"
+    plain_alt(event) && event.keystroke.key == "w"
 }
 
 /// Alt-X closes the focused tab.
 fn is_close_tab(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "x"
+    plain_alt(event) && event.keystroke.key == "x"
+}
+
+/// Alt held with no Ctrl, Shift or platform key, so a wider chord reaches the terminal.
+const fn plain_alt(event: &KeyDownEvent) -> bool {
+    let modifiers = &event.keystroke.modifiers;
+    modifiers.alt && !modifiers.control && !modifiers.shift && !modifiers.platform
 }
 
 /// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
