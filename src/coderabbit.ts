@@ -35,10 +35,6 @@ const DEFAULT_CODERABBIT_TIMEOUT_SECONDS = 300;
 
 const DEFAULT_CODERABBIT_PENDING_SECONDS = 300;
 
-export const MAX_CODERABBIT_PENDING_SECONDS = 3600;
-
-export const MAX_CODERABBIT_TIMEOUT_SECONDS = 7200;
-
 export const DEFAULT_CODERABBIT: CodeRabbitConfig = { enabled: "auto", flags: [], timeoutSeconds: DEFAULT_CODERABBIT_TIMEOUT_SECONDS, pendingSeconds: DEFAULT_CODERABBIT_PENDING_SECONDS };
 
 /** Flags the config may not set: overbridge sets the scope and the output mode, and a key never belongs in a repo file. */

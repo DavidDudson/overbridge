@@ -5,7 +5,7 @@ import { redactOutput } from "./request-redact";
 // Engine logs: leveled, one JSON line per event, buffered append, size-capped rotation and retention. Pure but for the injected
 // `LogFs`/clock, so tests use fakes. Imports `request-redact.ts` (no imports) only, and never throws: a log that cannot be written is dropped.
 
-export const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
+const LOG_LEVELS = ["error", "warn", "info", "debug"] as const;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
@@ -53,13 +53,6 @@ export function parseAge(value: JsonValue | undefined): number | undefined {
   const ms = Number(m[1]) * (unit === "h" ? 3_600_000 : unit === "m" ? 60_000 : DAY_MS);
 
   return ms > 0 ? ms : undefined;
-}
-
-/** A whole number of at least 1 (`max-files`); undefined when the value is anything else. */
-export function parseCount(value: JsonValue | undefined): number | undefined {
-  const n = /^\d+$/.test(String(value).trim()) ? Number(value) : 0;
-
-  return n >= 1 ? n : undefined;
 }
 
 /** Whatever a `catch` or a rejected promise hands over: any value, `null` and `undefined` included. */

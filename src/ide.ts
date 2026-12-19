@@ -3,7 +3,7 @@ export const IdeName = { VsCode: "vscode", Zed: "zed", WebStorm: "webstorm", Non
 
 export type IdeName = (typeof IdeName)[keyof typeof IdeName];
 
-export const IDES: readonly IdeName[] = Object.values(IdeName);
+const IDES: readonly IdeName[] = Object.values(IdeName);
 
 /** The resolved `ide` key: `ide: zed` or `ide: { name, link?, github? }`. */
 export interface IdeConfig {

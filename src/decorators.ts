@@ -14,7 +14,7 @@ import { naturalSort } from "./util";
  */
 
 /** The lists a decorator decorates: its `lists`, else the sidebar's workspaces. */
-export const listsOf = (spec: DecoratorSpec): readonly DecoratorList[] => spec.lists ?? ["workspaces"];
+const listsOf = (spec: DecoratorSpec): readonly DecoratorList[] => spec.lists ?? ["workspaces"];
 
 /** The decorators of `specs` (in config order) that decorate `list`. */
 export const specsFor = (list: DecoratorList, specs: readonly DecoratorSpec[]): DecoratorSpec[] => specs.filter((s) => listsOf(s).includes(list));

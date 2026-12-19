@@ -9,9 +9,6 @@ export const BINDING_PANES = ["sidebar", "tickets", "prs"] as const;
 
 export type BindingPane = (typeof BINDING_PANES)[number];
 
-/** The keys of one binding. */
-export const BINDING_FIELDS = ["label", "run", "send", "prompt", "to"] as const;
-
 /** One key's binding: a `label` for the legend and help, and exactly one of `run` (a `sh -c` command) or `send` (text typed into an agent). */
 export interface Binding {
   label: string;

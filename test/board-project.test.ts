@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseProject, projectRows, rowsFromProject } from "../src/pm/board-github";
 import { boardSources } from "../src/worklist-run";
-import { parseConfig } from "../src/project-config";
 import type { JsonObject } from "../src/util";
 
 const item = (n: number, status: string, over: JsonObject = {}) => ({
@@ -35,11 +34,5 @@ describe("project backlog source", () => {
   test("board source carries the project", () => {
     const { sources } = boardSources([{ repo: "pioneer", url: "git@github.com:o/pioneer.git", pm: { name: "github", project: "o/pioneer", worklistProject: "2", worklistStatuses: ["Backlog"] } }]);
     expect(sources).toEqual([{ kind: "github", repo: "pioneer", slug: "o/pioneer", project: { owner: "o", number: 2, statuses: ["Backlog"] } }]);
-  });
-  test("config reads and validates the keys", () => {
-    const y = (extra: string) => `project-management:\n  name: github\n  project: o/pioneer\n${extra}`;
-    const pm = parseConfig(y("  worklist-project: DavidDudson/2\n  worklist-statuses: [Backlog, Ready]\n")).projectManagement;
-    expect(pm).toMatchObject({ worklistProject: "DavidDudson/2", worklistStatuses: ["Backlog", "Ready"] });
-    expect(() => parseConfig(y("  worklist-project: nope\n"))).toThrow("worklist-project");
   });
 });

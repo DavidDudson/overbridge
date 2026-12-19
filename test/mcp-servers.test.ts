@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorkspace } from "../src/commands";
 import { registerRepo } from "./helpers/register-repo";
-import { rootConfigPath } from "../src/project-config";
+import { rootConfigPath } from "../src/config-read";
 import { scaffold, workspaceSettingsPath } from "../src/scaffold";
 
 let tmp: string;

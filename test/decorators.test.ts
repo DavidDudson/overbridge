@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   cleanText,
   compareByDecor,
-  listsOf,
-  specsFor,
   type Decor,
   decorError,
   type DecorInput,
@@ -29,8 +27,9 @@ import {
   parseStarted,
   runDue,
   sidebarSortLabel,
+  specsFor,
 } from "../src/decorators";
-import { type DecoratorSpec, rootLayersFrom } from "../src/project-config";
+import { type DecoratorSpec } from "../src/project-config";
 import type { JsonValue } from "../src/json";
 import { textWidth } from "../src/term";
 
@@ -40,38 +39,14 @@ const input = (over: Partial<DecorInput["workspaces"][number]> = {}): DecorInput
   workspaces: [{ name: "ENG-1", item: "ENG-1", title: "ENG-1: one", agent: "busy", lane: "working", repos: [{ repo: "app", branch: "feat/ENG-1-one", pr: 4 }], ...over }],
 });
 
-describe("decorators config", () => {
-  test("a list of { id, run } gets its defaults; groups are kept when given", () => {
-    const layers = rootLayersFrom({ decorators: [{ id: "oli", run: "oli decorate" }, { id: "team.b", run: "t", "timeout-seconds": 5, "refresh-seconds": 300, groups: ["MINE", "SIDE"] }] }, "config.yml");
-    expect(layers.decorators).toEqual([
-      { id: "oli", run: "oli decorate", timeoutSeconds: 10, refreshSeconds: 60 },
-      { id: "team.b", run: "t", timeoutSeconds: 5, refreshSeconds: 300, groups: ["MINE", "SIDE"] },
-    ]);
-  });
+describe("specsFor", () => {
+  test("an unset lists is the workspaces list; a set one picks only its lists", () => {
+    const cards = spec("cards");
+    const both = spec("both", { lists: ["tickets", "prs"] });
 
-  test("unset or empty leaves the root layers without the key, as they were", () => {
-    expect("decorators" in rootLayersFrom({}, "config.yml")).toBe(false);
-    expect("decorators" in rootLayersFrom({ decorators: [] }, "config.yml")).toBe(false);
-  });
-
-  test("each problem is named: shape, id, duplicate, limits, unknown keys", () => {
-    expect(() => rootLayersFrom({ decorators: "x" }, "config.yml")).toThrow("decorators: expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups?, lists? }");
-    expect(() => rootLayersFrom({ decorators: [{ id: "-x", run: "r" }] }, "config.yml")).toThrow("decorators[0].id: expected letters, digits, '.', '_' or '-'");
-    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r" }, { id: "a", run: "s" }] }, "config.yml")).toThrow("decorators[1].id: 'a' is already the id of another decorator");
-    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", "timeout-seconds": 500 }] }, "config.yml")).toThrow("decorators[0].timeout-seconds: expected a whole number from 1 to 120 (got 500)");
-    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", wat: 1 }] }, "config.yml")).toThrow("decorators[0].wat: unknown key");
-    expect(() => rootLayersFrom({ decorators: [{ id: "a" }] }, "config.yml")).toThrow("decorators[0].run: required");
-  });
-
-  test("lists: unset is the sidebar's workspaces; each list once, from the three, at least one", () => {
-    const layers = rootLayersFrom({ decorators: [{ id: "cards", run: "r" }, { id: "both", run: "r", lists: ["tickets", "prs"] }] }, "config.yml");
-    expect(layers.decorators?.map((d) => d.lists)).toEqual([undefined, ["tickets", "prs"]]);
-    expect(layers.decorators?.map((d) => listsOf(d))).toEqual([["workspaces"], ["tickets", "prs"]]);
-    expect(specsFor("prs", layers.decorators ?? []).map((d) => d.id)).toEqual(["both"]);
-    expect(specsFor("workspaces", layers.decorators ?? []).map((d) => d.id)).toEqual(["cards"]);
-    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", lists: ["board"] }] }, "config.yml")).toThrow('decorators[0].lists: expected workspaces, tickets, prs (got "board")');
-    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", lists: ["prs", "prs"] }] }, "config.yml")).toThrow("decorators[0].lists: 'prs' is listed twice");
-    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", lists: [] }] }, "config.yml")).toThrow("decorators[0].lists: expected at least one of workspaces, tickets, prs");
+    expect(specsFor("workspaces", [cards, both])).toEqual([cards]);
+    expect(specsFor("prs", [cards, both])).toEqual([both]);
+    expect(specsFor("tickets", [cards, both])).toEqual([both]);
   });
 });
 

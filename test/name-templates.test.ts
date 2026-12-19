@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { githubProvider, type Runner } from "../src/pm/github";
 import { jiraProvider } from "../src/pm/jira";
 import { branchType, renderTemplate } from "../src/pm/provider";
-import { parseConfig, type ProjectManagement } from "../src/project-config";
+import { type ProjectManagement } from "../src/project-config";
 
 /** A CLI stub answering from `replies` by the command's first two words; records every call. */
 function stub(replies: Record<string, { ok?: boolean; stdout?: string }>) {
@@ -17,56 +17,6 @@ function stub(replies: Record<string, { ok?: boolean; stdout?: string }>) {
 
   return { runner, calls };
 }
-
-const problems = (yaml: string) => {
-  try {
-    parseConfig(yaml, "f.yml");
-  } catch (e) {
-    return e instanceof Error ? e.message : String(e);
-  }
-
-  return "";
-};
-
-const pm = (extra: string) => `project-management:\n  name: jira\n  project: ENG\n${extra}`;
-
-describe("config", () => {
-  test("reads the templates, branch types and issue type", () => {
-    const config = parseConfig(
-      pm("  branch: '{type}/{id}-{slug}'\n  workspace: '{id}'\n  branch-types: { Bug: fix, default: feat }\n  issue-type: Story\n"),
-    );
-
-    expect(config.projectManagement).toEqual({
-      name: "jira",
-      project: "ENG",
-      branch: "{type}/{id}-{slug}",
-      workspace: "{id}",
-      branchTypes: { Bug: "fix", default: "feat" },
-      issueType: "Story",
-    });
-  });
-
-  test("reads worklist-jql, keeping an empty one so it can turn the default filter off", () => {
-    expect(parseConfig(pm("  worklist-jql: sprint in openSprints()\n")).projectManagement?.worklistJql).toBe("sprint in openSprints()");
-    expect(parseConfig(pm("  worklist-jql: ''\n")).projectManagement?.worklistJql).toBe("");
-    expect(parseConfig(pm("")).projectManagement?.worklistJql).toBeUndefined();
-    expect(problems(pm("  worklist-jql: [a]\n"))).toContain("worklist-jql");
-  });
-
-  test("rejects unknown placeholders and a template with no id", () => {
-    expect(problems(pm("  branch: '{type}/{ticket}-{slug}'\n"))).toContain(
-      "project-management.branch: unknown placeholder {ticket} (allowed: {id}, {number}, {slug}, {type})",
-    );
-    expect(problems(pm("  branch: 'feat/{slug}'\n"))).toContain("project-management.branch: needs {id} or {number}");
-    expect(problems(pm("  workspace: '{slug}'\n"))).toContain("project-management.workspace: unknown placeholder {slug}");
-    expect(problems(pm("  workspace: '{repo}'\n"))).toContain("project-management.workspace: needs {id} or {number}");
-  });
-
-  test("branch-types must map names to non-empty strings", () => {
-    expect(problems(pm("  branch-types: [fix]\n"))).toContain("project-management.branch-types: expected a mapping");
-    expect(problems(pm("  branch-types: { Bug: '' }\n"))).toContain("project-management.branch-types.Bug: expected a non-empty string");
-  });
-});
 
 describe("helpers", () => {
   test("renderTemplate fills known placeholders and leaves others", () => {

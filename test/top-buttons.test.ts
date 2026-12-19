@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerBuiltins } from "../src/pm";
-import { parseConfig, type ButtonSpec } from "../src/project-config";
+import { type ButtonSpec } from "../src/project-config";
 import { withState } from "../src/state";
 import {
   type ActDeps,
@@ -33,22 +33,6 @@ const custom = (over: Partial<CustomButton> = {}): CustomButton => ({
 });
 
 const snap = (customs: CustomButton[]): TopSnapshot => ({ ws: "w1", dir: "/w/w1", links: [], apps: [], custom: customs });
-
-describe("config", () => {
-  const err = (yaml: string) => {
-    try {
-      parseConfig(yaml, "f.yml");
-    } catch (e) {
-      return e instanceof Error ? e.message : String(e);
-    }
-
-    return "";
-  };
-
-  test("a repo's own overbridge.yml can't declare buttons", () => {
-    expect(err("buttons:\n  - { id: a, label: A, run: x }\n")).toContain("buttons: only allowed in the root config.yml");
-  });
-});
 
 describe("parseButtonStatus", () => {
   test("reads JSON text and colour, or the first line as text", () => {

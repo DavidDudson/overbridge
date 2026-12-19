@@ -19,7 +19,8 @@ import {
   withPort,
 } from "../src/apps";
 import { EXPLORE_TAB } from "../src/orchestration";
-import { parseConfig, type AppSpec } from "../src/project-config";
+import { resolveCommitted } from "../src/config-read";
+import { type AppSpec } from "../src/project-config";
 import { withState } from "../src/state";
 
 let tmp: string;
@@ -28,9 +29,9 @@ const started: { ws: string; spec: AppSpec }[] = [];
 
 const dirOf = (ws: string) => join(tmp, ws, "app");
 
-/** A spec through the real config parser, so the fixtures stay valid. */
+/** A spec through the real config parser (`ob config resolve`), so the fixtures stay valid. */
 function spec(yaml: string): AppSpec {
-  return parseConfig(`apps:\n  - id: srv\n${yaml.replace(/^/gm, "    ")}`).apps[0]!;
+  return resolveCommitted(`apps:\n  - id: srv\n${yaml.replace(/^/gm, "    ")}`, undefined, "overbridge.yml").apps[0]!;
 }
 
 /** `n` distinct ports nothing is listening on. */

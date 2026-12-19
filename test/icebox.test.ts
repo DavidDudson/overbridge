@@ -12,7 +12,7 @@ import { entries } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
 import { IceboxReason, isIceboxed, readState, withState } from "../src/state";
 import { clearLocalReview, localReviewRows } from "../src/local-review";
-import { rootConfigPath } from "../src/project-config";
+import { rootConfigPath } from "../src/config-read";
 import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
 import { checkout } from "../src/commands";

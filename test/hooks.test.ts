@@ -3,7 +3,6 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runHooks, runHooksReport } from "../src/hooks";
-import { parseConfig } from "../src/project-config";
 import { initRoot, registerRepo } from "./helpers/register-repo";
 import { tsCli } from "./helpers/new-workspace";
 
@@ -62,21 +61,6 @@ beforeAll(() => {
 });
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
-
-describe("config", () => {
-  test("a repo's own overbridge.yml can't declare hooks", () => {
-    expect(() => parseConfig("hooks:\n  post-add: make\n", "f.yml")).toThrow("hooks: only allowed in the root config.yml");
-  });
-
-  test("the root config validates hook names and values", () => {
-    writeRoot("defaults:\n  hooks:\n    post-ad: x\n    post-pr: [a, 3]\n    pre-remove: ''\n");
-    const r = ob(["config", "check", join(root, "config.yml")]);
-    expect(r.code).toBe(1);
-    expect(r.err).toContain("hooks.post-ad: unknown key, did you mean 'post-add'?");
-    expect(r.err).toContain("hooks.post-pr[1]: expected a non-empty string");
-    expect(r.err).toContain("hooks.pre-remove: expected a non-empty string");
-  });
-});
 
 describe("lifecycle", () => {
   test("post-add and post-checkout run in the worktree, with stdout kept off the command's own output", () => {

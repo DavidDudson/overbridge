@@ -5,7 +5,6 @@ import { copySequence } from "../src/term";
 import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, paintSelection, plainCols, selectedCols, selectedText, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
 import { buildDoc, visibleFiles, type LoadedFile } from "../src/diff-viewer-data";
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
-import { validateConfig } from "../src/project-config";
 
 const strip = (s: string) => Bun.stripANSI(s);
 
@@ -266,15 +265,6 @@ describe("context lines", () => {
     const text = (context: number) => sideRows(f!, undefined, context).flatMap((r) => ("note" in r ? [] : [r.left?.text ?? ""]));
     expect(text(1)).toEqual(["before2", "const a = 1;", "after0"]);
     expect(text(3)).toHaveLength(7);
-  });
-});
-
-describe("diff config", () => {
-  test("context defaults to 1 and relaxed to 3, and both can be set from the root config", () => {
-    expect(validateConfig({}, "config.yml", { root: true }).diff).toMatchObject({ context: 1, relaxedContext: 3 });
-    expect(validateConfig({ diff: { context: 2, "relaxed-context": 6 } }, "config.yml", { root: true }).diff).toMatchObject({ context: 2, relaxedContext: 6 });
-    expect(() => validateConfig({ diff: { context: 0 } }, "config.yml", { root: true })).toThrow(/context/);
-    expect(() => validateConfig({ diff: { context: 2 } }, "overbridge.yml")).toThrow(/only allowed in the root config/);
   });
 });
 

@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { realPath } from "../src/paths";
-import { defaultRequestConfig, rootConfigPath } from "../src/project-config";
+import { rootConfigPath } from "../src/config-read";
+import { defaultRequestConfig } from "../src/project-config";
 import { limitsOf, runDeps, type CmdDeps } from "../src/request-cmd";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict, type RmFacts } from "../src/rm-allow";
 import { approve, deny } from "../src/request-run";

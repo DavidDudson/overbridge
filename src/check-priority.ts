@@ -23,8 +23,8 @@ export const DEFAULT_CLASSES: readonly PriorityClass[] = [
 ];
 
 /** The lowest nice a workspace gets: the multiplexer and the sidebars stay at 0, above every workspace. */
-export const MIN_WORKSPACE_NICE = 1;
-export const MAX_NICE = 19;
+const MIN_WORKSPACE_NICE = 1;
+const MAX_NICE = 19;
 const NICE_STEP = 4;
 
 /** The nice of the class at `rank` when it sets none: 1, 5, 9, ... up to 19. */

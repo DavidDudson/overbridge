@@ -27,7 +27,8 @@ import {
 import { AgentKind } from "../src/agent-kind";
 import { agentLaunchOf } from "../src/commands";
 import type { WorkspaceState } from "../src/state";
-import { type RootLayers, rootLayersFrom } from "../src/project-config";
+import { loadRootLayers } from "../src/config-read";
+import { type RootLayers } from "../src/project-config";
 
 describe("launch settings", () => {
   test("mergeLaunch: later env wins, args append in order", () => {
@@ -67,7 +68,7 @@ describe("model", () => {
 });
 
 describe("agentLaunchOf", () => {
-  const layers = (agentLaunch: RootLayers["agentLaunch"]): RootLayers => ({ ...rootLayersFrom(undefined, "config.yml"), agentLaunch });
+  const layers = (agentLaunch: RootLayers["agentLaunch"]): RootLayers => ({ ...loadRootLayers(), agentLaunch });
 
   const ws = (agent: AgentKind | undefined = undefined, launch: { env: Record<string, string>; args: string[] } | undefined = undefined): WorkspaceState => {
     const w: WorkspaceState = { created: "2026-01-01T00:00:00.000Z", repos: {} };

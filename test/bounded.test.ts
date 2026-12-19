@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type BoundDeps, bounded, deadline, DEADLINE_TICK_MS, DEFAULT_TIMEOUT_SECONDS, KILL_GRACE_MS, LATE_FIRE_SLACK_MS, TIMED_OUT_CODE, watchdog } from "../src/bounded";
-import { loadRootLayers, rootConfigPath } from "../src/project-config";
+import { loadRootLayers, rootConfigPath } from "../src/config-read";
 import { run } from "../src/util";
 import { resetTimeoutCache, timeoutMs } from "../src/timeouts";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
