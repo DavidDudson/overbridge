@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bounded, TIMED_OUT_CODE } from "./bounded";
 import { authProblem, CODERABBIT, CODERABBIT_BIN, type CodeRabbitConfig, type CodeRabbitResult, INSTALL_HINT, outcomeOf, reviewArgs, type ReviewScope, unavailable } from "./coderabbit";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig } from "./config-read";
 import { fail, isRecord, isString, run, spawnCwd } from "./util";
 import { repoDir } from "./review-run";
 
