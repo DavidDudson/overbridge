@@ -8,6 +8,7 @@ import { obBinary } from "./ob-child";
 import { metaDir, root } from "./paths";
 import { defaultMux, type Mux } from "./mux";
 import { entries, switchTab } from "./sidebar";
+import { serverAction } from "./server-net";
 import { getWorkspace, isRemoving, readState, withState } from "./state";
 import { noUnsavedWork, snapshotTop } from "./top";
 import { errorMessage } from "./util";
@@ -152,3 +153,25 @@ export async function stopApps(ws: string): Promise<void> {
     .forEach((app) => stopApp(ws, app.repo, app.spec, app.repoDir));
   closeBrowsers(ws);
 }
+
+/**
+ * Start removing `ws` through the daemon's `workspace.rm` action, so the sidebar's kill key, the Cleanup button and the GUI's remove all take
+ * one path. Resolves why it refused, or undefined once the removal is under way. The daemon not taking the action (none running,
+ * `actions.enabled` off) runs `beginRemoval` here as before; a removal the daemon ran and refused is not repeated.
+ * The key names the workspace and the cause, so two frontends that press it for the same workspace start one removal.
+ */
+export async function requestRemoval(ws: string, opts: { previous?: string; landing?: Landing; cause?: CleanupCause; sock?: string } = {}): Promise<string | undefined> {
+  const args = {
+    ws,
+    ...(opts.cause ? { cause: opts.cause } : {}),
+    ...(opts.landing === Landing.IfFocused ? { ifFocused: true } : {}),
+    ...(opts.previous ? { previous: opts.previous } : {}),
+  };
+  const done = await serverAction("workspace.rm", args, `rm:${ws}:${opts.cause ?? "cleanup"}`, { sock: opts.sock, start: opts.sock === undefined });
+
+  if (!done) return beginRemoval(ws, opts);
+
+  return done.status === "done" ? undefined : firstLine(done.output || done.error || `could not remove ${ws}`);
+}
+
+const firstLine = (text: string) => text.trim().split("\n")[0] ?? text;

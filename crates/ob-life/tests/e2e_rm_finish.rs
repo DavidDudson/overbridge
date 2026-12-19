@@ -108,6 +108,7 @@ fn begin(
     let io = BeginIo {
         now_ms: 1_900_000_000_000,
         mux: &client,
+        tabs: &client,
         spawn: &spawn,
     };
     let done = begin_removal(

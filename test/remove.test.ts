@@ -1,11 +1,12 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentStateFile, EndReason } from "../src/agent-state";
 import { CleanupCause } from "../src/cleanup-log";
 import { tmuxMux } from "../src/mux";
-import { beginRemoval, Landing, type RemovalDeps } from "../src/remove";
+import { beginRemoval, Landing, requestRemoval, type RemovalDeps } from "../src/remove";
 import { cleanable, taskWithoutCommits } from "../src/top";
 import { entries } from "../src/sidebar";
 import { isRemoving, readState, REMOVING_GRACE_MS, watchState, withState, type WorkspaceState } from "../src/state";
@@ -378,5 +379,51 @@ describe("a session closed on purpose", () => {
   test("never makes an orchestration tab cleanable", () => {
     endSession("@root", EndReason.PromptInputExit);
     expect(cleanable("@root")).toBe(false);
+  });
+});
+
+/** A daemon that answers every POST with `reply` and records the request bodies it saw. */
+function fakeDaemon(status: number, reply: object): Promise<{ sock: string; bodies: string[]; server: Server; dir: string }> {
+  const dir = mkdtempSync(join(tmpdir(), "rm-action-"));
+  const sock = join(dir, "s.sock");
+  const bodies: string[] = [];
+  const server = createServer((c) => {
+    let raw = "";
+
+    c.on("data", (d) => {
+      raw += d.toString();
+      const at = raw.indexOf("\r\n\r\n");
+
+      if (at < 0) return;
+
+      bodies.push(raw.slice(at + 4));
+      const text = JSON.stringify(reply);
+      c.end(`HTTP/1.1 ${status} X\r\ncontent-type: application/json\r\ncontent-length: ${text.length}\r\nconnection: close\r\n\r\n${text}`);
+    });
+  });
+
+  return new Promise((ok) => server.listen(sock, () => ok({ sock, bodies, server, dir })));
+}
+
+describe("requestRemoval", () => {
+  const open: { server: Server; dir: string }[] = [];
+
+  afterEach(() => {
+    for (const o of open.splice(0)) {
+      o.server.close();
+      rmSync(o.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a refusal the daemon ran is reported and not repeated locally", async () => {
+    const d = await fakeDaemon(200, { id: "k", status: "failed", output: "w1 has uncommitted changes or unpushed commits; not removing\n" });
+    open.push(d);
+    const first = await requestRemoval("w1", { cause: "kill", sock: d.sock });
+    const second = await requestRemoval("w1", { cause: "kill", sock: d.sock });
+
+    expect([first, second]).toEqual(["w1 has uncommitted changes or unpushed commits; not removing", "w1 has uncommitted changes or unpushed commits; not removing"]);
+    // two frontends pressing for the same workspace send the same key, so the daemon runs it once
+    const keys = d.bodies.map((b) => JSON.parse(b).idempotencyKey);
+    expect(keys).toEqual(["rm:w1:kill", "rm:w1:kill"]);
   });
 });

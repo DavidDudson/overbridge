@@ -47,7 +47,7 @@ import { stackBranches } from "./stack";
 import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
-import { beginRemoval } from "./remove";
+import { requestRemoval } from "./remove";
 import { cardId, cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
@@ -2457,9 +2457,9 @@ class SidebarPane {
       return this.show({ kind: FooterKind.Error, message: step.message });
     }
 
-    const refusal = beginRemoval(this.self, { cause: CleanupCause.Kill });
-
-    if (refusal !== undefined) this.show({ kind: FooterKind.Error, message: refusal });
+    void requestRemoval(this.self, { cause: CleanupCause.Kill }).then((refusal) => {
+      if (refusal !== undefined) this.show({ kind: FooterKind.Error, message: refusal });
+    });
   }
 
   private cycleSort(): void {

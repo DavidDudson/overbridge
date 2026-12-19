@@ -5,10 +5,41 @@ use crate::Ctx;
 use crate::args::parse;
 use crate::failure::Failure;
 use crate::rm::{RemoveIo, remove_workspace};
+use crate::layout::own_command;
+use crate::rm_begin::{Begin, BeginIo, Landing, begin_removal, worker_spawner};
 use crate::rm_finish::finish_removal;
 use crate::rm_types::RemoveError;
 
 const USAGE: &str = "usage: overbridge rm <name> [--force]";
+
+/// `rm <name> --begin [--cause <cause>] [--landing always|if-focused] [--previous <tab>]`: start the removal and return, as the sidebar's
+/// kill key, the Cleanup button and the automatic reapers do. The worker finishes it in the background.
+fn begin(ctx: &Ctx<'_>, name: &str, parsed: &crate::args::Parsed) -> Result<(), Failure> {
+    let landing = match parsed.value("landing") {
+        None | Some("always") => Landing::Always,
+        Some("if-focused") => Landing::IfFocused,
+        Some(_) => return Err(Failure::say(USAGE)),
+    };
+    let spawn = worker_spawner(ctx.env, own_command(ctx));
+    let io = BeginIo {
+        now_ms: ctx.now_ms,
+        mux: ctx.mux,
+        tabs: ctx.tabs,
+        spawn: &spawn,
+    };
+
+    begin_removal(
+        ctx.env,
+        name,
+        &Begin {
+            previous: parsed.value("previous"),
+            landing,
+            cause: parsed.value("cause"),
+        },
+        &io,
+    )
+    .map_err(|RemoveError::Failed(text)| Failure::say(text))
+}
 
 /// `-f`, `-ff`, `-fff`: a short-flag cluster of only the boolean `f`.
 fn is_force_cluster(word: &str) -> bool {
@@ -38,7 +69,11 @@ fn long_force(words: &[&str]) -> Vec<String> {
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let long = long_force(words);
     let refs: Vec<&str> = long.iter().map(String::as_str).collect();
-    let parsed = parse(&refs, &[], &["force", "background-finish"])?;
+    let parsed = parse(
+        &refs,
+        &["cause", "landing", "previous"],
+        &["force", "background-finish", "begin"],
+    )?;
 
     let [name] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
@@ -46,6 +81,10 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
 
     if parsed.flag("background-finish") {
         return finish_removal(ctx, name);
+    }
+
+    if parsed.flag("begin") {
+        return begin(ctx, name, &parsed);
     }
     let mut io = RemoveIo {
         err: &mut *ctx.err,

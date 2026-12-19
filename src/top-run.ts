@@ -8,7 +8,7 @@ import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from ".
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
 import { serverRefresh } from "./server-client";
-import { beginRemoval } from "./remove";
+import { requestRemoval } from "./remove";
 import { togglePane } from "./panes";
 import { mergePr, setReady } from "./pr-actions";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
@@ -180,7 +180,17 @@ class TopSession {
         const press = pressCleanup(this.armedAt, Date.now());
         this.armedAt = press.armedAt;
 
-        return press.confirmed ? (beginRemoval(ws) ?? `removing ${ws}…`) : `press Cleanup again within ${CLEANUP_ARM_MS / 1000}s to wipe ${ws}`;
+        if (!press.confirmed) return `press Cleanup again within ${CLEANUP_ARM_MS / 1000}s to wipe ${ws}`;
+
+        // the daemon answers when the removal is under way; a refusal replaces the message then
+        void requestRemoval(ws).then((refusal) => {
+          if (refusal === undefined) return;
+
+          this.note = refusal;
+          this.draw();
+        });
+
+        return `removing ${ws}…`;
       },
     };
   }

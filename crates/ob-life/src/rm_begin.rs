@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 
 use ob_cli::Env;
 use ob_git::Git;
-use ob_mux::Mux;
+use ob_mux::{Mux, TabLayout};
 use ob_proc::tree::is_orchestration_tab;
 use serde_json::{Value, json};
 
@@ -21,7 +21,7 @@ use crate::rm_finish::KILL;
 use crate::rm_types::{RemoveError, failed, orchestration_refusal};
 use crate::rm_unsaved::{Site, no_unsaved_work};
 use crate::state::update_state;
-use crate::{Ctx, Session};
+use crate::Ctx;
 
 /// The cause a removal is credited to when the caller names none: the Cleanup button.
 const DEFAULT_CAUSE: &str = "cleanup";
@@ -63,7 +63,9 @@ pub struct BeginIo<'io> {
     /// The clock, in ms since the epoch.
     pub now_ms: u64,
     /// The multiplexer whose tabs are switched and closed.
-    pub mux: &'io dyn Session,
+    pub mux: &'io dyn Mux,
+    /// The same multiplexer's tab layout, which orders the tabs the landing is picked from.
+    pub tabs: &'io dyn TabLayout,
     /// Starts the detached worker for a workspace and returns its pid; see [`worker_spawner`].
     pub spawn: &'io dyn Fn(&str) -> Result<u32, SpawnError>,
 }
@@ -133,7 +135,7 @@ fn tabs_with_state(env: &Env, io: &BeginIo<'_>) -> Vec<(String, Attention)> {
         out: &mut out,
         err: &mut err,
         mux: io.mux,
-        tabs: io.mux,
+        tabs: io.tabs,
         var: &|_name| None,
         host: None,
     };
