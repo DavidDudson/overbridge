@@ -118,8 +118,9 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
     }
 }
 
-/// The initialization options a server entry is started with: its configured value, with every string equal to
-/// `{target-dir}` replaced by the workspace's build folder. No entry options means an empty object.
+/// The initialization options a server entry is started with.
+///
+/// That is its configured value, with every string equal to `{target-dir}` replaced by the workspace's build folder. No entry options means an empty object.
 #[must_use]
 pub fn init_options(entry: &ServerEntry, target_dir: &std::path::Path) -> Value {
     let mut options = entry.init_options.clone().unwrap_or_else(|| json!({}));
@@ -137,7 +138,7 @@ fn fill_target_dir(value: &mut Value, target_dir: &str) {
         Value::Object(map) => map
             .values_mut()
             .for_each(|item| fill_target_dir(item, target_dir)),
-        _ => {}
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
 }
 

@@ -461,6 +461,15 @@ fn changed_files(worktree: &Path, before: &str, after: &str) -> Option<Vec<PathB
         .then(|| out.stdout.lines().map(|line| worktree.join(line)).collect())
 }
 
+/// Whether a file is one the server cares about: a root marker by name, or one of its extensions.
+fn is_project_file(entry: &ServerEntry, name: &str, path: &Path) -> bool {
+    entry.root_markers.iter().any(|marker| *marker == *name)
+        || path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| entry.extensions.iter().any(|known| known == extension))
+}
+
 /// The source files of a project (the server's extensions and root marker names) and how they look now, without entering the
 /// folders `lsp.watch-skip` names or following links. None when there are more than `lsp.watch-max-files`.
 fn scan_tree(root: &Path, entry: &ServerEntry, section: &LspSection) -> Option<Scan> {
@@ -479,21 +488,17 @@ fn scan_tree(root: &Path, entry: &ServerEntry, section: &LspSection) -> Option<S
             let name = item.file_name();
             let name = name.to_string_lossy();
 
+            let descend = kind.is_dir() && !section.watch_skip.iter().any(|skip| *skip == *name);
+
+            if descend {
+                queue.push(item.path());
+            }
+
             if kind.is_dir() {
-                if !section.watch_skip.iter().any(|skip| *skip == *name) {
-                    queue.push(item.path());
-                }
                 continue;
             }
-            let wanted = kind.is_file()
-                && (entry.root_markers.iter().any(|marker| *marker == *name)
-                    || item
-                        .path()
-                        .extension()
-                        .and_then(|extension| extension.to_str())
-                        .is_some_and(|extension| {
-                            entry.extensions.iter().any(|known| known == extension)
-                        }));
+
+            let wanted = kind.is_file() && is_project_file(entry, &name, &item.path());
             let Some(meta) = item.metadata().ok().filter(|_| wanted) else {
                 continue;
             };
@@ -568,16 +573,14 @@ fn status(handle: &LspHandle) -> Reply {
         })
         .collect();
 
-    let opted_in: Vec<String> = read_state(&handle.meta)
-        .map(|state| {
-            state
-                .workspaces
-                .keys()
-                .filter(|ws| refusal(ws, Some(&state)).is_none())
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+    let opted_in: Vec<String> = read_state(&handle.meta).map_or_default(|state| {
+        state
+            .workspaces
+            .keys()
+            .filter(|ws| refusal(ws, Some(&state)).is_none())
+            .cloned()
+            .collect()
+    });
 
     Reply::json(
         200,

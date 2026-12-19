@@ -82,7 +82,7 @@ fn pool() -> (Host<Machine>, Arc<Counts>) {
 }
 
 /// Twelve opted-in workspaces `w00`..`w11` and one of each way of not being served.
-fn state(opted_out: &[&str]) -> State {
+fn state(opted_out: &[&str]) -> Result<State, serde_json::Error> {
     let mut workspaces = serde_json::Map::new();
     for number in 0..12 {
         let name = format!("w{number:02}");
@@ -103,7 +103,7 @@ fn state(opted_out: &[&str]) -> State {
         json!({"repos": {}, "lsp": {"since": "x"}, "removing": {"since": "x"}}),
     );
 
-    serde_json::from_value(json!({"version": 1, "workspaces": workspaces})).unwrap()
+    serde_json::from_value(json!({"version": 1, "workspaces": workspaces}))
 }
 
 fn key_of(ws: &str) -> Key {
@@ -130,7 +130,7 @@ fn ask(pool: &mut Host<Machine>, state: &State, ws: &str, at: u64) -> Result<Ans
     Ok(pool.query(&request, Duration::from_secs(at)))
 }
 
-fn started(answer: &Result<Answer, String>) -> bool {
+const fn started(answer: &Result<Answer, String>) -> bool {
     matches!(answer, Ok(Answer::Value { .. }))
 }
 
@@ -139,22 +139,27 @@ fn started(answer: &Result<Answer, String>) -> bool {
 #[case::iceboxed("ice")]
 #[case::being_removed("gone")]
 #[case::unknown("nobody")]
-fn a_workspace_that_is_not_served_never_spawns_a_server(#[case] ws: &str) {
+fn a_workspace_that_is_not_served_never_spawns_a_server(
+    #[case] ws: &str,
+) -> Result<(), serde_json::Error> {
     let (mut host, counts) = pool();
-    let world = state(&[]);
+    let world = state(&[])?;
 
     for round in 0..5 {
-        assert!(ask(&mut host, &world, ws, round).is_err(), "{ws}");
+        ask(&mut host, &world, ws, round).expect_err("a workspace that is not served is refused");
     }
 
     assert_eq!(counts.spawned.load(Ordering::SeqCst), 0);
-    assert!(host.keys().is_empty());
+    assert_eq!(host.keys().len(), 0);
+
+    Ok(())
 }
 
 #[test]
-fn twelve_opted_in_workspaces_never_run_more_servers_than_the_cap() {
+fn twelve_opted_in_workspaces_never_run_more_servers_than_the_cap() -> Result<(), serde_json::Error>
+{
     let (mut host, counts) = pool();
-    let world = state(&[]);
+    let world = state(&[])?;
     let mut refused = 0;
 
     for round in 0..3_u64 {
@@ -174,37 +179,45 @@ fn twelve_opted_in_workspaces_never_run_more_servers_than_the_cap() {
     assert_eq!(counts.spawned.load(Ordering::SeqCst), 2);
     assert_eq!(counts.stopped.load(Ordering::SeqCst), 0);
     assert_eq!(refused, 3 * 10);
+
+    Ok(())
 }
 
 #[test]
-fn opting_out_stops_the_server_and_frees_its_slot_for_another_workspace() {
+fn opting_out_stops_the_server_and_frees_its_slot_for_another_workspace()
+-> Result<(), serde_json::Error> {
     let (mut host, counts) = pool();
-    let before = state(&[]);
-    ask(&mut host, &before, "w00", 1).unwrap();
-    ask(&mut host, &before, "w01", 2).unwrap();
+    let before = state(&[])?;
+    assert!(started(&ask(&mut host, &before, "w00", 1)));
+    assert!(started(&ask(&mut host, &before, "w01", 2)));
     assert!(!started(&ask(&mut host, &before, "w05", 3)));
 
-    let after = state(&["w00"]);
+    let after = state(&["w00"])?;
     let stopped = host.stop_where(|key| is_unserved(ROOT.as_ref(), key, Some(&after)));
 
     assert_eq!(stopped, [key_of("w00")]);
     assert_eq!(counts.stopped.load(Ordering::SeqCst), 1);
-    assert!(ask(&mut host, &after, "w00", 4).is_err());
+    ask(&mut host, &after, "w00", 4).expect_err("a workspace the state dropped is refused");
     assert!(started(&ask(&mut host, &after, "w05", 5)));
     assert_eq!(counts.spawned.load(Ordering::SeqCst), 3);
     assert_eq!(host.keys().len(), 2);
+
+    Ok(())
 }
 
 #[test]
-fn servers_idle_for_three_minutes_are_stopped_and_free_their_slots() {
+fn servers_idle_for_three_minutes_are_stopped_and_free_their_slots() -> Result<(), serde_json::Error>
+{
     let (mut host, counts) = pool();
-    let world = state(&[]);
-    ask(&mut host, &world, "w00", 0).unwrap();
-    ask(&mut host, &world, "w01", 0).unwrap();
+    let world = state(&[])?;
+    assert!(started(&ask(&mut host, &world, "w00", 0)));
+    assert!(started(&ask(&mut host, &world, "w01", 0)));
 
     assert_eq!(host.sweep(Duration::from_secs(179)).len(), 0);
     assert_eq!(host.sweep(Duration::from_secs(180)).len(), 2);
 
     assert_eq!(counts.stopped.load(Ordering::SeqCst), 2);
     assert!(started(&ask(&mut host, &world, "w07", 181)));
+
+    Ok(())
 }
