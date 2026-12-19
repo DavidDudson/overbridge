@@ -213,7 +213,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
         ["turns", rest @ ..] => turns::host::run(env, rest, io),
-        ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
+        ["widths", ..] => widths::run(&|name| std::env::var(name).ok()),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
@@ -298,6 +298,7 @@ mod tests {
                 "inbox",
                 "decorators",
                 "silence",
+                "app",
                 "widths",
                 "whoami",
                 "init",

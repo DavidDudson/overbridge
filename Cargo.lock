@@ -4639,6 +4639,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-argv"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-browser"
 version = "2.0.0"
 dependencies = [
@@ -4716,6 +4724,7 @@ dependencies = [
  "ob-git",
  "ob-meter",
  "ob-prlist",
+ "ob-spawn",
  "ob-stacks",
  "pretty_assertions",
  "regress",
@@ -5266,6 +5275,7 @@ name = "ob-request-cmd"
 version = "2.0.0"
 dependencies = [
  "getrandom 0.4.4",
+ "ob-argv",
  "ob-cli",
  "ob-config",
  "ob-fs",
@@ -5496,6 +5506,7 @@ version = "2.0.0"
 dependencies = [
  "jiff",
  "ob-apps",
+ "ob-argv",
  "ob-browser",
  "ob-cli",
  "ob-config",

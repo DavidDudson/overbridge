@@ -1,0 +1,10 @@
+ws       repo  claim  pr  head  stack
+blk                                    blocked on other (app:feat/1-x #5)
+blkbare                                blocked on other
+blkpr                                  blocked on o/r#7
+gonepr                                 blocker o/r#7 closed, not merged
+gonews                                 blocker other removed, not merged
+legacy                                 blocked on other (b)
+lsp                                    lsp
+prop                                   2 proposals waiting
+prop1                                  1 proposal waiting

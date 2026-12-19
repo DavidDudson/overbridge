@@ -163,12 +163,8 @@ describe("icebox and thaw", () => {
     await expect(icebox("calm", {}, fakeDeps("").deps)).rejects.toThrow("already iceboxed");
   });
 
-  test("an iceboxed workspace has no sidebar card and shows in status --json", () => {
+  test("an iceboxed workspace has no sidebar card", () => {
     expect(entries([]).map((e) => e.tab)).not.toContain("calm");
-    const parsed = parseJson(ob(["status", "--all", "--json"]));
-    const rows = Array.isArray(parsed) ? parsed.filter(isJsonObject) : [];
-    expect(rows.find((r) => r.ws === "calm")?.iceboxed).toBe(true);
-    expect(rows.find((r) => r.ws === "dirty")?.iceboxed).toBe(false);
   });
 
   test("thaw clears the mark and opens the tab with the handoff prompt", () => {

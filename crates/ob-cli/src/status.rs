@@ -1,7 +1,7 @@
 //! `overbridge status [--all] [--json]`, from the state file and git.
 //!
-//! Every input TypeScript derives more from than this reads (a removal in flight, a cleanup mark, an open proposal batch,
-//! a blocked icebox, a name whose sort order is not known here, a catalog of an odd shape) is left to TypeScript.
+//! Every failure is worded here: an unknown flag as Node's `parseArgs` words it, a state file or record of an odd shape as
+//! `state.json: <what is wrong>`. A workspace name outside ASCII letters, digits and `-_.` sorts by byte weight.
 
 use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
@@ -14,37 +14,97 @@ use serde_json::{Map, Value};
 use crate::env::Env;
 use crate::git::Git;
 use crate::natural;
-use crate::stack::{Stack, containing, read_stacks};
+use crate::stack::{Stack, containing};
+use crate::status_facts::{self, Facts};
 use crate::table;
 
 /// The flags `status` takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Flags {
+pub(crate) struct Flags {
     pub all: bool,
     pub json: bool,
 }
 
-/// `status`'s arguments after the command word; None for anything else, which TypeScript parses.
-#[must_use]
-pub fn parse_flags(args: &[&str]) -> Option<Flags> {
+/// Why `status` printed nothing: each variant words itself as the TypeScript command did.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum StatusError {
+    #[error(
+        "Unknown option '{0}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{0}\""
+    )]
+    Unknown(String),
+    #[error("Option '{0}' does not take an argument")]
+    TakesNone(&'static str),
+    /// The state file or one of its records is not what `overbridge` writes.
+    #[error("state.json: {0}")]
+    State(String),
+    #[error("no workspace '{0}'")]
+    NoWorkspace(String),
+    #[error("cannot read the worktree {}", .0.display())]
+    Worktree(PathBuf),
+    #[error(transparent)]
+    Stacks(#[from] ob_stacks::StackError),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+}
+
+/// `status`'s arguments after the command word, parsed as `parseArgs` does with positionals allowed (and ignored).
+///
+/// # Errors
+/// The message for an option `status` does not take, or one given a value.
+pub(crate) fn parse_flags(args: &[&str]) -> Result<Flags, StatusError> {
     let mut flags = Flags {
         all: false,
         json: false,
     };
 
-    for arg in args {
-        match *arg {
-            "--all" | "-a" => flags.all = true,
-            "--json" => flags.json = true,
-            _ => return None,
+    for arg in args.iter().take_while(|arg| **arg != "--") {
+        if let Some(long) = arg.strip_prefix("--") {
+            long_option(&mut flags, long)?;
+        } else if let Some(shorts) = arg.strip_prefix('-') {
+            short_options(&mut flags, shorts)?;
         }
     }
 
-    Some(flags)
+    Ok(flags)
 }
 
-/// The text `status` prints, or None to leave it to TypeScript.
-pub fn render(env: &Env, git: &dyn Git, flags: Flags) -> Option<String> {
+/// A `--name` or `--name=value` option.
+fn long_option(flags: &mut Flags, long: &str) -> Result<(), StatusError> {
+    let (name, value) = long
+        .split_once('=')
+        .map_or((long, None), |(name, value)| (name, Some(value)));
+
+    match (name, value) {
+        ("all", None) => flags.all = true,
+        ("json", None) => flags.json = true,
+        ("all", Some(_)) => return Err(StatusError::TakesNone("-a, --all")),
+        ("json", Some(_)) => return Err(StatusError::TakesNone("--json")),
+        _ => return Err(StatusError::Unknown(format!("--{name}"))),
+    }
+
+    Ok(())
+}
+
+/// The letters of a `-a` or `-ab` option (a bare `-` is a positional).
+fn short_options(flags: &mut Flags, shorts: &str) -> Result<(), StatusError> {
+    let cluster = shorts.chars().count() > 1;
+
+    for short in shorts.chars() {
+        match short {
+            'a' => flags.all = true,
+            other if cluster => return Err(StatusError::Unknown(other.to_string())),
+            other => return Err(StatusError::Unknown(format!("-{other}"))),
+        }
+    }
+
+    Ok(())
+}
+
+/// The text `status` prints.
+///
+/// # Errors
+/// The state file cannot be read, or holds a record of an odd shape, or names no workspace `env` is bound to.
+pub(crate) fn render(env: &Env, git: &dyn Git, flags: Flags) -> Result<String, StatusError> {
     let rows = rows(env, git, flags)?;
 
     if flags.json {
@@ -53,9 +113,9 @@ pub fn render(env: &Env, git: &dyn Git, flags: Flags) -> Option<String> {
             .map(|row| Value::Object(row.json))
             .collect();
 
-        return Some(format!(
+        return Ok(format!(
             "{}\n",
-            serde_json::to_string_pretty(&Value::Array(rows)).ok()?
+            serde_json::to_string_pretty(&Value::Array(rows))?
         ));
     }
     let cells: Vec<Vec<String>> = rows
@@ -63,7 +123,7 @@ pub fn render(env: &Env, git: &dyn Git, flags: Flags) -> Option<String> {
         .map(|row| row.cells(env.name.as_deref()))
         .collect();
 
-    Some(table::render(
+    Ok(table::render(
         &["ws", "repo", "claim", "pr", "head", "stack", ""],
         &cells,
     ))
@@ -113,10 +173,26 @@ impl Row {
                     .unwrap_or_default()
             )
         });
+        let proposals = self
+            .json
+            .get("proposals")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
         let notes = [
             (agent != "claude").then(|| agent.to_owned()),
             self.flag("removing").then(|| "removing".to_owned()),
+            self.flag("lsp").then(|| "lsp".to_owned()),
             Some(self.text("reason").to_owned()),
+            self.json
+                .get("cleanup")
+                .and_then(Value::as_str)
+                .map(|text| format!("ready for cleanup: {text}")),
+            (proposals > 0).then(|| {
+                format!(
+                    "{proposals} proposal{} waiting",
+                    if proposals == 1 { "" } else { "s" }
+                )
+            }),
             self.flag("dirty").then(|| "dirty".to_owned()),
             from,
         ];
@@ -177,34 +253,43 @@ fn stack_cell(string: &Stack, head: &str) -> String {
     format!("{id} {at}/{} ({})", string.layers.len(), prs.join(" "))
 }
 
-fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Option<Vec<Row>> {
+fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Result<Vec<Row>, StatusError> {
     let state = read_state(&env.meta())?;
-    let workspaces = state.get("workspaces")?.as_object()?;
-    let mut names: Vec<&str> = if flags.all || env.name.is_none() {
-        workspaces.keys().map(String::as_str).collect()
-    } else {
-        vec![workspaces.get_key_value(env.name.as_deref()?)?.0.as_str()]
+    let workspaces = state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .ok_or_else(|| odd("workspaces is not a mapping"))?;
+    let mut names: Vec<&str> = match env.name.as_deref() {
+        Some(bound) if !flags.all => {
+            let (name, _) = workspaces
+                .get_key_value(bound)
+                .ok_or_else(|| StatusError::NoWorkspace(bound.to_owned()))?;
+
+            vec![name.as_str()]
+        }
+        _ => workspaces.keys().map(String::as_str).collect(),
     };
 
-    if !names.iter().all(|count| natural::judgeable(count)) {
-        return None;
-    }
     names.sort_by(|arg, byte| natural::compare(arg, byte));
     let reads = read_worktrees(git, &worktrees(env, &names, workspaces));
     let mut stacks: HashMap<String, Vec<Stack>> = HashMap::new();
     let mut out = Vec::new();
 
     for ws in names {
-        out.extend(workspace_rows(
-            env,
-            &reads,
-            ws,
-            workspaces.get(ws)?.as_object()?,
-            &mut stacks,
-        )?);
+        let work = workspaces
+            .get(ws)
+            .and_then(Value::as_object)
+            .ok_or_else(|| odd(&format!("workspace '{ws}' is not a mapping")))?;
+
+        out.extend(workspace_rows(env, &reads, ws, work, &mut stacks)?);
     }
 
-    Some(out)
+    Ok(out)
+}
+
+/// The failure for a state file or record of an odd shape.
+fn odd(what: &str) -> StatusError {
+    StatusError::State(what.to_owned())
 }
 
 /// HEAD and the changed files of each worktree.
@@ -260,13 +345,21 @@ fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
     reads.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn read_state(meta: &Path) -> Option<Value> {
+fn read_state(meta: &Path) -> Result<Value, StatusError> {
     match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => serde_json::from_str(&text).ok(),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
-            serde_json::from_str(r#"{"version":1,"workspaces":{}}"#).ok()
+        Ok(text) => serde_json::from_str::<Value>(&text)
+            .map_err(|err| odd(&format!("invalid JSON ({err})")))
+            .and_then(|state| {
+                if state.is_object() {
+                    Ok(state)
+                } else {
+                    Err(odd("expected a mapping"))
+                }
+            }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Ok(serde_json::json!({"version": 1, "workspaces": {}}))
         }
-        Err(_) => None,
+        Err(err) => Err(odd(&err.to_string())),
     }
 }
 
@@ -276,6 +369,7 @@ struct Header<'a> {
     agent: &'a str,
     iceboxed: bool,
     reason: Option<String>,
+    facts: Facts,
 }
 
 /// Where a row's worktree stands.
@@ -313,19 +407,6 @@ struct Scope<'a> {
     header: Header<'a>,
 }
 
-/// Whether the workspace is mid-removal, marked for cleanup or holds a proposal batch, which TypeScript words.
-fn left_to_typescript(env: &Env, ws: &str, work: &Map<String, Value>) -> bool {
-    let present = |key: &str| work.get(key).is_some_and(|value| !value.is_null());
-
-    present("removing")
-        || present("cleanup")
-        || env
-            .meta()
-            .join("propose")
-            .join(format!("{ws}.json"))
-            .exists()
-}
-
 /// A member of the wrong shape.
 struct Malformed;
 
@@ -348,22 +429,21 @@ fn workspace_rows(
     ws: &str,
     work: &Map<String, Value>,
     stacks: &mut HashMap<String, Vec<Stack>>,
-) -> Option<Vec<Row>> {
-    if left_to_typescript(env, ws, work) {
-        return None;
-    }
+) -> Result<Vec<Row>, StatusError> {
+    let shape = |key: &str| odd(&format!("workspace '{ws}' has a {key} of the wrong type"));
     let agent = member(work, "agent", Value::as_str)
-        .ok()?
+        .map_err(|Malformed| shape("agent"))?
         .unwrap_or("claude");
-    let (iceboxed, reason) = icebox(work.get("iceboxed"))?;
+    let (iceboxed, reason) = icebox(work.get("iceboxed")).ok_or_else(|| shape("iceboxed"))?;
     let header = Header {
         ws,
         agent,
         iceboxed,
         reason,
+        facts: status_facts::of(&env.root, ws, work),
     };
     let repos = member(work, "repos", |row| row.as_object().cloned())
-        .ok()?
+        .map_err(|Malformed| shape("repos"))?
         .unwrap_or_default();
 
     if repos.is_empty() {
@@ -373,9 +453,10 @@ fn workspace_rows(
             head: "",
         };
         let mut job = header.build(&place, false, None);
-        tail(&mut job, None, None);
+        tail(&mut job, &header.facts, None, None);
+        finish(&mut job, &header.facts, &[]);
 
-        return Some(vec![Row {
+        return Ok(vec![Row {
             json: job,
             stack: None,
         }]);
@@ -387,7 +468,7 @@ fn workspace_rows(
         rows.push(claim_row(&scope, stacks, repo, claim)?);
     }
 
-    Some(rows)
+    Ok(rows)
 }
 
 /// The row of one repo claim of the workspace.
@@ -396,74 +477,88 @@ fn claim_row(
     stacks: &mut HashMap<String, Vec<Stack>>,
     repo: &str,
     claim: &Value,
-) -> Option<Row> {
-    let claim = claim.as_object()?;
-    let branch = member(claim, "branch", Value::as_str).ok()?.unwrap_or("");
-    let pr = member(claim, "pr", |count| count.as_u64().map(Value::from)).ok()?;
+) -> Result<Row, StatusError> {
+    let ws = scope.header.ws;
+    let shape = |key: &str| odd(&format!("claim {ws}/{repo} has a {key} of the wrong type"));
+    let claim = claim
+        .as_object()
+        .ok_or_else(|| odd(&format!("claim {ws}/{repo} is not a mapping")))?;
+    let branch = member(claim, "branch", Value::as_str)
+        .map_err(|Malformed| shape("branch"))?
+        .unwrap_or("");
+    let pr = member(claim, "pr", |count| count.as_u64().map(Value::from))
+        .map_err(|Malformed| shape("pr"))?;
     let rebound = member(claim, "reboundFrom", |row| {
         row.as_object().map(|_| row.clone())
     })
-    .ok()?;
+    .map_err(|Malformed| shape("reboundFrom"))?;
 
     if !stacks.contains_key(repo) {
         stacks.insert(
             repo.to_owned(),
-            read_stacks(&scope.env.root.join(".bare").join(format!("{repo}.git")))?,
+            ob_stacks::display_stacks(&scope.env.root, repo)?,
         );
     }
-    let known = stacks.get(repo)?;
-    let wt = scope.env.root.join(scope.header.ws).join(repo);
-    let (head, changed) = scope.reads.get(&wt)?;
+    let known = stacks.get(repo).ok_or_else(|| odd("stacks"))?;
+    let wt = scope.env.root.join(ws).join(repo);
+    let (head, changed) = scope
+        .reads
+        .get(&wt)
+        .ok_or_else(|| StatusError::Worktree(wt.clone()))?;
     let found = containing(known, head)
         .or_else(|| containing(known, branch))
         .cloned();
     let place = Place { repo, branch, head };
     let mut job = scope.header.build(&place, !changed.is_empty(), pr);
-    tail(&mut job, found.as_ref(), rebound);
-    if !changed.is_empty() {
-        job.insert(
-            "changed".to_owned(),
-            Value::Array(changed.iter().cloned().map(Value::from).collect()),
-        );
-    }
+    tail(&mut job, &scope.header.facts, found.as_ref(), rebound);
+    finish(&mut job, &scope.header.facts, changed);
 
-    Some(Row {
+    Ok(Row {
         json: job,
         stack: found,
     })
 }
 
-/// Whether the workspace is iceboxed and why; None when the record is one TypeScript labels (a blocker) or cannot read.
+/// Whether the workspace is iceboxed and the label shown for it; None when the record is not a mapping.
 fn icebox(record: Option<&Value>) -> Option<(bool, Option<String>)> {
     let Some(record) = record.filter(|row| !row.is_null()) else {
         return Some((false, None));
     };
-    let record = record.as_object()?;
-    let blocked = record.get("blocked").is_some_and(|byte| !byte.is_null());
-    let reason = match record.get("reason") {
-        None | Some(Value::Null) => {
-            if blocked {
-                "blocked"
-            } else {
-                "frozen"
-            }
-        }
-        Some(row) => row.as_str()?,
-    };
 
-    (reason != "blocked").then(|| (true, Some(reason.to_owned())))
+    Some((true, Some(status_facts::icebox_label(record.as_object()?))))
 }
 
-/// The keys after `reason`: the stack, where it was rebound from, then `removing` and `proposals`.
-fn tail(job: &mut Map<String, Value>, stack: Option<&Stack>, rebound: Option<Value>) {
+/// The keys after `reason`: the stack, where it was rebound from, the cleanup line, then `removing` and `proposals`.
+fn tail(
+    job: &mut Map<String, Value>,
+    facts: &Facts,
+    stack: Option<&Stack>,
+    rebound: Option<Value>,
+) {
     if let Some(string) = stack {
         job.insert("stack".to_owned(), string.to_json());
     }
     if let Some(row) = rebound {
         job.insert("reboundFrom".to_owned(), row);
     }
-    job.insert("removing".to_owned(), false.into());
-    job.insert("proposals".to_owned(), 0.into());
+    if let Some(line) = &facts.cleanup {
+        job.insert("cleanup".to_owned(), line.as_str().into());
+    }
+    job.insert("removing".to_owned(), facts.removing.into());
+    job.insert("proposals".to_owned(), facts.proposals.into());
+}
+
+/// The keys last: the changed files of a dirty worktree, then `lsp`.
+fn finish(job: &mut Map<String, Value>, facts: &Facts, changed: &[String]) {
+    if !changed.is_empty() {
+        job.insert(
+            "changed".to_owned(),
+            Value::Array(changed.iter().cloned().map(Value::from).collect()),
+        );
+    }
+    if facts.lsp {
+        job.insert("lsp".to_owned(), true.into());
+    }
 }
 
 #[cfg(test)]

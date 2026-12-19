@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { realPath } from "../src/paths";
 import { defaultRequestConfig } from "../src/project-config";
-import { type CmdDeps, EXIT_EXPIRED, EXIT_PENDING, EXIT_REFUSED, followUp, limitsOf, parseSubmit, requestCommand, runDeps, submit, userCommand } from "../src/request-cmd";
+import { type CmdDeps, EXIT_EXPIRED, EXIT_PENDING, EXIT_REFUSED, followUp, limitsOf, runDeps, submit, userCommand } from "../src/request-cmd";
 import { readOrigin, recordOrigin, toolTaint } from "../src/request-origin";
 import { approve, execute, preflight, scrubbedEnv } from "../src/request-run";
 import type { RequestHistoryRecord } from "../src/history";
@@ -69,17 +69,6 @@ describe("admin workspace", () => {
 
     expect(out.code).toBe(EXIT_REFUSED);
     expect(ran).toEqual([]);
-  });
-});
-
-describe("parseSubmit", () => {
-  test("the -- form and the trailing --why form", () => {
-    expect(parseSubmit(["--why", "x", "--", "git", "status", "--why"])).toMatchObject({ argv: ["git", "status", "--why"], why: "x" });
-    expect(parseSubmit(["git", "status", "--why", "x", "--cwd", "app", "--timeout", "5", "--no-wait"])).toMatchObject({ argv: ["git", "status"], why: "x", cwd: "app", timeoutSeconds: 5, waitSeconds: 0 });
-  });
-
-  test.each([[["git", "status"]], [["--why", "x"]], [["--why", "x", "--"]], [["--why", "  ", "--", "git"]], [["--why", "x", "--timeout", "0", "--", "git"]], [["--why", "x", "stray", "--", "git"]]])("refuses %p", (args) => {
-    expect(() => parseSubmit(args)).toThrow();
   });
 });
 
@@ -485,19 +474,7 @@ describe("running without a click", () => {
   });
 });
 
-describe("requestCommand", () => {
-  test("prints the result and returns the exit code", async () => {
-    d.config = { ...d.config, allow: [["echo", "hi"]] };
-    d.exec = fakeExec;
-    prompt();
-
-    expect(await requestCommand(["--why", "x", "--", "echo", "hi"], d)).toBe(0);
-  });
-
-  test("a status or wait with the wrong shape is a usage error", async () => {
-    await expect(requestCommand(["status"], d)).rejects.toThrow("usage");
-  });
-
+describe("the pending reply", () => {
   test("the pending reply names the way to resume", async () => {
     prompt();
     const out = await ask(["echo", "x"]);
@@ -684,18 +661,6 @@ describe("output", () => {
     const result = await execute({ program: "/bin/sh", name: "sh", args: ["-c", "printf 'xxxxxxx %s' " + secret], cwd: d.cwd, env: { PATH: process.env.PATH ?? "" }, timeoutMs: 5000, outputBytes: 20 });
 
     expect(result.output).not.toContain("ghp_");
-  });
-});
-
-describe("the channel can be turned off", () => {
-  test("every command is refused, and help still shows", async () => {
-    d.config = { ...d.config, enabled: false };
-    prompt();
-
-    expect(await requestCommand(["--why", "x", "--", "echo", "hi"], d)).toBe(EXIT_REFUSED);
-    expect(await requestCommand(["ls"], d)).toBe(EXIT_REFUSED);
-    expect(await requestCommand(["help"], d)).toBe(0);
-    expect(listRequests(d.meta)).toHaveLength(0);
   });
 });
 

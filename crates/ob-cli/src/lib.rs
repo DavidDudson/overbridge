@@ -24,7 +24,8 @@ pub mod prlist_status;
 pub mod refresh;
 pub mod repos;
 pub mod stack;
-pub mod status;
+mod status;
+mod status_facts;
 pub mod table;
 mod top_buttons;
 mod top_item;
@@ -84,7 +85,9 @@ pub fn run_with_sections(
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
         ["status", rest @ ..] => {
-            status::parse_flags(rest).and_then(|file| status::render(env, git, file))
+            return status::parse_flags(rest)
+                .and_then(|flags| status::render(env, git, flags))
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["config", rest @ ..] => return config_cmd::run(env, git, rest, sections),
         ["repo", "ls" | "list"] => repos::list(env),

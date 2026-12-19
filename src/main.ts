@@ -3,8 +3,6 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { appCommand } from "./app-command";
-import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
@@ -307,22 +305,9 @@ async function main(argv: string[]): Promise<number> {
   return timedPass(job, () => runCommand(argv));
 }
 
-async function runApp({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, repo: { type: "string" }, "no-wait": { type: "boolean" } });
-  await appCommand(values.ws, values.repo, positionals[0], positionals[1], !!values["no-wait"]);
-
-  return 0;
-}
-
 async function runSidebar({ rest, ws }: Ctx): Promise<number> {
   const { values } = opts(rest, ws);
   await sidebar(values.ws);
-
-  return 0;
-}
-
-async function runWidths(): Promise<number> {
-  defaultMux().fitWidths();
 
   return 0;
 }
@@ -544,13 +529,6 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
-async function runStatus({ rest }: Ctx): Promise<number> {
-  const { values } = opts(rest, { all: { type: "boolean", short: "a" }, json: { type: "boolean" } });
-  cmd.status(!!values.all, !!values.json);
-
-  return 0;
-}
-
 /** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
 async function viaOb(command: string, rest: readonly string[]): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
@@ -562,12 +540,6 @@ async function viaOb(command: string, rest: readonly string[]): Promise<number> 
   const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 60_000 });
 
   return await child.exited;
-}
-
-async function runRequest({ rest }: Ctx): Promise<number> {
-  const { requestCommand } = await import("./request-cmd");
-
-  return requestCommand(rest);
 }
 
 async function runReview({ rest }: Ctx): Promise<number> {
@@ -735,9 +707,7 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["app", runApp],
   ["sidebar", runSidebar],
-  ["widths", runWidths],
   ["diff", runDiff],
   ["diff focus", runDiffFocus],
   ["diff panel", runDiffPanel],
@@ -751,8 +721,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
-  ["status", runStatus],
-  ["request", runRequest],
   ["review", runReview],
   ["watch", runWatch],
   ["shell", runShell],

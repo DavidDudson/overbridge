@@ -2,23 +2,18 @@
 //
 // Agent side: `request [--why text] -- argv...`, `request status|wait <id>`. User side (refused under an agent): `ls|show|approve|deny|revoke|grants`.
 // Everything returns the text to print and an exit code, over injectable deps, so the whole flow is testable.
-import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
 import { currentWorkspace, metaDir, realPath, root, workspaceOf } from "./paths";
 import { type RequestConfig } from "./project-config";
 import { loadRootLayers } from "./config-read";
-import { classify, refuse, WHY_MAX, within } from "./request-policy";
+import { classify, refuse, within } from "./request-policy";
 import { readOrigin } from "./request-origin";
 import { approve, deny, policyCtx, resolveProgram, runNow, type RunDeps, safePath } from "./request-run";
 import { argvKeyOf, audit, createRequest, Decision, effectiveStatus, findGrant, HOUR_MS, isTerminal, type Limits, listGrants, listRequests, readRequest, type RequestRecord, revokeGrants, Status } from "./request-store";
 import { ageText, describeRequest, shortId } from "./request-view";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { readState } from "./state";
-import { OverbridgeError } from "./util";
-
-const USAGE = `usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]
-       overbridge request status|wait <id> [--wait <s>]`;
 
 const USER_USAGE = `user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>`;
 
@@ -70,67 +65,6 @@ export interface Submit {
 }
 
 const DEFAULT_WAIT_SECONDS = 100;
-
-/** Each run of control characters (C0 and DEL) becomes one space. */
-function controlsToSpace(text: string): string {
-  let out = "";
-  let inRun = false;
-
-  for (const ch of text) {
-    const code = ch.charCodeAt(0);
-    const control = code < 0x20 || code === 0x7f;
-
-    if (!control || !inRun) out += control ? " " : ch;
-    inRun = control;
-  }
-
-  return out;
-}
-
-const FLAGS = ["--why", "--cwd", "--timeout", "--wait", "--no-wait"];
-
-/**
- * `-- argv...` ends the flags. Without `--`, the argv is everything before the first flag, so a request can still read
- * `overbridge request git status --why x`; an argument named like a flag needs the `--` form.
- */
-export function parseSubmit(args: readonly string[]): Submit {
-  const dashes = args.indexOf("--");
-  const firstFlag = args.findIndex((a) => FLAGS.some((f) => a === f || a.startsWith(`${f}=`)));
-  const flagsAt = dashes >= 0 ? 0 : firstFlag < 0 ? args.length : firstFlag;
-  const flagEnd = dashes >= 0 ? dashes : args.length;
-  const argv = dashes >= 0 ? args.slice(dashes + 1) : args.slice(0, flagsAt);
-
-  const { values, positionals } = parseArgs({
-    args: args.slice(flagsAt, flagEnd),
-    options: { why: { type: "string" }, cwd: { type: "string" }, timeout: { type: "string" }, wait: { type: "string" }, "no-wait": { type: "boolean" } },
-    allowPositionals: true,
-    strict: true,
-  });
-
-  if (positionals.length) throw new OverbridgeError(`unexpected ${positionals[0]} before --: put the command after --\n${USAGE}`);
-  const why = controlsToSpace(values.why ?? "").trim();
-
-  if (!why) throw new OverbridgeError(`--why is required: say what the command is for and why the agent cannot do it itself\n${USAGE}`);
-
-  if (why.length > WHY_MAX) throw new OverbridgeError(`--why is longer than ${WHY_MAX} characters`);
-
-  if (argv.length === 0) throw new OverbridgeError(`no command given\n${USAGE}`);
-
-  const whole = (name: string, text: string | undefined, min: number): number | undefined => {
-    if (text === undefined) return undefined;
-    const n = Number(text);
-
-    if (!Number.isInteger(n) || n < min) throw new OverbridgeError(`--${name} expects a whole number of seconds, ${min} or more (got '${text}')`);
-
-    return n;
-  };
-
-  const parsed: Submit = { argv, why, timeoutSeconds: whole("timeout", values.timeout, 1), waitSeconds: values["no-wait"] ? 0 : whole("wait", values.wait, 0) };
-
-  if (values.cwd !== undefined) parsed.cwd = values.cwd;
-
-  return parsed;
-}
 
 /** The bracketed tail of a finished request: its exit, time and why its output may be cut. */
 const finishNote = (r: RequestRecord["result"]): string => {
@@ -359,41 +293,4 @@ export function defaultDeps(): CmdDeps {
     interactive: process.stdin.isTTY === true,
     confirm: (q) => (prompt(q) ?? "").trim().toLowerCase() === "y",
   };
-}
-
-const USER_SUBS = ["ls", "show", "approve", "deny", "revoke", "grants"];
-
-/** `status` and `wait` from the command line: one id and an optional `--wait`. */
-async function followUpCommand(sub: "status" | "wait", rest: readonly string[], d: CmdDeps): Promise<Reply> {
-  const { values, positionals } = parseArgs({ args: rest, options: { wait: { type: "string" } }, allowPositionals: true, strict: true });
-  const seconds = values.wait === undefined ? DEFAULT_WAIT_SECONDS : Number(values.wait);
-
-  if (positionals.length !== 1 || !Number.isInteger(seconds) || seconds < 0) throw new OverbridgeError(USAGE);
-
-  return followUp(sub, positionals[0]!, seconds, d);
-}
-
-/** The reply to `overbridge request ${args}`. */
-async function route(args: readonly string[], d: CmdDeps): Promise<Reply> {
-  const [first, ...rest] = args;
-  const help = first === undefined || first === "help" || first === "--help";
-
-  if (!d.config.enabled && !help) return reply(EXIT_REFUSED, "overbridge request: requests are turned off (request.enabled is false in the root config.yml)");
-
-  if (first === "status" || first === "wait") return followUpCommand(first, rest, d);
-
-  if (first !== undefined && USER_SUBS.includes(first)) return userCommand(first, rest, d);
-
-  if (help) return reply(first === undefined ? 1 : 0, USAGE, USER_USAGE);
-
-  return submit(parseSubmit(args), d);
-}
-
-/** `overbridge request`. Resolves the exit code. */
-export async function requestCommand(args: readonly string[], d: CmdDeps = defaultDeps()): Promise<number> {
-  const out = await route(args, d);
-
-  if (out.text) (out.code === 0 ? console.log : console.error)(out.text);
-
-  return out.code;
 }

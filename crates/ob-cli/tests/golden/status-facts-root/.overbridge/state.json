@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "workspaces": {
+    "blk": {
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "blocked",
+        "blocked": {
+          "on": {
+            "ws": "other",
+            "repo": "app",
+            "branch": "feat/1-x",
+            "pr": 5
+          }
+        }
+      }
+    },
+    "blkbare": {
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "blocked",
+        "blocked": {
+          "on": {
+            "ws": "other"
+          }
+        }
+      }
+    },
+    "blkpr": {
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "blocked",
+        "blocked": {
+          "onPr": {
+            "slug": "o/r",
+            "pr": 7
+          }
+        }
+      }
+    },
+    "gonews": {
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "blocked",
+        "blocked": {
+          "on": {
+            "ws": "other"
+          },
+          "gone": {
+            "at": "2026-01-02T00:00:00.000Z",
+            "why": "removed"
+          }
+        }
+      }
+    },
+    "gonepr": {
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "blocked",
+        "blocked": {
+          "onPr": {
+            "slug": "o/r",
+            "pr": 7
+          },
+          "gone": {
+            "at": "2026-01-02T00:00:00.000Z",
+            "why": "closed"
+          }
+        }
+      }
+    },
+    "legacy": {
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "blocked": {
+          "on": {
+            "ws": "other",
+            "branch": "b"
+          }
+        }
+      }
+    },
+    "lsp": {
+      "repos": {},
+      "lsp": true
+    },
+    "prop": {
+      "repos": {}
+    },
+    "prop1": {
+      "repos": {}
+    }
+  }
+}

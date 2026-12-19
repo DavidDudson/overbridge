@@ -1,0 +1,143 @@
+[
+  {
+    "args": [
+      "abc"
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      "5"
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "--wait",
+      "5",
+      "abc"
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait=7"
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      ""
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      " 9 "
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      "1e1"
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      "x"
+    ],
+    "error": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      "-1"
+    ],
+    "error": "Option '--wait' argument is ambiguous.\nDid you forget to specify the option argument for '--wait'?\nTo specify an option argument starting with a dash use '--wait=-XYZ'."
+  },
+  {
+    "args": [
+      "abc",
+      "--wait=-1"
+    ],
+    "error": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      "1.5"
+    ],
+    "error": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "abc",
+      "--bogus"
+    ],
+    "error": "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\""
+  },
+  {
+    "args": [
+      "abc",
+      "-z"
+    ],
+    "error": "Unknown option '-z'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-z\""
+  },
+  {
+    "args": [
+      "a",
+      "b"
+    ],
+    "error": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [],
+    "error": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--wait",
+      "5"
+    ],
+    "error": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "abc",
+      "--",
+      "def"
+    ],
+    "error": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]"
+  },
+  {
+    "args": [
+      "--",
+      "abc"
+    ],
+    "id": "abc"
+  },
+  {
+    "args": [
+      "abc",
+      "--wait",
+      "3",
+      "--wait",
+      "4"
+    ],
+    "id": "abc"
+  }
+]
