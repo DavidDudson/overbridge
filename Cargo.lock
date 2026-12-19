@@ -4848,6 +4848,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-frame"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-fs"
 version = "2.0.0"
 dependencies = [
@@ -5101,6 +5109,7 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-frame",
  "ob-fs",
  "ob-gh",
  "ob-git",
@@ -5310,6 +5319,7 @@ name = "ob-pty"
 version = "2.0.0"
 dependencies = [
  "ob-config",
+ "ob-frame",
  "ob-fs",
  "portable-pty",
  "pretty_assertions",
@@ -5491,6 +5501,7 @@ name = "ob-terminal"
 version = "2.0.0"
 dependencies = [
  "alacritty_terminal",
+ "ob-frame",
  "pretty_assertions",
  "serde_json",
  "thiserror 2.0.21",
@@ -5679,6 +5690,7 @@ dependencies = [
  "ob-cli",
  "ob-config",
  "ob-findings",
+ "ob-frame",
  "ob-fs",
  "ob-gh",
  "ob-git",
