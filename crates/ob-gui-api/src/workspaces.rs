@@ -358,7 +358,10 @@ mod tests {
             ..card("w")
         });
         assert_eq!(Workspaces::new(cards[1..2].to_vec()).title(), "overbridge");
-        assert_eq!(Workspaces::new(cards.to_vec()).title(), "overbridge (2 waiting)");
+        assert_eq!(
+            Workspaces::new(cards.to_vec()).title(),
+            "overbridge (2 waiting)"
+        );
     }
 
     #[test]
