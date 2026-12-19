@@ -1,7 +1,7 @@
 //! The diff panes of the window: one per workspace, loaded from the `git diff` of its repo folders on first use.
 
 use std::collections::HashMap;
-use std::io::Read as _;
+use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use ob_diff::{FileDiff, parse_diff};
 use ob_gui_api::Theme;
+use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 
 /// How long one `git diff` may run before it is killed.
@@ -29,50 +30,72 @@ pub(crate) fn repo_dirs(workspace: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-/// The text of `git diff HEAD` in `dir`; an error when git fails or runs past [`GIT_TIMEOUT`].
-fn git_diff(dir: &Path) -> Result<String, String> {
-    let mut child = Command::new("git")
-        .args(["diff", "--no-color", "--no-ext-diff", "HEAD"])
-        .current_dir(dir)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| error.to_string())?;
-    let mut stdout = child.stdout.take().ok_or("no stdout")?;
+/// Reads `source` to its end on its own thread, so no pipe of the child fills while another is waited on.
+fn drain<R: Read + Send + 'static>(mut source: R) -> mpsc::Receiver<String> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut text = String::new();
-        let read = stdout.read_to_string(&mut text).map(|_| text);
-        sender.send(read).unwrap_or_default();
+        source.read_to_string(&mut text).unwrap_or_default();
+        sender.send(text).unwrap_or_default();
     });
-    match receiver.recv_timeout(GIT_TIMEOUT) {
-        Ok(Ok(text)) => {
-            child.wait().map_err(|error| error.to_string())?;
-            Ok(text)
-        }
-        Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => {
-            child.kill().unwrap_or_default();
-            child.wait().unwrap_or_default();
-            Err(format!("git diff in {} timed out", dir.display()))
-        }
+    receiver
+}
+
+/// Runs `git args` in `dir` with `input` on its stdin and returns its stdout; an error carries git's stderr when
+/// git fails, and is also what a run past [`GIT_TIMEOUT`] gives.
+fn git(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
+    let mut child = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    let stdout = drain(child.stdout.take().ok_or("no stdout")?);
+    let stderr = drain(child.stderr.take().ok_or("no stderr")?);
+    let input = input.to_owned();
+    // A git that exits before it reads its input closes the pipe: its status and stderr say why.
+    thread::spawn(move || stdin.write_all(input.as_bytes()).unwrap_or_default());
+    let timeout = || format!("git {} in {} timed out", args.join(" "), dir.display());
+    let Ok(text) = stdout.recv_timeout(GIT_TIMEOUT) else {
+        child.kill().unwrap_or_default();
+        child.wait().unwrap_or_default();
+        return Err(timeout());
+    };
+    let errors = stderr.recv_timeout(GIT_TIMEOUT).unwrap_or_default();
+    let status = child.wait().map_err(|error| error.to_string())?;
+    if status.success() {
+        Ok(text)
+    } else {
+        Err(format!("git {} failed: {}", args.join(" "), errors.trim()))
     }
 }
 
-/// The files changed in every repo folder of `workspace`.
-fn load(workspace: &Path) -> Result<Vec<FileDiff>, String> {
+/// The files changed in every repo folder of `workspace`, and the folder each file came from.
+fn load(workspace: &Path) -> Result<(Vec<FileDiff>, Vec<PathBuf>), String> {
     let mut files = Vec::new();
+    let mut origins = Vec::new();
     for dir in repo_dirs(workspace) {
-        let text = git_diff(&dir)?;
-        files.extend(parse_diff(&text).map_err(|error| error.to_string())?);
+        let text = git(
+            &dir,
+            &["diff", "--no-color", "--no-ext-diff", "HEAD"],
+            "",
+        )?;
+        let parsed = parse_diff(&text).map_err(|error| error.to_string())?;
+        origins.extend(parsed.iter().map(|_| dir.clone()));
+        files.extend(parsed);
     }
-    Ok(files)
+    Ok((files, origins))
 }
 
 pub(crate) struct Diffs {
     root: PathBuf,
     theme: Theme,
     panes: HashMap<String, DiffPane>,
+    /// The repo folder of each file of each pane, in the order of the pane's files.
+    origins: HashMap<String, Vec<PathBuf>>,
 }
 
 impl Diffs {
@@ -81,17 +104,42 @@ impl Diffs {
             root,
             theme,
             panes: HashMap::new(),
+            origins: HashMap::new(),
         }
     }
 
     /// The pane of `workspace`, reloading its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
-        let files = load(&self.root.join(workspace))?;
+        let (files, origins) = load(&self.root.join(workspace))?;
+        self.origins.insert(workspace.to_owned(), origins);
         let pane = self.panes.entry(workspace.to_owned()).or_insert_with(|| {
             DiffPane::new(Vec::new(), self.theme.clone(), DiffConfig::default())
         });
         pane.set_files(files);
         Ok(pane)
+    }
+
+    /// Applies the one-hunk `patch` to the repo of the file under the pane's cursor, then reloads the diff and
+    /// keeps the cursor on that file.
+    pub(crate) fn apply(
+        &mut self,
+        workspace: &str,
+        action: PatchAction,
+        patch: &str,
+    ) -> Result<(), String> {
+        let dir = self
+            .panes
+            .get(workspace)
+            .and_then(|pane| pane.state().current_file())
+            .zip(self.origins.get(workspace))
+            .and_then(|(file, origins)| origins.get(file).cloned())
+            .ok_or("no file under the cursor")?;
+        git(&dir, action.git_args(), patch)?;
+        let (files, origins) = load(&self.root.join(workspace))?;
+        self.origins.insert(workspace.to_owned(), origins);
+        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
+        pane.refresh(files);
+        Ok(())
     }
 
     /// The pane of `workspace` once opened.
@@ -102,9 +150,57 @@ impl Diffs {
 
 #[cfg(test)]
 mod tests {
+    use ob_gui_api::Pane as _;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    fn run(dir: &Path, args: &[&str]) -> String {
+        git(dir, args, "").unwrap_or_default()
+    }
+
+    #[test]
+    fn staging_a_hunk_reaches_the_index_of_the_repo_the_file_came_from() {
+        let root = std::env::temp_dir().join(format!("ob-gui-apply-{}", std::process::id()));
+        let repo = root.join("work").join("repo");
+        std::fs::create_dir_all(&repo).unwrap_or_default();
+        for args in [
+            &["init", "-q"][..],
+            &["config", "user.email", "t@example.com"],
+            &["config", "user.name", "t"],
+        ] {
+            run(&repo, args);
+        }
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap_or_default();
+        run(&repo, &["add", "a.txt"]);
+        run(&repo, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "first"]);
+        std::fs::write(repo.join("a.txt"), "one\nthree\n").unwrap_or_default();
+
+        let mut diffs = Diffs::new(root.clone(), Theme::darcula());
+        let files = diffs.open("work").map(|pane| pane.state().files().len());
+        let patch = diffs
+            .get("work")
+            .and_then(|pane| pane.state().cursor_hunk_patch());
+        let before = run(&repo, &["diff", "--cached", "--name-only"]);
+        // The cursor starts on the file header, which has no hunk: nothing to apply yet.
+        let on_header = patch.is_none();
+        let hunk = diffs.get("work").map(|pane| {
+            pane.key(&ob_gui_api::Key {
+                name: "n".to_owned(),
+                modifiers: ob_gui_api::Modifiers::NONE,
+            });
+            pane.state().cursor_hunk_patch()
+        });
+        let applied = hunk
+            .flatten()
+            .map(|text| diffs.apply("work", PatchAction::Stage, &text));
+        let after = run(&repo, &["diff", "--cached", "--name-only"]);
+        std::fs::remove_dir_all(&root).unwrap_or_default();
+        assert_eq!(
+            (files, on_header, before.as_str(), applied, after.as_str()),
+            (Ok(1), true, "", Some(Ok(())), "a.txt\n")
+        );
+    }
 
     #[test]
     fn only_folders_with_a_git_entry_are_repos_and_they_come_sorted() {
