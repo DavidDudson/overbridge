@@ -5,6 +5,8 @@ use ob_proto::agent::AgentState;
 use ob_termtext::{Color, text_width};
 use serde::Deserialize;
 
+use crate::num::whole;
+
 /// What a PR needs, worst first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Health {
@@ -231,10 +233,6 @@ fn report_duration(ms: f64) -> String {
     } else {
         format!("{}h{:02}m", mins / 60, mins % 60)
     }
-}
-
-fn whole(value: f64) -> u64 {
-    format!("{:.0}", value.floor().max(0.0)).parse().unwrap_or(0)
 }
 
 /// `last turn 2m14s · 3 edits · 1 error`; a count of zero is left out (`receiptText`).

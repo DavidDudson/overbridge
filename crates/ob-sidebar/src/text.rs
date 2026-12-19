@@ -7,6 +7,7 @@ use ob_termtext::{Color, fit, plural, strip_control, text_width};
 
 use crate::entry::{Badge, BarCell, Entry, Finish, Progress, Section};
 use crate::lane::is_resting;
+use crate::num::whole;
 
 /// The key that opens the review of a card's proposals.
 const REVIEW_KEY: &str = "R";
@@ -76,13 +77,6 @@ fn join_filled<'a>(parts: impl IntoIterator<Item = &'a str>, separator: &str) ->
 
 pub(crate) fn non_empty(text: Option<&String>) -> Option<&str> {
     text.map(String::as_str).filter(|value| !value.is_empty())
-}
-
-/// Whole units of `value`, never below zero.
-fn whole(value: f64) -> u64 {
-    format!("{:.0}", value.floor().max(0.0))
-        .parse()
-        .unwrap_or(0)
 }
 
 /// `4m12s` under ten minutes, then `12m`, then `1h05m`; `seconds: false` rounds down to whole minutes (under a minute stays in seconds).
