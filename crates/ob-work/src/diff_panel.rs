@@ -207,7 +207,7 @@ pub(crate) enum Plan {
 pub(crate) struct Tmux;
 
 impl Tmux {
-    fn client() -> Option<tmux::Client<exec::System>> {
+    pub(crate) fn client() -> Option<tmux::Client<exec::System>> {
         let var = |name: &str| std::env::var(name).ok();
 
         var("TMUX")?;

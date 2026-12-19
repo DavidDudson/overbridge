@@ -312,9 +312,12 @@ pub fn compact(count: u64) -> String {
     count.to_string()
 }
 
-/// A count as the double JavaScript would divide; counts past 32 bits do not occur in a turn.
+/// A count as the double JavaScript would divide, exact up to 2^53.
 fn float(count: u64) -> f64 {
-    f64::from(u32::try_from(count).unwrap_or(u32::MAX))
+    let high = u32::try_from(count >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(count & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
 }
 
 /// `part` of `whole` as a rounded percentage; empty when there is no whole.

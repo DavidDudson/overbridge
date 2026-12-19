@@ -3,6 +3,8 @@
 //!
 //! Any other flag, `--ws`, an unknown switch and a turn time that is not a whole number stay with TypeScript.
 
+use std::path::{Path, PathBuf};
+
 use ob_cli::Env;
 use serde_json::Value;
 
@@ -62,42 +64,67 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Exit {
     if ws.is_empty() || ws.contains('/') || !matches!(*switch, "scope" | "mode" | "context") {
         return Exit::Fallback;
     }
-    let dir = env.meta().join("diff-view");
-    let file = dir.join(format!("{ws}.json"));
-    let held =
-        std::fs::read_to_string(&file).map_or_else(|_| Ok(View::default()), |raw| parse(&raw));
-    let Ok(View {
-        turn,
-        full,
-        relaxed,
-        at,
-    }) = held
-    else {
-        return Exit::Fallback;
-    };
-    let (turn, full, relaxed) = match *switch {
-        "scope" => (!turn, full, relaxed),
-        "mode" => (turn, !full, relaxed),
-        _ => (turn, full, !relaxed),
+
+    match toggle(&env.meta(), ws, switch) {
+        Ok(()) => Exit::Code(0),
+        Err(()) => Exit::Fallback,
+    }
+}
+
+/// The view file of `ws` and the folder it lives in.
+fn files(meta: &Path, ws: &str) -> (PathBuf, PathBuf) {
+    let dir = meta.join("diff-view");
+
+    (dir.clone(), dir.join(format!("{ws}.json")))
+}
+
+/// The view `ws` holds now; Err for one TypeScript would read differently.
+fn load(file: &Path) -> Result<View, ()> {
+    std::fs::read_to_string(file).map_or_else(|_| Ok(View::default()), |raw| parse(&raw))
+}
+
+fn store(dir: &Path, file: &Path, view: &View) -> Result<(), ()> {
+    std::fs::create_dir_all(dir).map_err(drop)?;
+    ob_fs::write_atomic(file, render(view).as_bytes()).map_err(drop)
+}
+
+/// Flip one switch (`scope`, `mode` or `context`) of `ws`'s view.
+pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), ()> {
+    let (dir, file) = files(meta, ws);
+    let held = load(&file)?;
+    let next = match switch {
+        "scope" => View {
+            turn: !held.turn,
+            ..held
+        },
+        "mode" => View {
+            full: !held.full,
+            ..held
+        },
+        _ => View {
+            relaxed: !held.relaxed,
+            ..held
+        },
     };
 
-    if std::fs::create_dir_all(&dir).is_err()
-        || ob_fs::write_atomic(
-            &file,
-            render(&View {
-                turn,
-                full,
-                relaxed,
-                at,
-            })
-            .as_bytes(),
-        )
-        .is_err()
-    {
-        return Exit::Fallback;
+    store(&dir, &file, &next)
+}
+
+/// Point `ws`'s view at a turn (`None`: the newest, which follows the live one), keeping its mode.
+pub(crate) fn show_turn(meta: &Path, ws: &str, at: Option<i64>) -> Result<(), ()> {
+    let (dir, file) = files(meta, ws);
+    let held = load(&file)?;
+    let next = View {
+        turn: true,
+        at,
+        ..held
+    };
+
+    if held.turn && held.at == at {
+        return Ok(());
     }
 
-    Exit::Code(0)
+    store(&dir, &file, &next)
 }
 
 #[cfg(test)]

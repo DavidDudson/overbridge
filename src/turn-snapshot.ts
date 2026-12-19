@@ -174,7 +174,7 @@ const MAX_TURN_FILES = 100;
 /** How many turns the ring keeps; an older turn's panel then says it is gone. */
 export const TURN_RING_MAX = 20;
 
-export const turnRingPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.ring.json`);
+const turnRingPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.ring.json`);
 
 const TREE_RE = /^[0-9a-f]{40,64}$/;
 

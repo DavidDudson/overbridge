@@ -60,18 +60,27 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Exit {
     let Some(path) = absolute(env, path).filter(|_| !ws.is_empty() && !ws.contains('/')) else {
         return Exit::Fallback;
     };
-    let dir = env.meta().join("diff-focus");
+
+    match write_focus(&env.meta(), ws, &path) {
+        Ok(()) => Exit::Code(0),
+        Err(()) => Exit::Fallback,
+    }
+}
+
+/// Tell the viewer of `ws` that `path` (absolute) changed. Err when the lock is held or the file cannot be written.
+pub(crate) fn write_focus(meta: &std::path::Path, ws: &str, path: &str) -> Result<(), ()> {
+    let dir = meta.join("diff-focus");
     let file = dir.join(format!("{ws}.json"));
     let lock = dir.join(format!("{ws}.json.lock"));
 
     if std::fs::create_dir_all(&dir).is_err() || std::fs::DirBuilder::new().create(&lock).is_err() {
         // held, or unwritable: TypeScript waits for the lock and words a failure
-        return Exit::Fallback;
+        return Err(());
     }
     let (seq, mut recent) = read(&file).unwrap_or((0.0, Vec::new()));
     let done = (seq.fract() == 0.0 && (0.0..9e15).contains(&seq)).then(|| {
-        recent.retain(|part| *part != path);
-        recent.insert(0, path);
+        recent.retain(|part| part != path);
+        recent.insert(0, path.to_owned());
         recent.truncate(RECENT_MAX);
         // a float prints as 1, not 1.0, which is how JSON.stringify writes the sequence
         let text = format!(
@@ -85,10 +94,7 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Exit {
 
     drop(std::fs::remove_dir(&lock));
 
-    match done {
-        Some(true) => Exit::Code(0),
-        _ => Exit::Fallback,
-    }
+    if done == Some(true) { Ok(()) } else { Err(()) }
 }
 
 #[cfg(test)]
