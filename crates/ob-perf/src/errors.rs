@@ -96,10 +96,10 @@ pub const ERROR_DEFAULT: SortState = SortState {
     desc: true,
 };
 
-/// The rows ordered by `sort`; equal rows keep the fold's order.
+/// The rows ordered by `sort`, or by the default sort when there is none; equal rows keep the fold's order.
 #[must_use]
 pub fn list_errors(rows: &[ErrorRow], sort: Option<SortState>) -> Vec<ErrorRow> {
-    sort_rows(rows, &ERROR_COLUMNS, sort)
+    sort_rows(rows, &ERROR_COLUMNS, sort.or(Some(ERROR_DEFAULT)))
 }
 
 /// Where and how the errors view is drawn.
