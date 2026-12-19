@@ -93,6 +93,13 @@ fn problems(host: &Host) -> Vec<String> {
         .collect()
 }
 
+/// What `node:util` parseArgs says of an option the command does not take.
+pub(crate) fn unknown_option(flag: &str) -> String {
+    format!(
+        "Unknown option '{flag}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{flag}\""
+    )
+}
+
 /// A line on stderr, `overbridge: <message>`, and exit 1.
 pub(crate) fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
     drop(writeln!(io.err, "overbridge: {message}"));

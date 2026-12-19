@@ -3,7 +3,7 @@
 //! Anything that is not a plain, valid use of these three (an unknown flag, a missing review environment, an id that is not a plain number,
 //! a held file this port reads differently) is `Exit::Fallback`: the TypeScript CLI words the error.
 
-mod facts;
+pub(crate) mod facts;
 pub(crate) mod held;
 mod hold;
 #[cfg(test)]
