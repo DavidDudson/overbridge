@@ -336,6 +336,9 @@ fn render_repo(deps: &Deps<'_>, at: &Target, tool: Tool, render: &Render<'_>) ->
     deps.git.pipe_delta(&at.dir, &raw, render.columns, render.side_by_side).unwrap_or(raw)
 }
 
+/// Below this many columns the two cells and the divider of a split row cannot all show, so the inline rows are used.
+const MIN_SPLIT_WIDTH: usize = 5;
+
 /// The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count) around each
 /// change. Full: difftastic for each file (delta or git when it is missing). The split layout shows both sides side by side, the
 /// inline one in a single column.
@@ -389,7 +392,7 @@ pub(super) fn build_doc(deps: &Deps<'_>, files: &[LoadedFile], view: &DiffView, 
             let context = usize::try_from(if view.relaxed { loaded.settings.relaxed } else { loaded.settings.context }).unwrap_or(1);
             let rows = side_rows(file, MAX_WHOLE_FILE_LINES, context).unwrap_or_default();
 
-            doc.lines.extend(if split { pair_rows(&rows, width) } else { inline_rows(&rows, width) });
+            doc.lines.extend(if split && width >= MIN_SPLIT_WIDTH { pair_rows(&rows, width) } else { inline_rows(&rows, width) });
         }
         doc.lines.push(String::new());
     }
