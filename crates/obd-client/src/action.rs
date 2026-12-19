@@ -1,10 +1,10 @@
 //! The action API from a frontend: forward one mutation to the daemon instead of running it here.
 //!
 //! `Client::send_action` is the one call the CLI, the GUI and the TUI share. A daemon that is down, too old to host
-//! actions or going away is `Sent::Unreachable`, so the caller keeps its local path; a refusal is the daemon's
-//! answer and is never retried locally.
+//! actions is `Sent::Unreachable`, so the caller keeps its local path; a refusal is the daemon's answer and a
+//! daemon that took the request but did not answer well is `Sent::Indeterminate`: neither is retried locally.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ob_action::{Action, ROUTE, Refusal, Request, Response, SCHEMA_VERSION};
 use serde_json::{Map, Value};
@@ -14,6 +14,9 @@ use crate::{CallOptions, Client};
 /// How long a call waits for the daemon to run the action.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// A call that failed after this long was waiting on a daemon that took the request, not failing to connect.
+const CONNECT_BOUND: Duration = Duration::from_secs(5);
+
 /// How a forwarded action ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sent {
@@ -21,8 +24,10 @@ pub enum Sent {
     Done(Response),
     /// The daemon refused it: a schema mismatch, an unknown action or bad arguments.
     Refused(Refusal),
-    /// No daemon to ask; run the command here.
+    /// No daemon to ask, or one without the route; run the command here.
     Unreachable,
+    /// The daemon may have run it but did not answer well (a timeout, a 5xx, a garbled reply): never run it again here.
+    Indeterminate(String),
 }
 
 /// Whether this process may forward: not when the daemon started it to run an action, or it would ask itself.
@@ -54,11 +59,19 @@ pub fn send_action(
         timeout: Some(ACTION_TIMEOUT),
         body: Some(body),
     };
+    let started = Instant::now();
     let Some(reply) = client.call("POST", ROUTE, &opts) else {
-        return Sent::Unreachable;
+        return if started.elapsed() >= CONNECT_BOUND {
+            Sent::Indeterminate("the daemon did not answer in time".to_owned())
+        } else {
+            Sent::Unreachable
+        };
     };
     match reply.status {
-        200 => serde_json::from_str::<Response>(&reply.body).map_or(Sent::Unreachable, Sent::Done),
+        200 => serde_json::from_str::<Response>(&reply.body).map_or_else(
+            |_bad| Sent::Indeterminate("unreadable answer".to_owned()),
+            Sent::Done,
+        ),
         status @ (400 | 409) => Sent::Refused(Refusal {
             status,
             error: serde_json::from_str::<Value>(&reply.body)
@@ -66,7 +79,8 @@ pub fn send_action(
                 .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
                 .unwrap_or(reply.body),
         }),
-        _ => Sent::Unreachable,
+        404 | 405 => Sent::Unreachable,
+        status => Sent::Indeterminate(format!("the daemon answered {status}")),
     }
 }
 
@@ -208,6 +222,30 @@ mod tests {
             })
         );
         assert_eq!(runs.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_server_error_is_never_a_fallback() {
+        let tmp = short_tmp();
+        let item = client(tmp.path());
+        let sock = item.sock();
+        std::fs::create_dir_all(sock.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(&sock).unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_body(&mut stream);
+            stream
+                .write_all(b"HTTP/1.1 500 X\r\ncontent-length: 0\r\n\r\n")
+                .unwrap();
+        });
+
+        let sent = send_action(&item, "cli", Action::Rm, args(), "k");
+        server.join().unwrap();
+
+        assert_eq!(
+            sent,
+            Sent::Indeterminate("the daemon answered 500".to_owned())
+        );
     }
 
     #[test]
