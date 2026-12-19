@@ -1,7 +1,7 @@
 import { appAvailable, appStatus, appUrl, logPath, openBrowser, readRecord, startApp, stopApp, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { worktreePath } from "./paths";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig } from "./config-read";
 import { getWorkspace, readState } from "./state";
 import { fail, log } from "./util";
 

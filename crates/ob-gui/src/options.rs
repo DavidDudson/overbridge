@@ -5,6 +5,8 @@ pub(crate) struct Options {
     pub(crate) exit_after_first_frame: bool,
     /// Print the time to the first frame on stderr.
     pub(crate) report_first_frame: bool,
+    /// Hold the window open this many seconds after it settles, then print its render counts on stderr and quit.
+    pub(crate) idle_seconds: Option<u64>,
 }
 
 /// A flag is on when it is set to anything but nothing or `0`.
@@ -18,6 +20,7 @@ impl Options {
         Self {
             exit_after_first_frame: is_on(value("OB_GUI_EXIT")),
             report_first_frame: is_on(value("OB_GUI_BENCH")),
+            idle_seconds: value("OB_GUI_IDLE_SECONDS").and_then(|text| text.trim().parse().ok()),
         }
     }
 }
@@ -43,6 +46,19 @@ mod tests {
             });
             assert_eq!(options.exit_after_first_frame, want, "OB_GUI_EXIT={raw:?}");
             assert!(!options.report_first_frame, "the other flag stays off");
+        }
+    }
+
+    #[test]
+    fn the_idle_hold_is_a_whole_number_of_seconds() {
+        let cases = [(None, None), (Some("60"), Some(60)), (Some(" 5 "), Some(5)), (Some("soon"), None), (Some("-1"), None)];
+        for (raw, want) in cases {
+            let options = Options::from_lookup(|name| {
+                (name == "OB_GUI_IDLE_SECONDS")
+                    .then(|| raw.map(str::to_owned))
+                    .flatten()
+            });
+            assert_eq!(options.idle_seconds, want, "OB_GUI_IDLE_SECONDS={raw:?}");
         }
     }
 }

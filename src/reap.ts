@@ -7,7 +7,7 @@ import { tryReadState } from "./state";
 import { holdsGenerated } from "./orphan";
 import { errorMessage } from "./util";
 import { isJsonString, parseJson } from "./json";
-import { loadRootLayers } from "./project-config";
+import { loadRootLayers } from "./config-read";
 
 /** How long a folder reap moved aside stays in `<meta>/reaped` before a pass deletes it. */
 export const REAPED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -321,19 +321,5 @@ export function sweepDeadTmp(dir: string, alive: (pid: number) => boolean = pidA
     return dead;
   } catch {
     return [];
-  }
-}
-
-/** Kill the processes of gone workspaces before `overbridge up` starts or attaches. */
-export function reapForUp() {
-  if (!loadRootLayers().reap) {
-    return;
-  }
-
-  const report = reap(defaultReapDeps());
-
-  if (report?.orphans.length || report?.husks.length || report?.failed.length) {
-    record(report);
-    console.log(formatReap(report, false));
   }
 }

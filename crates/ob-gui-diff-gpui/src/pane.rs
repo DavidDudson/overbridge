@@ -102,7 +102,7 @@ impl DiffPane {
         self.state.scroll(step, self.rows);
     }
 
-    /// What the keys since the last call asked the shell to do (copy, stage, unstage, revert), oldest first.
+    /// What the keys since the last call asked the shell to do (copy, stage, unstage, revert, open in editor), oldest first.
     pub fn take_effects(&mut self) -> Vec<Effect> {
         std::mem::take(&mut self.effects)
     }

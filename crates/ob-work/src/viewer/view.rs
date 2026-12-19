@@ -53,9 +53,18 @@ impl DiffView {
 
     pub(super) const fn toggled(self, switch: Switch) -> Self {
         match switch {
-            Switch::Scope => Self { turn: !self.turn, ..self },
-            Switch::Mode => Self { full: !self.full, ..self },
-            Switch::Context => Self { relaxed: !self.relaxed, ..self },
+            Switch::Scope => Self {
+                turn: !self.turn,
+                ..self
+            },
+            Switch::Mode => Self {
+                full: !self.full,
+                ..self
+            },
+            Switch::Context => Self {
+                relaxed: !self.relaxed,
+                ..self
+            },
         }
     }
 
@@ -74,7 +83,9 @@ fn path(meta: &Path, ws: &str) -> std::path::PathBuf {
 
 /// The view the file holds; None when there is no file.
 pub(super) fn read(meta: &Path, ws: &str) -> Option<DiffView> {
-    std::fs::read_to_string(path(meta, ws)).ok().map(|raw| DiffView::parse(&raw))
+    std::fs::read_to_string(path(meta, ws))
+        .ok()
+        .map(|raw| DiffView::parse(&raw))
 }
 
 /// Whether the file's `at` pin is one this view keeps (a whole number): TypeScript also reads a fractional one, which Rust would drop on the next write.
@@ -122,14 +133,23 @@ fn stats_text(stat: Numstat) -> String {
 }
 
 /// The header line every diff starts with: what is shown, how many files changed, and the lines added and deleted.
-pub(super) fn header_line(view: &DiffView, stat: Numstat, repo: Option<&str>, clock: &dyn Fn(i64) -> String) -> String {
+pub(super) fn header_line(
+    view: &DiffView,
+    stat: Numstat,
+    repo: Option<&str>,
+    clock: &dyn Fn(i64) -> String,
+) -> String {
     let scope = match (view.turn, view.at) {
         (false, _) => "branch".to_owned(),
         (true, None) => "last turn".to_owned(),
         (true, Some(at)) => format!("turn {}", clock(at)),
     };
     let mode = if view.full { "full" } else { "focused" };
-    let relaxed = if !view.full && view.relaxed { " \u{b7} relaxed" } else { "" };
+    let relaxed = if !view.full && view.relaxed {
+        " \u{b7} relaxed"
+    } else {
+        ""
+    };
     let name = repo.map_or_else(String::new, |name| format!("{name} \u{b7} "));
 
     format!(

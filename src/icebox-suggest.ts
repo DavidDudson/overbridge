@@ -1,7 +1,7 @@
 import { readAgentAt } from "./agent-state";
 import * as git from "./git";
 import { worktreePath } from "./paths";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig } from "./config-read";
 import { getWorkspace, readState } from "./state";
 import type { TopCache } from "./top";
 

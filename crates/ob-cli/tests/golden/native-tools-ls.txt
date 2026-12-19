@@ -12,6 +12,7 @@ mcp__overbridge__block [any]                    overbridge block
 mcp__overbridge__tab [orchestrator]             overbridge tab
 mcp__overbridge__rm [orchestrator]              overbridge rm
 mcp__overbridge__cleanup [orchestrator]         overbridge cleanup
+mcp__overbridge__branches_prune [orchestrator]  overbridge branches prune
 mcp__overbridge__prs_triage [orchestrator]      overbridge prs triage
 mcp__overbridge__worklist [orchestrator]        overbridge worklist show
 mcp__overbridge__guard_propose [any]            overbridge guard propose

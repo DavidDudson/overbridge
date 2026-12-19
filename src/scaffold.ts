@@ -6,7 +6,8 @@ import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
-import { defaultAgentGate, defaultCheckWake, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
+import { defaultAgentGate, defaultCheckWake } from "./project-config";
+import { loadRepoConfig, loadRootLayers, resolveRootOnly, rootMcpServers } from "./config-read";
 import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
 import { zeroCommentsForRepos, zeroCommentsSection } from "./zero-comments";
@@ -327,7 +328,7 @@ function workspaceIde(ws: string): IdeConfig | undefined {
 /** The root `defaults` layer's `ide`, else `$OVERBRIDGE_IDE`; undefined when neither names one. */
 function rootIde(env: NodeJS.ProcessEnv = process.env): IdeConfig | undefined {
   try {
-    const ide = resolveConfig(undefined, undefined, rootConfigPath()).ide;
+    const ide = resolveRootOnly(undefined).ide;
 
     if (ide) {
       return ide;
@@ -340,12 +341,6 @@ function rootIde(env: NodeJS.ProcessEnv = process.env): IdeConfig | undefined {
 
   return name && defaultIde(name);
 }
-
-/** The orchestrator's first message when its tab opens: give every open PR a decision and start the ones nothing holds. */
-export const orchestratorLaunchPrompt = () =>
-  "Run `overbridge prs triage` and show me its table. If it has `pickup` rows, ask me with AskUserQuestion (multiSelect) which to pick up, " +
-  "then start a workspace for each one I choose, as your brief says for a PR. Silenced, claimed, watched and waiting rows need nothing; " +
-  "an `unregistered` row names a repo to register first. Then stop.";
 
 /** The orchestrator's brief, appended to its system prompt: it coordinates and starts workspaces for all work. */
 export const orchestratorPrompt = () => `You are the overbridge orchestrator, running in the overbridge root (${root()}).

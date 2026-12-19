@@ -4885,6 +4885,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-gui-chat"
+version = "2.0.0"
+dependencies = [
+ "ob-diff",
+ "ob-gui-api",
+ "ob-gui-views",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-gui-diff"
 version = "2.0.0"
 dependencies = [
@@ -5009,6 +5021,7 @@ name = "ob-life"
 version = "2.0.0"
 dependencies = [
  "ob-apps",
+ "ob-check",
  "ob-checkq",
  "ob-cli",
  "ob-config",
@@ -5028,6 +5041,7 @@ dependencies = [
  "ob-watch",
  "ob-work",
  "ob-ws",
+ "obd",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -5037,6 +5051,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -5285,6 +5300,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-sidebar"
+version = "2.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-proto",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-smoke"
 version = "2.0.0"
 dependencies = [
@@ -5372,6 +5398,14 @@ dependencies = [
  "ob-gui-api",
  "ob-terminal",
  "pretty_assertions",
+]
+
+[[package]]
+name = "ob-termtext"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde_json",
 ]
 
 [[package]]

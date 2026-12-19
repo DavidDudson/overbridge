@@ -2777,37 +2777,6 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
   return rootLayersFrom(existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : undefined, file);
 }
 
-/** How long `cachedRootLayers` trusts its last read, so a caller in a loop or a poll never re-parses the file. */
-const ROOT_LAYERS_CACHE_MS = 30_000;
-
-let rootLayersCache: { at: number; layers: RootLayers | undefined } | undefined;
-
-/**
- * The root layers for readers that run often (the limits, the working hours, the decorators): read at most every
- * `ROOT_LAYERS_CACHE_MS`, and again after the clock steps back. Undefined while the file does not load: each caller then
- * falls back to its own default, since a broken root config is reported by the commands that need it.
- */
-export function cachedRootLayers(now: number = Date.now()): RootLayers | undefined {
-  if (rootLayersCache === undefined || now - rootLayersCache.at > ROOT_LAYERS_CACHE_MS || now < rootLayersCache.at) {
-    let layers: RootLayers | undefined;
-
-    try {
-      layers = loadRootLayers();
-    } catch {
-      layers = undefined;
-    }
-
-    rootLayersCache = { at: now, layers };
-  }
-
-  return rootLayersCache.layers;
-}
-
-/** Forget the cached root layers (tests, and a caller that has just written the file). */
-export function resetRootLayersCache(): void {
-  rootLayersCache = undefined;
-}
-
 /** The run/send half of a binding: exactly one of the two must be set. */
 function checkRunOrSend(p: Problems, spec: JsonObject, here: string, run: string | undefined, send: string | undefined): void {
   if (run !== undefined && send !== undefined) {
@@ -3135,12 +3104,6 @@ function ownerLayerOf(layers: RootLayers, repo: string | undefined, owner: strin
   const layer = known === undefined ? undefined : layers.owners[known];
 
   return known === undefined || layer === undefined ? undefined : { owner: known, layer };
-}
-
-export function hasRootCiGates(layers: RootLayers): boolean {
-  const all = [layers.defaults, ...Object.values(layers.owners), ...Object.values(layers.repos)];
-
-  return all.some((layer) => isRecord(layer) && isRecord(layer.ci) && Array.isArray(layer.ci.gates) && layer.ci.gates.length > 0);
 }
 
 export function rootCiGates(repo: string | undefined, layers = loadRootLayers(), owner?: string): string[] {

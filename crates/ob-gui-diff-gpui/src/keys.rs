@@ -41,6 +41,8 @@ pub enum Command {
     Copy,
     /// Stage, unstage or revert the hunk under the cursor.
     Patch(PatchAction),
+    /// Open the file under the cursor in the editor, at its line.
+    Edit,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -56,6 +58,13 @@ pub enum Effect {
         action: PatchAction,
         /// The one-hunk patch.
         patch: String,
+    },
+    /// Open the diff's file number `file` in the editor at `line`, the cursor's.
+    Edit {
+        /// The file's index in the diff.
+        file: usize,
+        /// The line to open at; none on a file header.
+        line: Option<usize>,
     },
 }
 
@@ -84,6 +93,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("m", false, false) => Command::ToggleMode,
         ("v", false, false) => Command::Select,
         ("y", false, false) => Command::Copy,
+        ("o", false, false) => Command::Edit,
         ("s", false, false) => Command::Patch(PatchAction::Stage),
         ("u", false, false) => Command::Patch(PatchAction::Unstage),
         ("r", false, true) => Command::Patch(PatchAction::Revert),
@@ -124,6 +134,11 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::Select => state.toggle_selection(),
         Command::Copy => return Effect::Copy(state.selected_text()),
+        Command::Edit => {
+            return state
+                .cursor_target()
+                .map_or(Effect::None, |(file, line)| Effect::Edit { file, line });
+        }
         Command::Patch(action) => {
             return state
                 .cursor_hunk_patch()
@@ -170,6 +185,7 @@ mod tests {
         let none = Modifiers::NONE;
         let cases = [
             (press("j", none), Some(Command::Down)),
+            (press("o", none), Some(Command::Edit)),
             (press("down", none), Some(Command::Down)),
             (press("d", Modifiers::CTRL), Some(Command::PageDown)),
             (press("u", none), Some(Command::Patch(PatchAction::Unstage))),
@@ -206,6 +222,28 @@ mod tests {
         assert_eq!(
             apply(&mut diff, Command::Copy, 20),
             Effect::Copy("@@ -1,4 +1,4 @@\n".to_owned())
+        );
+    }
+
+    #[test]
+    fn edit_names_the_file_and_the_line_under_the_cursor() {
+        let mut diff = state();
+        assert_eq!(
+            apply(&mut diff, Command::Edit, 20),
+            Effect::Edit {
+                file: 0,
+                line: None
+            }
+        );
+        apply(&mut diff, Command::Down, 20);
+        apply(&mut diff, Command::Down, 20);
+        apply(&mut diff, Command::Down, 20);
+        assert_eq!(
+            apply(&mut diff, Command::Edit, 20),
+            Effect::Edit {
+                file: 0,
+                line: Some(2)
+            }
         );
     }
 

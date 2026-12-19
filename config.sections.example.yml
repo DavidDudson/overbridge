@@ -76,6 +76,14 @@ life:
     poll: "1s"
     # How long `overbridge rm` may run when it removes a workspace a failed start left half made.
     remove-timeout: "15m"
+  # `overbridge branches prune`: the regular cull of local branches no workspace holds, which the server's sweep runs.
+  branches:
+    # Whether the server's sweep runs `branches prune --auto` at all.
+    enabled: true
+    # Least time between two automatic culls.
+    interval: "6h"
+    # Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete.
+    dry-run-first: true
 
 # The language server host.
 lsp:

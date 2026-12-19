@@ -41,7 +41,10 @@ const fn code_width(code: u32) -> usize {
     } else if is_private_use(code) {
         1
     } else if code >= 0x1f000
-        || matches!(code, 0x231b | 0x23f3 | 0x2705 | 0x2753 | 0x274c | 0x26aa | 0x26ab)
+        || matches!(
+            code,
+            0x231b | 0x23f3 | 0x2705 | 0x2753 | 0x274c | 0x26aa | 0x26ab
+        )
     {
         2
     } else {
@@ -123,7 +126,9 @@ const fn is_control(code: u32) -> bool {
 
 /// The text without control characters, so it cannot move the cursor or spoof a row.
 pub(super) fn strip_control(text: &str) -> String {
-    text.chars().filter(|ch| !is_control(u32::from(*ch))).collect()
+    text.chars()
+        .filter(|ch| !is_control(u32::from(*ch)))
+        .collect()
 }
 
 fn simple_param(piece: &str) -> bool {
@@ -139,7 +144,9 @@ fn simple_param(piece: &str) -> bool {
 }
 
 fn channel(piece: Option<&str>) -> bool {
-    piece.is_some_and(|text| (1..=3).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit()))
+    piece.is_some_and(|text| {
+        (1..=3).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 /// The pieces after a 38 or 48: a palette index, or three colour channels.
@@ -225,7 +232,10 @@ pub(super) fn clip_ansi(text: &str, width: usize) -> String {
 
         // a screen row holds no line break, and a tab is the spaces to its stop, so what is drawn is what is measured and copied
         let (shown, span) = match ch {
-            '\t' => (" ".repeat(TAB_STOP.saturating_sub(used % TAB_STOP)), TAB_STOP.saturating_sub(used % TAB_STOP)),
+            '\t' => (
+                " ".repeat(TAB_STOP.saturating_sub(used % TAB_STOP)),
+                TAB_STOP.saturating_sub(used % TAB_STOP),
+            ),
             '\n' | '\r' => (" ".to_owned(), 1),
             other if is_unsafe(other) => continue,
             other => (other.to_string(), char_width(other)),
@@ -266,7 +276,12 @@ pub(super) fn walk_cells(text: &str, mut each: impl FnMut(&str, bool, usize, usi
         let mut buf = [0_u8; 4];
 
         if !is_unsafe(ch) {
-            each(ch.encode_utf8(&mut buf), true, if width > 0 { col } else { last }, width);
+            each(
+                ch.encode_utf8(&mut buf),
+                true,
+                if width > 0 { col } else { last },
+                width,
+            );
         }
 
         if width > 0 {
@@ -283,10 +298,9 @@ fn base64(bytes: &[u8]) -> String {
     let mut out = String::new();
 
     for chunk in bytes.chunks(3) {
-        let group = chunk
-            .iter()
-            .enumerate()
-            .fold(0_u32, |acc, (at, byte)| acc | (u32::from(*byte) << (16_usize.saturating_sub(at.saturating_mul(8)))));
+        let group = chunk.iter().enumerate().fold(0_u32, |acc, (at, byte)| {
+            acc | (u32::from(*byte) << (16_usize.saturating_sub(at.saturating_mul(8))))
+        });
 
         for at in 0..4_usize {
             if at > chunk.len() {

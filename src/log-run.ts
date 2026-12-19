@@ -179,7 +179,7 @@ export function startLogging(component: string): Logger {
   started = true;
 
   try {
-    void import("./project-config")
+    void import("./config-read")
       .then(({ loadRootLayers }) => setLogConfig(loadRootLayers().logs))
       .catch((e) => logger.warn(`logs config not loaded, using defaults: ${e instanceof Error ? e.message : String(e)}`))
       .finally(() => logger.prune());

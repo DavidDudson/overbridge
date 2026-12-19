@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gateRow, gateRows, pendingChecks } from "../src/ci-gate";
 import { gateOfSlug } from "../src/prlist-refresh";
-import { hasRootCiGates, rootLayersFrom } from "../src/project-config";
+import { hasRootCiGates, loadRootLayers } from "../src/config-read";
 import type { PrRow } from "../src/pr-rows";
 
 const row = (over: Partial<PrRow> = {}): PrRow => ({
@@ -78,50 +81,84 @@ describe("gateRow", () => {
   });
 });
 
+/** Run `body` with a root whose config.yml is `yaml`. */
+function withRoot<T>(yaml: string, body: () => T): T {
+  const dir = mkdtempSync(join(tmpdir(), "overbridge-gates-"));
+  const before = process.env.OVERBRIDGE_ROOT;
+
+  process.env.OVERBRIDGE_ROOT = dir;
+  writeFileSync(join(dir, "config.yml"), yaml);
+
+  try {
+    return body();
+  } finally {
+    if (before === undefined) delete process.env.OVERBRIDGE_ROOT;
+    else process.env.OVERBRIDGE_ROOT = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const GATES_YAML = `repos:
+  web:
+    ci:
+      gates: ['policy-bot', 'UI (Review|Tests)']
+owners:
+  acme:
+    ci:
+      gates: ['approve']
+`;
+
 describe("gateOfSlug", () => {
-  const layers = rootLayersFrom({ repos: { web: { ci: { gates: ["policy-bot", "UI (Review|Tests)"] } } }, owners: { acme: { ci: { gates: ["approve"] } } } }, "config.yml");
-
   test("reads each repo's gates from the root layers, by GitHub slug", () => {
-    const gateOf = gateOfSlug(layers, (slug) => (slug.toLowerCase() === "o/web" ? "web" : undefined));
-    const rows = gateRows([row(), row({ repo: "o/other", number: 2 })], gateOf);
+    withRoot(GATES_YAML, () => {
+      const gateOf = gateOfSlug((slug) => (slug.toLowerCase() === "o/web" ? "web" : undefined));
+      const rows = gateRows([row(), row({ repo: "o/other", number: 2 })], gateOf);
 
-    expect(rows.map((r) => r.ci)).toEqual(["success", "pending"]);
+      expect(rows.map((r) => r.ci)).toEqual(["success", "pending"]);
+    });
   });
 
   test("a repo layer replaces its owner's gates, which replace the defaults", () => {
-    const layered = rootLayersFrom({ defaults: { ci: { gates: ["base"] } }, owners: { o: { ci: { gates: ["owner"] } } }, repos: { web: { ci: { gates: ["repo"] } } } }, "config.yml");
-    const gateOf = gateOfSlug(layered, (slug) => (slug === "o/web" ? "web" : undefined));
+    const yaml = "defaults: { ci: { gates: [base] } }\nowners: { o: { ci: { gates: [owner] } } }\nrepos: { web: { ci: { gates: [repo] } } }\n";
 
-    expect(["repo", "owner", "base"].map((name) => gateOf("o/web")?.test(name))).toEqual([true, false, false]);
-    expect(["repo", "owner", "base"].map((name) => gateOf("o/other")?.test(name))).toEqual([false, true, false]);
-    expect(["repo", "owner", "base"].map((name) => gateOf("x/y")?.test(name))).toEqual([false, false, true]);
+    withRoot(yaml, () => {
+      const gateOf = gateOfSlug((slug) => (slug === "o/web" ? "web" : undefined));
+
+      expect(["repo", "owner", "base"].map((name) => gateOf("o/web")?.test(name))).toEqual([true, false, false]);
+      expect(["repo", "owner", "base"].map((name) => gateOf("o/other")?.test(name))).toEqual([false, true, false]);
+      expect(["repo", "owner", "base"].map((name) => gateOf("x/y")?.test(name))).toEqual([false, false, true]);
+    });
   });
 
   test("hasRootCiGates is false until some layer lists a gate", () => {
-    expect(hasRootCiGates(rootLayersFrom({ repos: { web: { ci: { gates: [] } } } }, "config.yml"))).toBe(false);
-    expect(hasRootCiGates(layers)).toBe(true);
+    withRoot("repos: { web: { ci: { gates: [] } } }\n", () => expect(hasRootCiGates(loadRootLayers())).toBe(false));
+    withRoot(GATES_YAML, () => expect(hasRootCiGates(loadRootLayers())).toBe(true));
   });
 
   test("an unregistered repo still gets its owner's gates", () => {
-    const gateOf = gateOfSlug(layers, () => undefined);
+    withRoot(GATES_YAML, () => {
+      const gateOf = gateOfSlug(() => undefined);
 
-    expect(gateOf("Acme/thing")?.test("approve-bot")).toBe(true);
-    expect(gateOf("o/thing")).toBeUndefined();
+      expect(gateOf("Acme/thing")?.test("approve-bot")).toBe(true);
+      expect(gateOf("o/thing")).toBeUndefined();
+    });
   });
 
   test("looks each slug up once", () => {
-    const asked: string[] = [];
+    withRoot(GATES_YAML, () => {
+      const asked: string[] = [];
 
-    const gateOf = gateOfSlug(layers, (slug) => {
-      asked.push(slug);
+      const gateOf = gateOfSlug((slug) => {
+        asked.push(slug);
 
-      return "web";
+        return "web";
+      });
+
+      const gates = [gateOf("o/web"), gateOf("O/Web")];
+
+      expect(gates[0]).toBe(gates[1]);
+
+      expect(asked).toEqual(["o/web"]);
     });
-
-    const gates = [gateOf("o/web"), gateOf("O/Web")];
-
-    expect(gates[0]).toBe(gates[1]);
-
-    expect(asked).toEqual(["o/web"]);
   });
 });

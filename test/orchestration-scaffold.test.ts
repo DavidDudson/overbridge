@@ -2,8 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { firstSessionArgs, orchestrationArgs } from "../src/commands";
-import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, rustHookBin, rustMcpBin, scaffoldOrchestration } from "../src/scaffold";
+import { mcpConfig, orchestratorPrompt, rustHookBin, rustMcpBin, scaffoldOrchestration } from "../src/scaffold";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -68,6 +67,7 @@ describe("the Rust MCP server", () => {
 
   test("the MCP config starts the binary's mcp command, and lists no server without one", () => {
     const savedPath = process.env.PATH;
+    const savedOb = process.env.OVERBRIDGE_OB;
     process.env.OVERBRIDGE_OB = "/bin/ob";
 
     try {
@@ -76,7 +76,8 @@ describe("the Rust MCP server", () => {
       process.env.PATH = "/nonexistent";
       expect(JSON.parse(mcpConfig()).mcpServers).toEqual({});
     } finally {
-      delete process.env.OVERBRIDGE_OB;
+      if (savedOb === undefined) delete process.env.OVERBRIDGE_OB;
+      else process.env.OVERBRIDGE_OB = savedOb;
 
       if (savedPath === undefined) delete process.env.PATH;
       else process.env.PATH = savedPath;
@@ -164,20 +165,5 @@ describe("orchestration tab scaffolding", () => {
         process.env.OVERBRIDGE_IDE = savedIde;
       }
     }
-  });
-
-  test("claude starts with the settings and the brief appended to the system prompt", () => {
-    const args = orchestrationArgs("/s.json", ["--resume"]);
-    expect(args).toEqual(["claude", "--settings", "/s.json", "--mcp-config", mcpConfig(), "--append-system-prompt", orchestratorPrompt(), "--resume"]);
-  });
-
-  test("the orchestrator's first session triages every open PR, also when it resumes, unless given a prompt", () => {
-    expect(firstSessionArgs({ tab: "@root" }, [])).toEqual(["--", orchestratorLaunchPrompt()]);
-    expect(firstSessionArgs({ tab: "@root" }, ["--continue"])).toEqual(["--continue", "--", orchestratorLaunchPrompt()]);
-    expect(firstSessionArgs({ tab: "@root" }, ["--", "hi"])).toEqual(["--", "hi"]);
-    // `overbridge claude @root -- hi` reaches here with its `--` already stripped
-    expect(firstSessionArgs({ tab: "@root" }, ["hi"])).toEqual(["hi"]);
-    expect(firstSessionArgs({ tab: "@other" }, [])).toEqual([]);
-    expect(orchestratorLaunchPrompt()).toContain("overbridge prs triage");
   });
 });

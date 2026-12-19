@@ -135,6 +135,7 @@ fn tabs_with_state(env: &Env, io: &BeginIo<'_>) -> Vec<(String, Attention)> {
         mux: io.mux,
         tabs: io.mux,
         var: &|_name| None,
+        host: None,
     };
 
     attention_tabs(&ctx).unwrap_or_else(|_unordered| {

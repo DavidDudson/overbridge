@@ -373,6 +373,37 @@
             "poll": "1s",
             "remove-timeout": "15m"
           }
+        },
+        "branches": {
+          "description": "`overbridge branches prune`: the regular cull of local branches no workspace holds, which the server's sweep runs.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Whether the server's sweep runs `branches prune --auto` at all.",
+              "type": "boolean",
+              "default": true
+            },
+            "interval": {
+              "description": "Least time between two automatic culls.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "6h"
+            },
+            "dry-run-first": {
+              "description": "Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete.",
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "enabled": true,
+            "interval": "6h",
+            "dry-run-first": true
+          }
         }
       },
       "x-reload": "hot",

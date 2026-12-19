@@ -1,7 +1,8 @@
 import { type ClaimedWorkspace, idleWorkspaces, lastTurnAt } from "./idle-workspaces";
 import type { HistoryStore } from "./history";
 import type { ViewDeps } from "./history-report";
-import { DEFAULT_USAGE_INTERVAL_SECONDS, loadRepoConfig, loadRootLayers } from "./project-config";
+import { DEFAULT_USAGE_INTERVAL_SECONDS } from "./project-config";
+import { loadRepoConfig, loadRootLayers } from "./config-read";
 import { type State, readState } from "./state";
 import { defaultLinkSources, readLinks, readSnapshot } from "./stats-links";
 import { worktreePath } from "./paths";

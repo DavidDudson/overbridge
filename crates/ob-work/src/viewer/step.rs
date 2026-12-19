@@ -38,9 +38,14 @@ pub(super) enum Layout {
 /// Columns of the list and of the diff beside it; one column between them holds the divider.
 pub(super) fn widths(columns: usize, layout: Layout) -> Widths {
     if layout == Layout::Inline {
-        return Widths { list: 0, right: columns.max(1) };
+        return Widths {
+            list: 0,
+            right: columns.max(1),
+        };
     }
-    let list = (columns / 4).max(LIST_MIN_COLUMNS).min(columns.saturating_sub(2).max(1));
+    let list = (columns / 4)
+        .max(LIST_MIN_COLUMNS)
+        .min(columns.saturating_sub(2).max(1));
 
     Widths {
         list,
@@ -60,8 +65,14 @@ const fn status_letter(status: FileStatus) -> char {
 /// One list row, in the width: the name (its end, when it does not fit) and the counts, the chosen file inverted.
 pub(super) fn list_row(file: &ViewerFile, selected: bool, width: usize) -> String {
     let counts = format!("+{} \u{2212}{}", file.added, file.removed);
-    let room = width.saturating_sub(text_width(&counts)).saturating_sub(2).max(1);
-    let name = tail_fit(&format!("{} {}", status_letter(file.status), file.label), room);
+    let room = width
+        .saturating_sub(text_width(&counts))
+        .saturating_sub(2)
+        .max(1);
+    let name = tail_fit(
+        &format!("{} {}", status_letter(file.status), file.label),
+        room,
+    );
     let whole = format!(" {name} {counts}");
     let plain = fit(&whole, width);
 
@@ -110,12 +121,26 @@ pub(super) fn clamp_top(top: usize, total: usize, height: usize) -> usize {
 
 /// The summary view: the totals under the header, one row per file with its counts and why the focused mode hides it, then the
 /// focused counts.
-pub(super) fn summary_lines(files: &[ViewerFile], view: &DiffView, stats: &[String], clock: &dyn Fn(i64) -> String) -> Vec<String> {
+pub(super) fn summary_lines(
+    files: &[ViewerFile],
+    view: &DiffView,
+    stats: &[String],
+    clock: &dyn Fn(i64) -> String,
+) -> Vec<String> {
     let total = files.iter().fold(Numstat::default(), |sum, file| {
-        sum.plus(Numstat { files: 1, added: file.added, deleted: file.removed })
+        sum.plus(Numstat {
+            files: 1,
+            added: file.added,
+            deleted: file.removed,
+        })
     });
     let mut out = vec![header_line(view, total, None, clock), String::new()];
-    let name_width = files.iter().map(|file| text_width(&file.label)).max().unwrap_or(0).clamp(4, 60);
+    let name_width = files
+        .iter()
+        .map(|file| text_width(&file.label))
+        .max()
+        .unwrap_or(0)
+        .clamp(4, 60);
 
     for file in files {
         let color = match file.status {
@@ -123,7 +148,9 @@ pub(super) fn summary_lines(files: &[ViewerFile], view: &DiffView, stats: &[Stri
             FileStatus::Deleted => RED,
             FileStatus::Modified | FileStatus::Renamed => "",
         };
-        let why = file.noise.as_ref().map_or_else(String::new, |noise| dim(&format!("  hidden when focused: {noise}")));
+        let why = file.noise.as_ref().map_or_else(String::new, |noise| {
+            dim(&format!("  hidden when focused: {noise}"))
+        });
 
         out.push(format!(
             " {color}{}{RESET}  {}  {GREEN}+{}{RESET} {RED}\u{2212}{}{RESET}{why}",
@@ -195,7 +222,11 @@ pub(super) fn jump(state: &ViewerState, ctx: &Context<'_>, sel: usize) -> Viewer
 
     ViewerState {
         sel: at,
-        top: clamp_top(ctx.starts.get(at).copied().unwrap_or(0), ctx.doc_lines, ctx.height),
+        top: clamp_top(
+            ctx.starts.get(at).copied().unwrap_or(0),
+            ctx.doc_lines,
+            ctx.height,
+        ),
         list_top: list_top_for(at, state.list_top, ctx.height, ctx.starts.len()),
         summary: false,
     }
@@ -216,9 +247,17 @@ fn action_of(key: &str) -> Option<Action> {
 
 /// Scrolling moves the diff, and the list's choice follows to the file in view.
 fn scrolled(state: &ViewerState, ctx: &Context<'_>, top: usize) -> Stepped {
-    let total = if state.summary { ctx.summary_lines } else { ctx.doc_lines };
+    let total = if state.summary {
+        ctx.summary_lines
+    } else {
+        ctx.doc_lines
+    };
     let next = clamp_top(top, total, ctx.height);
-    let sel = if state.summary { state.sel } else { file_at(ctx.starts, next) };
+    let sel = if state.summary {
+        state.sel
+    } else {
+        file_at(ctx.starts, next)
+    };
 
     Stepped {
         state: ViewerState {
@@ -250,17 +289,27 @@ fn scroll_target(key: &str, top: usize, total: usize, height: usize) -> Option<u
 }
 
 fn step_key(state: &ViewerState, key: &str, ctx: &Context<'_>) -> Stepped {
-    let same = |state: ViewerState| Stepped { state, action: None };
+    let same = |state: ViewerState| Stepped {
+        state,
+        action: None,
+    };
 
     if let Some(action) = action_of(key) {
-        return Stepped { state: *state, action: Some(action) };
+        return Stepped {
+            state: *state,
+            action: Some(action),
+        };
     }
 
     if key == "s" {
         return same(if state.summary {
             jump(state, ctx, state.sel)
         } else {
-            ViewerState { summary: true, top: 0, ..*state }
+            ViewerState {
+                summary: true,
+                top: 0,
+                ..*state
+            }
         });
     }
 
@@ -270,30 +319,46 @@ fn step_key(state: &ViewerState, key: &str, ctx: &Context<'_>) -> Stepped {
         "enter" => return same(jump(state, ctx, state.sel)),
         _ => {}
     }
-    let total = if state.summary { ctx.summary_lines } else { ctx.doc_lines };
+    let total = if state.summary {
+        ctx.summary_lines
+    } else {
+        ctx.doc_lines
+    };
 
-    scroll_target(key, state.top, total, ctx.height).map_or_else(
-        || same(*state),
-        |top| scrolled(state, ctx, top),
-    )
+    scroll_target(key, state.top, total, ctx.height)
+        .map_or_else(|| same(*state), |top| scrolled(state, ctx, top))
 }
 
 /// The state after one input, and the action it asks for.
 pub(super) fn step(state: &ViewerState, input: &Input, ctx: &Context<'_>) -> Stepped {
-    let same = Stepped { state: *state, action: None };
+    let same = Stepped {
+        state: *state,
+        action: None,
+    };
 
     match input {
         Input::Wheel(lines) => {
             let by = usize::try_from(lines.unsigned_abs()).unwrap_or(0);
 
-            scrolled(state, ctx, if *lines < 0 { state.top.saturating_sub(by) } else { state.top.saturating_add(by) })
+            scrolled(
+                state,
+                ctx,
+                if *lines < 0 {
+                    state.top.saturating_sub(by)
+                } else {
+                    state.top.saturating_add(by)
+                },
+            )
         }
         Input::Drag { .. } | Input::Release { .. } => same,
         Input::Click { col, row } => {
             let index = state.list_top.saturating_add(*row).saturating_sub(1);
 
             if *col < ctx.list_width && (1..=ctx.height).contains(row) && index < ctx.starts.len() {
-                return Stepped { state: jump(state, ctx, index), action: None };
+                return Stepped {
+                    state: jump(state, ctx, index),
+                    action: None,
+                };
             }
 
             same
@@ -317,7 +382,10 @@ pub(super) fn footer(view: &DiffView, summary: bool, column: Column) -> String {
         if summary { "diff" } else { "summary" },
         if view.relaxed { "tight" } else { "relaxed" },
         if view.turn { "branch" } else { "turn" },
-        if column == Column::Tab { "refresh" } else { "close" }
+        if column == Column::Tab {
+            "refresh"
+        } else {
+            "close"
+        }
     )
 }
-

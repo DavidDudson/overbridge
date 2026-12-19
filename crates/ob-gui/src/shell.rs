@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
-use std::time::Instant;
+use std::path::Path;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
-    Task, Window, div, px, rgb,
+    AnyElement, App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render,
+    ScrollHandle, Task, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
@@ -14,6 +15,7 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
 use crate::diffs::Diffs;
+use crate::frame_stats::FrameStats;
 use crate::options::Options;
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
@@ -28,6 +30,10 @@ const PALETTE_PAD: f32 = 8.0;
 const LIST_WIDTH: f32 = 360.0;
 /// How tall the top pane is above the terminal pane.
 const TOP_HEIGHT: f32 = 300.0;
+/// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
+const SETTLE: Duration = Duration::from_secs(3);
+/// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
+const REPORT_GRACE: Duration = Duration::from_secs(5);
 
 /// The top pane of the workspace in focus, with the threads that feed it. Dropping it stops them.
 struct TopState {
@@ -83,6 +89,9 @@ pub(crate) struct Shell {
     settings: Settings,
     focus: FocusHandle,
     reported: bool,
+    stats: FrameStats,
+    /// The bench run's timeline: settle, hold, report, quit.
+    bench: Option<Task<()>>,
     top: Option<TopState>,
     top_focused: bool,
     terminals: Terminals,
@@ -93,8 +102,14 @@ pub(crate) struct Shell {
     diffs: Diffs,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
+    /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
+    diff_return: HashSet<String>,
+    /// The file and line the diff's last key asked to edit, until the key handler opens it.
+    edit_request: Option<(usize, Option<usize>)>,
     /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
+    /// The title last given to the window, so the platform is told only when it changes.
+    title: String,
 }
 
 impl Shell {
@@ -104,13 +119,18 @@ impl Shell {
             started: launch.started,
             diffs: Diffs::new(root.clone(), launch.theme.clone()),
             diff_open: HashSet::new(),
+            diff_return: HashSet::new(),
+            edit_request: None,
             diff_error: None,
+            title: String::new(),
             options: launch.options,
             theme: launch.theme,
             controller,
             settings: launch.settings,
             focus,
             reported: false,
+            stats: FrameStats::default(),
+            bench: None,
             top: None,
             top_focused: false,
             shells: HashSet::new(),
@@ -151,7 +171,18 @@ impl Shell {
             return;
         };
         let (file, line) = split_target(&target);
-        let id = self.terminals.open_editor(&workspace, (&file, line), cx);
+        self.start_editor(&workspace, (&file, line), window, cx);
+    }
+
+    /// Open `file` at `line` in an editor over the tab of `workspace`; false when the editor did not start.
+    fn start_editor(
+        &mut self,
+        workspace: &str,
+        (file, line): (&Path, Option<u32>),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
             writeln!(
                 std::io::stderr(),
@@ -159,13 +190,35 @@ impl Shell {
                 file.display()
             )
             .unwrap_or_default();
-            return;
+            return false;
         }
-        let stack = self.editors.entry(workspace).or_default();
+        let stack = self.editors.entry(workspace.to_owned()).or_default();
         if !stack.contains(&id) {
             stack.push(id);
         }
         self.focus_tab(window, cx);
+        true
+    }
+
+    /// The diff's "open in editor": the file under its cursor opens in an editor over the tab, and the diff comes
+    /// back reloaded when the editor exits.
+    fn edit_from_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some((file, line)) = self.edit_request.take() else {
+            return;
+        };
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let Some(path) = self.diffs.file_path(&workspace, file) else {
+            return;
+        };
+        let line = line.and_then(|number| u32::try_from(number).ok());
+        self.diff_open.remove(&workspace);
+        if self.start_editor(&workspace, (&path, line), window, cx) {
+            self.diff_return.insert(workspace);
+        } else {
+            self.diff_open.insert(workspace);
+        }
     }
 
     /// Close the editor of the focused tab once its program has exited, back to the pane under it.
@@ -186,7 +239,26 @@ impl Shell {
             if let Some(stack) = self.editors.get_mut(&workspace) {
                 stack.pop();
             }
-            self.focus_tab(window, cx);
+            if self.diff_return.remove(&workspace) {
+                self.reopen_diff(&workspace, window, cx);
+            } else {
+                self.focus_tab(window, cx);
+            }
+        }
+    }
+
+    /// Show the diff of `workspace` again, reloaded so it holds what the editor saved.
+    fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.diff_error = None;
+        match self.diffs.open(workspace) {
+            Ok(_) => {
+                self.diff_open.insert(workspace.to_owned());
+                window.focus(&self.focus, cx);
+            }
+            Err(message) => {
+                self.diff_error = Some(message);
+                self.focus_tab(window, cx);
+            }
         }
     }
 
@@ -215,6 +287,12 @@ impl Shell {
 
     /// Alt-D: show or hide the diff of the focused tab.
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let editing = self.controller.workspaces().focused().is_some_and(|workspace| {
+            self.diff_return.contains(workspace)
+        });
+        if editing {
+            return;
+        }
         self.flip_diff();
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
@@ -255,8 +333,10 @@ impl Shell {
         };
         let used = pane.key(key) == KeyOutcome::Consumed;
         for effect in pane.take_effects() {
-            if let Effect::Copy(text) = effect {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+            match effect {
+                Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                Effect::Edit { file, line } => self.edit_request = Some((file, line)),
+                Effect::Patch { .. } | Effect::None => {}
             }
         }
         used
@@ -342,7 +422,7 @@ impl Shell {
     }
 
     /// The pane of the focused tab, or a line saying why there is none.
-    fn pane_area(&mut self) -> Option<gpui::AnyElement> {
+    fn pane_area(&mut self) -> Option<AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
         if let Some(message) = &self.diff_error {
             return Some(
@@ -374,6 +454,57 @@ impl Shell {
         })
     }
 
+    /// The Alt chords that show, hide or hand over a pane; true when one matched.
+    fn on_pane_chord(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if is_leave(event) {
+            self.focus_top(false);
+            window.focus(&self.focus, cx);
+        } else if is_toggle_top(event) {
+            self.toggle_top(window, cx);
+        } else if is_toggle_diff(event) {
+            self.toggle_diff(window, cx);
+        } else if is_toggle_shell(event) {
+            self.toggle_shell();
+            self.focus_tab(window, cx);
+        } else if is_open_editor(event) {
+            self.open_editor(window, cx);
+        } else if is_resume(event) {
+            self.resume_in_shell(window, cx);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// The Alt chords that move between, open or close tabs; true when one matched.
+    fn on_tab_chord(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if is_next_waiting(event) {
+            self.controller.open_next_waiting();
+        } else if is_close_tab(event) {
+            self.controller.close_tab();
+        } else if let Some(tab) = tab_move(plain_alt(event), &event.keystroke.key) {
+            match tab {
+                TabMove::Step(forward) => self.controller.cycle_tab(forward),
+                TabMove::Goto(index) => self.controller.goto_tab(index),
+            }
+        } else {
+            return false;
+        }
+        self.sync_top(cx);
+        self.focus_tab(window, cx);
+        true
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.focus.is_focused(window) {
             return;
@@ -398,6 +529,7 @@ impl Shell {
         if let Some(workspace) = self.diff_workspace()
             && self.diff_key(&workspace, &key, cx)
         {
+            self.edit_from_diff(window, cx);
             cx.notify();
             return;
         }
@@ -452,72 +584,45 @@ impl Shell {
             )
             .children(rows)
     }
-}
 
-/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
-fn is_leave(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "escape"
-}
-
-/// Alt-T hands the keyboard to the top pane and back.
-fn is_toggle_top(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "t"
-}
-
-/// Alt-D shows or hides the diff of the tab.
-fn is_toggle_diff(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "d"
-}
-
-/// Alt-S switches the tab between the agent and the shell.
-fn is_toggle_shell(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "s"
-}
-
-/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
-fn is_open_editor(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "e"
-}
-
-/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
-fn is_resume(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
-}
-
-/// Alt-] and Alt-[ move to the next and the previous tab.
-fn tab_step(event: &KeyDownEvent) -> Option<bool> {
-    let keystroke = &event.keystroke;
-    match (keystroke.modifiers.alt, keystroke.key.as_str()) {
-        (true, "]") => Some(true),
-        (true, "[") => Some(false),
-        _ => None,
+    /// Runs the bench timeline: after `SETTLE` the renders are counted for `hold`, then the counts print and the window quits.
+    fn bench_timeline(hold: Duration, cx: &Context<'_, Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            if this.update(cx, |shell, _| shell.stats.settle()).is_err() {
+                return;
+            }
+            cx.background_executor().timer(hold).await;
+            if this.update(cx, |shell, _| shell.stats.freeze()).is_err() {
+                return;
+            }
+            cx.background_executor().timer(REPORT_GRACE).await;
+            this.update(cx, |shell, cx| {
+                writeln!(std::io::stderr(), "{}", shell.stats.report()).unwrap_or_default();
+                cx.quit();
+            })
+            .unwrap_or_default();
+        })
     }
-}
 
-fn on_first_frame(options: Options, started: Instant, cx: &App) {
-    if options.report_first_frame {
-        writeln!(
-            std::io::stderr(),
-            "first_frame_ms={:.1}",
-            started.elapsed().as_secs_f64() * 1000.0
-        )
-        .unwrap_or_default();
-    }
-    if options.exit_after_first_frame {
-        cx.quit();
-    }
-}
-
-impl Render for Shell {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    /// The element tree of one frame.
+    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         if !self.reported {
             self.reported = true;
             let started = self.started;
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
             window.focus(&self.focus, cx);
+            if let Some(seconds) = options.idle_seconds {
+                self.bench = Some(Self::bench_timeline(Duration::from_secs(seconds), cx));
+            }
         }
         self.close_finished_editor(window, cx);
+        let title = self.controller.workspaces().title();
+        if title != self.title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         if let Some(workspace) = self.diff_workspace()
             && let Some(pane) = self.diffs.get(&workspace)
         {
@@ -545,28 +650,10 @@ impl Render for Shell {
             .flex()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if is_leave(event) {
-                    this.focus_top(false);
-                    window.focus(&this.focus, cx);
-                } else if is_toggle_top(event) {
-                    this.toggle_top(window, cx);
-                } else if is_toggle_diff(event) {
-                    this.toggle_diff(window, cx);
-                } else if is_toggle_shell(event) {
-                    this.toggle_shell();
-                    this.focus_tab(window, cx);
-                } else if is_open_editor(event) {
-                    this.open_editor(window, cx);
-                } else if is_resume(event) {
-                    this.resume_in_shell(window, cx);
-                } else if let Some(forward) = tab_step(event) {
-                    this.controller.cycle_tab(forward);
-                    this.focus_tab(window, cx);
-                } else {
-                    return;
+                if this.on_pane_chord(event, window, cx) || this.on_tab_chord(event, window, cx) {
+                    cx.stop_propagation();
+                    cx.notify();
                 }
-                cx.stop_propagation();
-                cx.notify();
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.on_key(event, window, cx);
@@ -601,5 +688,128 @@ impl Render for Shell {
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
             .children(palette)
+            .into_any_element()
+    }
+}
+
+/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
+fn is_leave(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "escape"
+}
+
+/// Alt-T hands the keyboard to the top pane and back.
+fn is_toggle_top(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "t"
+}
+
+/// Alt-D shows or hides the diff of the tab.
+fn is_toggle_diff(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "d"
+}
+
+/// Alt-S switches the tab between the agent and the shell.
+fn is_toggle_shell(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "s"
+}
+
+/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
+fn is_open_editor(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "e"
+}
+
+/// Alt-W opens the next workspace that waits on the user, as tmux's `next` does.
+fn is_next_waiting(event: &KeyDownEvent) -> bool {
+    plain_alt(event) && event.keystroke.key == "w"
+}
+
+/// Alt-X closes the focused tab.
+fn is_close_tab(event: &KeyDownEvent) -> bool {
+    plain_alt(event) && event.keystroke.key == "x"
+}
+
+/// Alt held with no Ctrl, Shift or platform key, so a wider chord reaches the terminal.
+const fn plain_alt(event: &KeyDownEvent) -> bool {
+    let modifiers = &event.keystroke.modifiers;
+    modifiers.alt && !modifiers.control && !modifiers.shift && !modifiers.platform
+}
+
+/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
+fn is_resume(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
+}
+
+/// A tab move an Alt chord asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TabMove {
+    Step(bool),
+    Goto(usize),
+}
+
+/// Alt-] and Alt-. move to the next tab, Alt-[ and Alt-, to the previous, and Alt-1 to Alt-9 to the tab of that
+/// number, as the tmux bindings do.
+fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
+    if !alt {
+        return None;
+    }
+    match key {
+        "]" | "." => Some(TabMove::Step(true)),
+        "[" | "," => Some(TabMove::Step(false)),
+        digit => {
+            let number = digit
+                .parse::<usize>()
+                .ok()
+                .filter(|number| (1..=9).contains(number))?;
+            Some(TabMove::Goto(number.saturating_sub(1)))
+        }
+    }
+}
+
+fn on_first_frame(options: Options, started: Instant, cx: &App) {
+    if options.report_first_frame {
+        writeln!(
+            std::io::stderr(),
+            "first_frame_ms={:.1}",
+            started.elapsed().as_secs_f64() * 1000.0
+        )
+        .unwrap_or_default();
+    }
+    if options.exit_after_first_frame {
+        cx.quit();
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let begun = Instant::now();
+        let element = self.build(window, cx);
+        self.stats.record(begun.elapsed());
+
+        element
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::{TabMove, tab_move};
+
+    #[test]
+    fn alt_chords_move_between_tabs_like_tmux() {
+        let cases = [
+            (true, "]", Some(TabMove::Step(true))),
+            (true, ".", Some(TabMove::Step(true))),
+            (true, "[", Some(TabMove::Step(false))),
+            (true, ",", Some(TabMove::Step(false))),
+            (true, "1", Some(TabMove::Goto(0))),
+            (true, "9", Some(TabMove::Goto(8))),
+            (true, "0", None),
+            (true, "x", None),
+            (false, "1", None),
+            (false, "]", None),
+        ];
+        for (alt, key, expect) in cases {
+            assert_eq!(tab_move(alt, key), expect, "{key}");
+        }
     }
 }

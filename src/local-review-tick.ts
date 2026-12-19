@@ -5,7 +5,7 @@ import type { Thrown } from "./log";
 import { awaitsLocalReview, expiryDue, LOCAL_REVIEW_NEXT } from "./local-review";
 import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
-import { loadRootLayers } from "./project-config";
+import { loadRootLayers } from "./config-read";
 import { IceboxReason, readState, type State, type WorkspaceState } from "./state";
 import { errorMessage, log } from "./util";
 

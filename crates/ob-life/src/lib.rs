@@ -11,11 +11,18 @@ use ob_cli::Env;
 use ob_mux::{Mux, TabLayout};
 
 mod add;
+mod admin;
+mod agent_invocation;
 mod args;
 mod block;
+mod branches;
+mod branches_cmd;
+mod branches_run;
 mod caller;
 mod checkout;
 mod checkout_pr;
+mod claude;
+mod claude_host;
 mod cleanup;
 mod cleanup_gather;
 mod cleanup_log;
@@ -26,8 +33,11 @@ mod cleanup_tracker;
 pub mod config;
 mod failure;
 mod go;
+mod gui;
 mod heads;
 mod host;
+mod hosted;
+mod hosted_net;
 mod icebox;
 mod keys;
 mod layout;
@@ -60,11 +70,22 @@ mod start_agent;
 mod start_branch;
 mod start_many;
 mod state;
+mod supervisor;
 mod tab;
 mod thaw;
+mod up;
 
+pub use agent_invocation::{
+    AgentInvocation, InvocationError, Vars, agent_invocation, first_launch,
+};
+pub use claude::{OrchestrationLaunch, orchestration_launch};
 pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
 pub use host::tmux;
+pub use hosted::{
+    Hosted, POLL, Reply, SESSION_HOST_ENV, SessionApi, TermSize, Terminal, enabled, forward_input,
+    resize, run_hosted, terminate,
+};
+pub use hosted_net::SocketApi;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};
 pub use rm_apps::stop_apps;
 pub use rm_begin::{Begin, BeginIo, Landing, SpawnError, begin_removal, leave_tab, worker_spawner};
@@ -79,6 +100,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["start"],
     &["release"],
     &["rm"],
+    &["branches", "prune"],
     &["cleanup"],
     &["send"],
     &["layout"],
@@ -89,6 +111,10 @@ pub const ROUTES: &[&[&str]] = &[
     &["icebox"],
     &["block"],
     &["relaunch"],
+    &["claude"],
+    &["gui"],
+    &["up"],
+    &["admin"],
     &["model"],
     &["keys"],
     &["pr"],
@@ -108,6 +134,8 @@ pub struct Io<'io> {
     pub mux: &'io dyn Session,
     /// Reads an environment variable.
     pub var: &'io dyn Fn(&str) -> Option<String>,
+    /// obd's agent session host, which `claude` asks to run the agent; none runs the agent in this process.
+    pub host: Option<&'io SocketApi>,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -127,12 +155,12 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) mux: &'ctx dyn Mux,
     pub(crate) tabs: &'ctx dyn TabLayout,
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
+    pub(crate) host: Option<&'ctx SocketApi>,
 }
 
-/// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
-pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let mut ctx = Ctx {
+/// The context a command runs in over `env` and `io`.
+pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
+    Ctx {
         env,
         now_ms: io.now_ms,
         out: &mut *io.out,
@@ -140,14 +168,45 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         mux: io.mux,
         tabs: io.mux,
         var: io.var,
-    };
+        host: io.host,
+    }
+}
+
+/// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
+pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut ctx = ctx_of(env, io);
+
+    if let ["claude", rest @ ..] = words.as_slice() {
+        // no TypeScript `claude` is left to fall back to: an unreadable state is said, and ends the pane with a message
+        let done = claude::run(&mut ctx, rest).map_err(|fault| match fault {
+            Failure::Fallback => {
+                Failure::say("could not read the workspace state to start the agent")
+            }
+            said @ (Failure::Message(_) | Failure::Reported) => said,
+        });
+
+        return finish(&mut ctx, done);
+    }
+    if let ["up", rest @ ..] = words.as_slice() {
+        let done = up::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
+    if let ["gui", rest @ ..] = words.as_slice() {
+        let done = gui::run(&mut ctx, rest);
+
+        return finish(&mut ctx, done);
+    }
     let done = match words.as_slice() {
         ["add", rest @ ..] => add::run(&mut ctx, rest),
         ["new", rest @ ..] => new::run(&mut ctx, rest),
+        ["admin", rest @ ..] => admin::run(&mut ctx, rest),
         ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
         ["start", rest @ ..] => start::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["rm", rest @ ..] => rm_run::run(&mut ctx, rest),
+        ["branches", "prune", rest @ ..] => branches_cmd::run(&mut ctx, rest),
         ["lsp", rest @ ..] => lsp_optin::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
@@ -168,8 +227,13 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         _ => Err(Failure::Fallback),
     };
 
+    finish(&mut ctx, done.map(|()| 0))
+}
+
+/// The exit code a command ended with, or none to run the TypeScript CLI; a failure is said on stderr and ends with 1.
+fn finish(ctx: &mut Ctx<'_>, done: Result<i32, Failure>) -> Option<i32> {
     match done {
-        Ok(()) => Some(0),
+        Ok(code) => Some(code),
         Err(Failure::Fallback) => None,
         Err(Failure::Reported) => Some(1),
         Err(Failure::Message(text)) => {
