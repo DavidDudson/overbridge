@@ -140,22 +140,3 @@ export function missingPre(records: readonly HistoryRecord[], sinceMs = 0): Miss
 export const sumMissing = (parts: readonly MissingPre[]): MissingPre => ({ calls: parts.reduce((a, p) => a + p.calls, 0), missing: parts.reduce((a, p) => a + p.missing, 0) });
 
 export const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`);
-
-/** The `--by hooks` text. */
-export function hookLines(rows: readonly HookRow[], offenders: readonly Offender[], missing: MissingPre): string[] {
-  if (rows.length === 0) return ["no hook runs recorded yet: they appear as the agent makes tool calls"];
-
-  const lines = [`${"hook".padEnd(11)} ${"event".padEnd(18)} ${"impl".padEnd(4)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"boot p95".padStart(9)} ${"block".padStart(6)} ${"error".padStart(6)}  worst stage`];
-
-  for (const r of rows) {
-    lines.push(`${r.hook.padEnd(11)} ${(r.event || "?").padEnd(18)} ${r.impl.padEnd(4)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}  ${r.worstStage}`);
-  }
-
-  lines.push("", "slowest runs:");
-
-  for (const o of offenders) lines.push(`  ${msText(o.ms).padStart(7)}  ${o.ws.slice(0, 24).padEnd(24)} ${o.hook.padEnd(10)} ${o.impl.padEnd(4)} ${(o.event || "?").padEnd(16)} ${(o.tool ?? "").padEnd(10)} ${o.stage} ${msText(o.stageMs)}`);
-
-  lines.push("", `tool calls with no recorded PreToolUse: ${missing.missing} of ${missing.calls}${missing.missing ? " (a hook killed at its timeout, or one that never started)" : ""}`);
-
-  return lines;
-}

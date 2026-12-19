@@ -148,7 +148,7 @@ function burnText(s: LimitStats, hours: WorkingHours | undefined): string {
 }
 
 /** Claude's usage limits as plain lines: per window the percent used (average, p95, peak) with a sparkline, then where it stands, resets and burns. */
-export function limitLines(view: LimitsView, cells: number, now = Date.now()): string[] {
+function limitLines(view: LimitsView, cells: number, now = Date.now()): string[] {
   const out: string[] = [];
 
   for (const w of LIMIT_WINDOWS) {
@@ -167,7 +167,7 @@ export function limitLines(view: LimitsView, cells: number, now = Date.now()): s
 }
 
 /** One line for the usage view's detail row: each window's percent now, peak and burn. */
-export function limitSummary(view: LimitsView | undefined): string {
+function limitSummary(view: LimitsView | undefined): string {
   if (!hasLimits(view)) return "";
 
   const part = (w: LimitWindow) => {

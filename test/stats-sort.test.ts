@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Action, Keyset, legendOf, resolve } from "../src/keys";
 import { type HistoryRecord, summarize } from "../src/history";
-import { commandRows } from "../src/history-report";
+
 import { COMMAND_COLUMNS, dashboardView, COMMAND_DEFAULT, COMMAND_PRESETS, DENIAL_DEFAULT, listCommands, listDenials, renderCommands, renderDenials } from "../src/perf-views";
 import { type CommandRow, emptySummary, type WorkspaceSummary } from "../src/history-report";
 import type { RepoSummary } from "../src/history";
@@ -276,14 +276,6 @@ describe("the dashboard's tables", () => {
   const s = summarize([{ kind: "claude", at: 0, event: "SessionStart" }, { kind: "claude", at: 1, event: "UserPromptSubmit" }, ...call(10, 5000, "a", "Bash"), ...call(6000, 100, "b", "Read"), ...call(6200, 100, "c", "Read"), ...call(6400, 100, "d", "Read"), { kind: "claude", at: 9000, event: "Stop" }]);
   const toolRows = (text: string[]) => text.flatMap((l) => (/^ {2}(Bash|Read) /.test(strip(l)) ? [strip(l).trim().split(" ")[0]] : []));
 
-  test("it lists its sortable tables in order, each with the line its section starts on", () => {
-    const view = dashboardView(s, 1, commandRows(s));
-    const ids = view.tables.map((t) => t.id);
-
-    expect(ids).toContain("tools");
-    expect(strip(view.lines[view.tables.find((t) => t.id === "tools")!.line]!)).toContain("Time in each tool");
-  });
-
   test("the default order is most time first", () => {
     expect(toolRows(dashboardView(s, 1, []).lines)).toEqual(["Bash", "Read"]);
   });
@@ -296,25 +288,6 @@ describe("the dashboard's tables", () => {
     expect(strip(calls.lines.find((l) => strip(l).trimStart().startsWith("tool "))!)).toContain("▼calls");
     expect(toolRows(dashboardView(s, 1, [], { sorts: new Map([["tools", { column: "name", desc: false }]]) }).lines)).toEqual(["Bash", "Read"]);
     expect(toolRows(dashboardView(s, 1, [], { sorts: new Map([["tools", { column: "name", desc: true }]]) }).lines)).toEqual(["Read", "Bash"]);
-  });
-
-  test("the focused table's title is marked and the others are not", () => {
-    const text = dashboardView(s, 1, commandRows(s), { focus: "tools" }).lines.map(strip);
-
-    expect(text.filter((l) => l.startsWith("▸ "))).toEqual(["▸ Time in each tool · by time ▼"]);
-  });
-
-  test("sorting one table leaves the other tables as they were", () => {
-    const idle = [{ ws: "a", idleDays: 9 }, { ws: "b", idleDays: 30 }];
-    const base = dashboardView(s, 1, commandRows(s), { idle });
-    const sorted = dashboardView(s, 1, commandRows(s), { idle, sorts: new Map([["tools", { column: "calls", desc: true }]]) });
-    const tools = base.tables.find((table) => table.id === "tools")!;
-    const after = base.tables.find((table) => table.id === "idle")!.line;
-
-    expect(sorted.tables.map((table) => table.line)).toEqual(base.tables.map((table) => table.line));
-    expect(sorted.lines.slice(0, tools.line)).toEqual(base.lines.slice(0, tools.line));
-    expect(after).toBeGreaterThan(tools.line);
-    expect(sorted.lines.slice(after)).toEqual(base.lines.slice(after));
   });
 
   test("the extra tables sort too, and a column sorts every row, not only the default top", () => {

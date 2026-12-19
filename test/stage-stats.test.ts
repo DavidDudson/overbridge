@@ -7,7 +7,7 @@ import { emptySummary, stageTableLines as reportLines, workspaceStages } from ".
 import { dashboardLines } from "../src/perf-views";
 import { stagesSummaryLine } from "../src/perf-run";
 import { Cell, Stage } from "../src/progress";
-import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, stageSpans, stageTallies, UNKNOWN_STAGE } from "../src/stage-stats";
+import { spanStats, stageLabel, stageSpans, stageTallies, UNKNOWN_STAGE } from "../src/stage-stats";
 import { createStageTracker, recordedStage, stageFile, trackedStage } from "../src/stage-track";
 
 const S = 1000;
@@ -116,11 +116,6 @@ describe("spanStats and tallies", () => {
     const [impl, fix] = spanStats(edge, 100 * S);
     expect([impl!.stats.checks, impl!.stats.turns]).toEqual([1, 0]);
     expect([fix!.stats.checks, fix!.stats.turns]).toEqual([0, 1]);
-  });
-  test("merged tallies follow lifecycle order", () => {
-    const a = stageTallies(spanStats(records, 100 * S));
-    const b = stageTallies(spanStats([stage(0, Stage.Plan)], 10 * S));
-    expect(mergeTallies([a, b], STAGE_ORDER).map((t) => t.stage)).toEqual([Stage.Plan, Stage.Implement, Stage.CheckFix]);
   });
   test("labels read as words, and an unknown stage as recorded", () => {
     expect(stageLabel(Stage.CiFix)).toBe("CI fixes");

@@ -88,29 +88,6 @@ export const criteriaOf = (filter: CallFilter): Criteria => {
 
 const isEmptyCriteria = (c: Criteria) => c.slowerThanMs === undefined && !c.failed && !c.retried && c.largerThanChars === undefined;
 
-/** `30s`, `1m`, `1.5h`, `500ms` or bare seconds as milliseconds; undefined when it is none of those. */
-export function parseDuration(text: string): number | undefined {
-  const m = /^(\d+(?:\.\d+)?)(ms|s|m|h)?$/.exec(text.trim());
-
-  if (!m) return undefined;
-
-  const unit = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 }[m[2] ?? "s"]!;
-  const ms = Math.round(Number(m[1]) * unit);
-
-  return ms > 0 ? ms : undefined;
-}
-
-/** `50k`, `2m` or a bare number as a character count; undefined when it is none of those. */
-export function parseSize(text: string): number | undefined {
-  const m = /^(\d+(?:\.\d+)?)([km])?$/i.exec(text.trim());
-
-  if (!m) return undefined;
-
-  const n = Math.round(Number(m[1]) * ({ k: 1000, m: 1_000_000 }[(m[2] ?? "").toLowerCase()] ?? 1));
-
-  return n > 0 ? n : undefined;
-}
-
 interface RetryAccessors<T> {
   group: (t: T) => string;
   kindOf: (t: T) => string | undefined;

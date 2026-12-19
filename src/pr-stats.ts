@@ -1,29 +1,4 @@
-import { type CheckRecord, checkFailed, foldHistory, type HistoryRecord } from "./history";
-import type { PriceTable } from "./prices";
-import type { PrLink, RepoLink, WorkspaceLinks } from "./stats-links";
-
-/**
- * What each PR cost and how long it took, from the workspace's history joined to its links snapshot: turns, cost, check
- * reruns after a failure, commits after the first push, and the lifecycle times (open, ready, first green CI, first review,
- * approval, merge). Everything GitHub knows was read once into the snapshot (`readLinks`), so nothing here calls `gh`.
- *
- * A workspace's turns and check runs belong to one of its PRs by time: to the last PR opened before them, or to the first
- * when they came earlier. A workspace with one PR (the usual case) gives it all.
- */
-
-const ms = (iso: string | undefined): number | undefined => {
-  const t = iso === undefined ? Number.NaN : Date.parse(iso);
-
-  return Number.isNaN(t) ? undefined : t;
-};
-
-/** `to - from` in ms, or undefined when either is unknown or `to` is before `from`. */
-function between(from: string | undefined, to: string | undefined): number | undefined {
-  const a = ms(from);
-  const b = ms(to);
-
-  return a === undefined || b === undefined || b < a ? undefined : b - a;
-}
+import { type CheckRecord, checkFailed, type HistoryRecord } from "./history";
 
 export interface PrRow {
   ws: string;
@@ -78,81 +53,6 @@ export function checkReruns(records: readonly HistoryRecord[]): { at: number; re
   return out;
 }
 
-interface Candidate {
-  repo: RepoLink;
-  pr: PrLink;
-}
-
-/** The PR a thing at `at` belongs to: the last opened by then, else the first; with unknown open times, the claimed PR. */
-function owner(cands: readonly Candidate[], at: number): Candidate | undefined {
-  if (cands.length <= 1) return cands[0];
-  const dated = cands.map((c) => ({ c, t: ms(c.pr.createdAt) }));
-
-  if (dated.some((d) => d.t === undefined)) return cands.find((c) => c.repo.claimedPr === c.pr.number) ?? cands[cands.length - 1];
-  const sorted = dated.sort((a, b) => a.t! - b.t!);
-
-  return (sorted.filter((d) => d.t! <= at).pop() ?? sorted[0])!.c;
-}
-
-const DATE_KEYS = ["url", "commits", "commitsAfterOpen", "createdAt", "readyAt", "firstGreenAt", "firstReviewAt", "approvedAt", "mergedAt"] as const;
-
-/** The time-between fields of a row: its key, and the two PR timestamps it spans. */
-const SPANS = [
-  ["openToGreenMs", "createdAt", "firstGreenAt"],
-  ["greenToMergeMs", "firstGreenAt", "mergedAt"],
-  ["openToMergeMs", "createdAt", "mergedAt"],
-  ["reviewWaitMs", "readyAt", "firstReviewAt"],
-  ["reviewResolveMs", "firstReviewAt", "approvedAt"],
-] as const;
-
-/** One PR as a row, before its turns and check reruns are counted. */
-function prRow(ws: string, links: WorkspaceLinks, c: Candidate): PrRow {
-  const p = c.pr;
-  const row: PrRow = { ws, repo: c.repo.slug ?? c.repo.repo, number: p.number, state: p.state ?? "unknown", turns: 0, unpricedTurns: 0, checkReruns: 0 };
-  const item = links.items[0]?.id;
-
-  if (item) row.item = item;
-
-  for (const k of DATE_KEYS) {
-    if (p[k] !== undefined) Object.assign(row, { [k]: p[k] });
-  }
-
-  for (const [key, from, to] of SPANS) {
-    const span = between(p[from], p[to]);
-
-    if (span !== undefined) row[key] = span;
-  }
-
-  return row;
-}
-
-/** One workspace's PR rows. `prices` is the root config's price table. */
-export function prRows(ws: string, records: readonly HistoryRecord[], links: WorkspaceLinks | undefined, prices?: PriceTable): PrRow[] {
-  if (!links) return [];
-  const cands: Candidate[] = links.repos.flatMap((repo) => repo.prs.map((pr) => ({ repo, pr })));
-
-  if (!cands.length) return [];
-  const rows = new Map<Candidate, PrRow>(cands.map((c) => [c, prRow(ws, links, c)]));
-
-  for (const t of foldHistory(records, undefined, prices).turns) {
-    const row = rows.get(owner(cands, t.start)!);
-
-    if (!row) continue;
-    row.turns++;
-
-    if (t.costUsd !== undefined) row.costUsd = (row.costUsd ?? 0) + t.costUsd;
-    else if (t.usage) row.unpricedTurns++;
-  }
-
-  for (const r of checkReruns(records)) {
-    const own = owner(cands.filter((c) => (c.repo.slug ?? c.repo.repo) === r.repo || c.repo.repo === r.repo), r.at);
-
-    if (own) rows.get(own)!.checkReruns++;
-  }
-
-  return [...rows.values()];
-}
-
 /** A workspace's trip from creation to merge. */
 export interface CycleRow {
   ws: string;
@@ -168,41 +68,5 @@ export interface CycleRow {
   toPrMs?: number;
   toMergeMs?: number;
   totalMs?: number;
-}
-
-const earliest = (times: (string | undefined)[]) => times.filter((t): t is string => ms(t) !== undefined).sort((a, b) => ms(a)! - ms(b)!)[0];
-
-/** The workspace's cycle: created, first commit, PR opened, merged. Undefined without links or any PR. */
-export function cycleRow(links: WorkspaceLinks | undefined): CycleRow | undefined {
-  if (!links) return undefined;
-  const prs = links.repos.flatMap((r) => r.prs).filter((p) => p.state !== "closed");
-
-  if (!prs.length) return undefined;
-  const row: CycleRow = { ws: links.ws, items: links.items.map((i) => i.id) };
-  const created = links.created;
-  const firstCommit = earliest(prs.map((p) => p.firstCommitAt));
-  const opened = earliest(prs.map((p) => p.createdAt));
-  const merged = prs.every((p) => p.state === "merged" && ms(p.mergedAt) !== undefined) ? prs.map((p) => p.mergedAt).sort((a, b) => ms(b)! - ms(a)!)[0] : undefined;
-
-  if (created) row.createdAt = created;
-
-  if (firstCommit) row.firstCommitAt = firstCommit;
-
-  if (opened) row.prOpenedAt = opened;
-
-  if (merged) row.mergedAt = merged;
-
-  for (const [key, from, to] of [
-    ["toFirstCommitMs", created, firstCommit],
-    ["toPrMs", firstCommit ?? created, opened],
-    ["toMergeMs", opened, merged],
-    ["totalMs", created, merged],
-  ] as const) {
-    const d = between(from, to);
-
-    if (d !== undefined) row[key] = d;
-  }
-
-  return row;
 }
 

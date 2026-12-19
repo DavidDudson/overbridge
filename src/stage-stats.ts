@@ -11,9 +11,6 @@ import { Stage, STAGE_LABEL, STAGES } from "./progress";
 /** Before the first `stage` record, the stage is not known. */
 export const UNKNOWN_STAGE = "unknown";
 
-/** Stages in lifecycle order, unknown first: the order the perf tab lists them in. */
-export const STAGE_ORDER: readonly string[] = [UNKNOWN_STAGE, ...STAGES];
-
 /** A stage's words, such as `CI fixes`; a stage this build does not know shows as recorded. */
 export const stageLabel = (stage: string): string => {
   const known = STAGES.find((s): s is Stage => s === stage);
@@ -255,21 +252,3 @@ export function stageTallies(perSpan: readonly SpanStats[]): StageTally[] {
     return { stage, entries: entered.length, reentries, ...mine.map((s) => s.stats).reduce(addStats, emptyStats()) };
   });
 }
-
-/** Several workspaces' tallies merged per stage, ordered by `order` (stages not in it last). */
-export function mergeTallies(lists: readonly (readonly StageTally[])[], order: readonly string[] = []): StageTally[] {
-  const all = lists.flat();
-  const stages = [...new Set(all.map((t) => t.stage))].toSorted((a, b) => rank(order, a) - rank(order, b));
-
-  return stages.map((stage) => {
-    const mine = all.filter((t) => t.stage === stage);
-
-    return { stage, entries: mine.reduce((n, t) => n + t.entries, 0), reentries: mine.reduce((n, t) => n + t.reentries, 0), ...mine.reduce<StageStats>(addStats, emptyStats()) };
-  });
-}
-
-const rank = (order: readonly string[], stage: string) => {
-  const i = order.indexOf(stage);
-
-  return i < 0 ? order.length : i;
-};

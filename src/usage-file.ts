@@ -8,7 +8,7 @@ import { isNumber, isRecord, isString, type Json } from "./util";
 /** `<meta>/usage.json`: the server's last usage sample, read by the top panels and the @perf procs view. */
 
 /** How often the server samples usage for the pane titles and the usage view. */
-export const USAGE_PASS_MS = 10_000;
+const USAGE_PASS_MS = 10_000;
 
 /** A snapshot older than this is not shown as current. */
 export const USAGE_MAX_AGE_MS = 3 * USAGE_PASS_MS;

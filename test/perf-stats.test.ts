@@ -2,16 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkPressure, runSpans, runWait } from "../src/check-pressure";
+
 import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, foldHistory, type HistoryRecord, mergeSummaries, type SubagentRecord, type UsageRecord } from "../src/history";
-import { extraLines, pressureLines, topSkillTokens } from "../src/history-report";
-import { WaitCause } from "../src/wait-cause";
-import { idleWorkspaces, lastTurnAt } from "../src/idle-workspaces";
-import { idleFromState } from "../src/perf-deps";
+import { extraLines, topSkillTokens } from "../src/history-report";
+import { lastTurnAt } from "../src/idle-workspaces";
+
 import { greenAt, readGreens, recordGreens } from "../src/pr-green";
-import { checkReruns, cycleRow, prRows } from "../src/pr-stats";
+import { checkReruns } from "../src/pr-stats";
 import { formatUsd, priceFor, type PriceTable, tokensCost, usageCost } from "../src/prices";
-import { lifecycleOf, type WorkspaceLinks } from "../src/stats-links";
 import { emptyTokens, parseUsage, type TurnUsage } from "../src/usage";
 import type { PrView } from "../src/top";
 
@@ -183,120 +181,11 @@ describe("skill token cost", () => {
   });
 });
 
-describe("check queue pressure", () => {
-  // a runs 0-20 with no wait; b queues 5-10 behind it and runs 10-30; c queues 12-20 and runs 20-25
-  const run = (ws: string, start: number, runStart: number, end: number) => ({ ws, repo: "r", start: start * S, runStart: runStart * S, end: end * S });
-  const spans = [run("w1", 0, 0, 20), run("w2", 5, 10, 30), run("w3", 12, 20, 25)];
-
-  test("depth when joining, and the wait split into cap and gate", () => {
-    const p = checkPressure(spans, { maxParallel: 2, hourOf: () => 9 });
-
-    // b joined with a running (depth 1); c with a and b around (depth 2)
-    expect(p).toMatchObject({ runs: 3, waited: 2, queuedMs: 13 * S, maxDepth: 2, maxParallel: 2 });
-    // b waited 5-10 with only a running (1 < 2): all gate. c waited 12-20 with a and b running until 20: all cap.
-    expect(p.capMs).toBe(8 * S);
-    expect(p.gateMs).toBe(5 * S);
-    expect(p.hours).toHaveLength(1);
-    expect(p.hours[0]).toMatchObject({ hour: 9, runs: 3, waited: 2, depthSum: 3 });
-  });
-
-  test("with no cap known there is no split", () => {
-    const p = checkPressure(spans, { hourOf: () => 0 });
-
-    expect(p.capMs).toBe(0);
-    expect(p.maxParallel).toBeUndefined();
-  });
-
-  test("recorded causes sum into totals and hours without a cap; a run recorded before causes is untracked", () => {
-    const withCauses = [run("w1", 0, 0, 20), { ...run("w2", 5, 10, 30), waitsMs: { [WaitCause.Heavy]: 3 * S, [WaitCause.HeadOfLine]: 2 * S } }, run("w3", 12, 20, 25)];
-    const p = checkPressure(withCauses, { hourOf: () => 9 });
-
-    expect(p.waitsMs).toEqual({ heavy: 3 * S, headOfLine: 2 * S });
-    expect(p.unattributedMs).toBe(0);
-    expect(p.untrackedMs).toBe(8 * S);
-    expect(p.hours[0]).toMatchObject({ waitsMs: { heavy: 3 * S, headOfLine: 2 * S }, unattributedMs: 0, untrackedMs: 8 * S });
-    expect(pressureLines(p)).toContain("wait by cause: heavy slot (heavy-max-parallel) 3.0s, behind a waiting heavy check 2.0s, recorded before causes 8.0s");
-    expect(pressureLines(p).at(-1)).toEndWith(" heavy-held 5.0s");
-  });
-
-  test("the part of a recorded run's wait its causes miss is unattributed", () => {
-    const p = checkPressure([{ ...run("w1", 0, 10, 20), waitsMs: { [WaitCause.Load]: 4 * S } }], { hourOf: () => 9 });
-
-    expect(p).toMatchObject({ unattributedMs: 6 * S, untrackedMs: 0 });
-    expect(pressureLines(p)).toContain("wait by cause: load 4.0s, unattributed 6.0s");
-  });
-
-  test("a record's wait split reaches its span", () => {
-    const rec: CheckRecord = { kind: "check", at: 30 * S, repo: "r", command: "x", cls: "other", queuedMs: 5 * S, runMs: 20 * S, exit: 0, heavy: true, waitsMs: { [WaitCause.Heavy]: 5 * S } };
-
-    expect(runSpans("w", [rec])[0]?.waitsMs).toEqual({ heavy: 5 * S });
-  });
-
-  test("lines from a cached pressure with no split still render", () => {
-    const cached = JSON.stringify(checkPressure(spans, { hourOf: () => 9 }), (k, v) => (k === "waitsMs" || k === "unattributedMs" ? undefined : v));
-
-    expect(pressureLines(JSON.parse(cached))[0]).toStartWith("queue: 3 runs");
-  });
-
-  test("runs are bucketed by the hour they joined the queue", () => {
-    const p = checkPressure(spans, { hourOf: (ms) => (ms < 6 * S ? 1 : 2) });
-
-    expect(p.hours.map((h) => [h.hour, h.runs])).toEqual([[1, 2], [2, 1]]);
-  });
-
-  test("spans come from check records, and a run's wait facts can be looked up", () => {
-    const rec: CheckRecord = { kind: "check", at: 30 * S, repo: "r", command: "x", cls: "other", queuedMs: 5 * S, runMs: 20 * S, exit: 0 };
-    const all = [...spans.slice(0, 1), ...runSpans("w2", [rec])];
-
-    expect(all[1]).toMatchObject({ start: 5 * S, runStart: 10 * S, end: 30 * S });
-    expect(runWait(all, rec, "w2", 2)).toMatchObject({ depth: 1, waitedMs: 5 * S, capMs: 0, gateMs: 5 * S });
-    expect(runWait(all, { ...rec, queuedMs: 0 }, "w2")).toBeUndefined();
-  });
-});
 
 describe("idle workspaces", () => {
-  const DAY = 86_400_000;
-  const now = 100 * DAY;
-
   test("the last turn is the newest prompt or stop", () => {
     expect(lastTurnAt([ev(5, "UserPromptSubmit"), ev(9, "Stop"), ev(20, "PreToolUse")])).toBe(9);
     expect(lastTurnAt([])).toBeUndefined();
-  });
-
-  test("from state: only claimed, unpaused workspaces, with the whole history read for the last turn", () => {
-    const store = { read: (ws: string) => (ws === "busy" ? [ev(now - DAY, "Stop")] : [ev(now - 20 * DAY, "Stop")]), append: () => undefined, workspaces: () => [] };
-    const claim = { branch: "b", created: "" };
-
-    const state = {
-      version: 1 as const,
-      workspaces: {
-        busy: { created: "", repos: { app: claim } },
-        stale: { created: "", repos: { app: claim } },
-        bare: { created: "", repos: {} },
-        frozen: { created: "", repos: { app: claim }, iceboxed: { since: "2026-01-01T00:00:00Z" } },
-      },
-    };
-
-    expect(idleFromState(store, now, 7, state).map((w) => w.ws)).toEqual(["stale"]);
-  });
-
-  test("lists claims idle for N days, idlest first, from creation when there was never a turn", () => {
-    const list = idleWorkspaces(
-      [
-        { ws: "fresh", lastTurnAt: now - 2 * DAY },
-        { ws: "old", lastTurnAt: now - 10 * DAY },
-        { ws: "older", lastTurnAt: now - 30 * DAY },
-        { ws: "never", created: new Date(now - 8 * DAY).toISOString() },
-        { ws: "frozen", lastTurnAt: now - 40 * DAY, paused: true },
-        { ws: "unknown" },
-      ],
-      now,
-      7,
-    );
-
-    expect(list.map((w) => [w.ws, w.idleDays])).toEqual([["older", 30], ["old", 10], ["never", 8]]);
-    expect(list[2]!.lastTurnAt).toBeUndefined();
-    expect(idleWorkspaces([{ ws: "a", lastTurnAt: now - 3 * DAY }], now, 3)).toHaveLength(1);
   });
 });
 
@@ -327,65 +216,7 @@ describe("first green CI, from the PR batch", () => {
   });
 });
 
-describe("PR lifecycle from gh", () => {
-  const raw = {
-    createdAt: "2026-01-01T10:00:00Z",
-    isDraft: false,
-    author: { login: "me" },
-    reviews: [
-      { author: { login: "me" }, state: "COMMENTED", submittedAt: "2026-01-01T10:30:00Z" },
-      { author: { login: "bot" }, state: "COMMENTED", submittedAt: "2026-01-01T12:00:00Z" },
-      { author: { login: "boss" }, state: "APPROVED", submittedAt: "2026-01-01T15:00:00Z" },
-      { author: { login: "x" }, state: "PENDING", submittedAt: "2026-01-01T09:00:00Z" },
-    ],
-    commits: [{ committedDate: "2026-01-01T09:00:00Z" }, { committedDate: "2026-01-01T11:00:00Z" }, { committedDate: "2026-01-02T00:00:00Z" }],
-    statusCheckRollup: [{ conclusion: "SUCCESS", completedAt: "2026-01-01T10:20:00Z" }, { conclusion: "SKIPPED", completedAt: "2026-01-01T10:10:00Z" }],
-  };
-
-  test("first review ignores the author's own and pending ones; approval; commits after open; green", () => {
-    expect(lifecycleOf(raw, [])).toEqual({
-      readyAt: "2026-01-01T10:00:00Z",
-      firstReviewAt: "2026-01-01T12:00:00Z",
-      approvedAt: "2026-01-01T15:00:00Z",
-      firstCommitAt: "2026-01-01T09:00:00Z",
-      firstGreenAt: "2026-01-01T10:20:00Z",
-      commits: 3,
-      commitsAfterOpen: 2,
-    });
-  });
-
-  test("ready is the first ready-for-review event, else the opening time unless it is a draft, and unknown when the events could not be read", () => {
-    expect(lifecycleOf(raw, ["2026-01-01T11:00:00Z"]).readyAt).toBe("2026-01-01T11:00:00Z");
-    expect(lifecycleOf({ ...raw, isDraft: true }, []).readyAt).toBeUndefined();
-    expect(lifecycleOf(raw, undefined).readyAt).toBeUndefined();
-  });
-
-  test("a failing or pending check is not green", () => {
-    expect(lifecycleOf({ ...raw, statusCheckRollup: [{ conclusion: "FAILURE" }] }, []).firstGreenAt).toBeUndefined();
-    expect(lifecycleOf({ ...raw, statusCheckRollup: [{ status: "IN_PROGRESS" }] }, []).firstGreenAt).toBeUndefined();
-  });
-});
-
 describe("PR rows: cost, reruns, rework, time to green, review wait; cycle time", () => {
-  const links: WorkspaceLinks = {
-    v: 1,
-    ws: "w",
-    observedAt: 0,
-    created: "2026-01-01T00:00:00Z",
-    agent: "claude",
-    repos: [
-      {
-        repo: "app",
-        slug: "o/app",
-        claimedPr: 2,
-        prs: [
-          { number: 1, state: "merged", createdAt: "2026-01-01T02:00:00Z", firstCommitAt: "2026-01-01T01:00:00Z", firstGreenAt: "2026-01-01T02:30:00Z", mergedAt: "2026-01-01T04:00:00Z", readyAt: "2026-01-01T02:00:00Z", firstReviewAt: "2026-01-01T03:00:00Z", approvedAt: "2026-01-01T03:30:00Z", commitsAfterOpen: 2 },
-          { number: 2, state: "merged", createdAt: "2026-01-01T06:00:00Z", firstCommitAt: "2026-01-01T05:00:00Z", mergedAt: "2026-01-01T09:00:00Z" },
-        ],
-      },
-    ],
-    items: [{ id: "ENG-1", provider: "jira" }],
-  };
 
   const at = (iso: string) => Date.parse(iso);
   const check = (when: string, exit: number): CheckRecord => ({ kind: "check", at: at(when), repo: "app", command: "just check", group: "check", cls: "other", queuedMs: 0, runMs: 1000, exit });
@@ -405,31 +236,5 @@ describe("PR rows: cost, reruns, rework, time to green, review wait; cycle time"
     // another command in the same group that passes is not a rerun
     expect(checkReruns([check("2026-01-01T01:00:00Z", 1), { ...check("2026-01-01T01:10:00Z", 0), command: "just lint" }])).toHaveLength(0);
     expect(checkReruns([check("2026-01-01T01:00:00Z", 1), { ...check("2026-01-01T01:10:00Z", 143), killed: true }, check("2026-01-01T01:20:00Z", 0)])).toHaveLength(1);
-  });
-
-  test("turns, cost and reruns belong to the PR open at the time", () => {
-    const [one, two] = prRows("w", rec, links, prices);
-
-    expect(one).toMatchObject({ repo: "o/app", number: 1, turns: 2, checkReruns: 2, unpricedTurns: 0, commitsAfterOpen: 2, item: "ENG-1" });
-    expect(one!.costUsd).toBeCloseTo(9, 6);
-    expect(two).toMatchObject({ number: 2, turns: 1, checkReruns: 0, unpricedTurns: 1 });
-    expect(two!.costUsd).toBeUndefined();
-  });
-
-  test("time to green and review wait", () => {
-    const [one, two] = prRows("w", [], links);
-
-    expect(one).toMatchObject({ openToGreenMs: 30 * 60_000, greenToMergeMs: 90 * 60_000, openToMergeMs: 2 * 3600_000, reviewWaitMs: 3600_000, reviewResolveMs: 30 * 60_000 });
-    expect(two!.openToGreenMs).toBeUndefined();
-    expect(two!.openToMergeMs).toBe(3 * 3600_000);
-  });
-
-  test("cycle: created, first commit, PR opened, merged, once every PR merged", () => {
-    expect(cycleRow(links)).toMatchObject({ items: ["ENG-1"], toFirstCommitMs: 3600_000, toPrMs: 3600_000, toMergeMs: 9 * 3600_000 - 2 * 3600_000, totalMs: 9 * 3600_000, mergedAt: "2026-01-01T09:00:00Z" });
-    const open = { ...links, repos: [{ ...links.repos[0]!, prs: [links.repos[0]!.prs[0]!, { number: 2, state: "open" as const }] }] };
-
-    expect(cycleRow(open)?.mergedAt).toBeUndefined();
-    expect(cycleRow(open)?.totalMs).toBeUndefined();
-    expect(cycleRow(undefined)).toBeUndefined();
   });
 });

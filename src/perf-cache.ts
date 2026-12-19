@@ -1,17 +1,13 @@
-import { isYoung } from "./stamp";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { historyStore, type HistoryStore } from "./history";
-import { computeViews, type ViewDeps, type WindowView } from "./history-report";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { WindowView } from "./history-report";
 import type { IdleWorkspace } from "./idle-workspaces";
-import { defaultViewDeps, idleFromState, rootPerf } from "./perf-deps";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { metaDir } from "./paths";
 
 /**
- * The perf tab's views of the history (every window, by workspace and by repo, with the aggregates), computed once
- * and written to `<meta>/perf.json`. The server is the usual writer; a pane that finds the file missing or old
- * computes the same views itself, so the tab works with no server.
+ * The perf tab's views of the history (every window, by workspace and by repo, with the aggregates), computed by the server
+ * (`ob_history_native::refresh_perf`) and written to `<meta>/perf.json`. A pane only reads the file.
  */
 
 export interface PerfViews {
@@ -23,30 +19,11 @@ export interface PerfViews {
   idleDays: number;
 }
 
-/** A pane trusts a cache file this young; the server refreshes it more often than this. */
-export const PERF_CACHE_MAX_AGE_MS = 30_000;
-
 const perfCacheFile = () => join(metaDir(), "perf.json");
-
-/** Compute every view now. */
-export function computePerf(store: HistoryStore = historyStore(), now = Date.now(), deps: ViewDeps = defaultViewDeps()): PerfViews {
-  const { idleDays } = rootPerf();
-
-  return { at: now, windows: computeViews(store, now, deps), idle: idleFromState(store, now, idleDays), idleDays };
-}
-
-/** Write by rename, so a pane never reads half a file. */
-export function writePerfCache(views: PerfViews, file = perfCacheFile()): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  // it holds command lines, like the history files it comes from
-  writeFileSync(tmp, JSON.stringify(views), { mode: 0o600 });
-  renameSync(tmp, file);
-}
 
 /**
  * A window holds its workspace and repo summaries, the dashboard and the commands; the summaries themselves are trusted, as
- * `writePerfCache` alone writes the file. A file from before the dashboard and commands views lacks them: compute instead.
+ * the server alone writes the file. A file from before the dashboard and commands views lacks them: it reads as none.
  */
 const hasArrays = (value: JsonObject, keys: readonly string[]): boolean => keys.every((key) => Array.isArray(value[key]));
 
@@ -99,25 +76,13 @@ export function readPerfCache(file = perfCacheFile()): PerfViews | undefined {
   try {
     return decodePerfViews(parseJson(readFileSync(file, "utf8")));
   } catch {
-    // missing or half written: compute instead
+    // missing or half written: reads as none
     return undefined;
   }
 }
 
-/** The views a pane shows: the cache file while it is young, else computed here. */
-export function loadPerf(o: { read?: () => PerfViews | undefined; compute?: () => PerfViews; now?: number } = {}): PerfViews {
-  const now = o.now ?? Date.now();
-  const cached = (o.read ?? readPerfCache)();
-
-  if (cached && isYoung(cached.at, now, PERF_CACHE_MAX_AGE_MS)) return cached;
-
-  return (o.compute ?? computePerf)();
+/** The views a pane shows: the cache file, or none until the server has built one. */
+export function loadPerf(): PerfViews {
+  return readPerfCache() ?? { at: 0, windows: {}, idle: [], idleDays: 7 };
 }
 
-/** The server's refresh: compute every view and write the cache file. */
-export function refreshPerf(store: HistoryStore = historyStore(), now = Date.now(), file = perfCacheFile(), deps?: ViewDeps): PerfViews {
-  const views = computePerf(store, now, deps);
-  writePerfCache(views, file);
-
-  return views;
-}

@@ -1,15 +1,6 @@
 import type { FindingRecord, ReviewerTally, ReviewRecord } from "./history";
 import { ranPanel, reviewStats } from "./review-stats";
 
-/**
- * Per-reviewer metrics over mob-review records, for `overbridge review stats`, the Stats tab's Mob review view and the export. Pure:
- * records in, rows out. A record from before findings were kept has only counts, so its fixed and duplicate rates are left out of the
- * reviewer's rates rather than guessed.
- */
-
-/** The panels kept in a window's cached Stats view: the newest, so perf.json stays small. */
-export const REVIEW_CACHE_PANELS = 300;
-
 /** A review record with the workspace it was written in. */
 export interface WsReview {
   ws: string;
