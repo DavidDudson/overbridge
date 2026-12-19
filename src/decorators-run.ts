@@ -22,7 +22,8 @@ import { cachedRead } from "./gauge";
 import { metaDir, selfCommand } from "./paths";
 import { pidAlive } from "./proc";
 import { writeJsonAtomic } from "./progress-facts";
-import { cachedRootLayers, type DecoratorList, type DecoratorSpec, resetRootLayersCache } from "./project-config";
+import { type DecoratorList, type DecoratorSpec } from "./project-config";
+import { cachedRootLayers, resetRootLayersCache } from "./config-read";
 import { isOlder } from "./stamp";
 import { errorMessage, spawnCwd } from "./util";
 

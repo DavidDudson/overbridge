@@ -11,7 +11,7 @@ import { defaultMux } from "./mux";
 import { obBinary } from "./ob-child";
 import { EXPLORE_TAB } from "./orchestration";
 import { selfCommand } from "./paths";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig } from "./config-read";
 import { shellInvocation } from "./shell";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { type PanelOptions, topPanel } from "./top-run";

@@ -68,6 +68,7 @@ describe("the Rust MCP server", () => {
 
   test("the MCP config starts the binary's mcp command, and lists no server without one", () => {
     const savedPath = process.env.PATH;
+    const savedOb = process.env.OVERBRIDGE_OB;
     process.env.OVERBRIDGE_OB = "/bin/ob";
 
     try {
@@ -76,7 +77,8 @@ describe("the Rust MCP server", () => {
       process.env.PATH = "/nonexistent";
       expect(JSON.parse(mcpConfig()).mcpServers).toEqual({});
     } finally {
-      delete process.env.OVERBRIDGE_OB;
+      if (savedOb === undefined) delete process.env.OVERBRIDGE_OB;
+      else process.env.OVERBRIDGE_OB = savedOb;
 
       if (savedPath === undefined) delete process.env.PATH;
       else process.env.PATH = savedPath;

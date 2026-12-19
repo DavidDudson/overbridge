@@ -5,7 +5,7 @@ import { BINDING_TIMEOUT_MS, bindingEnv, bindingFault, type BindingOutcome, type
 import { bounded } from "./bounded";
 import { defaultMux } from "./mux";
 import { root, selfCommand } from "./paths";
-import { loadRootLayers, rootConfigPath } from "./project-config";
+import { loadRootLayers, rootConfigPath } from "./config-read";
 import { typeInto } from "./send";
 import { isIceboxed, isRemoving, tryReadState } from "./state";
 import { errorMessage } from "./util";
@@ -169,7 +169,7 @@ export interface BindingSourceDeps {
 }
 
 const realSourceDeps: BindingSourceDeps = {
-  load: (f) => loadRootLayers(f).bindings,
+  load: () => loadRootLayers().bindings,
   mtime: mtimeOf,
   hasBlock: (f) => {
     try {
