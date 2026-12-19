@@ -86,7 +86,7 @@ fn response_reply(response: &Response) -> Reply {
     Reply::json(200, &json!(response))
 }
 
-fn running(id: String) -> Response {
+const fn running(id: String) -> Response {
     Response {
         id,
         status: Status::Running,
@@ -95,6 +95,16 @@ fn running(id: String) -> Response {
     }
 }
 
+/// Claim `key` in the ledger; the lock is held no longer than the claim.
+fn claim(handle: &ActionHandle, key: &str) -> Result<Begin, ()> {
+    handle
+        .ledger
+        .lock()
+        .map(|mut ledger| ledger.begin(key))
+        .map_err(|_poisoned| ())
+}
+
+#[must_use]
 /// Answer one request, blocking until its command ends; the second value is the event key to publish when it ran.
 pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
     let Ok(request) = serde_json::from_slice::<Request>(bytes) else {
@@ -114,15 +124,11 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
             );
         }
     };
-    let begun = handle
-        .ledger
-        .lock()
-        .map(|mut ledger| ledger.begin(&request.idempotency_key));
-    let id = match begun {
+    let id = match claim(handle, &request.idempotency_key) {
         Ok(Begin::Fresh(id)) => id,
         Ok(Begin::Seen(Outcome::Done(first))) => return (response_reply(&first), None),
         Ok(Begin::Seen(Outcome::Running(id))) => return (response_reply(&running(id)), None),
-        Err(_) => {
+        Err(()) => {
             return (
                 Reply::json(500, &json!({ "error": "action ledger poisoned" })),
                 None,
@@ -149,8 +155,10 @@ mod tests {
     use serde_json::{Value, json};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    type Seen = Arc<Mutex<Vec<Vec<String>>>>;
+
     /// A runner that counts its runs and records the words it was given: the process boundary is the only fake.
-    fn counting() -> (ActionHandle, Arc<AtomicUsize>, Arc<Mutex<Vec<Vec<String>>>>) {
+    fn counting() -> (ActionHandle, Arc<AtomicUsize>, Seen) {
         let runs = Arc::new(AtomicUsize::new(0));
         let seen = Arc::new(Mutex::new(Vec::new()));
         let (count, log) = (Arc::clone(&runs), Arc::clone(&seen));
@@ -198,8 +206,8 @@ mod tests {
     #[test]
     fn a_new_key_runs_again() {
         let (handle, runs, _seen) = counting();
-        answer(&handle, &body("gui", "k1", 1));
-        answer(&handle, &body("gui", "k2", 1));
+        drop(answer(&handle, &body("gui", "k1", 1)));
+        drop(answer(&handle, &body("gui", "k2", 1)));
         assert_eq!(runs.load(Ordering::SeqCst), 2);
     }
 

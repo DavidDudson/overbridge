@@ -436,7 +436,6 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
-        Route::Action => action(core, req).await,
         item @ (Route::GhRead
         | Route::GhInvalidate
         | Route::PrContext
@@ -445,6 +444,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::Sweep
         | Route::WatchExpire
         | Route::WatchWake
+        | Route::Action
         | Route::Lsp(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
@@ -629,6 +629,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
             |sweeper| reply(&sweeper.reply()),
         ),
         Route::GhRead => gh_read(core, req).await,
+        Route::Action => action(core, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,
         Route::Reply(_)
         | Route::Status
@@ -636,7 +637,6 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         | Route::Publish
         | Route::PrList
         | Route::Silence
-        | Route::Action
         | Route::Worklist
         | Route::Top
         | Route::Perf
