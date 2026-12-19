@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { createReaper, GIT_RECHECK_MS, type ReapDeps } from "../src/auto-remove";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createReaper, GIT_RECHECK_MS, keepTick, type KeepTickDeps, REAP_MARKS_MAX_AGE_MS, type ReapDeps, readReapMarks, writeReapMarks } from "../src/auto-remove";
+import type { State, WorkspaceState } from "../src/state";
 
 /** Reaper deps over fixed answers, recording git checks and removals. */
 function fake(opts: { ended: string[]; dirty?: string[]; proposals?: Record<string, number> }) {
@@ -160,5 +164,71 @@ describe("a card the sidebar could not read", () => {
     expect(f.removed).toEqual([]);
     expect(faults.size).toBe(0);
     expect(unsaved.size).toBe(0);
+  });
+});
+
+const live = (over: Partial<WorkspaceState> = {}): WorkspaceState => ({ repos: {}, ...over }) as WorkspaceState;
+
+/** keepTick over fixed state and view, recording what it asked the multiplexer and the reaper to do. */
+function tick(over: { workspaces: Record<string, WorkspaceState>; focused?: string; ended?: string[]; order?: string[] }) {
+  const calls = { orchestration: [] as string[][], agent: [] as string[], reaped: [] as string[][], published: [] as unknown[] };
+  const state = { version: 1, workspaces: over.workspaces } as State;
+
+  const deps: KeepTickDeps = {
+    state: () => state,
+    view: () => ({ order: over.order ?? [], focused: over.focused, atMs: 0 }),
+    keepOrchestration: (order) => calls.orchestration.push(order),
+    keepAgent: (ws) => calls.agent.push(ws),
+    endedForGood: (ws) => (over.ended ?? []).includes(ws),
+    cacheFault: () => undefined,
+    reap: (candidates) => {
+      calls.reaped.push(candidates.map((c) => c.tab));
+
+      return { unsaved: new Set(["w2"]), faults: new Map([["w3", "boom"]]) };
+    },
+    publish: (r) => calls.published.push(r),
+  };
+
+  return { run: () => keepTick(deps), calls };
+}
+
+describe("keepTick", () => {
+  test("keeps the tabs, Claude in the tab in view, and reaps the live workspaces", () => {
+    const f = tick({ workspaces: { w1: live(), w2: live(), gone: live({ iceboxed: { since: "2026-01-01T00:00:00Z" } }) }, focused: "w1", order: ["w1", "w2"] });
+    f.run();
+    expect(f.calls).toMatchObject({ orchestration: [["w1", "w2"]], agent: ["w1"], reaped: [["w1", "w2"]] });
+    expect(f.calls.published).toHaveLength(1);
+  });
+
+  const quiet: [string, Parameters<typeof tick>[0]][] = [
+    ["the session ended for good", { workspaces: { w1: live() }, focused: "w1", ended: ["w1"] }],
+    ["the tab in view is not a workspace", { workspaces: { w1: live() }, focused: "orchestrator" }],
+    ["the multiplexer could not say which tab is in view", { workspaces: { w1: live() } }],
+  ];
+
+  test.each(quiet)("does not reopen Claude when %s", (_why, over) => {
+    const f = tick(over);
+    f.run();
+    expect(f.calls.agent).toEqual([]);
+  });
+});
+
+describe("reap marks", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reap-marks-"));
+  const marks = { unsaved: new Set(["w2"]), faults: new Map([["w3", "boom"]]) };
+
+  test("two sidebars read the one result the tick published", () => {
+    writeReapMarks(dir, marks, 1_000);
+    expect(readReapMarks(dir, 1_000 + 10)).toEqual(marks);
+    expect(readReapMarks(dir, 1_000 + 20)).toEqual(marks);
+  });
+
+  test("marks older than the limit, or unreadable, show nothing", () => {
+    writeReapMarks(dir, marks, 1_000);
+    expect(readReapMarks(dir, 1_000 + REAP_MARKS_MAX_AGE_MS + 1)).toEqual({ unsaved: new Set(), faults: new Map() });
+    writeFileSync(join(dir, "reap.json"), "{nope");
+    expect(readReapMarks(dir, 1_000)).toEqual({ unsaved: new Set(), faults: new Map() });
+    rmSync(dir, { recursive: true, force: true });
+    expect(readReapMarks(dir, 1_000)).toEqual({ unsaved: new Set(), faults: new Map() });
   });
 });
