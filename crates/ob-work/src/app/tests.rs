@@ -92,6 +92,7 @@ fn spec(ports: &[u16]) -> Spec {
         ports: ports.to_vec(),
         open: false,
         ready: Some(Ready::Http("http://localhost:{port}/up".into())),
+        feature_branch: false,
     }
 }
 
@@ -137,6 +138,7 @@ fn go(
             workspaces: &world.names,
             ws: "ws1",
             no_wait,
+            available: &|_| Ok(true),
         },
         &world.found,
         &mut Io {
@@ -340,17 +342,144 @@ fn a_record_with_a_pid_a_group_signal_would_misdirect_is_no_record(#[case] pid: 
 }
 
 #[rstest]
-#[case::plain(json!({"id":"a","dir":".","start":"s","ports":[1],"open":false,"when":"always"}), true)]
-#[case::feature_branch(json!({"id":"a","dir":".","start":"s","ports":[],"open":false,"when":"feature-branch"}), false)]
-#[case::https_ready(json!({"id":"a","dir":".","start":"s","ports":[],"open":false,"when":"always","ready":{"kind":"http","url":"https://x"}}), false)]
-fn only_the_apps_this_port_runs_are_taken(#[case] app: Value, #[case] taken: bool) {
-    assert_eq!(spec_of(&app).is_some(), taken);
+#[case::plain(json!({"id":"a","dir":".","start":"s","ports":[1],"open":false,"when":"always"}), false)]
+#[case::feature_branch(json!({"id":"a","dir":".","start":"s","ports":[],"open":false,"when":"feature-branch"}), true)]
+fn when_feature_branch_marks_the_spec(#[case] app: Value, #[case] feature: bool) {
+    assert_eq!(
+        spec_of(&app).map(|found| found.feature_branch),
+        Some(feature)
+    );
 }
 
 #[rstest]
-#[case::unknown_flag(&["--bogus"], false)]
-#[case::three_words(&["a", "b", "c"], false)]
-#[case::flags(&["web", "start", "--no-wait", "--repo", "app"], true)]
-fn parse_takes_what_the_ts_command_takes(#[case] args: &[&str], #[case] ok: bool) {
-    assert_eq!(parse(args).is_some(), ok);
+#[case::https_ready(json!({"id":"a","dir":".","start":"s","ports":[],"open":false,"when":"always","ready":{"kind":"http","url":"https://x"}}), true)]
+#[case::ftp_ready(json!({"id":"a","dir":".","start":"s","ports":[],"open":false,"when":"always","ready":{"kind":"http","url":"ftp://x"}}), false)]
+#[case::odd_when(json!({"id":"a","dir":".","start":"s","ports":[],"open":false,"when":"never"}), false)]
+fn only_the_shapes_the_schema_allows_are_apps(#[case] app: Value, #[case] taken: bool) {
+    assert_eq!(spec_of(&app).is_some(), taken);
+}
+
+/// A root with one workspace `ws1` holding repo `app`, whose `overbridge.yml` is `apps`.
+fn root_with(apps: &str) -> (tempfile::TempDir, Env) {
+    let dir = tempfile::tempdir().unwrap();
+    let meta = dir.path().join(".overbridge");
+
+    std::fs::create_dir_all(&meta).unwrap();
+    std::fs::write(
+        meta.join("state.json"),
+        r#"{"version":1,"workspaces":{"ws1":{"repos":{"app":{},"lib":{}}},"ws2":{}}}"#,
+    )
+    .unwrap();
+    for repo in ["app", "lib"] {
+        let tree = dir.path().join("ws1").join(repo);
+
+        std::fs::create_dir_all(&tree).unwrap();
+        std::fs::write(tree.join("overbridge.yml"), apps).unwrap();
+    }
+    let env = Env {
+        root: dir.path().to_path_buf(),
+        cwd: dir.path().to_path_buf(),
+        name: None,
+    };
+
+    (dir, env)
+}
+
+const WEB: &str = "apps:\n  - id: web\n    start: serve\n    ports: [3000]\n";
+
+fn outcome(env: &Env, args: &[&str]) -> (Exit, String, String) {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(
+        env,
+        &Fake::default(),
+        args,
+        &mut Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    (
+        code,
+        String::from_utf8_lossy(&out).into_owned(),
+        String::from_utf8_lossy(&err).into_owned(),
+    )
+}
+
+#[rstest]
+#[case::no_workspace(&["web"], "overbridge: not inside a workspace; cd into one or pass --ws <name>\n")]
+#[case::empty_workspace(&["--ws", "", "web"], "overbridge: not inside a workspace; cd into one or pass --ws <name>\n")]
+#[case::unknown_workspace(&["--ws", "nope"], "overbridge: no workspace 'nope'\n")]
+#[case::unknown_flag(&["--ws", "ws1", "--bogus"], "overbridge: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\n")]
+#[case::missing_value(&["--ws"], "overbridge: Option '--ws <value>' argument missing\n")]
+#[case::no_match(&["--ws", "ws1", "--repo", "app", "api"], "overbridge: no app 'api' in ws1 (apps: web)\n")]
+#[case::ambiguous(&["--ws", "ws1", "web"], "overbridge: app 'web' is declared in app and lib; pass --repo\n")]
+#[case::usage(&["--ws", "ws1", "--repo", "app", "web", "bogus"], "overbridge: usage: overbridge app [<id> [start|stop|restart|status|log]] [--repo name] [--no-wait]\n")]
+fn every_failure_is_worded_here(#[case] args: &[&str], #[case] wanted: &str) {
+    let (_dir, env) = root_with(WEB);
+    let (code, out, err) = outcome(&env, args);
+
+    assert_eq!(
+        (code, out.as_str(), err.as_str()),
+        (Exit::Code(1), "", wanted)
+    );
+}
+
+#[test]
+fn a_state_file_that_is_not_json_fails_naming_the_file() {
+    let (dir, env) = root_with(WEB);
+
+    std::fs::write(dir.path().join(".overbridge").join("state.json"), "{").unwrap();
+    let (code, _, err) = outcome(&env, &["--ws", "ws1"]);
+
+    assert_eq!(code, Exit::Code(1));
+    assert!(
+        err.starts_with("overbridge: state.json: invalid JSON ("),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_config_that_cannot_be_read_fails_with_its_refusal() {
+    let (dir, env) = root_with(WEB);
+
+    std::fs::write(dir.path().join("config.yml"), "apps: [\n").unwrap();
+    let (code, _, err) = outcome(&env, &["--ws", "ws1"]);
+
+    assert_eq!(code, Exit::Code(1));
+    assert!(
+        err.starts_with("overbridge: ") && err.contains("config.yml"),
+        "{err}"
+    );
+}
+
+#[test]
+fn the_list_and_the_status_name_each_app() {
+    let (_dir, env) = root_with(WEB);
+
+    assert_eq!(
+        outcome(&env, &["--ws", "ws1", "--repo", "lib"]),
+        (Exit::Code(0), "lib/web: stopped\n".into(), String::new())
+    );
+    assert_eq!(
+        outcome(&env, &["--ws", "ws1", "--repo", "lib", "web", "status"]).1,
+        "lib/web: stopped\n"
+    );
+}
+
+#[test]
+fn a_feature_branch_app_that_cannot_start_here_is_refused_and_listed_with_a_hint() {
+    let (_dir, env) = root_with(&format!("{WEB}    when: feature-branch\n"));
+    let (code, out, _) = outcome(&env, &["--ws", "ws1", "--repo", "app"]);
+
+    // the worktree is no git repository, so it is on no branch
+    assert_eq!(
+        (code, out.as_str()),
+        (Exit::Code(0), "app/web: stopped (needs a feature branch)\n")
+    );
+    assert_eq!(
+        outcome(&env, &["--ws", "ws1", "--repo", "app", "web", "start"]).2,
+        "overbridge: web only runs on a feature branch; app is on its default branch\n"
+    );
 }

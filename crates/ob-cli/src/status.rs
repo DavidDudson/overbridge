@@ -14,29 +14,44 @@ use serde_json::{Map, Value};
 use crate::env::Env;
 use crate::git::Git;
 use crate::natural;
-use crate::stack::{Stack, containing, display_stacks};
+use crate::stack::{Stack, containing};
 use crate::status_facts::{self, Facts};
 use crate::table;
 
 /// The flags `status` takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Flags {
+pub(crate) struct Flags {
     pub all: bool,
     pub json: bool,
 }
 
-/// How Node's `parseArgs` words an option it does not know.
-fn unknown(name: &str) -> String {
-    format!(
-        "Unknown option '{name}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{name}\""
-    )
+/// Why `status` printed nothing: each variant words itself as the TypeScript command did.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum StatusError {
+    #[error(
+        "Unknown option '{0}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{0}\""
+    )]
+    Unknown(String),
+    #[error("Option '{0}' does not take an argument")]
+    TakesNone(&'static str),
+    /// The state file or one of its records is not what `overbridge` writes.
+    #[error("state.json: {0}")]
+    State(String),
+    #[error("no workspace '{0}'")]
+    NoWorkspace(String),
+    #[error("cannot read the worktree {}", .0.display())]
+    Worktree(PathBuf),
+    #[error(transparent)]
+    Stacks(#[from] ob_stacks::StackError),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
 }
 
 /// `status`'s arguments after the command word, parsed as `parseArgs` does with positionals allowed (and ignored).
 ///
 /// # Errors
 /// The message for an option `status` does not take, or one given a value.
-pub fn parse_flags(args: &[&str]) -> Result<Flags, String> {
+pub(crate) fn parse_flags(args: &[&str]) -> Result<Flags, StatusError> {
     let mut flags = Flags {
         all: false,
         json: false,
@@ -54,7 +69,7 @@ pub fn parse_flags(args: &[&str]) -> Result<Flags, String> {
 }
 
 /// A `--name` or `--name=value` option.
-fn long_option(flags: &mut Flags, long: &str) -> Result<(), String> {
+fn long_option(flags: &mut Flags, long: &str) -> Result<(), StatusError> {
     let (name, value) = long
         .split_once('=')
         .map_or((long, None), |(name, value)| (name, Some(value)));
@@ -62,23 +77,23 @@ fn long_option(flags: &mut Flags, long: &str) -> Result<(), String> {
     match (name, value) {
         ("all", None) => flags.all = true,
         ("json", None) => flags.json = true,
-        ("all", Some(_)) => return Err("Option '-a, --all' does not take an argument".to_owned()),
-        ("json", Some(_)) => return Err("Option '--json' does not take an argument".to_owned()),
-        _ => return Err(unknown(&format!("--{name}"))),
+        ("all", Some(_)) => return Err(StatusError::TakesNone("-a, --all")),
+        ("json", Some(_)) => return Err(StatusError::TakesNone("--json")),
+        _ => return Err(StatusError::Unknown(format!("--{name}"))),
     }
 
     Ok(())
 }
 
 /// The letters of a `-a` or `-ab` option (a bare `-` is a positional).
-fn short_options(flags: &mut Flags, shorts: &str) -> Result<(), String> {
+fn short_options(flags: &mut Flags, shorts: &str) -> Result<(), StatusError> {
     let cluster = shorts.chars().count() > 1;
 
     for short in shorts.chars() {
         match short {
             'a' => flags.all = true,
-            other if cluster => return Err(unknown(&other.to_string())),
-            other => return Err(unknown(&format!("-{other}"))),
+            other if cluster => return Err(StatusError::Unknown(other.to_string())),
+            other => return Err(StatusError::Unknown(format!("-{other}"))),
         }
     }
 
@@ -89,7 +104,7 @@ fn short_options(flags: &mut Flags, shorts: &str) -> Result<(), String> {
 ///
 /// # Errors
 /// The state file cannot be read, or holds a record of an odd shape, or names no workspace `env` is bound to.
-pub fn render(env: &Env, git: &dyn Git, flags: Flags) -> Result<String, String> {
+pub(crate) fn render(env: &Env, git: &dyn Git, flags: Flags) -> Result<String, StatusError> {
     let rows = rows(env, git, flags)?;
 
     if flags.json {
@@ -98,9 +113,10 @@ pub fn render(env: &Env, git: &dyn Git, flags: Flags) -> Result<String, String> 
             .map(|row| Value::Object(row.json))
             .collect();
 
-        return serde_json::to_string_pretty(&Value::Array(rows))
-            .map(|text| format!("{text}\n"))
-            .map_err(|err| err.to_string());
+        return Ok(format!(
+            "{}\n",
+            serde_json::to_string_pretty(&Value::Array(rows))?
+        ));
     }
     let cells: Vec<Vec<String>> = rows
         .iter()
@@ -237,7 +253,7 @@ fn stack_cell(string: &Stack, head: &str) -> String {
     format!("{id} {at}/{} ({})", string.layers.len(), prs.join(" "))
 }
 
-fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Result<Vec<Row>, String> {
+fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Result<Vec<Row>, StatusError> {
     let state = read_state(&env.meta())?;
     let workspaces = state
         .get("workspaces")
@@ -247,7 +263,7 @@ fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Result<Vec<Row>, String> {
         Some(bound) if !flags.all => {
             let (name, _) = workspaces
                 .get_key_value(bound)
-                .ok_or_else(|| format!("no workspace '{bound}'"))?;
+                .ok_or_else(|| StatusError::NoWorkspace(bound.to_owned()))?;
 
             vec![name.as_str()]
         }
@@ -272,8 +288,8 @@ fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Result<Vec<Row>, String> {
 }
 
 /// The failure for a state file or record of an odd shape.
-fn odd(what: &str) -> String {
-    format!("state.json: {what}")
+fn odd(what: &str) -> StatusError {
+    StatusError::State(what.to_owned())
 }
 
 /// HEAD and the changed files of each worktree.
@@ -329,7 +345,7 @@ fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
     reads.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn read_state(meta: &Path) -> Result<Value, String> {
+fn read_state(meta: &Path) -> Result<Value, StatusError> {
     match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => serde_json::from_str::<Value>(&text)
             .map_err(|err| odd(&format!("invalid JSON ({err})")))
@@ -413,7 +429,7 @@ fn workspace_rows(
     ws: &str,
     work: &Map<String, Value>,
     stacks: &mut HashMap<String, Vec<Stack>>,
-) -> Result<Vec<Row>, String> {
+) -> Result<Vec<Row>, StatusError> {
     let shape = |key: &str| odd(&format!("workspace '{ws}' has a {key} of the wrong type"));
     let agent = member(work, "agent", Value::as_str)
         .map_err(|Malformed| shape("agent"))?
@@ -461,7 +477,7 @@ fn claim_row(
     stacks: &mut HashMap<String, Vec<Stack>>,
     repo: &str,
     claim: &Value,
-) -> Result<Row, String> {
+) -> Result<Row, StatusError> {
     let ws = scope.header.ws;
     let shape = |key: &str| odd(&format!("claim {ws}/{repo} has a {key} of the wrong type"));
     let claim = claim
@@ -478,14 +494,17 @@ fn claim_row(
     .map_err(|Malformed| shape("reboundFrom"))?;
 
     if !stacks.contains_key(repo) {
-        stacks.insert(repo.to_owned(), display_stacks(&scope.env.root, repo)?);
+        stacks.insert(
+            repo.to_owned(),
+            ob_stacks::display_stacks(&scope.env.root, repo)?,
+        );
     }
     let known = stacks.get(repo).ok_or_else(|| odd("stacks"))?;
     let wt = scope.env.root.join(ws).join(repo);
     let (head, changed) = scope
         .reads
         .get(&wt)
-        .ok_or_else(|| format!("cannot read the worktree {}", wt.display()))?;
+        .ok_or_else(|| StatusError::Worktree(wt.clone()))?;
     let found = containing(known, head)
         .or_else(|| containing(known, branch))
         .cloned();

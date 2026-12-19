@@ -24,7 +24,7 @@ pub mod prlist_status;
 pub mod refresh;
 pub mod repos;
 pub mod stack;
-pub mod status;
+mod status;
 mod status_facts;
 pub mod table;
 mod top_buttons;
@@ -87,7 +87,7 @@ pub fn run_with_sections(
         ["status", rest @ ..] => {
             return status::parse_flags(rest)
                 .and_then(|flags| status::render(env, git, flags))
-                .map_or_else(Outcome::Failed, Outcome::Done);
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["config", rest @ ..] => return config_cmd::run(env, git, rest, sections),
         ["repo", "ls" | "list"] => repos::list(env),

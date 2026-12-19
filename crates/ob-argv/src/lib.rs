@@ -1,23 +1,27 @@
-//! Node's `util.parseArgs` in strict mode with positionals allowed, for the long options this command reads, with its error wording.
+//! Node's `util.parseArgs` in strict mode with positionals allowed, for the long options a command reads, with its error wording.
+
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 /// One long option: its name with the dashes, and whether it takes a value.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Opt {
-    pub(crate) name: &'static str,
-    pub(crate) value: bool,
+pub struct Opt {
+    pub name: &'static str,
+    pub value: bool,
 }
 
 /// What a command line holds, in the order given.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Parsed {
+pub struct Parsed {
     values: Vec<(&'static str, String)>,
     flags: Vec<&'static str>,
-    pub(crate) positionals: Vec<String>,
+    positionals: Vec<String>,
 }
 
 impl Parsed {
     /// The last value given for `name`.
-    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+    #[must_use]
+    pub fn value(&self, name: &str) -> Option<&str> {
         self.values
             .iter()
             .rev()
@@ -25,8 +29,15 @@ impl Parsed {
             .map(|(_, text)| text.as_str())
     }
 
+    /// The words that are not options, in order.
+    #[must_use]
+    pub fn positionals(&self) -> &[String] {
+        &self.positionals
+    }
+
     /// Whether the flag `name` was given.
-    pub(crate) fn flag(&self, name: &str) -> bool {
+    #[must_use]
+    pub fn flag(&self, name: &str) -> bool {
         self.flags.contains(&name)
     }
 }
@@ -36,14 +47,28 @@ fn option_like(word: &str) -> bool {
     word.chars().count() > 1 && word.starts_with('-')
 }
 
-fn unknown(shown: &str) -> String {
-    format!(
-        "Unknown option '{shown}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{shown}\""
-    )
+/// What Node refuses a command line for; the text is what it throws.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ArgError {
+    #[error(
+        "Unknown option '{0}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{0}\""
+    )]
+    Unknown(String),
+    #[error("Option '{0} <value>' argument missing")]
+    Missing(&'static str),
+    #[error(
+        "Option '{0}' argument is ambiguous.\nDid you forget to specify the option argument for '{0}'?\nTo specify an option argument starting with a dash use '{0}=-XYZ'."
+    )]
+    Ambiguous(&'static str),
+    #[error("Option '{0}' does not take an argument")]
+    TakesNone(&'static str),
 }
 
-/// Parse `args` against `options`; the message is the one Node throws.
-pub(crate) fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, String> {
+/// Parse `args` against `options`.
+///
+/// # Errors
+/// The refusal Node's `parseArgs` throws: an option not in `options`, a value missing or option-like, or a value given to a flag.
+pub fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, ArgError> {
     let mut out = Parsed::default();
     let mut rest = args.iter();
 
@@ -57,7 +82,7 @@ pub(crate) fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, String> 
             if option_like(arg) {
                 let first: String = arg.chars().take(2).collect();
 
-                return Err(unknown(&first));
+                return Err(ArgError::Unknown(first));
             }
             out.positionals.push(arg.clone());
 
@@ -68,12 +93,12 @@ pub(crate) fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, String> 
             .map_or((long, None), |(name, text)| (name, Some(text)));
         let shown = format!("--{name}");
         let Some(opt) = options.iter().find(|opt| opt.name == shown) else {
-            return Err(unknown(&shown));
+            return Err(ArgError::Unknown(shown));
         };
 
         if !opt.value {
             if inline.is_some() {
-                return Err(format!("Option '{}' does not take an argument", opt.name));
+                return Err(ArgError::TakesNone(opt.name));
             }
             out.flags.push(opt.name);
 
@@ -83,13 +108,10 @@ pub(crate) fn parse(args: &[String], options: &[Opt]) -> Result<Parsed, String> 
             Some(text) => text.to_owned(),
             None => match rest.next() {
                 None => {
-                    return Err(format!("Option '{} <value>' argument missing", opt.name));
+                    return Err(ArgError::Missing(opt.name));
                 }
                 Some(next) if option_like(next) => {
-                    return Err(format!(
-                        "Option '{0}' argument is ambiguous.\nDid you forget to specify the option argument for '{0}'?\nTo specify an option argument starting with a dash use '{0}=-XYZ'.",
-                        opt.name
-                    ));
+                    return Err(ArgError::Ambiguous(opt.name));
                 }
                 Some(next) => next.clone(),
             },
@@ -143,7 +165,7 @@ mod tests {
             (parsed.value("--wait"), parsed.flag("--no-wait")),
             (Some("2"), true)
         );
-        assert_eq!(parsed.positionals, words(&["a", "-", "--x"]));
+        assert_eq!(parsed.positionals(), words(&["a", "-", "--x"]));
     }
 
     #[test]
@@ -179,7 +201,11 @@ mod tests {
         ];
 
         for (args, want) in cases {
-            assert_eq!(parse(&words(args), &WAIT), Err(want), "{args:?}");
+            assert_eq!(
+                parse(&words(args), &WAIT).map_err(|err| err.to_string()),
+                Err(want),
+                "{args:?}"
+            );
         }
     }
 }

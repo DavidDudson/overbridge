@@ -17,6 +17,8 @@ pub struct Spec {
     pub ports: Vec<u16>,
     pub open: bool,
     pub ready: Option<Ready>,
+    /// `when: feature-branch`: offered only off the repo's default branch.
+    pub feature_branch: bool,
 }
 
 /// What an app's record file holds.
@@ -48,7 +50,7 @@ impl Status {
     }
 }
 
-/// The apps of a resolved repo config, or None when one is of a kind this port leaves to TypeScript.
+/// The apps of a resolved repo config, or None when one is not in the shape the schema allows.
 #[must_use]
 pub fn specs_of(config: &Value) -> Option<Vec<Spec>> {
     let apps = config.get("apps")?.as_array()?;
@@ -79,18 +81,19 @@ pub fn stoppable_of(config: &Value) -> Vec<Spec> {
                 ports: Vec::new(),
                 open: false,
                 ready: None,
+                feature_branch: false,
             })
         })
         .collect()
 }
 
-/// A readiness probe, or None for a kind this port leaves to TypeScript.
+/// A readiness probe, or None for one not in the shape the schema allows.
 fn ready_of(rec: &Value) -> Option<Ready> {
     Some(match rec.get("kind")?.as_str()? {
         "http" => {
             let url = rec.get("url")?.as_str()?;
 
-            if !url.starts_with("http://") {
+            if !url.starts_with("http://") && !url.starts_with("https://") {
                 return None;
             }
             Ready::Http(url.to_owned())
@@ -105,9 +108,11 @@ fn ready_of(rec: &Value) -> Option<Ready> {
 
 #[must_use]
 pub fn spec_of(app: &Value) -> Option<Spec> {
-    if app.get("when")?.as_str()? != "always" {
-        return None;
-    }
+    let feature_branch = match app.get("when")?.as_str()? {
+        "always" => false,
+        "feature-branch" => true,
+        _ => return None,
+    };
     let text = |key: &str| app.get(key).and_then(Value::as_str).map(str::to_owned);
     let ports = app
         .get("ports")?
@@ -129,6 +134,7 @@ pub fn spec_of(app: &Value) -> Option<Spec> {
         ports,
         open: app.get("open")?.as_bool()?,
         ready,
+        feature_branch,
     })
 }
 

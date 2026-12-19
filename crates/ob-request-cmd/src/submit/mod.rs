@@ -3,12 +3,13 @@
 
 use std::path::Path;
 
+use ob_argv::{Opt, parse};
 use ob_request_policy::{Verdict, WHY_MAX, within};
 use serde_json::{Value, json};
 
+use crate::error::CommandError;
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
-use crate::parse_args::{Opt, parse};
-use crate::reply::{Facts, Reply, USAGE, reply_owned};
+use crate::reply::{Facts, Reply, reply_owned};
 use crate::run::{Decision, RunCtx, judge, resolve_program, run_now, safe_path};
 use crate::store::{NewRequest, Record, argv_key_of, audit_line, create_request, find_grant};
 
@@ -91,11 +92,13 @@ pub(crate) fn js_integer(text: &str) -> Option<i64> {
 }
 
 /// A whole number of seconds, `min` or more, as `--<name>` states it.
-fn whole(name: &str, text: &str, min: i64) -> Result<i64, String> {
+fn whole(name: &'static str, text: &str, min: i64) -> Result<i64, CommandError> {
     js_integer(text)
         .filter(|count| *count >= min)
-        .ok_or_else(|| {
-            format!("--{name} expects a whole number of seconds, {min} or more (got '{text}')")
+        .ok_or_else(|| CommandError::Seconds {
+            name,
+            min,
+            text: text.to_owned(),
         })
 }
 
@@ -124,7 +127,7 @@ const OPTIONS: [Opt; 5] = [
 
 /// `-- argv...` ends the flags. Without `--`, the argv is everything before the first flag, so a request can still read
 /// `overbridge request git status --why x`. The error is what the TypeScript parser throws.
-pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, String> {
+pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, CommandError> {
     let dashes = args.iter().position(|arg| arg == "--");
     let first_flag = args.iter().position(|arg| {
         FLAGS.iter().any(|flag| {
@@ -146,10 +149,8 @@ pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, String> {
     let flags: Vec<String> = args.iter().take(flag_end).skip(flags_at).cloned().collect();
     let parsed = parse(&flags, &OPTIONS)?;
 
-    if let Some(stray) = parsed.positionals.first() {
-        return Err(format!(
-            "unexpected {stray} before --: put the command after --\n{USAGE}"
-        ));
+    if let Some(stray) = parsed.positionals().first() {
+        return Err(CommandError::Stray(stray.clone()));
     }
     let why = js_trim(&controls_to_space(
         parsed.value("--why").unwrap_or_default(),
@@ -157,17 +158,15 @@ pub(crate) fn parse_submit(args: &[String]) -> Result<Submit, String> {
     .to_owned();
 
     if why.is_empty() {
-        return Err(format!(
-            "--why is required: say what the command is for and why the agent cannot do it itself\n{USAGE}"
-        ));
+        return Err(CommandError::WhyMissing);
     }
 
     if why.encode_utf16().count() > WHY_MAX {
-        return Err(format!("--why is longer than {WHY_MAX} characters"));
+        return Err(CommandError::WhyLong);
     }
 
     if command.is_empty() {
-        return Err(format!("no command given\n{USAGE}"));
+        return Err(CommandError::NoCommand);
     }
     let timeout_seconds = parsed
         .value("--timeout")
@@ -281,7 +280,7 @@ fn run_if_approved(record: &Record, cwd: &str, facts: &Facts<'_>) -> Option<Repl
 
 /// Judge the argv, store the request, run it at once only if the user already allowed exactly it, else wait for the user. The error is a
 /// command line the parser refuses or a store that cannot be written.
-pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, String> {
+pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, CommandError> {
     let asked = parse_submit(args)?;
     let ctx: &RunCtx<'_> = facts.runner;
     let Some(ws) = facts.ws else {
@@ -346,8 +345,7 @@ pub(crate) fn submit(args: &[String], facts: &Facts<'_>) -> Result<Reply, String
         &ctx.limits,
         ctx.new_id,
         (facts.now)(),
-    )
-    .map_err(|err| err.to_string())?;
+    )?;
     let record = match made {
         Ok(record) => record,
         Err(reason) => return Ok(refused(format!("overbridge request: {}", reason.0))),
@@ -420,7 +418,11 @@ mod tests {
                 |message| Err(message.to_owned()),
             );
 
-            assert_eq!(parse_submit(&args), wanted, "{args:?}");
+            assert_eq!(
+                parse_submit(&args).map_err(|err| err.to_string()),
+                wanted,
+                "{args:?}"
+            );
         }
     }
 }

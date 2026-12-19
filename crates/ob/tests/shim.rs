@@ -37,10 +37,10 @@ fn runs_the_typescript_cli_with_every_argument_and_its_exit_code() -> Res {
     let cli = fake_cli(dir.path(), "ts-ran")?;
 
     ob(&cli)?
-        .args(["status", "--all", "two words"])
+        .args(["no-such-command", "--all", "two words"])
         .assert()
         .code(3)
-        .stdout("arg:status\narg:--all\narg:two words\nts-ran\n");
+        .stdout("arg:no-such-command\narg:--all\narg:two words\nts-ran\n");
 
     Ok(())
 }
@@ -68,7 +68,7 @@ fn a_ported_command_runs_in_rust() -> Res {
 fn a_missing_typescript_cli_is_named_in_the_error() -> Res {
     Command::cargo_bin("ob")?
         .env(ob::TS_CLI_VAR, "/nonexistent/overbridge")
-        .arg("phase")
+        .arg("no-such-command")
         .assert()
         .failure()
         .stderr(predicate::str::contains("/nonexistent/overbridge"));
