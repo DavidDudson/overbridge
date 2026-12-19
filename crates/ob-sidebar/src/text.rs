@@ -11,7 +11,7 @@ use crate::lane::is_resting;
 /// The key that opens the review of a card's proposals.
 const REVIEW_KEY: &str = "R";
 /// Narrowest text a status row keeps when a gauge shares it.
-const MIN_STATUS_COLS: usize = 8;
+pub(crate) const MIN_STATUS_COLS: usize = 8;
 /// Narrowest cut of the badges (`MIN_BADGE_COLS`).
 const MIN_BADGE_COLS: usize = 6;
 const MINUTE_MS: f64 = 60_000.0;
@@ -34,6 +34,12 @@ pub struct StatusLine {
 }
 
 impl StatusLine {
+    /// A line of one colour and no time, tint or bar.
+    #[must_use]
+    pub fn colored(text: &str, color: Color) -> Self {
+        Self::plain(text, color)
+    }
+
     fn plain(text: &str, color: Color) -> Self {
         Self {
             text: text.to_owned(),
@@ -68,7 +74,7 @@ fn join_filled<'a>(parts: impl IntoIterator<Item = &'a str>, separator: &str) ->
         .join(separator)
 }
 
-fn non_empty(text: Option<&String>) -> Option<&str> {
+pub(crate) fn non_empty(text: Option<&String>) -> Option<&str> {
     text.map(String::as_str).filter(|value| !value.is_empty())
 }
 
@@ -453,7 +459,7 @@ pub fn status_for(entry: &Entry, now: f64) -> Option<StatusLine> {
     Some(with_task(claude, entry))
 }
 
-fn is_js_space(letter: char) -> bool {
+pub(crate) fn is_js_space(letter: char) -> bool {
     matches!(u32::from(letter), 0x09..=0x0d | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
 

@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use ob_proto::agent::AgentState;
 use ob_proto::gui::StateCard;
+
+use crate::look::{Gauge, Receipt, TabBadge};
 use serde::Deserialize;
 
 /// The frame a card is drawn in.
@@ -82,6 +84,32 @@ pub struct Marks {
     pub asleep: bool,
 }
 
+/// One stack of PRs a workspace claims, bottom first, with the claimed one and the group each layer has reached.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Stack {
+    pub prs: Vec<u64>,
+    pub current: u64,
+    #[serde(default)]
+    pub reached: BTreeMap<String, String>,
+}
+
+/// A claimed PR and its state.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PrRef {
+    pub number: u64,
+    pub status: String,
+}
+
+/// The Orchestrator's counters: workspaces watched, workspaces that want you, and what they ask.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Counts {
+    pub watching: u64,
+    pub needs_you: u64,
+    #[serde(default)]
+    pub kinds: Vec<(String, u64)>,
+}
+
 /// One card of the sidebar, with the fields the list rules and the status line read.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,6 +175,37 @@ pub struct Entry {
     /// The agent is running a command that is not a check.
     #[serde(default)]
     pub tooling: bool,
+    /// The work item id alone, which a compact card shows in place of the label.
+    #[serde(default)]
+    pub item_id: Option<String>,
+    #[serde(default)]
+    pub stacks: Vec<Stack>,
+    #[serde(default)]
+    pub prs: Vec<PrRef>,
+    /// A PR-listing tab: how many it lists and an icon per PR.
+    #[serde(default)]
+    pub badge: Option<TabBadge>,
+    /// The last finished turn, on the selected card only.
+    #[serde(default)]
+    pub receipt: Option<Receipt>,
+    /// Context window use, on a busy card.
+    #[serde(default)]
+    pub gauge: Option<Gauge>,
+    /// A workspace's check queue class icon.
+    #[serde(default)]
+    pub priority_icon: Option<String>,
+    /// Its top cache is older than the limit: the card is dimmed.
+    #[serde(default)]
+    pub stale: bool,
+    /// On the Orchestrator's card: how many workspaces are watched and how many want you.
+    #[serde(default)]
+    pub counts: Option<Counts>,
+    /// The clock `animate` stamped on a card that moves; unset draws it still.
+    #[serde(default)]
+    pub at: Option<f64>,
+    /// The heading this card sits under while the sidebar groups by a decorator.
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 impl Entry {
