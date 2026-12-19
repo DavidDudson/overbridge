@@ -4,7 +4,6 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
@@ -317,12 +316,6 @@ async function runApp({ rest, ws }: Ctx): Promise<number> {
 async function runSidebar({ rest, ws }: Ctx): Promise<number> {
   const { values } = opts(rest, ws);
   await sidebar(values.ws);
-
-  return 0;
-}
-
-async function runWidths(): Promise<number> {
-  defaultMux().fitWidths();
 
   return 0;
 }
@@ -730,7 +723,6 @@ type Handler = (ctx: Ctx) => Promise<number> | number;
 const COMMANDS = new Map<string | undefined, Handler>([
   ["app", runApp],
   ["sidebar", runSidebar],
-  ["widths", runWidths],
   ["diff", runDiff],
   ["diff focus", runDiffFocus],
   ["diff panel", runDiffPanel],
