@@ -1,0 +1,699 @@
+{
+ "block": {
+  "tickets": {
+   "5": {
+    "label": "digit",
+    "run": "x"
+   },
+   "N": {
+    "label": "note",
+    "prompt": "Note",
+    "send": "note:"
+   },
+   "T": {
+    "label": "ticket sync",
+    "run": "echo"
+   },
+   "s": {
+    "label": "taken",
+    "run": "x"
+   },
+   "J": {
+    "label": "jump",
+    "send": "j",
+    "to": "@root"
+   },
+   "!": {
+    "label": "bang",
+    "send": "x"
+   }
+  },
+  "prs": {
+   "m": {
+    "label": "merge",
+    "run": "x"
+   },
+   "Z": {
+    "label": "zed",
+    "run": "z"
+   }
+  }
+ },
+ "bound": [
+  {
+   "label": "note",
+   "prompt": "Note",
+   "send": "note:",
+   "key": "N"
+  },
+  {
+   "label": "ticket sync",
+   "run": "echo",
+   "key": "T"
+  },
+  {
+   "label": "jump",
+   "send": "j",
+   "to": "@root",
+   "key": "J"
+  },
+  {
+   "label": "bang",
+   "send": "x",
+   "key": "!"
+  }
+ ],
+ "legend": "N note   T ticket sync   J jump   ! bang",
+ "steps": [
+  {
+   "do": "press",
+   "arg": {
+    "k": "z",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "T",
+    "id": null
+   },
+   "step": {
+    "kind": "note",
+    "message": "ticket sync: no ticket selected",
+    "error": true
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "T",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "started",
+    "label": "ticket sync"
+   },
+   "prompt": null,
+   "busy": true
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "N",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "note",
+    "message": "note: ticket sync is still running, try again once it ends",
+    "error": true
+   },
+   "prompt": null,
+   "busy": true
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "J",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "note",
+    "message": "jump: ticket sync is still running, try again once it ends",
+    "error": true
+   },
+   "prompt": null,
+   "busy": true
+  },
+  {
+   "do": "settled",
+   "arg": null,
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "J",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "started",
+    "label": "jump"
+   },
+   "prompt": null,
+   "busy": true
+  },
+  {
+   "do": "settled",
+   "arg": null,
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "N",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "prompt"
+   },
+   "prompt": "Note: █",
+   "busy": false
+  },
+  {
+   "do": "feed",
+   "arg": [
+    "h",
+    "i"
+   ],
+   "step": {
+    "kind": "prompt"
+   },
+   "prompt": "Note: hi█",
+   "busy": false
+  },
+  {
+   "do": "feed",
+   "arg": [
+    "",
+    "o",
+    "k"
+   ],
+   "step": {
+    "kind": "prompt"
+   },
+   "prompt": "Note: hok█",
+   "busy": false
+  },
+  {
+   "do": "feed",
+   "arg": [
+    "enter"
+   ],
+   "step": {
+    "kind": "started",
+    "label": "note"
+   },
+   "prompt": null,
+   "busy": true
+  },
+  {
+   "do": "settled",
+   "arg": null,
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "N",
+    "id": "r2"
+   },
+   "step": {
+    "kind": "prompt"
+   },
+   "prompt": "Note: █",
+   "busy": false
+  },
+  {
+   "do": "feed",
+   "arg": [
+    "a",
+    "b",
+    "escape"
+   ],
+   "step": {
+    "kind": "note",
+    "message": "",
+    "error": false
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "N",
+    "id": "r2"
+   },
+   "step": {
+    "kind": "prompt"
+   },
+   "prompt": "Note: █",
+   "busy": false
+  },
+  {
+   "do": "feed",
+   "arg": [
+    "x",
+    "enter"
+   ],
+   "step": {
+    "kind": "note",
+    "message": "note: that ticket left the list; not done",
+    "error": true
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "N",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "prompt"
+   },
+   "prompt": "Note: █",
+   "busy": false
+  },
+  {
+   "do": "feed",
+   "arg": [
+    "a",
+    "enter",
+    "b",
+    "enter",
+    "enter"
+   ],
+   "step": {
+    "kind": "started",
+    "label": "note"
+   },
+   "prompt": null,
+   "busy": true
+  },
+  {
+   "do": "settled",
+   "arg": null,
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "N",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "prompt"
+   },
+   "prompt": "Note: █",
+   "busy": false
+  },
+  {
+   "do": "feed",
+   "arg": [
+    "enter"
+   ],
+   "step": {
+    "kind": "started",
+    "label": "note"
+   },
+   "prompt": null,
+   "busy": true
+  },
+  {
+   "do": "settled",
+   "arg": null,
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "Q",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  },
+  {
+   "do": "press",
+   "arg": {
+    "k": "é",
+    "id": "r1"
+   },
+   "step": {
+    "kind": "pass"
+   },
+   "prompt": null,
+   "busy": false
+  }
+ ],
+ "log": [
+  {
+   "run": "T",
+   "input": null,
+   "name": "ws-r1"
+  },
+  {
+   "run": "J",
+   "input": null,
+   "name": "ws-r1"
+  },
+  {
+   "run": "N",
+   "input": "hok",
+   "name": "ws-r1"
+  },
+  {
+   "run": "N",
+   "input": "a b",
+   "name": "ws-r1"
+  },
+  {
+   "run": "N",
+   "input": "",
+   "name": "ws-r1"
+  }
+ ],
+ "outcomes": [
+  {
+   "ok": true,
+   "message": "lbl: done"
+  },
+  {
+   "ok": false,
+   "message": "lbl: stopped after 30 s"
+  },
+  {
+   "ok": false,
+   "message": "lbl: first line"
+  },
+  {
+   "ok": false,
+   "message": "lbl: exit code 2"
+  },
+  {
+   "ok": false,
+   "message": "lbl: exit code 1"
+  }
+ ],
+ "envs": [
+  {
+   "OVERBRIDGE_NAME": "ws",
+   "OVERBRIDGE_ITEM": "ENG-1",
+   "OVERBRIDGE_ITEM_URL": "u",
+   "OVERBRIDGE_REPO": "r",
+   "OVERBRIDGE_PR": "12",
+   "OVERBRIDGE_PR_URL": "pu",
+   "OVERBRIDGE_INPUT": "typed"
+  },
+  {
+   "OVERBRIDGE_ITEM": "5"
+  },
+  {
+   "OVERBRIDGE_REPO": "r"
+  },
+  {}
+ ],
+ "sends": [
+  {
+   "text": "a b in put",
+   "to": "@root"
+  },
+  {
+   "text": "go",
+   "to": "@root"
+  },
+  {
+   "text": "go",
+   "to": "@root"
+  },
+  {
+   "text": "x",
+   "to": "@root"
+  }
+ ],
+ "branches": [
+  {
+   "b": "feat/12-title",
+   "id": "12",
+   "named": true
+  },
+  {
+   "b": "12-title",
+   "id": "12",
+   "named": true
+  },
+  {
+   "b": "12",
+   "id": "12",
+   "named": true
+  },
+  {
+   "b": "feat/123-x",
+   "id": "12",
+   "named": false
+  },
+  {
+   "b": "fix#12",
+   "id": "12",
+   "named": true
+  },
+  {
+   "b": "a12-x",
+   "id": "12",
+   "named": false
+  },
+  {
+   "b": "feat/ENG-12-title",
+   "id": "ENG-12",
+   "named": true
+  },
+  {
+   "b": "feat/ENG-123-title",
+   "id": "ENG-12",
+   "named": false
+  },
+  {
+   "b": "eng-12",
+   "id": "ENG-12",
+   "named": true
+  },
+  {
+   "b": "xENG-12",
+   "id": "ENG-12",
+   "named": false
+  },
+  {
+   "b": "feat/eng-12",
+   "id": "ENG-12",
+   "named": true
+  },
+  {
+   "b": "ENG-12a",
+   "id": "ENG-12",
+   "named": true
+  },
+  {
+   "b": "a.b-1",
+   "id": "a.b-1",
+   "named": true
+  },
+  {
+   "b": "main",
+   "id": "ENG-1",
+   "named": false
+  }
+ ],
+ "works": [
+  {
+   "id": "12",
+   "repos": [
+    "a"
+   ],
+   "ws": "w1"
+  },
+  {
+   "id": "12",
+   "repos": [
+    "b"
+   ],
+   "ws": "w2"
+  },
+  {
+   "id": "12",
+   "repos": [
+    "c"
+   ],
+   "ws": null
+  },
+  {
+   "id": "ENG-12",
+   "repos": [],
+   "ws": "w3"
+  },
+  {
+   "id": "ENG-9",
+   "repos": [
+    "a"
+   ],
+   "ws": null
+  }
+ ],
+ "chunks": [
+  {
+   "ks": [
+    "a",
+    "b"
+   ],
+   "out": {
+    "kind": "edit",
+    "prompt": {
+     "text": "ab",
+     "label": "l"
+    }
+   }
+  },
+  {
+   "ks": [
+    "a",
+    "enter"
+   ],
+   "out": {
+    "kind": "submit",
+    "prompt": {
+     "text": "a",
+     "label": "l"
+    }
+   }
+  },
+  {
+   "ks": [
+    "enter",
+    "a"
+   ],
+   "out": {
+    "kind": "edit",
+    "prompt": {
+     "text": "a",
+     "label": "l"
+    }
+   }
+  },
+  {
+   "ks": [
+    "a",
+    "enter",
+    "enter",
+    "b",
+    "enter"
+   ],
+   "out": {
+    "kind": "submit",
+    "prompt": {
+     "text": "a b",
+     "label": "l"
+    }
+   }
+  },
+  {
+   "ks": [
+    "a",
+    "escape",
+    "b"
+   ],
+   "out": {
+    "kind": "cancel"
+   }
+  },
+  {
+   "ks": [
+    ""
+   ],
+   "out": {
+    "kind": "edit",
+    "prompt": {
+     "text": "",
+     "label": "l"
+    }
+   }
+  },
+  {
+   "ks": [
+    "a",
+    "",
+    "",
+    ""
+   ],
+   "out": {
+    "kind": "edit",
+    "prompt": {
+     "text": "",
+     "label": "l"
+    }
+   }
+  },
+  {
+   "ks": [
+    "up",
+    "x"
+   ],
+   "out": {
+    "kind": "edit",
+    "prompt": {
+     "text": "x",
+     "label": "l"
+    }
+   }
+  },
+  {
+   "ks": [
+    "日",
+    "本"
+   ],
+   "out": {
+    "kind": "edit",
+    "prompt": {
+     "text": "日本",
+     "label": "l"
+    }
+   }
+  }
+ ],
+ "chunksStart": {
+  "kind": "submit",
+  "prompt": {
+   "text": "pre x",
+   "binding": "N",
+   "label": "Note",
+   "row": "r1"
+  }
+ },
+ "tt": {
+  "item": "1",
+  "itemUrl": "u",
+  "repo": "r",
+  "name": "w"
+ }
+}
