@@ -1,6 +1,10 @@
 //! Word-level marks inside a changed line, as `src/word-diff.ts`: a removed line and the added line that replaced it are split
 //! into words, and the words they share are told from the words that changed.
 
+use std::sync::OnceLock;
+
+use regress::Regex;
+
 use super::term::{BOLD, DIM, RESET};
 
 /// One run of a line, changed or shared.
@@ -26,8 +30,18 @@ fn is_blank(text: &str) -> bool {
     !text.is_empty() && text.chars().all(char::is_whitespace)
 }
 
+/// A word character as the TypeScript tokenizer's `[\p{L}\p{N}_]` reads it: `char::is_alphanumeric` also takes the alphabetic marks.
 fn is_word(ch: char) -> bool {
-    ch.is_alphanumeric() || ch == '_'
+    static WORD: OnceLock<Option<Regex>> = OnceLock::new();
+
+    if ch.is_ascii() {
+        return ch.is_ascii_alphanumeric() || ch == '_';
+    }
+    let mut buf = [0_u8; 4];
+
+    WORD.get_or_init(|| Regex::with_flags(r"^[\p{L}\p{N}_]$", "u").ok())
+        .as_ref()
+        .map_or_else(|| ch.is_alphanumeric(), |word| word.find(ch.encode_utf8(&mut buf)).is_some())
 }
 
 /// Runs of blanks, runs of word characters, and every other character alone.

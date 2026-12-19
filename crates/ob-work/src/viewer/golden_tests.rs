@@ -154,6 +154,15 @@ fn word_marks_match() {
 }
 
 #[test]
+fn a_combining_mark_is_not_part_of_a_word() {
+    let got = word_segments("keep a\u{345}", "keep a\u{301}").expect("shared words");
+    let flat = |segs: &[super::words::Seg]| segs.iter().map(|seg| (seg.text.clone(), seg.changed)).collect::<Vec<_>>();
+
+    assert_eq!(flat(&got.old), vec![("keep a".to_owned(), false), ("\u{345}".to_owned(), true)]);
+    assert_eq!(flat(&got.new), vec![("keep a".to_owned(), false), ("\u{301}".to_owned(), true)]);
+}
+
+#[test]
 fn rows_match() {
     for case in cases("pairRows") {
         assert_eq!(pair_rows(&side_rows(&case["rows"]), number(&case["width"])), strings(&case["out"]), "{case}");
