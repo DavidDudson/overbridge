@@ -279,6 +279,17 @@ impl DiffState {
     #[must_use]
     pub fn cursor_location(&self) -> Option<(usize, usize)> {
         let row = self.layout.row(self.cursor)?;
+        let deleted = |file: usize| {
+            self.files
+                .get(file)
+                .is_none_or(|diff| diff.status == ob_diff::FileStatus::Deleted)
+        };
+        if let Row::File { file } = row
+            && !deleted(*file)
+            && self.files.get(*file).is_some_and(|diff| diff.hunks.is_empty())
+        {
+            return Some((*file, 1));
+        }
         let (id, index) = match row {
             Row::File { file } => (HunkId { file: *file, hunk: 0 }, 0),
             Row::Hunk { id, .. } => (*id, 0),
@@ -287,6 +298,9 @@ impl DiffState {
             }
             Row::Pair { id, removed, added } => (*id, added.or(*removed).unwrap_or(0)),
         };
+        if deleted(id.file) {
+            return None;
+        }
         let lines = &self.files.get(id.file)?.hunks.get(id.hunk)?.lines;
         let kept = |line: &&ob_diff::DiffLine| line.kind != ob_diff::LineKind::Removed;
         let after = lines.get(index..).and_then(|rest| rest.iter().find(kept));
