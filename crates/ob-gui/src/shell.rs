@@ -259,9 +259,7 @@ impl Shell {
             match effect {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Patch { action, patch } => {
-                    if let Err(message) = self.diffs.apply(workspace, action, &patch) {
-                        self.diff_error = Some(message);
-                    }
+                    self.diff_error = self.diffs.apply(workspace, action, &patch).err();
                 }
                 Effect::None => {}
             }
