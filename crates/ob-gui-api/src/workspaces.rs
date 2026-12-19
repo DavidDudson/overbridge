@@ -165,6 +165,21 @@ impl Workspaces {
         }
     }
 
+    /// The window title: the app name, with how many agents wait on the user when any do.
+    #[must_use]
+    pub fn title(&self) -> String {
+        let waiting = self
+            .cards
+            .iter()
+            .filter(|card| card.activity == Activity::Waiting && !card.iceboxed)
+            .count();
+        if waiting == 0 {
+            "overbridge".to_owned()
+        } else {
+            format!("overbridge ({waiting} waiting)")
+        }
+    }
+
     /// Close the focused tab; focus passes as `close` says.
     pub fn close_focused(&mut self) {
         if let Some(name) = self.focus.clone() {
@@ -327,6 +342,23 @@ mod tests {
         }
         let mut quiet = Workspaces::new(vec![card("a")]);
         assert_eq!(quiet.open_next_waiting(), None);
+    }
+
+    #[test]
+    fn the_title_counts_waiting_agents_that_are_not_iceboxed() {
+        let cards = [
+            (Activity::Waiting, false),
+            (Activity::Waiting, true),
+            (Activity::Waiting, false),
+            (Activity::Busy, false),
+        ]
+        .map(|(activity, iceboxed)| Card {
+            activity,
+            iceboxed,
+            ..card("w")
+        });
+        assert_eq!(Workspaces::new(cards[1..2].to_vec()).title(), "overbridge");
+        assert_eq!(Workspaces::new(cards.to_vec()).title(), "overbridge (2 waiting)");
     }
 
     #[test]

@@ -547,6 +547,7 @@ impl Shell {
             }
         }
         self.close_finished_editor(window, cx);
+        window.set_window_title(&self.controller.workspaces().title());
         if let Some(workspace) = self.diff_workspace()
             && let Some(pane) = self.diffs.get(&workspace)
         {
