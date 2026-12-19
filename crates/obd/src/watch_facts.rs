@@ -246,7 +246,7 @@ fn is_proposal(value: &Value) -> bool {
 /// A missing file, invalid JSON or a batch
 /// whose `v` is not 1 or whose `proposals` is not an array holds none; a proposal that does not parse is skipped.
 #[must_use]
-pub(crate) fn open_proposals(meta: &Path, ws: &str) -> usize {
+pub fn open_proposals(meta: &Path, ws: &str) -> usize {
     let Some(raw) = read_json(&proposals_path(meta, ws)) else {
         return 0;
     };

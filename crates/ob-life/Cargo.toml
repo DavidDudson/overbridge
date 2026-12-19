@@ -28,6 +28,7 @@ ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
 ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
+ob-sweep = { path = "../ob-sweep" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-units = { path = "../ob-units" }

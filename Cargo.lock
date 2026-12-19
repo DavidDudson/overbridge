@@ -5098,6 +5098,7 @@ dependencies = [
  "ob-shellview",
  "ob-spawn",
  "ob-stacks",
+ "ob-sweep",
  "ob-units",
  "ob-watch",
  "ob-work",
