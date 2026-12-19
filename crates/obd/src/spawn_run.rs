@@ -1,7 +1,7 @@
 //! `GET /ws/<ws>/spawn/agent` answered in obd (port of `spawnRoute` in `src/server.ts`).
 //!
 //! The spec is what `overbridge agent-spawn-spec <ws>` prints, run as a bounded child (30 s): building it prepares the launch exactly as
-//! the tmux pane does, and that code lives in the TypeScript CLI until the launch is ported. 400 `bad workspace name` for a name that does
+//! the tmux pane does, and that code lives in `ob` (`agent-spawn-spec`, served by `ob-life`). 400 `bad workspace name` for a name that does
 //! not decode, 404 `no workspace <ws>` for one the state does not hold, 502 `{error}` when the child fails.
 
 use std::ffi::OsString;

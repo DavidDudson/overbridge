@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
@@ -283,25 +283,6 @@ export function scaffoldOrchestration(tab: string): string {
 
   mkdirSync(orchestrationPlansDir(), { recursive: true });
   writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
-
-  return file;
-}
-
-/** The plugin settings a workspace Claude loads with `--settings`, kept in the meta dir like the orchestration ones. */
-const pluginSettingsPath = () => join(metaDir(), "plugins.settings.json");
-
-/**
- * (Re)write the plugin settings and return their path. A workspace Claude gets them through `--settings` as well
- * as its settings.json, because Claude ignores a project's marketplaces in a folder it does not trust, and a
- * folder trusted by `claude-trust.ts` can lose that trust.
- */
-export function scaffoldPlugins(): string {
-  const file = pluginSettingsPath();
-  mkdirSync(dirname(file), { recursive: true });
-  // every tab's Claude launches at once when the session starts, so none may read a half-written file
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(workspacePluginSettings(), null, 2) + "\n");
-  renameSync(tmp, file);
 
   return file;
 }

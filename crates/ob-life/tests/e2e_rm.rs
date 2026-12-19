@@ -122,7 +122,8 @@ fn a_removed_workspace_loses_its_tab_worktree_and_state_and_what_ran_in_it() -> 
     assert!(got.err.contains("stopped 1 process of w1 ("), "{}", got.err);
     assert_eq!(app.wait()?.signal(), Some(15));
     assert!(
-        got.err.contains("deleted branch feat/x of app (pushed, was "),
+        got.err
+            .contains("deleted branch feat/x of app (pushed, was "),
         "{}",
         got.err
     );

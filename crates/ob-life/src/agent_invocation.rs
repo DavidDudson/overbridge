@@ -412,17 +412,20 @@ pub fn first_launch(
     extra: &[String],
     process_env: &Vars,
 ) -> Result<AgentInvocation, InvocationError> {
-    let mut ctx = ctx_of(env, io);
-    let resume = read_workspace(&ctx, ws)
+    first_launch_in(&mut ctx_of(env, io), ws, extra, process_env)
+}
+
+/// [`first_launch`] over a command's context.
+pub(crate) fn first_launch_in(
+    ctx: &mut Ctx<'_>,
+    ws: &str,
+    extra: &[String],
+    process_env: &Vars,
+) -> Result<AgentInvocation, InvocationError> {
+    let resume = read_workspace(ctx, ws)
         .and_then(|record| Ok((repo_names(&record)?, agent_of(&record)?)))
-        .map(|(repos, agent)| can_resume(&ctx, ws, &repos, &agent))
+        .map(|(repos, agent)| can_resume(ctx, ws, &repos, &agent))
         .map_err(InvocationError::of)?;
 
-    invoke(
-        &mut ctx,
-        ws,
-        &launch_args(extra, resume, extra),
-        process_env,
-    )
-    .map_err(InvocationError::of)
+    invoke(ctx, ws, &launch_args(extra, resume, extra), process_env).map_err(InvocationError::of)
 }
