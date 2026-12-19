@@ -770,7 +770,7 @@ function flaggedStatus(e: Entry): StatusLine | undefined {
 }
 
 /** An entry's status line, by priority: unreadable, cleanup failed, kept by the sweep, unsaved work, an icebox suggestion (unless the agent wants you), a raised class waiting on a restart (unless the agent is working or wants you), then `claude status - task status`. */
-export function statusFor(e: Entry): StatusLine | undefined {
+function statusFor(e: Entry): StatusLine | undefined {
   const flagged = flaggedStatus(e);
 
   if (flagged) return flagged;
@@ -987,7 +987,7 @@ const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH
 const DECOR_GROUP_GLYPH = "▸";
 
 /** The header row above the first card of `e`'s heading: its decorator group, else its lane. */
-export const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
+const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
 
 const FINISHED_TITLE = "recently finished";
 

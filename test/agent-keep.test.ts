@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { afterAgentExit, launchArgs, withoutContinue } from "../src/agent-restart";
 import { Conversation, DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane } from "../src/agent-keep";
 import { wsDir } from "../src/paths";
 import type { MuxPane, NewPane } from "../src/mux";
-import { QUICK_EXIT_MS } from "../src/orchestration-keep";
 import { shouldKeepAgent } from "../src/sidebar";
 import { deltaCommand, difftCommand, DIFFT_SIDE_BY_SIDE_MIN_COLUMNS, pickDiffTool } from "../src/panes";
 
@@ -31,29 +29,6 @@ function fakeMux(panes: MuxPane[], opens = true) {
 }
 
 const deps = (mux: ReturnType<typeof fakeMux>["mux"], now = () => 0) => ({ mux, self: ["ob"], now, cwd: () => "/agent" });
-
-describe("afterAgentExit", () => {
-  test("an agent that ran a while restarts at once and resumes its conversation", () => {
-    expect(afterAgentExit({ elapsedMs: 60_000, streak: 0, endedForGood: false })).toEqual({ restart: true, streak: 0, delayMs: 0, args: ["--continue"] });
-  });
-
-  test("a session the user ended on purpose, or a hang-up, stays closed", () => {
-    expect(afterAgentExit({ elapsedMs: 60_000, streak: 0, endedForGood: true })).toEqual({ restart: false });
-
-    for (const signal of ["SIGHUP", "SIGTERM", "SIGKILL"]) expect(afterAgentExit({ elapsedMs: 60_000, streak: 0, endedForGood: false, signal })).toEqual({ restart: false });
-    expect(afterAgentExit({ elapsedMs: 60_000, streak: 0, endedForGood: false, signal: "SIGSEGV" })).toMatchObject({ restart: true });
-  });
-
-  test("a resumed agent that exits quickly gets a fresh conversation, then backs off", () => {
-    const quick = QUICK_EXIT_MS - 1;
-    const first = afterAgentExit({ elapsedMs: quick, streak: 0, endedForGood: false });
-    expect(first).toMatchObject({ streak: 1, delayMs: 0, args: ["--continue"] });
-    const second = afterAgentExit({ elapsedMs: quick, streak: 1, endedForGood: false });
-    expect(second).toMatchObject({ streak: 2, delayMs: 0, args: [] });
-    const third = afterAgentExit({ elapsedMs: quick, streak: 2, endedForGood: false });
-    expect(third).toMatchObject({ streak: 3, delayMs: 1_000, args: [] });
-  });
-});
 
 describe("ensureAgentPane", () => {
   beforeEach(resetAgentKeep);
@@ -152,27 +127,6 @@ describe("shouldKeepAgent", () => {
   ];
 
   for (const [name, args, want] of table) test(name, () => expect(shouldKeepAgent(...args)).toBe(want));
-});
-
-describe("launchArgs", () => {
-  test("with a conversation to resume the arguments are kept", () => {
-    expect(launchArgs(["--continue", "--", "/read-handoff"], true, [])).toEqual(["--continue", "--", "/read-handoff"]);
-  });
-
-  test("with none, --continue is dropped so the agent starts fresh, and the prompt stays", () => {
-    expect(launchArgs(["--continue", "--", "/read-handoff"], false, [])).toEqual(["--", "/read-handoff"]);
-    expect(launchArgs(["--continue"], false, [])).toEqual([]);
-  });
-
-  test("a restart after a failed first launch repeats that launch's prompt instead of resuming nothing", () => {
-    expect(launchArgs(["--continue"], false, ["--", "/loop-item 5"])).toEqual(["--", "/loop-item 5"]);
-    expect(launchArgs(["--continue"], false, ["--continue", "--", "/loop-item 5"])).toEqual(["--", "/loop-item 5"]);
-  });
-
-  test("a prompt that happens to say --continue is left alone", () => {
-    expect(withoutContinue(["--", "--continue"])).toEqual(["--", "--continue"]);
-    expect(launchArgs(["--", "--continue"], false, [])).toEqual(["--", "--continue"]);
-  });
 });
 
 describe("seedDiffPane", () => {

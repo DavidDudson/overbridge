@@ -146,6 +146,3 @@ export function restartAfter(elapsedMs: number, streak: number): RestartPlan {
 
   return { streak: next, delayMs: Math.min(MAX_BACKOFF_MS, 1_000 * 2 ** (next - QUICK_EXITS_BEFORE_BACKOFF)) };
 }
-
-/** Signals that mean the tab or the session went away, so the loop stops instead of restarting. */
-export const STOP_SIGNALS: ReadonlySet<string> = new Set(["SIGHUP", "SIGTERM", "SIGKILL"]);
