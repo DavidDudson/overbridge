@@ -68,7 +68,7 @@ const HELD_ENV: &str = "OVERBRIDGE_CHECK_HELD";
 /// runs its builder on a pty, which would otherwise switch capture, and the failure replay, off.
 const CAPTURE_ENV: &str = "OVERBRIDGE_CHECK_CAPTURE";
 /// Set by the TypeScript holder that detaches a check for an agent.
-const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
+pub(super) const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
 /// The exit code of a check that never got its turn.
 const GAVE_UP: i32 = 75;
 /// How often the wait looks for a stop signal while it sleeps.

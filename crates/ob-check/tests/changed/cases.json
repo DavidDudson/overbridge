@@ -1,0 +1,2231 @@
+{
+ "summaries": [
+  {
+   "input": {
+    "repo": "r",
+    "rows": [],
+    "failures": [],
+    "rerun": []
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\n\n0/0 passed",
+    "exitCode": 0
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "p0",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 0,
+      "queueWaitMs": 1000
+     },
+     {
+      "project": "p1",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1,
+      "queueWaitMs": 1049
+     },
+     {
+      "project": "p2",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 999,
+      "queueWaitMs": 1050
+     },
+     {
+      "project": "p3",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1000,
+      "queueWaitMs": 1150
+     },
+     {
+      "project": "p4",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1049,
+      "queueWaitMs": 1250
+     },
+     {
+      "project": "p5",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1050,
+      "queueWaitMs": 1350
+     },
+     {
+      "project": "p6",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1150,
+      "queueWaitMs": 1450
+     },
+     {
+      "project": "p7",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1250,
+      "queueWaitMs": 1550
+     },
+     {
+      "project": "p8",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1350,
+      "queueWaitMs": 2250
+     },
+     {
+      "project": "p9",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1450,
+      "queueWaitMs": 2750
+     },
+     {
+      "project": "p10",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 1550,
+      "queueWaitMs": 59949
+     },
+     {
+      "project": "p11",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 2250,
+      "queueWaitMs": 59950
+     },
+     {
+      "project": "p12",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 2750,
+      "queueWaitMs": 59999
+     },
+     {
+      "project": "p13",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 59949,
+      "queueWaitMs": 60000
+     },
+     {
+      "project": "p14",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 59950,
+      "queueWaitMs": 60499
+     },
+     {
+      "project": "p15",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 59999,
+      "queueWaitMs": 60500
+     },
+     {
+      "project": "p16",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 60000,
+      "queueWaitMs": 61000
+     },
+     {
+      "project": "p17",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 60499,
+      "queueWaitMs": 119500
+     },
+     {
+      "project": "p18",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 60500,
+      "queueWaitMs": 3599500
+     },
+     {
+      "project": "p19",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 61000,
+      "queueWaitMs": 3600000
+     },
+     {
+      "project": "p20",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 119500
+     },
+     {
+      "project": "p21",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 3599500,
+      "queueWaitMs": 0
+     },
+     {
+      "project": "p22",
+      "target": "t",
+      "outcome": "pass",
+      "durationMs": 3600000,
+      "queueWaitMs": 1
+     },
+     {
+      "project": "p23",
+      "target": "t",
+      "outcome": "pass",
+      "queueWaitMs": 999
+     }
+    ],
+    "failures": [],
+    "rerun": [],
+    "totalMs": 1250
+   },
+   "out": {
+    "text": "target  result  cache  time    queued\np0:t    pass    -      0ms     1.0s\np1:t    pass    -      1ms     1.0s\np10:t   pass    -      1.6s    59.9s\np11:t   pass    -      2.3s    60.0s\np12:t   pass    -      2.8s    60.0s\np13:t   pass    -      59.9s   1m00s\np14:t   pass    -      60.0s   1m00s\np15:t   pass    -      60.0s   1m01s\np16:t   pass    -      1m00s   1m01s\np17:t   pass    -      1m00s   1m60s\np18:t   pass    -      1m01s   59m60s\np19:t   pass    -      1m01s   60m00s\np2:t    pass    -      999ms   1.1s\np20:t   pass    -      1m60s   -\np21:t   pass    -      59m60s  0ms\np22:t   pass    -      60m00s  1ms\np23:t   pass    -      -       999ms\np3:t    pass    -      1.0s    1.1s\np4:t    pass    -      1.0s    1.3s\np5:t    pass    -      1.1s    1.4s\np6:t    pass    -      1.1s    1.4s\np7:t    pass    -      1.3s    1.6s\np8:t    pass    -      1.4s    2.3s\np9:t    pass    -      1.4s    2.8s\n\n24/24 passed in 1.3s",
+    "exitCode": 0
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "pass"
+     }
+    ],
+    "failures": [],
+    "rerun": []
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     pass    -      -     -\n\n1/1 passed",
+    "exitCode": 0
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "pass"
+     }
+    ],
+    "failures": [],
+    "rerun": [],
+    "totalMs": 0
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     pass    -      -     -\n\n1/1 passed in 0ms",
+    "exitCode": 0
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "pass"
+     }
+    ],
+    "failures": [],
+    "rerun": [],
+    "totalMs": 999
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     pass    -      -     -\n\n1/1 passed in 999ms",
+    "exitCode": 0
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "pass"
+     }
+    ],
+    "failures": [],
+    "rerun": [],
+    "totalMs": 61000
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     pass    -      -     -\n\n1/1 passed in 1m01s",
+    "exitCode": 0
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "pass"
+     }
+    ],
+    "failures": [],
+    "rerun": [],
+    "totalMs": 125250
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     pass    -      -     -\n\n1/1 passed in 2m05s",
+    "exitCode": 0
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "app",
+      "target": "Test",
+      "outcome": "fail",
+      "cache": "hit"
+     },
+     {
+      "project": "App",
+      "target": "test",
+      "outcome": "pass",
+      "cache": "miss"
+     },
+     {
+      "project": "api-gateway",
+      "target": "Test",
+      "outcome": "pass"
+     },
+     {
+      "project": "api_gateway",
+      "target": "test",
+      "outcome": "pass",
+      "cache": "hit"
+     },
+     {
+      "project": "lib2",
+      "target": "Test",
+      "outcome": "pass",
+      "cache": "miss"
+     },
+     {
+      "project": "lib10",
+      "target": "test",
+      "outcome": "fail"
+     },
+     {
+      "project": "Zeta",
+      "target": "Test",
+      "outcome": "pass",
+      "cache": "hit"
+     },
+     {
+      "project": "zeta",
+      "target": "test",
+      "outcome": "pass",
+      "cache": "miss"
+     },
+     {
+      "project": "@scope/pkg",
+      "target": "Test",
+      "outcome": "pass"
+     },
+     {
+      "project": "x:y",
+      "target": "test",
+      "outcome": "pass",
+      "cache": "hit"
+     },
+     {
+      "project": "b b",
+      "target": "Test",
+      "outcome": "fail",
+      "cache": "miss"
+     },
+     {
+      "project": "a",
+      "target": "test",
+      "outcome": "pass"
+     }
+    ],
+    "failures": [],
+    "rerun": []
+   },
+   "out": {
+    "text": "target            result  cache  time  queued\napp:Test          fail    hit    -     -\nb b:Test          fail    miss   -     -\nlib10:test        fail    -      -     -\n@scope/pkg:Test   pass    -      -     -\na:test            pass    -      -     -\napi_gateway:test  pass    hit    -     -\napi-gateway:Test  pass    -      -     -\nApp:test          pass    miss   -     -\nlib2:Test         pass    miss   -     -\nx:y:test          pass    hit    -     -\nzeta:test         pass    miss   -     -\nZeta:Test         pass    hit    -     -\n\n9/12 passed, 4 from cache, 3 did not",
+    "exitCode": 1
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "fail"
+     },
+     {
+      "project": "b",
+      "target": "t",
+      "outcome": "timeout"
+     },
+     {
+      "project": "c",
+      "target": "t",
+      "outcome": "killed"
+     }
+    ],
+    "failures": [
+     {
+      "file": "src/a.ts",
+      "lines": [
+       "  one ",
+       "two",
+       "three",
+       "four"
+      ]
+     }
+    ],
+    "rerun": [
+     "nx run a:t",
+     "nx run c:t"
+    ],
+    "totalMs": 5000
+   },
+   "out": {
+    "text": "target  result   cache  time  queued\na:t     fail     -      -     -\nb:t     timeout  -      -     -\nc:t     killed   -      -     -\n\n0/3 passed in 5.0s, 3 did not\n\nfailures by file:\n  src/a.ts\n    one\n    two\n    three\n\nrerun only what failed:\n  overbridge check r -- nx run a:t\n  overbridge check r -- nx run c:t",
+    "exitCode": 124
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "killed"
+     },
+     {
+      "project": "b",
+      "target": "t",
+      "outcome": "fail"
+     }
+    ],
+    "failures": [],
+    "rerun": []
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     killed  -      -     -\nb:t     fail    -      -     -\n\n0/2 passed, 2 did not",
+    "exitCode": 137
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "queued"
+     },
+     {
+      "project": "b",
+      "target": "t",
+      "outcome": "pass",
+      "cache": "hit"
+     }
+    ],
+    "failures": [],
+    "rerun": [
+     "x"
+    ]
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     queued  -      -     -\nb:t     pass    hit    -     -\n\n1/2 passed, 1 from cache, 1 queued: their results are typed into this session when they end, so end your turn now",
+    "exitCode": 75
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "queued"
+     },
+     {
+      "project": "b",
+      "target": "t",
+      "outcome": "fail"
+     }
+    ],
+    "failures": [],
+    "rerun": [
+     "x"
+    ]
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\nb:t     fail    -      -     -\na:t     queued  -      -     -\n\n0/2 passed, 1 did not, 1 queued: their results are typed into this session when they end, so end your turn now\n\nrerun only what failed:\n  overbridge check r -- x",
+    "exitCode": 1
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "fail"
+     }
+    ],
+    "failures": [
+     {
+      "file": "f0.ts",
+      "lines": [
+       "l0"
+      ]
+     },
+     {
+      "file": "f1.ts",
+      "lines": [
+       "l1"
+      ]
+     },
+     {
+      "file": "f2.ts",
+      "lines": [
+       "l2"
+      ]
+     },
+     {
+      "file": "f3.ts",
+      "lines": [
+       "l3"
+      ]
+     },
+     {
+      "file": "f4.ts",
+      "lines": [
+       "l4"
+      ]
+     },
+     {
+      "file": "f5.ts",
+      "lines": [
+       "l5"
+      ]
+     },
+     {
+      "file": "f6.ts",
+      "lines": [
+       "l6"
+      ]
+     },
+     {
+      "file": "f7.ts",
+      "lines": [
+       "l7"
+      ]
+     },
+     {
+      "file": "f8.ts",
+      "lines": [
+       "l8"
+      ]
+     },
+     {
+      "file": "f9.ts",
+      "lines": [
+       "l9"
+      ]
+     },
+     {
+      "file": "f10.ts",
+      "lines": [
+       "l10"
+      ]
+     },
+     {
+      "file": "f11.ts",
+      "lines": [
+       "l11"
+      ]
+     },
+     {
+      "file": "f12.ts",
+      "lines": [
+       "l12"
+      ]
+     },
+     {
+      "file": "f13.ts",
+      "lines": [
+       "l13"
+      ]
+     },
+     {
+      "file": "f14.ts",
+      "lines": [
+       "l14"
+      ]
+     },
+     {
+      "file": "f15.ts",
+      "lines": [
+       "l15"
+      ]
+     },
+     {
+      "file": "f16.ts",
+      "lines": [
+       "l16"
+      ]
+     }
+    ],
+    "rerun": [
+     "x"
+    ]
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\na:t     fail    -      -     -\n\n0/1 passed, 1 did not\n\nfailures by file:\n  f0.ts\n    l0\n  f1.ts\n    l1\n  f2.ts\n    l2\n  f3.ts\n    l3\n  f4.ts\n    l4\n  f5.ts\n    l5\n  f6.ts\n    l6\n  f7.ts\n    l7\n  f8.ts\n    l8\n  f9.ts\n    l9\n  f10.ts\n    l10\n  f11.ts\n    l11\n  f12.ts\n    l12\n  f13.ts\n    l13\n  f14.ts\n    l14\n  ... and 2 more files\n\nrerun only what failed:\n  overbridge check r -- x",
+    "exitCode": 1
+   }
+  },
+  {
+   "input": {
+    "repo": "r",
+    "rows": [
+     {
+      "project": "ünï",
+      "target": "t",
+      "outcome": "pass"
+     },
+     {
+      "project": "日本",
+      "target": "t",
+      "outcome": "fail"
+     },
+     {
+      "project": "a",
+      "target": "t",
+      "outcome": "pass"
+     }
+    ],
+    "failures": [],
+    "rerun": []
+   },
+   "out": {
+    "text": "target  result  cache  time  queued\n日本:t    fail    -      -     -\na:t     pass    -      -     -\nünï:t   pass    -      -     -\n\n2/3 passed, 1 did not",
+    "exitCode": 1
+   }
+  }
+ ],
+ "parsedRuns": [
+  {
+   "output": "",
+   "rows": [],
+   "blocks": [],
+   "failures": [],
+   "rerun": []
+  },
+  {
+   "output": "> nx run a:build  [existing outcome match found in the local cache]\nok\n> nx run b:build\ncompiling\nsrc/b.ts:12 bad thing\n  more detail\n  and more\n  and a fourth\n\nFailed tasks:\n\n- b:build\n",
+   "rows": [
+    {
+     "project": "a",
+     "target": "build",
+     "outcome": "pass",
+     "cache": "hit"
+    },
+    {
+     "project": "b",
+     "target": "build",
+     "outcome": "fail",
+     "cache": "miss"
+    }
+   ],
+   "blocks": [
+    [
+     "a:build",
+     [
+      "ok"
+     ]
+    ],
+    [
+     "b:build",
+     [
+      "compiling",
+      "src/b.ts:12 bad thing",
+      "  more detail",
+      "  and more",
+      "  and a fourth",
+      ""
+     ]
+    ]
+   ],
+   "failures": [
+    {
+     "file": "src/b.ts",
+     "lines": [
+      "src/b.ts:12 bad thing",
+      "  more detail",
+      "  and more"
+     ]
+    }
+   ],
+   "rerun": [
+    "nx run-many -t build -p b --output-style=static"
+   ]
+  },
+  {
+   "output": "\u001b[1m> nx run \u001b[0ma:test [local cache]\nfine\n\u001b[31mFAIL\u001b[39m src/a.test.ts\n  expected 1\n  got 2\n> nx run c:test:production\nsome text without file\nanother\nthird\nfourth line\nFailed tasks:\n  - c:test\n  - z:lint\n",
+   "rows": [
+    {
+     "project": "a",
+     "target": "test",
+     "outcome": "pass",
+     "cache": "hit"
+    },
+    {
+     "project": "c",
+     "target": "test",
+     "outcome": "fail",
+     "cache": "miss"
+    },
+    {
+     "project": "z",
+     "target": "lint",
+     "outcome": "fail"
+    }
+   ],
+   "blocks": [
+    [
+     "a:test",
+     [
+      "fine",
+      "FAIL src/a.test.ts",
+      "  expected 1",
+      "  got 2"
+     ]
+    ],
+    [
+     "c:test",
+     [
+      "some text without file",
+      "another",
+      "third",
+      "fourth line"
+     ]
+    ]
+   ],
+   "failures": [
+    {
+     "file": "c:test",
+     "lines": [
+      "another",
+      "third",
+      "fourth line"
+     ]
+    }
+   ],
+   "rerun": [
+    "nx run-many -t test -p c --output-style=static",
+    "nx run-many -t lint -p z --output-style=static"
+   ]
+  },
+  {
+   "output": "> nx run a:t\nline\n> nx run a:t [cache]\nsecond\nFailed tasks\n- a:t\n- weird\n",
+   "rows": [
+    {
+     "project": "a",
+     "target": "t",
+     "outcome": "fail",
+     "cache": "hit"
+    }
+   ],
+   "blocks": [
+    [
+     "a:t",
+     [
+      "second"
+     ]
+    ]
+   ],
+   "failures": [
+    {
+     "file": "a:t",
+     "lines": [
+      "second"
+     ]
+    }
+   ],
+   "rerun": [
+    "nx run-many -t t -p a --output-style=static"
+   ]
+  },
+  {
+   "output": "> nx run p:lint\n/abs/path/file.ts\n  1:2  error  no\n  3:4  error  nope\nsrc/other.rs:9 here\ntail\n> nx run q:lint\n./rel/x.tsx\nFAIL  y.go\n  boom\nFailed tasks:\n- p:lint\n- q:lint\n",
+   "rows": [
+    {
+     "project": "p",
+     "target": "lint",
+     "outcome": "fail",
+     "cache": "miss"
+    },
+    {
+     "project": "q",
+     "target": "lint",
+     "outcome": "fail",
+     "cache": "miss"
+    }
+   ],
+   "blocks": [
+    [
+     "p:lint",
+     [
+      "/abs/path/file.ts",
+      "  1:2  error  no",
+      "  3:4  error  nope",
+      "src/other.rs:9 here",
+      "tail"
+     ]
+    ],
+    [
+     "q:lint",
+     [
+      "./rel/x.tsx",
+      "FAIL  y.go",
+      "  boom"
+     ]
+    ]
+   ],
+   "failures": [
+    {
+     "file": "abs/path/file.ts",
+     "lines": [
+      "  1:2  error  no",
+      "  3:4  error  nope"
+     ]
+    },
+    {
+     "file": "src/other.rs",
+     "lines": [
+      "src/other.rs:9 here",
+      "tail"
+     ]
+    },
+    {
+     "file": "rel/x.tsx",
+     "lines": []
+    },
+    {
+     "file": "y.go",
+     "lines": [
+      "  boom"
+     ]
+    }
+   ],
+   "rerun": [
+    "nx run-many -t lint -p p,q --output-style=static"
+   ]
+  },
+  {
+   "output": "stray\n> nx run a:b extra\n> nx run a:b:c [x] \n   \nFailed tasks:\n- a:b\n",
+   "rows": [
+    {
+     "project": "a",
+     "target": "b",
+     "outcome": "fail",
+     "cache": "miss"
+    }
+   ],
+   "blocks": [
+    [
+     "a:b",
+     [
+      "   "
+     ]
+    ]
+   ],
+   "failures": [],
+   "rerun": [
+    "nx run-many -t b -p a --output-style=static"
+   ]
+  },
+  {
+   "output": "\u001b]8;;http://x\u001b\\link\u001b]8;;\u001b\\\n> nx run k:k [Cache hit]\nokay\n",
+   "rows": [
+    {
+     "project": "k",
+     "target": "k",
+     "outcome": "pass",
+     "cache": "hit"
+    }
+   ],
+   "blocks": [
+    [
+     "k:k",
+     [
+      "okay",
+      ""
+     ]
+    ]
+   ],
+   "failures": [],
+   "rerun": []
+  }
+ ],
+ "lists": [
+  {
+   "output": "[\"a\",\"b\"]",
+   "out": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "output": "warn [x]\n[\"a\"] trailing",
+   "out": null
+  },
+  {
+   "output": "[]",
+   "out": []
+  },
+  {
+   "output": "[1]",
+   "out": null
+  },
+  {
+   "output": "nothing",
+   "out": null
+  },
+  {
+   "output": "] [",
+   "out": null
+  },
+  {
+   "output": "[\"a\"",
+   "out": null
+  },
+  {
+   "output": "{\"a\":1}",
+   "out": null
+  },
+  {
+   "output": "x [\"a\", \"b\"] y [\"c\"]",
+   "out": null
+  }
+ ],
+ "steps": [
+  {
+   "plan": {
+    "base": "origin/main"
+   },
+   "project": "app",
+   "target": "test",
+   "out": [
+    "nx",
+    "run",
+    "app:test",
+    "--output-style=static",
+    "--changed",
+    "origin/main"
+   ]
+  },
+  {
+   "plan": {
+    "base": "origin/main"
+   },
+   "project": "app",
+   "target": "test:unit",
+   "out": [
+    "nx",
+    "run",
+    "app:test:unit",
+    "--output-style=static",
+    "--changed",
+    "origin/main"
+   ]
+  },
+  {
+   "plan": {
+    "base": "origin/main"
+   },
+   "project": "app",
+   "target": "lint",
+   "out": [
+    "nx",
+    "run",
+    "app:lint",
+    "--output-style=static"
+   ]
+  },
+  {
+   "plan": {
+    "base": "B",
+    "testArgs": [
+     "--shard",
+     "{base}..{base}",
+     "x"
+    ]
+   },
+   "project": "a:b",
+   "target": "test",
+   "out": [
+    "nx",
+    "run",
+    "a:b:test",
+    "--output-style=static",
+    "--shard",
+    "B..B",
+    "x"
+   ]
+  },
+  {
+   "plan": {
+    "base": "B",
+    "testArgs": []
+   },
+   "project": "a",
+   "target": "test",
+   "out": [
+    "nx",
+    "run",
+    "a:test",
+    "--output-style=static"
+   ]
+  }
+ ],
+ "changed": [
+  {
+   "name": "split-pass",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint",
+     "typecheck",
+     "test"
+    ],
+    "nx": true,
+    "commands": {}
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\",\"b\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "[\"a\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "[]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=lint",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=typecheck",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=test",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "a:lint",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "b:lint",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "a:typecheck",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 3 checks, one per project and target, each run to the end: a:lint, b:lint, a:typecheck",
+     "target       result  cache  time  queued\na:lint       pass    -      1.0s  250ms\na:typecheck  pass    -      1.0s  250ms\nb:lint       pass    -      1.0s  250ms\n\n3/3 passed in 3.0s"
+    ]
+   }
+  },
+  {
+   "name": "split-fail",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": true,
+    "commands": {}
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\",\"b\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "[\"b\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 1,
+     "output": "src/a.ts:3 broken\n  detail",
+     "wallMs": 2500
+    },
+    {
+     "code": 124,
+     "output": "slow",
+     "wallMs": 60500
+    }
+   ],
+   "out": {
+    "code": 124,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=lint",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=test",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "a:lint",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "b:lint",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "b:test",
+       "--output-style=static",
+       "--changed",
+       "origin/main"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 3 checks, one per project and target, each run to the end: a:lint, b:lint, b:test",
+     "target  result   cache  time   queued\nb:lint  fail     -      2.5s   -\nb:test  timeout  -      1m01s  -\na:lint  pass     -      1.0s   250ms\n\n1/3 passed in 1m04s, 2 did not\n\nfailures by file:\n  src/a.ts\n    src/a.ts:3 broken\n    detail\n  b:test\n    slow\n\nrerun only what failed:\n  overbridge check r -- nx run b:lint --output-style=static\n  overbridge check r -- nx run b:test --output-style=static --changed origin/main"
+    ]
+   }
+  },
+  {
+   "name": "split-list-fails",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": true,
+    "commands": {}
+   },
+   "steps": [
+    {
+     "code": 2,
+     "output": "boom\n\nbad\nworse\nworst\nlast",
+     "wallMs": 5
+    },
+    {
+     "code": 0,
+     "output": "[\"a\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=lint",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=test",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "a:test",
+       "--output-style=static",
+       "--changed",
+       "origin/main"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: could not list the projects with `lint` changed since origin/main (exit 2)\nworse\nworst\nlast",
+     "overbridge check --changed: 1 checks, one per project and target, each run to the end: a:test",
+     "target       result  cache  time  queued\n(list):lint  fail    -      -     -\na:test       pass    -      1.0s  250ms\n\n1/2 passed in 1.0s, 1 did not\n\nfailures by file:\n  (list)\n    worse\n    worst\n    last"
+    ]
+   }
+  },
+  {
+   "name": "split-list-fails-all",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {}
+   },
+   "steps": [
+    {
+     "code": 3,
+     "output": "x",
+     "wallMs": 5
+    }
+   ],
+   "out": {
+    "code": 3,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=lint",
+       "--json"
+      ],
+      "kind": "list"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: could not list the projects with `lint` changed since origin/main (exit 3)\nx"
+    ]
+   }
+  },
+  {
+   "name": "split-list-junk",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {}
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "not json",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=lint",
+       "--json"
+      ],
+      "kind": "list"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: could not list the projects with `lint` changed since origin/main (exit 0)\nnot json"
+    ]
+   }
+  },
+  {
+   "name": "split-nothing",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": true,
+    "commands": {}
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "[]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=lint",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=test",
+       "--json"
+      ],
+      "kind": "list"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: no project changed since origin/main has lint, test; nothing to run"
+    ]
+   }
+  },
+  {
+   "name": "split-queued",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {}
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\",\"b\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 75,
+     "output": "",
+     "wallMs": 10,
+     "queued": true
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 75,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--withTarget=lint",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "a:lint",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "b:lint",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 2 checks, one per project and target, each run to the end: a:lint, b:lint",
+     "target  result  cache  time  queued\na:lint  queued  -      10ms  -\nb:lint  pass    -      1.0s  250ms\n\n1/2 passed in 1.0s, 1 queued: their results are typed into this session when they end, so end your turn now"
+    ]
+   }
+  },
+  {
+   "name": "split-test-args",
+   "plan": {
+    "repo": "r",
+    "base": "origin/dev",
+    "targets": [
+     "test"
+    ],
+    "nx": true,
+    "commands": {},
+    "testArgs": [
+     "--since",
+     "{base}"
+    ]
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/dev",
+       "--withTarget=test",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "a:test",
+       "--output-style=static",
+       "--since",
+       "origin/dev"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 1 checks, one per project and target, each run to the end: a:test",
+     "target  result  cache  time  queued\na:test  pass    -      1.0s  250ms\n\n1/1 passed in 1.0s"
+    ]
+   }
+  },
+  {
+   "name": "many-pass",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\",\"b\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "> nx run a:lint [local cache]\n> nx run b:test\n",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run-many",
+       "-t",
+       "lint",
+       "test",
+       "-p",
+       "a,b",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 2 changed projects, running lint, test to the end: a, b",
+     "target  result  cache  time  queued\na:lint  pass    hit    -     250ms\nb:test  pass    miss   -     250ms\n\n2/2 passed, 1 from cache in 1.0s"
+    ]
+   }
+  },
+  {
+   "name": "many-fail",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\",\"b\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 1,
+     "output": "> nx run a:lint\n> nx run b:test\nsrc/b.test.ts:4 no\nFailed tasks:\n- b:test\n",
+     "wallMs": 4000
+    }
+   ],
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run-many",
+       "-t",
+       "lint",
+       "test",
+       "-p",
+       "a,b",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 2 changed projects, running lint, test to the end: a, b",
+     "target  result  cache  time  queued\nb:test  fail    miss   -     -\na:lint  pass    miss   -     -\n\n1/2 passed, 0 from cache in 4.0s, 1 did not\n\nfailures by file:\n  src/b.test.ts\n    src/b.test.ts:4 no\n\nrerun only what failed:\n  overbridge check r -- nx run-many -t test -p b --output-style=static"
+    ]
+   }
+  },
+  {
+   "name": "many-killed-unnamed",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 137,
+     "output": "dying\nnow",
+     "wallMs": 9000
+    }
+   ],
+   "out": {
+    "code": 137,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run-many",
+       "-t",
+       "lint",
+       "test",
+       "-p",
+       "a",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 1 changed projects, running lint, test to the end: a",
+     "target           result  cache  time  queued\n(run):lint+test  killed  -      9.0s  -\n\n0/1 passed in 9.0s, 1 did not\n\nfailures by file:\n  (run)\n    dying\n    now\n\nrerun only what failed:\n  overbridge check r -- nx run-many -t lint test -p a --output-style=static"
+    ]
+   }
+  },
+  {
+   "name": "many-timeout-unnamed",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 124,
+     "output": "",
+     "wallMs": 9000
+    }
+   ],
+   "out": {
+    "code": 124,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run-many",
+       "-t",
+       "lint",
+       "-p",
+       "a",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 1 changed projects, running lint to the end: a",
+     "target      result   cache  time  queued\n(run):lint  timeout  -      9.0s  -\n\n0/1 passed in 9.0s, 1 did not\n\nfailures by file:\n  (run)\n\nrerun only what failed:\n  overbridge check r -- nx run-many -t lint -p a --output-style=static"
+    ]
+   }
+  },
+  {
+   "name": "many-fail-no-rows",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 1,
+     "output": "nx exploded",
+     "wallMs": 90
+    }
+   ],
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run-many",
+       "-t",
+       "lint",
+       "-p",
+       "a",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 1 changed projects, running lint to the end: a",
+     "target      result  cache  time  queued\n(run):lint  fail    -      90ms  -\n\n0/1 passed in 90ms, 1 did not\n\nfailures by file:\n  (run)\n    nx exploded\n\nrerun only what failed:\n  overbridge check r -- nx run-many -t lint -p a --output-style=static"
+    ]
+   }
+  },
+  {
+   "name": "many-queued",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[\"a\"]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 75,
+     "output": "",
+     "wallMs": 90,
+     "queued": true
+    }
+   ],
+   "out": {
+    "code": 75,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run-many",
+       "-t",
+       "lint",
+       "-p",
+       "a",
+       "--output-style=static"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: 1 changed projects, running lint to the end: a",
+     "target      result  cache  time  queued\n(run):lint  queued  -      90ms  -\n\n0/1 passed in 90ms, 1 queued: their results are typed into this session when they end, so end your turn now"
+    ]
+   }
+  },
+  {
+   "name": "many-list-fails",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "nope",
+     "wallMs": 1
+    }
+   ],
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: could not list the projects changed since origin/main (exit 0)\nnope"
+    ]
+   }
+  },
+  {
+   "name": "many-empty",
+   "plan": {
+    "repo": "r",
+    "base": "origin/main",
+    "targets": [
+     "lint"
+    ],
+    "nx": true,
+    "commands": {},
+    "split": false
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "[]",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--json"
+      ],
+      "kind": "list"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: no project changed since origin/main; nothing to run"
+    ]
+   }
+  },
+  {
+   "name": "commands-pass",
+   "plan": {
+    "repo": "r",
+    "base": "b",
+    "targets": [
+     "lint",
+     "typecheck",
+     "test"
+    ],
+    "nx": false,
+    "commands": {
+     "lint": "eslint .",
+     "test": "bun test 'a b'"
+    }
+   },
+   "steps": [
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    },
+    {
+     "code": 0,
+     "output": "",
+     "wallMs": 1000,
+     "queuedMs": 250
+    }
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "eslint",
+       "."
+      ],
+      "kind": "target"
+     },
+     {
+      "cmd": [
+       "bun",
+       "test",
+       "a b"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "overbridge check --changed: r has no `commands.typecheck`; skipped",
+     "target  result  cache  time  queued\nr:lint  pass    -      1.0s  250ms\nr:test  pass    -      1.0s  250ms\n\n2/2 passed in 2.0s"
+    ]
+   }
+  },
+  {
+   "name": "commands-fail",
+   "plan": {
+    "repo": "r",
+    "base": "b",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": false,
+    "commands": {
+     "lint": "eslint .",
+     "test": "bun test"
+    }
+   },
+   "steps": [
+    {
+     "code": 1,
+     "output": "src/a.ts:1 bad",
+     "wallMs": 20
+    },
+    {
+     "code": 124,
+     "output": "",
+     "wallMs": 30
+    }
+   ],
+   "out": {
+    "code": 124,
+    "calls": [
+     {
+      "cmd": [
+       "eslint",
+       "."
+      ],
+      "kind": "target"
+     },
+     {
+      "cmd": [
+       "bun",
+       "test"
+      ],
+      "kind": "target"
+     }
+    ],
+    "logs": [
+     "target  result   cache  time  queued\nr:lint  fail     -      20ms  -\nr:test  timeout  -      30ms  -\n\n0/2 passed in 50ms, 2 did not\n\nfailures by file:\n  src/a.ts\n    src/a.ts:1 bad\n\nrerun only what failed:\n  overbridge check r -- eslint .\n  overbridge check r -- bun test"
+    ]
+   }
+  },
+  {
+   "name": "commands-chained",
+   "plan": {
+    "repo": "r",
+    "base": "b",
+    "targets": [
+     "lint",
+     "test",
+     "typecheck"
+    ],
+    "nx": false,
+    "commands": {
+     "lint": "a && b",
+     "test": "echo $(x)",
+     "typecheck": "x | y"
+    }
+   },
+   "steps": [],
+   "out": {
+    "code": 1,
+    "calls": [],
+    "logs": [
+     "target       result  cache  time  queued\nr:lint       fail    -      -     -\nr:test       fail    -      -     -\nr:typecheck  fail    -      -     -\n\n0/3 passed in 0ms, 3 did not\n\nfailures by file:\n  commands.lint\n    not one simple command, so overbridge check cannot run it\n  commands.test\n    not one simple command, so overbridge check cannot run it\n  commands.typecheck\n    not one simple command, so overbridge check cannot run it"
+    ]
+   }
+  },
+  {
+   "name": "commands-none",
+   "plan": {
+    "repo": "r",
+    "base": "b",
+    "targets": [
+     "lint",
+     "test"
+    ],
+    "nx": false,
+    "commands": {}
+   },
+   "steps": [],
+   "out": {
+    "code": 1,
+    "calls": [],
+    "logs": [
+     "overbridge check --changed: r has no `commands.lint`; skipped",
+     "overbridge check --changed: r has no `commands.test`; skipped",
+     "overbridge check --changed: r has none of lint, test under `commands` in overbridge.yml; nothing ran"
+    ]
+   }
+  },
+  {
+   "name": "commands-empty-string",
+   "plan": {
+    "repo": "r",
+    "base": "b",
+    "targets": [
+     "lint"
+    ],
+    "nx": false,
+    "commands": {
+     "lint": ""
+    }
+   },
+   "steps": [],
+   "out": {
+    "code": 1,
+    "calls": [],
+    "logs": [
+     "overbridge check --changed: r has no `commands.lint`; skipped",
+     "overbridge check --changed: r has none of lint under `commands` in overbridge.yml; nothing ran"
+    ]
+   }
+  }
+ ],
+ "kinds": {
+  "List": "list",
+  "Target": "target"
+ },
+ "exits": [
+  [
+   0,
+   "pass"
+  ],
+  [
+   1,
+   "fail"
+  ],
+  [
+   124,
+   "timeout"
+  ],
+  [
+   137,
+   "killed"
+  ],
+  [
+   75,
+   "fail"
+  ]
+ ]
+}

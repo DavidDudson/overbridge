@@ -271,7 +271,6 @@ fn the_agent_wake_logic_is_left_to_typescript(#[case] var: &str) {
 }
 
 #[rstest]
-#[case(&["--changed"])]
 #[case(&["--pre-commit"])]
 fn flags_native_code_does_not_own_fall_back(#[case] args: &[&str]) {
     let file = Fixture::new("");
@@ -308,4 +307,16 @@ fn graph_build_runs_each_project_once_dependencies_first() {
         "lib:build\napp:build\n"
     );
     assert!(res.said("2 build runs, one at a time, dependencies first: lib -> app"));
+}
+
+#[test]
+fn changed_runs_each_command_and_prints_one_summary() {
+    let file = Fixture::new("commands:\n  lint: \"true\"\n  test: \"false\"\n");
+    let res = file.check(&["--changed", "--base", "origin/main", "--targets", "lint,test"]);
+
+    assert_eq!(res.exit, Exit::Code(1));
+    assert!(res.said("app:test  fail"), "{:?}", res.log);
+    assert!(res.said("app:lint  pass"), "{:?}", res.log);
+    assert!(res.said("1/2 passed"), "{:?}", res.log);
+    assert!(res.said("  overbridge check app -- false"), "{:?}", res.log);
 }
