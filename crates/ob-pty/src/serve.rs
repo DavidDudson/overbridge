@@ -1,6 +1,6 @@
 //! The wire of `ptyd`: one request per unix-socket connection, so a GUI that dies takes nothing with it.
 //!
-//! A request is one line of JSON (`{"op": "spawn" | "list" | "attach" | "input" | "resize" | "signal" | "reap", ...}`) and the
+//! A request is one line of JSON (`{"op": "spawn" | "list" | "attach" | "input" | "resize" | "signal" | "reap" | "reapworkspace", ...}`) and the
 //! reply is one line (`{"ok": true, ...}` or `{"error": "..."}`). After the reply to `attach` the connection carries frames,
 //! `tag (1 byte) | length (u32 big endian) | payload`: the replay and then live output (tag 0), then the exit (tag 1,
 //! `{"code", "signal"}`) and the end of the stream.
@@ -69,6 +69,9 @@ enum Request {
     },
     Reap {
         id: String,
+    },
+    ReapWorkspace {
+        ws: String,
     },
 }
 
@@ -148,6 +151,7 @@ fn answer(host: &Host, request: Request) -> Value {
             done(host.get(&id).and_then(|session| session.signal(signal)))
         }
         Request::Reap { id } => done(host.reap(&id)),
+        Request::ReapWorkspace { ws } => json!({ "ok": true, "reaped": host.reap_workspace(&ws) }),
     }
 }
 

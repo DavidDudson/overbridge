@@ -35,6 +35,7 @@ ob-watch = { path = "../ob-watch" }
 ob-work = { path = "../ob-work" }
 ob-ws = { path = "../ob-ws" }
 obd = { path = "../obd" }
+obd-client = { path = "../obd-client" }
 rustix.workspace = true
 schemars.workspace = true
 serde.workspace = true

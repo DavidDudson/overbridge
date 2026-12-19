@@ -61,6 +61,7 @@ mod rm_folder;
 mod rm_orphan;
 mod rm_recheck;
 mod rm_run;
+mod rm_sessions;
 mod rm_stop;
 mod rm_types;
 mod rm_unsaved;

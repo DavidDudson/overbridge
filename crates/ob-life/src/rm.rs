@@ -23,6 +23,7 @@ use crate::config::{LifeSection, Remove};
 use crate::failure::Failure;
 use crate::rm_folder::{Folder, remove_folder, untrust_claude};
 use crate::rm_orphan::remove_orphan;
+use crate::rm_sessions::reap_sessions;
 use crate::rm_stop::{report_leftover, stop_agent, stop_leftover};
 pub use crate::rm_types::RemoveError;
 use crate::rm_types::{Claim, Plan, failed, from_failure, orchestration_refusal, tree};
@@ -328,6 +329,8 @@ fn remove_listed(
             "{ws} is removed, but state.json could not be updated to drop it; run overbridge cleanup to see what is left"
         )),
     })?;
+    // last, so no session of the removed workspace outlives it; a host that is down has none to end
+    reap_sessions(env, plan.var, ws, &mut *io.err);
     drop(writeln!(io.err, "removed {ws}"));
 
     Ok(())

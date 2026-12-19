@@ -5114,6 +5114,7 @@ dependencies = [
  "ob-work",
  "ob-ws",
  "obd",
+ "obd-client",
  "pretty_assertions",
  "regex",
  "rstest",

@@ -333,6 +333,10 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
             }),
             Err(reply) => reply,
         },
+        Call::ReapWorkspace(ws) => Reply::json(
+            200,
+            &json!({ "reaped": handle.host.reap_workspace(ws) }),
+        ),
         Call::Reap(id) => match handle.host.reap(id) {
             Ok(()) => Reply::json(200, &json!({ "ok": true })),
             Err(err) => pty_error(&err),
@@ -566,6 +570,38 @@ mod tests {
             text.push_str(&String::from_utf8_lossy(&right[5..]));
         }
         text
+    }
+
+    fn listed(handle: &SessionHandle) -> Vec<String> {
+        let reply = answer(handle, &Call::List, b"");
+        let body: Value = serde_json::from_str(&reply.body).unwrap();
+
+        body["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn ending_a_workspace_leaves_no_session_of_it_and_keeps_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = SessionHandle::native();
+        for id in ["w1", "gui-w1-claude", "gui-w1-shell", "gui-w10-claude", "gui-w2-shell"] {
+            let spawned = answer(&handle, &Call::Spawn, spawn_body(id, "cat", dir.path(), None).as_bytes());
+            assert_eq!(spawned.status, 200, "{id}");
+        }
+
+        let reply = answer(&handle, &Call::ReapWorkspace("w1".into()), b"");
+
+        assert_eq!(reply.status, 200);
+        assert_eq!(listed(&handle), ["gui-w10-claude", "gui-w2-shell"]);
+        for id in ["gui-w10-claude", "gui-w2-shell"] {
+            let killed = answer(&handle, &Call::Signal(id.into()), br#"{"signal":"kill"}"#);
+            assert_eq!(killed.status, 200);
+        }
+        wait_idle(&handle).await;
     }
 
     #[tokio::test]
