@@ -8,6 +8,7 @@
 //! The event shape is this crate's own minimal protocol: the decision records of the chat spikes had not landed
 //! when it was written, so a source maps what it reads onto these events and nothing else depends on its format.
 
+mod composer;
 mod config;
 mod event;
 mod markdown;
@@ -15,6 +16,7 @@ mod pane;
 mod render;
 mod transcript;
 
+pub use composer::{Composer, ComposerView, Intent};
 pub use config::ChatSection;
 pub use event::ChatEvent;
 pub use pane::ChatPane;

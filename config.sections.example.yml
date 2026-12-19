@@ -138,3 +138,5 @@ gui-chat:
   enabled: false
   # How many lines of a tool call's output show before the rest folds into a count.
   tool-output-lines: 8
+  # How many sent messages the composer remembers for recall with up.
+  history-size: 100
