@@ -91,6 +91,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["item", "brief"],
     &["item", "create"],
     &["item", "edit"],
+    &["item", "close"],
     &["ship", "prepare"],
     &["ci"],
     &["review", "status"],
@@ -178,7 +179,8 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["item", rest @ ..] => match rest {
             [
-                "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit",
+                "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit"
+                | "close",
                 ..,
             ] => item::run(env, &GitCli, item::Seams::real(server), rest, io),
             _ => Exit::Fallback,

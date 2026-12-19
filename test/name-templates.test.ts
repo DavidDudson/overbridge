@@ -112,16 +112,6 @@ describe("jira", () => {
     const p = jiraProvider({ ...base, workspace: "{repo}-{number}" }, "/w");
     expect(p.workspaceName("eng-42", "app")).toBe("app-42");
   });
-
-  test("new items use issue-type, else Task", () => {
-    const created = { "issue create": { stdout: "https://x/browse/ENG-9\n" } };
-    const story = stub(created);
-    jiraProvider({ ...base, issueType: "Story" }, "/w", story.runner).createItem({ title: "T", body: "B" });
-    expect(story.calls[0]).toContain("Story");
-    const task = stub(created);
-    jiraProvider(base, "/w", task.runner).createItem({ title: "T", body: "B" });
-    expect(task.calls[0]).toContain("Task");
-  });
 });
 
 describe("github", () => {

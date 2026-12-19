@@ -672,8 +672,9 @@ fn every_route_has_a_golden_case() {
             "reply",
             "resolve",
             // `item view|from-branch|branch|assigned|brief` are replayed from tests/golden/item by the unit test in src/item/tests.rs;
-            // `item create|edit` are pinned command by command in src/item/write_tests.rs
+            // `item create|edit|close` are pinned command by command in src/item/write_tests.rs
             "item",
+            "close",
             "view",
             "from-branch",
             "branch",
