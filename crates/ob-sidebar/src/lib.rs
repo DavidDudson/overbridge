@@ -7,13 +7,16 @@ mod card;
 mod entry;
 mod focus;
 mod lane;
+mod limits;
 mod look;
+mod num;
 mod scroll;
 mod sort;
 mod text;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
 pub use entry::{Badge, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
+pub use limits::{Hours, Limit, Limits, limit_rows};
 pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
 pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use lane::{Lane, lane_of, wants_you};

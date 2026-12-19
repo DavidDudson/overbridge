@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 use crate::entry::{Entry, Section, Stack};
 use crate::lane::{Lane, lane_of};
+use crate::num::whole;
 use crate::look::{badge_of_statuses, badge_text, ci_rank, gauge_text, receipt_text, status_icon, title_tone, Tone};
 use crate::text::{
     BadgedRow, MIN_STATUS_COLS, StatusLine, badged_row, bar_text, is_js_space, non_empty, state_text,
@@ -507,10 +508,6 @@ fn ago(millis: f64) -> String {
     } else {
         format!("{}h", secs / 3600)
     }
-}
-
-fn whole(value: f64) -> u64 {
-    format!("{:.0}", value.floor().max(0.0)).parse().unwrap_or(0)
 }
 
 /// The CI row of an expanded card: the worst state across its PRs; none when no PR has a CI state.
