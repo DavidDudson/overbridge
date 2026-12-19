@@ -65,6 +65,7 @@ mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
 mod send;
+mod spawn_spec;
 mod start;
 mod start_agent;
 mod start_branch;
@@ -119,6 +120,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["keys"],
     &["pr"],
     &["top", "press"],
+    &["agent-spawn-spec"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -224,6 +226,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["keys", ..] => keys::run(&mut ctx),
         ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
         ["top", "press", rest @ ..] => press::run(&ctx, rest),
+        ["agent-spawn-spec", rest @ ..] => spawn_spec::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };
 

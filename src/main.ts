@@ -561,16 +561,6 @@ async function runTop({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
-/** Internal: the daemon's `GET /ws/<name>/spawn/agent` asks for the agent's launch spec as JSON. */
-async function runAgentSpawnSpec({ rest }: Ctx): Promise<number> {
-  const [ws] = rest;
-
-  if (!ws || rest.length !== 1) throw new OverbridgeError("usage: overbridge agent-spawn-spec <name>");
-  console.log(JSON.stringify((await import("./commands")).agentSpawnSpec(ws)));
-
-  return 0;
-}
-
 async function runLocalReviewPane(): Promise<number> {
   const { localReviewPane } = await import("./local-review-pane");
 
@@ -808,7 +798,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["explore", runExplore],
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
-  ["agent-spawn-spec", runAgentSpawnSpec],
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
   ["status", runStatus],

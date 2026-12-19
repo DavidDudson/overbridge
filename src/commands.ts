@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
 import { getRepo } from "./config";
@@ -16,22 +16,18 @@ import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
-import { agentDirOf, canResume } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { clearSubagents } from "./agent-state";
-import { launchArgs } from "./agent-restart";
-import { type SpawnSpec, spawnSpecOf } from "./spawn-spec";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { clearBatch, openProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
-import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, repoOf, root, scratchEnv, worktreePath, wsDir } from "./paths";
+import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, repoOf, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
-import { mcpConfig, scaffold, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
+import { scaffold } from "./scaffold";
 import { defaultMux } from "./mux";
-import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
 import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
 import { newBatchId, recordWakeResult, registerWake } from "./check-wake-store";
@@ -49,15 +45,15 @@ import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
 import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
-import { agyArgs, agyTrust, agyUntrust } from "./agy";
+import { agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote } from "./util";
-import { type AgentLaunch, codeModeDefault, layerLaunch } from "./agent-launch";
+import { type AgentLaunch, layerLaunch } from "./agent-launch";
 import { ancestry, stopLauncherProcs } from "./agent-supervisor";
 import { listEnvProcs, pidAlive, readProc } from "./proc";
 import { stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
-import { agentGitEnv, preCommitReplacement } from "./git-hook";
-import { type PreCommitConfig, withBase } from "./pre-commit";
+import { preCommitReplacement } from "./git-hook";
+import { withBase } from "./pre-commit";
 import { branchBase } from "./branch-base";
 import { splitCommand } from "./split-command";
 
@@ -527,57 +523,8 @@ export function status(all: boolean, json: boolean) {
   );
 }
 
-/** A workspace Claude's argv: `--name <ws>` names the session after its workspace so `ListAgents` and `SendMessage` reach it by that name. */
-const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--mcp-config", mcpConfig(), "--name", ws, ...extra];
-
-/** The agent's first launch: resumes the last conversation when there is one. Shared by `claude()` and the GUI's spawn spec. */
-const firstLaunch = (ws: string, extra: string[]) => agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
-
-/** `GET /ws/<ws>/spawn/agent`: what a GUI-hosted terminal runs for `ws`'s agent, from the same launch as the tmux pane. */
-export const agentSpawnSpec = (ws: string): SpawnSpec => spawnSpecOf(firstLaunch(ws, []));
-
 /** Root config's `agent-launch` for the workspace's agent kind, then the workspace's own (set by `relaunch`). */
 export const agentLaunchOf = (w: WorkspaceState, layers = loadRootLayers()): AgentLaunch => layerLaunch(layers.agentLaunch[agentOf(w)], w.launch);
-
-/** A repo's `pre-commit` settings for `agentGitEnv`; none when its config cannot load, so its hooks run as written. */
-function preCommitOf(dir: string, repo: string): { dir: string; config: PreCommitConfig }[] {
-  try {
-    return [{ dir, config: loadRepoConfig(dir, repo).preCommit }];
-  } catch {
-    return [];
-  }
-}
-
-function agentInvocation(ws: string, extra: string[]) {
-  const w = getWorkspace(readState(), ws);
-  const launch = agentLaunchOf(w);
-  const repos = Object.keys(w.repos);
-  const isAgy = agentOf(w) === AgentKind.Agy;
-  scaffold(ws);
-  const cwd = agentDirOf(ws);
-  trustFolder(wsDir(ws));
-
-  if (isAgy) agyTrust(wsDir(ws));
-
-  if (cwd !== wsDir(ws)) trustFolder(cwd);
-  const [only] = repos;
-  const spec = repos.length === 1 && only ? loadRepoConfig(worktreePath(ws, only), only).shell : undefined;
-  const args = [...launch.args, ...extra, ...(isAdmin(w) && !isAgy ? ["--append-system-prompt", adminPrompt()] : [])];
-  const argv = isAgy ? agyArgs(args) : workspaceClaudeArgs(ws, cwd === wsDir(ws) ? scaffoldPlugins() : workspaceSettingsPath(ws), args);
-  const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, { cwd });
-  // Code Mode is a Claude Code setting; the launch layers and the shell's env override this default
-  const agentEnv: Record<string, string> = isAgy ? {} : codeModeDefault();
-  mkdirSync(dirname(agentShellFile(ws)), { recursive: true });
-
-  if (spec && only) writeFileSync(agentShellFile(ws), only);
-  else rmSync(agentShellFile(ws), { force: true });
-
-  const env = { ...agentEnv, ...inv.env, ...launch.env };
-  const gitEnv = agentGitEnv(ws, { ...process.env, ...env }, repos.flatMap((r) => preCommitOf(worktreePath(ws, r), r)));
-
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), ...scratchEnv(ws) } };
-}
-
 
 /** `overbridge shell <repo> -- <cmd>`: run `cmd` in the repo's dev shell, or as it is when the repo has none. */
 /** `cmd` in `repo`'s dev shell, run from the cwd when it is inside the worktree, else from the worktree. */

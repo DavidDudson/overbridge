@@ -79,7 +79,7 @@ fn orchestration_args(settings: &str, mcp: &str, prompt: &str, extra: &[String])
     .collect()
 }
 
-fn process_env() -> Vars {
+pub(crate) fn process_env() -> Vars {
     std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
         .collect()
