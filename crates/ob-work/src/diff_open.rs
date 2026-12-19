@@ -1,6 +1,6 @@
 //! `overbridge diff open <file> --editor|--web`: open a file in the editor (`zed://file<abs>`) or at HEAD on GitHub, as `openFile` of `src/open-file.ts` does.
 //!
-//! A usage error, a flag it does not read and a path it would normalise stay with TypeScript, which words them.
+//! A usage error and a flag it does not know are worded as TypeScript words them, on stderr with exit status 1.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -10,6 +10,7 @@ use ob_cli::Env;
 use crate::diff::absolute;
 use crate::gh::owner_repo;
 use crate::git::run as git_out;
+use crate::node_args::parse;
 use crate::{Exit, Io};
 
 /// What opens a link: the desktop's opener, or a recorder in a test.
@@ -72,8 +73,27 @@ pub(crate) fn web_link(slug: &str, sha: &str, rel: &str) -> String {
     format!("https://github.com/{slug}/blob/{sha}/{}", encode_path(rel))
 }
 
+/// `path.relative(from, to)` of two absolute, normalised paths.
+fn relative(from: &str, to: &str) -> String {
+    let (from, to): (Vec<&str>, Vec<&str>) = (
+        from.split('/').filter(|part| !part.is_empty()).collect(),
+        to.split('/').filter(|part| !part.is_empty()).collect(),
+    );
+    let shared = from
+        .iter()
+        .zip(&to)
+        .take_while(|(left, right)| left == right)
+        .count();
+    let ups = from.len().saturating_sub(shared);
+
+    std::iter::repeat_n("..", ups)
+        .chain(to.iter().skip(shared).copied())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 /// The web link of `abs`; None outside a GitHub checkout.
-fn web_link_of(abs: &str) -> Option<Result<String, ()>> {
+fn web_link_of(abs: &str) -> Option<String> {
     let dir = Path::new(abs).parent()?;
     let read = |args: &[&str]| git_out(dir, args).filter(|text| !text.is_empty());
     let (Some(top), Some(sha), Some(slug)) = (
@@ -81,55 +101,50 @@ fn web_link_of(abs: &str) -> Option<Result<String, ()>> {
         read(&["rev-parse", "HEAD"]),
         read(&["remote", "get-url", "origin"]).and_then(|url| owner_repo(&url)),
     ) else {
-        return Some(Err(()));
+        return None;
     };
-    // a root and a path that do not nest (a symlink) are TypeScript's `relative` to word
-    let rel = Path::new(abs).strip_prefix(&top).ok()?.to_str()?;
 
-    Some(Ok(web_link(&slug, &sha, rel)))
+    Some(web_link(&slug, &sha, &relative(&top, abs)))
+}
+
+const USAGE: &str = "usage: overbridge diff open <file> --editor|--web";
+
+fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
+    drop(writeln!(io.err, "overbridge: {message}"));
+
+    Exit::Code(1)
 }
 
 /// Run `diff open` with `args` (the words after it).
 pub(crate) fn run(env: &Env, opener: &dyn Opener, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let (mut editor, mut web, mut paths) = (false, false, Vec::new());
-
-    for arg in args {
-        match *arg {
-            "--editor" => editor = true,
-            "--web" => web = true,
-            flag if flag.starts_with('-') => return Exit::Fallback,
-            path => paths.push(path),
-        }
-    }
-    let ([path], true) = (paths.as_slice(), editor != web) else {
-        return Exit::Fallback;
+    let found = match parse(args, &["editor", "web"]) {
+        Ok(found) => found,
+        Err(failure) => return refuse(io, &failure.0),
+    };
+    let (Some(path), true) = (
+        found.positionals.first(),
+        found.has("editor") != found.has("web"),
+    ) else {
+        return refuse(io, USAGE);
     };
     let Some(abs) = absolute(env, path) else {
-        return Exit::Fallback;
+        return refuse(io, "the working folder is not text");
     };
 
-    if editor {
+    if found.has("editor") {
         opener.open(&editor_link(&abs));
 
         return Exit::Code(0);
     }
 
-    match web_link_of(&abs) {
-        None => Exit::Fallback,
-        Some(Ok(url)) => {
+    web_link_of(&abs).map_or_else(
+        || refuse(io, &format!("{abs} is not in a GitHub checkout")),
+        |url| {
             opener.open(&url);
 
             Exit::Code(0)
-        }
-        Some(Err(())) => {
-            drop(writeln!(
-                io.err,
-                "overbridge: {abs} is not in a GitHub checkout"
-            ));
-
-            Exit::Code(1)
-        }
-    }
+        },
+    )
 }
 
 #[cfg(test)]
@@ -207,14 +222,34 @@ mod tests {
     }
 
     #[rstest]
-    #[case(&["--editor", "--web", "a"])]
-    #[case(&["a"])]
-    #[case(&["--editor"])]
-    #[case(&["--editor", "a", "b"])]
-    #[case(&["--editor", "--nope", "a"])]
-    #[case(&["--editor", "../a"])]
-    fn words_it_does_not_read_are_typescripts(#[case] args: &[&str]) {
-        assert_eq!(go(args), (Exit::Fallback, Vec::new(), String::new()));
+    #[case(&["--editor", "--web", "a"], "overbridge: usage: overbridge diff open <file> --editor|--web\n")]
+    #[case(&["a"], "overbridge: usage: overbridge diff open <file> --editor|--web\n")]
+    #[case(&["--editor"], "overbridge: usage: overbridge diff open <file> --editor|--web\n")]
+    #[case(&["--editor", "--nope", "a"], "overbridge: Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--nope\"\n")]
+    fn a_bad_command_line_is_refused_as_typescript_refuses_it(
+        #[case] args: &[&str],
+        #[case] want: &str,
+    ) {
+        assert_eq!(go(args), (Exit::Code(1), Vec::new(), want.to_owned()));
+    }
+
+    #[rstest]
+    #[case(&["--editor", "a", "b"], "zed://file/r/w/app/a")]
+    #[case(&["--editor", "../a"], "zed://file/r/w/a")]
+    #[case(&["--editor", "./b//c/"], "zed://file/r/w/app/b/c")]
+    fn the_first_path_is_taken_and_normalised(#[case] args: &[&str], #[case] want: &str) {
+        assert_eq!(
+            go(args),
+            (Exit::Code(0), vec![want.to_owned()], String::new())
+        );
+    }
+
+    #[rstest]
+    #[case("/r", "/r/a/b", "a/b")]
+    #[case("/r/x", "/r/a", "../a")]
+    #[case("/r", "/r", "")]
+    fn relative_is_node_relative(#[case] from: &str, #[case] to: &str, #[case] want: &str) {
+        assert_eq!(relative(from, to), want);
     }
 
     #[test]

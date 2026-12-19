@@ -34,6 +34,7 @@ mod git;
 mod inbox;
 mod item;
 mod lsp;
+mod node_args;
 mod phase;
 mod pr_act;
 mod pr_checks;

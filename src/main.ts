@@ -288,7 +288,7 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
 /** The words after `overbridge diff` that name another entry point; any other word is for `diff` itself. */
-const DIFF_SUBS = ["pane", "viewer", "panel", "focus", "open"];
+const DIFF_SUBS = ["pane", "viewer", "panel", "focus"];
 
 const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
@@ -418,20 +418,6 @@ async function runDiffPanel({ rest, ws }: Ctx): Promise<number> {
       throw new OverbridgeError(err);
     }
   }
-
-  return 0;
-}
-
-async function runDiffOpen({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { editor: { type: "boolean" as const }, web: { type: "boolean" as const } });
-  const path = positionals[0];
-
-  if (!path || values.editor === values.web) throw new OverbridgeError("usage: overbridge diff open <file> --editor|--web");
-
-  const { openFile } = await import("./open-file");
-  const err = openFile(path, values.web ? "web" : "editor");
-
-  if (err) throw new OverbridgeError(err);
 
   return 0;
 }
@@ -711,7 +697,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["diff", runDiff],
   ["diff focus", runDiffFocus],
   ["diff panel", runDiffPanel],
-  ["diff open", runDiffOpen],
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
   ["perf", runPerf],
@@ -729,7 +714,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
 
 async function runCommand(argv: string[]): Promise<number> {
   const [first, ...tail] = argv;
-  // `diff <sub>`: the diff column, viewer, panel, focus and open-file entry points are one command
+  // `diff <sub>`: the diff column, viewer, panel and focus entry points are one command
   const diffSub = first === "diff" && DIFF_SUBS.includes(tail[0] ?? "") ? tail[0] : undefined;
   const sub = diffSub === undefined ? first : `diff ${diffSub}`;
   const rest = diffSub === undefined ? tail : tail.slice(1);
