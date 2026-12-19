@@ -478,6 +478,7 @@ export function status(all: boolean, json: boolean) {
     const cleanup = live && mark ? markText(mark) : undefined;
     const removing = isRemoving(getWorkspace(s, ws));
     const proposals = openProposals(metaDir(), ws);
+    // SAFETY: the stored workspace may carry an `lsp` flag the Workspace type does not declare; only its truthiness is read.
     const lsp = Boolean((getWorkspace(s, ws) as { lsp?: unknown }).lsp);
 
     if (!repos.length) {
@@ -499,6 +500,7 @@ export function status(all: boolean, json: boolean) {
       const row: StatusRow = { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: changed.length > 0, iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing, proposals };
 
       if (changed.length) row.changed = changed;
+
       if (lsp) row.lsp = true;
 
       return row;
