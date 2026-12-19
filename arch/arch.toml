@@ -149,7 +149,7 @@ default = 0
 [pub-budget.crates]
 ob-gui-api = 90
 ob-gui-views = 106
-ob-gui-chat = 36   # +ChatEvent, Transcript, Block and Tool: the chat events and the transcript they build
+ob-gui-chat = 43   # +ChatEvent, Transcript, Block and Tool: the chat events and the transcript they build
 ob-apps = 28          # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 133      # +15: the macOS adapter (`Osascript`, `Session::MacOs`) and the reclaim victim surface (restartable panel, #1365)
 ob-job = 5
