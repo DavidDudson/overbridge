@@ -19,7 +19,7 @@ import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
-import { currentWorkspace, metaDir } from "./paths";
+import { metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
@@ -622,34 +622,6 @@ async function viaOb(command: string, rest: readonly string[]): Promise<number> 
   return await child.exited;
 }
 
-async function runWhoami({ rest }: Ctx): Promise<number> {
-  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-  // ob serves it; the marker keeps ob's own fallback to this CLI (no resolvable root) from forwarding back
-  if (!bin || process.env.OVERBRIDGE_WHOAMI_FWD) {
-    console.log(currentWorkspace() ?? fail("not inside a workspace"));
-
-    return 0;
-  }
-
-  const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
-
-  return await child.exited;
-}
-
-/** `logs` is served by `ob` alone: this forwards to it. */
-async function runLogs({ rest }: Ctx): Promise<number> {
-  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-  if (!bin) {
-    fail("logs needs the ob binary: put ob on PATH or set OVERBRIDGE_OB");
-  }
-
-  const child = Bun.spawn({ cmd: [bin, "logs", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000 });
-
-  return await child.exited;
-}
-
 async function runGui({ rest }: Ctx): Promise<number> {
   const { guiCommand } = await import("./gui-cmd");
 
@@ -898,8 +870,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["status", runStatus],
   ["ahead", runAhead],
   ["phase", runPhase],
-  ["whoami", runWhoami],
-  ["logs", runLogs],
   ["gui", runGui],
   ["request", runRequest],
   ["review", runReview],
