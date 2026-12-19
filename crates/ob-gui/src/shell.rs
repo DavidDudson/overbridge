@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -101,6 +102,10 @@ pub(crate) struct Shell {
     diffs: Diffs,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
+    /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
+    diff_return: HashSet<String>,
+    /// The file and line the diff's last key asked to edit, until the key handler opens it.
+    edit_request: Option<(usize, Option<usize>)>,
     /// Why the diff of the focused tab could not be loaded.
     diff_error: Option<String>,
 }
@@ -112,6 +117,8 @@ impl Shell {
             started: launch.started,
             diffs: Diffs::new(root.clone(), launch.theme.clone()),
             diff_open: HashSet::new(),
+            diff_return: HashSet::new(),
+            edit_request: None,
             diff_error: None,
             options: launch.options,
             theme: launch.theme,
@@ -161,7 +168,18 @@ impl Shell {
             return;
         };
         let (file, line) = split_target(&target);
-        let id = self.terminals.open_editor(&workspace, (&file, line), cx);
+        self.start_editor(&workspace, (&file, line), window, cx);
+    }
+
+    /// Open `file` at `line` in an editor over the tab of `workspace`; false when the editor did not start.
+    fn start_editor(
+        &mut self,
+        workspace: &str,
+        (file, line): (&Path, Option<u32>),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
             writeln!(
                 std::io::stderr(),
@@ -169,13 +187,35 @@ impl Shell {
                 file.display()
             )
             .unwrap_or_default();
-            return;
+            return false;
         }
-        let stack = self.editors.entry(workspace).or_default();
+        let stack = self.editors.entry(workspace.to_owned()).or_default();
         if !stack.contains(&id) {
             stack.push(id);
         }
         self.focus_tab(window, cx);
+        true
+    }
+
+    /// The diff's "open in editor": the file under its cursor opens in an editor over the tab, and the diff comes
+    /// back reloaded when the editor exits.
+    fn edit_from_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some((file, line)) = self.edit_request.take() else {
+            return;
+        };
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let Some(path) = self.diffs.file_path(&workspace, file) else {
+            return;
+        };
+        let line = line.and_then(|number| u32::try_from(number).ok());
+        self.diff_open.remove(&workspace);
+        if self.start_editor(&workspace, (&path, line), window, cx) {
+            self.diff_return.insert(workspace);
+        } else {
+            self.diff_open.insert(workspace);
+        }
     }
 
     /// Close the editor of the focused tab once its program has exited, back to the pane under it.
@@ -196,7 +236,26 @@ impl Shell {
             if let Some(stack) = self.editors.get_mut(&workspace) {
                 stack.pop();
             }
-            self.focus_tab(window, cx);
+            if self.diff_return.remove(&workspace) {
+                self.reopen_diff(&workspace, window, cx);
+            } else {
+                self.focus_tab(window, cx);
+            }
+        }
+    }
+
+    /// Show the diff of `workspace` again, reloaded so it holds what the editor saved.
+    fn reopen_diff(&mut self, workspace: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.diff_error = None;
+        match self.diffs.open(workspace) {
+            Ok(_) => {
+                self.diff_open.insert(workspace.to_owned());
+                window.focus(&self.focus, cx);
+            }
+            Err(message) => {
+                self.diff_error = Some(message);
+                self.focus_tab(window, cx);
+            }
         }
     }
 
@@ -225,6 +284,12 @@ impl Shell {
 
     /// Alt-D: show or hide the diff of the focused tab.
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let editing = self.controller.workspaces().focused().is_some_and(|workspace| {
+            self.diff_return.contains(workspace)
+        });
+        if editing {
+            return;
+        }
         self.flip_diff();
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);
@@ -265,8 +330,10 @@ impl Shell {
         };
         let used = pane.key(key) == KeyOutcome::Consumed;
         for effect in pane.take_effects() {
-            if let Effect::Copy(text) = effect {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+            match effect {
+                Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+                Effect::Edit { file, line } => self.edit_request = Some((file, line)),
+                Effect::Patch { .. } | Effect::None => {}
             }
         }
         used
@@ -408,6 +475,7 @@ impl Shell {
         if let Some(workspace) = self.diff_workspace()
             && self.diff_key(&workspace, &key, cx)
         {
+            self.edit_from_diff(window, cx);
             cx.notify();
             return;
         }
