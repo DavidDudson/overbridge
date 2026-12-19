@@ -91,8 +91,36 @@ pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), Failure>
     }
 }
 
+/// Point `ws`'s view at a turn (`None`: the newest, which follows the live one), keeping its mode.
+pub(crate) fn show_turn(meta: &Path, ws: &str, at: Option<i64>) -> Result<(), Failure> {
+    let dir = meta.join("diff-view");
+    let file = dir.join(format!("{ws}.json"));
+    let held =
+        std::fs::read_to_string(&file).map_or_else(|_| View::default(), |raw| parse_view(&raw));
+    let at = at.map(Number::from);
+
+    if held.turn && held.at == at {
+        return Ok(());
+    }
+
+    std::fs::create_dir_all(&dir)
+        .map_err(|failure| Failure(format!("{}: {failure}", dir.display())))?;
+
+    ob_fs::write_atomic(
+        &file,
+        render(&View {
+            turn: true,
+            at,
+            ..held
+        })
+        .as_bytes(),
+    )
+    .map_err(|failure| Failure(format!("{}: {failure}", file.display())))
+}
+
 #[cfg(test)]
 mod tests {
+    use ob_cli::Env;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -177,29 +205,4 @@ mod tests {
         );
         assert_eq!(view(&env, "w"), "");
     }
-}
-/// Point `ws`'s view at a turn (`None`: the newest, which follows the live one), keeping its mode.
-pub(crate) fn show_turn(meta: &Path, ws: &str, at: Option<i64>) -> Result<(), String> {
-    let dir = meta.join("diff-view");
-    let file = dir.join(format!("{ws}.json"));
-    let held =
-        std::fs::read_to_string(&file).map_or_else(|_| View::default(), |raw| parse_view(&raw));
-    let at = at.map(Number::from);
-
-    if held.turn && held.at == at {
-        return Ok(());
-    }
-
-    std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
-
-    ob_fs::write_atomic(
-        &file,
-        render(&View {
-            turn: true,
-            at,
-            ..held
-        })
-        .as_bytes(),
-    )
-    .map_err(|failure| format!("{}: {failure}", file.display()))
 }

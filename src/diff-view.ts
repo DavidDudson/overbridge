@@ -4,8 +4,6 @@
  * `full`: the whole diff through difftastic or delta). The viewer's own keys (and
  * `overbridge diff --toggle`) flip them, and the turns panel pins a turn with `at`; each writes `<meta>/diff-view/<ws>.json`; the diff pane and an overlay open on that view.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
 
 type DiffScope = "branch" | "turn";
@@ -23,8 +21,6 @@ export interface DiffView {
 
 export const DEFAULT_VIEW: DiffView = { scope: "branch", mode: "focused", relaxed: false };
 
-const diffViewPath = (meta: string, ws: string) => join(meta, "diff-view", `${ws}.json`);
-
 /** The view a file holds; any field it does not hold validly keeps its default. */
 export function parseView(text: string): DiffView {
   try {
@@ -38,29 +34,6 @@ export function parseView(text: string): DiffView {
     return at === undefined ? view : { ...view, at };
   } catch {
     return { ...DEFAULT_VIEW };
-  }
-}
-
-export function readDiffView(meta: string, ws: string): DiffView | undefined {
-  try {
-    return parseView(readFileSync(diffViewPath(meta, ws), "utf8"));
-  } catch {
-    return undefined;
-  }
-}
-
-export function writeDiffView(meta: string, ws: string, view: DiffView) {
-  const file = diffViewPath(meta, ws);
-  const tmp = `${file}.${process.pid}.tmp`;
-
-  mkdirSync(join(meta, "diff-view"), { recursive: true });
-
-  try {
-    writeFileSync(tmp, JSON.stringify(view));
-    renameSync(tmp, file);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
   }
 }
 

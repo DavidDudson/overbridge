@@ -160,7 +160,7 @@ export interface RingTurn {
   files?: TurnFile[];
 }
 
-export interface TurnFile {
+interface TurnFile {
   repo: string;
   path: string;
   added: number;
