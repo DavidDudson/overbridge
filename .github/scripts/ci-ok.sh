@@ -20,7 +20,7 @@ gate_for() {
     test-macos) echo "$MACOS" ;;
     typecheck|build|test-*) echo "$TS" ;;
     lint-oxlint) echo "$TS" ;;
-    lint-skills|changes) echo true ;;
+    lint-skills|no-new-ts|changes) echo true ;;
     *) echo true ;;
   esac
 }
