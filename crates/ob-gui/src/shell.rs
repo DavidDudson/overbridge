@@ -163,7 +163,7 @@ impl Shell {
         Self {
             _list: list,
             started: launch.started,
-            diffs: Diffs::new(root.clone(), launch.theme.clone()),
+            diffs: Diffs::new(root, launch.theme.clone()),
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
