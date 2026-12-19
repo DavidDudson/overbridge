@@ -34,7 +34,7 @@ impl Loader {
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let body = daemon
             .get(&format!("/view/diff/{}", self.ws))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| hinted(&error))?;
         let view: ob_action::DiffView =
             serde_json::from_str(&body).map_err(|error| error.to_string())?;
         let mut files = Vec::new();
@@ -45,6 +45,11 @@ impl Loader {
         }
         Ok(files)
     }
+}
+
+/// An obd error with where to look when the action API is off, which is how a daemon without it answers.
+fn hinted(error: &impl std::fmt::Display) -> String {
+    format!("{error} (the diff comes from obd: is `actions.enabled` on in the root config?)")
 }
 
 const fn kind_of(action: PatchAction) -> PatchKind {
@@ -64,6 +69,8 @@ pub(crate) struct Diffs {
     folders: HashMap<String, Vec<PathBuf>>,
     /// Actions sent so far: part of each idempotency key.
     sent: u64,
+    /// Names this window among the ones that ran before it, so a reused pid does not repeat a key.
+    session: String,
 }
 
 impl Diffs {
@@ -75,6 +82,13 @@ impl Diffs {
             panes: HashMap::new(),
             folders: HashMap::new(),
             sent: 0,
+            session: format!(
+                "{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_nanos())
+            ),
         }
     }
 
@@ -152,14 +166,14 @@ impl Diffs {
             version: VERSION,
             action: id::DIFF_PATCH.to_owned(),
             args: serde_json::to_value(args).map_err(|error| error.to_string())?,
-            idempotency_key: format!("gui-{}-{}", std::process::id(), self.sent),
-            client_id: format!("gui-{}", std::process::id()),
+            idempotency_key: format!("gui-{}-{}", self.session, self.sent),
+            client_id: format!("gui-{}", self.session),
         };
         let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
         let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
         let reply = daemon
             .call_with("POST", "/v1/action", &body)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| hinted(&error))?;
         let reply: Reply = serde_json::from_str(&reply.body)
             .map_err(|_unparsed| format!("obd answered {}: {}", reply.status, reply.body.trim()))?;
         if reply.status != Status::Done {
