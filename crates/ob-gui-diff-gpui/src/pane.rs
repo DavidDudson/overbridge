@@ -32,6 +32,8 @@ pub struct DiffConfig {
     pub minimap_width: f32,
     /// Word-diff pairs kept between frames.
     pub span_cache: usize,
+    /// Milliseconds between reloads of the diff while follow mode is on.
+    pub follow_interval_ms: u64,
 }
 
 impl Default for DiffConfig {
@@ -44,6 +46,7 @@ impl Default for DiffConfig {
             bar_width: 3.0,
             minimap_width: 6.0,
             span_cache: 4096,
+            follow_interval_ms: 2000,
         }
     }
 }
@@ -52,6 +55,11 @@ impl Default for DiffConfig {
 fn rows_that_fit(pixels: u32, row_height: u16) -> usize {
     let rows = pixels.checked_div(u32::from(row_height)).unwrap_or(pixels);
     usize::try_from(rows).unwrap_or(usize::MAX).max(1)
+}
+
+/// The index in `new` of the first file that is not, as it is, in `old`.
+fn first_changed(old: &[FileDiff], new: &[FileDiff]) -> Option<usize> {
+    new.iter().position(|file| !old.contains(file))
 }
 
 /// Text as drawn: tabs become spaces and spaces do not collapse.
@@ -69,6 +77,7 @@ pub struct DiffPane {
     cache: SpanCache,
     rows: usize,
     effects: Vec<Effect>,
+    follow: bool,
 }
 
 impl DiffPane {
@@ -83,6 +92,7 @@ impl DiffPane {
             cache,
             rows: 1,
             effects: Vec::new(),
+            follow: false,
         }
     }
 
@@ -91,23 +101,51 @@ impl DiffPane {
         self.state = DiffState::new(files, self.state.mode());
     }
 
-    /// Shows a new diff after a change to the files, keeping the cursor on the file it was on when that file is
-    /// still in the diff.
-    pub fn refresh(&mut self, files: Vec<FileDiff>) {
+    /// Whether follow mode is on.
+    #[must_use]
+    pub const fn following(&self) -> bool {
+        self.follow
+    }
+
+    /// How long the shell waits between reloads while following.
+    #[must_use]
+    pub const fn follow_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.config.follow_interval_ms)
+    }
+
+    /// Shows a new diff after a change to the files. The cursor stays on the file it was on when that file is
+    /// still in the diff; in follow mode it moves to the first file that changed, when one did.
+    /// True when the diff differs from the one shown.
+    pub fn refresh(&mut self, files: Vec<FileDiff>) -> bool {
+        self.refresh_with(files, self.follow)
+    }
+
+    /// Like [`Self::refresh`] but the cursor never follows a change: for a reload the user's own action caused.
+    pub fn refresh_in_place(&mut self, files: Vec<FileDiff>) -> bool {
+        self.refresh_with(files, false)
+    }
+
+    fn refresh_with(&mut self, files: Vec<FileDiff>, follow: bool) -> bool {
+        if files.as_slice() == self.state.files() {
+            return false;
+        }
+        let changed = first_changed(self.state.files(), &files).filter(|_| follow);
         let path = self
             .state
             .current_file()
             .and_then(|index| self.state.files().get(index))
             .map(|file| file.path.clone());
         let current = self.state.current_file();
-        let index = path.and_then(|path| {
+        let kept = path.and_then(|path| {
             let stays = current.filter(|at| files.get(*at).is_some_and(|file| file.path == path));
             stays.or_else(|| files.iter().position(|file| file.path == path))
         });
+        let index = changed.or(kept);
         self.set_files(files);
         if let Some(index) = index {
             self.state.goto_file(index, self.rows);
         }
+        true
     }
 
     /// Scrolls the window by `rows` (negative is up), as a wheel does.
@@ -281,6 +319,9 @@ impl Pane<AnyElement> for DiffPane {
             return KeyOutcome::Ignored;
         };
         let effect = apply(&mut self.state, command, self.rows);
+        if effect == Effect::Follow {
+            self.follow = !self.follow;
+        }
         if effect != Effect::None {
             self.effects.push(effect);
         }
@@ -351,6 +392,34 @@ mod tests {
                 rows_that_fit(50, 0),
             ],
             [5, 5, 1, 50]
+        );
+    }
+
+    fn file(path: &str, line: &str) -> FileDiff {
+        ob_diff::parse_diff(&format!(
+            "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+{line}\n"
+        ))
+        .unwrap_or_default()
+        .remove(0)
+    }
+
+    #[test]
+    fn following_moves_to_the_changed_file_and_not_following_stays() {
+        let key = Key {
+            name: "f".to_owned(),
+            modifiers: ob_gui_api::Modifiers::NONE,
+        };
+        let before = vec![file("a.rs", "x"), file("b.rs", "y")];
+        let after = vec![file("a.rs", "x"), file("b.rs", "z")];
+        let mut pane = DiffPane::new(before.clone(), Theme::darcula(), DiffConfig::default());
+        pane.refresh(after.clone());
+        let stayed = pane.state().current_file();
+        pane.set_files(before);
+        pane.key(&key);
+        pane.refresh(after);
+        assert_eq!(
+            (stayed, pane.following(), pane.state().current_file()),
+            (Some(0), true, Some(1))
         );
     }
 

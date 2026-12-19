@@ -73,8 +73,11 @@ fn git(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
     }
 }
 
+/// The files of a diff and the repo folder each came from.
+pub(crate) type Loaded = (Vec<FileDiff>, Vec<PathBuf>);
+
 /// The files changed in every repo folder of `workspace`, and the folder each file came from.
-fn load(workspace: &Path) -> Result<(Vec<FileDiff>, Vec<PathBuf>), String> {
+pub(crate) fn load(workspace: &Path) -> Result<Loaded, String> {
     let mut files = Vec::new();
     let mut origins = Vec::new();
     for dir in repo_dirs(workspace) {
@@ -119,6 +122,21 @@ impl Diffs {
         Ok(pane)
     }
 
+    /// The folder that holds the repo folders of `workspace`.
+    pub(crate) fn folder(&self, workspace: &str) -> PathBuf {
+        self.root.join(workspace)
+    }
+
+    /// Shows a diff loaded by [`load`] off the UI thread; a pane that follows moves to the first file that
+    /// changed. True when the pane's diff changed.
+    pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
+        let (files, origins) = loaded;
+        self.origins.insert(workspace.to_owned(), origins);
+        self.panes
+            .get_mut(workspace)
+            .is_some_and(|pane| pane.refresh(files))
+    }
+
     /// The path on disk of file `file` of the pane of `workspace`.
     pub(crate) fn path_of(&self, workspace: &str, file: usize) -> Option<PathBuf> {
         let dir = self.origins.get(workspace)?.get(file)?;
@@ -145,7 +163,7 @@ impl Diffs {
         let (files, origins) = load(&self.root.join(workspace))?;
         self.origins.insert(workspace.to_owned(), origins);
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
-        pane.refresh(files);
+        pane.refresh_in_place(files);
         Ok(())
     }
 

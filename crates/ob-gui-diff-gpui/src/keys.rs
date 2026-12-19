@@ -43,6 +43,8 @@ pub enum Command {
     Patch(PatchAction),
     /// Open the file at the cursor's line in an editor.
     Open,
+    /// Turn follow mode on or off.
+    Follow,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -59,6 +61,8 @@ pub enum Effect {
         /// The one-hunk patch.
         patch: String,
     },
+    /// Follow mode was turned on or off: the shell starts or stops reloading the diff.
+    Follow,
     /// Open line `line` of `file` (a path inside the repo) in an editor.
     Open {
         /// Index of the file in the diff.
@@ -94,6 +98,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("v", false, false) => Command::Select,
         ("y", false, false) => Command::Copy,
         ("o", false, false) => Command::Open,
+        ("f", false, false) => Command::Follow,
         ("s", false, false) => Command::Patch(PatchAction::Stage),
         ("u", false, false) => Command::Patch(PatchAction::Unstage),
         ("r", false, true) => Command::Patch(PatchAction::Revert),
@@ -134,6 +139,7 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::Select => state.toggle_selection(),
         Command::Copy => return Effect::Copy(state.selected_text()),
+        Command::Follow => return Effect::Follow,
         Command::Open => {
             return state
                 .cursor_location()

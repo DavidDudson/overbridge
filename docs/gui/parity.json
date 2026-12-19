@@ -38,7 +38,7 @@
     "id": "diff",
     "surface": "Diff panel",
     "status": "partial",
-    "note": "Alt-D mounts the diff pane over git diff HEAD; hunk stage, revert, syntax highlighting and open-in-editor are not wired.",
+    "note": "Alt-D mounts the diff pane over git diff HEAD; s/u/Shift-r stage, unstage and revert the hunk, o opens the file in the editor, f follows changes; syntax highlighting is not built.",
     "blocking": false
   },
   {
