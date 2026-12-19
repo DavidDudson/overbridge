@@ -89,8 +89,7 @@ pub fn fit_tail(text: &str, width: usize) -> String {
     let mut kept: Vec<char> = Vec::new();
     let mut used = 0_usize;
 
-    // every earlier character is tried, as the TypeScript reduce does: a wide one that does not fit is skipped, a narrow one
-    // before it may still go in
+    // A wide character that does not fit is skipped; a narrower one before it may still fit.
     for letter in text.chars().rev() {
         let columns = char_width(letter);
 
@@ -119,12 +118,16 @@ pub fn strip_control(text: &str) -> String {
 
 /// Whether a character is a control character other than tab and newline, or a bidi or line-separator character that
 /// reorders or breaks a line.
+const BIDI_MARKS: [u32; 3] = [0x61c, 0x200e, 0x200f];
+const LINE_SEPARATORS: [u32; 2] = [0x2028, 0x2029];
+
 #[must_use]
 pub fn is_unsafe_code(letter: char) -> bool {
     let code = u32::from(letter);
 
     (is_control_code(code) && code != 0x09 && code != 0x0a)
-        || [0x61c, 0x200e, 0x200f, 0x2028, 0x2029].contains(&code)
+        || BIDI_MARKS.contains(&code)
+        || LINE_SEPARATORS.contains(&code)
         || (0x202a..=0x202e).contains(&code)
         || (0x2066..=0x2069).contains(&code)
 }
@@ -138,6 +141,7 @@ pub fn flat_line(text: &str) -> String {
     for letter in text.chars() {
         let code = u32::from(letter);
 
+        // C1 codes stay, as in src/term.ts `flatLine`.
         if code <= 0x1f || code == 0x7f {
             if !in_run {
                 out.push(' ');
@@ -149,7 +153,12 @@ pub fn flat_line(text: &str) -> String {
         }
     }
 
-    out.trim().to_owned()
+    out.trim_matches(is_js_space).to_owned()
+}
+
+/// The characters JavaScript `trim` strips (not U+0085, which Rust `trim` strips; U+FEFF too).
+fn is_js_space(letter: char) -> bool {
+    matches!(u32::from(letter), 0x09..=0x0d | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
 
 /// `1 noun` or `n nouns`.
