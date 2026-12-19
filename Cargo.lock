@@ -5569,6 +5569,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-worklist"
+version = "2.0.0"
+dependencies = [
+ "ob-proto",
+ "ob-termtext",
+ "pretty_assertions",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-ws"
 version = "2.0.0"
 dependencies = [
