@@ -9,6 +9,7 @@ mod entry;
 mod finished;
 mod footer;
 mod frame;
+mod gather;
 mod help;
 mod help_keys;
 mod input;
@@ -50,6 +51,7 @@ pub use prompt::{PromptStep, prompt_chunk, prompt_input};
 pub use plan::{KillStep, StartPlan, kill_step, parse_start};
 pub use lane::{Lane, lane_of, wants_you};
 pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
+pub use gather::{Decorated, Extras, Judge, Model, Readers, Source, StateRead, Upkeep, gather};
 pub use screen::{Faults, Paint, Screen, footer_to_draw};
 pub use sort::{SidebarSort, sort_entries};
 pub use text::{
