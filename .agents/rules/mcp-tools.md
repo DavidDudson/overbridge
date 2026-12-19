@@ -1,0 +1,47 @@
+---
+paths:
+  - "crates/ob-mcp/**"
+  - "proto/mcp-tools.json"
+  - "proto/native-tools.json"
+  - "proto/fixtures/mcp/**"
+  - "crates/ob-recommend/**"
+  - "crates/ob-localreview/**"
+  - "crates/ob-findings/**"
+  - "crates/ob-guard/src/native.rs"
+  - "plugin/skills/workspace/tools.md"
+  - "crates/ob-proto/**"
+  - "crates/ob-view/**"
+  - "crates/obd/src/view_run.rs"
+  - "crates/obd/src/gui_watch.rs"
+  - "crates/ob-testkit/**"
+  - "proto/**"
+  - "test/proto-records.test.ts"
+  - "test/gui-model.test.ts"
+  - "test/helpers/gui-samples.ts"
+---
+
+- Add an agent tool as a row in both `proto/mcp-tools.json` and `proto/native-tools.json`. Both are hand-edited and embedded; `crates/ob-mcp/tests/replay.rs` fails on drift.
+- Edit `proto/fixtures/mcp/*.json` by hand with the behaviour change. `replay.rs` requires equal replies in value and key order, so keep `src/json.rs` order-keeping; do not switch to `serde_json::Value`.
+- Serve a command in process only through `crates/ob-mcp/src/native.rs`: add the parse there and a golden check against the CLI. `OVERBRIDGE_MCP_NATIVE` lists the first words served in process. Error text stays the CLI's, so any error runs the child.
+- Make `ob mcp` the only MCP server. `rustMcpBin` in `src/scaffold.ts` must stay in step with `rustHookBin`.
+- An agent-only command has no CLI subcommand. Put it in a crate below `ob-mcp`'s layer, add an arm in `InProcess::run`, and record its golden before deleting any older implementation. Raise `ob-mcp`'s fan-out ceiling in `arch/arch.toml` only as far as the new dependency needs.
+- `comment-recommend` reads the zero-comments mode from the `<meta>/agent/<ws>.zero-comments` marker, not from config. Keep it so.
+- `local-review` writers keep the `localReview` key order `summary`, `at`, `heads`, `risks` and write through `ob_fs::update_json`.
+- `findings` stores `<meta>/findings/<safe ws>.jsonl` with folder 0700 and file 0600. Keep `src/findings.ts`'s reasons table in step with the `taxonomy` golden (`test/findings.test.ts` checks it).
+
+- Give every CLI command that agents call a row in both `proto/native-tools.json` and `proto/mcp-tools.json`. Mark `check` and `shell` as `staysShell`, and an unported command as `planned` with the reason.
+- Never expose a user-only command.
+- Set `scope` (`any`, `workspace`, `orchestrator`) to what the guard lets Bash do.
+- Regenerate `plugin/skills/workspace/tools.md` with `ob native-tools md`; a golden compares it.
+- Keep `config.schema.json` and the README in step with the root-only `native-tools` block (`mode`, `allow`).
+
+- Keep `ob-proto` I/O-free: serde and schemars only. New wire types go in it and in `schema::all()`; then run `OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto` to regenerate `proto/schemas/*.schema.json`.
+- Edit `proto/fixtures/**` by hand in the same PR as the behaviour change. Fixtures are frozen; inputs are synthetic.
+- Give every record struct an `extra` map for unnamed fields, and make string-union enums `open_enum!` with an `Unrecognized` variant, so an older reader never drops a newer writer's value.
+- Store durations and percentages as `serde_json::Number`, not `f64`.
+- Use `Doc<T>` for files written back so unchanged files serialize byte-identically.
+- Add a new history `kind` to the `records!` table in `history/mod.rs`. A new field goes in its struct.
+- GUI contract: Rust is the source. Adding a field keeps `SCHEMA_VERSION`; renaming, removing or retyping one bumps it in both languages.
+- A new GUI view is a builder and reader arm in `ob-view`, a name in obd's `view_run::SERVED`, and a fixture `proto/fixtures/gui/<schema>.<case>.json`. It needs no native-tools row.
+- Keep `crates/ob-testkit` a dev-dependency only.
+- A CLI command that agents call needs rows in `proto/native-tools.json` and `proto/mcp-tools.json`.

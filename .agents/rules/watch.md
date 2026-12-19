@@ -1,0 +1,61 @@
+---
+paths:
+  - "crates/ob-watch/**"
+  - "proto/fixtures/watch/**"
+  - "src/watch.ts"
+  - "src/watch-run.ts"
+  - "src/watch-trigger.ts"
+  - "src/watch-digest.ts"
+  - "src/ci-hold.ts"
+  - "src/nudge.ts"
+  - "src/nudge-run.ts"
+  - "src/main-red.ts"
+  - "src/block-pr*.ts"
+  - "crates/obd/src/watch_*.rs"
+  - "src/notif-probe.ts"
+  - "src/notif-state.ts"
+  - "src/watch-hints.ts"
+  - "src/prlist-*.ts"
+  - "src/pr-batch.ts"
+  - "src/gh-login.ts"
+  - "crates/obd/src/webhook*.rs"
+  - "proto/fixtures/webhook/**"
+  - "src/silence*.ts"
+  - "crates/ob-work/src/silence.rs"
+  - "crates/ob-work/src/prs_triage.rs"
+  - "src/pr-triage*.ts"
+  - "src/prlist-data.ts"
+  - "src/my-badges.ts"
+  - "crates/ob-stacks/**"
+  - "src/stack.ts"
+---
+
+- Keep the watch rules pure over injected facts. Put I/O in `watch-run.ts`, `nudge-run.ts`, `block-pr-run.ts` and the obd `watch_*.rs` files.
+- Change a rule and `proto/fixtures/watch/cases.json` together by hand. `crates/ob-watch/tests/golden.rs` replays it.
+- Mutate `State` in `claim_watch` and `take_single_flight` only inside the caller's `ob_fs::update_json`. Keep `State.watch_pid` so ticks stay single-flight.
+- Read PRs from the @prs list cache in a tick, never with a per-PR `gh` call.
+- Fire a trigger once per bot activity, head and thread count. A webhook never bypasses `triggersFor`.
+- Send a bot thread's text into a task digest, never a human's. Keep the digest on one line, since `typeInto` flattens.
+- Nudge by typing into an idle agent's pane. Never reopen or recreate a workspace to nudge.
+- Every layer of a stack belongs to the workspace that claims any layer.
+- Keep the `watch.nudge*` keys in step with `config.schema.json` and the README.
+- Keep the root `watch` block root-only.
+
+- Size every steady `gh` read for 20+ sessions on one 5,000-point GraphQL budget.
+- Refresh the `@prs` lists through the server (`POST /refresh/prlist/<kind>`) so the rate-limit pause applies.
+- Run the one-point probe before a full list read. Read in full only when the probe count changed or the rows are `FULL_MAX_AGE_MS` old.
+- Poll CI with `overbridge pr checks`, never `gh pr checks`. Keep skills on it.
+- Treat any unusable conditional-poll answer as a cue to run the plain path.
+- Keep the webhook receiver off by default and root-only. Take the secret from `secret-env` or `secret-command`, never from config.
+- Never import the receiver from the hook.
+- Keep `config.schema.json` and the README's Webhooks paragraph in step with `WEBHOOK_EVENTS`.
+
+- Keep `silenced.json` and `mentions.json` writes byte-identical between `src/silence.ts` and `silence.rs`. Keep each item's place.
+- Never overwrite a file you cannot parse.
+- Write `mentions.json` only from `silence refresh`. Record a scan the server tried and failed as failed.
+- Let silence mute badges only. It never stops a watch.
+- Keep `silence-*` goldens in `crates/ob-work/tests/golden/` in step with the rule.
+
+- Read gh-stack catalogs only through `ob-stacks`. An unreadable catalog is a `StackError` so a claim never fails open.
+- Widen a claim to every layer of its stack with `cover`.
+- Pick a branch's holder as the first workspace in name order whose claim overlaps.
