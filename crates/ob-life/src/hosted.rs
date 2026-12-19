@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
-use ob_frame::{Frame, FrameDecoder};
+use ob_pty::frame::{Frame, FrameDecoder};
 use serde_json::{Value, json};
 
 use crate::agent_invocation::{AgentInvocation, InvocationError, Vars};
@@ -333,7 +333,7 @@ mod tests {
         let golden: Value = serde_json::from_str(GOLDEN).unwrap();
         for case in golden["frames"].as_array().unwrap() {
             let input = unhex(case["input"].as_str().unwrap());
-            let (frames, used) = ob_frame::parse(&input);
+            let (frames, used) = ob_pty::frame::parse(&input);
             let got: Vec<Value> = frames
                 .iter()
                 .map(|item| json!({ "tag": item.tag, "payload": hex(item.payload) }))

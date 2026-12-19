@@ -18,7 +18,6 @@ ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
-ob-frame = { path = "../ob-frame" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }

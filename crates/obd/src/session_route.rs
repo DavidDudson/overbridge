@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 pub const PREFIX: &str = "/session";
 
-pub use ob_frame::{TAG_EXIT, TAG_OUTPUT};
+pub use ob_pty::frame::{TAG_EXIT, TAG_OUTPUT};
 
 /// The largest request body: a spawn spec, or one paste of keystrokes.
 pub const BODY_MAX: usize = 1 << 20;
@@ -75,7 +75,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
 /// One frame of the attach stream.
 #[must_use]
 pub fn frame(tag: u8, payload: &[u8]) -> Bytes {
-    Bytes::from(ob_frame::encode(tag, payload))
+    Bytes::from(ob_pty::frame::encode(tag, payload))
 }
 
 #[must_use]

@@ -7,7 +7,10 @@ use serde_json::Value;
 /// Scrollback kept per session when the config says nothing: the screen a late client replays.
 pub const DEFAULT_SCROLLBACK: usize = 1 << 20;
 
-/// The scrollback in bytes from the parsed root layers (`pty.scrollback-kib`), or the default when it is unset.
+/// Most scrollback a session keeps: half of what a frame decoder accepts, so the replay and the modes after it always fit one frame.
+const MAX_SCROLLBACK: usize = ob_frame::DEFAULT_MAX_PAYLOAD / 2;
+
+/// The scrollback in bytes from the parsed root layers (`pty.scrollback-kib`), or the default when it is unset; never over the most one replay frame carries.
 #[must_use]
 pub fn scrollback_bytes(layers: &Value) -> usize {
     layers
@@ -16,7 +19,7 @@ pub fn scrollback_bytes(layers: &Value) -> usize {
         .and_then(Value::as_u64)
         .and_then(|kib| kib.checked_mul(1024))
         .and_then(|bytes| usize::try_from(bytes).ok())
-        .unwrap_or(DEFAULT_SCROLLBACK)
+        .map_or(DEFAULT_SCROLLBACK, |bytes| bytes.min(MAX_SCROLLBACK))
 }
 
 /// The scrollback from `<root>/config.yml`; a missing or unreadable file means the default.
@@ -37,6 +40,7 @@ mod tests {
     #[rstest]
     #[case::unset(json!({}), 1_048_576)]
     #[case::set(json!({ "pty": { "scrollbackKib": 64 } }), 65_536)]
+    #[case::over_a_frame(json!({ "pty": { "scrollbackKib": 1_000_000 } }), 8_388_608)]
     #[case::block_without_key(json!({ "pty": {} }), 1_048_576)]
     #[case::not_a_number(json!({ "pty": { "scrollbackKib": "big" } }), 1_048_576)]
     fn the_config_sets_the_scrollback_cap(#[case] layers: Value, #[case] want: usize) {
