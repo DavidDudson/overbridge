@@ -576,36 +576,36 @@ Legend: **Rust+fb** = `ob` serves it and the TS arm answers only what the route 
 | 1 | `app` | Rust+fb (`WORK`) | `app/mod.rs` falls back on 8 inputs (flags, no repo, unreadable config) | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
 | 2 | `sidebar` | Bun pane | the terminal sidebar | port4-sidebar-decision |
 | 3 | `widths` | Rust+fb (`WORK`) | `OVERBRIDGE_RENDER_STATS` meter and extra args | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
-| 4 | `diff` | Rust+fb (`WORK`) | `diff_show` leaves some views to TS | #900, gh-overbridge-900 |
-| 5 | `diff focus` | Rust+fb | usage and root failures | #900, gh-overbridge-900 |
-| 6 | `diff panel` | Rust+fb | `Plan::Fallback` and usage | #900, gh-overbridge-900 |
-| 7 | `diff open` | Rust+fb | unknown flag, no opener | #900, gh-overbridge-900 |
+| 4 | `diff` | Rust+fb (`WORK`) | `diff_show` leaves some views to TS | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
+| 5 | `diff focus` | Rust+fb | usage and root failures | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
+| 6 | `diff panel` | Rust+fb | `Plan::Fallback` and usage | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
+| 7 | `diff open` | Rust+fb | unknown flag, no opener | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 8 | `turns` | Bun pane | no route | port4-turns-perf-review |
-| 9 | `diff pane` | Rust+fb | viewer falls back on usage and root | #900, gh-overbridge-900 |
-| 10 | `diff viewer` | Rust+fb | same as `diff pane` | #900, gh-overbridge-900 |
+| 9 | `diff pane` | Rust+fb | viewer falls back on usage and root | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
+| 10 | `diff viewer` | Rust+fb | same as `diff pane` | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 11 | `inbox` | TS | no route | [#1391](https://github.com/DavidDudson/overbridge/issues/1391) |
-| 12 | `perf` | Bun pane, kept (#904) | the Stats pane | port4-turns-perf-review |
-| 13 | `requests` | Bun pane | the @requests tab (`request` is row 25) | #807, #1064 |
-| 14 | `explore` | Rust+fb for `explore sync`; Bun pane for bare, `panel`, `shell` | the pane renderer and the sync fallback | #807, #1064 |
-| 15 | `worklist` | `worklist show` (`PORTED`) and `refresh` (`CLIENTS`) Rust; bare is a Bun pane | the pane, and `viaOb` for `overbridge worklist refresh` from the pane | #807, #1064 |
-| 16 | `prs` / `reviews` | `refresh` (`CLIENTS`), `triage`, `act` (`WORK`) Rust; bare is a Bun pane | the pane and `viaOb` | #807, #1064 |
+| 12 | `perf` | Bun pane, kept ([#904 Bun pane keep list](https://github.com/DavidDudson/overbridge/issues/904)) | the Stats pane | port4-turns-perf-review |
+| 13 | `requests` | Bun pane | the @requests tab (`request` is row 24) | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
+| 14 | `explore` | Rust+fb for `explore sync`; Bun pane for bare, `panel`, `shell` | the pane renderer and the sync fallback | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
+| 15 | `worklist` | `worklist show` (`PORTED`) and `refresh` (`CLIENTS`) Rust; bare is a Bun pane | the pane, and `viaOb` for `overbridge worklist refresh` from the pane | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
+| 16 | `prs` / `reviews` | `refresh` (`CLIENTS`), `triage`, `act` (`WORK`) Rust; bare is a Bun pane | the pane and `viaOb` | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
 | 17 | `agent-spawn-spec` | TS | `obd` runs it as a 30 s child (`spawn_run.rs`) | [#1391](https://github.com/DavidDudson/overbridge/issues/1391) |
-| 18 | `top` | `top press` (`LIFE`), `top refresh` (`CLIENTS`) Rust; bare is a Bun pane; `top sweep` is TS | the pane, `sweepWithServer` (`src/merge-sweep.ts`) and `viaOb` | #807, #1064; `top sweep`: [#1391](https://github.com/DavidDudson/overbridge/issues/1391) |
-| 19 | `local-review-pane` | Bun pane, kept (#904) | the review pane | port4-turns-perf-review |
+| 18 | `top` | `top press` (`LIFE`), `top refresh` (`CLIENTS`) Rust; bare is a Bun pane; `top sweep` is TS | the pane, `sweepWithServer` (`src/merge-sweep.ts`) and `viaOb` | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064); `top sweep`: [#1391](https://github.com/DavidDudson/overbridge/issues/1391) |
+| 19 | `local-review-pane` | Bun pane, kept ([#904 Bun pane keep list](https://github.com/DavidDudson/overbridge/issues/904)) | the review pane | port4-turns-perf-review |
 | 20 | `status` | Rust+fb (`PORTED`) | unknown flag or unreadable state returns `Fallback` | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
-| 21 | `ahead` | Rust+fb (`WORK`) | bad args or unreadable state | #803 |
-| 22 | `phase` | Rust+fb (`WORK`) | no workspace, bad args, `plan` (clears local facts), write failure | #803 |
+| 21 | `ahead` | Rust+fb (`WORK`) | bad args or unreadable state | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803) |
+| 22 | `phase` | Rust+fb (`WORK`) | no workspace, bad args, `plan` (clears local facts), write failure | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803) |
 | 23 | `gui` | TS | `gui-cmd` | port4-gui-admin-up-claude |
 | 24 | `request` | Rust+fb (`REQUEST`) | config unreadable, `parse_submit` shapes Node's `parseArgs` words differently | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
-| 25 | `review` | `status`, `show`, `toggle`, `hold`, `mark`, `post`, `approve` Rust+fb; `plan`, `coderabbit`, `aggregate`, `outcome`, `dismiss`, `stats` TS | review-cmd.ts and its runners | #803 |
-| 26 | `gh` | Rust+fb (`WORK`) | usage error, unreadable claim, GitHub unreachable | #803, port3-server-lifecycle |
+| 25 | `review` | `status`, `show`, `toggle`, `hold`, `mark`, `post`, `approve` Rust+fb; `plan`, `coderabbit`, `aggregate`, `outcome`, `dismiss`, `stats` TS | review-cmd.ts and its runners | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803) |
+| 26 | `gh` | Rust+fb (`WORK`) | usage error, unreadable claim, GitHub unreachable | [#803 port item, PR and ship commands](https://github.com/DavidDudson/overbridge/issues/803), port3-server-lifecycle |
 | 27 | `up` | TS | tmux session launch | port4-gui-admin-up-claude |
-| 28 | `watch` | `ls`, `rm`, `toggle` Rust (`DAEMON`, no fallback); `tick`, `wake` TS | `watch-cmd.ts`; bare `watch` forwards to `ob watch ls` | #806 |
+| 28 | `watch` | `ls`, `rm`, `toggle` Rust (`DAEMON`, no fallback); `tick`, `wake` TS | `watch-cmd.ts`; bare `watch` forwards to `ob watch ls` | [#806 port server, watch and obd-owned commands](https://github.com/DavidDudson/overbridge/issues/806) |
 | 29 | `claude` | TS | agent launch | port4-gui-admin-up-claude |
-| 30 | `shell` | Rust+fb (`CLIENTS`) | root or config unreadable, flags TS words | #805 |
-| 31 | `check` | Rust+fb (`CLIENTS`) | `Stop::Fallback` (config, queue, modes) | #805 |
+| 30 | `shell` | Rust+fb (`CLIENTS`) | root or config unreadable, flags TS words | [#805 port the check queue client, native-tools, guard and mcp](https://github.com/DavidDudson/overbridge/issues/805) |
+| 31 | `check` | Rust+fb (`CLIENTS`) | `Stop::Fallback` (config, queue, modes) | [#805 port the check queue client, native-tools, guard and mcp](https://github.com/DavidDudson/overbridge/issues/805) |
 | 32 | `admin` | TS | `admin-cmd.ts` | port4-gui-admin-up-claude |
 
-(The dispatch table lists `prs` and `reviews` under one handler, so the 31 arms of the request are 32 rows here.)
+(`COMMANDS` has 33 keys: the 31 arms named in the audit, with `prs` and `reviews` counted as two keys that share a handler. Row 16 covers both, so the table has 32 rows.)
 
-Outside `COMMANDS`: `src/cli.ts` (`hook`, `git-hook`) and the library modules (about 330 files) that the arms above import; `strict knip` reports no unused file or export. `OVERBRIDGE_TS` stays until the rows above reach "no fallback" and the `overbridge` entry on `PATH` is `ob`.
+Outside `COMMANDS`: `src/cli.ts` (`hook`, `git-hook`) and the library modules (359 `src/**/*.ts` files in all) that the arms above import; `strict knip` reports no unused file or export. `OVERBRIDGE_TS` stays until the rows above reach "no fallback" and the `overbridge` entry on `PATH` is `ob`.
