@@ -15,8 +15,8 @@ use crate::node_args::parse;
 use crate::{Exit, Io};
 
 /// How long a held lock is waited for, and how old it must be to be taken over.
-const LOCK_WAIT: Duration = Duration::from_millis(2_000);
-const LOCK_STALE: Duration = Duration::from_millis(5_000);
+pub(crate) const LOCK_WAIT: Duration = Duration::from_millis(2_000);
+pub(crate) const LOCK_STALE: Duration = Duration::from_millis(5_000);
 /// How long to sleep between tries.
 const LOCK_RETRY: Duration = Duration::from_millis(10);
 
@@ -75,7 +75,7 @@ fn pause(time: Duration) {
 }
 
 /// Take the lock folder, waiting up to `wait`; a lock older than `stale` is removed first.
-fn acquire(lock: &Path, wait: Duration, stale: Duration) -> bool {
+pub(crate) fn acquire(lock: &Path, wait: Duration, stale: Duration) -> bool {
     let deadline = Instant::now().checked_add(wait);
 
     loop {
@@ -201,6 +201,10 @@ mod tests {
             self.0.borrow_mut().push(ws.to_owned());
 
             self.1.clone()
+        }
+
+        fn open(&self, env: &Env, ws: &str) -> Result<(), String> {
+            self.show(env, ws)
         }
     }
 

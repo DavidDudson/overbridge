@@ -9,7 +9,10 @@ use serde_json::Value;
 
 /// Opens the viewer over a tab; the error is what TypeScript says after `overbridge: `.
 pub(crate) trait Overlay {
+    /// Open the viewer unless one follows `diff-focus` already (an open one, or the turn scope).
     fn show(&self, env: &Env, ws: &str) -> Result<(), String>;
+    /// Open the viewer as an overlay whatever is open.
+    fn open(&self, env: &Env, ws: &str) -> Result<(), String>;
 }
 
 /// The title of the viewer's pane.
@@ -59,7 +62,7 @@ fn terminal_dir(env: &Env, ws: &str) -> PathBuf {
 }
 
 /// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
-fn own_command() -> Vec<String> {
+pub(crate) fn own_command() -> Vec<String> {
     std::env::var("OVERBRIDGE_SELF")
         .ok()
         .filter(|own| !own.is_empty())
@@ -79,37 +82,47 @@ fn own_command() -> Vec<String> {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Tmux;
 
+/// The tmux client of this session; None outside tmux.
+pub(crate) fn client() -> Option<tmux::Client<exec::System>> {
+    let var = |name: &str| std::env::var(name).ok();
+
+    var("TMUX")?;
+
+    Some(tmux::Client::new(
+        exec::System::default(),
+        tmux::Options {
+            session: var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned()),
+            in_session: true,
+            own_pane: var("TMUX_PANE"),
+            conf: None,
+        },
+    ))
+}
+
 impl Overlay for Tmux {
     fn show(&self, env: &Env, ws: &str) -> Result<(), String> {
-        let var = |name: &str| std::env::var(name).ok();
-        let client = var("TMUX").map(|_| {
-            tmux::Client::new(
-                exec::System::default(),
-                tmux::Options {
-                    session: var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned()),
-                    in_session: true,
-                    own_pane: var("TMUX_PANE"),
-                    conf: None,
-                },
-            )
+        let open = client().is_some_and(|client| {
+            client
+                .list_panes()
+                .iter()
+                .any(|pane| !pane.exited && pane.tab == ws && pane.title == title(ws))
         });
-        let panes = client
-            .as_ref()
-            .map_or_else(Vec::new, tmux::Client::list_panes);
-        let open = panes
-            .iter()
-            .any(|pane| !pane.exited && pane.tab == ws && pane.title == title(ws));
 
         if open || turn_scope(&env.meta(), ws) {
             return Ok(());
         }
+
+        self.open(env, ws)
+    }
+
+    fn open(&self, env: &Env, ws: &str) -> Result<(), String> {
         let mut command = own_command();
 
         command.extend(["diff", "viewer", "--ws", ws].map(str::to_owned));
 
-        let opened = client.is_some_and(|client| {
+        let opened = client().is_some_and(|client| {
             client.new_pane(&NewPane {
-                anchor: anchor(client.own_pane_id(), &panes, ws),
+                anchor: anchor(client.own_pane_id(), &client.list_panes(), ws),
                 direction: Direction::Right,
                 title: title(ws),
                 cwd: terminal_dir(env, ws).to_string_lossy().into_owned(),

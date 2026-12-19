@@ -1,12 +1,10 @@
-import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
-import { diff, openDiffOverlay, showDiffPanel } from "./panes";
-import { targetFromFlags } from "./diff-panel";
+import { diff, openDiffOverlay } from "./panes";
 import { sidebar } from "./sidebar";
 import { sweepWithServer } from "./merge-sweep";
 import { perfPane } from "./perf-run";
@@ -287,7 +285,7 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
 /** The words after `overbridge diff` that name another entry point; any other word is for `diff` itself. */
-const DIFF_SUBS = ["pane", "viewer", "panel"];
+const DIFF_SUBS = ["pane", "viewer"];
 
 const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
@@ -366,38 +364,6 @@ async function runDiff({ rest, ws }: Ctx): Promise<number> {
 
     if (err) throw new OverbridgeError(err);
   } else diffShow(name, values, full, keep);
-
-  return 0;
-}
-
-async function runDiffPanel({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, edit: { type: "string" as const }, path: { type: "string" as const }, "turn-at": { type: "string" as const } });
-  const usage = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel close [--ws name]";
-  const name = cmd.requireWs(values.ws);
-  const turnAt = values["turn-at"] === undefined ? undefined : Number(values["turn-at"]);
-  const { updatePanel } = await import("./diff-panel");
-
-  if (positionals[0] === "close" && positionals.length === 1) {
-    updatePanel(metaDir(), name, { kind: "close" });
-
-    return 0;
-  }
-
-  if (positionals[0] !== "toggle" || positionals.length !== 1 || (turnAt !== undefined && !Number.isFinite(turnAt))) throw new OverbridgeError(usage);
-
-  const target = targetFromFlags({ edit: values.edit, path: values.path === undefined ? undefined : resolve(values.path), turnAt });
-
-  if (!target) throw new OverbridgeError(usage);
-
-  if (updatePanel(metaDir(), name, { kind: "toggle", target, now: Date.now() }).open) {
-    const err = showDiffPanel(name);
-
-    // a panel that could not be shown must not stay open: the next press would close it unseen
-    if (err) {
-      updatePanel(metaDir(), name, { kind: "close" });
-      throw new OverbridgeError(err);
-    }
-  }
 
   return 0;
 }
@@ -675,7 +641,6 @@ type Handler = (ctx: Ctx) => Promise<number> | number;
 const COMMANDS = new Map<string | undefined, Handler>([
   ["sidebar", runSidebar],
   ["diff", runDiff],
-  ["diff panel", runDiffPanel],
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
   ["perf", runPerf],

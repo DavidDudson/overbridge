@@ -204,9 +204,11 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             decorators::run(env, &decorators_run::Host::system(), rest, io)
         }
         ["diff", "focus", rest @ ..] => diff::run(env, &diff_overlay::Tmux, rest, io),
-        ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest),
+        ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest, io),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
-        ["diff", "panel", rest @ ..] => diff_panel::run(env, &diff_panel::Tmux, rest, io),
+        ["diff", "panel", rest @ ..] => {
+            diff_panel::run(env, &diff_panel::Tmux, &diff_overlay::Tmux, rest, io)
+        }
         ["diff", "pane", rest @ ..] => {
             viewer::run(env, &diff_git::Proc, viewer::Mode::Pane, rest, io)
         }
