@@ -42,7 +42,7 @@ pub trait Talk: Send {
     ///
     /// # Errors
     /// [`ClientError::Exited`] when the server is gone.
-    fn diagnostics(
+    fn published(
         &mut self,
         _uri: &str,
         _since: Instant,
@@ -92,7 +92,7 @@ impl Talk for Client {
     fn tell(&mut self, method: &str, params: &Value) -> Result<(), ClientError> {
         Self::notify(self, method, params)
     }
-    fn diagnostics(
+    fn published(
         &mut self,
         uri: &str,
         since: Instant,
@@ -284,17 +284,11 @@ impl<Sp: Spawner> Host<Sp> {
     /// `{"items": [...], "ageMs": n}`: `ageMs` is how long ago the server published the list, so a caller can tell a fresh answer
     /// from the last one. Waits at most `wait` for a list published after this call; a server that never published one for the file
     /// is [`Answer::Failed`].
-    pub fn diagnostics(
-        &mut self,
-        key: &Key,
-        doc: &Doc,
-        wait: Duration,
-        now: Duration,
-    ) -> Answer {
+    pub fn diagnostics(&mut self, key: &Key, doc: &Doc, wait: Duration, now: Duration) -> Answer {
         let since = Instant::now();
 
         self.serve(key, Some(doc), now, |server| {
-            match server.diagnostics(&doc.uri, since, wait)? {
+            match server.published(&doc.uri, since, wait)? {
                 Some(report) => Ok(json!({
                     "items": report.items,
                     "ageMs": u64::try_from(report.age.as_millis()).unwrap_or(u64::MAX),
@@ -664,7 +658,7 @@ mod tests {
             self.0.record(method);
             Ok(())
         }
-        fn diagnostics(
+        fn published(
             &mut self,
             _: &str,
             _: Instant,

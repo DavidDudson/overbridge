@@ -54,7 +54,7 @@ struct Published {
 }
 
 /// The diagnostics a server last published for one file, and how long ago.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     /// The LSP diagnostic objects.
     pub items: Vec<Value>,
@@ -251,10 +251,10 @@ impl Client {
     ) -> Result<Option<Report>, ClientError> {
         let until = deadline_from(Instant::now(), wait);
 
-        while !self
+        while self
             .diagnostics
             .get(uri)
-            .is_some_and(|published| published.at >= since)
+            .is_none_or(|published| published.at < since)
         {
             let remaining = until.saturating_duration_since(Instant::now());
 
