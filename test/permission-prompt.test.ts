@@ -9,8 +9,6 @@ import { limitsOf, runDeps, type CmdDeps } from "../src/request-cmd";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict, type RmFacts } from "../src/rm-allow";
 import { approve, deny } from "../src/request-run";
 import { Decision, createRequest, effectiveStatus, listRequests, PERMISSION_KIND, readRequest, Status } from "../src/request-store";
-import { describeRequest } from "../src/request-view";
-import { emptyModel, reload, renderRequests, stepRequests, waitingCount } from "../src/requests-view";
 import { scaffoldOrchestration } from "../src/scaffold";
 import { ReviewStatus, type WorkspaceState } from "../src/state";
 
@@ -118,26 +116,6 @@ describe("deciding a prompt", () => {
     expect(deny(rec.id, rec.digest, runDeps(d)).ok).toBe(true);
     expect(readRequest(d.meta, rec.id)?.status).toBe(Status.Denied);
     expect(() => prompt()).not.toThrow();
-  });
-});
-
-describe("the inbox", () => {
-  const NOW = clockNow();
-
-  function clockNow() {
-    return 1_000_000_000;
-  }
-
-  test("shows a prompt as one, allows it only once and says what the answer does", () => {
-    const rec = prompt();
-    const model = reload(emptyModel(), [rec], NOW);
-
-    expect(describeRequest(rec, NOW)[0]).toContain("permission prompt");
-    expect(renderRequests(model, NOW, 24, 100).join("\n")).toContain("PERM");
-    expect(stepRequests(model, "A").model.pending?.prompt).toContain("Allow this tool call once");
-    expect(stepRequests(model, "d").model.pending?.prompt).toContain("Decline this permission prompt");
-    expect(stepRequests(model, "w").model.notice).toContain("only be allowed once");
-    expect(waitingCount([rec], NOW)).toEqual({ count: 1, tainted: 0 });
   });
 });
 

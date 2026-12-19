@@ -237,7 +237,7 @@ fn parse_finished(raw: &Map<String, Value>) -> Option<Finished> {
 }
 
 /// A request from its parsed file: every field checked, and the digest must still match what the file says it authorises.
-fn parse_record(raw: &Value) -> Option<Record> {
+pub(crate) fn parse_record(raw: &Value) -> Option<Record> {
     let raw = raw.as_object()?;
 
     let record = fields_of(raw)?;
