@@ -171,14 +171,17 @@ fn stream_attach(host: &Host, who: &Viewer, stream: &mut UnixStream) -> io::Resu
         Ok(session) => session,
         Err(err) => return reply(stream, &failure(&err)),
     };
-    if who.mode == Mode::Control
-        && let Err(err) = session.claim(&who.client, who.take)
-    {
-        return reply(stream, &failure(&err));
-    }
+    let token = if who.mode == Mode::Control {
+        match session.claim(&who.client, who.take) {
+            Ok(token) => Some(token),
+            Err(err) => return reply(stream, &failure(&err)),
+        }
+    } else {
+        None
+    };
     let result = stream_events(&session, stream);
-    if who.mode == Mode::Control {
-        session.release(&who.client);
+    if let Some(token) = token {
+        session.release(&who.client, token);
     }
 
     result

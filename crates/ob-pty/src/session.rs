@@ -37,7 +37,9 @@ struct Inner {
     clients: Vec<SyncSender<Event>>,
     exit: Option<ExitInfo>,
     /// The one client whose input and size count; the empty id is a client that names none (the HTTP routes).
-    controller: Option<String>,
+    controller: Option<(String, u64)>,
+    /// Counts claims, so a stream that ended after its client claimed again cannot release the newer claim.
+    claims: u64,
 }
 
 /// A running or ended terminal session.
@@ -83,6 +85,7 @@ impl Session {
                 clients: Vec::new(),
                 exit: None,
                 controller: None,
+                claims: 0,
             }),
             writer: Mutex::new(spawned.writer),
             control: Mutex::new(spawned.control),
@@ -173,29 +176,32 @@ impl Session {
     }
 
     /// Make `client` the controller: the only one whose input and size reach the child. Claiming what it already holds is a
-    /// no-op; another client's hold is refused unless `take`, which is the explicit way to take control over.
+    /// refreshed; another client's hold is refused unless `take`, which is the explicit way to take control over. The token it
+    /// returns is what [`Session::release`] needs.
     ///
     /// # Errors
     ///
     /// [`Failure::Controlled`] when another client holds control and `take` is false.
-    pub fn claim(&self, client: &str, take: bool) -> Result<(), Failure> {
+    pub fn claim(&self, client: &str, take: bool) -> Result<u64, Failure> {
         let mut inner = lock(&self.inner);
-        if let Some(holder) = inner.controller.as_deref()
+        if let Some((holder, _)) = inner.controller.as_ref()
             && holder != client
             && !take
         {
-            return Err(Failure::Controlled(holder.to_owned()));
+            return Err(Failure::Controlled(holder.clone()));
         }
-        inner.controller = Some(client.to_owned());
+        inner.claims = inner.claims.saturating_add(1);
+        let token = inner.claims;
+        inner.controller = Some((client.to_owned(), token));
         drop(inner);
 
-        Ok(())
+        Ok(token)
     }
 
-    /// Give control up, when `client` holds it; the next claim or unowned write takes it.
-    pub fn release(&self, client: &str) {
+    /// Give control up, when `client` still holds the claim `token` named; the next claim or unowned write takes it.
+    pub fn release(&self, client: &str, token: u64) {
         let mut inner = lock(&self.inner);
-        if inner.controller.as_deref() == Some(client) {
+        if inner.controller.as_ref().is_some_and(|(holder, held)| holder == client && *held == token) {
             inner.controller = None;
         }
     }
@@ -203,13 +209,13 @@ impl Session {
     /// Who holds control, none while nobody does.
     #[must_use]
     pub fn controller(&self) -> Option<String> {
-        lock(&self.inner).controller.clone()
+        lock(&self.inner).controller.as_ref().map(|(client, _)| client.clone())
     }
 
     /// Whether `client` may drive the child: always while nobody holds control, else only the holder.
     fn allowed(&self, client: &str) -> Result<(), Failure> {
-        match lock(&self.inner).controller.as_deref() {
-            Some(holder) if holder != client => Err(Failure::Controlled(holder.to_owned())),
+        match lock(&self.inner).controller.as_ref() {
+            Some((holder, _)) if holder != client => Err(Failure::Controlled(holder.clone())),
             _ => Ok(()),
         }
     }

@@ -290,15 +290,17 @@ fn only_the_controller_drives_the_child_and_a_viewer_is_refused() {
 fn control_changes_hands_only_on_a_release_or_an_explicit_take() {
     let pty = FakePty::default();
     let session = start(&pty).expect("starts");
-    session.claim("gui", false).expect("first claim");
+    let first = session.claim("gui", false).expect("first claim");
 
     assert!(matches!(session.claim("tui", false), Err(error::Failure::Controlled(_))), "no silent steal");
-    session.claim("gui", false).expect("holding it again is fine");
-    session.claim("tui", true).expect("an explicit take");
+    let again = session.claim("gui", false).expect("holding it again is fine");
+    session.release("gui", first);
+    assert_eq!(session.controller().as_deref(), Some("gui"), "an old stream's release leaves the newer claim");
+    let taken = session.claim("tui", true).expect("an explicit take");
     assert_eq!(session.controller().as_deref(), Some("tui"));
-    session.release("gui");
+    session.release("gui", again);
     assert_eq!(session.controller().as_deref(), Some("tui"), "a non-holder cannot release");
-    session.release("tui");
+    session.release("tui", taken);
     assert_eq!(session.controller(), None);
     session.write(b"x").expect("with nobody in control an unowned write goes through");
 }
