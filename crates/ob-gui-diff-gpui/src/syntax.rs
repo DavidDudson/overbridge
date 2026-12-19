@@ -45,7 +45,8 @@ fn config(
     highlights: &str,
     injections: &str,
 ) -> Option<HighlightConfiguration> {
-    let mut config = HighlightConfiguration::new(language, name, highlights, injections, "").ok()?;
+    let mut config =
+        HighlightConfiguration::new(language, name, highlights, injections, "").ok()?;
     let names: Vec<&str> = CLASSES.iter().map(|(name, _)| *name).collect();
     config.configure(&names);
     Some(config)
@@ -265,7 +266,10 @@ mod tests {
         );
         let tokens: Vec<Token> = added.iter().map(|colour| colour.token).collect();
         assert_eq!(
-            (tokens.contains(&Token::SyntaxString), tokens.last().copied()),
+            (
+                tokens.contains(&Token::SyntaxString),
+                tokens.last().copied()
+            ),
             (true, Some(Token::SyntaxComment))
         );
     }

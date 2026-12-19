@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AsyncApp, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
-    Task, WeakEntity, Window, div, px, rgb,
+    AnyElement, App, AsyncApp, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent,
+    Render, ScrollHandle, Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
@@ -310,9 +310,11 @@ impl Shell {
 
     /// Alt-D: show or hide the diff of the focused tab.
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let editing = self.controller.workspaces().focused().is_some_and(|workspace| {
-            self.diff_return.contains(workspace)
-        });
+        let editing = self
+            .controller
+            .workspaces()
+            .focused()
+            .is_some_and(|workspace| self.diff_return.contains(workspace));
         if editing {
             return;
         }

@@ -218,8 +218,20 @@ fn pair(
         };
     };
     let (old_spans, new_spans) = cache.pair(&old.text, &new.text);
-    let left = styled(files, id, sides.0, |line| cut(&line.text, old_spans), syntax);
-    let right = styled(files, id, sides.1, |line| cut(&line.text, new_spans), syntax);
+    let left = styled(
+        files,
+        id,
+        sides.0,
+        |line| cut(&line.text, old_spans),
+        syntax,
+    );
+    let right = styled(
+        files,
+        id,
+        sides.1,
+        |line| cut(&line.text, new_spans),
+        syntax,
+    );
     RowView::Split { left, right }
 }
 

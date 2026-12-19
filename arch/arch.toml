@@ -104,7 +104,7 @@ ob-checkq = 5
 ob-sweep = 4
 ob-view = 4
 ob-gui-diff-gpui = 4
-ob-gui = 8           # +ob-gui-views (the panes it hosts) and ob-section (the `gui-views` section it reads); +ob-terminal and ob-terminal-gpui: the shell and Helix terminal panes; +ob-diff and ob-gui-diff-gpui: the diff pane
+ob-gui = 9           # +ob-gui-views (the panes it hosts) and ob-section (the `gui-views` section it reads); +ob-terminal and ob-terminal-gpui: the shell and Helix terminal panes; +ob-diff and ob-gui-diff-gpui: the diff pane; +ob-gui-diff: the hunk patch actions it applies
 ob-gui-views = 4     # +ob-section and ob-units: the `gui-views` config section (docs/config-sections.md)
 ob-hook = 11
 obd = 23             # +ob-lsp: the language server host
@@ -168,7 +168,7 @@ ob-config = 46
 ob-diff = 43
 ob-diffview = 20
 ob-gui-diff = 84
-ob-gui-diff-gpui = 20
+ob-gui-diff-gpui = 25
 ob-fs = 36
 ob-request-policy = 9
 ob-request-cmd = 3
@@ -275,7 +275,7 @@ ob-cli = 1
 ob-gh = 43
 ob-testkit = 2
 obd = 19       # +lsp_run::resolve, which refuses with an HTTP status and words
-ob-gui = 5     # the diff and terminal panes (diffs.rs, terminals.rs) refuse with words; typing them is a follow-up
+ob-gui = 7     # the diff and terminal panes (diffs.rs, terminals.rs) refuse with words; typing them is a follow-up
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
