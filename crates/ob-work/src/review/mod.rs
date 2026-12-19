@@ -18,6 +18,9 @@ mod post;
 #[cfg(test)]
 mod post_tests;
 mod stats;
+mod writers;
+#[cfg(test)]
+mod writers_tests;
 #[cfg(test)]
 mod stats_tests;
 mod status;

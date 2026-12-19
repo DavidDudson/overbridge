@@ -5568,6 +5568,7 @@ dependencies = [
  "ob-history-native",
  "ob-mux",
  "ob-proc",
+ "ob-shellview",
  "ob-spawn",
  "ob-stacks",
  "ob-turn",
