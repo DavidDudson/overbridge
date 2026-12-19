@@ -11,13 +11,14 @@ publish.workspace = true
 
 [dependencies]
 ob-cli = { path = "../ob-cli" }
+ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-termtext = { path = "../ob-termtext" }
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true
