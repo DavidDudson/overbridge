@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ClaudeRecord, HookRecord } from "../src/history";
-import { dominantStage, hookLines, hookRows, missingPre, worstOffenders, type WsHookRecord } from "../src/hook-stats";
+import { dominantStage, hookRows, missingPre, worstOffenders, type WsHookRecord } from "../src/hook-stats";
 
 const hook = (over: Partial<HookRecord>): WsHookRecord => ({ ws: "w", record: { kind: "hook", at: 1, hook: "guard", event: "PreToolUse", ms: 100, boot: 40, stages: { rules: 30 }, outcome: "ok", ...over } });
 
@@ -63,18 +63,4 @@ describe("missingPre", () => {
 });
 
 describe("hookLines", () => {
-  test("says so when nothing is recorded", () => {
-    expect(hookLines([], [], { calls: 0, missing: 0 })[0]).toContain("no hook runs");
-  });
-
-  test("shows rows, the slowest runs and the missing starts", () => {
-    const all = [hook({ ms: 1500, boot: 1400, stages: {} })];
-    const text = hookLines(hookRows(all), worstOffenders(all), { calls: 10, missing: 2 }).join("\n");
-
-    expect(text).toContain("1.5s");
-    expect(text).toContain("boot");
-    expect(text).toContain("2 of 10");
-    expect(text).toContain("ts");
-    expect(hookLines(hookRows([hook({ impl: "rust" })]), [], { calls: 1, missing: 0 }).join("\n")).toContain("rust");
-  });
 });

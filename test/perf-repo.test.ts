@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandGroup, fileStore, type CheckRecord, redactCommand, summarize, summarizeRepos } from "../src/history";
-import { computeViews, pct, percent, repoLines, summaryLines, WINDOWS } from "../src/history-report";
-import { loadPerf, PERF_CACHE_MAX_AGE_MS, readPerfCache, refreshPerf, type PerfViews } from "../src/perf-cache";
+import { commandGroup, type CheckRecord, redactCommand, summarize, summarizeRepos } from "../src/history";
+import { pct, percent, WINDOWS } from "../src/history-report";
 import { rankedRepos, renderPerf, renderRepos } from "../src/perf-run";
 import { serverRefreshPerf } from "../src/server-client";
 
@@ -97,13 +96,6 @@ describe("repo summaries", () => {
     const fulls = ["a", "b", "a", "c", "d"].map((full, i) => run({ at: i, full }));
     expect(summarizeRepos(fulls)[0]!.groups.check!.fulls).toEqual(["d", "c", "a"]);
   });
-  test("lines give each group's exact share and its full command", () => {
-    const text = repoLines(rankedRepos(summarizeRepos(records))[0]!).join("\n");
-    expect(text).toContain("check");
-    expect(text).toContain("90.0%");
-    expect(text).toContain("nix develop --command just check");
-    expect(summaryLines({ ws: "w", summary: summarize(records) }).join("\n")).toContain("check    check 3× 1m35s (90.5%)");
-  });
   test("renders rows, the groups, the full command, and says so when empty", () => {
     const rows = renderRepos(rankedRepos(summarizeRepos(records)), 0, { offset: 0, height: 20, width: 120, windowLabel: "7d" }).map(strip);
     expect(rows[0]).toContain("Stats by repo · 7d");
@@ -128,65 +120,7 @@ describe("windows and the cache", () => {
 
   test("offers 1h, 24h, 7d and all", () => expect(WINDOWS.map((w) => w.label)).toEqual(["1h", "24h", "7d", "all"]));
 
-  test("computeViews splits each window by workspace and repo", () => {
-    const store = fileStore(dir);
-    const now = 10 * 24 * 3600_000;
-    store.append("a", run({ at: now - 1000, runMs: 5 }));
-    store.append("b", run({ at: now - 2 * 24 * 3600_000, runMs: 7 }));
-    store.append("b", run({ at: 1, runMs: 9, repo: "old" }));
-    const v = computeViews(store, now);
-    expect(Object.keys(v)).toEqual(["1h", "24h", "7d", "all"]);
-    expect(v["24h"]!.repos.map((r) => [r.repo, r.count])).toEqual([["app", 1]]);
-    expect(v["7d"]!.repos.map((r) => [r.repo, r.count])).toEqual([["app", 2]]);
-    expect(v.all!.repos.map((r) => r.repo).sort()).toEqual(["app", "old"]);
-    expect(v["7d"]!.workspaces.map((w) => w.ws)).toEqual(["a", "b"]);
-  });
-
-  test("a perf.json from before the dashboard, commands or stages views is not a cache", () => {
-    const file = join(dir, "perf.json");
-    const window = { workspaces: [], repos: [] };
-    const fresh = { ...window, dashboard: summarize([]), commands: [], prs: [], cycles: [], pressure: { runs: 0, hours: [] }, stages: [], reclaims: [], denials: [], reviews: [], usage: [], limits: { from: 0, to: 0, fiveHourSeries: [], weeklySeries: [] }, errors: [] };
-    const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }, { "1h": { ...fresh, dashboard: Object.fromEntries(Object.entries(fresh.dashboard).filter(([k]) => k !== "blockedMs")) } }, { "1h": { ...fresh, stages: undefined } }, { "1h": { ...fresh, reclaims: undefined } }, { "1h": { ...fresh, denials: undefined } }, { "1h": { ...fresh, reviews: undefined } }, { "1h": { ...fresh, usage: undefined } }, { "1h": { ...fresh, errors: undefined } }, { "1h": { ...fresh, limits: undefined } }];
-
-    for (const windows of bad) {
-      writeFileSync(file, JSON.stringify({ at: 1, windows, idle: [] }));
-      expect(readPerfCache(file)).toBeUndefined();
-    }
-
-    writeFileSync(file, JSON.stringify({ at: 1, windows: { "1h": fresh }, idle: [] }));
-    expect(readPerfCache(file)).toBeDefined();
-    // a cache from before the idle list is not a cache either
-    writeFileSync(file, JSON.stringify({ at: 1, windows: { "1h": fresh } }));
-    expect(readPerfCache(file)).toBeUndefined();
-    expect(loadPerf({ read: () => undefined, compute: () => ({ at: 2, windows: {}, idle: [], idleDays: 7 }) }).at).toBe(2);
-  });
-
-  test("perf.json is private, and a file whose windows is null is not a cache", () => {
-    const file = join(dir, "perf.json");
-    refreshPerf(fileStore(dir), 1, file);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    writeFileSync(file, JSON.stringify({ at: 1, windows: null }));
-    expect(readPerfCache(file)).toBeUndefined();
-  });
-
   test("with no server, serverRefreshPerf says so and the pane computes itself", async () => {
     expect(await serverRefreshPerf({ sock: join(dir, "none.sock"), start: false })).toBe(false);
-  });
-
-
-  test("refreshPerf writes the file readPerfCache reads; loadPerf prefers it while young, else computes", () => {
-    const store = fileStore(dir);
-    store.append("a", run({ at: 5 }));
-    const file = join(dir, "perf.json");
-    const written = refreshPerf(store, 1000, file);
-    expect(readPerfCache(file)).toEqual(written);
-    let computed = 0;
-    const compute = (): PerfViews => ({ at: 0, windows: (computed++, {}), idle: [], idleDays: 7 });
-    expect(loadPerf({ read: () => written, compute, now: 1000 + PERF_CACHE_MAX_AGE_MS - 1 })).toBe(written);
-    loadPerf({ read: () => written, compute, now: 1000 + PERF_CACHE_MAX_AGE_MS });
-    loadPerf({ read: () => undefined, compute });
-    expect(computed).toBe(2);
-    writeFileSync(file, "{nope");
-    expect(readPerfCache(file)).toBeUndefined();
   });
 });

@@ -1,19 +1,18 @@
 import { cacheHitRate } from "./usage";
-import { checkPressure, type CheckPressure, runSpans } from "./check-pressure";
+import { type CheckPressure } from "./check-pressure";
 import { heavyWaitMs, WAIT_CAUSES, WaitCause, type WaitsMs } from "./wait-cause";
 import { costLabel, formatUsd, type PriceTable } from "./prices";
-import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, type StageTally, stageTallies } from "./stage-stats";
-import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
+import { spanStats, stageLabel, type StageTally, stageTallies } from "./stage-stats";
+import { type CycleRow, type PrRow } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
-import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
+import { type ReclaimRow } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
 import { humanLines } from "./human-stats";
-import { type ErrorRow, errorRows } from "./engine-error-stats";
+import { type ErrorRow } from "./engine-error-stats";
 import type { WorkingHours } from "./working-hours";
-import { emptySeries, gapMsFor, limitsView, type LimitsView, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
-import { panelsOf } from "./review-enrich";
-import { latestPanels, REVIEW_CACHE_PANELS, type WsReview } from "./review-metrics";
-import { type CommandClass, type HistoryRecord, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
+import { type LimitsView, type MachineView, type Series, type UsageRow } from "./usage-stats";
+import { type WsReview } from "./review-metrics";
+import { type CommandClass, type HistoryRecord, historyStore, type HistoryStore, type RepoSummary, type Summary, summarize } from "./history";
 
 export { emptySummary, mergeSummaries } from "./history";
 
@@ -100,14 +99,6 @@ export interface CommandRow {
   ctxN: number;
 }
 
-/** Every command in the summary, Bash and check alike, slowest total first. */
-export function commandRows(s: Summary): CommandRow[] {
-  const bash = Object.entries(s.commands).map(([label, c]): CommandRow => ({ source: "bash", label, cls: c.cls, count: c.count, ms: c.ms, maxMs: c.maxMs, failed: c.failed, queuedMs: 0, fulls: [], ctx: c.ctx ?? 0, ctxN: c.ctxN ?? 0 }));
-  const checks = Object.entries(s.groups).map(([label, g]): CommandRow => ({ source: "check", label, cls: g.cls, count: g.count, ms: g.ms, maxMs: g.maxMs ?? 0, failed: g.failed, queuedMs: g.queuedMs, fulls: g.fulls, ctx: 0, ctxN: 0 }));
-
-  return [...bash, ...checks].sort((a, b) => b.ms - a.ms || a.label.localeCompare(b.label));
-}
-
 /** Every view of the history for one window. */
 export interface WindowView {
   workspaces: WorkspaceSummary[];
@@ -180,54 +171,6 @@ export function ago(ms: number): string {
   const m = Math.max(0, Math.floor(ms / 60_000));
 
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
-}
-
-/** All windows' views from one read of each workspace's history. Pure over `store`. */
-export function computeViews(store: HistoryStore = historyStore(), now = Date.now(), deps: ViewDeps = {}): Record<string, WindowView> {
-  const all = store.workspaces().map((ws) => ({ ws, records: store.read(ws) }));
-  const series = deps.usage?.series() ?? emptySeries();
-  const gapMs = deps.usage?.gapMs ?? gapMsFor(60);
-  const engineErrors = deps.errors?.() ?? [];
-
-  return Object.fromEntries(
-    WINDOWS.map(({ label, ms }) => {
-      const since = ms === undefined ? 0 : now - ms;
-      const within = all.map(({ ws, records }) => ({ ws, records: records.filter((r) => r.at >= since) }));
-
-      // a stage entered before the window still owns the time inside it, so stages read the whole history
-      const workspaces = within.map(({ ws, records }, i) => ({ ws, summary: summarize(records, undefined, deps.prices), stages: workspaceStages(all[i]!.records, now, since, deps.prices) }));
-      const dashboard = mergeSummaries(workspaces.map((w) => w.summary));
-      const linked = within.map(({ ws, records }) => ({ ws, records, links: deps.links?.(ws) }));
-      // a PR is in the window when the agent worked on it, or it opened or merged then
-      const touched = (p: PrRow) => p.turns > 0 || p.checkReruns > 0 || [p.createdAt, p.mergedAt].some((t) => t !== undefined && Date.parse(t) >= since);
-      const prs = linked.flatMap(({ ws, records, links }) => prRows(ws, records, links, deps.prices)).filter(touched);
-      const cycles = linked.flatMap(({ links }) => cycleRow(links) ?? []).filter((c) => since === 0 || (c.mergedAt !== undefined && Date.parse(c.mergedAt) >= since));
-      const pressure = checkPressure(within.flatMap((w) => runSpans(w.ws, w.records)), { maxParallel: deps.maxParallel, hourOf: deps.hourOf });
-
-      const stages = mergeTallies(workspaces.map((w) => w.stages), STAGE_ORDER);
-      const reclaims = reclaimRows(within);
-      const denials = denialRows(within);
-
-      const reviews = latestPanels(
-        within.flatMap(({ ws }, i) => panelsOf(ws, all[i]!.records, deps.prices).filter((p) => p.record.at >= since)),
-      )
-        .toSorted((a, b) => b.record.at - a.record.at)
-        .slice(0, REVIEW_CACHE_PANELS);
-
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs), limits: limitsView(series, since, now, gapMs, deps.usage?.workingHours) }];
-    }),
-  );
-}
-
-/** Plain-text lines for one repo: its check time by group, with each group's share. */
-export function repoLines(r: RepoSummary): string[] {
-  const lines = [`${r.repo}: ${r.count} check run${r.count === 1 ? "" : "s"}, ${duration(r.ms)} running, ${duration(r.queuedMs)} queued${r.failed ? `, ${r.failed} failed` : ""}`];
-
-  for (const [group, g] of topGroups(r.groups)) {
-    lines.push(`  ${group.padEnd(14)} ${g.count}× ${duration(g.ms)} (${pct(g.ms, r.ms)})${g.failed ? ` ${g.failed} failed` : ""}  queued ${duration(g.queuedMs)}  ${g.fulls[0] ?? ""}`);
-  }
-
-  return lines;
 }
 
 /** `1.2M`, `34.5k`, `812`: a token count. */

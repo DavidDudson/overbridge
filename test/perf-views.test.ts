@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { bashLabel, claudeRecord, type ClaudeRecord, type HistoryRecord, summarize } from "../src/history";
-import { commandRows, formatTokens, mergeSummaries } from "../src/history-report";
+import { formatTokens, mergeSummaries } from "../src/history-report";
 import { emptyTokens } from "../src/usage";
-import { COMMAND_DEFAULT, dashboardLines, listCommands, nextView, renderCommands, renderDashboard, VIEWS } from "../src/perf-views";
+import { dashboardLines, nextView, VIEWS } from "../src/perf-views";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 
@@ -121,23 +121,6 @@ describe("dashboard and commands", () => {
     expect(m.skills["overbridge:ship-pr"]!.count).toBe(2);
   });
 
-  test("commandRows lists Bash and check commands slowest first", () => {
-    const rows = commandRows(s);
-    expect(rows.map((r) => `${r.source}:${r.label}`)).toEqual(["check:check", "bash:bun test", "bash:git status"]);
-  });
-
-  test("filters by source and sorts", () => {
-    const rows = commandRows(s);
-    expect(listCommands(rows, "check").map((r) => r.label)).toEqual(["check"]);
-    expect(listCommands(rows, "bash", { column: "runs", desc: true })[0]!.label).toBe("bun test");
-  });
-
-  test("sorts by worst run and by mean", () => {
-    const rows = commandRows(s);
-    expect(listCommands(rows, "all", { column: "worst", desc: true })[0]!.label).toBe("check");
-    expect(listCommands(rows, "bash", { column: "mean", desc: true })[0]!.label).toBe("bun test");
-  });
-
   test("v cycles dashboard, sessions, usage, machine, commands, denials, procs, then the check queue, its recent runs and the recent Bash and REPL calls", () => {
     expect(VIEWS).toEqual(["dashboard", "sessions", "usage", "machine", "commands", "denials", "human", "errors", "hooks", "timeouts", "mob review", "findings", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
     expect(nextView("sessions")).toBe("usage");
@@ -156,16 +139,5 @@ describe("dashboard and commands", () => {
     expect(nextView("bash calls")).toBe("repl calls");
     expect(nextView("repl calls")).toBe("tool calls");
     expect(nextView("tool calls")).toBe("dashboard");
-  });
-
-  test("renders both views to the frame height", () => {
-    const d = renderDashboard(dashboardLines(s, 1, commandRows(s)), 0, { height: 30, width: 100, windowLabel: "7d" }).map(strip);
-    expect(d.length).toBe(30);
-    expect(d.join("\n")).toContain("Time in each tool");
-    expect(d.join("\n")).toContain("1 session start");
-    const c = renderCommands(commandRows(s), { selected: 0, offset: 0 }, { height: 20, width: 110, windowLabel: "7d", sort: COMMAND_DEFAULT }, "all").map(strip);
-    expect(c.length).toBe(20);
-    expect(c.join("\n")).toContain("bun test");
-    expect(renderDashboard(dashboardLines(summarize([]), 0, []), 0, { height: 12, width: 80, windowLabel: "1h" }).map(strip)[1]).toContain("no history yet");
   });
 });

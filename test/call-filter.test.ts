@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type CallFilter, CALL_KINDS, criteriaOf, filterCalls, filterChecks, filterCommands, filterNote, FilterKind, initialFilter, nextKind, nextThreshold, parseDuration, parseSize } from "../src/call-filter";
+import { type CallFilter, CALL_KINDS, criteriaOf, filterCalls, filterChecks, filterCommands, filterNote, FilterKind, initialFilter, nextKind, nextThreshold } from "../src/call-filter";
 import type { RecentCall } from "../src/recent-calls";
 import type { RecentCheck } from "../src/checks";
 import type { CommandRow } from "../src/history-report";
@@ -38,19 +38,6 @@ describe("filter state", () => {
     expect(filterNote({ ...initialFilter(), kind: FilterKind.Slow })).toBe("slow > 1m00s");
     expect(filterNote({ ...initialFilter(), kind: FilterKind.Large })).toBe("output > 50k chars");
     expect(filterNote({ ...initialFilter(), kind: FilterKind.Retried })).toBe("retried");
-  });
-
-  test("parses durations and sizes", () => {
-    expect(parseDuration("30s")).toBe(30_000);
-    expect(parseDuration("1m")).toBe(60_000);
-    expect(parseDuration("1.5h")).toBe(5_400_000);
-    expect(parseDuration("90")).toBe(90_000);
-    expect(parseDuration("500ms")).toBe(500);
-    expect(parseDuration("soon")).toBeUndefined();
-    expect(parseDuration("0")).toBeUndefined();
-    expect(parseSize("50k")).toBe(50_000);
-    expect(parseSize("1200")).toBe(1200);
-    expect(parseSize("big")).toBeUndefined();
   });
 });
 

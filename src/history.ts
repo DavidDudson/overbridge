@@ -485,7 +485,7 @@ export interface StageRecord {
  * The reclaimer (`src/reclaim-run.ts`) force-stopped this workspace's build/test processes because it alone held most of the machine's
  * CPU or memory. Written to the workspace's own history, so the @perf dashboard can show it.
  */
-export interface ReclaimRecord {
+interface ReclaimRecord {
   kind: "reclaim";
   /** Epoch ms when the processes were stopped. */
   at: number;
@@ -583,7 +583,7 @@ export type HookName = (typeof HOOK_NAMES)[number];
 /** How a hook run ended: allowed or recorded, blocked a call, failed inside the hook, or hit its own deadline. */
 const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
 
-export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
+type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
 /** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary. */
 const HOOK_IMPLS = ["ts", "rust"] as const;

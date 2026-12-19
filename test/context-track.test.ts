@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseContext } from "../src/context-track";
-import { contextView, contextLines, contextByCheck, tokenText } from "../src/context-stats";
+import { contextByCheck, tokenText } from "../src/context-stats";
 import type { HistoryRecord } from "../src/history";
 import type { JsonObject } from "../src/json";
 
@@ -85,20 +85,6 @@ describe("context views", () => {
 
   test("a check run takes the context of the Bash call that held it", () => {
     expect(contextByCheck("w", records).get(18)).toMatchObject({ id: "t1", added: 800 });
-  });
-
-  test("history --by context ranks tools and load sources", () => {
-    expect(contextLines(contextView([{ ws: "w", records }])).join("\n")).toBe(
-      [
-        "turns: 1, peak context 2.0k, growth per turn mean 1.0k, largest 1.0k",
-        "",
-        "added by tool call (estimated):",
-        "  bun test                                         1×     800 total     800 mean     800 max",
-        "",
-        "loaded by source (estimated from the text):",
-        "  nested   ~/a/CLAUDE.md                                                   1×     100",
-      ].join("\n"),
-    );
   });
 
   test("token text", () => {

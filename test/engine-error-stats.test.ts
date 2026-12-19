@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { errorRows, newErrorCount } from "../src/engine-error-stats";
-import { emptyTokens } from "../src/usage";
+import { newErrorCount } from "../src/engine-error-stats";
 import { errorHint, hintText } from "../src/error-hint";
 import { fileStore, type EngineErrorRecord, type HistoryRecord } from "../src/history";
 
@@ -12,17 +11,6 @@ const rec = (at: number, fp: string, over: Partial<EngineErrorRecord> = {}): Eng
 const records: HistoryRecord[] = [rec(10, "a"), rec(20, "a", { count: 4, ws: "w1", stack: "Error: boom\n at f" }), rec(15, "b", { component: "watch", fatal: true, ws: "w2" }), rec(5, "old")];
 
 describe("errorRows", () => {
-  test("one row per fingerprint, most occurrences first, summed and bounded by the window", () => {
-    const rows = errorRows(records, 8);
-
-    expect(rows.map((r) => [r.fp, r.count])).toEqual([["a", 5], ["b", 1]]);
-    expect(rows[0]).toMatchObject({ firstAt: 10, lastAt: 20, workspaces: ["w1"], stack: "Error: boom\n at f", fatal: false });
-    expect(rows[1]).toMatchObject({ fatal: true, component: "watch" });
-  });
-
-  test("ignores other record kinds", () => {
-    expect(errorRows([{ kind: "usage", at: 1, ...emptyTokens(), input: 0, output: 0, cacheCreate: 0, cacheRead: 0, calls: 0, models: {}, lastContext: 0, peakContext: 0, sidechainCalls: 0 }])).toEqual([]);
-  });
 });
 
 describe("new errors", () => {

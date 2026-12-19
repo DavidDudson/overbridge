@@ -1,4 +1,4 @@
-import type { HistoryRecord, ReclaimRecord } from "./history";
+
 
 /** What the @perf dashboard shows of the reclaimer: per workspace, how often it ended or stopped a build/test tree and why. Pure. */
 
@@ -15,33 +15,6 @@ export interface ReclaimRow {
   /** Epoch ms of the latest action, and what it acted on. */
   lastAt: number;
   last: string;
-}
-
-/** The reclaim rows of each workspace's records at or after `since`, most recent first. */
-export function reclaimRows(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0): ReclaimRow[] {
-  return workspaces
-    .flatMap(({ ws, records }): ReclaimRow[] => {
-      const list = records.filter((r): r is ReclaimRecord => r.kind === "reclaim" && r.at >= since);
-      const newest = list.reduce<ReclaimRecord | undefined>((a, r) => (!a || r.at > a.at ? r : a), undefined);
-      const ended = list.filter((r) => r.action === undefined || r.action === "kill");
-
-      return newest
-        ? [
-            {
-              ws,
-              count: ended.length,
-              cpu: ended.filter((r) => r.reason === "cpu").length,
-              memory: ended.filter((r) => r.reason === "memory").length,
-              slept: list.filter((r) => r.action === "sleep").length,
-              reniced: list.filter((r) => r.action === "deprioritise").length,
-              sleptMs: list.reduce((n, r) => n + (r.action === "resume" || r.action === "unpause" ? (r.sleptMs ?? 0) : 0), 0),
-              lastAt: newest.at,
-              last: newest.action && newest.action !== "kill" ? `${newest.action} ${newest.killed[0] ?? ""}`.trim() : (newest.killed[0] ?? ""),
-            },
-          ]
-        : [];
-    })
-    .sort((a, b) => b.lastAt - a.lastAt);
 }
 
 const minutes = (ms: number) => `${Math.round(ms / 60_000)}m`;

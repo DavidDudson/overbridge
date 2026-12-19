@@ -40,9 +40,6 @@ export function readGreens(file = greenFile()): Record<string, string> {
   }
 }
 
-/** The first-green time of a PR, if one was recorded. */
-export const greenOf = (greens: Record<string, string>, repo: string, number: number): string | undefined => greens[keyOf(repo, number)];
-
 /**
  * Note the PRs in `prs` (one repo's batch reply) that are green and have no first-green time yet. Writes only when
  * something is new. Best effort: a failure never reaches the batch.

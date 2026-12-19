@@ -26,36 +26,6 @@ export interface ErrorRow {
 
 const isEngineError = (r: HistoryRecord): r is EngineErrorRecord => r.kind === "engine-error";
 
-/** One row per fingerprint over the records at or after `since`, most occurrences first, then newest. */
-export function errorRows(records: readonly HistoryRecord[], since = 0): ErrorRow[] {
-  const rows = new Map<string, ErrorRow>();
-  const ordered = records.filter(isEngineError).filter((r) => r.at >= since).sort((a, b) => a.at - b.at);
-
-  for (const r of ordered) {
-    const row = rows.get(r.fp) ?? { fp: r.fp, component: r.component, message: r.message, count: 0, firstAt: r.at, lastAt: r.at, workspaces: [], fatal: false };
-
-    row.count += r.count;
-    row.lastAt = Math.max(row.lastAt, r.at);
-    row.firstAt = Math.min(row.firstAt, r.at);
-    row.message = r.message;
-
-    if (r.ws && !row.workspaces.includes(r.ws)) row.workspaces = [...row.workspaces, r.ws].sort();
-
-    if (r.stack) row.stack = r.stack;
-
-    if (r.frame) row.frame = r.frame;
-
-    if (r.build) row.build = r.build;
-
-    if (r.op) row.op = r.op;
-
-    if (r.fatal) row.fatal = true;
-    rows.set(r.fp, row);
-  }
-
-  return [...rows.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt || a.fp.localeCompare(b.fp));
-}
-
 /** Occurrences recorded after `seenAt` (epoch ms): what the footer and sidebar hint count as new. */
 export const newErrorCount = (records: readonly HistoryRecord[], seenAt: number): number => records.filter(isEngineError).filter((r) => r.at > seenAt).reduce((n, r) => n + r.count, 0);
 

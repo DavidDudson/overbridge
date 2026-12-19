@@ -18,7 +18,7 @@ import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, ra
 import { emptyPressure } from "./check-pressure";
 import { cacheHitRate } from "./usage";
 import { costLabel } from "./prices";
-import { computePerf, loadPerf, type PerfViews, readPerfCache } from "./perf-cache";
+import { loadPerf, type PerfViews, readPerfCache } from "./perf-cache";
 import { serverRefreshPerf } from "./server-client";
 import { PERF_TAB } from "./sidebar";
 import { subscribeEvents } from "./events-client";
@@ -799,9 +799,9 @@ class PerfPane {
 
     try {
       const built = await serverRefreshPerf(force ? { force } : {});
-      this.views = (built ? readPerfCache() : undefined) ?? computePerf();
+      this.views = (built ? readPerfCache() : undefined) ?? this.views;
       this.keepSelection();
-      this.notice = "";
+      this.notice = built ? "" : "server unavailable: showing the last views";
     } catch (e) {
       // keep the last views on screen
       reportError("panes", e, { what: "stats reload" });
