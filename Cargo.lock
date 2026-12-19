@@ -5469,6 +5469,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-table"
+version = "2.0.0"
+
+[[package]]
 name = "ob-terminal"
 version = "2.0.0"
 dependencies = [
@@ -5608,6 +5612,7 @@ version = "2.0.0"
 dependencies = [
  "jiff",
  "ob-proto",
+ "ob-table",
  "ob-termtext",
  "pretty_assertions",
  "serde_json",
