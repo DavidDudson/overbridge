@@ -148,3 +148,5 @@ gui-chat:
   tool-output-lines: 8
   # How many sent messages the composer remembers for recall with up.
   history-size: 100
+  # How many matches the composer offers while a `/command` or an `@file` is typed.
+  suggestions: 5
