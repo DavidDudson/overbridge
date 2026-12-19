@@ -12,11 +12,12 @@ use std::time::Duration;
 use ob_config::{Json, RootLayers, load_config_file, load_root_layers, registry, resolve_config};
 
 use crate::agent_settings::{
-    HookSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks, workspace_settings,
+    HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
+    orchestration_settings, plugins_settings_file, workspace_settings,
 };
 use crate::agy::{AgyScaffold, REQUIRED_SKILLS, agy_skills, scaffold_agy};
 use crate::brief::{
-    Brief, dev_shell_section, parse_gh_repos, render_brief, wording_from_root,
+    Brief, dev_shell_section, orchestrator_prompt, parse_gh_repos, render_brief, wording_from_root,
     zero_comments_section,
 };
 use crate::file_links::{Ide, file_link_section};
@@ -26,6 +27,9 @@ use crate::plugins::{
 
 /// The agent gate's wait when the root config does not load (the config default).
 const DEFAULT_GATE_WAIT_SECONDS: u64 = 600;
+
+/// The plugin settings in the meta folder.
+const PLUGINS_FILE: &str = "plugins.settings.json";
 
 /// How long the git call that finds a repo's exclude file may run.
 const EXCLUDE_LIMIT: Duration = Duration::from_secs(30);
@@ -136,6 +140,16 @@ fn workspace_ide(
     if found.is_some() {
         return found;
     }
+
+    root_ide(site, layers, warn)
+}
+
+/// The `ide` of the root `defaults`, else `$OVERBRIDGE_IDE` (`rootIde` in `src/scaffold.ts`).
+fn root_ide(
+    site: &ScaffoldSite<'_>,
+    layers: &Result<RootLayers, String>,
+    warn: &dyn Fn(&str),
+) -> Option<Ide> {
     let resolved = layers.as_ref().map_err(Clone::clone).and_then(|loaded| {
         resolve_config(None, None, loaded.file(), loaded, None).map_err(|fault| fault.to_string())
     });
@@ -189,6 +203,23 @@ fn repos_cache(site: &ScaffoldSite<'_>) -> PathBuf {
         .join("github-repos.json")
 }
 
+/// What the agent-state hooks are written from: the hook binary and the root config's gate and prompt waits.
+fn hook_settings<'site>(
+    site: &ScaffoldSite<'site>,
+    layers: &Result<RootLayers, String>,
+) -> HookSettings<'site> {
+    let json = layers.as_ref().ok().map(RootLayers::to_json);
+
+    HookSettings {
+        bin: site.hook_bin,
+        gate_wait_seconds: json
+            .and_then(|root| root.pointer("/agentGate/waitSeconds"))
+            .and_then(Json::as_u64)
+            .unwrap_or(DEFAULT_GATE_WAIT_SECONDS),
+        prompt_seconds: json.and_then(prompt_seconds),
+    }
+}
+
 /// The workspace's Claude settings (both copies) and the plans folder's git exclusion in each repo.
 fn write_claude_settings(
     site: &ScaffoldSite<'_>,
@@ -202,20 +233,10 @@ fn write_claude_settings(
     fs::create_dir_all(dir.join(".claude")).map_err(ScaffoldError::of)?;
     let mcp_servers = agent_mcp_servers(site, ws, layers, &owner_of, warn);
     let plugins = workspace_plugins(site, layers, warn);
-    let json = layers.as_ref().ok().map(RootLayers::to_json);
-    let hooks_settings = HookSettings {
-        bin: site.hook_bin,
-        gate_wait_seconds: json
-            .and_then(|root| root.pointer("/agentGate/waitSeconds"))
-            .and_then(Json::as_u64)
-            .unwrap_or(DEFAULT_GATE_WAIT_SECONDS),
-        prompt_seconds: json.and_then(prompt_seconds),
-    };
-
     if site.hook_bin.is_none() {
         warn(hook_warning());
     }
-    let hooks = agent_state_hooks(&hooks_settings);
+    let hooks = agent_state_hooks(&hook_settings(site, layers));
     let scratch = meta.join("tmp").join(ws.name);
     make_private(&scratch)?;
     let settings = workspace_settings(&WorkspaceSettings {
@@ -247,6 +268,80 @@ fn write_claude_settings(
     }
 
     Ok(())
+}
+
+/// (Re)write the plugin settings a workspace Claude loads with `--settings` and return their path (`scaffoldPlugins` in `src/scaffold.ts`).
+///
+/// Claude ignores a project's marketplaces in a folder it does not trust, so the agent gets them here as well as in its settings.json.
+/// The file is written through a temp file and a rename: every tab's Claude launches at once, and none may read a half-written one.
+///
+/// # Errors
+/// The file could not be written.
+pub fn scaffold_plugins(
+    site: &ScaffoldSite<'_>,
+    warn: &dyn Fn(&str),
+) -> Result<PathBuf, ScaffoldError> {
+    let layers: Result<RootLayers, String> =
+        load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
+    let plugins = workspace_plugins(site, &layers, warn);
+    let file = site.root.join(".overbridge").join(PLUGINS_FILE);
+    let temp = file.with_extension(format!("json.{}.tmp", std::process::id()));
+
+    write(&temp, &plugins_settings_file(&plugins))?;
+    fs::rename(&temp, &file).map_err(ScaffoldError::of)?;
+
+    Ok(file)
+}
+
+/// (Re)write the settings an orchestration tab's Claude loads with `--settings` and return their path.
+///
+/// They hold the agent-state hooks and the guard, which sees `OVERBRIDGE_TAB` and applies the orchestrator's allow list. They live in
+/// the meta folder, so no Claude starting in a folder picks them up. Idempotent.
+///
+/// # Errors
+/// A file or folder could not be written.
+pub fn scaffold_orchestration(
+    site: &ScaffoldSite<'_>,
+    tab: &str,
+    warn: &dyn Fn(&str),
+) -> Result<PathBuf, ScaffoldError> {
+    let layers: Result<RootLayers, String> =
+        load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
+    let plugins = plugin_settings(site.package);
+    let folder = site.root.join(".overbridge").join("orchestration");
+    let plans = folder.join("plans");
+
+    if site.hook_bin.is_none() {
+        warn(hook_warning());
+    }
+    let hooks = agent_state_hooks(&hook_settings(site, &layers));
+    fs::create_dir_all(&plans).map_err(ScaffoldError::of)?;
+    let file = folder.join(format!("{tab}.settings.json"));
+
+    write(
+        &file,
+        &orchestration_settings(&OrchestrationSettings {
+            tab,
+            root: site.root,
+            plugins: &plugins,
+            hooks: &hooks,
+            plans_dir: &plans,
+        }),
+    )?;
+
+    Ok(file)
+}
+
+/// The orchestrator's brief, appended to its system prompt (`orchestratorPrompt`).
+///
+/// It names the root, then the file links the root `ide` (or `$OVERBRIDGE_IDE`) gives.
+#[must_use]
+pub fn orchestrator_system_prompt(site: &ScaffoldSite<'_>, warn: &dyn Fn(&str)) -> String {
+    let layers: Result<RootLayers, String> =
+        load_root_layers(&site.root.join("config.yml")).map_err(|fault| fault.to_string());
+    let ide = root_ide(site, &layers, warn);
+
+    orchestrator_prompt(site.root, &file_link_section(ide.as_ref()))
 }
 
 /// A scaffold file that could not be written, or an agent file that could not be set up.

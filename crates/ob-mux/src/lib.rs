@@ -4,6 +4,7 @@
 //! tests assert the exact argv and the number of spawns without a session. `layout` is a tab as data and its
 //! tmux commands (`src/tmux-layout.ts`), `widths` the pure width and height plan (`src/pane-widths.ts`).
 
+pub mod conf;
 pub mod exec;
 pub mod layout;
 pub mod script;
