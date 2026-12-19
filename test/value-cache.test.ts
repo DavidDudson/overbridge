@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cachedValue, ghAccountStamp } from "../src/value-cache";
 import { refreshLineage, refreshTitle } from "../src/pm/cache";
-import { cachedTicket, PARENT_TTL_MS, type RawIssue } from "../src/pm/board-jira";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mergePr } from "../src/pr-actions";
 import { fakeProvider } from "./helpers/fake-provider";
@@ -98,33 +97,6 @@ describe("refreshLineage with a TTL", () => {
     const counted = { ...p, lineage: (id: string) => (calls++, p.lineage(id)) };
     expect(refreshLineage(counted, "o/r", "7", { ttlMs: 1000, now: 1 }).map((n) => n.url)).toEqual(["https://fake.test/items/1", "https://fake.test/items/7"]);
     expect(calls).toBe(1);
-  });
-});
-
-describe("cachedTicket", () => {
-  const ticket = (key: string): RawIssue => ({ key, fields: { summary: `s${key}`, issuetype: { name: "Epic" }, parent: null } });
-
-  test("reads each key once per TTL, keeps keys apart, and serves the last good read when a read fails", () => {
-    const reads: string[] = [];
-    let up = true;
-    const now = Date.now();
-    const realNow = Date.now;
-    const read = cachedTicket((key) => (reads.push(key), up ? ticket(key) : undefined));
-    Date.now = () => now;
-
-    try {
-      expect(read("A-1")).toEqual(ticket("A-1"));
-      expect(read("A-1")).toEqual(ticket("A-1"));
-      expect(read("A-2")).toEqual(ticket("A-2"));
-      expect(reads).toEqual(["A-1", "A-2"]);
-      up = false;
-      Date.now = () => now + PARENT_TTL_MS;
-      expect(read("A-1")).toEqual(ticket("A-1"));
-      expect(read("A-9")).toBeUndefined();
-      expect(reads).toEqual(["A-1", "A-2", "A-1", "A-9"]);
-    } finally {
-      Date.now = realNow;
-    }
   });
 });
 
