@@ -1,7 +1,6 @@
 //! Measures one language server on a real worktree: cold start, warm query latency, diagnostics latency, idle memory and CPU.
 //!
-//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]`. It prints one JSON object; the numbers in
-//! `docs/spikes/lsp-slice.md` come from this program. `PROBE_TSSERVER` names a `tsserver.js` for a root with no
+//! `lsp_probe <server> <root> <file> <symbol> [idle-seconds]`. It prints one JSON object; `PROBE_TSSERVER` names a `tsserver.js` for a root with no
 //! `node_modules/typescript`; `PROBE_ARGS` replaces the server's arguments (`--lsp --stdio` for the native compiler).
 
 use std::error::Error;

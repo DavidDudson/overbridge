@@ -1,4 +1,4 @@
-//! Refuse-once for a whole read of a long Rust or TypeScript file (`docs/lsp-system.md` section 4c, "refuse-once"): the first such
+//! Refuse-once for a whole read of a long Rust or TypeScript file ("refuse-once"): the first such
 //! Read is answered with the outline-first advice and does not run; the identical repeat passes.
 //!
 //! It is off unless every gate holds, and any doubt means no refusal:

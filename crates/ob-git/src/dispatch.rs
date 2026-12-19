@@ -12,7 +12,7 @@ pub enum Backend {
     Cli,
 }
 
-/// The backend per read. Defaults come from the benchmark table in `docs/architecture.md`: gix only where it
+/// The backend per read. Defaults: gix only where it
 /// is at most half the CLI time and agrees with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Backends {

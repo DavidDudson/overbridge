@@ -1,10 +1,7 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
 //! Served natively: the claimed PRs (through an injected `gh`), the work item provider (GitHub or Jira), buttons and
-//! check-queue priority rules, written to `<meta>/top/<ws>.json`. What this cannot print back as JavaScript does (a cache or
-//! state file of an odd shape, another provider, an unknown flag) is left to TypeScript before anything is written; see
-//! `docs/architecture.md`.
-
+//! check-queue priority rules, written to `<meta>/top/<ws>.json`.
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 

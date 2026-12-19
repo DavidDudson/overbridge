@@ -21,7 +21,7 @@ const off = { rust: "false", ts: "false", nix: "false", macos: "false", gui: "fa
 
 describe("changes.sh", () => {
   const table: [string, string[], Record<string, string>][] = [
-    ["docs only", ["docs/architecture.md", "README.md", "CLAUDE.md"], off],
+    ["docs only", ["docs/stats-export.md", "README.md", "CLAUDE.md"], off],
     ["rust style guide is rust input", ["docs/rust-style.md"], { ...off, rust: "true" }],
     ["rust source", ["crates/ob-work/src/lib.rs"], { ...off, rust: "true" }],
     ["crate manifest reaches nix", ["crates/ob/Cargo.toml"], { ...off, rust: "true", nix: "true" }],
