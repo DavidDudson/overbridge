@@ -15,4 +15,4 @@ mod graph;
 mod shell_cmd;
 
 pub use flow::{Exit, run};
-pub use shell_cmd::run_shell;
+pub use shell_cmd::{run_explore_shell, run_shell};

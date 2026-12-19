@@ -4601,6 +4601,7 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-explore",
  "ob-fs",
  "ob-guardprop",
  "ob-gui-chat",
@@ -4781,6 +4782,24 @@ dependencies = [
  "ob-diff",
  "pretty_assertions",
  "similar",
+]
+
+[[package]]
+name = "ob-explore"
+version = "2.0.0"
+dependencies = [
+ "ob-apps",
+ "ob-cli",
+ "ob-config",
+ "ob-git",
+ "ob-mux",
+ "ob-pane",
+ "ob-spawn",
+ "ob-termtext",
+ "pretty_assertions",
+ "serde_json",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

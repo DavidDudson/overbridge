@@ -211,10 +211,14 @@ What each module does and the rules that come with it. Read the entry for a modu
   Launch settings are the root-only `agent-launch.<kind>` under the workspace's own (`agentLaunchOf`), so `up`, `tab`, and `thaw` keep them.
   An agent (under a supervisor, or `CLAUDECODE=1`) may relaunch only its own workspace and only with `only_shorthands`; both guards block `--env` and `--` args.
   `overbridge model` (`model.rs`) relaunches with `Change::Model`, where an agent may pass only the launch `only_model_changed` accepts: the stored one with a new valid model (`with_model`). A workspace model replaces the root's (`layerLaunch`).
-- `src/explore.ts` is the `@explore` tab (`overbridge explore`, panes in `src/explore-run.ts`), split like the diff viewer:
-  the repo list (`exploreList`) stays on the left and opens the chosen repo's panel beside it (`showPanel`, a pane running
-  `overbridge explore panel <repo>`: `topPanel` with `PanelOptions`, its own `TopScope`, only the terminal pane, which opens
-  below it). The list finds the open panel by pane title (`openPanelRepo`) and closes it on quit. The panel is over a detached
+- `crates/ob-explore` (layer 3) is the `@explore` tab's repo list (`ob explore`), split like the diff viewer: the list stays on the left
+  and opens the chosen repo's panel beside it (`panes::show_panel`, a pane running `overbridge explore panel <repo>`), found by pane title
+  (`open_panel_repo`) and closed on quit. `picker.rs` draws it (`tests/golden/picker.json`: 8 cases recorded from the removed TypeScript),
+  `panes/` opens and closes the panes through `ob_mux::Mux`, `apps.rs` stops the apps of the repo left behind, `repos/` reads `repos.toml`
+  and `<meta>/explore.json`, and `list.rs` is the `ob_pane::Pane`: a pick runs its checkout and panel in `Pane::work` (the TypeScript list kept
+  drawing while a sync ran; keys typed meanwhile are dropped now). `explore shell <repo>` is `ob_check::run_explore_shell` (the dev shell of
+  `ob shell`, over the checkout). Left in TypeScript until `top` is ported: `explore panel` (`src/explore-run.ts`, `topPanel` with
+  `PanelOptions`, its own `TopScope`, only the terminal pane, which opens below it; `src/explore.ts` is its terminal button). The panel is over a detached
   checkout of the default branch at `<root>/@explore/<repo>`. `explore sync` (Rust, `crates/ob-work/src/explore_sync.rs`) moves that checkout only while it is clean and on
   the default branch's history (untracked files do not block it); syncs are single-flight and run only while the tab is focused. App ports count `EXPLORE_TAB` (in `src/orchestration.ts`) as a holder (`holders` in `src/apps.ts`); leaving a repo stops its explore apps.
 - `overbridge cleanup [--json] [--no-fetch]` reports what the sweep leaves behind and removes nothing, and is Rust (`crates/ob-life/src/cleanup*.rs`, no TypeScript left):
@@ -602,7 +606,7 @@ Legend: **Rust+fb** = `ob` serves it and the TS arm answers only what the route 
 | 11 | `inbox` | Rust (`WORK`, `inbox.rs`); TS arm deleted | none | [#1391](https://github.com/DavidDudson/overbridge/issues/1391) |
 | 12 | `perf` | Bun pane, kept ([#904 Bun pane keep list](https://github.com/DavidDudson/overbridge/issues/904)) | the Stats pane | port4-turns-perf-review |
 | 13 | `requests` | Bun pane | the @requests tab (`request` is row 24) | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
-| 14 | `explore` | Rust+fb for `explore sync`; Bun pane for bare, `panel`, `shell` | the pane renderer and the sync fallback | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
+| 14 | `explore` | Rust for bare, `sync` and `shell`; Bun pane for `panel` | the top panel (`top`) | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
 | 15 | `worklist` | `worklist show` (`PORTED`) and `refresh` (`CLIENTS`) Rust; bare is a Bun pane | the pane, and `viaOb` for `overbridge worklist refresh` from the pane | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
 | 16 | `prs` / `reviews` | `refresh` (`CLIENTS`), `triage`, `act` (`WORK`) Rust; bare is a Bun pane | the pane and `viaOb` | [#807 port the view-model commands the Bun panes call](https://github.com/DavidDudson/overbridge/issues/807), [#1064 cut the panes over to ob view](https://github.com/DavidDudson/overbridge/issues/1064) |
 | 17 | `agent-spawn-spec` | Rust (`LIFE`, `spawn_spec.rs`); TS arm deleted | `obd` runs `ob agent-spawn-spec` as a 30 s child (`spawn_run.rs`) | [#1391](https://github.com/DavidDudson/overbridge/issues/1391) |

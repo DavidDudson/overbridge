@@ -51,6 +51,7 @@ pub const CLIENTS: &[Ported] = &[
     &["shell"],
     &["worklist", "refresh"],
     &["top", "refresh"],
+    &["explore", "shell"],
     &["prs", "refresh"],
     &["reviews", "refresh"],
 ];
@@ -63,6 +64,9 @@ pub const LIFE: &[Ported] = ob_life::ROUTES;
 
 /// The commands `ob-request-cmd` runs with the process's stdout, stderr and exit code: `request`.
 pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
+
+/// The commands `ob-explore` runs with the process's terminal and exit code: the bare `explore` list.
+pub const EXPLORE: &[Ported] = ob_explore::ROUTES;
 
 /// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
 pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
