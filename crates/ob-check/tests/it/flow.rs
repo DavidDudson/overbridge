@@ -312,7 +312,13 @@ fn graph_build_runs_each_project_once_dependencies_first() {
 #[test]
 fn changed_runs_each_command_and_prints_one_summary() {
     let file = Fixture::new("commands:\n  lint: \"true\"\n  test: \"false\"\n");
-    let res = file.check(&["--changed", "--base", "origin/main", "--targets", "lint,test"]);
+    let res = file.check(&[
+        "--changed",
+        "--base",
+        "origin/main",
+        "--targets",
+        "lint,test",
+    ]);
 
     assert_eq!(res.exit, Exit::Code(1));
     assert!(res.said("app:test  fail"), "{:?}", res.log);

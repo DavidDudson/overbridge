@@ -1,0 +1,22 @@
+[package]
+name = "ob-bindings"
+description = "Key bindings of the list panes: which bindings a pane takes, the prompt a binding opens, and what a run did (a port of src/bindings.ts, binding-controller.ts and prompt.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-config = { path = "../ob-config" }
+ob-pane = { path = "../ob-pane" }
+ob-termtext = { path = "../ob-termtext" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

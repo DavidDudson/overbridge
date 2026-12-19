@@ -28,7 +28,7 @@ mod sections_docs;
 mod set;
 mod validate;
 
-pub use bindings::{binding_conflicts, new_conflicts};
+pub use bindings::{binding_conflicts, key_owner, new_conflicts};
 pub use error::ConfigError;
 pub use gates::{gate_lookup, registry};
 pub use js::Json;

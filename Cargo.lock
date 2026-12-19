@@ -4601,6 +4601,7 @@ dependencies = [
  "ob-checkq",
  "ob-cli",
  "ob-config",
+ "ob-explore",
  "ob-fs",
  "ob-guardprop",
  "ob-gui-chat",
@@ -4644,6 +4645,17 @@ version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-bindings"
+version = "2.0.0"
+dependencies = [
+ "ob-config",
+ "ob-pane",
+ "ob-termtext",
+ "pretty_assertions",
+ "serde_json",
 ]
 
 [[package]]
@@ -4764,6 +4776,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-decor"
+version = "2.0.0"
+dependencies = [
+ "ob-termtext",
+ "pretty_assertions",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-diff"
 version = "2.0.0"
 dependencies = [
@@ -4781,6 +4802,24 @@ dependencies = [
  "ob-diff",
  "pretty_assertions",
  "similar",
+]
+
+[[package]]
+name = "ob-explore"
+version = "2.0.0"
+dependencies = [
+ "ob-apps",
+ "ob-cli",
+ "ob-config",
+ "ob-git",
+ "ob-mux",
+ "ob-pane",
+ "ob-spawn",
+ "ob-termtext",
+ "pretty_assertions",
+ "serde_json",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -5547,6 +5586,17 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "ob-worklist"
+version = "2.0.0"
+dependencies = [
+ "jiff",
+ "ob-proto",
+ "ob-termtext",
+ "pretty_assertions",
+ "serde_json",
 ]
 
 [[package]]

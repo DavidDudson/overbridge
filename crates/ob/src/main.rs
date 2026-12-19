@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route, SERVER,
-    TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
+    CLIENTS, DAEMON, EXPLORE, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route,
+    SERVER, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -16,11 +16,12 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 13] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 14] = [
         check,
         work,
         life,
         request,
+        explore,
         guard,
         propose,
         propose_ui,
@@ -105,6 +106,17 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         // a closed stderr cannot be reported anywhere
         writeln!(stderr, "{line}").unwrap_or_default();
     };
+
+    if let [explore, shell, repo] = args
+        && explore == "explore"
+        && shell == "shell"
+        && let Some(repo) = repo.to_str()
+    {
+        return match ob_check::run_explore_shell(&env, repo, &mut log) {
+            ob_check::Exit::Code(code) => Some(code),
+            ob_check::Exit::Fallback => None,
+        };
+    }
 
     if args.first().is_some_and(|arg| arg == "shell") {
         let words: Vec<String> = args
@@ -254,6 +266,49 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     std::io::stdout().flush().unwrap_or_default();
 
     Some(code)
+}
+
+/// Run `explore` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+fn explore(args: &[std::ffi::OsString]) -> Option<i32> {
+    let env = Env::from_process()?;
+
+    if route(EXPLORE, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let var = |key: &str| std::env::var(key).ok();
+    let mux = ob_life::tmux(&var, None);
+    let own = self_command();
+    let mut stderr = std::io::stderr();
+
+    ob_explore::run(
+        &env,
+        &words,
+        &mut ob_explore::Io {
+            mux: &mux,
+            self_command: &own,
+            err: &mut stderr,
+        },
+    )
+}
+
+/// The command that runs this program again: `OVERBRIDGE_SELF`, else the executable itself.
+fn self_command() -> Vec<String> {
+    std::env::var("OVERBRIDGE_SELF")
+        .ok()
+        .filter(|own| !own.is_empty())
+        .map_or_else(
+            || {
+                vec![std::env::current_exe().map_or_else(
+                    |_unknown| "ob".to_owned(),
+                    |path| path.to_string_lossy().into_owned(),
+                )]
+            },
+            |own| own.split(' ').map(str::to_owned).collect(),
+        )
 }
 
 /// Print `question` and read the user's answer from stdin: only a `y` is a yes.

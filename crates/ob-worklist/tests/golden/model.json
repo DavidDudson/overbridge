@@ -1,0 +1,1264 @@
+{
+ "rows": [
+  {
+   "repo": "app",
+   "title": "title 1",
+   "url": "https://x.test/1",
+   "status": "todo",
+   "labels": [
+    "p2"
+   ],
+   "blockedBy": [],
+   "updatedAt": "2026-01-05",
+   "id": "1"
+  },
+  {
+   "repo": "app",
+   "title": "title 2",
+   "url": "https://x.test/2",
+   "status": "todo",
+   "labels": [
+    "p0"
+   ],
+   "blockedBy": [],
+   "updatedAt": "2026-01-04",
+   "id": "2"
+  },
+  {
+   "repo": "app",
+   "title": "title 3",
+   "url": "https://x.test/3",
+   "status": "in-progress",
+   "labels": [
+    "priority: high"
+   ],
+   "blockedBy": [],
+   "updatedAt": "2026-01-01T00:00:00Z",
+   "id": "3"
+  },
+  {
+   "repo": "app",
+   "title": "title 4",
+   "url": "https://x.test/4",
+   "status": "todo",
+   "labels": [
+    "frontend"
+   ],
+   "blockedBy": [
+    "app#1"
+   ],
+   "updatedAt": "2026-01-01T00:00:00Z",
+   "id": "4",
+   "parent": "app#3"
+  },
+  {
+   "repo": "app",
+   "title": "title 5",
+   "url": "https://x.test/5",
+   "status": "blocked",
+   "labels": [],
+   "blockedBy": [
+    "app#9"
+   ],
+   "updatedAt": "2026-01-01T00:00:00Z",
+   "id": "5"
+  },
+  {
+   "repo": "app",
+   "title": "title 6",
+   "url": "https://x.test/6",
+   "status": "done",
+   "labels": [],
+   "blockedBy": [],
+   "updatedAt": "2026-01-01T00:00:00Z",
+   "id": "6"
+  },
+  {
+   "repo": "app",
+   "title": "title 7",
+   "url": "https://x.test/7",
+   "status": "todo",
+   "labels": [],
+   "blockedBy": [
+    "app#6"
+   ],
+   "updatedAt": "2026-01-01T00:00:00Z",
+   "id": "7",
+   "epic": "ENG-1",
+   "epicTitle": "Epic one"
+  },
+  {
+   "repo": "ENG",
+   "title": "title ENG-999",
+   "url": "https://x.test/ENG-999",
+   "status": "todo",
+   "labels": [
+    "bug"
+   ],
+   "blockedBy": [],
+   "updatedAt": "2026-01-02",
+   "id": "ENG-999",
+   "epic": "ENG-1",
+   "priority": 1
+  },
+  {
+   "repo": "ENG",
+   "title": "title ENG-1000",
+   "url": "https://x.test/ENG-1000",
+   "status": "todo",
+   "labels": [],
+   "blockedBy": [],
+   "updatedAt": "2026-01-02",
+   "id": "ENG-1000",
+   "epic": "ENG-2",
+   "epicTitle": "Zed epic",
+   "priority": 1,
+   "type": "Story"
+  },
+  {
+   "repo": "app",
+   "title": "title 8",
+   "url": "https://x.test/8",
+   "status": "todo",
+   "labels": [
+    "class-b"
+   ],
+   "blockedBy": [],
+   "updatedAt": "2026-01-03",
+   "id": "8",
+   "parent": "app#3"
+  },
+  {
+   "repo": "app",
+   "title": "title 9",
+   "url": "https://x.test/9",
+   "status": "todo",
+   "labels": [
+    "class-a"
+   ],
+   "blockedBy": [],
+   "updatedAt": "2026-01-06",
+   "id": "9"
+  },
+  {
+   "repo": "app",
+   "title": "title 10",
+   "url": "https://x.test/10",
+   "status": "todo",
+   "labels": [
+    "class-a",
+    "p2"
+   ],
+   "blockedBy": [],
+   "updatedAt": "2026-01-06",
+   "id": "10"
+  }
+ ],
+ "ranked": [
+  {
+   "key": "app#2",
+   "rank": 1,
+   "ready": true,
+   "stream": 5,
+   "reasons": [
+    "ready",
+    "priority p0"
+   ],
+   "prio": 0,
+   "classRank": null
+  },
+  {
+   "key": "ENG-1000",
+   "rank": 2,
+   "ready": true,
+   "stream": 1,
+   "reasons": [
+    "ready",
+    "priority p1"
+   ],
+   "prio": 1,
+   "classRank": null
+  },
+  {
+   "key": "ENG-999",
+   "rank": 3,
+   "ready": true,
+   "stream": 2,
+   "reasons": [
+    "ready",
+    "priority p1"
+   ],
+   "prio": 1,
+   "classRank": null
+  },
+  {
+   "key": "app#10",
+   "rank": 4,
+   "ready": true,
+   "stream": 4,
+   "reasons": [
+    "ready",
+    "priority p2",
+    "class A"
+   ],
+   "prio": 2,
+   "classRank": 0
+  },
+  {
+   "key": "app#1",
+   "rank": 5,
+   "ready": true,
+   "stream": 3,
+   "reasons": [
+    "ready",
+    "priority p2",
+    "unblocks 1"
+   ],
+   "prio": 2,
+   "classRank": null
+  },
+  {
+   "key": "app#9",
+   "rank": 6,
+   "ready": true,
+   "stream": 6,
+   "reasons": [
+    "ready",
+    "class A",
+    "unblocks 1"
+   ],
+   "prio": 9,
+   "classRank": 0
+  },
+  {
+   "key": "app#8",
+   "rank": 7,
+   "ready": true,
+   "stream": 3,
+   "reasons": [
+    "ready",
+    "class B",
+    "parent in progress"
+   ],
+   "prio": 9,
+   "classRank": 1
+  },
+  {
+   "key": "app#7",
+   "rank": 8,
+   "ready": true,
+   "stream": 7,
+   "reasons": [
+    "ready"
+   ],
+   "prio": 9,
+   "classRank": null
+  },
+  {
+   "key": "app#3",
+   "rank": 9,
+   "ready": false,
+   "stream": 3,
+   "reasons": [
+    "in progress",
+    "priority p1"
+   ],
+   "prio": 1,
+   "classRank": null
+  },
+  {
+   "key": "app#4",
+   "rank": 10,
+   "ready": false,
+   "stream": 3,
+   "reasons": [
+    "waiting on blockers",
+    "parent in progress"
+   ],
+   "prio": 9,
+   "classRank": null
+  },
+  {
+   "key": "app#5",
+   "rank": 11,
+   "ready": false,
+   "stream": 6,
+   "reasons": [
+    "waiting on blockers"
+   ],
+   "prio": 9,
+   "classRank": null
+  }
+ ],
+ "filters": [
+  {
+   "query": "",
+   "keys": [
+    "app#2",
+    "ENG-1000",
+    "ENG-999",
+    "app#10",
+    "app#1",
+    "app#9",
+    "app#8",
+    "app#7",
+    "app#3",
+    "app#4",
+    "app#5"
+   ]
+  },
+  {
+   "query": "bug",
+   "keys": []
+  },
+  {
+   "query": "label:frontend",
+   "keys": [
+    "app#4"
+   ]
+  },
+  {
+   "query": "stream:1",
+   "keys": [
+    "ENG-1000"
+   ]
+  },
+  {
+   "query": "s2",
+   "keys": [
+    "ENG-999"
+   ]
+  },
+  {
+   "query": "status:blocked",
+   "keys": [
+    "app#5"
+   ]
+  },
+  {
+   "query": "label:",
+   "keys": []
+  },
+  {
+   "query": "ENG title",
+   "keys": [
+    "ENG-1000",
+    "ENG-999"
+   ]
+  },
+  {
+   "query": "nothing-here",
+   "keys": []
+  },
+  {
+   "query": "  app#1  ",
+   "keys": [
+    "app#10",
+    "app#1"
+   ]
+  }
+ ],
+ "details": [
+  {
+   "key": "app#2",
+   "lines": [
+    "app#2  title 2",
+    "status: todo   rank: 1   stream: s5   ready",
+    "why: ready, priority p0",
+    "labels: p0",
+    "blocked by: nothing",
+    "link: https://x.test/2"
+   ]
+  },
+  {
+   "key": "app#10",
+   "lines": [
+    "app#10  title 10",
+    "status: todo   rank: 4   stream: s4   ready",
+    "why: ready, priority p2, class A",
+    "labels: class-a, p2",
+    "blocked by: nothing",
+    "link: https://x.test/10"
+   ]
+  },
+  {
+   "key": "ENG-1000",
+   "lines": [
+    "ENG-1000  title ENG-1000",
+    "status: todo   rank: 2   stream: s1   ready",
+    "why: ready, priority p1",
+    "labels: none",
+    "epic: ENG-2 Zed epic",
+    "blocked by: nothing",
+    "link: https://x.test/ENG-1000"
+   ]
+  },
+  {
+   "key": "app#7",
+   "lines": [
+    "app#7  title 7",
+    "status: todo   rank: 8   stream: s7   ready",
+    "why: ready",
+    "labels: none",
+    "epic: ENG-1 Epic one",
+    "blocked by:",
+    "  app#6 (not on the list, assumed open)",
+    "link: https://x.test/7"
+   ]
+  }
+ ],
+ "sorts": [
+  {
+   "action": "sort",
+   "sort": {
+    "column": "epic",
+    "desc": false
+   },
+   "selected": 3,
+   "order": [
+    "ENG-999",
+    "app#7",
+    "ENG-1000",
+    "app#2",
+    "app#10",
+    "app#1",
+    "app#9",
+    "app#8",
+    "app#3",
+    "app#4",
+    "app#5"
+   ]
+  },
+  {
+   "action": "sort",
+   "sort": {
+    "column": "priority",
+    "desc": false
+   },
+   "selected": 0,
+   "order": [
+    "app#2",
+    "ENG-1000",
+    "ENG-999",
+    "app#3",
+    "app#10",
+    "app#1",
+    "app#9",
+    "app#8",
+    "app#7",
+    "app#4",
+    "app#5"
+   ]
+  },
+  {
+   "action": "sort",
+   "sort": {
+    "column": "item",
+    "desc": false
+   },
+   "selected": 1,
+   "order": [
+    "app#1",
+    "app#2",
+    "app#3",
+    "app#4",
+    "app#5",
+    "app#7",
+    "app#8",
+    "app#9",
+    "app#10",
+    "ENG-999",
+    "ENG-1000"
+   ]
+  },
+  {
+   "action": "sort",
+   "sort": null,
+   "selected": 0,
+   "order": [
+    "app#2",
+    "ENG-1000",
+    "ENG-999",
+    "app#10",
+    "app#1",
+    "app#9",
+    "app#8",
+    "app#7",
+    "app#3",
+    "app#4",
+    "app#5"
+   ]
+  },
+  {
+   "action": "sort",
+   "sort": {
+    "column": "epic",
+    "desc": false
+   },
+   "selected": 3,
+   "order": [
+    "ENG-999",
+    "app#7",
+    "ENG-1000",
+    "app#2",
+    "app#10",
+    "app#1",
+    "app#9",
+    "app#8",
+    "app#3",
+    "app#4",
+    "app#5"
+   ]
+  },
+  {
+   "action": "sort-next",
+   "sort": {
+    "column": "title",
+    "desc": false
+   },
+   "selected": 2,
+   "order": [
+    "app#1",
+    "app#10",
+    "app#2",
+    "app#3",
+    "app#4",
+    "app#5",
+    "app#7",
+    "app#8",
+    "app#9",
+    "ENG-1000",
+    "ENG-999"
+   ]
+  },
+  {
+   "action": "sort-next",
+   "sort": {
+    "column": "rank",
+    "desc": false
+   },
+   "selected": 0,
+   "order": [
+    "app#2",
+    "ENG-1000",
+    "ENG-999",
+    "app#10",
+    "app#1",
+    "app#9",
+    "app#8",
+    "app#7",
+    "app#3",
+    "app#4",
+    "app#5"
+   ]
+  },
+  {
+   "action": "sort-dir",
+   "sort": {
+    "column": "rank",
+    "desc": true
+   },
+   "selected": 10,
+   "order": [
+    "app#5",
+    "app#4",
+    "app#3",
+    "app#7",
+    "app#8",
+    "app#9",
+    "app#1",
+    "app#10",
+    "ENG-999",
+    "ENG-1000",
+    "app#2"
+   ]
+  },
+  {
+   "action": "sort-prev",
+   "sort": {
+    "column": "title",
+    "desc": false
+   },
+   "selected": 2,
+   "order": [
+    "app#1",
+    "app#10",
+    "app#2",
+    "app#3",
+    "app#4",
+    "app#5",
+    "app#7",
+    "app#8",
+    "app#9",
+    "ENG-1000",
+    "ENG-999"
+   ]
+  },
+  {
+   "action": "sort-prev",
+   "sort": {
+    "column": "epic",
+    "desc": false
+   },
+   "selected": 3,
+   "order": [
+    "ENG-999",
+    "app#7",
+    "ENG-1000",
+    "app#2",
+    "app#10",
+    "app#1",
+    "app#9",
+    "app#8",
+    "app#3",
+    "app#4",
+    "app#5"
+   ]
+  },
+  {
+   "action": "sort-prev",
+   "sort": {
+    "column": "item",
+    "desc": false
+   },
+   "selected": 1,
+   "order": [
+    "app#1",
+    "app#2",
+    "app#3",
+    "app#4",
+    "app#5",
+    "app#7",
+    "app#8",
+    "app#9",
+    "app#10",
+    "ENG-999",
+    "ENG-1000"
+   ]
+  },
+  {
+   "action": "sort-dir",
+   "sort": {
+    "column": "item",
+    "desc": true
+   },
+   "selected": 9,
+   "order": [
+    "ENG-1000",
+    "ENG-999",
+    "app#10",
+    "app#9",
+    "app#8",
+    "app#7",
+    "app#5",
+    "app#4",
+    "app#3",
+    "app#2",
+    "app#1"
+   ]
+  }
+ ],
+ "noEpicSorts": [
+  {
+   "column": "priority",
+   "desc": false
+  },
+  {
+   "column": "item",
+   "desc": false
+  },
+  null,
+  {
+   "column": "priority",
+   "desc": false
+  },
+  {
+   "column": "item",
+   "desc": false
+  }
+ ],
+ "marks": [
+  {
+   "cell": "#  ",
+   "label": "#",
+   "id": "rank",
+   "last": false,
+   "sort": null,
+   "out": "#  "
+  },
+  {
+   "cell": "#  ",
+   "label": "#",
+   "id": "rank",
+   "last": false,
+   "sort": {
+    "column": "rank",
+    "desc": false
+   },
+   "out": "#▲ "
+  },
+  {
+   "cell": "#  ",
+   "label": "#",
+   "id": "rank",
+   "last": false,
+   "sort": {
+    "column": "rank",
+    "desc": true
+   },
+   "out": "#▼ "
+  },
+  {
+   "cell": "#  ",
+   "label": "#",
+   "id": "rank",
+   "last": false,
+   "sort": {
+    "column": "other",
+    "desc": true
+   },
+   "out": "#  "
+  },
+  {
+   "cell": "ready",
+   "label": "ready",
+   "id": "ready",
+   "last": false,
+   "sort": null,
+   "out": "ready"
+  },
+  {
+   "cell": "ready",
+   "label": "ready",
+   "id": "ready",
+   "last": false,
+   "sort": {
+    "column": "ready",
+    "desc": false
+   },
+   "out": "read▲"
+  },
+  {
+   "cell": "ready",
+   "label": "ready",
+   "id": "ready",
+   "last": false,
+   "sort": {
+    "column": "ready",
+    "desc": true
+   },
+   "out": "read▼"
+  },
+  {
+   "cell": "ready",
+   "label": "ready",
+   "id": "ready",
+   "last": false,
+   "sort": {
+    "column": "other",
+    "desc": true
+   },
+   "out": "ready"
+  },
+  {
+   "cell": "stream",
+   "label": "stream",
+   "id": "stream",
+   "last": false,
+   "sort": null,
+   "out": "stream"
+  },
+  {
+   "cell": "stream",
+   "label": "stream",
+   "id": "stream",
+   "last": false,
+   "sort": {
+    "column": "stream",
+    "desc": false
+   },
+   "out": "strea▲"
+  },
+  {
+   "cell": "stream",
+   "label": "stream",
+   "id": "stream",
+   "last": false,
+   "sort": {
+    "column": "stream",
+    "desc": true
+   },
+   "out": "strea▼"
+  },
+  {
+   "cell": "stream",
+   "label": "stream",
+   "id": "stream",
+   "last": false,
+   "sort": {
+    "column": "other",
+    "desc": true
+   },
+   "out": "stream"
+  },
+  {
+   "cell": "epic       ",
+   "label": "epic",
+   "id": "epic",
+   "last": false,
+   "sort": null,
+   "out": "epic       "
+  },
+  {
+   "cell": "epic       ",
+   "label": "epic",
+   "id": "epic",
+   "last": false,
+   "sort": {
+    "column": "epic",
+    "desc": false
+   },
+   "out": "epic▲      "
+  },
+  {
+   "cell": "epic       ",
+   "label": "epic",
+   "id": "epic",
+   "last": false,
+   "sort": {
+    "column": "epic",
+    "desc": true
+   },
+   "out": "epic▼      "
+  },
+  {
+   "cell": "epic       ",
+   "label": "epic",
+   "id": "epic",
+   "last": false,
+   "sort": {
+    "column": "other",
+    "desc": true
+   },
+   "out": "epic       "
+  },
+  {
+   "cell": "title",
+   "label": "title",
+   "id": "title",
+   "last": true,
+   "sort": null,
+   "out": "title"
+  },
+  {
+   "cell": "title",
+   "label": "title",
+   "id": "title",
+   "last": true,
+   "sort": {
+    "column": "title",
+    "desc": false
+   },
+   "out": "title▲"
+  },
+  {
+   "cell": "title",
+   "label": "title",
+   "id": "title",
+   "last": true,
+   "sort": {
+    "column": "title",
+    "desc": true
+   },
+   "out": "title▼"
+  },
+  {
+   "cell": "title",
+   "label": "title",
+   "id": "title",
+   "last": true,
+   "sort": {
+    "column": "other",
+    "desc": true
+   },
+   "out": "title"
+  },
+  {
+   "cell": "item          ",
+   "label": "item",
+   "id": "item",
+   "last": false,
+   "sort": null,
+   "out": "item          "
+  },
+  {
+   "cell": "item          ",
+   "label": "item",
+   "id": "item",
+   "last": false,
+   "sort": {
+    "column": "item",
+    "desc": false
+   },
+   "out": "item▲         "
+  },
+  {
+   "cell": "item          ",
+   "label": "item",
+   "id": "item",
+   "last": false,
+   "sort": {
+    "column": "item",
+    "desc": true
+   },
+   "out": "item▼         "
+  },
+  {
+   "cell": "item          ",
+   "label": "item",
+   "id": "item",
+   "last": false,
+   "sort": {
+    "column": "other",
+    "desc": true
+   },
+   "out": "item          "
+  }
+ ],
+ "titles": [
+  {
+   "sort": null,
+   "title": ""
+  },
+  {
+   "sort": {
+    "column": "epic",
+    "desc": false
+   },
+   "title": "by epic ▲"
+  },
+  {
+   "sort": {
+    "column": "priority",
+    "desc": true
+   },
+   "title": "by priority ▼"
+  },
+  {
+   "sort": {
+    "column": "nope",
+    "desc": true
+   },
+   "title": ""
+  }
+ ],
+ "keeps": [
+  {
+   "keys": [
+    "a",
+    "b",
+    "c"
+   ],
+   "key": "b",
+   "fallback": 0,
+   "at": 1
+  },
+  {
+   "keys": [
+    "a",
+    "b",
+    "c"
+   ],
+   "key": "z",
+   "fallback": 9,
+   "at": 2
+  },
+  {
+   "keys": [],
+   "key": null,
+   "fallback": 3,
+   "at": 0
+  },
+  {
+   "keys": [
+    "a"
+   ],
+   "key": null,
+   "fallback": 5,
+   "at": 0
+  }
+ ],
+ "steps": [
+  {
+   "sort": null,
+   "delta": 1,
+   "out": {
+    "column": "rank",
+    "desc": false
+   }
+  },
+  {
+   "sort": null,
+   "delta": -1,
+   "out": {
+    "column": "title",
+    "desc": false
+   }
+  },
+  {
+   "sort": {
+    "column": "rank",
+    "desc": false
+   },
+   "delta": 1,
+   "out": {
+    "column": "ready",
+    "desc": false
+   }
+  },
+  {
+   "sort": {
+    "column": "rank",
+    "desc": false
+   },
+   "delta": -1,
+   "out": {
+    "column": "title",
+    "desc": false
+   }
+  },
+  {
+   "sort": {
+    "column": "title",
+    "desc": false
+   },
+   "delta": 1,
+   "out": {
+    "column": "rank",
+    "desc": false
+   }
+  },
+  {
+   "sort": {
+    "column": "title",
+    "desc": false
+   },
+   "delta": -1,
+   "out": {
+    "column": "epic",
+    "desc": false
+   }
+  }
+ ],
+ "flips": [
+  {
+   "sort": null,
+   "out": {
+    "column": "rank",
+    "desc": true
+   }
+  },
+  {
+   "sort": {
+    "column": "rank",
+    "desc": false
+   },
+   "out": {
+    "column": "rank",
+    "desc": true
+   }
+  },
+  {
+   "sort": {
+    "column": "title",
+    "desc": true
+   },
+   "out": {
+    "column": "title",
+    "desc": false
+   }
+  }
+ ],
+ "looks": [
+  {
+   "status": "todo",
+   "ready": false,
+   "health": "draft",
+   "glyph": {
+    "icon": "󰝦",
+    "color": "grey"
+   },
+   "glyph1": {
+    "icon": "󰝦",
+    "color": "grey"
+   }
+  },
+  {
+   "status": "todo",
+   "ready": true,
+   "health": "ready",
+   "glyph": {
+    "icon": "󰗠",
+    "color": "green"
+   },
+   "glyph1": {
+    "icon": "󰗠",
+    "color": "green"
+   }
+  },
+  {
+   "status": "in-progress",
+   "ready": false,
+   "health": "waiting",
+   "glyph": {
+    "icon": "⠋",
+    "color": "yellow"
+   },
+   "glyph1": {
+    "icon": "⠙",
+    "color": "yellow"
+   }
+  },
+  {
+   "status": "in-progress",
+   "ready": true,
+   "health": "waiting",
+   "glyph": {
+    "icon": "⠋",
+    "color": "yellow"
+   },
+   "glyph1": {
+    "icon": "⠙",
+    "color": "yellow"
+   }
+  },
+  {
+   "status": "blocked",
+   "ready": false,
+   "health": "changes",
+   "glyph": {
+    "icon": "󰀨",
+    "color": "red"
+   },
+   "glyph1": {
+    "icon": "󰀨",
+    "color": "red"
+   }
+  },
+  {
+   "status": "blocked",
+   "ready": true,
+   "health": "changes",
+   "glyph": {
+    "icon": "󰀨",
+    "color": "red"
+   },
+   "glyph1": {
+    "icon": "󰀨",
+    "color": "red"
+   }
+  },
+  {
+   "status": "done",
+   "ready": false,
+   "health": "ready",
+   "glyph": {
+    "icon": "󰗠",
+    "color": "green"
+   },
+   "glyph1": {
+    "icon": "󰗠",
+    "color": "green"
+   }
+  },
+  {
+   "status": "done",
+   "ready": true,
+   "health": "ready",
+   "glyph": {
+    "icon": "󰗠",
+    "color": "green"
+   },
+   "glyph1": {
+    "icon": "󰗠",
+    "color": "green"
+   }
+  }
+ ],
+ "ready": [
+  {
+   "key": "app#2",
+   "label": "yes",
+   "epic": "",
+   "rowKey": "https://x.test/2"
+  },
+  {
+   "key": "ENG-1000",
+   "label": "yes",
+   "epic": "Zed epic",
+   "rowKey": "https://x.test/ENG-1000"
+  },
+  {
+   "key": "ENG-999",
+   "label": "yes",
+   "epic": "ENG-1",
+   "rowKey": "https://x.test/ENG-999"
+  },
+  {
+   "key": "app#10",
+   "label": "yes",
+   "epic": "",
+   "rowKey": "https://x.test/10"
+  },
+  {
+   "key": "app#1",
+   "label": "yes",
+   "epic": "",
+   "rowKey": "https://x.test/1"
+  },
+  {
+   "key": "app#9",
+   "label": "yes",
+   "epic": "",
+   "rowKey": "https://x.test/9"
+  },
+  {
+   "key": "app#8",
+   "label": "yes",
+   "epic": "",
+   "rowKey": "https://x.test/8"
+  },
+  {
+   "key": "app#7",
+   "label": "yes",
+   "epic": "Epic one",
+   "rowKey": "https://x.test/7"
+  },
+  {
+   "key": "app#3",
+   "label": "wip",
+   "epic": "",
+   "rowKey": "https://x.test/3"
+  },
+  {
+   "key": "app#4",
+   "label": "no",
+   "epic": "",
+   "rowKey": "https://x.test/4"
+  },
+  {
+   "key": "app#5",
+   "label": "no",
+   "epic": "",
+   "rowKey": "https://x.test/5"
+  }
+ ],
+ "animated": [
+  true,
+  false
+ ],
+ "nextEmptyEpic": {
+  "column": "priority",
+  "desc": false
+ }
+}

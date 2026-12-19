@@ -82,7 +82,8 @@ const PR_KEYS: &[(&str, &str)] = &[
 ];
 
 /// What already uses `key` in `pane`, or none when a binding may take it: a digit, or one of the pane's keys.
-fn key_owner(pane: &str, key: &str) -> Option<&'static str> {
+#[must_use]
+pub fn key_owner(pane: &str, key: &str) -> Option<&'static str> {
     if key.len() == 1 && key.bytes().all(|byte| byte.is_ascii_digit()) {
         return Some("a number key");
     }

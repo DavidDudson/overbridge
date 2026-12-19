@@ -1,0 +1,22 @@
+[package]
+name = "ob-worklist"
+description = "The Tickets list's model: ranking, filter, detail, sort and status look (a port of src/pm/worklist.ts, worklist-filter.ts, worklist-sort.ts, worklist-look.ts and table-sort.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-proto = { path = "../ob-proto" }
+ob-termtext = { path = "../ob-termtext" }
+jiff.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

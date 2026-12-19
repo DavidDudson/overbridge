@@ -316,14 +316,12 @@ async function runExplore({ rest }: Ctx): Promise<number> {
   const [sub, repo, ...extra] = rest;
 
   if (sub === undefined) {
-    const { exploreList } = await import("./explore-run");
-    await exploreList();
+    return await viaOb("explore", []);
   } else if (sub === "panel" && repo && !extra.length) {
     const { explorePanel } = await import("./explore-run");
     await explorePanel(repo);
   } else if (sub === "shell" && repo && !extra.length) {
-    const { exploreShell } = await import("./explore-run");
-    exploreShell(repo);
+    return await viaOb("explore", ["shell", repo]);
   } else {
     throw new OverbridgeError("usage: overbridge explore [sync <repo>|panel <repo>|shell <repo>]");
   }
