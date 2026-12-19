@@ -17,7 +17,7 @@ const areas = (paths: string[], env: Record<string, string> = { CI_PR: "true" })
       .map((l) => l.split("=")),
   );
 
-const off = { rust: "false", ts: "false", nix: "false", macos: "false" };
+const off = { rust: "false", ts: "false", nix: "false", macos: "false", gui: "false" };
 
 describe("changes.sh", () => {
   const table: [string, string[], Record<string, string>][] = [
@@ -25,13 +25,17 @@ describe("changes.sh", () => {
     ["rust style guide is rust input", ["docs/rust-style.md"], { ...off, rust: "true" }],
     ["rust source", ["crates/ob-work/src/lib.rs"], { ...off, rust: "true" }],
     ["crate manifest reaches nix", ["crates/ob/Cargo.toml"], { ...off, rust: "true", nix: "true" }],
-    ["lockfile reaches nix", ["Cargo.lock"], { ...off, rust: "true", nix: "true" }],
+    ["lockfile reaches nix and the gui", ["Cargo.lock"], { ...off, rust: "true", nix: "true", gui: "true" }],
+    ["gui crate", ["crates/ob-gui/src/shell.rs"], { ...off, rust: "true", gui: "true" }],
+    ["a crate the gui links", ["crates/ob-proto/src/lib.rs"], { ...off, rust: "true", gui: "true" }],
+    ["other crates leave the gui alone", ["crates/ob-work/src/lib.rs"], { ...off, rust: "true" }],
+    ["gui bench harness", ["tools/gui-bench.ts"], { ...off, ts: "true", macos: "true", gui: "true" }],
     ["ts source runs macos on a PR", ["src/main.ts"], { ...off, ts: "true", macos: "true" }],
     ["skills are ts, not rust", ["plugin/skills/whip/SKILL.md"], { ...off, ts: "true", macos: "true" }],
     ["proto feeds both", ["proto/native-tools.json"], { ...off, rust: "true", ts: "true", macos: "true" }],
-    ["workflow change runs all", [".github/workflows/ci.yml"], { rust: "true", ts: "true", nix: "true", macos: "true" }],
-    ["unknown path runs all", ["something/new.bin"], { rust: "true", ts: "true", nix: "true", macos: "true" }],
-    ["empty diff runs all", [], { rust: "true", ts: "true", nix: "true", macos: "true" }],
+    ["workflow change runs all", [".github/workflows/ci.yml"], { rust: "true", ts: "true", nix: "true", macos: "true", gui: "true" }],
+    ["unknown path runs all", ["something/new.bin"], { rust: "true", ts: "true", nix: "true", macos: "true", gui: "true" }],
+    ["empty diff runs all", [], { rust: "true", ts: "true", nix: "true", macos: "true", gui: "true" }],
   ];
 
   test.each(table)("%s", (_n, paths, want) => {
@@ -39,7 +43,7 @@ describe("changes.sh", () => {
   });
 
   test("a push to main runs everything but macos", () => {
-    expect(areas(["docs/a.md"], { CI_FULL: "true" })).toEqual({ rust: "true", ts: "true", nix: "true", macos: "false" });
+    expect(areas(["docs/a.md"], { CI_FULL: "true" })).toEqual({ rust: "true", ts: "true", nix: "true", macos: "false", gui: "true" });
   });
 });
 
