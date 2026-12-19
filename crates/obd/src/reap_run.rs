@@ -91,7 +91,8 @@ pub fn terminate(rt: &Handle, pids: &[u32], grace: Duration) {
     }
     let start = std::time::Instant::now();
     while start.elapsed() < grace && pids.iter().any(|item| pid_alive(*item)) {
-        rt.block_on(tokio::time::sleep(Duration::from_millis(100)));
+        // the sleep is made inside the runtime: building it outside panics with no reactor
+        rt.block_on(async { tokio::time::sleep(Duration::from_millis(100)).await });
     }
     for pid in pids.iter().filter(|item| pid_alive(**item)) {
         signal(*pid, Signal::KILL);
@@ -293,6 +294,47 @@ pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<
 #[must_use]
 pub fn reaped_dir(meta: &Path) -> PathBuf {
     meta.join("reaped")
+}
+
+const fn plural(count: usize) -> &'static str {
+    if count == 1 { "" } else { "es" }
+}
+
+/// What a pass found, one line each; `reaped` is where a husk's folder goes.
+#[must_use]
+pub fn format_report(report: &reap::Report, dry_run: bool, reaped: &str) -> String {
+    let kill = if dry_run { "would kill" } else { "killed" };
+    let mv = if dry_run { "would move" } else { "moved" };
+    let lines: Vec<String> = report
+        .orphans
+        .iter()
+        .map(|orphan| {
+            let pids: Vec<String> = orphan.pids.iter().map(u32::to_string).collect();
+
+            format!(
+                "{kill} {} process{} of gone workspace {} ({})",
+                orphan.pids.len(),
+                plural(orphan.pids.len()),
+                orphan.ws,
+                pids.join(", ")
+            )
+        })
+        .chain(report.husks.iter().map(|ws| {
+            format!("{mv} the folder of gone workspace {ws}, which held no workspace, to {reaped}")
+        }))
+        .chain(report.failed.iter().map(|failed| {
+            format!(
+                "could not move the folder of gone workspace {}: {}",
+                failed.ws, failed.error
+            )
+        }))
+        .collect();
+
+    if lines.is_empty() {
+        "nothing to reap".to_owned()
+    } else {
+        lines.join("\n")
+    }
 }
 
 /// One reap over `procs` whether or not the root config leaves the pass on: kill, move aside, log and sweep. A dry run

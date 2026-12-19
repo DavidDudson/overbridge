@@ -38,7 +38,7 @@ impl Leader {
     }
 }
 
-fn quote_escaping(text: &str, escaped: &[char]) -> String {
+pub(crate) fn quote_escaping(text: &str, escaped: &[char]) -> String {
     let mut out = String::from('"');
 
     for letter in text.chars() {
@@ -52,7 +52,7 @@ fn quote_escaping(text: &str, escaped: &[char]) -> String {
 }
 
 /// One argument in tmux's own command syntax: double quotes, escaping a backslash, a double quote and a dollar sign.
-fn quote(text: &str) -> String {
+pub(crate) fn quote(text: &str) -> String {
     quote_escaping(text, &['\\', '"', '$'])
 }
 

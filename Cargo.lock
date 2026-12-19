@@ -4603,6 +4603,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-guardprop",
+ "ob-gui-chat",
  "ob-gui-views",
  "ob-history-native",
  "ob-job",
@@ -4892,8 +4893,11 @@ dependencies = [
  "ob-diff",
  "ob-gui-api",
  "ob-gui-views",
+ "ob-section",
  "pretty_assertions",
  "rstest",
+ "schemars",
+ "serde",
  "serde_json",
 ]
 
@@ -5022,6 +5026,7 @@ name = "ob-life"
 version = "2.0.0"
 dependencies = [
  "ob-apps",
+ "ob-check",
  "ob-checkq",
  "ob-cli",
  "ob-config",
@@ -5041,6 +5046,7 @@ dependencies = [
  "ob-watch",
  "ob-work",
  "ob-ws",
+ "obd",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -5050,6 +5056,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "toml 0.9.12+spec-1.1.0",
 ]
 

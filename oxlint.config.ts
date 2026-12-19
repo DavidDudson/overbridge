@@ -18,6 +18,8 @@ export default defineConfig({
     "crates/*/tests/golden/record-*.ts",
     // Claude Code mods are their own codebase against the `claude-code` plugin API; `claude plugin validate` checks them
     "mods/**",
+    // spike harnesses run by hand with their own dependencies, kept as the record of a measurement
+    "docs/spikes/**",
   ],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },

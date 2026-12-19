@@ -1,6 +1,7 @@
 //! Building blocks the workspace lifecycle commands share: the handoff file (`src/handoff.ts`), the repo hooks
 //! (`src/hooks.ts`) and the work item id a branch names (`itemIdOf` in `src/pm/index.ts`).
 
+mod admin;
 mod agent_settings;
 mod agent_state;
 mod agy;
@@ -19,6 +20,7 @@ mod problems;
 mod scaffold;
 mod verify;
 
+pub use admin::{admin_name, admin_prompt};
 pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
@@ -58,7 +60,10 @@ pub use problems::{
     KnownMarketplace, PluginProblems, agy_plugin_problems, bundled_mod_problems,
     parse_known_marketplaces, plugin_problems, required_skill_problems, skill_dirs,
 };
-pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold};
+pub use scaffold::{
+    ScaffoldError, ScaffoldSite, ScaffoldWorkspace, orchestrator_system_prompt, scaffold,
+    scaffold_orchestration, scaffold_plugins,
+};
 pub use verify::{
     AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,
 };

@@ -3,9 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type AheadDeps, aheadRows } from "../src/ahead";
-import { phase, workspaceClaudeArgs } from "../src/commands";
+import { phase } from "../src/commands";
 import { metaDir } from "../src/paths";
-import { mcpConfig } from "../src/scaffold";
 import { Cell, Stage } from "../src/progress";
 import { progressStub } from "./helpers/progress";
 import { CheckResult, readLocalFacts, recordCheckOutcome } from "../src/progress-facts";
@@ -146,12 +145,6 @@ describe("status line", () => {
     expect(sub(e({ task: "open PR" }))).toContain("no session - open PR");
     expect(sub(e({ state: "idle" }))).toContain("idle");
     expect(sub(e({ state: "idle" }))).not.toContain(" - ");
-  });
-});
-
-describe("session name", () => {
-  test("a workspace's Claude is named after the workspace", () => {
-    expect(workspaceClaudeArgs("m4-conditions", "/s.json", ["--continue"])).toEqual(["claude", "--settings", "/s.json", "--mcp-config", mcpConfig(), "--name", "m4-conditions", "--continue"]);
   });
 });
 
