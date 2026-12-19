@@ -181,7 +181,7 @@ mod tests {
         }
         std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap_or_default();
         run(&repo, &["add", "a.txt"]);
-        run(&repo, &["commit", "-q", "-m", "first"]);
+        run(&repo, &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "first"]);
         std::fs::write(repo.join("a.txt"), "one\nthree\n").unwrap_or_default();
 
         let mut diffs = Diffs::new(root.clone(), Theme::darcula());
