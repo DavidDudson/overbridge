@@ -5,13 +5,18 @@
 //! [`ob_action::LOCAL_VAR`] set so it does not forward back), and its answer is published on the event stream as
 //! `action:<id>`. The route exists only once [`ActionHandle`] is installed, otherwise the TS server answers.
 
-use std::process::{Command, Stdio};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use ob_action::{Begin, Ledger, Outcome, Request, Response, Status};
 use serde_json::json;
 
 use crate::handler::Reply;
+
+/// The longest one action may run before it is stopped and answered as failed.
+pub const RUN_LIMIT: Duration = Duration::from_secs(600);
 
 /// How many idempotency keys the daemon remembers.
 pub const LEDGER_CAPACITY: usize = 1024;
@@ -38,17 +43,17 @@ pub fn command_runner(base: Vec<String>) -> Runner {
                 error: "no command to run actions with".to_owned(),
             };
         };
-        match Command::new(program)
-            .args(lead)
-            .args(words)
-            .env(ob_action::LOCAL_VAR, "1")
-            .stdin(Stdio::null())
-            .output()
-        {
+        match ob_spawn::capture(
+            Command::new(program)
+                .args(lead)
+                .args(words)
+                .env(ob_action::LOCAL_VAR, "1"),
+            RUN_LIMIT,
+        ) {
             Ok(done) => Ran {
-                ok: done.status.success(),
-                output: String::from_utf8_lossy(&done.stdout).into_owned(),
-                error: String::from_utf8_lossy(&done.stderr).into_owned(),
+                ok: done.success,
+                output: done.stdout,
+                error: done.stderr,
             },
             Err(error) => Ran {
                 ok: false,
@@ -135,7 +140,13 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
             );
         }
     };
-    let ran = (handle.runner)(&words);
+    // a runner that panics still answers, or its key would stay running for every retry
+    let ran =
+        catch_unwind(AssertUnwindSafe(|| (handle.runner)(&words))).unwrap_or_else(|_panic| Ran {
+            ok: false,
+            output: String::new(),
+            error: "the action stopped unexpectedly".to_owned(),
+        });
     let response = Response {
         id: id.clone(),
         status: if ran.ok { Status::Ok } else { Status::Failed },
@@ -236,6 +247,16 @@ mod tests {
         assert_eq!(parsed(&first)["status"], "failed");
         assert_eq!(parsed(&first), parsed(&second));
         assert_eq!(parsed(&first)["error"], "no such workspace");
+    }
+
+    #[test]
+    fn a_runner_that_panics_is_answered_failed_and_remembered() {
+        let runner: Runner = Arc::new(|_words| panic!("boom"));
+        let handle = ActionHandle::new(runner);
+        let (first, _key) = answer(&handle, &body("gui", "k1", 1));
+        let (second, _again) = answer(&handle, &body("tui", "k1", 1));
+        assert_eq!(parsed(&first)["status"], "failed");
+        assert_eq!(parsed(&first), parsed(&second));
     }
 
     #[test]

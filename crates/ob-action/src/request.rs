@@ -112,8 +112,15 @@ fn flag(args: &Map<String, Value>, key: &str) -> Result<bool, Refusal> {
 
 fn text<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, Refusal> {
     match args.get(key).and_then(Value::as_str) {
-        Some(value) if !value.is_empty() && value.len() <= BODY_MAX / 2 => Ok(value),
-        _ => Err(refused(400, format!("args.{key} must be non-empty text"))),
+        Some(value)
+            if !value.is_empty() && !value.starts_with('-') && value.len() <= BODY_MAX / 2 =>
+        {
+            Ok(value)
+        }
+        _ => Err(refused(
+            400,
+            format!("args.{key} must be non-empty text that does not start with a dash"),
+        )),
     }
 }
 
@@ -240,6 +247,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1", "prune": "yes"}), 400)]
     #[case("icebox", json!({"workspace": "w1", "frce": true}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
+    #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
     #[case("approve", json!({}), 404)]
     fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
         assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
