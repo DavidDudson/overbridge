@@ -3,8 +3,8 @@ use std::io::Write as _;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
-    Task, Window, div, px, rgb,
+    AnyElement, App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render,
+    ScrollHandle, Task, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
