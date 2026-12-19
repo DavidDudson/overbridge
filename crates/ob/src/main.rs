@@ -196,7 +196,10 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
         Some(&env.meta().join("tmux.conf")),
     );
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
-    let host = session_host();
+    let obd = obd_api();
+    let host = obd
+        .as_ref()
+        .filter(|_| ob_life::enabled(&|key| std::env::var(key).ok()));
     let code = ob_life::run(
         &env,
         &words,
@@ -206,7 +209,8 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
             err: &mut stderr,
             mux: &mux,
             var: &|key| std::env::var(key).ok(),
-            host: host.as_ref(),
+            host,
+            obd: obd.as_ref(),
         },
     );
     std::io::stdout().flush().unwrap_or_default();
@@ -269,9 +273,9 @@ fn forward(words: &[String]) -> Option<i32> {
     }
 }
 
-/// obd's agent session host, when it is asked for (`OVERBRIDGE_SESSION_HOST`, and the server not disabled): where `claude` runs the agent.
-fn session_host() -> Option<ob_life::SocketApi> {
-    if !ob_life::enabled(&|key| std::env::var(key).ok()) {
+/// obd's session host, unless the server is disabled (`OVERBRIDGE_NO_SERVER`): where `claude` runs the agent when asked, and `rm` ends sessions.
+fn obd_api() -> Option<ob_life::SocketApi> {
+    if std::env::var("OVERBRIDGE_NO_SERVER").is_ok_and(|value| !value.is_empty()) {
         return None;
     }
     let client = obd_client::Client::from_env(

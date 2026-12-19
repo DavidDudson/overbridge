@@ -225,6 +225,7 @@ fn the_library_entry_words_a_refusal_as_an_error_and_removes_an_orphan() -> Res<
         err: &mut err,
         mux: &client,
         var: &var,
+        obd: None,
     };
 
     assert_eq!(

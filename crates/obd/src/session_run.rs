@@ -220,7 +220,7 @@ async fn respawn(
         let started = Instant::now();
         let mut spec = body.spec();
         spec.argv = sup.argv(&restart.extra);
-        match handle.host.spawn(id, &spec, body.size()) {
+        match handle.host.restart(id, &spec, body.size()) {
             Ok(_) => {
                 return Some(Restarted {
                     streak: restart.streak,
@@ -343,10 +343,9 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
                 text.retain(|id| !ob_pty::host::belongs_to(id, ws));
             }
 
-            Reply::json(
-                200,
-                &json!({ "reaped": handle.host.reap_workspace(ws) }),
-            )
+            let reaped = handle.host.reap_workspace(ws);
+
+            Reply::json(200, &json!({ "reaped": reaped.dropped, "kept": reaped.kept }))
         }
         Call::Reap(id) => match handle.host.reap(id) {
             Ok(()) => Reply::json(200, &json!({ "ok": true })),

@@ -21,6 +21,7 @@ use crate::cleanup::is_orphan;
 use crate::cleanup_rounds::ReadError;
 use crate::config::{LifeSection, Remove};
 use crate::failure::Failure;
+use crate::hosted::SessionApi;
 use crate::rm_folder::{Folder, remove_folder, untrust_claude};
 use crate::rm_orphan::remove_orphan;
 use crate::rm_sessions::reap_sessions;
@@ -40,6 +41,8 @@ pub struct RemoveIo<'io> {
     pub mux: &'io dyn Mux,
     /// Reads an environment variable.
     pub var: &'io dyn Fn(&str) -> Option<String>,
+    /// obd, asked to end the PTY sessions of the removed workspace; none when the server is disabled.
+    pub obd: Option<&'io dyn SessionApi>,
 }
 
 impl std::fmt::Debug for RemoveIo<'_> {
@@ -279,6 +282,8 @@ fn remove_listed(
     let caller = env.name.clone().or_else(|| (io.var)("OVERBRIDGE_NAME"));
 
     stop_agent(&env.meta(), ws, io.mux, caller.as_deref() == Some(ws));
+    // with the agent: no session of the workspace may outlive a removal that goes wrong later
+    reap_sessions(env, io.obd, ws, &mut *io.err);
     let listed = stop_leftover(&env.root, ws, plan.grace);
     let stopped = if report_leftover(&mut *io.err, ws, &listed) {
         "its tab, agent and processes"
@@ -329,8 +334,6 @@ fn remove_listed(
             "{ws} is removed, but state.json could not be updated to drop it; run overbridge cleanup to see what is left"
         )),
     })?;
-    // last, so no session of the removed workspace outlives it; a host that is down has none to end
-    reap_sessions(env, plan.var, ws, &mut *io.err);
     drop(writeln!(io.err, "removed {ws}"));
 
     Ok(())
@@ -368,6 +371,8 @@ pub fn remove_workspace(
         let specs = read_repos(&env.root).map_err(from_failure)?;
 
         return if is_orphan(&env.root, &specs, ws, &listed, plan.git_limit) {
+            reap_sessions(env, io.obd, ws, &mut *io.err);
+
             remove_orphan(&plan, &specs, &mut *io.err)
         } else {
             Err(failed(format!("no workspace '{ws}'")))

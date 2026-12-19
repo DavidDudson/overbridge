@@ -139,6 +139,8 @@ pub struct Io<'io> {
     pub var: &'io dyn Fn(&str) -> Option<String>,
     /// obd's agent session host, which `claude` asks to run the agent; none runs the agent in this process.
     pub host: Option<&'io SocketApi>,
+    /// obd, which `rm` asks to end the PTY sessions of the removed workspace; none when the server is disabled.
+    pub obd: Option<&'io SocketApi>,
 }
 
 impl std::fmt::Debug for Io<'_> {
@@ -159,6 +161,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) tabs: &'ctx dyn TabLayout,
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
     pub(crate) host: Option<&'ctx SocketApi>,
+    pub(crate) obd: Option<&'ctx SocketApi>,
 }
 
 /// The context a command runs in over `env` and `io`.
@@ -172,6 +175,7 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
         tabs: io.mux,
         var: io.var,
         host: io.host,
+        obd: io.obd,
     }
 }
 

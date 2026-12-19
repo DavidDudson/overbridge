@@ -151,7 +151,11 @@ fn answer(host: &Host, request: Request) -> Value {
             done(host.get(&id).and_then(|session| session.signal(signal)))
         }
         Request::Reap { id } => done(host.reap(&id)),
-        Request::ReapWorkspace { ws } => json!({ "ok": true, "reaped": host.reap_workspace(&ws) }),
+        Request::ReapWorkspace { ws } => {
+            let reaped = host.reap_workspace(&ws);
+
+            json!({ "ok": true, "reaped": reaped.dropped, "kept": reaped.kept })
+        }
     }
 }
 

@@ -321,6 +321,7 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
             err: &mut *ctx.err,
             mux: ctx.mux,
             var: ctx.var,
+            obd: ctx.obd.map(|api| -> &dyn crate::SessionApi { api }),
         };
 
         if let Err(why) = remove_workspace(ctx.env, name, true, &mut io) {

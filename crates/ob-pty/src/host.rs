@@ -1,6 +1,6 @@
 //! The registry of hosted sessions by name; it outlives every client.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::backend::{Backend, ExitInfo, Signal};
@@ -18,11 +18,11 @@ pub struct SessionInfo {
 
 /// Whether session `id` is one of workspace `ws`.
 ///
-/// That is the agent's own id (`ws`, `agent-ws`) or a GUI pane `gui-ws-claude`, `gui-ws-shell`, `gui-ws-editor-<16 hex>`.
+/// That is the agent's own id (`ws`) or a GUI pane `gui-ws-claude`, `gui-ws-shell`, `gui-ws-editor-<16 hex>`.
 /// The kind after the workspace is spelled out, so `gui-a-b-shell` is never taken for workspace `a`.
 #[must_use]
 pub fn belongs_to(id: &str, ws: &str) -> bool {
-    if id == ws || id.strip_prefix("agent-") == Some(ws) {
+    if id == ws {
         return true;
     }
     let Some(kind) = id
@@ -43,6 +43,17 @@ pub struct Host {
     backend: Box<dyn Backend>,
     scrollback_cap: usize,
     sessions: Mutex<BTreeMap<String, Arc<Session>>>,
+    /// Ids ended with their workspace: a supervisor must not start them again, only an explicit spawn may.
+    retired: Mutex<BTreeSet<String>>,
+}
+
+/// What ending a workspace's sessions did.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Reaped {
+    /// Sessions ended and forgotten.
+    pub dropped: Vec<String>,
+    /// Sessions that could not be signalled: still listed, so the end can be tried again.
+    pub kept: Vec<String>,
 }
 
 impl std::fmt::Debug for Host {
@@ -60,6 +71,7 @@ impl Host {
             backend,
             scrollback_cap,
             sessions: Mutex::new(BTreeMap::new()),
+            retired: Mutex::new(BTreeSet::new()),
         }
     }
 
@@ -75,6 +87,33 @@ impl Host {
     ///
     /// [`Failure::Exists`] when a session of that name is running; otherwise the errors of [`Session::start`].
     pub fn spawn(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
+        self.retired
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+
+        self.start(id, spec, size)
+    }
+
+    /// Start `id` again for a supervisor: as [`Host::spawn`], but refused while the id is retired with its workspace.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Unknown`] when the id was ended with its workspace and not spawned since; otherwise as [`Host::spawn`].
+    pub fn restart(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
+        let retired = self
+            .retired
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(id);
+        if retired {
+            return Err(Failure::Unknown(id.to_owned()));
+        }
+
+        self.start(id, spec, size)
+    }
+
+    fn start(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
         let mut map = self.map();
         if map.get(id).is_some_and(|live| live.running()) {
             return Err(Failure::Exists(id.to_owned()));
@@ -128,19 +167,31 @@ impl Host {
             .collect()
     }
 
-    /// End every session of workspace `ws` and forget it: running ones are killed first. Returns the ids dropped.
-    pub fn reap_workspace(&self, ws: &str) -> Vec<String> {
+    /// End every session of workspace `ws` and forget it: running ones are killed first, and a session that cannot be
+    /// signalled stays listed. The ids ended are retired, so a supervisor cannot bring them back.
+    pub fn reap_workspace(&self, ws: &str) -> Reaped {
         let mut map = self.map();
         let ids: Vec<String> = map.keys().filter(|id| belongs_to(id, ws)).cloned().collect();
-        for id in &ids {
-            if let Some(session) = map.remove(id) {
+        let mut reaped = Reaped::default();
+        for id in ids {
+            let ended = map.get(&id).is_none_or(|session| {
                 // an ended session answers Ended: it is already what is wanted
-                drop(session.signal(Signal::Kill));
+                matches!(session.signal(Signal::Kill), Ok(()) | Err(Failure::Ended))
+            });
+            if ended {
+                map.remove(&id);
+                reaped.dropped.push(id);
+            } else {
+                reaped.kept.push(id);
             }
         }
         drop(map);
+        self.retired
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(reaped.dropped.iter().cloned());
 
-        ids
+        reaped
     }
 
     /// Whether any session still runs: the daemon must not idle-exit while one does.
@@ -165,7 +216,7 @@ mod tests {
 
     #[rstest]
     #[case("w1", "w1", true)]
-    #[case("agent-w1", "w1", true)]
+    #[case("agent-w1", "w1", false)]
     #[case("gui-w1-claude", "w1", true)]
     #[case("gui-w1-shell", "w1", true)]
     #[case("gui-w1-editor-af63dc4c8601ec8c", "w1", true)]

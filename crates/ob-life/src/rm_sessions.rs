@@ -4,13 +4,12 @@
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use ob_cli::Env;
 use serde_json::{Value, json};
 
 use crate::hosted::SessionApi;
-use crate::hosted_net::SocketApi;
 
 /// How long the standalone host may take to answer the one request.
 const PTYD_LIMIT: Duration = Duration::from_secs(5);
@@ -53,28 +52,14 @@ fn ptyd_reap(sock: &Path, ws: &str) -> Option<Value> {
     serde_json::from_str(&answer).ok()
 }
 
-/// Reap `ws` on the real hosts of `env`, writing what went wrong to `err`.
+/// Reap `ws` on obd (when it is given) and on the standalone host of `env`, writing what went wrong to `err`.
 pub(crate) fn reap_sessions(
     env: &Env,
-    var: &dyn Fn(&str) -> Option<String>,
+    obd: Option<&dyn SessionApi>,
     ws: &str,
     err: &mut dyn std::io::Write,
 ) {
-    let client = obd_client::Client::from_env(
-        var,
-        rustix::process::getuid().as_raw(),
-        &std::env::temp_dir(),
-        Vec::new(),
-        SystemTime::now(),
-    );
-    let headers = client
-        .headers()
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect();
-    let obd = SocketApi::new(client.sock(), headers);
-
-    for warning in reap_workspace(Some(&obd), &env.meta().join("ptyd.sock"), ws) {
+    for warning in reap_workspace(obd, &env.meta().join("ptyd.sock"), ws) {
         drop(writeln!(err, "warning: {warning}"));
     }
 }
