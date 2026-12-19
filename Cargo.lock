@@ -4840,13 +4840,10 @@ dependencies = [
 name = "ob-feed"
 version = "2.0.0"
 dependencies = [
- "bytes",
  "ob-proto",
  "obd",
  "pretty_assertions",
- "rstest",
  "serde_json",
- "tempfile",
  "tokio",
 ]
 

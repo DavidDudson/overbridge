@@ -14,11 +14,8 @@ ob-proto = { path = "../ob-proto" }
 serde_json.workspace = true
 
 [dev-dependencies]
-bytes.workspace = true
 obd = { path = "../obd" }
 pretty_assertions.workspace = true
-rstest.workspace = true
-tempfile.workspace = true
 tokio.workspace = true
 
 [lints]
