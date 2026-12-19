@@ -1,0 +1,23 @@
+[package]
+name = "ob-gui-chat"
+description = "Toolkit-free core of the GUI chat: tool-call cards with inline diffs, and the permission, question and plan prompts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-diff = { path = "../ob-diff" }
+ob-gui-api = { path = "../ob-gui-api" }
+ob-gui-views = { path = "../ob-gui-views" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

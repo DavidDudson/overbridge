@@ -29,6 +29,7 @@ ob-fs = 0
 ob-gui-api = 0
 ob-gui = 4   # hosts the panes of ob-gui-views (2) and ob-gui-diff-gpui (3)
 ob-gui-views = 2
+ob-gui-chat = 3   # draws on the data-view lines of ob-gui-views (2)
 ob-request-policy = 0
 ob-request-cmd = 3
 ob-gh = 1
@@ -146,6 +147,7 @@ default = 0
 [pub-budget.crates]
 ob-gui-api = 86
 ob-gui-views = 106
+ob-gui-chat = 12
 ob-apps = 28          # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 118   # +2: the macOS adapter (`Osascript`) and `Session::MacOs`
 ob-job = 5
