@@ -13,6 +13,8 @@ pub enum Nudge {
     Cd,
     /// A REPL script that makes many Bash calls.
     Chain,
+    /// An empty Poll repeated, or a large Poll result.
+    Poll,
     /// Where a missing file probably is.
     MissingHint,
     /// The refusal of a first whole read of a long Rust or TypeScript file.
@@ -20,10 +22,11 @@ pub enum Nudge {
 }
 
 impl Nudge {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Read,
         Self::Cd,
         Self::Chain,
+        Self::Poll,
         Self::MissingHint,
         Self::LspRefuse,
     ];
@@ -33,6 +36,7 @@ impl Nudge {
             Self::Read => "OVERBRIDGE_NO_READ_NUDGE",
             Self::Cd => "OVERBRIDGE_NO_CD_NUDGE",
             Self::Chain => "OVERBRIDGE_NO_REPL_CHAIN_NUDGE",
+            Self::Poll => "OVERBRIDGE_NO_POLL_NUDGE",
             Self::MissingHint => "OVERBRIDGE_NO_MISSING_HINT",
             Self::LspRefuse => "OVERBRIDGE_NO_LSP_REFUSE",
         }
