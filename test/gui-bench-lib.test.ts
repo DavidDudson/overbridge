@@ -29,9 +29,9 @@ test.each([
 });
 
 test("the render counts are read from the lines the window prints", () => {
-  expect(parseRenderStats("x\nidle_renders=3\nrender_p95_us=420\n")).toEqual({ idleRenders: 3, renderP95Us: 420 });
+  expect(parseRenderStats("x\nidle_renders=3\nbuild_p95_us=420\n")).toEqual({ idleRenders: 3, buildP95Us: 420 });
   expect(parseRenderStats("idle_renders=3")).toBeUndefined();
-  expect(parseRenderStats("idle_renders=a\nrender_p95_us=1")).toBeUndefined();
+  expect(parseRenderStats("idle_renders=a\nbuild_p95_us=1")).toBeUndefined();
 });
 
 test.each([

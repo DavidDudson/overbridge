@@ -1,11 +1,11 @@
-//! Render counts and render times of the window, kept for `OB_GUI_BENCH` runs.
+//! Render counts and frame build times of the window, kept for `OB_GUI_BENCH` runs.
 //!
 //! The count of renders over an idle hold is exact, so it gates against a ceiling and against the base build
-//! without a wall clock; the render time is a nearest-rank 95th percentile and is compared against the base.
+//! without a wall clock; the build time (the element tree of a frame; layout and paint run after it and are not in it) is a nearest-rank 95th percentile and is compared against the base.
 
 use std::time::Duration;
 
-/// Most render times kept; later renders still count.
+/// Most build times kept; later renders still count.
 const KEPT_SAMPLES: usize = 4096;
 
 /// What the window rendered, and what it spent doing so.
@@ -43,7 +43,7 @@ impl FrameStats {
         end.saturating_sub(self.settled_at.unwrap_or(end))
     }
 
-    /// The 95th percentile of the kept render times in microseconds by nearest rank; 0 with none.
+    /// The 95th percentile of the kept build times in microseconds by nearest rank; 0 with none.
     pub(crate) fn p95_micros(&self) -> u64 {
         let mut sorted = self.micros.clone();
         sorted.sort_unstable();
@@ -58,7 +58,7 @@ impl FrameStats {
     /// The two lines `tools/gui-bench-lib.ts` reads from stderr.
     pub(crate) fn report(&self) -> String {
         format!(
-            "idle_renders={}\nrender_p95_us={}",
+            "idle_renders={}\nbuild_p95_us={}",
             self.idle_renders(),
             self.p95_micros()
         )
@@ -102,7 +102,7 @@ mod tests {
         stats.freeze();
         stats.record(Duration::from_micros(1));
         assert_eq!(stats.idle_renders(), 2, "frozen at the end of the hold");
-        assert_eq!(stats.report(), "idle_renders=2\nrender_p95_us=1");
+        assert_eq!(stats.report(), "idle_renders=2\nbuild_p95_us=1");
     }
 
     #[test]

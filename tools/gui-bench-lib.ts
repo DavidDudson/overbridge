@@ -7,12 +7,12 @@ export function parseFirstFrame(stderr: string): number | undefined {
   return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
-/** What a window held open for `OB_GUI_IDLE_SECONDS` prints at its end: renders during the hold and its 95th percentile render time. */
-export function parseRenderStats(stderr: string): { idleRenders: number; renderP95Us: number } | undefined {
+/** What a window held open for `OB_GUI_IDLE_SECONDS` prints at its end: renders during the hold and its 95th percentile frame build time. */
+export function parseRenderStats(stderr: string): { idleRenders: number; buildP95Us: number } | undefined {
   const idle = /^idle_renders=(\d+)$/m.exec(stderr)?.[1];
-  const p95 = /^render_p95_us=(\d+)$/m.exec(stderr)?.[1];
+  const p95 = /^build_p95_us=(\d+)$/m.exec(stderr)?.[1];
 
-  return idle === undefined || p95 === undefined ? undefined : { idleRenders: Number(idle), renderP95Us: Number(p95) };
+  return idle === undefined || p95 === undefined ? undefined : { idleRenders: Number(idle), buildP95Us: Number(p95) };
 }
 
 /** A count held to a ceiling that needs no base build: it regresses when the head's value is above it. */
