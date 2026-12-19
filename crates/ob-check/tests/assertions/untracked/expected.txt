@@ -1,0 +1,3 @@
+overbridge check --assertions: 1 finding
+  FAIL  new.test.ts:1  test "u" has no assertion, so it cannot fail
+exit 1

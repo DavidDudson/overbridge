@@ -1,0 +1,9 @@
+{
+  "mode": "warn",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/crates/x/src/a_tests.rs b/crates/x/src/a_tests.rs\nnew file mode 100644\nindex 0000000..fc3b4a9\n--- /dev/null\n+++ b/crates/x/src/a_tests.rs\n@@ -0,0 +1,5 @@\n+#[test]\n+fn a() {\n+    assert_eq!(1, 1);\n+    insta::assert_snapshot!(\"x\");\n+}\n",
+  "untracked": "",
+  "files": {
+    "crates/x/src/a_tests.rs": "#[test]\nfn a() {\n    assert_eq!(1, 1);\n    insta::assert_snapshot!(\"x\");\n}\n"
+  }
+}

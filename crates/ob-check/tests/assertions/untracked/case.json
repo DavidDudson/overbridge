@@ -1,0 +1,11 @@
+{
+  "mode": "fail",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\n",
+  "untracked": "new.test.ts\nnotes.md\n",
+  "files": {
+    "k.ts": "x\n",
+    "new.test.ts": "test(\"u\", () => {\n  go();\n});\n",
+    "notes.md": "hi\n"
+  }
+}

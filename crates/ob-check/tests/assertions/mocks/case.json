@@ -1,0 +1,9 @@
+{
+  "mode": "warn",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/d.test.ts b/d.test.ts\nnew file mode 100644\nindex 0000000..9026638\n--- /dev/null\n+++ b/d.test.ts\n@@ -0,0 +1,13 @@\n+import {vi} from \"vitest\";\n+vi.mock(\"m0\");\n+vi.mock(\"m1\");\n+vi.mock(\"m2\");\n+vi.mock(\"m3\");\n+vi.mock(\"m4\");\n+vi.mock(\"m5\");\n+vi.mock(\"m6\");\n+vi.mock(\"m7\");\n+vi.mock(\"m8\");\n+test(\"m\", () => {\n+  expect(1).toBe(1);\n+});\n",
+  "untracked": "",
+  "files": {
+    "d.test.ts": "import {vi} from \"vitest\";\nvi.mock(\"m0\");\nvi.mock(\"m1\");\nvi.mock(\"m2\");\nvi.mock(\"m3\");\nvi.mock(\"m4\");\nvi.mock(\"m5\");\nvi.mock(\"m6\");\nvi.mock(\"m7\");\nvi.mock(\"m8\");\ntest(\"m\", () => {\n  expect(1).toBe(1);\n});\n"
+  }
+}

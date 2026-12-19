@@ -14,10 +14,36 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 pub enum Parse {
     /// A plain `check [repo] -- <cmd>`.
     Run(Box<Parsed>),
+    /// One of the `--changed`, `--assertions`, `--pre-commit` and `--graph-build` modes.
+    Mode(Box<ModeRun>),
     /// A flag or shape TypeScript owns: run the TypeScript CLI.
     Fallback,
     /// TypeScript fails with this text (exit 1).
     Refuse(String),
+}
+
+/// Which of the check modes was asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mode {
+    Changed,
+    Assertions,
+    PreCommit,
+    /// `--graph-build <target>`.
+    GraphBuild(String),
+}
+
+/// A mode's arguments: where it runs (`at`, with an empty command) and what the mode itself takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModeRun {
+    pub mode: Mode,
+    pub at: Parsed,
+    pub base: Option<String>,
+    /// `--targets`, split on commas and trimmed, empty entries dropped; none when none were given.
+    pub targets: Option<Vec<String>>,
+    /// `-p`, split the same way.
+    pub projects: Option<Vec<String>>,
+    pub only: bool,
+    pub affected: bool,
 }
 
 /// A plain check's arguments.
@@ -40,6 +66,13 @@ pub struct Parsed {
 
 pub use crate::args_error::{CaptureError, GrepError, USAGE};
 
+#[path = "args_flags.rs"]
+mod flags;
+#[path = "args_mode.rs"]
+mod mode;
+
+use flags::{Flags, read_flags};
+
 /// Compile a `--grep` source with JavaScript regular expression semantics.
 ///
 /// # Errors
@@ -48,74 +81,6 @@ pub fn compile_grep(source: &str) -> Result<regress::Regex, GrepError> {
     regress::Regex::new(source).map_err(|_invalid| GrepError {
         text: source.to_owned(),
     })
-}
-
-const BOOLEANS: [&str; 3] = ["force", "fresh", "quiet"];
-
-const STRINGS: [&str; 5] = ["ws", "dir", "timeout-seconds", "tail", "grep"];
-
-#[derive(Default)]
-struct Flags {
-    ws: Option<String>,
-    dir: Option<String>,
-    timeout: Option<String>,
-    tail: Option<String>,
-    grep: Option<String>,
-    force: bool,
-    fresh: bool,
-    quiet: bool,
-    positionals: Vec<String>,
-}
-
-/// Read what `parseArgs` (strict, positionals allowed) would, or None where it would throw or the option is not ours.
-fn read_flags(args: &[String]) -> Option<Flags> {
-    let mut flags = Flags::default();
-    let mut iter = args.iter();
-
-    while let Some(arg) = iter.next() {
-        let Some(long) = arg.strip_prefix("--") else {
-            if arg.len() > 1 && arg.starts_with('-') {
-                return None;
-            }
-            flags.positionals.push(arg.clone());
-            continue;
-        };
-        let (name, inline) = match long.split_once('=') {
-            Some((total, val)) => (total, Some(val.to_owned())),
-            None => (long, None),
-        };
-
-        if BOOLEANS.contains(&name) {
-            inline.is_none().then_some(())?;
-            match name {
-                "force" => flags.force = true,
-                "fresh" => flags.fresh = true,
-                _ => flags.quiet = true,
-            }
-        } else if STRINGS.contains(&name) {
-            let value = match inline {
-                Some(val) => val,
-                None => iter.next().filter(|val| !is_option_like(val))?.clone(),
-            };
-            let slot = match name {
-                "ws" => &mut flags.ws,
-                "dir" => &mut flags.dir,
-                "timeout-seconds" => &mut flags.timeout,
-                "tail" => &mut flags.tail,
-                _ => &mut flags.grep,
-            };
-            *slot = Some(value);
-        } else {
-            return None;
-        }
-    }
-
-    Some(flags)
-}
-
-/// A value `parseArgs` refuses as an option's argument without `=`.
-fn is_option_like(value: &str) -> bool {
-    value.len() > 1 && value.starts_with('-')
 }
 
 /// What `Number(text)` is, when it matters here.
@@ -210,6 +175,9 @@ pub fn parse(args: &[String]) -> Parse {
         return Parse::Fallback;
     };
 
+    if let Some(mode) = mode::of(&flags) {
+        return mode::parse(flags, mode, cut.is_some());
+    }
     let tail = match flags.tail.as_deref().map(positive) {
         None => None,
         Some(Ok(Some(total))) => Some(total),
@@ -248,14 +216,16 @@ pub fn parse(args: &[String]) -> Parse {
         }
     };
 
+    let (force, fresh, quiet) = (flags.on("force"), flags.on("fresh"), flags.on("quiet"));
+
     Parse::Run(Box::new(Parsed {
         repo: flags.positionals.into_iter().next(),
         ws: flags.ws,
         dir: flags.dir,
         timeout_seconds,
-        force: flags.force,
-        fresh: flags.fresh,
-        quiet: flags.quiet,
+        force,
+        fresh,
+        quiet,
         tail,
         grep: flags.grep,
         command: command.to_vec(),
@@ -277,9 +247,10 @@ pub fn parse_shell(args: &[String]) -> Parse {
         return Parse::Fallback;
     };
 
-    if flags.force
-        || flags.fresh
-        || flags.quiet
+    if flags.on("force")
+        || flags.has_mode_flag()
+        || flags.on("fresh")
+        || flags.on("quiet")
         || flags.timeout.is_some()
         || flags.tail.is_some()
         || flags.grep.is_some()

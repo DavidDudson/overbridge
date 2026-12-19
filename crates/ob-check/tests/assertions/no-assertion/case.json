@@ -1,0 +1,9 @@
+{
+  "mode": "fail",
+  "helpers": [],
+  "diff": "diff --git a/.keep b/.keep\ndeleted file mode 100644\nindex e69de29..0000000\ndiff --git a/a.test.ts b/a.test.ts\nindex 990fc44..7e57b69 100644\n--- a/a.test.ts\n+++ b/a.test.ts\n@@ -3,0 +4,6 @@ test(\"x\", () => {\n+test(\"empty\", () => {\n+  run();\n+});\n+it.each([1,2])(\"each %s\", (n) => {\n+  expect(n).toBeTruthy();\n+});\n",
+  "untracked": "",
+  "files": {
+    "a.test.ts": "test(\"x\", () => {\n  expect(1).toBe(1);\n});\ntest(\"empty\", () => {\n  run();\n});\nit.each([1,2])(\"each %s\", (n) => {\n  expect(n).toBeTruthy();\n});\n"
+  }
+}
