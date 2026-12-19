@@ -3,6 +3,7 @@
 
 use ob_checkq::config::CheckqSection;
 use ob_cli::{Registry, SectionInfo};
+use ob_gui_chat::ChatSection;
 use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
 use ob_lsp::config::LspSection;
@@ -17,6 +18,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<LspSection>(),
         SectionInfo::of::<StateSection>(),
         SectionInfo::of::<GuiViewsSection>(),
+        SectionInfo::of::<ChatSection>(),
     ]
 }
 
