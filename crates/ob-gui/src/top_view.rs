@@ -221,42 +221,50 @@ pub(crate) fn top(
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
-    use rstest::rstest;
 
     use super::*;
 
-    #[rstest]
-    #[case::merged(Tone::Merged, Token::Accent)]
-    #[case::good(Tone::Good, Token::Success)]
-    #[case::bad(Tone::Bad, Token::Danger)]
-    #[case::warn(Tone::Warn, Token::Warning)]
-    #[case::muted(Tone::Muted, Token::MutedForeground)]
-    fn a_line_tone_has_its_colour(#[case] tone: Tone, #[case] want: Token) {
-        assert_eq!(tone_token(tone), want);
+    #[test]
+    fn a_line_tone_has_its_colour() {
+        let table = [
+            (Tone::Merged, Token::Accent),
+            (Tone::Good, Token::Success),
+            (Tone::Bad, Token::Danger),
+            (Tone::Warn, Token::Warning),
+            (Tone::Muted, Token::MutedForeground),
+        ];
+        for (tone, want) in table {
+            assert_eq!(tone_token(tone), want);
+        }
     }
 
-    #[rstest]
-    #[case(Ready::Yes, Token::Success)]
-    #[case(Ready::Wip, Token::Info)]
-    #[case(Ready::No, Token::Warning)]
-    fn a_ticket_dot_shows_ready_wip_or_blocked(#[case] ready: Ready, #[case] want: Token) {
-        assert_eq!(ready_token(ready), want);
+    #[test]
+    fn a_ticket_dot_shows_ready_wip_or_blocked() {
+        let table = [
+            (Ready::Yes, Token::Success),
+            (Ready::Wip, Token::Info),
+            (Ready::No, Token::Warning),
+        ];
+        for (ready, want) in table {
+            assert_eq!(ready_token(ready), want);
+        }
     }
 
-    #[rstest]
-    #[case(Some("red"), Token::Danger)]
-    #[case(Some("green"), Token::Success)]
-    #[case(Some("yellow"), Token::Warning)]
-    #[case(Some("blue"), Token::Info)]
-    #[case(Some("purple"), Token::Accent)]
-    #[case(Some("cyan"), Token::Link)]
-    #[case(Some("grey"), Token::MutedForeground)]
-    #[case(Some("magenta"), Token::Foreground)]
-    #[case(None, Token::Foreground)]
-    fn a_button_colour_name_maps_to_a_token_and_an_unknown_one_is_plain(
-        #[case] name: Option<&str>,
-        #[case] want: Token,
-    ) {
-        assert_eq!(color_token(name), want);
+    #[test]
+    fn a_button_colour_name_maps_to_a_token_and_an_unknown_one_is_plain() {
+        let table = [
+            (Some("red"), Token::Danger),
+            (Some("green"), Token::Success),
+            (Some("yellow"), Token::Warning),
+            (Some("blue"), Token::Info),
+            (Some("purple"), Token::Accent),
+            (Some("cyan"), Token::Link),
+            (Some("grey"), Token::MutedForeground),
+            (Some("magenta"), Token::Foreground),
+            (None, Token::Foreground),
+        ];
+        for (name, want) in table {
+            assert_eq!(color_token(name), want);
+        }
     }
 }

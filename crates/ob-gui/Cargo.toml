@@ -17,6 +17,7 @@ path = "src/main.rs"
 async-channel = "2"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+ob-browser = { path = "../ob-browser" }
 ob-diff = { path = "../ob-diff" }
 ob-gui-api = { path = "../ob-gui-api" }
 ob-gui-diff-gpui = { path = "../ob-gui-diff-gpui" }
@@ -30,7 +31,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true
-rstest.workspace = true
 
 [lints]
 workspace = true

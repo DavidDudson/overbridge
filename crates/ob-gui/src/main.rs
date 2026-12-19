@@ -24,7 +24,8 @@ use std::path::{Path, PathBuf};
 
 use std::time::Instant;
 
-use ob_gui_api::{Key, Modifiers, WORKSPACE_LIST, Workspaces, action_commands};
+use ob_browser::{Session, TOGGLE_COMMAND, detect};
+use ob_gui_api::{Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces, action_commands};
 use ob_proto::gui::{Sidebar, Top};
 use serde::de::DeserializeOwned;
 
@@ -62,7 +63,15 @@ fn controller() -> Controller {
     if let Some(top) = load_model::<Top>("OB_GUI_TOP") {
         commands.extend(sidebar::buttons(&top));
     }
-    Controller::new(Workspaces::new(cards), commands)
+    commands.push(Command {
+        title: "Browser: show or hide in the diff pane".to_owned(),
+        target: Target::Button(TOGGLE_COMMAND.to_owned()),
+    });
+    let window_available = !matches!(
+        detect(&|name| std::env::var(name).ok(), cfg!(target_os = "macos")),
+        Session::Unsupported(_)
+    );
+    Controller::new(Workspaces::new(cards), commands, window_available)
 }
 
 /// Print how long opening the palette and typing a two-letter query takes, then close it again.

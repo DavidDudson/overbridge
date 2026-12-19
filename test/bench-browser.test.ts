@@ -35,6 +35,11 @@ describe("reading /proc", () => {
 });
 
 describe("evaluate", () => {
+  test("swap and hidden rows exist only when the run measured them", () => {
+    expect(evaluate(report).map((row) => row.metric)).toEqual(["procsNoApp", "readyMs", "procs", "pssMb", "idleCpuPct"]);
+    expect(evaluate({ ...report, swapMs: 16, hiddenIdleCpuPct: 0.3 }).map((row) => row.metric)).toContain("swapMs");
+  });
+
   test("a report within every budget passes", () => {
     expect(evaluate(report).every((row) => row.pass)).toBe(true);
   });
@@ -51,6 +56,8 @@ describe("evaluate", () => {
     ["procs", 13],
     ["pssMb", 501],
     ["idleCpuPct", 0.51],
+    ["swapMs", 101],
+    ["hiddenIdleCpuPct", 0.6],
   ] as const)("%s over its budget fails only that row", (metric, value) => {
     const failed = evaluate({ ...report, [metric]: value }).filter((row) => !row.pass);
     expect(failed.map((row) => row.metric)).toEqual([metric]);

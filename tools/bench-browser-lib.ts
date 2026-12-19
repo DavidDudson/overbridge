@@ -13,6 +13,10 @@ export interface Report {
   pssMb: number;
   /** CPU of the whole browser tree over the idle window, in percent of one core. */
   idleCpuPct: number;
+  /** Show or hide through the compositor adapter, measured on a compositor and passed in; absent in a headless run. */
+  swapMs?: number;
+  /** CPU of the tree over the idle window with the window hidden, in percent of one core; absent when not measured. */
+  hiddenIdleCpuPct?: number;
 }
 
 export interface Budget {
@@ -21,13 +25,15 @@ export interface Budget {
   note: string;
 }
 
-/** Budgets of the browser panel; the swap and Claude-in-Chrome rows join with the layers that can measure them. */
+/** Budgets of the browser panel; the swap and hidden rows count only when the run measured them, and the Claude-in-Chrome row joins with the layer that can. */
 export const BUDGETS: readonly Budget[] = [
   { metric: "procsNoApp", max: 0, note: "no app open: 0 browser processes" },
   { metric: "readyMs", max: 600, note: "ready to painted, warm" },
   { metric: "procs", max: 12, note: "processes, trivial page" },
   { metric: "pssMb", max: 500, note: "PSS, trivial page" },
   { metric: "idleCpuPct", max: 0.5, note: "idle CPU of the tree" },
+  { metric: "swapMs", max: 100, note: "show or hide through the compositor" },
+  { metric: "hiddenIdleCpuPct", max: 0.5, note: "idle CPU, window hidden" },
 ];
 
 export interface Row {
@@ -38,8 +44,13 @@ export interface Row {
   note: string;
 }
 
+/** One row per budget the report measured; a metric the run could not measure (no compositor) has no row. */
 export const evaluate = (report: Report, budgets: readonly Budget[] = BUDGETS): Row[] =>
-  budgets.map(({ metric, max, note }) => ({ metric, value: report[metric], max, pass: report[metric] <= max, note }));
+  budgets.flatMap(({ metric, max, note }) => {
+    const value = report[metric];
+
+    return value === undefined ? [] : [{ metric, value, max, pass: value <= max, note }];
+  });
 
 /** utime + stime in clock ticks from the text of /proc/<pid>/stat; the command name may hold spaces and parentheses. */
 export function cpuTicks(stat: string): number {
