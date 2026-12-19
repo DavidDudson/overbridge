@@ -73,8 +73,11 @@ fn git(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
     }
 }
 
+/// The files of a diff, each with the repo folder it came from.
+pub(crate) type Loaded = Vec<(PathBuf, FileDiff)>;
+
 /// The files changed in every repo folder of `workspace`, each with the folder its path is relative to.
-fn load(workspace: &Path) -> Result<Vec<(PathBuf, FileDiff)>, String> {
+pub(crate) fn load(workspace: &Path) -> Result<Loaded, String> {
     let mut files = Vec::new();
     for dir in repo_dirs(workspace) {
         let text = git(&dir, &["diff", "--no-color", "--no-ext-diff", "HEAD"], "")?;
@@ -114,16 +117,19 @@ impl Diffs {
         Ok(pane)
     }
 
-    /// Loads the diff of `workspace` again; a pane that follows moves to the first file that changed.
-    pub(crate) fn reload(&mut self, workspace: &str) -> Result<(), String> {
-        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) =
-            load(&self.root.join(workspace))?.into_iter().unzip();
+    /// The folder that holds the repo folders of `workspace`.
+    pub(crate) fn folder(&self, workspace: &str) -> PathBuf {
+        self.root.join(workspace)
+    }
+
+    /// Shows a diff loaded by [`load`] off the UI thread; a pane that follows moves to the first file that
+    /// changed. True when the pane's diff changed.
+    pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
+        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.into_iter().unzip();
         self.folders.insert(workspace.to_owned(), folders);
         self.panes
             .get_mut(workspace)
-            .ok_or("no diff pane")?
-            .refresh(files);
-        Ok(())
+            .is_some_and(|pane| pane.refresh(files))
     }
 
     /// The path on disk of file number `file` of the workspace's diff.
@@ -152,7 +158,12 @@ impl Diffs {
             .and_then(|(file, folders)| folders.get(file).cloned())
             .ok_or("no file under the cursor")?;
         git(&dir, action.git_args(), patch)?;
-        self.reload(workspace)
+        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) =
+            load(&self.root.join(workspace))?.into_iter().unzip();
+        self.folders.insert(workspace.to_owned(), folders);
+        let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
+        pane.refresh_in_place(files);
+        Ok(())
     }
 
     /// The pane of `workspace` once opened.

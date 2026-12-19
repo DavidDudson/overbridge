@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render,
-    ScrollHandle, Task, Window, div, px, rgb,
+    AnyElement, App, AsyncApp, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
+    Task, WeakEntity, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
@@ -14,7 +14,7 @@ use ob_gui_views::TopView;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
-use crate::diffs::Diffs;
+use crate::diffs::{Diffs, Loaded, load};
 use crate::frame_stats::FrameStats;
 use crate::options::Options;
 use crate::terminals::{Terminals, root_from, split_target};
@@ -34,6 +34,26 @@ const TOP_HEIGHT: f32 = 300.0;
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
+
+/// Loads the diff of `folder` on a background thread; `None` when the shell is gone and there is no folder.
+fn load_task(folder: Option<PathBuf>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
+    cx.background_executor()
+        .spawn(async move { folder.map(|folder| load(&folder)) })
+}
+
+/// Hands a loaded diff to the shell; false once the shell is gone.
+fn show_loaded(
+    shell: &WeakEntity<Shell>,
+    name: &str,
+    loaded: Option<Result<Loaded, String>>,
+    cx: &mut AsyncApp,
+) -> bool {
+    loaded.is_some_and(|loaded| {
+        shell
+            .update(cx, |shell, cx| shell.follow_loaded(name, loaded, cx))
+            .is_ok()
+    })
+}
 
 /// The top pane of the workspace in focus, with the threads that feed it. Dropping it stops them.
 struct TopState {
@@ -350,38 +370,29 @@ impl Shell {
         used
     }
 
-    /// Do what a key of the diff pane of `workspace` asked of the shell.
-    fn run_effect(
+    /// Show the diff that a follow tick loaded for `workspace`, and redraw only when it changed.
+    fn follow_loaded(
         &mut self,
         workspace: &str,
-        effect: Effect,
-        window: &mut Window,
+        loaded: Result<Loaded, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        match effect {
-            Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-            Effect::Patch { action, patch } => {
-                self.diff_error = self.diffs.apply(workspace, action, &patch).err();
-            }
-            Effect::Open { file, line } => {
-                let path = self.diffs.path_of(workspace, file);
-                if let Some(path) = path {
-                    self.open_editor_at(workspace, (&path, u32::try_from(line).ok()), window, cx);
-                }
-            }
-            Effect::Follow => self.set_follow(workspace, cx),
-            Effect::None => {}
+        if !self.diff_open.contains(workspace) {
+            return;
         }
-    }
-
-    /// Reload the diff of `workspace` when it is showing.
-    fn follow_tick(&mut self, workspace: &str, cx: &mut Context<'_, Self>) {
-        if self.diff_open.contains(workspace)
-            && let Err(message) = self.diffs.reload(workspace)
-        {
-            self.diff_error = Some(message);
+        let changed = match loaded {
+            Ok(loaded) => {
+                self.diff_error = None;
+                self.diffs.install(workspace, loaded)
+            }
+            Err(message) => {
+                self.diff_error = Some(message);
+                true
+            }
+        };
+        if changed {
+            cx.notify();
         }
-        cx.notify();
     }
 
     /// Start or stop the loop that reloads the diff of `workspace`, as its pane's follow mode says.
@@ -397,12 +408,12 @@ impl Shell {
         };
         let name = workspace.to_owned();
         let task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(interval).await;
-            while this
-                .update(cx, |shell, cx| shell.follow_tick(&name, cx))
-                .is_ok()
-            {
+            let mut alive = true;
+            while alive {
                 cx.background_executor().timer(interval).await;
+                let folder = this.update(cx, |shell, _| shell.diffs.folder(&name)).ok();
+                let loaded = load_task(folder, cx).await;
+                alive = show_loaded(&this, &name, loaded, cx);
             }
         });
         self.follows.insert(workspace.to_owned(), task);
