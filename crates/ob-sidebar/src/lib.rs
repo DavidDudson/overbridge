@@ -23,6 +23,7 @@ mod poll;
 mod prompt;
 mod read;
 mod reap;
+mod screen;
 mod scroll;
 mod sweep;
 mod sort;
@@ -49,6 +50,7 @@ pub use prompt::{PromptStep, prompt_chunk, prompt_input};
 pub use plan::{KillStep, StartPlan, kill_step, parse_start};
 pub use lane::{Lane, lane_of, wants_you};
 pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
+pub use screen::{Faults, Paint, Screen, footer_to_draw};
 pub use sort::{SidebarSort, sort_entries};
 pub use text::{
     BadgedRow, StatusLine, Tint, badged_row, bar_text, duration_text, state_text, status_for,
