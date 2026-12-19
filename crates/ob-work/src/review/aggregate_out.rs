@@ -15,8 +15,8 @@ const SEVERITIES: [Severity; 3] = [Severity::ChangeRequested, Severity::Nit, Sev
 /// A number as JavaScript prints it: a whole value without a fraction.
 pub(super) fn js_number(value: f64) -> Value {
     if value.fract() == 0.0
-        && value.abs() < 9e15
-        && let Ok(whole) = format!("{value:.0}").parse::<i64>()
+        && value.abs() < 9e18
+        && let Ok(whole) = format!("{value}").parse::<i64>()
     {
         return json!(whole);
     }

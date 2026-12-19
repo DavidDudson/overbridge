@@ -635,6 +635,13 @@ fn collect(outputs: &[Output]) -> Result<Collected, Unsupported> {
     Ok(found)
 }
 
+/// A name JavaScript orders ahead of the other keys of an object: a canonical array index.
+fn is_index(name: &str) -> bool {
+    let canonical = name == "0" || (!name.starts_with('0') && !name.is_empty());
+
+    canonical && name.bytes().all(|byte| byte.is_ascii_digit()) && name.parse::<u32>().is_ok_and(|index| index < u32::MAX)
+}
+
 /// Merge, filter and rank.
 pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
     let found = collect(input.outputs)?;
@@ -642,7 +649,9 @@ pub(super) fn aggregate(input: &Input<'_>) -> Result<Aggregate, Unsupported> {
     let names_ok = found
         .results
         .iter()
-        .all(|one| locale::known(&one.name) && one.findings.iter().all(|finding| locale::known(&finding.file)));
+        .all(|one| {
+            !is_index(&one.name) && locale::known(&one.name) && one.findings.iter().all(|finding| locale::known(&finding.file))
+        });
 
     if !names_ok {
         return Err(Unsupported);

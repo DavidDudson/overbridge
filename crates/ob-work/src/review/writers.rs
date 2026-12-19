@@ -89,9 +89,10 @@ pub(super) fn append_history(meta: &Path, ws: &str, record: &Value) -> bool {
 
 /// The ids of the findings the store already holds for `ws`.
 fn stored_ids(dir: &Path, ws: &str) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(file_of(dir, ws)) else {
+    let Ok(bytes) = std::fs::read(file_of(dir, ws)) else {
         return Vec::new();
     };
+    let text = String::from_utf8_lossy(&bytes);
 
     text.split('\n')
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -193,7 +194,9 @@ pub(super) fn run_id(started_at: u64, branch: Option<&str>, head: Option<&str>) 
     };
     let from = head.or(branch).unwrap_or("x");
 
-    Some(format!("{base36}-{}", from.chars().take(7).collect::<String>()))
+    let units: Vec<u16> = from.encode_utf16().take(7).collect();
+
+    Some(format!("{base36}-{}", String::from_utf16(&units).ok()?))
 }
 
 fn status_of(tally: &Value) -> &str {
@@ -279,7 +282,7 @@ pub(super) fn review_record(plan: Option<&Value>, tally: &[Value], meta: &Record
     let started = plan
         .and_then(|found| found.get("startedAt"))
         .and_then(Value::as_u64);
-    let fields: [(&str, Option<Value>); 12] = [
+    let fields: [(&str, Option<Value>); 11] = [
         ("repo", meta.repo.map(|name| json!(name))),
         ("branch", scope("branch").cloned()),
         ("head", scope("head").cloned()),
@@ -301,7 +304,6 @@ pub(super) fn review_record(plan: Option<&Value>, tally: &[Value], meta: &Record
             })
             .map(|id| json!(id)),
         ),
-        ("codeReview", plan.and_then(|found| found.get("codeReview")).cloned()),
     ];
 
     for (key, value) in fields {
@@ -321,6 +323,10 @@ pub(super) fn review_record(plan: Option<&Value>, tally: &[Value], meta: &Record
             .collect();
 
         record.insert("skippedWhy".to_owned(), Value::Array(why));
+    }
+
+    if let Some(found) = plan.and_then(|found| found.get("codeReview")) {
+        record.insert("codeReview".to_owned(), found.clone());
     }
 
     if let Some(panel) = non_empty(plan.and_then(|found| found.get("panel"))) {

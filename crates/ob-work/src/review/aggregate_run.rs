@@ -152,7 +152,8 @@ fn full_of<'a>(found: &'a Aggregate) -> impl Fn(&str, &str, &str, i64) -> Option
 struct Recording<'a> {
     ws: &'a str,
     record: Value,
-    tally: Vec<Value>,
+    /// The findings store's records of the panel.
+    stored: Vec<Value>,
     /// The findings to fix for the progress bar; none when the panel left it as it was.
     fact: Option<u64>,
     /// Whether the repo records its panels.
@@ -186,23 +187,44 @@ fn prepare<'a>(env: &Env, ws: &'a str, panel: &Panel<'_>, now: u64) -> Option<Re
     if recorded && !top.is_empty() && may_infer(&env.meta(), ws, &record, now) {
         return None;
     }
+    let text = |key: &str| record.get(key).and_then(Value::as_str);
+    let plan = |first: &str, second: &str| panel.plan_json.and_then(|raw| raw.get(first)).and_then(|one| one.get(second));
+    let stored = panel_records(
+        &tally,
+        &full_of(panel.found),
+        &PanelMeta {
+            ws,
+            repo: text("repo"),
+            pr: plan("pr", "number").and_then(Value::as_u64),
+            branch: plan("scope", "branch").and_then(Value::as_str),
+            run: text("run"),
+        },
+        now,
+    );
+
+    if text("run").is_none() && panel.plan_json.and_then(|raw| raw.get("startedAt")).is_some() {
+        return None;
+    }
+
+    // A cut through a surrogate pair gives U+FFFD here and a lone surrogate in TypeScript.
+    if record.to_string().contains('\u{FFFD}') || stored.iter().any(|one| one.to_string().contains('\u{FFFD}')) {
+        return None;
+    }
     let ran = record.get("reviewers").and_then(Value::as_array).is_some_and(|list| !list.is_empty());
 
     Some(Recording {
         ws,
         fact: (panel.found.unparsed.is_empty() && ran).then(|| findings_to_fix(&record)),
         record,
-        tally,
+        stored,
         recorded,
     })
 }
 
 impl Recording<'_> {
     /// The history and findings records, after the report is saved. A store that cannot be written loses the stats, never the review.
-    fn save(&self, env: &Env, panel: &Panel<'_>, io: &mut Io<'_>) {
+    fn save(self, env: &Env, io: &mut Io<'_>) {
         let meta = env.meta();
-        let text = |key: &str| self.record.get(key).and_then(Value::as_str);
-        let plan = |first: &str, second: &str| panel.plan_json.and_then(|raw| raw.get(first)).and_then(|one| one.get(second));
 
         if !append_history(&meta, self.ws, &self.record) {
             drop(writeln!(
@@ -211,20 +233,7 @@ impl Recording<'_> {
                 self.ws
             ));
         }
-        let stored = panel_records(
-            &self.tally,
-            &full_of(panel.found),
-            &PanelMeta {
-                ws: self.ws,
-                repo: text("repo"),
-                pr: plan("pr", "number").and_then(Value::as_u64),
-                branch: plan("scope", "branch").and_then(Value::as_str),
-                run: text("run"),
-            },
-            io.now_ms,
-        );
-
-        if !append_findings(&meta, self.ws, stored) {
+        if !append_findings(&meta, self.ws, self.stored) {
             drop(writeln!(io.err, "overbridge review: could not record the findings; findings stats will not count this panel"));
         }
     }
@@ -282,6 +291,10 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         None => None,
     };
 
+    if std::fs::write(dir.join("aggregate.json"), format!("{value}\n")).is_err() {
+        return Exit::Fallback;
+    }
+
     if let Some(recording) = &recording
         && let Some(count) = recording.fact
         && !facts::record_review(&env.meta(), recording.ws, count, io.now_ms)
@@ -289,12 +302,8 @@ pub(super) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return Exit::Fallback;
     }
 
-    if std::fs::write(dir.join("aggregate.json"), format!("{value}\n")).is_err() {
-        return Exit::Fallback;
-    }
-
     if let Some(recording) = recording.filter(|one| one.recorded) {
-        recording.save(env, &panel, io);
+        recording.save(env, io);
     }
 
     print(io, &value.to_string())
