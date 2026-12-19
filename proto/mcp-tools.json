@@ -349,6 +349,29 @@
     },
     {
       "positionals": [],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "Only this repo",
+          "type": "string"
+        },
+        {
+          "name": "dry-run",
+          "description": "List what would be deleted and delete nothing",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "branches_prune",
+      "cli": [
+        "branches",
+        "prune"
+      ],
+      "description": "Delete local branches no workspace holds whose PR merged or closed (tip equal to the PR head) or whose commits are all on a remote branch, and prune stale checkout registrations and remote-tracking refs. Claimed branches, stack layers and branches with unpushed unique work are kept and reported."
+    },
+    {
+      "positionals": [],
       "flags": [],
       "readOnly": true,
       "scope": "orchestrator",

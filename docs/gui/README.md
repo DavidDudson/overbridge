@@ -38,9 +38,10 @@ Token names are the `snake_case` names of `Token` in `crates/ob-gui-api/src/them
 | `OB_GUI_SIDEBAR`, `OB_GUI_TOP` | Saved sidebar and top-panel bodies the window reads |
 | `OB_GUI_BENCH` | Print `theme_load_ms`, `palette_open_ms` and `first_frame_ms` on stderr |
 | `OB_GUI_EXIT` | Quit after the first frame |
+| `OB_GUI_IDLE_SECONDS` | Hold the window this many seconds after a 3 s settle, then print `idle_renders` and `build_p95_us` on stderr and quit |
 
 Flags are on for any value but unset, empty or `0`.
 
 ## Performance budget
 
-Every GUI change is gated in CI against its base: startup (first frame), idle CPU over 60 s and memory, each allowed the larger of a relative share, a unit floor and the base's own spread. Run it locally with `just gui-bench`. Measured on the release build: first frame about 160 to 260 ms with 200 workspace rows, theme load 0.01 ms, palette open 0.004 ms.
+Every GUI change is checked in CI against its base (informational, not a merge gate): startup (first frame), idle CPU over 60 s, memory, idle renders over the 60 s (a count, also capped at 30) and the p95 of building a frame's element tree (layout and paint are not in it), each allowed the larger of a relative share, a unit floor and the base's own spread. Run it locally with `just gui-bench`. Measured on the release build: first frame about 160 to 260 ms with 200 workspace rows, theme load 0.01 ms, palette open 0.004 ms.

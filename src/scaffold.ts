@@ -6,7 +6,8 @@ import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
-import { defaultAgentGate, defaultCheckWake, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
+import { defaultAgentGate, defaultCheckWake } from "./project-config";
+import { loadRepoConfig, loadRootLayers, resolveRootOnly, rootMcpServers } from "./config-read";
 import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
 import { zeroCommentsForRepos, zeroCommentsSection } from "./zero-comments";
@@ -327,7 +328,7 @@ function workspaceIde(ws: string): IdeConfig | undefined {
 /** The root `defaults` layer's `ide`, else `$OVERBRIDGE_IDE`; undefined when neither names one. */
 function rootIde(env: NodeJS.ProcessEnv = process.env): IdeConfig | undefined {
   try {
-    const ide = resolveConfig(undefined, undefined, rootConfigPath()).ide;
+    const ide = resolveRootOnly(undefined).ide;
 
     if (ide) {
       return ide;

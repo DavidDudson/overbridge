@@ -1,7 +1,7 @@
 import { parseRef } from "./pr-panel-actions";
 import { readPrList } from "./prlist-data";
 import { OverbridgeError } from "./util";
-import { loadRootLayers } from "./project-config";
+import { loadRootLayers } from "./config-read";
 import { watchEffect, type WatchEffectInput } from "./watch-effect";
 import { defaultWatchDeps, openPrRow, releaseWatchLock, runWatchTick, takeWatchLock, wakeWatched } from "./watch-run";
 

@@ -6,7 +6,7 @@ import { packageRoot, root } from "./paths";
 import type { PluginSettings } from "./plugins";
 import { listProcs } from "./proc";
 import { ancestry } from "./agent-supervisor";
-import { loadRootLayers } from "./project-config";
+import { loadRootLayers } from "./config-read";
 import { errorMessage, OverbridgeError } from "./util";
 
 /** The marketplace overbridge writes into the mods folder; each mod is enabled as `<name>@${MODS_MARKETPLACE}`. */

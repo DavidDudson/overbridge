@@ -90,6 +90,24 @@ pub(crate) fn must(
     }
 }
 
+/// Run `git -C <bare clone of repo> args` under `limit`: its trimmed stdout, or why it failed.
+///
+/// # Errors
+/// The git failure, or the timeout.
+pub fn bare_git(
+    root: &Path,
+    repo: &str,
+    args: &[&str],
+    limit: Duration,
+) -> Result<String, GitFailure> {
+    let bare = bare_path(root, repo).to_string_lossy().into_owned();
+    let mut all = vec!["-C", bare.as_str()];
+
+    all.extend_from_slice(args);
+
+    must(None, &all, limit)
+}
+
 /// The branch worktrees are cut from: the registered one, else the bare repo's HEAD.
 ///
 /// # Errors

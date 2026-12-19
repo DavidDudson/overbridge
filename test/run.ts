@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { HELD_ENV } from "../src/check-queue";
 import { ISOLATED_ENV } from "./helpers/isolation";
 
@@ -14,9 +14,17 @@ const claudeConfig = tempDir("claude-config");
 const agyConfig = tempDir("agy-config");
 const cacheHome = tempDir("cache");
 
+/** The `ob` the config readers run: the one the caller names, else the newest build under target/. */
+const named = ["OVERBRIDGE_OB", "OVERBRIDGE_E2E_BIN"].map((name) => process.env[name]).find(Boolean);
+const built = ["release", "debug"].map((profile) => resolve(import.meta.dir, "..", "target", profile, "ob")).find((path) => existsSync(path));
+const obBinary = named ?? built;
+
+const obEnv = Object.fromEntries(obBinary === undefined ? [] : [["OVERBRIDGE_OB", obBinary]]);
+
 // Bun builds a child's environment from the one it started with and ignores later `process.env` edits,
 // so the isolated values have to be in place before `bun test` starts for spawned CLIs to see them.
 const env = {
+  ...obEnv,
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !INHERITED.includes(key))),
   OVERBRIDGE_ROOT: root,
   CLAUDE_CONFIG_DIR: claudeConfig,

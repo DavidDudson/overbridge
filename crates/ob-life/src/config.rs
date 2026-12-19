@@ -18,6 +18,30 @@ pub struct LifeSection {
     pub remove: Remove,
     /// `overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.
     pub start_many: StartMany,
+    /// `overbridge branches prune`: the regular cull of local branches no workspace holds, which the server's sweep runs.
+    pub branches: Branches,
+}
+
+/// The server's regular branch cull. Only the root `config.yml` sets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields, default)]
+pub struct Branches {
+    /// Whether the server's sweep runs `branches prune --auto` at all.
+    pub enabled: bool,
+    /// Least time between two automatic culls.
+    pub interval: Duration,
+    /// Whether the first automatic cull only reports what it would delete (in `<meta>/branches-prune.log`); later ones delete.
+    pub dry_run_first: bool,
+}
+
+impl Default for Branches {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval: Duration::from(Millis::from(21_600_000)),
+            dry_run_first: true,
+        }
+    }
 }
 
 /// The pacing of a `start --many` batch. `--jobs`, `--wait-seconds` and `--stagger-seconds` override the default jobs, `wait` and `stagger` for one run.
@@ -184,7 +208,7 @@ mod tests {
             }, "start-many": {
                 "max-jobs": 4, "wait": "2m", "stagger": "10s", "max-queue-waiting": 6,
                 "child-timeout": "10m", "poll": "1s", "remove-timeout": "15m",
-            } })
+            }, "branches": { "enabled": true, "interval": "6h", "dry-run-first": true } })
         );
     }
 
@@ -219,6 +243,8 @@ mod tests {
     #[case::bare_tab_number(json!({ "remove": { "tab-gone-timeout": 5 } }))]
     #[case::zero_jobs(json!({ "start-many": { "max-jobs": 0 } }))]
     #[case::unknown_start_key(json!({ "start-many": { "jobs": 2 } }))]
+    #[case::unknown_branches_key(json!({ "branches": { "every": "1h" } }))]
+    #[case::bare_branches_number(json!({ "branches": { "interval": 60 } }))]
     fn a_bad_value_is_refused(#[case] section: serde_json::Value) {
         LifeSection::from_config(&json!({ "life": section })).unwrap_err();
     }

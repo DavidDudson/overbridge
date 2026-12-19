@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ob_config::{
     ConfigError, Json, Layer, Registry, RootLayers, binding_conflicts, get_config_value,
     layers_for, load_config_file, load_root_layers, new_conflicts, parse_config_value, parse_yaml,
-    render_value, root_layers_from, set_yaml_value, unknown_key_problem,
+    render_value, resolve_config, root_layers_from, set_yaml_value, unknown_key_problem,
 };
 
 use crate::Outcome;
@@ -41,6 +41,8 @@ impl From<&str> for Refusal {
 }
 
 const USAGE: &str = "usage: overbridge config check|show|get|set [path]";
+const RESOLVE_USAGE: &str = "usage: overbridge config resolve [--repo name] [--owner login] [--file path | --stdin [--label file]]";
+const CONFIG_LABEL: &str = ob_config::CONFIG_FILE;
 const GET_USAGE: &str = "usage: overbridge config get <key> [path]";
 const SET_USAGE: &str = "usage: overbridge config set [--repo name] <key> [--] <value>";
 
@@ -50,6 +52,8 @@ pub(crate) fn run(env: &Env, git: &dyn Git, args: &[&str], sections: &Registry) 
         ["check", rest @ ..] => check(env, git, rest.first().copied(), sections),
         ["show", rest @ ..] => show(env, git, rest, sections),
         ["schema"] => schema(sections),
+        ["root"] => root(env),
+        ["resolve", rest @ ..] => resolve(env, rest),
         ["get"] => Err(GET_USAGE.into()),
         ["get", key, rest @ ..] => get(env, git, key, rest.first().copied()),
         ["set", rest @ ..] => set(env, rest),
@@ -166,6 +170,65 @@ fn section_layers(env: &Env, sections: &Registry, found: &Target) -> Vec<Layer> 
     );
 
     layers
+}
+
+/// `config root`: the root config's layers as one JSON line, the shape of `RootLayers` in TypeScript (what TypeScript
+/// reads instead of parsing `config.yml` itself).
+fn root(env: &Env) -> Result<Outcome, Refusal> {
+    let layers = root_layers(env)?;
+    let text = serde_json::to_string(layers.to_json()).map_err(Refusal::of)?;
+
+    Ok(Outcome::Done(format!("{text}\n")))
+}
+
+/// `config resolve [--repo name] [--owner login] [--stdin [--label file]]`: the config for a repo from the root layers
+/// and, with `--stdin`, a repo file read from standard input, as one JSON line. Without `--owner` the owner is the one
+/// `repos.toml` names for the repo.
+fn resolve(env: &Env, rest: &[&str]) -> Result<Outcome, Refusal> {
+    let mut words = rest.iter().copied();
+    let (mut repo, mut owner, mut label, mut stdin) = (None, None, CONFIG_LABEL, false);
+    let mut file: Option<PathBuf> = None;
+
+    while let Some(word) = words.next() {
+        match word {
+            "--repo" => repo = words.next(),
+            "--owner" => owner = words.next().map(str::to_lowercase),
+            "--label" => label = words.next().unwrap_or(CONFIG_LABEL),
+            "--stdin" => stdin = true,
+            "--file" => file = words.next().map(PathBuf::from),
+            _ => return Err(RESOLVE_USAGE.into()),
+        }
+    }
+
+    let layers = root_layers(env)?;
+    let named = file.as_ref().map(|path| path.display().to_string());
+    let raw = if let Some(path) = &file {
+        label = named.as_deref().unwrap_or(label);
+        match std::fs::read_to_string(path) {
+            Ok(text) => Some(parse_yaml(&text, label).map_err(|error| failure(&error))?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(Refusal::of(format!("{label}: {error}"))),
+        }
+    } else if stdin {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(Refusal::of)?;
+        Some(parse_yaml(&text, label).map_err(|error| failure(&error))?)
+    } else {
+        None
+    };
+
+    if owner.is_none()
+        && let Some(name) = repo
+    {
+        owner = crate::repos::owner_of(env, &layers, name)
+            .ok_or_else(|| Refusal::of("cannot read repos.toml"))?;
+    }
+
+    let config = resolve_config(raw.as_ref(), repo, label, &layers, owner.as_deref())
+        .map_err(|error| failure(&error))?;
+    let text = serde_json::to_string(&config).map_err(Refusal::of)?;
+
+    Ok(Outcome::Done(format!("{text}\n")))
 }
 
 fn schema(sections: &Registry) -> Result<Outcome, Refusal> {
@@ -582,6 +645,63 @@ mod tests {
         assert_eq!(
             run_words(&root, &["get", key, &dir]),
             Outcome::Done(want.to_owned())
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn root_prints_the_layers_as_one_json_line() -> Fallible {
+        let root = Root::new(Some(
+            "defaults:\n  ide: zed\nrepos:\n  app:\n    commands: { test: t }\n",
+        ))?;
+
+        let Outcome::Done(text) = run_words(&root, &["root"]) else {
+            return Err("root did not answer".into());
+        };
+        let layers: Json = serde_json::from_str(&text)?;
+
+        assert_eq!(
+            (
+                text.lines().count(),
+                layers["repos"]["app"]["commands"]["test"].clone(),
+                layers["agent"].clone()
+            ),
+            (1, Json::from("t"), Json::from("claude"))
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn resolve_layers_the_repo_over_the_root_defaults() -> Fallible {
+        let root = Root::new(Some(
+            "defaults:\n  ide: zed\nrepos:\n  app:\n    commands: { test: t }\n",
+        ))?;
+
+        let Outcome::Done(text) = run_words(&root, &["resolve", "--repo", "app"]) else {
+            return Err("resolve did not answer".into());
+        };
+        let config: Json = serde_json::from_str(&text)?;
+
+        assert_eq!(
+            (
+                config["commands"]["test"].clone(),
+                config["ide"]["name"].clone()
+            ),
+            (Json::from("t"), Json::from("zed"))
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn resolve_refuses_an_unknown_flag() -> Fallible {
+        let root = Root::new(None)?;
+
+        assert_eq!(
+            run_words(&root, &["resolve", "--nope"]),
+            Outcome::Failed(RESOLVE_USAGE.to_owned())
         );
 
         Ok(())

@@ -1,6 +1,7 @@
 import { root, selfCommand, worktreePath } from "./paths";
 import { itemIdOf } from "./pm";
-import { type HookName, loadRepoConfig, type ProjectConfig } from "./project-config";
+import { type HookName, type ProjectConfig } from "./project-config";
+import { loadRepoConfig } from "./config-read";
 import { errorMessage, log } from "./util";
 
 /** What a hook is told about the worktree it runs in. */

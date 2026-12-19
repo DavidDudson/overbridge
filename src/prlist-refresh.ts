@@ -1,5 +1,5 @@
 import { isYoung } from "./stamp";
-import { hasRootCiGates, loadRootLayers, type RootLayers, rootCiGates } from "./project-config";
+import { hasRootCiGates, loadRootLayers, rootCiGates } from "./config-read";
 import { gatesRegex } from "./ci-checks";
 import { gateRows } from "./ci-gate";
 import { repoBySlug } from "./config";
@@ -24,14 +24,14 @@ export const FULL_MAX_AGE_MS = 10 * 60_000;
 
 type Runner = (cmd: string[]) => RunResult;
 
-export function gateOfSlug(layers: RootLayers, repoOf: (slug: string) => string | undefined = repoBySlug): (slug: string) => RegExp | undefined {
+export function gateOfSlug(repoOf: (slug: string) => string | undefined = repoBySlug): (slug: string) => RegExp | undefined {
   const known = new Map<string, RegExp | undefined>();
 
   return (slug) => {
     const key = slug.toLowerCase();
 
     if (!known.has(key)) {
-      known.set(key, gatesRegex(rootCiGates(repoOf(slug), layers, slug.split("/")[0])));
+      known.set(key, gatesRegex(rootCiGates(repoOf(slug), slug.split("/")[0])));
     }
 
     return known.get(key);
@@ -41,7 +41,7 @@ export function gateOfSlug(layers: RootLayers, repoOf: (slug: string) => string 
 function withGates(cache: PrListCache): PrListCache {
   try {
     const layers = loadRootLayers();
-    const gateOf = hasRootCiGates(layers) ? gateOfSlug(layers) : () => undefined;
+    const gateOf = hasRootCiGates(layers) ? gateOfSlug() : () => undefined;
 
     return { ...cache, rows: gateRows(cache.rows, gateOf) };
   } catch (e) {

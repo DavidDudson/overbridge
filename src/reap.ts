@@ -7,7 +7,7 @@ import { tryReadState } from "./state";
 import { holdsGenerated } from "./orphan";
 import { errorMessage } from "./util";
 import { isJsonString, parseJson } from "./json";
-import { loadRootLayers } from "./project-config";
+import { loadRootLayers } from "./config-read";
 
 /** How long a folder reap moved aside stays in `<meta>/reaped` before a pass deletes it. */
 export const REAPED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;

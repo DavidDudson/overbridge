@@ -1,13 +1,20 @@
+import { existsSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { guiDefault, guiEnabled, guiTheme } from "./config";
 import { root } from "./paths";
 import { socketPath } from "./server-net";
 
 type GuiLaunch = { kind: "disabled" } | { kind: "missing" } | { kind: "run"; bin: string };
 
-/** What `overbridge gui` does: nothing while `[gui] enabled` is off, else run `OVERBRIDGE_GUI_BIN` or `ob-gui` from PATH. */
-export function resolveGui(enabled: boolean, env: Record<string, string | undefined>, which: (name: string) => string | null): GuiLaunch {
+/** What `overbridge gui` does: nothing while `[gui] enabled` is off, else run `OVERBRIDGE_GUI_BIN`, `ob-gui` beside the running `ob`, or `ob-gui` from PATH. */
+export function resolveGui(
+  enabled: boolean,
+  env: Record<string, string | undefined>,
+  which: (name: string) => string | null,
+  beside: (name: string) => string | null = () => null,
+): GuiLaunch {
   if (!enabled) return { kind: "disabled" };
-  const bin = env.OVERBRIDGE_GUI_BIN || which("ob-gui");
+  const bin = env.OVERBRIDGE_GUI_BIN || beside("ob-gui") || which("ob-gui");
 
   return bin ? { kind: "run", bin } : { kind: "missing" };
 }
@@ -20,11 +27,21 @@ export function chooseUp(defaultOn: boolean, launch: GuiLaunch): "tmux" | "gui" 
 }
 
 const GUI_DISABLED = "the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default)";
-const GUI_MISSING = "ob-gui is not installed: put it on PATH or set OVERBRIDGE_GUI_BIN";
+const GUI_MISSING = "ob-gui is not installed: build it with `nix build .#gui` or `cargo build --release -p ob-gui`, then put it on PATH or set OVERBRIDGE_GUI_BIN";
+
+/** `name` in the folder of the running `ob`, when `OVERBRIDGE_SELF` names that binary by an absolute path. */
+function besideSelf(name: string): string | null {
+  const self = process.env.OVERBRIDGE_SELF?.split(" ")[0];
+
+  if (self === undefined || !isAbsolute(self)) return null;
+  const candidate = join(dirname(self), name);
+
+  return existsSync(candidate) ? candidate : null;
+}
 
 /** `overbridge gui [args]`: opens the window and returns its exit code. */
 export async function guiCommand(args: string[]): Promise<number> {
-  const launch = resolveGui(guiEnabled(), process.env, (name) => Bun.which(name));
+  const launch = resolveGui(guiEnabled(), process.env, (name) => Bun.which(name), besideSelf);
 
   if (launch.kind === "disabled") {
     console.error(GUI_DISABLED);
@@ -50,7 +67,7 @@ export async function guiCommand(args: string[]): Promise<number> {
 
 /** `overbridge up` with no name: the window when `[gui] default` says so, else undefined and the caller starts tmux. */
 export async function upInGui(): Promise<number | undefined> {
-  const launch = resolveGui(guiEnabled(), process.env, (name) => Bun.which(name));
+  const launch = resolveGui(guiEnabled(), process.env, (name) => Bun.which(name), besideSelf);
   const choice = chooseUp(guiDefault(), launch);
 
   if (choice === "tmux") return undefined;
