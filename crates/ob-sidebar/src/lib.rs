@@ -5,16 +5,27 @@
 
 mod card;
 mod entry;
+mod finished;
+mod footer;
+mod frame;
+mod help;
 mod focus;
 mod lane;
+mod limits;
 mod look;
+mod num;
 mod scroll;
 mod sort;
 mod text;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
 pub use entry::{Badge, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
+pub use limits::{Hours, Limit, Limits, limit_rows};
 pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
+pub use finished::{Finished, finished_rows};
+pub use footer::{BusyVerb, Footer, Prompt, footer_rows};
+pub use frame::{Frame, render_sidebar, workspaces_title};
+pub use help::{HelpEntry, HelpGroup, border_label, help_lines, panel_rows, render_help, scroll_help};
 pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use lane::{Lane, lane_of, wants_you};
 pub use scroll::{body_rows_for, clamp_scroll, pinned_count, pinned_rows_for, scroll_for};
