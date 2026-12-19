@@ -3,6 +3,9 @@
 /// What is held of a frame that has not ended; a stream that never ends one is dropped past this.
 const MAX_PENDING: usize = 64 * 1024;
 
+/// The event of the frame `push` adds when a frame past `MAX_PENDING` was dropped: changes may have been lost with it.
+pub const OVERFLOW: &str = "overflow";
+
 /// One SSE frame. A comment-only frame (the heartbeat) is not one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frame {
@@ -37,6 +40,11 @@ impl Frames {
         }
         if self.pending.len() > MAX_PENDING {
             self.pending.clear();
+            frames.push(Frame {
+                event: OVERFLOW.to_owned(),
+                id: None,
+                data: String::new(),
+            });
         }
 
         frames
@@ -113,7 +121,11 @@ mod tests {
     fn an_endless_frame_is_dropped_and_the_next_one_still_reads() {
         let mut frames = Frames::new();
 
-        assert_eq!(frames.push(&"x".repeat(MAX_PENDING + 1).into_bytes()), []);
+        assert_eq!(
+            frames.push(&"x".repeat(MAX_PENDING + 1).into_bytes()),
+            [frame(OVERFLOW, None, "")],
+            "the drop is reported, so the feed can reload"
+        );
         assert_eq!(
             frames.push(b"event: a\ndata: 1\n\n".as_slice()),
             [frame("a", None, "1")]

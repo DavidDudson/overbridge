@@ -2,7 +2,7 @@
 
 use ob_proto::gui::{Changed, Hello, Resync, Snapshot};
 
-use crate::frame::Frame;
+use crate::frame::{Frame, OVERFLOW};
 
 /// What a frontend does about a frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +49,7 @@ impl Feed {
                 .ok()
                 .map(|hello| Update::Hello(hello.schema_version)),
             "changed" => self.changed(frame),
+            OVERFLOW => Some(Update::Reload),
             "resync" => {
                 let resync: Resync = serde_json::from_str(&frame.data).ok()?;
                 self.last = Some(resync.seq);
@@ -142,6 +143,15 @@ mod tests {
             Some(Update::Reload)
         );
         assert_eq!(feed.resume_id(), Some(90));
+    }
+
+    #[test]
+    fn a_dropped_frame_reloads_every_view() {
+        let mut feed = Feed::new();
+        feed.apply(&changed("a", 5));
+
+        assert_eq!(feed.apply(&frame(OVERFLOW, "")), Some(Update::Reload));
+        assert_eq!(feed.resume_id(), Some(5));
     }
 
     #[test]

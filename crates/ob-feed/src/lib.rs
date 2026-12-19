@@ -10,5 +10,5 @@ mod frame;
 pub mod link;
 
 pub use feed::{Feed, Update};
-pub use frame::{Frame, Frames};
+pub use frame::{Frame, Frames, OVERFLOW};
 pub use link::Backoff;

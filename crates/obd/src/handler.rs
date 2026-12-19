@@ -544,6 +544,8 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
     match (method, path) {
         (&Method::GET, "/status") => Route::Status,
         (&Method::GET, "/events") => Route::Events,
+        // only obd publishes events; a fronted server is not asked either
+        (_, "/events/publish") => Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         (&Method::POST, ob_action::ROUTE) if core.actions().is_some() => Route::Action,
@@ -654,6 +656,7 @@ mod tests {
     #[rstest]
     #[case(Method::GET, "/status", true, Route::Status)]
     #[case(Method::GET, "/events", true, Route::Events)]
+    #[case(Method::POST, "/events/publish", true, Route::Reply(Reply { status: 404, body: r#"{"error":"not found"}"#.to_owned() }))]
     #[case(Method::POST, "/refresh/top/w1", true, Route::Proxy)]
     #[case(Method::POST, "/status", true, Route::Proxy)]
     #[case(Method::GET, "/sweep", true, Route::Proxy)]
