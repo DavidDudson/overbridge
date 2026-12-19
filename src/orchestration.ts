@@ -21,7 +21,7 @@ export const EXPLORE_TAB = "@explore";
 export const LOCAL_REVIEW_TAB = "@local-review";
 
 /** The orchestrator: the one orchestration tab that runs Claude. */
-export const ROOT_TAB = "@root";
+const ROOT_TAB = "@root";
 
 export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
   { tab: ROOT_TAB, label: "Orchestrator", dir: root },

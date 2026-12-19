@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { transcriptDir } from "../src/layout";
-import { CLI, cliShell, env, root, tmp, ws, useE2e } from "./helpers/e2e";
+import { cliCmd, cliShell, env, root, tmp, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
@@ -40,7 +40,7 @@ const supervise = (name: string, extra: Record<string, string> = {}, args: strin
   const runs = join(tmp, `${name}-runs`);
 
   const p = Bun.spawn({
-    cmd: [process.execPath, CLI, "claude", name, ...args],
+    cmd: [...cliCmd(), "claude", name, ...args],
     cwd: tmp,
     env: { ...env(), CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1", PATH: `${bin()}:${process.env.PATH}`, RUNS: runs, CLI_CMD: cliShell(), ...extra },
     stdout: "pipe",

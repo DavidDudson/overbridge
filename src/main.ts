@@ -10,10 +10,8 @@ import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
 import { targetFromFlags } from "./diff-panel";
-import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
 import { sweepWithServer } from "./merge-sweep";
-import { showTab } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -617,12 +615,6 @@ async function viaOb(command: string, rest: readonly string[]): Promise<number> 
   return await child.exited;
 }
 
-async function runGui({ rest }: Ctx): Promise<number> {
-  const { guiCommand } = await import("./gui-cmd");
-
-  return guiCommand(rest);
-}
-
 async function runRequest({ rest }: Ctx): Promise<number> {
   const { requestCommand } = await import("./request-cmd");
 
@@ -641,46 +633,10 @@ async function runGh({ rest }: Ctx): Promise<number> {
   return ghMain(rest);
 }
 
-async function runUp({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { fresh: { type: "boolean" } });
-
-  if (positionals.length > 1 || (positionals.length === 1 && values.fresh)) throw new OverbridgeError("usage: overbridge up [--fresh] | overbridge up <name>");
-
-  // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
-  if (positionals.length === 1) {
-    if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
-    showTab(cmd.requireWs(positionals[0]!));
-  }
-  else {
-    const { upInGui } = await import("./gui-cmd");
-    const opened = values.fresh || defaultMux().inSession() ? undefined : await upInGui();
-
-    if (opened !== undefined) return opened;
-    cmd.up(!!values.fresh);
-  }
-
-  return 0;
-}
-
 async function runWatch({ rest }: Ctx): Promise<number> {
   // a bare `watch` lists, which ob serves
   if (!rest.length) return await viaOb("watch", ["ls"]);
   await (await import("./watch-cmd")).watchCommand(rest);
-
-  return 0;
-}
-
-async function runClaude({ rest }: Ctx): Promise<number> {
-  const [name, ...extra] = rest;
-
-  if (!name) throw new OverbridgeError("usage: overbridge claude <name> [-- claude args]");
-  const args = extra[0] === "--" ? extra.slice(1) : extra;
-  const tab = orchestrationTab(name);
-
-  if (tab?.pane) throw new OverbridgeError(`${tab.tab} runs \`overbridge ${tab.pane}\`, not Claude`);
-
-  if (tab) cmd.claudeOrchestration(tab, args);
-  else await cmd.claude(name, args);
 
   return 0;
 }
@@ -827,12 +783,6 @@ async function runCheck({ rest, ws }: Ctx): Promise<number> {
   return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
 }
 
-async function runAdmin({ rest }: Ctx): Promise<number> {
-  const { adminCommand } = await import("./admin-cmd");
-
-  return adminCommand(rest);
-}
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -864,16 +814,12 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["status", runStatus],
   ["ahead", runAhead],
   ["phase", runPhase],
-  ["gui", runGui],
   ["request", runRequest],
   ["review", runReview],
   ["gh", runGh],
-  ["up", runUp],
   ["watch", runWatch],
-  ["claude", runClaude],
   ["shell", runShell],
   ["check", runCheck],
-  ["admin", runAdmin],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {

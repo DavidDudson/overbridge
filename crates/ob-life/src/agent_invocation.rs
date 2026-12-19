@@ -1,5 +1,5 @@
 //! What starts a workspace's agent: its argv, folder and env (`agentInvocation`, `firstLaunch` and `agentSpawnSpec` of `src/commands.ts`).
-//! Its tests replay `tests/golden/agent-invocation.json`, recorded from the TypeScript by `record-agent-invocation.ts`.
+//! Its tests replay `tests/golden/agent-invocation.json`, recorded from the TypeScript `agentInvocation` before the TypeScript supervisor was deleted.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
