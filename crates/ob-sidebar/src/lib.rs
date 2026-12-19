@@ -4,6 +4,7 @@
 //! list, and `scroll` fits it to the pane.
 
 mod card;
+mod decor;
 mod entry;
 mod finished;
 mod footer;
@@ -18,6 +19,7 @@ mod num;
 mod plan;
 mod poll;
 mod read;
+mod reap;
 mod scroll;
 mod sort;
 mod text;
@@ -32,6 +34,8 @@ pub use frame::{Frame, render_sidebar, workspaces_title};
 pub use help::{HelpEntry, HelpGroup, border_label, help_lines, panel_rows, render_help, scroll_help};
 pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use input::{HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step, hits_help_hint, step_for, target_for};
+pub use decor::{Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor};
+pub use reap::{HostError, ReapCandidate, ReapHost, Reaped, Reaper};
 pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished};
 pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
 pub use plan::{KillStep, StartPlan, kill_step, parse_start};
