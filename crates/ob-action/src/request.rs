@@ -154,7 +154,7 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
         ));
     }
     let action = Action::parse(&request.action)
-        .ok_or_else(|| refused(404, format!("unknown action {}", request.action)))?;
+        .ok_or_else(|| refused(400, format!("unknown action {}", request.action)))?;
     argv(action, &request.args)?;
     Ok(action)
 }
@@ -248,7 +248,7 @@ mod tests {
     #[case("icebox", json!({"workspace": "w1", "frce": true}), 400)]
     #[case("send", json!({"workspace": "w1", "text": ""}), 400)]
     #[case("send", json!({"workspace": "w1", "text": "--force"}), 400)]
-    #[case("approve", json!({}), 404)]
+    #[case("approve", json!({}), 400)]
     fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
         assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
     }

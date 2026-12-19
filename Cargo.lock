@@ -5683,6 +5683,7 @@ dependencies = [
 name = "obd-client"
 version = "2.0.0"
 dependencies = [
+ "ob-action",
  "ob-fs",
  "obd",
  "percent-encoding",
