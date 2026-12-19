@@ -4,7 +4,7 @@
 //! and shows it until the session ends for good. The agent keeps running when this client goes. The calls go through
 //! [`SessionApi`] and the terminal through [`Terminal`], so the logic is tested with fakes; [`crate::hosted_net::SocketApi`] is the
 //! real transport. Reading the keyboard and the signals that go with it (`forward_input`, `resize`, `terminate`) is the caller's.
-//! Tests replay `tests/golden/session-host.json`, recorded from the TypeScript by `record-session-host.ts`.
+//! Tests replay `tests/golden/session-host.json`, recorded from the TypeScript `src/session-host.ts` before it was deleted.
 
 use std::io::Read;
 use std::path::Path;

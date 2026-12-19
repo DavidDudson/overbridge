@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLI, env, remote, root, tmp, ws, useE2e } from "./helpers/e2e";
+import { cliCmd, env, remote, root, tmp, ws, useE2e } from "./helpers/e2e";
 import { registerRepo } from "./helpers/register-repo";
 
 useE2e({ init: true });
@@ -16,7 +16,7 @@ describe("dev shells", () => {
     writeFileSync(join(bin, "claude"), '#!/bin/sh\necho "FOO=$FOO"\npwd\n', { mode: 0o755 });
 
     return Bun.spawnSync({
-      cmd: [process.execPath, CLI, "claude", "dsa"],
+      cmd: [...cliCmd(), "claude", "dsa"],
       cwd: tmp,
       // the fake agent exits at once, which a supervisor would start again for ever
       env: { ...env(), PATH: `${bin}:${process.env.PATH}`, OVERBRIDGE_NO_SUPERVISOR: "1" },

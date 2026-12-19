@@ -1,7 +1,6 @@
 //! `overbridge gui [args]`: opens the native window (`gui-cmd.ts` and `runGui`, both removed with this port). The launch rules
 //! (`[gui] enabled`, `OVERBRIDGE_GUI_BIN`, `ob-gui` on `PATH`) are shared with a bare `up`, which opens the same window.
 
-use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Command;
@@ -14,7 +13,8 @@ use crate::layout::repos_table;
 
 pub(crate) const GUI_DISABLED: &str =
     "the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default)";
-pub(crate) const GUI_MISSING: &str = "ob-gui is not installed: put it on PATH or set OVERBRIDGE_GUI_BIN";
+pub(crate) const GUI_MISSING: &str =
+    "ob-gui is not installed: put it on PATH or set OVERBRIDGE_GUI_BIN";
 
 /// Whether the window can run.
 #[derive(Debug, PartialEq, Eq)]
@@ -37,7 +37,7 @@ pub(crate) fn launch(enabled: bool, bin: Option<String>) -> Launch {
 }
 
 /// `[gui] <key>` in repos.toml as a boolean; `unset` when it is not there.
-pub(crate) fn gui_flag(table: &toml::Table, key: &str, unset: bool) -> Result<bool, Failure> {
+pub(crate) fn gui_flag(table: &Table, key: &str, unset: bool) -> Result<bool, Failure> {
     match table
         .get("gui")
         .and_then(toml::Value::as_table)
@@ -52,7 +52,7 @@ pub(crate) fn gui_flag(table: &toml::Table, key: &str, unset: bool) -> Result<bo
 }
 
 /// `[gui] theme`: a JSON file of token colours; none when unset.
-pub(crate) fn gui_theme(table: &toml::Table) -> Result<Option<String>, Failure> {
+pub(crate) fn gui_theme(table: &Table) -> Result<Option<String>, Failure> {
     match table
         .get("gui")
         .and_then(toml::Value::as_table)
@@ -78,7 +78,6 @@ pub(crate) fn which(path: &str, name: &str) -> Option<String> {
         })
         .map(|found| found.to_string_lossy().into_owned())
 }
-
 
 /// The program that opens the window: `OVERBRIDGE_GUI_BIN`, else `ob-gui` on `PATH`, as `[gui] enabled` allows.
 pub(crate) fn resolve(ctx: &Ctx<'_>, table: &Table) -> Result<Launch, Failure> {
@@ -129,16 +128,16 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     let table = repos_table(ctx)?;
 
     match resolve(ctx, &table)? {
-        Launch::Disabled => say(ctx, GUI_DISABLED),
-        Launch::Missing => say(ctx, GUI_MISSING),
+        Launch::Disabled => Ok(say(ctx, GUI_DISABLED)),
+        Launch::Missing => Ok(say(ctx, GUI_MISSING)),
         Launch::Run(program) => open_window(ctx, &table, &program, words),
     }
 }
 
-fn say(ctx: &mut Ctx<'_>, text: &str) -> Result<i32, Failure> {
+fn say(ctx: &mut Ctx<'_>, text: &str) -> i32 {
     drop(writeln!(ctx.err, "{text}"));
 
-    Ok(1)
+    1
 }
 
 #[cfg(test)]
@@ -147,7 +146,10 @@ mod tests {
 
     #[test]
     fn a_disabled_gui_never_runs() {
-        assert_eq!(launch(false, Some("/bin/ob-gui".to_owned())), Launch::Disabled);
+        assert_eq!(
+            launch(false, Some("/bin/ob-gui".to_owned())),
+            Launch::Disabled
+        );
         assert_eq!(launch(true, None), Launch::Missing);
         assert_eq!(
             launch(true, Some("/bin/ob-gui".to_owned())),

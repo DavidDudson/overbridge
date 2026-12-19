@@ -1,4 +1,4 @@
-//! `orchestration_launch` over every case of `golden/claude.json`, which `golden/record-claude.ts` recorded from the TypeScript
+//! `orchestration_launch` over every case of `golden/claude.json`, which was recorded from the TypeScript `firstSessionArgs` and `orchestrationArgs` before they were deleted;
 //! `firstSessionArgs`, `scaffoldOrchestration` and `orchestrationArgs`: the first session's args, the argv, the settings file the tab's
 //! Claude loads, the Code Mode env and what the launch printed on stderr.
 
