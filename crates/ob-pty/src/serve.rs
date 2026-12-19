@@ -152,9 +152,9 @@ fn answer(host: &Host, request: Request) -> Value {
         }
         Request::Reap { id } => done(host.reap(&id)),
         Request::ReapWorkspace { ws } => {
-            let reaped = host.reap_workspace(&ws);
+            let (dropped, kept) = host.reap_workspace(&ws);
 
-            json!({ "ok": true, "reaped": reaped.dropped, "kept": reaped.kept })
+            json!({ "ok": true, "reaped": dropped, "kept": kept })
         }
     }
 }

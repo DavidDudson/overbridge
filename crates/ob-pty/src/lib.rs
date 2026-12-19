@@ -21,7 +21,7 @@ pub mod supervise;
 
 pub use backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
 pub use error::Failure;
-pub use host::{Host, Reaped, SessionInfo};
+pub use host::{Host, SessionInfo};
 pub use modes::Modes;
 pub use real::NativePty;
 pub use scrollback::Scrollback;

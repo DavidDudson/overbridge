@@ -47,14 +47,6 @@ pub struct Host {
     retired: Mutex<BTreeSet<String>>,
 }
 
-/// What ending a workspace's sessions did.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Reaped {
-    /// Sessions ended and forgotten.
-    pub dropped: Vec<String>,
-    /// Sessions that could not be signalled: still listed, so the end can be tried again.
-    pub kept: Vec<String>,
-}
 
 impl std::fmt::Debug for Host {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -169,10 +161,12 @@ impl Host {
 
     /// End every session of workspace `ws` and forget it: running ones are killed first, and a session that cannot be
     /// signalled stays listed. The ids ended are retired, so a supervisor cannot bring them back.
-    pub fn reap_workspace(&self, ws: &str) -> Reaped {
+    ///
+    /// Returns the ids dropped, then the ids kept.
+    pub fn reap_workspace(&self, ws: &str) -> (Vec<String>, Vec<String>) {
         let mut map = self.map();
         let ids: Vec<String> = map.keys().filter(|id| belongs_to(id, ws)).cloned().collect();
-        let mut reaped = Reaped::default();
+        let (mut dropped, mut kept) = (Vec::new(), Vec::new());
         for id in ids {
             let ended = map.get(&id).is_none_or(|session| {
                 // an ended session answers Ended: it is already what is wanted
@@ -180,18 +174,18 @@ impl Host {
             });
             if ended {
                 map.remove(&id);
-                reaped.dropped.push(id);
+                dropped.push(id);
             } else {
-                reaped.kept.push(id);
+                kept.push(id);
             }
         }
         drop(map);
         self.retired
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend(reaped.dropped.iter().cloned());
+            .extend(dropped.iter().cloned());
 
-        reaped
+        (dropped, kept)
     }
 
     /// Whether any session still runs: the daemon must not idle-exit while one does.

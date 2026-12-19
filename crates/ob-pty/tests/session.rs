@@ -234,10 +234,10 @@ fn ending_a_workspace_kills_its_sessions_and_a_supervisor_cannot_bring_them_back
     host.spawn("w10", &spec(), Size::default()).expect("starts");
     let (agent, shell, other) = (pty.take(), pty.take(), pty.take());
 
-    let reaped = host.reap_workspace("w1");
+    let (dropped, kept) = host.reap_workspace("w1");
 
     assert_eq!(
-        (reaped.dropped, reaped.kept),
+        (dropped, kept),
         (vec!["gui-w1-shell".to_owned(), "w1".to_owned()], vec![])
     );
     assert_eq!(

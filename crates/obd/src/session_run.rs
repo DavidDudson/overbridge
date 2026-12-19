@@ -343,9 +343,9 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
                 text.retain(|id| !ob_pty::host::belongs_to(id, ws));
             }
 
-            let reaped = handle.host.reap_workspace(ws);
+            let (dropped, kept) = handle.host.reap_workspace(ws);
 
-            Reply::json(200, &json!({ "reaped": reaped.dropped, "kept": reaped.kept }))
+            Reply::json(200, &json!({ "reaped": dropped, "kept": kept }))
         }
         Call::Reap(id) => match handle.host.reap(id) {
             Ok(()) => Reply::json(200, &json!({ "ok": true })),
