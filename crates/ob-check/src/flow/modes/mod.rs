@@ -16,6 +16,7 @@ use crate::flow_git::{git_in, run_bounded};
 use crate::graph::{Fallback, GraphBuild, OrderOptions, Steps, graph_build};
 
 mod changed_run;
+mod pre_commit;
 
 use changed_run::Runner;
 
@@ -332,6 +333,6 @@ pub(super) fn run(
         Mode::Assertions => assertions(env, args, log),
         Mode::GraphBuild(target) => graph(env, args, target, vars, log),
         Mode::Changed => changed(env, args, vars, log),
-        Mode::PreCommit => Exit::Fallback,
+        Mode::PreCommit => pre_commit::run(env, args, vars, log),
     }
 }

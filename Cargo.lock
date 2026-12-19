@@ -4694,6 +4694,8 @@ dependencies = [
  "ob-proto",
  "ob-shellview",
  "ob-spawn",
+ "ob-stacks",
+ "ob-ws",
  "pretty_assertions",
  "regress",
  "rstest",

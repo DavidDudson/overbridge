@@ -7,18 +7,18 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 pub(crate) struct Outcome {
-    exit: Exit,
-    log: Vec<String>,
+    pub(crate) exit: Exit,
+    pub(crate) log: Vec<String>,
 }
 
 impl Outcome {
-    fn said(&self, text: &str) -> bool {
+    pub(crate) fn said(&self, text: &str) -> bool {
         self.log.iter().any(|line| line.contains(text))
     }
 }
 
 /// The flow run against a fixture, and the counters its scripts keep.
-trait Flow: Sized {
+pub(crate) trait Flow: Sized {
     fn with_var(self, key: &str, value: &str) -> Self;
     fn check(&self, args: &[&str]) -> Outcome;
     /// How many lines a script appended to its counter file.
@@ -268,14 +268,6 @@ fn the_agent_wake_logic_is_left_to_typescript(#[case] var: &str) {
 
     assert_eq!(res.exit, Exit::Fallback);
     assert_eq!(res.log.len(), 0);
-}
-
-#[rstest]
-#[case(&["--pre-commit"])]
-fn flags_native_code_does_not_own_fall_back(#[case] args: &[&str]) {
-    let file = Fixture::new("");
-
-    assert_eq!(file.check(args).exit, Exit::Fallback);
 }
 
 #[test]

@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod flow;
 #[cfg(test)]
+mod pre_commit;
+#[cfg(test)]
 mod shell;
 #[cfg(test)]
 mod signals;
