@@ -45,12 +45,48 @@ pub fn send_action(
     args: Map<String, Value>,
     key: &str,
 ) -> Sent {
+    post(client, client_id, action, args, key, None)
+}
+
+/// [`send_action` for a human decision](Action::needs_human): `token` is what [`human_token`] read.
+#[must_use]
+pub fn send_human_action(
+    client: &Client,
+    client_id: &str,
+    action: Action,
+    args: Map<String, Value>,
+    key: &str,
+    token: &str,
+) -> Sent {
+    post(client, client_id, action, args, key, Some(token.to_owned()))
+}
+
+/// The human token of the daemon this client talks to, when this user may read it; None when there is none.
+#[must_use]
+pub fn human_token(client: &Client) -> Option<String> {
+    let text = std::fs::read_to_string(
+        obd::files::meta_dir(&client.root).join(ob_action::HUMAN_TOKEN_FILE),
+    )
+    .ok()?;
+
+    Some(text.trim().to_owned()).filter(|token| !token.is_empty())
+}
+
+fn post(
+    client: &Client,
+    client_id: &str,
+    action: Action,
+    args: Map<String, Value>,
+    key: &str,
+    human_token: Option<String>,
+) -> Sent {
     let request = Request {
         version: SCHEMA_VERSION,
         action: action.name().to_owned(),
         args,
         idempotency_key: key.to_owned(),
         client_id: client_id.to_owned(),
+        human_token,
     };
     let Ok(body) = serde_json::to_string(&request) else {
         return Sent::Unreachable;
@@ -72,7 +108,7 @@ pub fn send_action(
             |_bad| Sent::Indeterminate("unreadable answer".to_owned()),
             Sent::Done,
         ),
-        status @ (400 | 409) => Sent::Refused(Refusal {
+        status @ (400 | 403 | 409) => Sent::Refused(Refusal {
             status,
             error: serde_json::from_str::<Value>(&reply.body)
                 .ok()

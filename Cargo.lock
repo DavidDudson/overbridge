@@ -5635,6 +5635,7 @@ dependencies = [
  "assert_cmd",
  "bytes",
  "clap",
+ "getrandom 0.4.4",
  "hmac 0.12.1",
  "http-body-util",
  "hyper",

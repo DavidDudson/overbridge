@@ -102,9 +102,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     if !cli.action_arg.is_empty() {
         daemon
             .core()
-            .set_actions(obd::action_run::ActionHandle::new(
-                obd::action_run::command_runner(cli.action_arg),
-            ));
+            .set_actions(action_host(&cfg.root, cli.action_arg));
     }
     install_lsp(&daemon.core(), &cfg);
     let gui_watch = {
@@ -137,6 +135,17 @@ async fn main() -> anyhow::Result<ExitCode> {
 }
 
 /// Host language servers when the root config turns `lsp.enabled` on. A section that does not load leaves them off.
+/// The action host, which also serves human decisions when its token file can be made.
+fn action_host(root: &std::path::Path, base: Vec<String>) -> obd::action_run::ActionHandle {
+    let host = obd::action_run::ActionHandle::new(obd::action_run::command_runner(base));
+    let path = obd::files::meta_dir(root).join(ob_action::HUMAN_TOKEN_FILE);
+
+    match obd::action_run::ensure_token(&path) {
+        Ok(()) => host.with_human(obd::action_run::token_verifier(path)),
+        Err(_) => host,
+    }
+}
+
 fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
     let Ok(layers) = ob_config::load_root_layers(&cfg.root.join("config.yml")) else {
         return;

@@ -160,7 +160,7 @@ obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +
 default = 0
 
 [pub-budget.crates]
-ob-action = 20
+ob-action = 22          # +Action::needs_human and HUMAN_TOKEN_FILE: the human-decision gate
 ob-argv = 7
 ob-gui-api = 90
 ob-gui-views = 106
@@ -228,9 +228,9 @@ ob-view = 35
 ob-watch = 98
 ob-work = 23          # +11: the item names, branch stamp and facts `start` reads
 ob = 21               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
-obd-client = 21       # +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
+obd-client = 23       # +human_token and send_human_action: the human-decision client; +SERVER_ROUTES, Refusal, server and serve; +Sent, send_action and forwarding_allowed: the shared action client
 obd-cmd = 2
-obd = 449             # +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
+obd = 453             # +Verifier, with_human, token_verifier and ensure_token: the human-token gate; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370); +action_run: the `POST /v1/action` host
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.

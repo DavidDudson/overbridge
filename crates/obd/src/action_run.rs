@@ -6,6 +6,7 @@
 //! `action:<id>`. The route exists only once [`ActionHandle`] is installed, otherwise the TS server answers.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -64,11 +65,15 @@ pub fn command_runner(base: Vec<String>) -> Runner {
     })
 }
 
-/// The action host: the ledger and the runner.
+/// Whether a human token is the daemon's own.
+pub type Verifier = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// The action host: the ledger, the runner and, for human decisions, the check of the human token.
 #[derive(Clone)]
 pub struct ActionHandle {
     ledger: Arc<Mutex<Ledger>>,
     runner: Runner,
+    human: Option<Verifier>,
 }
 
 impl std::fmt::Debug for ActionHandle {
@@ -83,8 +88,55 @@ impl ActionHandle {
         Self {
             ledger: Arc::new(Mutex::new(Ledger::new(LEDGER_CAPACITY))),
             runner,
+            human: None,
         }
     }
+
+    /// Serve human decisions to a request that carries a token `verifier` accepts; without one they are refused.
+    #[must_use]
+    pub fn with_human(mut self, verifier: Verifier) -> Self {
+        self.human = Some(verifier);
+        self
+    }
+}
+
+/// Compare without stopping at the first difference, so the time taken does not tell how much of a guess was right.
+fn same_secret(left: &str, right: &str) -> bool {
+    left.len() == right.len()
+        && left
+            .bytes()
+            .zip(right.bytes())
+            .fold(0_u8, |seen, (one, two)| seen | (one ^ two))
+            == 0
+}
+
+/// The verifier of the token in `path`, read on every call so a replaced token takes effect at once.
+#[must_use]
+pub fn token_verifier(path: PathBuf) -> Verifier {
+    Arc::new(move |given| {
+        std::fs::read_to_string(&path)
+            .is_ok_and(|stored| !stored.trim().is_empty() && same_secret(stored.trim(), given))
+    })
+}
+
+/// Make sure `path` holds a human token (0600), creating one when it is missing.
+///
+/// # Errors
+/// The token could not be generated or written.
+pub fn ensure_token(path: &Path) -> std::io::Result<()> {
+    if std::fs::read_to_string(path).is_ok_and(|stored| !stored.trim().is_empty()) {
+        return Ok(());
+    }
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).map_err(|error| std::io::Error::other(error.to_string()))?;
+    let token: String = bytes
+        .iter()
+        .flat_map(|byte| [byte >> 4, byte & 0x0f])
+        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
+        .collect();
+
+    ob_fs::write_atomic_mode(path, token.as_bytes(), 0o600)
+        .map_err(|error| std::io::Error::other(error.to_string()))
 }
 
 fn response_reply(response: &Response) -> Reply {
@@ -97,6 +149,30 @@ const fn running(id: String) -> Response {
         status: Status::Running,
         output: String::new(),
         error: String::new(),
+    }
+}
+
+/// A human decision runs only for a request whose token the daemon vouches for.
+fn human_gate(
+    handle: &ActionHandle,
+    action: ob_action::Action,
+    request: &Request,
+) -> Result<(), ob_action::Refusal> {
+    if !action.needs_human() {
+        return Ok(());
+    }
+    let vouched = match (&handle.human, request.human_token.as_deref()) {
+        (Some(verify), Some(token)) => verify(token),
+        _ => false,
+    };
+
+    if vouched {
+        Ok(())
+    } else {
+        Err(ob_action::Refusal {
+            status: 403,
+            error: format!("{} needs the human token", action.name()),
+        })
     }
 }
 
@@ -118,9 +194,10 @@ pub fn answer(handle: &ActionHandle, bytes: &[u8]) -> (Reply, Option<String>) {
             None,
         );
     };
-    let words = match ob_action::refuse(&request)
-        .and_then(|action| ob_action::argv(action, &request.args))
-    {
+    let words = match ob_action::refuse(&request).and_then(|action| {
+        human_gate(handle, action, &request)?;
+        ob_action::argv(action, &request.args)
+    }) {
         Ok(words) => words,
         Err(refusal) => {
             return (
@@ -257,6 +334,62 @@ mod tests {
         let (second, _again) = answer(&handle, &body("tui", "k1", 1));
         assert_eq!(parsed(&first)["status"], "failed");
         assert_eq!(parsed(&first), parsed(&second));
+    }
+
+    fn human_body(token: Option<&str>) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "version": 1,
+            "action": "request-deny",
+            "args": { "id": "ab12", "digest": "d1" },
+            "idempotencyKey": "k9",
+            "clientId": "gui",
+            "humanToken": token,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_human_decision_runs_only_with_the_daemons_token() {
+        let (plain, runs, seen) = counting();
+        let handle = plain.with_human(Arc::new(|given| given == "s3cret"));
+
+        let refused: Vec<u16> = [None, Some("guess")]
+            .into_iter()
+            .map(|token| answer(&handle, &human_body(token)).0.status)
+            .collect();
+        assert_eq!(refused, vec![403, 403]);
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+
+        let (reply, _key) = answer(&handle, &human_body(Some("s3cret")));
+        assert_eq!(reply.status, 200);
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![vec!["request", "deny-shown", "ab12", "d1"]]
+        );
+    }
+
+    #[test]
+    fn a_daemon_without_a_token_refuses_every_human_decision() {
+        let (handle, runs, _seen) = counting();
+        assert_eq!(answer(&handle, &human_body(Some("anything"))).0.status, 403);
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn the_token_file_is_made_once_and_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("token");
+        ensure_token(&path).unwrap();
+        let first = std::fs::read_to_string(&path).unwrap();
+        ensure_token(&path).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), first);
+        assert_eq!(first.len(), 64);
+        let verify = token_verifier(path);
+        assert_eq!(
+            (verify(&first), verify("nope"), verify("")),
+            (true, false, false)
+        );
     }
 
     #[test]

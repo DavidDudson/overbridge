@@ -14,15 +14,27 @@ pub enum Action {
     Icebox,
     Thaw,
     Send,
+    /// Run a pending request the user was shown (a human decision).
+    RequestApprove,
+    /// Deny a pending request the user was shown (a human decision).
+    RequestDeny,
 }
 
 impl Action {
     /// The action named `name`.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        [Self::Start, Self::Rm, Self::Icebox, Self::Thaw, Self::Send]
-            .into_iter()
-            .find(|action| action.name() == name)
+        [
+            Self::Start,
+            Self::Rm,
+            Self::Icebox,
+            Self::Thaw,
+            Self::Send,
+            Self::RequestApprove,
+            Self::RequestDeny,
+        ]
+        .into_iter()
+        .find(|action| action.name() == name)
     }
 
     /// The name on the wire, which is also the command it runs.
@@ -34,7 +46,15 @@ impl Action {
             Self::Icebox => "icebox",
             Self::Thaw => "thaw",
             Self::Send => "send",
+            Self::RequestApprove => "request-approve",
+            Self::RequestDeny => "request-deny",
         }
+    }
+
+    /// Whether only a person may ask for it: the request must carry the human token, which no agent holds.
+    #[must_use]
+    pub const fn needs_human(self) -> bool {
+        matches!(self, Self::RequestApprove | Self::RequestDeny)
     }
 }
 
@@ -48,6 +68,9 @@ pub struct Request {
     pub args: Map<String, Value>,
     pub idempotency_key: String,
     pub client_id: String,
+    /// The secret a person's frontend reads from the daemon's folder; the daemon checks it for [`Action::needs_human`] actions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human_token: Option<String>,
 }
 
 /// Where an action stands.
@@ -156,6 +179,12 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
     let action = Action::parse(&request.action)
         .ok_or_else(|| refused(400, format!("unknown action {}", request.action)))?;
     argv(action, &request.args)?;
+    if action.needs_human() && request.human_token.as_deref().is_none_or(str::is_empty) {
+        return Err(refused(
+            403,
+            format!("{} needs the human token", action.name()),
+        ));
+    }
     Ok(action)
 }
 
@@ -164,8 +193,27 @@ pub fn refuse(request: &Request) -> Result<Action, Refusal> {
 /// # Errors
 /// A 400 naming the argument that is missing, mistyped or unknown.
 pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Refusal> {
-    let mut line = vec![action.name().to_owned()];
+    let mut line = match action {
+        Action::RequestApprove => vec!["request".to_owned(), "approve-shown".to_owned()],
+        Action::RequestDeny => vec!["request".to_owned(), "deny-shown".to_owned()],
+        Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
+            vec![action.name().to_owned()]
+        }
+    };
     match action {
+        Action::RequestApprove => {
+            only(args, &["id", "digest", "workspace"])?;
+            line.push(word(args, "id")?.to_owned());
+            line.push(word(args, "digest")?.to_owned());
+            if flag(args, "workspace")? {
+                line.push("--workspace".to_owned());
+            }
+        }
+        Action::RequestDeny => {
+            only(args, &["id", "digest"])?;
+            line.push(word(args, "id")?.to_owned());
+            line.push(word(args, "digest")?.to_owned());
+        }
         Action::Icebox => {
             only(args, &["workspace", "prune", "dropWorktree"])?;
             line.push(word(args, "workspace")?.to_owned());
@@ -214,7 +262,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
 #[must_use]
 pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
     let (name, rest) = words.split_first()?;
-    let action = Action::parse(name)?;
+    let action = Action::parse(name).filter(|found| !found.needs_human())?;
     let (mut args, mut tail) = (Map::new(), rest.iter());
     let first = tail.next()?;
     let lead = if action == Action::Start {
@@ -279,6 +327,7 @@ mod tests {
             args: args.as_object().cloned().unwrap_or_default(),
             idempotency_key: "key-1".to_owned(),
             client_id: "gui-1".to_owned(),
+            human_token: None,
         }
     }
 
@@ -289,6 +338,8 @@ mod tests {
     #[case("rm", json!({"workspace": "w1", "force": true}), &["rm", "w1", "--force"])]
     #[case("send", json!({"workspace": "w1", "text": "hello there"}), &["send", "w1", "hello there"])]
     #[case("start", json!({"repo": "app", "id": "ENG-1"}), &["start", "app", "ENG-1"])]
+    #[case("request-approve", json!({"id": "ab12", "digest": "d1", "workspace": true}), &["request", "approve-shown", "ab12", "d1", "--workspace"])]
+    #[case("request-deny", json!({"id": "ab12", "digest": "d1"}), &["request", "deny-shown", "ab12", "d1"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
         #[case] args: Value,
@@ -353,6 +404,25 @@ mod tests {
                 error: "action schema version mismatch: server 1, client 2".to_owned()
             }
         );
+    }
+
+    #[rstest]
+    #[case(None, 403)]
+    #[case(Some(""), 403)]
+    #[case(Some("secret"), 0)]
+    fn a_human_action_needs_the_token(#[case] token: Option<&str>, #[case] status: u16) {
+        let mut item = request("request-deny", json!({"id": "ab12", "digest": "d1"}));
+        item.human_token = token.map(str::to_owned);
+        assert_eq!(
+            refuse(&item).map_or_else(|refusal| refusal.status, |_| 0),
+            status
+        );
+    }
+
+    #[test]
+    fn a_human_action_is_never_forwarded_from_words() {
+        let words = ["request-deny", "ab12", "d1"].map(str::to_owned);
+        assert_eq!(from_words(&words), None);
     }
 
     #[test]
