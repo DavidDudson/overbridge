@@ -478,7 +478,7 @@ export function status(all: boolean, json: boolean) {
     const cleanup = live && mark ? markText(mark) : undefined;
     const removing = isRemoving(getWorkspace(s, ws));
     const proposals = openProposals(metaDir(), ws);
-    const lsp = Boolean((getWorkspace(s, ws) as { lsp?: unknown }).lsp);
+    const lsp = Boolean(getWorkspace(s, ws).lsp);
 
     if (!repos.length) {
       const bare: StatusRow = { ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing, proposals };
@@ -499,6 +499,7 @@ export function status(all: boolean, json: boolean) {
       const row: StatusRow = { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: changed.length > 0, iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing, proposals };
 
       if (changed.length) row.changed = changed;
+
       if (lsp) row.lsp = true;
 
       return row;

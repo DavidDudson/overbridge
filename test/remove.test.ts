@@ -235,6 +235,9 @@ describe("beginRemoval", () => {
     expect(calls.at(-1)).toEqual(["tmux", "kill-window", "-t", "@8"]);
   });
 
+});
+
+describe("beginRemoval worker", () => {
   test("starts the worker as \`ob rm <ws> --background-finish\` from the ob binary, logging to the remove folder", async () => {
     const fake = join(tmp, "fake-ob.sh");
     writeFileSync(fake, `#!/bin/sh\necho "$@" > "${join(tmp, "worker-args")}"\n`, { mode: 0o755 });

@@ -41,7 +41,8 @@ export async function guiCommand(args: string[]): Promise<number> {
   // a window stays open as long as the user keeps it, so it has no time limit
   const theme = guiTheme();
   // the socket and root let the top pane read the server's views; unset, the pane says there is no server
-  const env = { ...process.env, OB_GUI_SOCKET: socketPath(), OB_GUI_ROOT: root(), ...(theme === undefined ? {} : { OB_GUI_THEME: theme }) };
+  const env = Object.assign({}, process.env, { OB_GUI_SOCKET: socketPath(), OB_GUI_ROOT: root() }, theme === undefined ? undefined : { OB_GUI_THEME: theme });
+
   const child = Bun.spawn({ cmd: [launch.bin, ...args], env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
 
   return await child.exited;
