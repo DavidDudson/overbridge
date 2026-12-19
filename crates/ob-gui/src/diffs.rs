@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use ob_diff::{FileDiff, parse_diff};
+use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 
@@ -59,12 +59,13 @@ fn git_diff(dir: &Path) -> Result<String, String> {
     }
 }
 
-/// The files changed in every repo folder of `workspace`.
-fn load(workspace: &Path) -> Result<Vec<FileDiff>, String> {
+/// The files changed in every repo folder of `workspace`, each with the folder its path is relative to.
+fn load(workspace: &Path) -> Result<Vec<(PathBuf, FileDiff)>, String> {
     let mut files = Vec::new();
     for dir in repo_dirs(workspace) {
         let text = git_diff(&dir)?;
-        files.extend(parse_diff(&text).map_err(|error| error.to_string())?);
+        let parsed = parse_diff(&text).map_err(|error| error.to_string())?;
+        files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
     }
     Ok(files)
 }
@@ -73,6 +74,8 @@ pub(crate) struct Diffs {
     root: PathBuf,
     theme: Theme,
     panes: HashMap<String, DiffPane>,
+    /// The repo folder of each file of a workspace's diff, in the pane's file order.
+    folders: HashMap<String, Vec<PathBuf>>,
 }
 
 impl Diffs {
@@ -81,17 +84,30 @@ impl Diffs {
             root,
             theme,
             panes: HashMap::new(),
+            folders: HashMap::new(),
         }
     }
 
     /// The pane of `workspace`, reloading its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
-        let files = load(&self.root.join(workspace))?;
+        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) =
+            load(&self.root.join(workspace))?.into_iter().unzip();
+        self.folders.insert(workspace.to_owned(), folders);
         let pane = self.panes.entry(workspace.to_owned()).or_insert_with(|| {
             DiffPane::new(Vec::new(), self.theme.clone(), DiffConfig::default())
         });
         pane.set_files(files);
         Ok(pane)
+    }
+
+    /// The path on disk of file number `file` of the workspace's diff.
+    pub(crate) fn file_path(&self, workspace: &str, file: usize) -> Option<PathBuf> {
+        let folder = self.folders.get(workspace)?.get(file)?;
+        let diff = self.panes.get(workspace)?.state().files().get(file)?;
+        if diff.status == FileStatus::Deleted {
+            return None;
+        }
+        Some(folder.join(&diff.path))
     }
 
     /// The pane of `workspace` once opened.
