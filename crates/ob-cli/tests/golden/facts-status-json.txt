@@ -1,0 +1,108 @@
+[
+  {
+    "ws": "blk",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "blocked on other (app:feat/1-x #5)",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "blkbare",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "blocked on other",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "blkpr",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "blocked on o/r#7",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "gonepr",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "blocker o/r#7 closed, not merged",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "gonews",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "blocker other removed, not merged",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "legacy",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "blocked on other (b)",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "lsp",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": false,
+    "removing": false,
+    "proposals": 0,
+    "lsp": true
+  },
+  {
+    "ws": "prop",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": false,
+    "removing": false,
+    "proposals": 2
+  },
+  {
+    "ws": "prop1",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": false,
+    "removing": false,
+    "proposals": 1
+  }
+]

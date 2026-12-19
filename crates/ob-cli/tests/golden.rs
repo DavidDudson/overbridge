@@ -365,7 +365,6 @@ fn every_ported_command_has_a_golden_case() {
 }
 
 #[rstest]
-#[case::unknown_flag(&["status", "--verbose"])]
 #[case::repo_add(&["repo", "add", "x", "y"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
 #[case::help_word(&["help", "me"])]
@@ -400,23 +399,79 @@ fn a_line_count_in_exponent_form_is_a_number() {
     );
 }
 
+#[rstest]
+#[case::table(&["status"], "facts-status.txt")]
+#[case::json(&["status", "--json"], "facts-status-json.txt")]
+fn status_labels_blocks_proposals_and_lsp_as_typescript_does(
+    #[case] args: &[&str],
+    #[case] file: &str,
+) {
+    assert_eq!(
+        native(&env("status-facts-root", None).unwrap(), args),
+        want(file).unwrap()
+    );
+}
+
+/// What TypeScript prints for each of these (Node's `parseArgs` words, recorded from `overbridge status`).
+#[rstest]
+#[case::long(&["status", "--bogus"], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"")]
+#[case::long_with_value(&["status", "--bogus=1"], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"")]
+#[case::short(&["status", "-x"], "Unknown option '-x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-x\"")]
+#[case::short_in_a_cluster(&["status", "-ax"], "Unknown option 'x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"x\"")]
+#[case::all_with_value(&["status", "--all=1"], "Option '-a, --all' does not take an argument")]
+#[case::json_with_empty_value(&["status", "--json="], "Option '--json' does not take an argument")]
+fn status_words_option_errors_as_parse_args_does(#[case] args: &[&str], #[case] message: &str) {
+    assert_eq!(
+        native(&env("root", None).unwrap(), args),
+        Outcome::Failed(message.to_owned())
+    );
+}
+
 #[test]
-fn a_workspace_being_removed_is_left_to_typescript() {
+fn status_ignores_positionals_and_what_follows_a_double_dash() {
+    let env = env("root", None).unwrap();
+
+    assert_eq!(
+        native(&env, &["status", "word", "--", "--bogus"]),
+        want("status.txt").unwrap()
+    );
+}
+
+#[rstest]
+#[case::bad_json("{nope", "state.json: invalid JSON")]
+#[case::not_a_mapping("[]", "state.json: expected a mapping")]
+#[case::workspaces_not_a_mapping(r#"{"workspaces":[]}"#, "state.json: workspaces is not a mapping")]
+#[case::record_not_a_mapping(
+    r#"{"workspaces":{"a":5}}"#,
+    "state.json: workspace 'a' is not a mapping"
+)]
+#[case::repos_of_the_wrong_type(
+    r#"{"workspaces":{"a":{"repos":"x"}}}"#,
+    "state.json: workspace 'a' has a repos of the wrong type"
+)]
+fn status_words_a_state_file_it_cannot_use(#[case] state: &str, #[case] message: &str) {
     let dir = tempfile::tempdir().unwrap();
     let meta = dir.path().join(".overbridge");
     std::fs::create_dir_all(&meta).unwrap();
-    std::fs::write(
-        meta.join("state.json"),
-        r#"{"version":1,"workspaces":{"a":{"repos":{},"removing":{"since":"2026-01-01T00:00:00.000Z"}}}}"#,
-    )
-    .unwrap();
+    std::fs::write(meta.join("state.json"), state).unwrap();
     let env = Env {
         root: dir.path().to_path_buf(),
         cwd: dir.path().to_path_buf(),
         name: None,
     };
+    let Outcome::Failed(got) = native(&env, &["status"]) else {
+        panic!("status did not fail");
+    };
 
-    assert_eq!(native(&env, &["status"]), Outcome::Fallback);
+    assert!(got.starts_with(message), "{got}");
+}
+
+#[test]
+fn status_names_a_bound_workspace_the_state_lacks() {
+    assert_eq!(
+        native(&env("root", Some("nope")).unwrap(), &["status"]),
+        Outcome::Failed("no workspace 'nope'".to_owned())
+    );
 }
 
 #[test]
