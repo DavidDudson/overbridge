@@ -109,7 +109,7 @@ fn body_of(lang: Option<&str>, query: &Query) -> String {
 fn diagnostics_body(env: &Env, rest: &[&str]) -> Result<String, Bad> {
     let (file, wait) = match rest {
         [file] => (file, 0),
-        [file, "--wait", ms] => (file, ms.parse::<u32>().map_err(|_| Bad::Usage)?),
+        [file, "--wait", ms] => (file, ms.parse::<u32>().ok().ok_or(Bad::Usage)?),
         _ => return Err(Bad::Usage),
     };
 

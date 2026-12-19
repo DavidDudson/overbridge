@@ -271,7 +271,7 @@ fn lsp_replies(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Opt
         return None;
     }
 
-    let parts: Vec<String> = [
+    let lines: Vec<String> = [
         lsp_advice(
             input,
             &meta.join("lsp-nudge").join(format!("{ws}.json")),
@@ -291,7 +291,7 @@ fn lsp_replies(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Opt
     .flatten()
     .collect();
 
-    (!parts.is_empty()).then(|| parts.join("\n"))
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// Every piece of advice a call earns, in the order TypeScript gives it.

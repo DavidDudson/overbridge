@@ -35,7 +35,7 @@ fn run(meta: &Path, timeout: u64, alive: bool) -> (bool, bool) {
             now.get()
                 .saturating_add(60_000)
                 .saturating_add(u64::try_from(wait.as_millis()).unwrap_or(0)),
-        )
+        );
     };
     let open = || None;
     let clock = Clock {
