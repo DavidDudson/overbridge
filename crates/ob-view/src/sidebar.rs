@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
-use ob_proto::gui::{Agent, RepoClaim, Sidebar, SidebarRow, StateCard};
+use ob_proto::gui::{Agent, BrowserCard, RepoClaim, Sidebar, SidebarRow, StateCard};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -108,6 +108,8 @@ pub struct AgentInput {
     pub turn: Option<TurnSummary>,
     #[serde(default)]
     pub state: Option<StateCard>,
+    #[serde(default)]
+    pub browser: Option<BrowserCard>,
 }
 
 /// The agent file as the GUI sees it; none reads as `empty`.
@@ -170,5 +172,6 @@ pub fn agent(input: AgentInput) -> Agent {
         ws: input.ws,
         turn: input.turn,
         state: input.state,
+        browser: input.browser,
     }
 }

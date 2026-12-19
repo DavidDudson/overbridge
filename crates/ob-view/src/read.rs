@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
-use ob_proto::gui::RequestRow;
+use ob_proto::gui::{BrowserCard, RequestRow};
 use ob_request::{Kind, Status, Store};
 use ob_state::{Registry, StateSection};
 use serde_json::{Map, Value, json};
@@ -156,6 +156,17 @@ fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
                 })
         })
         .count()
+}
+
+/// The workspace's live browser panel, from the record `overbridge browser open` wrote under the workspaces folder (the meta folder's parent).
+fn browser_card(meta: &Path, ws: &str, alive: &dyn Fn(u32) -> bool) -> Option<BrowserCard> {
+    let (repo, record) = ob_apps::open_browser(meta.parent()?, ws, alive)?;
+
+    Some(BrowserCard {
+        repo,
+        pid: record.pid,
+        started_at_ms: record.started_at_ms,
+    })
 }
 
 /// `readAgentDetail`: the agent file of `ws` as the sidebar shows it, none when it is missing, unreadable, unknown or stale.
@@ -462,6 +473,7 @@ pub fn view_with(
             let drawn = card_of(&draw, &ws, agent.as_ref(), &seen);
 
             model(&sidebar::agent(AgentInput {
+                browser: browser_card(meta, &ws, probe.alive),
                 agent,
                 turn: turn_summary(meta, &ws),
                 state: Some(drawn),

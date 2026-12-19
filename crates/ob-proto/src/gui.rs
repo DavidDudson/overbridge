@@ -193,6 +193,20 @@ pub struct Agent {
     /// The workspace's state machine card; absent from a server that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<StateCard>,
+    /// The workspace's open browser panel; absent while none is running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<BrowserCard>,
+}
+
+/// A workspace's running browser panel (`overbridge browser open`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserCard {
+    /// The repo whose `browser` config launched it.
+    pub repo: String,
+    pub pid: u32,
+    /// Epoch ms the browser started.
+    pub started_at_ms: u64,
 }
 
 /// A work item a top-panel link names.

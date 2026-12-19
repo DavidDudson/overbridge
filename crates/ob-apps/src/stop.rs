@@ -5,7 +5,7 @@ use std::path::Path;
 use thiserror::Error;
 
 use crate::host::Host;
-use crate::spec::{Found, read_record, record_path};
+use crate::spec::{Found, Record, read_record, record_path};
 
 const STOP_GRACE_MS: u64 = 5_000;
 const KILL_GRACE_MS: u64 = 2_000;
@@ -70,6 +70,28 @@ pub fn close_browsers(host: &dyn Host, root: &Path, ws: &str) {
             kill_recorded(host, root, ws, name, BROWSER_RECORD_ID);
         }
     }
+}
+
+/// The repo and record of the live browser panel of `ws`, the first repo by name when several run; none when no record names a living pid.
+#[must_use]
+pub fn open_browser(
+    root: &Path,
+    ws: &str,
+    alive: &dyn Fn(u32) -> bool,
+) -> Option<(String, Record)> {
+    let mut repos: Vec<String> = std::fs::read_dir(root.join(ws).join(".overbridge").join("apps"))
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|repo| repo.file_name().into_string().ok())
+        .collect();
+
+    repos.sort();
+
+    repos.into_iter().find_map(|repo| {
+        let record = read_record(root, ws, &repo, BROWSER_RECORD_ID)?;
+
+        alive(record.pid).then_some((repo, record))
+    })
 }
 
 /// Stop `found` in `ws` under the workspaces folder `root`; false when it has no record, so nothing ran.

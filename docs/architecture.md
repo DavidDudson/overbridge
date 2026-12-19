@@ -413,6 +413,7 @@ A pane's data and write commands are not on the list: they port to Rust and the 
 - `BrowserConfig::from_resolved` reads the `browser` block `ob-config` resolves (`repo/mod.rs` `browser`, mirrored by `readBrowser` in `src/project-config.ts`; the corpus fixture pins both).
 - `driver.rs`, `child.rs`: `Driver` runs the `Host` effects against an injected `Process` and `Surface` (the compositor adapter, later layers); a failed launch resets the host to Closed, and a tick that finds the process gone is a crash. `ChildProcess` spawns the program in its own process group and ends it by group (TERM, then KILL).
 - `just browser-bench` (`tools/bench-browser.ts`, pure parts in `tools/bench-browser-lib.ts`) starts the panel's Chromium over a local page and reports ready time, process count, PSS and idle CPU against the epic's budgets (`--check` fails on a miss); numbers in `docs/bench/browser.md`.
+- The browser is on the agent view model (`GET /view/agent/<ws>`, `ob_proto::gui::BrowserCard`: repo, pid, `startedAtMs`; absent while none runs): `ob_view::read` asks `ob_apps::open_browser` for the first repo, by name, whose `@browser` record names a living pid, so clients that render the panel's state need no process probe of their own.
 
 ### `crates/ob-git`
 
