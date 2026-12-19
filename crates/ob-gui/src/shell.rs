@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
+    AnyElement, App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
     Task, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
@@ -14,6 +14,7 @@ use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
 use crate::diffs::Diffs;
+use crate::frame_stats::FrameStats;
 use crate::options::Options;
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
@@ -28,6 +29,10 @@ const PALETTE_PAD: f32 = 8.0;
 const LIST_WIDTH: f32 = 360.0;
 /// How tall the top pane is above the terminal pane.
 const TOP_HEIGHT: f32 = 300.0;
+/// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
+const SETTLE: Duration = Duration::from_secs(3);
+/// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
+const REPORT_GRACE: Duration = Duration::from_secs(5);
 
 /// The top pane of the workspace in focus, with the threads that feed it. Dropping it stops them.
 struct TopState {
@@ -83,6 +88,9 @@ pub(crate) struct Shell {
     settings: Settings,
     focus: FocusHandle,
     reported: bool,
+    stats: FrameStats,
+    /// The bench run's timeline: settle, hold, report, quit.
+    bench: Option<Task<()>>,
     top: Option<TopState>,
     top_focused: bool,
     terminals: Terminals,
@@ -111,6 +119,8 @@ impl Shell {
             settings: launch.settings,
             focus,
             reported: false,
+            stats: FrameStats::default(),
+            bench: None,
             top: None,
             top_focused: false,
             shells: HashSet::new(),
@@ -342,7 +352,7 @@ impl Shell {
     }
 
     /// The pane of the focused tab, or a line saying why there is none.
-    fn pane_area(&mut self) -> Option<gpui::AnyElement> {
+    fn pane_area(&mut self) -> Option<AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
         if let Some(message) = &self.diff_error {
             return Some(
@@ -452,70 +462,38 @@ impl Shell {
             )
             .children(rows)
     }
-}
 
-/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
-fn is_leave(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "escape"
-}
-
-/// Alt-T hands the keyboard to the top pane and back.
-fn is_toggle_top(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "t"
-}
-
-/// Alt-D shows or hides the diff of the tab.
-fn is_toggle_diff(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "d"
-}
-
-/// Alt-S switches the tab between the agent and the shell.
-fn is_toggle_shell(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "s"
-}
-
-/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
-fn is_open_editor(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "e"
-}
-
-/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
-fn is_resume(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
-}
-
-/// Alt-] and Alt-[ move to the next and the previous tab.
-fn tab_step(event: &KeyDownEvent) -> Option<bool> {
-    let keystroke = &event.keystroke;
-    match (keystroke.modifiers.alt, keystroke.key.as_str()) {
-        (true, "]") => Some(true),
-        (true, "[") => Some(false),
-        _ => None,
+    /// Runs the bench timeline: after `SETTLE` the renders are counted for `hold`, then the counts print and the window quits.
+    fn bench_timeline(hold: Duration, cx: &Context<'_, Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            if this.update(cx, |shell, _| shell.stats.settle()).is_err() {
+                return;
+            }
+            cx.background_executor().timer(hold).await;
+            if this.update(cx, |shell, _| shell.stats.freeze()).is_err() {
+                return;
+            }
+            cx.background_executor().timer(REPORT_GRACE).await;
+            this.update(cx, |shell, cx| {
+                writeln!(std::io::stderr(), "{}", shell.stats.report()).unwrap_or_default();
+                cx.quit();
+            })
+            .unwrap_or_default();
+        })
     }
-}
 
-fn on_first_frame(options: Options, started: Instant, cx: &App) {
-    if options.report_first_frame {
-        writeln!(
-            std::io::stderr(),
-            "first_frame_ms={:.1}",
-            started.elapsed().as_secs_f64() * 1000.0
-        )
-        .unwrap_or_default();
-    }
-    if options.exit_after_first_frame {
-        cx.quit();
-    }
-}
-
-impl Render for Shell {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    /// The element tree of one frame.
+    fn build(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         if !self.reported {
             self.reported = true;
             let started = self.started;
             let options = self.options;
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
             window.focus(&self.focus, cx);
+            if let Some(seconds) = options.idle_seconds {
+                self.bench = Some(Self::bench_timeline(Duration::from_secs(seconds), cx));
+            }
         }
         self.close_finished_editor(window, cx);
         if let Some(workspace) = self.diff_workspace()
@@ -601,5 +579,70 @@ impl Render for Shell {
                     .children(pane.map(|pane| div().flex_1().w_full().child(pane))),
             )
             .children(palette)
+            .into_any_element()
+    }
+}
+
+/// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
+fn is_leave(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "escape"
+}
+
+/// Alt-T hands the keyboard to the top pane and back.
+fn is_toggle_top(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "t"
+}
+
+/// Alt-D shows or hides the diff of the tab.
+fn is_toggle_diff(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "d"
+}
+
+/// Alt-S switches the tab between the agent and the shell.
+fn is_toggle_shell(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "s"
+}
+
+/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
+fn is_open_editor(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "e"
+}
+
+/// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
+fn is_resume(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
+}
+
+/// Alt-] and Alt-[ move to the next and the previous tab.
+fn tab_step(event: &KeyDownEvent) -> Option<bool> {
+    let keystroke = &event.keystroke;
+    match (keystroke.modifiers.alt, keystroke.key.as_str()) {
+        (true, "]") => Some(true),
+        (true, "[") => Some(false),
+        _ => None,
+    }
+}
+
+fn on_first_frame(options: Options, started: Instant, cx: &App) {
+    if options.report_first_frame {
+        writeln!(
+            std::io::stderr(),
+            "first_frame_ms={:.1}",
+            started.elapsed().as_secs_f64() * 1000.0
+        )
+        .unwrap_or_default();
+    }
+    if options.exit_after_first_frame {
+        cx.quit();
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let begun = Instant::now();
+        let element = self.build(window, cx);
+        self.stats.record(begun.elapsed());
+
+        element
     }
 }
