@@ -272,9 +272,40 @@ fn the_agent_wake_logic_is_left_to_typescript(#[case] var: &str) {
 
 #[rstest]
 #[case(&["--changed"])]
-#[case(&["--graph-build", "build"])]
+#[case(&["--pre-commit"])]
 fn flags_native_code_does_not_own_fall_back(#[case] args: &[&str]) {
     let file = Fixture::new("");
 
     assert_eq!(file.check(args).exit, Exit::Fallback);
+}
+
+#[test]
+fn graph_build_runs_each_project_once_dependencies_first() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let file = Fixture::new("");
+    let bin = file.root().join("cq/app/node_modules/.bin");
+    let runs = file.root().join("scripts/nx-runs");
+    let graph = r#"{"graph":{"nodes":{"app":{"data":{"targets":{"build":{}}}},"lib":{"data":{"targets":{"build":{}}}}},"dependencies":{"app":[{"target":"lib"}],"lib":[]}}}"#;
+
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(runs.parent().unwrap()).unwrap();
+    let nx = bin.join("nx");
+    std::fs::write(
+        &nx,
+        format!(
+            "#!/bin/sh\ncase \"$1\" in\ngraph) printf '%s' '{graph}' > \"${{2#--file=}}\";;\nrun) echo \"$2\" >> {};;\nesac\n",
+            runs.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&nx, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let res = file.check(&["--graph-build", "build"]);
+
+    assert_eq!(res.exit, Exit::Code(0));
+    assert_eq!(
+        std::fs::read_to_string(&runs).unwrap(),
+        "lib:build\napp:build\n"
+    );
+    assert!(res.said("2 build runs, one at a time, dependencies first: lib -> app"));
 }

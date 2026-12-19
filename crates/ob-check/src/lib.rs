@@ -10,6 +10,7 @@ mod assertions;
 mod flow_git;
 mod flow_heavy;
 mod flow_view;
+mod graph;
 mod shell_cmd;
 
 pub use flow::{Exit, run};

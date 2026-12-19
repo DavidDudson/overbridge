@@ -1,0 +1,2831 @@
+{
+ "graphs": {
+  "diamond": {
+   "graph": {
+    "nodes": {
+     "app": {
+      "data": {
+       "targets": {
+        "build": {},
+        "test": {}
+       }
+      }
+     },
+     "ui": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     },
+     "core": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     },
+     "util": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     }
+    },
+    "dependencies": {
+     "app": [
+      {
+       "source": "app",
+       "target": "ui",
+       "type": "static"
+      },
+      {
+       "source": "app",
+       "target": "core",
+       "type": "static"
+      }
+     ],
+     "ui": [
+      {
+       "source": "ui",
+       "target": "util",
+       "type": "static"
+      }
+     ],
+     "core": [
+      {
+       "source": "core",
+       "target": "util",
+       "type": "static"
+      }
+     ],
+     "util": []
+    }
+   }
+  },
+  "gap": {
+   "graph": {
+    "nodes": {
+     "app": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     },
+     "lib": {
+      "data": {
+       "targets": {
+        "lint": {}
+       }
+      }
+     },
+     "base": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     }
+    },
+    "dependencies": {
+     "app": [
+      {
+       "source": "app",
+       "target": "lib",
+       "type": "static"
+      }
+     ],
+     "lib": [
+      {
+       "source": "lib",
+       "target": "base",
+       "type": "static"
+      }
+     ],
+     "base": []
+    }
+   }
+  },
+  "cycle": {
+   "graph": {
+    "nodes": {
+     "a": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     },
+     "b": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     },
+     "c": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     }
+    },
+    "dependencies": {
+     "a": [
+      {
+       "source": "a",
+       "target": "b",
+       "type": "static"
+      }
+     ],
+     "b": [
+      {
+       "source": "b",
+       "target": "a",
+       "type": "static"
+      }
+     ],
+     "c": [
+      {
+       "source": "c",
+       "target": "a",
+       "type": "static"
+      }
+     ]
+    }
+   }
+  },
+  "colon": {
+   "graph": {
+    "nodes": {
+     "x:y": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     },
+     "z": {
+      "data": {
+       "targets": {
+        "build": {}
+       }
+      }
+     }
+    },
+    "dependencies": {
+     "z": [
+      {
+       "source": "z",
+       "target": "x:y",
+       "type": "static"
+      },
+      {
+       "source": "z",
+       "target": "ghost",
+       "type": "static"
+      }
+     ]
+    }
+   }
+  },
+  "empty": {
+   "graph": {
+    "nodes": {},
+    "dependencies": {}
+   }
+  },
+  "notests": {
+   "graph": {
+    "nodes": {
+     "a": {
+      "data": {
+       "targets": {
+        "lint": {}
+       }
+      }
+     }
+    },
+    "dependencies": {}
+   }
+  }
+ },
+ "orders": [
+  {
+   "graph": "diamond",
+   "target": "build",
+   "options": {},
+   "out": {
+    "projects": [
+     "util",
+     "core",
+     "ui",
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [
+     "util",
+     "core",
+     "ui",
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "build",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [
+     "util",
+     "ui"
+    ],
+    "unknown": [
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "build",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [
+     "util"
+    ],
+    "unknown": [
+     "z",
+     "z"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "build",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "util",
+     "core",
+     "ui",
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "build",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "test",
+   "options": {},
+   "out": {
+    "projects": [
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "test",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "test",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "test",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "test",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "lint",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "lint",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "diamond",
+   "target": "lint",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "build",
+   "options": {},
+   "out": {
+    "projects": [
+     "base",
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [
+     "base",
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "build",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "build",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "build",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "base",
+     "app"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "build",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "test",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "test",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "test",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "test",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "test",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "lint",
+   "options": {},
+   "out": {
+    "projects": [
+     "lib"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "lint",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "lib"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "gap",
+   "target": "lint",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "build",
+   "options": {},
+   "out": {
+    "projects": [
+     "a",
+     "b",
+     "c"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "build",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "build",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "build",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "a",
+     "b",
+     "c"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "build",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "test",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "test",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "test",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "test",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "test",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "lint",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "lint",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "cycle",
+   "target": "lint",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "build",
+   "options": {},
+   "out": {
+    "projects": [
+     "x:y",
+     "z"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "build",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "build",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [
+     "x:y",
+     "z"
+    ],
+    "unknown": [
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "build",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "x:y",
+     "z"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "build",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "test",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "test",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "test",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "test",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "test",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "lint",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "lint",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "colon",
+   "target": "lint",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "build",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "build",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "build",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "build",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "build",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "test",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "test",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "test",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "test",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "test",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "lint",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "lint",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "empty",
+   "target": "lint",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "build",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "build",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "build",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "build",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "build",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "build",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "test",
+   "options": {},
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "test",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "test",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "test",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "test",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "test",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "lint",
+   "options": {},
+   "out": {
+    "projects": [
+     "a"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "app"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "ui",
+     "nope"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "ui",
+     "nope"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "lint",
+   "options": {
+    "projects": [
+     "z",
+     "z",
+     "util"
+    ]
+   },
+   "out": {
+    "projects": [],
+    "unknown": [
+     "z",
+     "z",
+     "util"
+    ]
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "lint",
+   "options": {
+    "only": true
+   },
+   "out": {
+    "projects": [
+     "a"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "graph": "notests",
+   "target": "lint",
+   "options": {
+    "projects": []
+   },
+   "out": {
+    "projects": [],
+    "unknown": []
+   }
+  }
+ ],
+ "parses": [
+  {
+   "raw": null,
+   "out": null
+  },
+  {
+   "raw": [],
+   "out": null
+  },
+  {
+   "raw": {},
+   "out": null
+  },
+  {
+   "raw": {
+    "graph": {}
+   },
+   "out": null
+  },
+  {
+   "raw": {
+    "graph": {
+     "nodes": []
+    }
+   },
+   "out": null
+  },
+  {
+   "raw": {
+    "graph": {
+     "nodes": {
+      "a": 1,
+      "b": {
+       "data": 3
+      }
+     },
+     "dependencies": {
+      "a": "x",
+      "b": [
+       1,
+       {
+        "target": 2
+       },
+       {
+        "target": "a"
+       }
+      ]
+     }
+    }
+   },
+   "out": {
+    "targets": {
+     "a": [],
+     "b": []
+    },
+    "deps": {
+     "a": [],
+     "b": [
+      "a"
+     ]
+    }
+   }
+  }
+ ],
+ "runs": [
+  {
+   "name": "plain",
+   "opts": {
+    "target": "build"
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "affected": null,
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "util:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "core:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "ui:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "app:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 4 build runs, one at a time, dependencies first: util -> core -> ui -> app",
+     "overbridge check --graph-build: [1/4] nx run util:build",
+     "overbridge check --graph-build: [2/4] nx run core:build",
+     "overbridge check --graph-build: [3/4] nx run ui:build",
+     "overbridge check --graph-build: [4/4] nx run app:build"
+    ]
+   }
+  },
+  {
+   "name": "fail-mid",
+   "opts": {
+    "target": "build"
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0,
+    3
+   ],
+   "affected": null,
+   "out": {
+    "code": 3,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "util:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "core:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 4 build runs, one at a time, dependencies first: util -> core -> ui -> app",
+     "overbridge check --graph-build: [1/4] nx run util:build",
+     "overbridge check --graph-build: [2/4] nx run core:build",
+     "overbridge check --graph-build: stopped at core:build (exit 3); 2 later projects not run"
+    ]
+   }
+  },
+  {
+   "name": "graph-fails",
+   "opts": {
+    "target": "build"
+   },
+   "graph": "diamond",
+   "codes": [
+    2
+   ],
+   "affected": null,
+   "out": {
+    "code": 2,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: could not read the project graph (`nx graph --file=/t/g.json` exited 2)"
+    ]
+   }
+  },
+  {
+   "name": "bad-graph",
+   "opts": {
+    "target": "build"
+   },
+   "graph": "none",
+   "codes": [
+    0
+   ],
+   "affected": null,
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: /t/g.json is not an nx graph file"
+    ]
+   }
+  },
+  {
+   "name": "named",
+   "opts": {
+    "target": "build",
+    "projects": [
+     "ui"
+    ]
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0,
+    0
+   ],
+   "affected": null,
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "util:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "ui:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 2 build runs, one at a time, dependencies first: util -> ui",
+     "overbridge check --graph-build: [1/2] nx run util:build",
+     "overbridge check --graph-build: [2/2] nx run ui:build"
+    ]
+   }
+  },
+  {
+   "name": "unknown",
+   "opts": {
+    "target": "build",
+    "projects": [
+     "ghost"
+    ]
+   },
+   "graph": "diamond",
+   "codes": [
+    0
+   ],
+   "affected": null,
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: no build target on ghost"
+    ]
+   }
+  },
+  {
+   "name": "nothing",
+   "opts": {
+    "target": "test",
+    "projects": []
+   },
+   "graph": "diamond",
+   "codes": [
+    0
+   ],
+   "affected": null,
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: no project has a test target; nothing to run"
+    ]
+   }
+  },
+  {
+   "name": "affected",
+   "opts": {
+    "target": "build",
+    "affected": true,
+    "base": "origin/main"
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "affected": [
+    "ui",
+    "docs"
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--base=origin/main",
+       "--with-target=build",
+       "--json"
+      ],
+      "stdout": "/t/a.json"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "util:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "ui:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 2 build runs, one at a time, dependencies first: util -> ui",
+     "overbridge check --graph-build: [1/2] nx run util:build",
+     "overbridge check --graph-build: [2/2] nx run ui:build"
+    ]
+   }
+  },
+  {
+   "name": "affected-nobase",
+   "opts": {
+    "target": "build",
+    "affected": true
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0,
+    0
+   ],
+   "affected": [
+    "util"
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--with-target=build",
+       "--json"
+      ],
+      "stdout": "/t/a.json"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "util:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 1 build runs, one at a time, dependencies first: util",
+     "overbridge check --graph-build: [1/1] nx run util:build"
+    ]
+   }
+  },
+  {
+   "name": "affected-none",
+   "opts": {
+    "target": "build",
+    "affected": true
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0
+   ],
+   "affected": [],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--with-target=build",
+       "--json"
+      ],
+      "stdout": "/t/a.json"
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: no project has a build target among the affected ones; nothing to run"
+    ]
+   }
+  },
+  {
+   "name": "affected-named",
+   "opts": {
+    "target": "build",
+    "affected": true,
+    "projects": [
+     "ui",
+     "app"
+    ]
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0,
+    0
+   ],
+   "affected": [
+    "app",
+    "util"
+   ],
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--with-target=build",
+       "--json"
+      ],
+      "stdout": "/t/a.json"
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "util:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "core:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "ui:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "app:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 4 build runs, one at a time, dependencies first: util -> core -> ui -> app",
+     "overbridge check --graph-build: [1/4] nx run util:build",
+     "overbridge check --graph-build: [2/4] nx run core:build",
+     "overbridge check --graph-build: [3/4] nx run ui:build",
+     "overbridge check --graph-build: [4/4] nx run app:build"
+    ]
+   }
+  },
+  {
+   "name": "affected-named-missing",
+   "opts": {
+    "target": "build",
+    "affected": true,
+    "projects": [
+     "lib"
+    ]
+   },
+   "graph": "gap",
+   "codes": [
+    0,
+    0
+   ],
+   "affected": [
+    "app"
+   ],
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--with-target=build",
+       "--json"
+      ],
+      "stdout": "/t/a.json"
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: no build target on lib"
+    ]
+   }
+  },
+  {
+   "name": "affected-show-fails",
+   "opts": {
+    "target": "build",
+    "affected": true
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    4
+   ],
+   "affected": null,
+   "out": {
+    "code": 4,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--with-target=build",
+       "--json"
+      ],
+      "stdout": "/t/a.json"
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: could not list the affected projects (exit 4)"
+    ]
+   }
+  },
+  {
+   "name": "affected-junk",
+   "opts": {
+    "target": "build",
+    "affected": true
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0
+   ],
+   "affected": {
+    "not": "a list"
+   },
+   "out": {
+    "code": 1,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "show",
+       "projects",
+       "--affected",
+       "--with-target=build",
+       "--json"
+      ],
+      "stdout": "/t/a.json"
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: `nx show projects --affected --json` did not print a list of projects"
+    ]
+   }
+  },
+  {
+   "name": "only",
+   "opts": {
+    "target": "build",
+    "projects": [
+     "app"
+    ],
+    "only": true
+   },
+   "graph": "diamond",
+   "codes": [
+    0,
+    0
+   ],
+   "affected": null,
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "app:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 1 build runs, one at a time, dependencies first: app",
+     "overbridge check --graph-build: [1/1] nx run app:build"
+    ]
+   }
+  },
+  {
+   "name": "colon",
+   "opts": {
+    "target": "build"
+   },
+   "graph": "colon",
+   "codes": [
+    0,
+    0,
+    0
+   ],
+   "affected": null,
+   "out": {
+    "code": 0,
+    "calls": [
+     {
+      "cmd": [
+       "nx",
+       "graph",
+       "--file=/t/g.json"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "x:y:build"
+      ],
+      "stdout": null
+     },
+     {
+      "cmd": [
+       "nx",
+       "run",
+       "z:build"
+      ],
+      "stdout": null
+     }
+    ],
+    "logs": [
+     "overbridge check --graph-build: 2 build runs, one at a time, dependencies first: x:y -> z",
+     "overbridge check --graph-build: [1/2] nx run x:y:build",
+     "overbridge check --graph-build: [2/2] nx run z:build"
+    ]
+   }
+  }
+ ]
+}

@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::io::{IsTerminal as _, Write};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::ExitStatus;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
@@ -39,12 +39,14 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
 mod modes;
+mod nested;
 mod session;
 
 use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, workspace_class};
+use nested::run_nested;
 use session::queued;
 
 use crate::flow_git::{GitWorktree, resolve_ref, worktree_tree};
@@ -697,6 +699,13 @@ struct Outcome {
     output: String,
 }
 
+/// What a run reads and writes outside its plan.
+#[derive(Clone, Copy)]
+struct Io<'a> {
+    vars: &'a dyn Fn(&str) -> Option<String>,
+    stdout_file: Option<&'a Path>,
+}
+
 /// The paths and facts a run needs besides its plan.
 struct Ctx<'a> {
     meta: &'a Path,
@@ -705,43 +714,12 @@ struct Ctx<'a> {
     parsed: &'a Parsed,
     /// Whether the run's output is read for the tail a failure replays.
     reuse: bool,
+    /// Where the command's stdout goes instead of ours.
+    stdout_file: Option<&'a Path>,
 }
 
 const fn has_view(pred: &Parsed) -> bool {
     pred.quiet || pred.tail.is_some() || pred.grep.is_some()
-}
-
-/// A nested check inside a held run: the command runs at once, with no ticket and no history.
-fn run_nested(plan: &Plan) -> Result<Outcome, NestedError> {
-    let inv = &plan.inv;
-    let (program, rest) = inv.cmd.split_first().ok_or(NestedError::Empty)?;
-    let status = Command::new(program)
-        .args(rest)
-        .current_dir(&inv.cwd)
-        .envs(inv.env.iter().map(|(kind, val)| (kind, val)))
-        .status()
-        .map_err(|source| NestedError::Spawn {
-            program: program.clone(),
-            source,
-        })?;
-
-    Ok(Outcome {
-        code: exit_code_of(status),
-        tail: String::new(),
-        output: String::new(),
-    })
-}
-
-/// Why a nested check's command did not run.
-#[derive(Debug, thiserror::Error)]
-enum NestedError {
-    #[error("empty command")]
-    Empty,
-    #[error("{program}: {source}")]
-    Spawn {
-        program: String,
-        source: std::io::Error,
-    },
 }
 
 /// `ms` as an `f64`, exact below 2^53, which no millisecond timestamp or span reaches.
@@ -881,15 +859,26 @@ pub fn run(
 ) -> Exit {
     let parsed = match args::parse(args) {
         Parse::Run(pred) => *pred,
-        Parse::Mode(mode) => return modes::run(env, &mode, log),
+        Parse::Mode(mode) => return modes::run(env, &mode, vars, log),
         Parse::Fallback => return Exit::Fallback,
         Parse::Refuse(message) => return refused(log, &message),
     };
 
+    run_plain(env, &parsed, None, vars, log)
+}
+
+/// One plain check, its stdout to `stdout_file` when given.
+fn run_plain(
+    env: &Env,
+    parsed: &Parsed,
+    stdout_file: Option<&Path>,
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
     if set(vars, "CLAUDECODE") || set(vars, HOLD_ENV) {
         return Exit::Fallback;
     }
-    let located = match args::locate(env, &parsed) {
+    let located = match args::locate(env, parsed) {
         Ok(lhs_line) => lhs_line,
         Err(stop) => return stopped(log, stop),
     };
@@ -900,12 +889,12 @@ pub fn run(
     if let Some(chained) = chain_refusal(&parsed.command, &located.repo) {
         return refused(log, &chained);
     }
-    let plan = match plan(env, &parsed, &located, vars, log) {
+    let plan = match plan(env, parsed, &located, vars, log) {
         Ok(pred) => pred,
         Err(exit) => return exit,
     };
 
-    match finish(env, &parsed, &plan, vars, log) {
+    match finish(env, parsed, &plan, Io { vars, stdout_file }, log) {
         Ok(code) | Err(Exit::Code(code)) => Exit::Code(code),
         Err(Exit::Fallback) => Exit::Fallback,
     }
@@ -916,9 +905,10 @@ fn finish(
     env: &Env,
     parsed: &Parsed,
     plan: &Plan,
-    vars: &dyn Fn(&str) -> Option<String>,
+    io: Io<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<i32, Exit> {
+    let Io { vars, stdout_file } = io;
     let meta = env.meta();
     let config = &plan.target.config;
     let command = &plan.command;
@@ -962,10 +952,11 @@ fn finish(
         vars,
         parsed,
         reuse,
+        stdout_file,
     };
     let started = system_clock_ms();
     let outcome = if set(vars, HELD_ENV) {
-        run_nested(plan).map_err(|err| refused(log, &err.to_string()))?
+        run_nested(plan, stdout_file).map_err(|err| refused(log, &err.to_string()))?
     } else {
         queued(&ctx, log)?
     };

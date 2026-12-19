@@ -248,7 +248,7 @@ max = 1000
 
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
-"crates/ob-check/src/flow/mod.rs" = 1041     # the typed GrepError, CaptureError and NestedError of #1290
+"crates/ob-check/src/flow/mod.rs" = 1032     # the typed GrepError, CaptureError and NestedError of #1290
 "crates/ob-config/src/repo/mod.rs" = 1284
 "crates/ob-mux/src/tmux.rs" = 1055
 "crates/ob-checkq/src/run.rs" = 1033         # the typed StopError of #1287
