@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJsonObject, isJsonString, parseJson } from "./json";
+import { isJsonNumber, isJsonObject, isJsonString, parseJson } from "./json";
 
 /** What the last keep tick found: the ended workspaces kept for unsaved work, and those a check or removal failed on. */
 export interface ReapResult {
@@ -19,7 +19,7 @@ export function readReapMarks(meta: string, nowMs: number = Date.now()): ReapRes
   try {
     const raw = parseJson(readFileSync(join(meta, "reap.json"), "utf8"));
 
-    if (!isJsonObject(raw) || typeof raw.at !== "number" || nowMs - raw.at > REAP_MARKS_MAX_AGE_MS || !Array.isArray(raw.unsaved) || !isJsonObject(raw.faults)) return none;
+    if (!isJsonObject(raw) || !isJsonNumber(raw.at) || nowMs - raw.at > REAP_MARKS_MAX_AGE_MS || !Array.isArray(raw.unsaved) || !isJsonObject(raw.faults)) return none;
     const faults = raw.faults;
 
     return {

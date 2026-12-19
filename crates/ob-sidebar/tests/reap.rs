@@ -1,4 +1,4 @@
-//! The session-end reaper against what the TypeScript did (`tests/golden/reap.json`, made by `tests/record-reap.ts`).
+//! The session-end reaper against what the TypeScript did (`tests/golden/reap.json`, recorded from the TypeScript reaper before it was deleted).
 
 #[cfg(test)]
 mod cases {
