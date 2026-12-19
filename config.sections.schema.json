@@ -457,6 +457,38 @@
           ],
           "default": "30s"
         },
+        "watch-interval": {
+          "description": "How often obd looks for files changed behind a server's back (a formatter, a generator, a shell edit, a branch switch)\nand tells the server. Zero turns the look off.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "2s"
+        },
+        "watch-max-files": {
+          "description": "A project with more watched files than this is not watched: past it a look would cost more than it saves.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 20000
+        },
+        "watch-skip": {
+          "description": "Folder names the look never enters.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git",
+            "target",
+            "node_modules",
+            "dist",
+            "build",
+            ".next",
+            ".nx"
+          ]
+        },
         "restart": {
           "description": "When a crashed server is started again and when obd stops trying.",
           "type": "object",

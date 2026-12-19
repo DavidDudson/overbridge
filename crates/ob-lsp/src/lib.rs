@@ -10,6 +10,7 @@ pub mod config;
 mod frame;
 pub mod host;
 pub mod policy;
+pub mod watch;
 mod ready;
 
 pub use client::{Client, ClientError, Report, file_uri};
