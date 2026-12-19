@@ -289,6 +289,9 @@ mod tests {
         // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; decorators, silence, whoami, init, repo, scratch-tree, stack, pr, skill and ship are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
+                "gh",
+                "phase",
+                "ahead",
                 "prereqs",
                 "inbox",
                 "decorators",

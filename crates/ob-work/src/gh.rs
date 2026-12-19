@@ -1,7 +1,7 @@
 //! `overbridge gh`: bulk, cached GitHub reads. The command is `ob_gh::gh_command`; this module supplies what it
 //! runs on: the server's `POST /gh/read` (the shared cache), else a store of this process alone, the directory's repo
-//! and the workspace's claimed PR. Output is held until the command ends well, so a failure TypeScript words
-//! (a usage error, an unreadable claim, GitHub unreachable) is `Exit::Fallback` with nothing printed.
+//! and the workspace's claimed PR. Output is held until the command ends well, so a failure is worded
+//! (a usage error, an unreadable claim, GitHub unreachable) is `overbridge: <message>` on stderr and exit 1.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -11,6 +11,7 @@ use ob_gh::{ClaimedPr, GhDeps, GhReply, GhRequest, gh_command, parse_reply, read
 use serde_json::Value;
 
 use crate::git::run as git_out;
+use crate::skill::refuse;
 use crate::{Exit, Io, Server};
 
 /// `owner/name` of a GitHub remote URL (ssh or https), none for another host: `ownerRepo` of `src/repo-slug.ts`.
@@ -172,7 +173,7 @@ pub(crate) fn run(
         .enable_all()
         .build()
     else {
-        return Exit::Fallback;
+        return refuse(io, "cannot start the async runtime");
     };
     let words: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let deps = Deps {
@@ -182,8 +183,9 @@ pub(crate) fn run(
         out: Mutex::default(),
         err: Mutex::default(),
     };
-    let Ok(code) = runtime.block_on(gh_command(&words, &deps)) else {
-        return Exit::Fallback;
+    let code = match runtime.block_on(gh_command(&words, &deps)) {
+        Ok(code) => code,
+        Err(why) => return refuse(io, &why),
     };
     let text = |msg: &Mutex<String>| {
         msg.lock()
@@ -291,18 +293,18 @@ mod tests {
         );
     }
 
+    const USAGE_HEAD: &str = "overbridge: usage: overbridge gh issues <n|owner/repo#n>... [--repo r]";
+
+    // the wording is the TypeScript CLI's, recorded from `gh` runs
     #[rstest]
-    #[case::no_subcommand(&[])]
-    #[case::unknown_subcommand(&["frobnicate"])]
-    #[case::no_number(&["issues"])]
-    #[case::bad_repo(&["issues", "1", "--repo", "nope"])]
-    #[case::no_claimed_pr(&["pr-state"])]
-    fn what_typescript_words_is_left_to_it_with_nothing_printed(#[case] args: &[&str]) {
+    #[case::no_subcommand(&[], USAGE_HEAD)]
+    #[case::no_number(&["issues"], USAGE_HEAD)]
+    #[case::bad_repo(&["issues", "1", "--repo", "nope"], "overbridge: --repo must be owner/name, got 'nope'; for example: overbridge gh issues 12 --repo acme/app\n")]
+    #[case::no_claimed_pr(&["pr-state"], "overbridge: no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...\n")]
+    fn a_refusal_is_worded_on_stderr_with_nothing_on_stdout(#[case] args: &[&str], #[case] said: &str) {
         let (exit, out, err) = go(&Canned(None), args);
 
-        assert_eq!(
-            (exit, out, err),
-            (Exit::Fallback, String::new(), String::new())
-        );
+        assert_eq!((exit, out), (Exit::Code(1), String::new()));
+        assert!(err.starts_with(said), "{err}");
     }
 }

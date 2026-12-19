@@ -287,77 +287,8 @@ export function parseSearch(out: string, fallbackRepo: string): Parsed<{ total: 
   return { value: { total: numberField(search, "issueCount") ?? 0, items: nodesOf(search).flatMap((n) => mapItem(n, fallbackRepo) ?? []) }, ...rate(data) };
 }
 
-/** The search text for a PR list or item search: the repo, the kind and the user's words. */
-export function searchText(o: { repo: string | undefined; kind: ItemKind | undefined; state: string | undefined; text: string | undefined }): string {
-  const parts = [o.repo ? "repo:" + o.repo : "", o.kind === ItemKind.Pr ? "is:pr" : o.kind === ItemKind.Issue ? "is:issue" : "", o.state && o.state !== "all" ? "is:" + o.state : "", o.text ?? ""];
-
-  return parts.filter(Boolean).join(" ");
-}
-
-// ---- rendering ----
-
-/** Fields a caller may pick with `--fields`; every item has the first group, PRs the second. */
-export const ITEM_FIELDS = ["number", "kind", "repo", "title", "state", "url", "labels", "author", "updatedAt", "closedAt", "mergedAt", "body"] as const;
-
-export const PR_ONLY_FIELDS = ["isDraft", "head", "base", "headSha", "mergeable", "mergeStateStatus", "reviewDecision", "checks", "unresolved", "closes"] as const;
-
-export const STATE_FIELDS = ["number", "kind", "title", "state", "url", "isDraft", "head", "headSha", "mergeable", "mergeStateStatus", "reviewDecision", "checks", "unresolved"] as const;
-
-export const DEFAULT_FIELDS = ["number", "kind", "title", "state", "url", "labels", "closedAt"] as const;
-
 /** Whether `item` can answer a read that wants `needs`: a seeded entry lacks the body, the links and the branch names. */
 const answers = (item: GhItem, needs: { body?: boolean; links?: boolean }): boolean => item.complete || (!needs.body && !needs.links);
-
-export function pick(item: GhItem, fields: readonly string[]): JsonObject {
-  const out: JsonObject = {};
-  const all: Record<string, JsonValue | undefined> = Object.fromEntries(Object.entries(item));
-
-  for (const f of fields) {
-    const v = all[f];
-
-    if (v !== undefined) out[f] = v;
-  }
-
-  return out;
-}
-
-/** `2m`, `3h`, `4d`: an age for a line. */
-export function ageText(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
-
-  if (s < 90) return s + "s";
-
-  if (s < 5400) return Math.round(s / 60) + "m";
-
-  return s < 172800 ? Math.round(s / 3600) + "h" : Math.round(s / 86400) + "d";
-}
-
-const stamp = (iso: string | undefined) => (iso ? iso.slice(0, 10) : "");
-
-/** One line per item: `#12 issue CLOSED 2026-01-02 "title" [a,b] url`, a PR with its live state. */
-export function itemLine(item: GhItem, o: { state?: boolean } = {}): string {
-  const head = "#" + item.number + " " + item.kind + " " + item.state + (item.isDraft ? " draft" : "");
-  const closed = item.closedAt ? " " + stamp(item.closedAt) : "";
-  const labels = item.labels.length ? " [" + item.labels.join(",") + "]" : "";
-
-  const live =
-    item.kind === ItemKind.Pr && (o.state || item.state === "OPEN")
-      ? " checks:" + (item.checks ?? "?") + " merge:" + (item.mergeable ?? "?") + "/" + (item.mergeStateStatus ?? "?") + " review:" + (item.reviewDecision ?? "NONE") + " threads:" + (item.unresolved ?? "?")
-      : "";
-
-  return head + closed + ' "' + item.title + '"' + labels + live + " " + item.url;
-}
-
-/** `linked` lines: what closes what. */
-export function linkedLines(items: readonly (GhItem | null)[], asked: readonly number[]): string[] {
-  return items.map((item, i) => {
-    if (!item) return "#" + asked[i] + " not found";
-
-    if (item.kind === ItemKind.Pr) return "#" + item.number + " pr closes " + (item.closes?.length ? item.closes.map((n) => "#" + n).join(" ") : "nothing");
-
-    return "#" + item.number + " issue closed by " + (item.closedBy?.length ? item.closedBy.map((p) => "#" + p.number + " " + p.state).join(", ") : "no PR");
-  });
-}
 
 // ---- policy ----
 
