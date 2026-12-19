@@ -4886,6 +4886,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-gui-chat"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-gui-diff"
 version = "2.0.0"
 dependencies = [
