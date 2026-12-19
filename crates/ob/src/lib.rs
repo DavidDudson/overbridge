@@ -226,7 +226,8 @@ mod tests {
     #[case(&["request"], Route::Rust)]
     #[case(&["request", "ls", "--all"], Route::Rust)]
     #[case(&["request", "status", "abcdef"], Route::Rust)]
-    #[case(&["requests"], Route::TypeScript)]
+    #[case(&["requests"], Route::Rust)]
+    #[case(&["requested"], Route::TypeScript)]
     fn request_is_served_by_ob_request_cmd(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(REQUEST, &args(words)), want);
     }
