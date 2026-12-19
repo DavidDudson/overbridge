@@ -1,0 +1,160 @@
+//! The socket half: connect to `GET /events` with the feed's `Last-Event-ID` and read frames until the stream ends.
+//!
+//! Blocking, no runtime: a frontend runs it on its own thread and reconnects after `Backoff::wait` when it returns.
+
+use std::io::{self, BufRead, BufReader, Read, Write as _};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::time::Duration;
+
+use crate::feed::{Feed, Update};
+use crate::frame::Frames;
+
+/// How long a reconnect waits: `min`, doubling after each failure up to `max`, back to `min` after a stream that opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backoff {
+    min: Duration,
+    max: Duration,
+    next: Duration,
+}
+
+impl Backoff {
+    /// A backoff starting at `min` and capped at `max`.
+    #[must_use]
+    pub const fn new(min: Duration, max: Duration) -> Self {
+        Self {
+            min,
+            max,
+            next: min,
+        }
+    }
+
+    /// The wait before the next attempt; the one after is twice as long, up to the cap.
+    pub fn wait(&mut self) -> Duration {
+        let wait = self.next;
+        self.next = self.next.saturating_mul(2).min(self.max);
+
+        wait
+    }
+
+    /// A stream opened: the next failure waits `min` again.
+    pub const fn reset(&mut self) {
+        self.next = self.min;
+    }
+}
+
+/// The request line and headers of `GET /events`, with `Last-Event-ID` when `feed` can resume. `headers` is more header
+/// lines, each ending in `\r\n` (the version headers a client sends).
+#[must_use]
+pub fn request(feed: &Feed, headers: &str) -> String {
+    let resume = feed
+        .resume_id()
+        .map_or_else(String::new, |id| format!("last-event-id: {id}\r\n"));
+
+    format!(
+        "GET /events HTTP/1.1\r\nhost: obd\r\naccept: text/event-stream\r\n{headers}{resume}\r\n"
+    )
+}
+
+/// Read the response header: only a 200 opens the stream.
+fn read_header(reader: &mut impl BufRead) -> io::Result<()> {
+    let mut status = String::new();
+    reader.read_line(&mut status)?;
+    if status.split(' ').nth(1) != Some("200") {
+        return Err(io::Error::other(format!("events: {}", status.trim_end())));
+    }
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line)? == 0 || line.trim_end().is_empty() {
+            return Ok(());
+        }
+    }
+}
+
+/// Open the stream on `sock` for `feed` and call `on_update` for every update until it ends.
+///
+/// `Ok` when the daemon closes it, `Err` when it cannot open or breaks. `opened` runs once the header is read, so the caller
+/// can reset its backoff.
+///
+/// # Errors
+/// The socket cannot be reached, answers other than 200, or breaks.
+pub fn follow(
+    sock: &Path,
+    feed: &mut Feed,
+    headers: &str,
+    opened: &mut dyn FnMut(),
+    on_update: &mut dyn FnMut(Update),
+) -> io::Result<()> {
+    let mut stream = UnixStream::connect(sock)?;
+    stream.write_all(request(feed, headers).as_bytes())?;
+    let mut reader = BufReader::new(stream);
+    read_header(&mut reader)?;
+    opened();
+
+    pump(&mut reader, feed, on_update)
+}
+
+/// Read `reader` to its end, applying each frame to `feed`.
+///
+/// # Errors
+/// The reader breaks.
+pub fn pump(
+    reader: &mut impl Read,
+    feed: &mut Feed,
+    on_update: &mut dyn FnMut(Update),
+) -> io::Result<()> {
+    let mut frames = Frames::new();
+    let mut buf = [0_u8; 4096];
+    loop {
+        let count = reader.read(&mut buf)?;
+        let Some(chunk) = buf.get(..count).filter(|chunk| !chunk.is_empty()) else {
+            return Ok(());
+        };
+        for frame in frames.push(chunk) {
+            if let Some(update) = feed.apply(&frame) {
+                on_update(update);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn the_wait_doubles_to_the_cap_and_starts_over_after_an_open() {
+        let mut backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(5));
+        let waits: Vec<u64> = (0..5).map(|_| backoff.wait().as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 5, 5]);
+
+        backoff.reset();
+        assert_eq!(backoff.wait(), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn the_request_resumes_only_when_the_feed_can() {
+        let mut feed = Feed::new();
+        assert_eq!(
+            request(&feed, "x-v: 1\r\n"),
+            "GET /events HTTP/1.1\r\nhost: obd\r\naccept: text/event-stream\r\nx-v: 1\r\n\r\n"
+        );
+
+        pump(
+            &mut b"event: changed\nid: 5\ndata: {\"key\":\"a\",\"seq\":5}\n\n".as_slice(),
+            &mut feed,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(request(&feed, "").contains("last-event-id: 5\r\n\r\n"));
+    }
+
+    #[test]
+    fn only_a_200_opens_the_stream() {
+        read_header(&mut b"HTTP/1.1 200 OK\r\nx: y\r\n\r\nbody".as_slice()).unwrap();
+        let err = read_header(&mut b"HTTP/1.1 409 Conflict\r\n\r\n".as_slice()).unwrap_err();
+        assert_eq!(err.to_string(), "events: HTTP/1.1 409 Conflict");
+    }
+}
