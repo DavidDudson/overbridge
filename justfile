@@ -21,6 +21,7 @@ test *args:
 lint:
     bun run lint
     bun run dead-exports
+    bash .github/scripts/docs-allowlist.sh
 
 lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
