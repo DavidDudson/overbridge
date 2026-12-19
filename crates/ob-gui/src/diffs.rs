@@ -1,115 +1,102 @@
-//! The diff panes of the window: one per workspace, loaded from the `git diff` of its repo folders on first use.
+//! The diff panes of the window: one per workspace, read from obd's `GET /view/diff/<ws>` on first use. A hunk action is the
+//! `diff.patch` action posted to obd, which owns every git mutation; the pane keeps only its cursor and mode.
 
 use std::collections::HashMap;
-use std::io::{Read, Write as _};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
+use std::path::PathBuf;
 
+use ob_action::{PatchArgs, PatchKind, Reply, Request, Status, VERSION, id};
 use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_diff::PatchAction;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
+use ob_gui_views::Fetch as _;
 
-/// How long one `git diff` may run before it is killed.
-const GIT_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// The folders of `workspace` that are git worktrees: each has a `.git` entry.
-pub(crate) fn repo_dirs(workspace: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(workspace) else {
-        return Vec::new();
-    };
-    let mut dirs: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.join(".git").exists())
-        .collect();
-    dirs.sort();
-    dirs
-}
-
-/// Reads `source` to its end on its own thread, so no pipe of the child fills while another is waited on.
-fn drain<R: Read + Send + 'static>(mut source: R) -> mpsc::Receiver<String> {
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        let mut text = String::new();
-        source.read_to_string(&mut text).unwrap_or_default();
-        sender.send(text).unwrap_or_default();
-    });
-    receiver
-}
-
-/// Runs `git args` in `dir` with `input` on its stdin and returns its stdout; an error carries git's stderr when
-/// git fails, and is also what a run past [`GIT_TIMEOUT`] gives.
-fn git(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
-    let mut child = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| error.to_string())?;
-    let mut stdin = child.stdin.take().ok_or("no stdin")?;
-    let stdout = drain(child.stdout.take().ok_or("no stdout")?);
-    let stderr = drain(child.stderr.take().ok_or("no stderr")?);
-    let input = input.to_owned();
-    // A git that exits before it reads its input closes the pipe: its status and stderr say why.
-    thread::spawn(move || stdin.write_all(input.as_bytes()).unwrap_or_default());
-    let timeout = || format!("git {} in {} timed out", args.join(" "), dir.display());
-    let Ok(text) = stdout.recv_timeout(GIT_TIMEOUT) else {
-        child.kill().unwrap_or_default();
-        child.wait().unwrap_or_default();
-        return Err(timeout());
-    };
-    let errors = stderr.recv_timeout(GIT_TIMEOUT).unwrap_or_default();
-    let status = child.wait().map_err(|error| error.to_string())?;
-    if status.success() {
-        Ok(text)
-    } else {
-        Err(format!("git {} failed: {}", args.join(" "), errors.trim()))
-    }
-}
+use crate::daemon::Daemon;
 
 /// The files of a diff, each with the repo folder it came from.
 pub(crate) type Loaded = Vec<(PathBuf, FileDiff)>;
 
-/// The files changed in every repo folder of `workspace`, each with the folder its path is relative to.
-pub(crate) fn load(workspace: &Path) -> Result<Loaded, String> {
-    let mut files = Vec::new();
-    for dir in repo_dirs(workspace) {
-        let text = git(&dir, &["diff", "--no-color", "--no-ext-diff", "HEAD"], "")?;
-        let parsed = parse_diff(&text).map_err(|error| error.to_string())?;
-        files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
+/// What a read of one workspace's diff needs, so a background thread can do it without the shell.
+#[derive(Debug, Clone)]
+pub(crate) struct Loader {
+    daemon: Option<Daemon>,
+    root: PathBuf,
+    ws: String,
+}
+
+fn no_daemon() -> String {
+    "no obd socket: the diff is served by obd".to_owned()
+}
+
+impl Loader {
+    /// The files changed in every repo folder of the workspace, each with the folder its path is relative to.
+    pub(crate) fn load(&self) -> Result<Loaded, String> {
+        let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
+        let body = daemon
+            .get(&format!("/view/diff/{}", self.ws))
+            .map_err(|error| error.to_string())?;
+        let view: ob_action::DiffView =
+            serde_json::from_str(&body).map_err(|error| error.to_string())?;
+        let mut files = Vec::new();
+        for repo in view.repos {
+            let dir = self.root.join(&self.ws).join(&repo.repo);
+            let parsed = parse_diff(&repo.diff).map_err(|error| error.to_string())?;
+            files.extend(parsed.into_iter().map(|file| (dir.clone(), file)));
+        }
+        Ok(files)
     }
-    Ok(files)
+}
+
+const fn kind_of(action: PatchAction) -> PatchKind {
+    match action {
+        PatchAction::Stage => PatchKind::Stage,
+        PatchAction::Unstage => PatchKind::Unstage,
+        PatchAction::Revert => PatchKind::Revert,
+    }
 }
 
 pub(crate) struct Diffs {
     root: PathBuf,
     theme: Theme,
+    daemon: Option<Daemon>,
     panes: HashMap<String, DiffPane>,
     /// The repo folder of each file of a workspace's diff, in the pane's file order.
     folders: HashMap<String, Vec<PathBuf>>,
+    /// Actions sent so far: part of each idempotency key.
+    sent: u64,
 }
 
 impl Diffs {
-    pub(crate) fn new(root: PathBuf, theme: Theme) -> Self {
+    pub(crate) fn new(root: PathBuf, theme: Theme, daemon: Option<Daemon>) -> Self {
         Self {
             root,
             theme,
+            daemon,
             panes: HashMap::new(),
             folders: HashMap::new(),
+            sent: 0,
         }
+    }
+
+    /// A reader of the diff of `workspace` that can run off the UI thread.
+    pub(crate) fn loader(&self, workspace: &str) -> Loader {
+        Loader {
+            daemon: self.daemon.clone(),
+            root: self.root.clone(),
+            ws: workspace.to_owned(),
+        }
+    }
+
+    fn files_of(&mut self, workspace: &str) -> Result<Vec<FileDiff>, String> {
+        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) =
+            self.loader(workspace).load()?.into_iter().unzip();
+        self.folders.insert(workspace.to_owned(), folders);
+        Ok(files)
     }
 
     /// The pane of `workspace`, reloading its files each time it is asked to open.
     pub(crate) fn open(&mut self, workspace: &str) -> Result<&mut DiffPane, String> {
-        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) =
-            load(&self.root.join(workspace))?.into_iter().unzip();
-        self.folders.insert(workspace.to_owned(), folders);
+        let files = self.files_of(workspace)?;
         let pane = self.panes.entry(workspace.to_owned()).or_insert_with(|| {
             DiffPane::new(Vec::new(), self.theme.clone(), DiffConfig::default())
         });
@@ -117,12 +104,7 @@ impl Diffs {
         Ok(pane)
     }
 
-    /// The folder that holds the repo folders of `workspace`.
-    pub(crate) fn folder(&self, workspace: &str) -> PathBuf {
-        self.root.join(workspace)
-    }
-
-    /// Shows a diff loaded by [`load`] off the UI thread; a pane that follows moves to the first file that
+    /// Shows a diff read by [`Loader::load`] off the UI thread; a pane that follows moves to the first file that
     /// changed. True when the pane's diff changed.
     pub(crate) fn install(&mut self, workspace: &str, loaded: Loaded) -> bool {
         let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) = loaded.into_iter().unzip();
@@ -142,7 +124,7 @@ impl Diffs {
         Some(folder.join(&diff.path))
     }
 
-    /// Applies the one-hunk `patch` to the repo of the file under the pane's cursor, then reloads the diff and
+    /// Sends the one-hunk `patch` of the file under the pane's cursor to obd as `diff.patch`, then reads the diff again and
     /// keeps the cursor on that file.
     pub(crate) fn apply(
         &mut self,
@@ -150,17 +132,42 @@ impl Diffs {
         action: PatchAction,
         patch: &str,
     ) -> Result<(), String> {
-        let dir = self
+        let repo = self
             .panes
             .get(workspace)
             .and_then(|pane| pane.state().current_file())
             .zip(self.folders.get(workspace))
-            .and_then(|(file, folders)| folders.get(file).cloned())
+            .and_then(|(file, folders)| folders.get(file))
+            .and_then(|dir| dir.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
             .ok_or("no file under the cursor")?;
-        git(&dir, action.git_args(), patch)?;
-        let (folders, files): (Vec<PathBuf>, Vec<FileDiff>) =
-            load(&self.root.join(workspace))?.into_iter().unzip();
-        self.folders.insert(workspace.to_owned(), folders);
+        let args = PatchArgs {
+            ws: workspace.to_owned(),
+            repo,
+            action: kind_of(action),
+            patch: patch.to_owned(),
+        };
+        self.sent = self.sent.saturating_add(1);
+        let request = Request {
+            version: VERSION,
+            action: id::DIFF_PATCH.to_owned(),
+            args: serde_json::to_value(args).map_err(|error| error.to_string())?,
+            idempotency_key: format!("gui-{}-{}", std::process::id(), self.sent),
+            client_id: format!("gui-{}", std::process::id()),
+        };
+        let body = serde_json::to_string(&request).map_err(|error| error.to_string())?;
+        let daemon = self.daemon.as_ref().ok_or_else(no_daemon)?;
+        let reply = daemon
+            .call_with("POST", "/v1/action", &body)
+            .map_err(|error| error.to_string())?;
+        let reply: Reply = serde_json::from_str(&reply.body)
+            .map_err(|_unparsed| format!("obd answered {}: {}", reply.status, reply.body.trim()))?;
+        if reply.status != Status::Done {
+            return Err(reply
+                .error
+                .unwrap_or_else(|| "the action did not go through".to_owned()));
+        }
+        let files = self.files_of(workspace)?;
         let pane = self.panes.get_mut(workspace).ok_or("no diff pane")?;
         pane.refresh_in_place(files);
         Ok(())
@@ -174,75 +181,130 @@ impl Diffs {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::{Arc, Mutex};
+
     use ob_gui_api::Pane as _;
     use pretty_assertions::assert_eq;
 
     use super::*;
 
-    fn run(dir: &Path, args: &[&str]) -> String {
-        git(dir, args, "").unwrap_or_default()
-    }
+    const DIFF: &str = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n";
 
-    #[test]
-    fn staging_a_hunk_reaches_the_index_of_the_repo_the_file_came_from() {
-        let root = std::env::temp_dir().join(format!("ob-gui-apply-{}", std::process::id()));
-        let repo = root.join("work").join("repo");
-        std::fs::create_dir_all(&repo).unwrap_or_default();
-        for args in [
-            &["init", "-q"][..],
-            &["config", "user.email", "t@example.com"],
-            &["config", "user.name", "t"],
-        ] {
-            run(&repo, args);
+    /// Reads one request: its head and body.
+    fn read_request(stream: &mut UnixStream) -> (String, String) {
+        let mut raw = Vec::new();
+        let mut byte = [0_u8; 1];
+        while !raw.ends_with(b"\r\n\r\n") && stream.read(&mut byte).is_ok_and(|count| count == 1) {
+            raw.extend_from_slice(&byte);
         }
-        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap_or_default();
-        run(&repo, &["add", "a.txt"]);
-        run(
-            &repo,
-            &["-c", "commit.gpgsign=false", "commit", "-q", "-m", "first"],
-        );
-        std::fs::write(repo.join("a.txt"), "one\nthree\n").unwrap_or_default();
+        let head = String::from_utf8_lossy(&raw).into_owned();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .and_then(|text| text.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let mut body = vec![0_u8; length];
+        stream.read_exact(&mut body).unwrap_or_default();
 
-        let mut diffs = Diffs::new(root.clone(), Theme::darcula());
-        let files = diffs.open("work").map(|pane| pane.state().files().len());
-        let patch = diffs
-            .get("work")
-            .and_then(|pane| pane.state().cursor_hunk_patch());
-        let before = run(&repo, &["diff", "--cached", "--name-only"]);
-        // The cursor starts on the file header, which has no hunk: nothing to apply yet.
-        let on_header = patch.is_none();
-        let hunk = diffs.get("work").map(|pane| {
-            pane.key(&ob_gui_api::Key {
-                name: "n".to_owned(),
-                modifiers: ob_gui_api::Modifiers::NONE,
-            });
-            pane.state().cursor_hunk_patch()
-        });
-        let applied = hunk
-            .flatten()
-            .map(|text| diffs.apply("work", PatchAction::Stage, &text));
-        let after = run(&repo, &["diff", "--cached", "--name-only"]);
-        std::fs::remove_dir_all(&root).unwrap_or_default();
-        assert_eq!(
-            (files, on_header, before.as_str(), applied, after.as_str()),
-            (Ok(1), true, "", Some(Ok(())), "a.txt\n")
-        );
+        (head, String::from_utf8_lossy(&body).into_owned())
     }
 
-    #[test]
-    fn only_folders_with_a_git_entry_are_repos_and_they_come_sorted() {
-        let root = std::env::temp_dir().join(format!("ob-gui-diffs-{}", std::process::id()));
-        for (folder, git) in [("zeta", true), ("alpha", true), ("notes", false)] {
-            std::fs::create_dir_all(root.join(folder)).unwrap_or_default();
-            if git {
-                std::fs::write(root.join(folder).join(".git"), "gitdir: x").unwrap_or_default();
+    /// Answers one connection: the diff for a read, `reply` for an action, whose body is noted.
+    fn answer(mut stream: UnixStream, noted: &Mutex<Vec<String>>, reply: &str) {
+        let (head, body) = read_request(&mut stream);
+        let text = if head.starts_with("GET /view/diff/work") {
+            let diff = serde_json::json!(DIFF);
+            format!("{{\"repos\":[{{\"repo\":\"repo\",\"diff\":{diff}}}]}}")
+        } else {
+            noted.lock().expect("lock").push(body);
+            reply.to_owned()
+        };
+        stream
+            .write_all(format!("HTTP/1.0 200 OK\r\n\r\n{text}").as_bytes())
+            .unwrap_or_default();
+    }
+
+    /// An obd that serves one diff and answers every action with `reply`, noting the bodies it was sent.
+    fn fake_obd(sock: PathBuf, reply: &'static str) -> Arc<Mutex<Vec<String>>> {
+        let listener = UnixListener::bind(sock).expect("binds");
+        let posted = Arc::new(Mutex::new(Vec::new()));
+        let noted = Arc::clone(&posted);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                answer(stream, &noted, reply);
             }
-        }
-        let names: Vec<String> = repo_dirs(&root)
+        });
+        posted
+    }
+
+    fn open_on_hunk(diffs: &mut Diffs) -> String {
+        let pane = diffs.open("work").expect("opens");
+        pane.key(&ob_gui_api::Key {
+            name: "n".to_owned(),
+            modifiers: ob_gui_api::Modifiers::NONE,
+        });
+        pane.state()
+            .cursor_hunk_patch()
+            .expect("a hunk under the cursor")
+    }
+
+    fn diffs_on(dir: &std::path::Path, reply: &'static str) -> (Diffs, Arc<Mutex<Vec<String>>>) {
+        std::fs::create_dir_all(dir).expect("dir");
+        let sock = dir.join("obd.sock");
+        let posted = fake_obd(sock.clone(), reply);
+        let daemon = Daemon::new(sock, std::time::Duration::from_secs(2));
+        (
+            Diffs::new(dir.to_owned(), Theme::darcula(), Some(daemon)),
+            posted,
+        )
+    }
+
+    #[test]
+    fn a_hunk_action_is_posted_to_obd_with_the_repo_of_the_file_and_the_diff_is_read_again() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-diffs-{}", std::process::id()));
+        let (mut diffs, posted) = diffs_on(&dir, "{\"id\":\"k\",\"status\":\"done\"}");
+        let patch = open_on_hunk(&mut diffs);
+        let applied = diffs.apply("work", PatchAction::Stage, &patch);
+        let sent: Vec<serde_json::Value> = posted
+            .lock()
+            .expect("lock")
             .iter()
-            .filter_map(|dir| dir.file_name()?.to_str().map(str::to_owned))
+            .filter_map(|body| serde_json::from_str(body).ok())
             .collect();
-        std::fs::remove_dir_all(&root).unwrap_or_default();
-        assert_eq!(names, ["alpha", "zeta"]);
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(applied, Ok(()));
+        assert_eq!(
+            sent.first().map(|body| (
+                &body["action"],
+                &body["args"]["repo"],
+                &body["args"]["action"],
+                &body["v"]
+            )),
+            Some((
+                &serde_json::json!("diff.patch"),
+                &serde_json::json!("repo"),
+                &serde_json::json!("stage"),
+                &serde_json::json!(1)
+            ))
+        );
+    }
+
+    #[test]
+    fn a_refusal_from_obd_is_the_error_and_no_socket_says_obd_serves_the_diff() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-refused-{}", std::process::id()));
+        let (mut diffs, _posted) = diffs_on(
+            &dir,
+            "{\"id\":\"k\",\"status\":\"failed\",\"error\":\"git apply failed\"}",
+        );
+        let patch = open_on_hunk(&mut diffs);
+        let refused = diffs.apply("work", PatchAction::Revert, &patch);
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        let mut alone = Diffs::new(PathBuf::from("/nonexistent"), Theme::darcula(), None);
+        assert_eq!(
+            (refused, alone.open("w").err()),
+            (Err("git apply failed".to_owned()), Some(no_daemon()))
+        );
     }
 }

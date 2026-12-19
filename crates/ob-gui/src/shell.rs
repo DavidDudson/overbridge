@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -11,12 +11,12 @@ use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
 use ob_gui_diff_gpui::Effect;
-use ob_gui_views::TopView;
+use ob_gui_views::{GuiViewsSection, TopView, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
-use crate::diffs::{Diffs, Loaded, load};
+use crate::diffs::{Diffs, Loaded, Loader};
 use crate::frame_stats::FrameStats;
 use crate::options::Options;
 use crate::terminals::{Terminals, root_from, split_target};
@@ -24,7 +24,7 @@ use crate::top_host::TopHost;
 use crate::top_view;
 use crate::worker::{self, Event, Link, Settings};
 use crate::workspace_list;
-use ob_gui_views::{ViewKey, std_duration};
+use ob_gui_views::ViewKey;
 
 const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
@@ -38,10 +38,10 @@ const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
 const REPORT_GRACE: Duration = Duration::from_secs(5);
 
-/// Loads the diff of `folder` on a background thread; `None` when the shell is gone and there is no folder.
-fn load_task(folder: Option<PathBuf>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
+/// Reads the diff of `loader`'s workspace on a background thread; `None` when the shell is gone.
+fn load_task(loader: Option<Loader>, cx: &AsyncApp) -> Task<Option<Result<Loaded, String>>> {
     cx.background_executor()
-        .spawn(async move { folder.map(|folder| load(&folder)) })
+        .spawn(async move { loader.map(|loader| loader.load()) })
 }
 
 /// Hands a loaded diff to the shell; false once the shell is gone.
@@ -163,7 +163,16 @@ impl Shell {
         Self {
             _list: list,
             started: launch.started,
-            diffs: Diffs::new(root, launch.theme.clone()),
+            diffs: Diffs::new(
+                root,
+                launch.theme.clone(),
+                launch.settings.sock.clone().map(|sock| {
+                    Daemon::new(
+                        sock,
+                        std_duration(GuiViewsSection::default().request_timeout),
+                    )
+                }),
+            ),
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
@@ -437,8 +446,8 @@ impl Shell {
             let mut alive = true;
             while alive {
                 cx.background_executor().timer(interval).await;
-                let folder = this.update(cx, |shell, _| shell.diffs.folder(&name)).ok();
-                let loaded = load_task(folder, cx).await;
+                let source = this.update(cx, |shell, _| shell.diffs.loader(&name)).ok();
+                let loaded = load_task(source, cx).await;
                 alive = show_loaded(&this, &name, loaded, cx);
             }
         });
