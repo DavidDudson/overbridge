@@ -73,9 +73,12 @@ pub(crate) struct Link {
     pub(crate) events: async_channel::Receiver<Event>,
 }
 
-/// The views the pane for `ws` reads.
-fn views(ws: &str) -> [ViewKey; 2] {
-    [ViewKey::Top(ws.to_owned()), ViewKey::Worklist]
+/// The views the threads read: the workspace list when there is no workspace, else the top pane of `ws`.
+fn views(ws: Option<&str>) -> Vec<ViewKey> {
+    ws.map_or_else(
+        || vec![ViewKey::Sidebar],
+        |ws| vec![ViewKey::Top(ws.to_owned()), ViewKey::Worklist],
+    )
 }
 
 /// Runs `process` and returns what it printed, or none when it failed or ran past `limit` (it is then killed).
@@ -176,7 +179,7 @@ fn run_command(dir: &Path, command: &str, env: &[(String, String)]) -> Result<()
 }
 
 struct Worker {
-    ws: String,
+    ws: Option<String>,
     settings: Settings,
     section: GuiViewsSection,
     daemon: Daemon,
@@ -197,7 +200,7 @@ impl Worker {
     }
 
     fn read_all(&self) -> bool {
-        views(&self.ws).into_iter().all(|key| self.read(key))
+        views(self.ws.as_deref()).into_iter().all(|key| self.read(key))
     }
 
     /// Follows one open change stream until it closes; false once the window is gone.
@@ -213,7 +216,7 @@ impl Worker {
             let keys = frames.push(chunk);
             let used = chunk.len();
             reader.consume(used);
-            let shown = views(&self.ws);
+            let shown = views(self.ws.as_deref());
             if !keys
                 .into_iter()
                 .filter(|key| shown.contains(key))
@@ -258,17 +261,20 @@ impl Worker {
     }
 
     fn press(&self, key: &str) -> String {
+        let Some(ws) = self.ws.as_deref() else {
+            return format!("{key}: no workspace is open");
+        };
         let Some((repo, _id)) = key.split_once('/') else {
             return format!("{key} is not a button key");
         };
-        let dir = self.settings.root.join(&self.ws).join(repo);
+        let dir = self.settings.root.join(ws).join(repo);
         let limit = std_duration(self.section.config_timeout);
         let Some(config) = config_of(&self.settings, Some(&dir), limit) else {
             return "could not read the config for the button".to_owned();
         };
-        match press_plan(&config, key, &self.ws) {
+        match press_plan(&config, key, ws) {
             Ok(Press::Run { repo, command, env }) => run_command(
-                &self.settings.root.join(&self.ws).join(repo),
+                &self.settings.root.join(ws).join(repo),
                 &command,
                 &env,
             )
@@ -301,12 +307,12 @@ impl Worker {
     }
 }
 
-/// Starts the threads for the pane of `ws`; none when `settings` names no socket.
-pub(crate) fn start(ws: &str, settings: Settings) -> Option<Link> {
+/// Starts the threads for the pane of `ws`, or for the workspace list when `ws` is none; none when `settings` names no socket.
+pub(crate) fn start(ws: Option<&str>, settings: Settings) -> Option<Link> {
     let sock = settings.sock.clone()?;
     let (commands, wanted) = mpsc::channel();
     let (events, arrived) = async_channel::unbounded();
-    let ws = ws.to_owned();
+    let ws = ws.map(str::to_owned);
     std::thread::spawn(move || {
         let defaults = GuiViewsSection::default();
         let section = config_of(&settings, None, std_duration(defaults.config_timeout))
@@ -378,7 +384,70 @@ mod tests {
 
     #[test]
     fn no_socket_starts_no_threads() {
-        assert_eq!(start("w1", settings(&[])).map(|_| ()), None);
+        assert_eq!(start(Some("w1"), settings(&[])).map(|_| ()), None);
+    }
+
+    /// A fake server on `sock`: `/events` announces a change of the workspace list at once and then stays open; the first read of
+    /// `/view/sidebar` gets `first` and every later one `later`.
+    fn serve_list(sock: &Path, first: &'static str, later: &'static str) {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let listener = std::os::unix::net::UnixListener::bind(sock).expect("binds");
+        std::thread::spawn(move || {
+            let reads = std::sync::Arc::new(AtomicUsize::new(0));
+            for stream in listener.incoming().flatten() {
+                let reads = std::sync::Arc::clone(&reads);
+                std::thread::spawn(move || {
+                    let mut stream = stream;
+                    let mut head = String::new();
+                    let mut reader = BufReader::new(stream.try_clone().expect("clones"));
+                    reader.read_line(&mut head).expect("reads the request line");
+                    let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
+                    if path == "/events" {
+                        stream
+                            .write_all(b"HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\nevent: changed\ndata: {\"key\":\"sidebar\"}\n\n")
+                            .expect("writes");
+                        let mut rest = String::new();
+                        while reader.read_line(&mut rest).is_ok_and(|read| read > 0) {}
+                    } else {
+                        let body = if reads.fetch_add(1, Ordering::SeqCst) == 0 { first } else { later };
+                        write!(stream, "HTTP/1.0 200 OK\r\n\r\n{body}").expect("writes");
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_workspace_started_elsewhere_reaches_the_list_when_the_server_announces_it() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-list-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        serve_list(&dir.join("s.sock"), r#"{"workspaces":["one"]}"#, r#"{"workspaces":["one","two"]}"#);
+        let link = start(
+            None,
+            Settings {
+                sock: Some(dir.join("s.sock")),
+                root: dir.clone(),
+                bin: "/nonexistent/overbridge".to_owned(),
+            },
+        )
+        .expect("a socket was named");
+
+        let reads: Vec<_> = (0..2)
+            .map(|_| match link.events.recv_blocking().expect("a read") {
+                Event::Read(key, body) => (key, body),
+                Event::Note(text) => panic!("unexpected note {text}"),
+            })
+            .collect();
+
+        assert_eq!(
+            reads,
+            [
+                (ViewKey::Sidebar, Ok(r#"{"workspaces":["one"]}"#.to_owned())),
+                (ViewKey::Sidebar, Ok(r#"{"workspaces":["one","two"]}"#.to_owned())),
+            ]
+        );
     }
 
     #[test]

@@ -22,6 +22,7 @@ use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
 use crate::worker::{self, Event, Link, Settings};
+use ob_gui_views::ViewKey;
 use crate::workspace_list;
 
 const PALETTE_WIDTH: f32 = 520.0;
@@ -114,6 +115,8 @@ pub(crate) struct Shell {
     /// The bench run's timeline: settle, hold, report, quit.
     bench: Option<Task<()>>,
     top: Option<TopState>,
+    /// The thread that follows the workspace list on the server; dropping it stops it.
+    _list: Option<(Link, Task<()>)>,
     top_focused: bool,
     terminals: Terminals,
     /// Workspaces whose tab shows the shell instead of the agent.
@@ -136,9 +139,19 @@ pub(crate) struct Shell {
 }
 
 impl Shell {
-    pub(crate) fn new(launch: Launch, controller: Controller, focus: FocusHandle) -> Self {
+    pub(crate) fn new(
+        launch: Launch,
+        controller: Controller,
+        focus: FocusHandle,
+        cx: &Context<'_, Self>,
+    ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
+        let list = worker::start(None, launch.settings.clone()).map(|link| {
+            let listening = listen(link.events.clone(), cx);
+            (link, listening)
+        });
         Self {
+            _list: list,
             started: launch.started,
             diffs: Diffs::new(root.clone(), launch.theme.clone()),
             diff_open: HashSet::new(),
@@ -441,7 +454,7 @@ impl Shell {
         if self.top.as_ref().is_some_and(|top| top.host.ws() == ws) {
             return;
         }
-        let link = worker::start(&ws, self.settings.clone());
+        let link = worker::start(Some(&ws), self.settings.clone());
         let host = TopHost::new(&ws, link.as_ref().map(|link| link.commands.clone()));
         let listen = link.as_ref().map(|link| listen(link.events.clone(), cx));
         self.top = Some(TopState {
@@ -477,6 +490,20 @@ impl Shell {
 
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        if let Event::Read(ViewKey::Sidebar, body) = &event {
+            if let Ok(text) = body
+                && self.controller.apply_sidebar(text).is_ok()
+            {
+                self.sync_top(cx);
+                cx.notify();
+            }
+            return;
+        }
+        if let Event::Read(ViewKey::Top(ws), Ok(text)) = &event
+            && self.controller.workspaces().focused() == Some(ws.as_str())
+        {
+            self.controller.apply_top(text).unwrap_or_default();
+        }
         if self.top.as_mut().is_some_and(|top| top.host.apply(event)) {
             cx.notify();
         }
