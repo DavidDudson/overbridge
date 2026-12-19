@@ -1,7 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PrBatcher } from "../src/pr-batch";
 import { budgetOf, DEFAULT_PAUSE_MS, ghResetLookup, isRateLimited, MAX_PAUSE_MS, MIN_PAUSE_MS, RateBudget, RateGate } from "../src/rate-limit";
 import { Cache } from "../src/server-cache";
+import { serverAction } from "../src/server-net";
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -257,4 +262,64 @@ describe("per-key counters", () => {
     expect(cache.stats().keys.b).toMatchObject({ misses: 2, inFlight: false, lastError: "boom", failures: 0 });
     expect(cache.stats().keys.b!.error).toBeUndefined();
   });
+});
+
+// the daemon is the process boundary: a unix-socket server stands in for it
+let server: Server | undefined;
+let dir: string | undefined;
+
+afterEach(() => {
+  server?.close();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  server = undefined;
+  dir = undefined;
+});
+
+async function daemon(answer: (body: string) => { status: number; body: string }): Promise<{ sock: string; seen: string[] }> {
+  dir = mkdtempSync(join(tmpdir(), "act-"));
+  const sock = join(dir, "d.sock");
+  const seen: string[] = [];
+
+  server = createServer((req, res) => {
+    let text = "";
+    req.on("data", (chunk) => (text += chunk));
+    req.on("end", () => {
+      seen.push(`${req.method} ${req.url} ${text}`);
+      const reply = answer(text);
+      res.writeHead(reply.status, { "content-type": "application/json" });
+      res.end(reply.body);
+    });
+  });
+  await new Promise<void>((done) => server?.listen(sock, done));
+
+  return { sock, seen };
+}
+
+test("an action is posted as the versioned envelope and the daemon's result comes back", async () => {
+  const { sock, seen } = await daemon(() => ({ status: 200, body: JSON.stringify({ id: "k", status: "done", exit: 0, output: "ok" }) }));
+  const got = await serverAction("proposal.decide", { id: 3 }, "k", { sock, start: false, clientId: "tui" });
+
+  expect(got).toEqual({ status: "done", output: "ok" });
+  expect(seen).toEqual(['POST /v1/action {"schema":1,"action":"proposal.decide","args":{"id":3},"idempotencyKey":"k","clientId":"tui"}']);
+});
+
+test("a command that failed comes back failed with its reason, not as unavailable", async () => {
+  const { sock } = await daemon(() => ({ status: 200, body: JSON.stringify({ id: "k", status: "failed", exit: 1, output: "", error: "exited with 1" }) }));
+
+  expect(await serverAction("a.b", {}, "k", { sock, start: false })).toEqual({ status: "failed", output: "", error: "exited with 1" });
+});
+
+test.each([
+  ["the route is off", 404, '{"error":"not found"}'],
+  ["another schema", 400, '{"error":"action schema 2 is not supported"}'],
+  ["an unreadable answer", 200, "nonsense"],
+  ["an unknown status", 200, '{"status":"maybe"}'],
+])("%s leaves the pane to run it itself", async (_name, status, body) => {
+  const { sock } = await daemon(() => ({ status, body }));
+
+  expect(await serverAction("a.b", {}, "k", { sock, start: false })).toBeUndefined();
+});
+
+test("no daemon at all leaves the pane to run it itself", async () => {
+  expect(await serverAction("a.b", {}, "k", { sock: "/no/such/d.sock", start: false })).toBeUndefined();
 });

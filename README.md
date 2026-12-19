@@ -710,6 +710,10 @@ past it. The patterns read the command without its data (`crates/ob-shellview`):
 commands or paths, and a relative path resolves after the `cd` before it. A heredoc fed to a shell, one with no
 terminator and a command substitution inside a message stay visible. gh aliases (`gh co`) and custom `gh stack alias` names are not recognised.
 
+## Daemon actions
+
+`actions.enabled` in the root `config.yml` (default off) makes `obd` answer `POST /v1/action`, the one place a frontend's mutation is carried out. A pane sends the action and renders the result; with the key off, or no daemon, it runs the work itself as before. `actions.run-timeout`, `actions.kept` and `actions.output-tail` bound a run, the idempotency window and the output a reply carries; see `config.sections.example.yml`.
+
 ## overbridge.yml
 
 Per-repo rules live in `overbridge.yml` at the repo root. A missing file means defaults, and the

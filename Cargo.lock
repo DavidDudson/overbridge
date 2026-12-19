@@ -4618,6 +4618,7 @@ dependencies = [
  "ob-request-cmd",
  "ob-state",
  "ob-testkit",
+ "ob-tui-action",
  "ob-work",
  "obd-client",
  "obd-cmd",
@@ -5495,6 +5496,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-tui-action"
+version = "2.0.0"
+dependencies = [
+ "ob-section",
+ "ob-units",
+ "pretty_assertions",
+ "rstest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-turn"
 version = "2.0.0"
 dependencies = [
@@ -5649,6 +5664,7 @@ dependencies = [
  "ob-spawn",
  "ob-stacks",
  "ob-sweep",
+ "ob-tui-action",
  "ob-view",
  "ob-watch",
  "ob-ws",

@@ -338,6 +338,9 @@ pub fn validate_config(
     board(&mut pred, raw, &mut config);
     apps(&mut pred, raw, &mut config);
     hooks(&mut pred, raw, &mut config, root);
+    if !root && raw.contains_key("actions") {
+        pred.add("actions", ROOT_ONLY);
+    }
     check_scope(&mut pred, raw, &mut config, root);
     check_changed(&mut pred, raw, &mut config);
     check_assertions(&mut pred, raw, &mut config, root);

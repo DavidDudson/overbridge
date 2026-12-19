@@ -1,0 +1,25 @@
+[package]
+name = "ob-tui-action"
+description = "The daemon action API: one versioned envelope for every mutation a frontend asks obd to make, the verb table and the config section. No I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-section = { path = "../ob-section" }
+ob-units = { path = "../ob-units" }
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

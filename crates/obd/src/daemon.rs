@@ -444,6 +444,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         | Route::Sweep
         | Route::WatchExpire
         | Route::WatchWake
+        | Route::Action
         | Route::Lsp(_)) => item_route(core, &item, req).await,
         refreshing @ (Route::Worklist | Route::Top | Route::Perf | Route::View) => {
             refresh(core, &refreshing, req, now).await
@@ -553,6 +554,37 @@ async fn session(
     reply(&crate::session_run::answer(&handle, &call, &bytes))
 }
 
+/// `POST /v1/action`: a frontend's mutation. Its own task, so a client that goes away does not cancel the command it asked for.
+async fn action(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), crate::action_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "body must be an action request" }),
+        ));
+    };
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.actions()?.clone();
+
+        Some(
+            handle
+                .answer(&bytes, |key| core.events().publish(key))
+                .await,
+        )
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "action aborted" }))),
+    )
+}
+
 /// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list refresh.
 async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
     let Ok(bytes) = Limited::new(req.into_body(), crate::silence_run::BODY_MAX)
@@ -599,6 +631,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         ),
         Route::GhRead => gh_read(core, req).await,
         Route::Lsp(call) => lsp(core, *call, req).await,
+        Route::Action => action(core, req).await,
         Route::Reply(_)
         | Route::Status
         | Route::Events

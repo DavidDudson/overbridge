@@ -150,3 +150,14 @@ gui-chat:
   history-size: 100
   # How many matches the composer offers while a `/command` or an `@file` is typed.
   suggestions: 5
+
+# Daemon actions.
+actions:
+  # Whether the daemon answers `POST /v1/action`. Off keeps every frontend on its own local path.
+  enabled: false
+  # How long one action may run before its command is killed and the action counts as failed.
+  run-timeout: "10m"
+  # How many finished actions the daemon remembers by idempotency key; a repeated key inside this window returns the first result.
+  kept: 256
+  # How many bytes of a command's output come back in the reply, from the end.
+  output-tail: 4096

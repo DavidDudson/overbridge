@@ -48,6 +48,7 @@ ob-history-native = 2
 ob-ids = 0
 ob-job = 1
 ob-lsp = 2
+ob-tui-action = 2     # the action API: the envelope, the verb table and the `actions` section; obd serves it, `ob` calls it
 ob-life = 5           # the CLI front's command set: only `ob` depends on it, and it reads the item providers of ob-work
 ob-meter = 0
 ob-pane = 1
@@ -92,7 +93,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 22              # +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
+ob = 23              # +ob-tui-action: the `actions` config section; +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
 ob-gui-diff = 4
 ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `gui-chat` section)
 ob-propose = 6       # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws
@@ -119,7 +120,7 @@ ob-gui-diff-gpui = 4
 ob-gui = 9           # +ob-gui-views (the panes it hosts) and ob-section (the `gui-views` section it reads); +ob-terminal and ob-terminal-gpui: the shell and Helix terminal panes; +ob-diff and ob-gui-diff-gpui: the diff pane; +ob-gui-diff: the hunk patch actions it applies
 ob-gui-views = 4     # +ob-section and ob-units: the `gui-views` config section (docs/config-sections.md)
 ob-hook = 11
-obd = 23             # +ob-lsp: the language server host
+obd = 24             # +ob-tui-action: the action route; +ob-lsp: the language server host
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -151,7 +152,7 @@ ob-guard = 6
 ob-history = 5
 ob-mcp = 2
 ob-mux = 2
-obd = 27       # +lsp_run, which names `handler::Reply` as `session_run` does
+obd = 28       # +action_run, which names `handler::Reply` as `lsp_run` does; +lsp_run, which names `handler::Reply` as `session_run` does
 
 # `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
 # syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
@@ -160,6 +161,7 @@ default = 0
 
 [pub-budget.crates]
 ob-argv = 7
+ob-tui-action = 22  # the envelope, the verb table and the `actions` section
 ob-gui-api = 90
 ob-gui-views = 106
 ob-gui-chat = 54   # +ChatEvent, Transcript, Block and Tool: the chat events and the transcript they build
@@ -228,7 +230,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 21               # +EXPLORE: the `explore` list route; +SERVER: the `server` and `serve` routes
 obd-client = 18       # +SERVER_ROUTES, Refusal, server and serve
 obd-cmd = 2
-obd = 440             # +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370)
+obd = 450             # +action_run: the action route and its ledger; +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370)
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -255,7 +257,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 34         # +lsp_life
+obd = 35         # +action_run; +lsp_life
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
@@ -266,7 +268,7 @@ max = 1000
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1189
 "crates/ob-check/src/flow/mod.rs" = 1032     # the typed GrepError, CaptureError and NestedError of #1290
-"crates/ob-config/src/repo/mod.rs" = 1284
+"crates/ob-config/src/repo/mod.rs" = 1287
 "crates/ob-mux/src/tmux.rs" = 1055
 "crates/ob-checkq/src/run.rs" = 1033         # the typed StopError of #1287
 "crates/ob-checkq/src/pass_tests.rs" = 1007
@@ -291,7 +293,7 @@ default = 0
 ob-cli = 1
 ob-gh = 43
 ob-testkit = 2
-obd = 19       # +lsp_run::resolve, which refuses with an HTTP status and words
+obd = 20       # +action_run::refuse's status and words; +lsp_run::resolve, which refuses with an HTTP status and words
 ob-gui = 7     # the diff and terminal panes (diffs.rs, terminals.rs) refuse with words; typing them is a follow-up
 
 # anyhow outside a binary's main.rs.

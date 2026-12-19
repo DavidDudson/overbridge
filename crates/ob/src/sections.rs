@@ -8,6 +8,7 @@ use ob_gui_views::GuiViewsSection;
 use ob_life::config::LifeSection;
 use ob_lsp::config::LspSection;
 use ob_state::StateSection;
+use ob_tui_action::ActionSection;
 
 /// Every section, in the order `config show` prints them.
 #[must_use]
@@ -19,6 +20,7 @@ pub fn all() -> Vec<SectionInfo> {
         SectionInfo::of::<StateSection>(),
         SectionInfo::of::<GuiViewsSection>(),
         SectionInfo::of::<ChatSection>(),
+        SectionInfo::of::<ActionSection>(),
     ]
 }
 

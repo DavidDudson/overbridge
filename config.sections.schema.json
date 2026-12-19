@@ -848,6 +848,44 @@
       },
       "x-reload": "restart",
       "x-scope": "root"
+    },
+    "actions": {
+      "additionalProperties": false,
+      "title": "ActionSection",
+      "description": "Daemon actions.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Whether the daemon answers `POST /v1/action`. Off keeps every frontend on its own local path.",
+          "type": "boolean",
+          "default": false
+        },
+        "run-timeout": {
+          "description": "How long one action may run before its command is killed and the action counts as failed.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "10m"
+        },
+        "kept": {
+          "description": "How many finished actions the daemon remembers by idempotency key; a repeated key inside this window returns the first result.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "default": 256
+        },
+        "output-tail": {
+          "description": "How many bytes of a command's output come back in the reply, from the end.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 4096
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
     }
   }
 }

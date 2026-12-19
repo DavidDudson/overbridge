@@ -97,6 +97,7 @@ async fn main() -> anyhow::Result<ExitCode> {
             ob_pty::settings::load_scrollback(&cfg.root),
         ));
     install_lsp(&daemon.core(), &cfg);
+    install_actions(&daemon.core(), &cfg);
     let gui_watch = {
         let core = daemon.core();
 
@@ -143,6 +144,28 @@ fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
         obd::lsp_run::LspHandle::new(section, cfg.root.clone(), obd::files::meta_dir(&cfg.root));
     core.set_lsp(handle.clone());
     tokio::spawn(sweep_forever(handle));
+}
+
+/// Take frontend actions when the root config turns `actions.enabled` on. A section that does not load leaves them off.
+fn install_actions(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
+    let path = cfg.root.join("config.yml");
+    // the file must pass the root check; the section is then read from the file as written, since the checked layers leave sections out
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(raw) = ob_config::parse_yaml(&text, &path.display().to_string()) else {
+        return;
+    };
+    if ob_config::load_root_layers(&path).is_err() {
+        return;
+    }
+    match ob_tui_action::ActionSection::from_config(&raw) {
+        Ok(section) if section.enabled => {
+            core.set_actions(obd::action_run::Handle::native(section, &cfg.root));
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "actions config refused, actions stay off"),
+    }
 }
 
 /// Stop idle, oversized and dead language servers on a timer.

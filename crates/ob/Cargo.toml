@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 ob-check = { path = "../ob-check" }
+ob-tui-action = { path = "../ob-tui-action" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-fs = { path = "../ob-fs" }

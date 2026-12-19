@@ -55,3 +55,7 @@ gui-chat.enabled: false  # default
 gui-chat.tool-output-lines: 8  # default
 gui-chat.history-size: 100  # default
 gui-chat.suggestions: 5  # default
+actions.enabled: false  # default
+actions.run-timeout: 10m  # default
+actions.kept: 256  # default
+actions.output-tail: 4096  # default

@@ -112,3 +112,16 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-chat.tool-output-lines` | integer | `8` | How many lines of a tool call's output show before the rest folds into a count. |
 | `gui-chat.history-size` | integer | `100` | How many sent messages the composer remembers for recall with up. |
 | `gui-chat.suggestions` | integer | `5` | How many matches the composer offers while a `/command` or an `@file` is typed. |
+
+## actions
+
+Daemon actions.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `actions.enabled` | boolean | `false` | Whether the daemon answers `POST /v1/action`. Off keeps every frontend on its own local path. |
+| `actions.run-timeout` | string (such as 30s) | `"10m"` | How long one action may run before its command is killed and the action counts as failed. |
+| `actions.kept` | integer | `256` | How many finished actions the daemon remembers by idempotency key; a repeated key inside this window returns the first result. |
+| `actions.output-tail` | integer | `4096` | How many bytes of a command's output come back in the reply, from the end. |

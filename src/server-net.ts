@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, statSync, utimesSync } fr
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isJsonObject, parseJson, stringField } from "./json";
 import { root, selfCommand } from "./paths";
 import { overbridgeBuildTime, overbridgeVersion } from "./version";
 
@@ -196,4 +197,48 @@ function defaultSpawn(cmd: string[], extraEnv: Record<string, string> = {}) {
   // blank the workspace a hook's Claude passes down, so the CPU priority pass never counts the server as that workspace's
   const env = { ...process.env, OVERBRIDGE_NAME: "", ...extraEnv };
   Bun.spawn({ cmd, cwd: process.env.HOME ?? "/", env, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
+}
+
+/** The envelope version; the daemon refuses another (`SCHEMA_VERSION` of the `ob-tui-action` crate). */
+const ACTION_SCHEMA = 1;
+
+/** An action may run a command for minutes; the daemon cuts it at `actions.run-timeout`, so the pane waits a little past the default. */
+const ACTION_TIMEOUT_MS = 11 * 60_000;
+
+export interface ActionResult {
+  /** `done` when the command exited 0. */
+  status: "done" | "failed";
+  /** The end of the command's output. */
+  output: string;
+  error?: string;
+}
+
+/**
+ * Ask the daemon to carry out `action`. Resolves `undefined` when the daemon cannot take it (none running, `actions.enabled` off, another
+ * schema), so the caller runs the work itself; a result of `failed` means the daemon ran it and it failed, which the caller must not repeat locally.
+ * Callers pass the same `key` for the same decision, so two frontends that both act on what they show cause one effect.
+ */
+export async function serverAction(action: string, args: Record<string, unknown>, key: string, o: { sock?: string; start?: boolean; clientId?: string } = {}): Promise<ActionResult | undefined> {
+  const body = JSON.stringify({ schema: ACTION_SCHEMA, action, args, idempotencyKey: key, clientId: o.clientId ?? "tui" });
+  const r = await call("POST", "/v1/action", { timeoutMs: ACTION_TIMEOUT_MS, sock: o.sock, body });
+
+  if (!r && o.start !== false) startServer();
+
+  if (r?.status !== 200) return undefined;
+
+  try {
+    const reply = parseJson(r.body);
+
+    if (!isJsonObject(reply)) return undefined;
+
+    const status = stringField(reply, "status");
+
+    if (status !== "done" && status !== "failed") return undefined;
+
+    const error = stringField(reply, "error");
+
+    return { status, output: stringField(reply, "output") ?? "", ...(error ? { error } : {}) };
+  } catch {
+    return undefined;
+  }
 }

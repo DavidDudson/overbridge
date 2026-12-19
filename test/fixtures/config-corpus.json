@@ -3322,6 +3322,14 @@
     }
   },
   {
+    "name": "actions in repo",
+    "kind": "repo",
+    "yaml": "actions:\n  enabled: true\n",
+    "expect": {
+      "err": "f.yml:\n  actions: only allowed in the root config.yml, so a checked-out branch can't run commands"
+    }
+  },
+  {
     "name": "hooks in repo",
     "kind": "repo",
     "yaml": "hooks:\n  post-add: x\n",

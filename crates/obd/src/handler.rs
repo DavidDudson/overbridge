@@ -10,6 +10,7 @@ use hyper::header::HeaderMap;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use crate::action_run::Handle as ActionHandle;
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
 use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
@@ -76,6 +77,8 @@ pub struct Core {
     sessions: OnceLock<SessionHandle>,
     /// The language server host, once obd runs it (`lsp.enabled`).
     lsp: OnceLock<LspHandle>,
+    /// `POST /v1/action`, once obd takes actions (`actions.enabled`).
+    actions: OnceLock<ActionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
     worker_file: Option<PathBuf>,
     started: Instant,
@@ -125,6 +128,7 @@ impl Core {
             wake: OnceLock::new(),
             sessions: OnceLock::new(),
             lsp: OnceLock::new(),
+            actions: OnceLock::new(),
             worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
@@ -274,6 +278,17 @@ impl Core {
         let _first = self.lsp.set(handle).is_ok();
     }
 
+    /// Let obd answer `POST /v1/action` from now on. The first handle set stays.
+    pub fn set_actions(&self, handle: ActionHandle) {
+        let _first = self.actions.set(handle).is_ok();
+    }
+
+    /// The action route, when obd takes actions.
+    #[must_use]
+    pub fn actions(&self) -> Option<&ActionHandle> {
+        self.actions.get()
+    }
+
     /// The language server host, when obd runs it.
     #[must_use]
     pub fn lsp(&self) -> Option<&LspHandle> {
@@ -420,6 +435,8 @@ pub enum Route {
     Session(Call),
     /// `/lsp/*`, the language server host; only once obd runs it.
     Lsp(lsp_route::Call),
+    /// `POST /v1/action`, a frontend's mutation; only once obd takes actions.
+    Action,
     /// Everything else goes to the TS server.
     Proxy,
 }
@@ -525,6 +542,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, item) if core.prlist().is_some() && is_route(item) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
+        (&Method::POST, ob_tui_action::ROUTE) if core.actions().is_some() => Route::Action,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
