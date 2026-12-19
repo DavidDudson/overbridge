@@ -227,7 +227,11 @@ fn settings(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Option<Settings> {
 }
 
 /// The repo's diff settings under the root layers (None: no root config, so the defaults); None when a config only TypeScript reads is in play.
-pub(crate) fn settings_in(layers: Option<&ob_config::RootLayers>, dir: &Path, repo: &str) -> Option<Settings> {
+pub(crate) fn settings_in(
+    layers: Option<&ob_config::RootLayers>,
+    dir: &Path,
+    repo: &str,
+) -> Option<Settings> {
     let Some(layers) = layers else {
         return Some(Settings::defaults());
     };
@@ -324,7 +328,13 @@ fn is_blank(text: &str) -> bool {
 
 /// The unified diff of two sides at the context: from the cache the hook filled when a turn stopped (two trees never change),
 /// else from git, which fills it; None when git fails.
-pub(crate) fn read_raw(git: &dyn DiffGit, meta: &Path, dir: &Path, (base, target): (&str, Option<&str>), context: u32) -> Option<String> {
+pub(crate) fn read_raw(
+    git: &dyn DiffGit,
+    meta: &Path,
+    dir: &Path,
+    (base, target): (&str, Option<&str>),
+    context: u32,
+) -> Option<String> {
     if let Some(text) = target.and_then(|tree| read_cached_diff(meta, base, tree, context)) {
         return Some(text);
     }
@@ -339,7 +349,12 @@ pub(crate) fn read_raw(git: &dyn DiffGit, meta: &Path, dir: &Path, (base, target
 }
 
 /// What difftastic says changed in each file of the diff; nothing when it is not installed or fails.
-pub(crate) fn facts_of(git: &dyn DiffGit, dir: &Path, base: &str, target: Option<&str>) -> HashMap<String, ob_diff::FileFacts> {
+pub(crate) fn facts_of(
+    git: &dyn DiffGit,
+    dir: &Path,
+    base: &str,
+    target: Option<&str>,
+) -> HashMap<String, ob_diff::FileFacts> {
     if !git.difft() {
         return HashMap::default();
     }
@@ -363,7 +378,11 @@ pub(crate) fn facts_of(git: &dyn DiffGit, dir: &Path, base: &str, target: Option
     git.raw(
         dir,
         &args,
-        &[("GIT_EXTERNAL_DIFF", "difft"), ("DFT_UNSTABLE", "yes"), ("DFT_DISPLAY", "json")],
+        &[
+            ("GIT_EXTERNAL_DIFF", "difft"),
+            ("DFT_UNSTABLE", "yes"),
+            ("DFT_DISPLAY", "json"),
+        ],
         FACTS_LIMIT,
     )
     .map_or_default(|text| parse_output(&text))
@@ -379,7 +398,8 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Result<Option<Section>, LeftToTypeScrip
     let context = MIN_CONTEXT.max(settings.context).max(settings.relaxed);
     let meta = ctx.env.meta();
     let target = at.target.as_deref();
-    let raw = read_raw(ctx.git, &meta, &dir, (&at.base, target), context).ok_or(LeftToTypeScript)?;
+    let raw =
+        read_raw(ctx.git, &meta, &dir, (&at.base, target), context).ok_or(LeftToTypeScript)?;
     let shown = if ctx.flags.relaxed {
         settings.relaxed
     } else {

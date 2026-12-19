@@ -64,6 +64,32 @@ fn env(world: &World) -> ob_cli::Env {
     }
 }
 
+/// Make the windows the tmux server opens from now on find the commands a tab runs (`claude`, `ob`): stubs that stay up, first on its `PATH`.
+/// Without them a reopened tab's panes die at once on a machine that has neither installed, and tmux closes the window before the test lists it.
+fn stub_tab_commands(server: &Server, world: &World) -> Res<()> {
+    let bin = world.root.join("bin");
+
+    std::fs::create_dir_all(&bin)?;
+
+    for name in ["claude", "ob"] {
+        let script = bin.join(name);
+
+        std::fs::write(&script, "#!/bin/sh\nexec cat\n")?;
+        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    }
+
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let set = server.tmux(&["set-environment", "-g", "PATH", &path]);
+
+    assert!(set.ok, "{}", set.stderr);
+
+    Ok(())
+}
+
 /// Begin the removal of `ws` with a spawner that only records it, so the test runs the worker itself once the tab is closed.
 fn begin(
     server: &Server,
@@ -219,6 +245,7 @@ fn a_failed_worker_restores_the_workspace_with_the_error_and_reopens_its_tab() -
     let server = Server::start("rmf-fail");
     session(&server, &["w1"])?;
     let world = world("rmfinishlocked")?;
+    stub_tab_commands(&server, &world)?;
 
     let (done, _spawned) = begin(&server, &world, "w1", None);
 

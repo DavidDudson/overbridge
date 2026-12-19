@@ -31,7 +31,13 @@ impl DiffGit for Fake {
         }
     }
 
-    fn raw(&self, _dir: &Path, _args: &[String], _env: &[(&str, &str)], _limit: Duration) -> Option<String> {
+    fn raw(
+        &self,
+        _dir: &Path,
+        _args: &[String],
+        _env: &[(&str, &str)],
+        _limit: Duration,
+    ) -> Option<String> {
         Some(DIFF.to_owned())
     }
 
@@ -84,20 +90,51 @@ fn run_with(column: Column, before: impl Fn(&Env), keys: &[&str]) -> Ran {
 
     std::fs::create_dir_all(&meta).expect("meta");
     std::fs::write(meta.join("state.json"), STATE).expect("state");
-    std::fs::write(dir.path().join("repos.toml"), "[repos.app]\ndefault_branch = \"main\"\n").expect("repos");
-    let env = Env { root: dir.path().to_path_buf(), cwd: dir.path().join("w/app"), name: Some("w".to_owned()) };
+    std::fs::write(
+        dir.path().join("repos.toml"),
+        "[repos.app]\ndefault_branch = \"main\"\n",
+    )
+    .expect("repos");
+    let env = Env {
+        root: dir.path().to_path_buf(),
+        cwd: dir.path().join("w/app"),
+        name: Some("w".to_owned()),
+    };
 
     before(&env);
     let clock = |_ms: i64| "09:30".to_owned();
-    let deps = Deps { env: &env, git: &Fake, ws: "w", layers: None, clock: &clock };
+    let deps = Deps {
+        env: &env,
+        git: &Fake,
+        ws: "w",
+        layers: None,
+        clock: &clock,
+    };
     let taken = Rc::new(Cell::new(0));
     let written = Rc::new(RefCell::new(Vec::new()));
-    let wakes = keys.iter().map(|keys| Wake::Input((*keys).to_owned())).collect();
+    let wakes = keys
+        .iter()
+        .map(|keys| Wake::Input((*keys).to_owned()))
+        .collect();
 
-    Session::new(&deps, Script { wakes, taken: Rc::clone(&taken), written: Rc::clone(&written) }, column).run();
+    Session::new(
+        &deps,
+        Script {
+            wakes,
+            taken: Rc::clone(&taken),
+            written: Rc::clone(&written),
+        },
+        column,
+    )
+    .run();
     let written = written.borrow().concat();
 
-    Ran { taken: taken.get(), written, env, _dir: dir }
+    Ran {
+        taken: taken.get(),
+        written,
+        env,
+        _dir: dir,
+    }
 }
 
 fn nothing(_env: &Env) {}
@@ -108,15 +145,27 @@ fn the_overlay_draws_the_list_and_q_closes_it() {
 
     assert_eq!(ran.taken, 1, "q ends the loop before the next wake");
     assert!(ran.written.contains(" Files (1)"), "{}", ran.written);
-    assert!(ran.written.contains("branch \u{b7} focused"), "{}", ran.written);
-    assert!(ran.written.ends_with("\u{1b}[?1006l\u{1b}[?1049l") || ran.written.contains("\u{1b}[?1049l"), "{}", ran.written);
+    assert!(
+        ran.written.contains("branch \u{b7} focused"),
+        "{}",
+        ran.written
+    );
+    assert!(
+        ran.written.ends_with("\u{1b}[?1006l\u{1b}[?1049l")
+            || ran.written.contains("\u{1b}[?1049l"),
+        "{}",
+        ran.written
+    );
 }
 
 #[test]
 fn the_tab_column_has_no_list_and_never_closes_on_q() {
     let ran = run_with(Column::Tab, nothing, &["q", "j"]);
 
-    assert_eq!(ran.taken, 3, "q reads git again; only the end of the input ends the loop");
+    assert_eq!(
+        ran.taken, 3,
+        "q reads git again; only the end of the input ends the loop"
+    );
     assert!(!ran.written.contains(" Files ("), "{}", ran.written);
     assert!(ran.written.contains("q refresh"), "{}", ran.written);
 }
@@ -135,13 +184,29 @@ fn a_panel_for_a_lost_turn_says_so_and_q_closes_only_the_panel() {
         let dir = env.meta().join("diff-panel");
 
         std::fs::create_dir_all(&dir).expect("dir");
-        std::fs::write(dir.join("w.json"), r#"{"open":true,"target":{"kind":"turn","at":5},"seq":3,"lastInputAt":1000}"#).expect("panel");
+        std::fs::write(
+            dir.join("w.json"),
+            r#"{"open":true,"target":{"kind":"turn","at":5},"seq":3,"lastInputAt":1000}"#,
+        )
+        .expect("panel");
     };
     let ran = run_with(Column::Overlay, open, &["q", "q"]);
-    let panel = std::fs::read_to_string(ran.env.meta().join("diff-panel/w.json")).expect("panel file");
+    let panel =
+        std::fs::read_to_string(ran.env.meta().join("diff-panel/w.json")).expect("panel file");
 
     assert_eq!(panel, r#"{"open":false,"seq":4}"#);
-    assert!(ran.written.contains("panel \u{b7} turn 09:30"), "{}", ran.written);
-    assert!(ran.written.contains("that turn is no longer recorded"), "{}", ran.written);
-    assert_eq!(ran.taken, 2, "the first q closed the panel, the second closed the viewer");
+    assert!(
+        ran.written.contains("panel \u{b7} turn 09:30"),
+        "{}",
+        ran.written
+    );
+    assert!(
+        ran.written.contains("that turn is no longer recorded"),
+        "{}",
+        ran.written
+    );
+    assert_eq!(
+        ran.taken, 2,
+        "the first q closed the panel, the second closed the viewer"
+    );
 }

@@ -53,7 +53,12 @@ pub(super) fn rows(marks: &[Mark], path: &str, width: usize) -> Vec<String> {
                 Severity::Future => ("later", ""),
             };
             let text = fit(
-                &format!("{} L{} {label}: {}", if mark.keep { "\u{25c6}" } else { "\u{25c7}" }, mark.line, mark.summary),
+                &format!(
+                    "{} L{} {label}: {}",
+                    if mark.keep { "\u{25c6}" } else { "\u{25c7}" },
+                    mark.line,
+                    mark.summary
+                ),
                 width,
             );
 
