@@ -218,7 +218,7 @@ impl Session<'_, '_> {
             cmd: plan.inv.cmd.clone(),
             cwd: Some(plan.inv.cwd.clone()),
             env,
-            stdout_file: None,
+            stdout_file: self.ctx.stdout_file.map(Path::to_path_buf),
             capture: view || self.ctx.reuse,
             silent: view,
             keep_output: view,

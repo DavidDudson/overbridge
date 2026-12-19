@@ -8,10 +8,11 @@ use ob_cli::Env;
 use ob_git::{GitFailure, RepoSpec};
 use serde_json::Value;
 
-use super::{Exit, refused, stopped};
-use crate::args::{self, Mode, ModeRun};
+use super::{Exit, refused, run_plain, stopped};
+use crate::args::{self, Mode, ModeRun, Parsed};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
 use crate::flow_git::{git_in, run_bounded};
+use crate::graph::{Fallback, GraphBuild, OrderOptions, Steps, graph_build};
 
 /// How long the default branch lookup may run.
 const DEFAULT_BRANCH_LIMIT: Duration = Duration::from_secs(30);
@@ -138,10 +139,105 @@ fn assertions(env: &Env, args: &ModeRun, log: &mut dyn FnMut(&str)) -> Exit {
     Exit::Code(run_assertions(&settings, &deps))
 }
 
+/// The plain checks a graph build runs, each as its own queued check.
+struct Plain<'run> {
+    env: &'run Env,
+    at: &'run Parsed,
+    vars: &'run dyn Fn(&str) -> Option<String>,
+    log: RefCell<&'run mut dyn FnMut(&str)>,
+}
+
+impl Steps for Plain<'_> {
+    fn step(&self, cmd: &[String], stdout: Option<&Path>) -> Result<i32, Fallback> {
+        // a step that prints to a file is always run: a pass on this tree would leave the file empty
+        let parsed = Parsed {
+            dir: None,
+            fresh: false,
+            quiet: false,
+            tail: None,
+            grep: None,
+            force: self.at.force || stdout.is_some(),
+            command: cmd.to_vec(),
+            ..self.at.clone()
+        };
+
+        match run_plain(self.env, &parsed, stdout, self.vars, *self.log.borrow_mut()) {
+            Exit::Code(code) => Ok(code),
+            Exit::Fallback => Err(Fallback),
+        }
+    }
+
+    fn read(&self, file: &Path) -> Option<Value> {
+        serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+    }
+
+    fn remove(&self, file: &Path) {
+        drop(std::fs::remove_file(file));
+    }
+
+    fn log(&self, line: &str) {
+        (self.log.borrow_mut())(line);
+    }
+}
+
+/// `checkGraphBuild`.
+fn graph(
+    env: &Env,
+    args: &ModeRun,
+    target: &str,
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    let ws = args
+        .at
+        .ws
+        .clone()
+        .or_else(|| env.name.clone())
+        .filter(|name| !name.is_empty());
+    let Some(ws) = ws else {
+        return refused(
+            log,
+            "not inside a workspace; cd into one or pass --ws <name>",
+        );
+    };
+    let dir = env.root.join(".overbridge").join("tmp").join(&ws);
+
+    if std::fs::create_dir_all(&dir).is_err() {
+        return Exit::Fallback;
+    }
+    let graph_file = dir.join(format!("nx-graph-{}.json", std::process::id()));
+    let affected_file = dir.join(format!("nx-graph-{}.json.affected", std::process::id()));
+    let build = GraphBuild {
+        target: target.to_owned(),
+        order: OrderOptions {
+            projects: args.projects.clone(),
+            only: args.only,
+        },
+        affected: args.affected,
+        base: args.base.clone(),
+        graph_file,
+        affected_file,
+    };
+    let steps = Plain {
+        env,
+        at: &args.at,
+        vars,
+        log: RefCell::new(log),
+    };
+
+    graph_build(&build, &steps).map_or(Exit::Fallback, Exit::Code)
+}
+
 /// Run a mode of `check`: the exit code, or a fallback for a mode this crate does not run yet.
-pub(super) fn run(env: &Env, args: &ModeRun, log: &mut dyn FnMut(&str)) -> Exit {
-    match args.mode {
+pub(super) fn run(
+    env: &Env,
+    args: &ModeRun,
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    match &args.mode {
         Mode::Assertions => assertions(env, args, log),
-        Mode::Changed | Mode::PreCommit | Mode::GraphBuild(_) => Exit::Fallback,
+        Mode::GraphBuild(target) => graph(env, args, target, vars, log),
+        Mode::Changed | Mode::PreCommit => Exit::Fallback,
     }
 }
