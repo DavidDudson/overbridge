@@ -147,7 +147,7 @@ obd = 27   # +lsp_run, which names `handler::Reply` as `session_run` does
 default = 0
 
 [pub-budget.crates]
-ob-gui-api = 87
+ob-gui-api = 88
 ob-gui-views = 106
 ob-gui-chat = 26
 ob-apps = 28          # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
