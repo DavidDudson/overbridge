@@ -140,6 +140,9 @@ pub struct Entry {
     pub card: Option<StateCard>,
     #[serde(default)]
     pub decor: Option<Decor>,
+    /// An admin workspace: decorators never see it, and it ends only when the user removes it.
+    #[serde(default)]
+    pub admin: bool,
     /// A note from the workspace's local review, for the task line.
     #[serde(default)]
     pub local_note: Option<String>,
