@@ -1,7 +1,7 @@
 //! The diff panes of the window: one per workspace, loaded from the `git diff` of its repo folders on first use.
 
 use std::collections::HashMap;
-use std::io::{Read as _, Write as _};
+use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -30,6 +30,17 @@ pub(crate) fn repo_dirs(workspace: &Path) -> Vec<PathBuf> {
     dirs
 }
 
+/// Reads `source` to its end on its own thread, so no pipe of the child fills while another is waited on.
+fn drain<R: Read + Send + 'static>(mut source: R) -> mpsc::Receiver<String> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut text = String::new();
+        source.read_to_string(&mut text).unwrap_or_default();
+        sender.send(text).unwrap_or_default();
+    });
+    receiver
+}
+
 /// Runs `git args` in `dir` with `input` on its stdin and returns its stdout; an error carries git's stderr when
 /// git fails, and is also what a run past [`GIT_TIMEOUT`] gives.
 fn git(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
@@ -42,36 +53,23 @@ fn git(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
         .spawn()
         .map_err(|error| error.to_string())?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
-    let mut stdout = child.stdout.take().ok_or("no stdout")?;
-    let mut stderr = child.stderr.take().ok_or("no stderr")?;
+    let stdout = drain(child.stdout.take().ok_or("no stdout")?);
+    let stderr = drain(child.stderr.take().ok_or("no stderr")?);
     let input = input.to_owned();
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        let written = stdin.write_all(input.as_bytes());
-        drop(stdin);
-        let mut text = String::new();
-        let mut errors = String::new();
-        let read = written
-            .and_then(|()| stdout.read_to_string(&mut text))
-            .and_then(|_| stderr.read_to_string(&mut errors))
-            .map(|_| (text, errors));
-        sender.send(read).unwrap_or_default();
-    });
-    match receiver.recv_timeout(GIT_TIMEOUT) {
-        Ok(Ok((text, errors))) => {
-            let status = child.wait().map_err(|error| error.to_string())?;
-            if status.success() {
-                Ok(text)
-            } else {
-                Err(format!("git {} failed: {}", args.join(" "), errors.trim()))
-            }
-        }
-        Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => {
-            child.kill().unwrap_or_default();
-            child.wait().unwrap_or_default();
-            Err(format!("git {} in {} timed out", args.join(" "), dir.display()))
-        }
+    // A git that exits before it reads its input closes the pipe: its status and stderr say why.
+    thread::spawn(move || stdin.write_all(input.as_bytes()).unwrap_or_default());
+    let timeout = || format!("git {} in {} timed out", args.join(" "), dir.display());
+    let Ok(text) = stdout.recv_timeout(GIT_TIMEOUT) else {
+        child.kill().unwrap_or_default();
+        child.wait().unwrap_or_default();
+        return Err(timeout());
+    };
+    let errors = stderr.recv_timeout(GIT_TIMEOUT).unwrap_or_default();
+    let status = child.wait().map_err(|error| error.to_string())?;
+    if status.success() {
+        Ok(text)
+    } else {
+        Err(format!("git {} failed: {}", args.join(" "), errors.trim()))
     }
 }
 
