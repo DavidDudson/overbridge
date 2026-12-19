@@ -10,6 +10,7 @@ mod finished;
 mod footer;
 mod frame;
 mod help;
+mod help_keys;
 mod input;
 mod focus;
 mod lane;
@@ -21,6 +22,7 @@ mod poll;
 mod read;
 mod reap;
 mod scroll;
+mod sweep;
 mod sort;
 mod text;
 
@@ -35,6 +37,8 @@ pub use help::{HelpEntry, HelpGroup, border_label, help_lines, panel_rows, rende
 pub use focus::{Arranged, arrange_entries, focus_entries};
 pub use input::{HelpStep, Input, ListLayout, Step, Travel, commit_digit, entry_at, help_key_step, hits_help_hint, step_for, target_for};
 pub use decor::{Claim, DecorRecord, DecorRow, InputRepo, InputRow, decor_error, decor_input, with_decor};
+pub use help_keys::{BoundKeys, HelpOptions, help_groups};
+pub use sweep::{SERVER_CHECK_MS, SweepTrigger, SweepTurn};
 pub use reap::{HostError, ReapCandidate, ReapHost, Reaped, Reaper};
 pub use read::{FinishFacts, Finisher, finish_of, parse_limits, recently_finished};
 pub use poll::{Facts, settle, stopped_tabs, with_counts, with_finish, with_waiting_glyph};
