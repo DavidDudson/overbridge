@@ -4,6 +4,7 @@
 mod agent;
 #[cfg(test)]
 mod flow;
+#[cfg(test)]
 mod pre_commit;
 #[cfg(test)]
 mod shell;

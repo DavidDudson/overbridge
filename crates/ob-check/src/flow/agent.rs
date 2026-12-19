@@ -1,6 +1,7 @@
 //! An agent's check: it waits less than a person's, leaves a detached holder to run when its turn comes and is woken with the result
 //! (`wakePlanOf`, `beforeQueueing`, `detachedToHolder` and the holder's settling of `check()` in `src/commands.ts`).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::os::unix::process::CommandExt as _;
 use std::path::Path;
@@ -18,7 +19,7 @@ use ob_cli::Env;
 use ob_config::load_root_layers;
 use ob_fs::Pace as _;
 
-use super::{Parsed, Plan, SystemHost, queue, system_clock_ms};
+use super::{Io, Parsed, Plan, SystemHost, queue, system_clock_ms};
 use crate::queue::Host as _;
 
 /// How many of a failure's last lines a wake keeps.
@@ -36,9 +37,17 @@ pub(super) struct Site<'a> {
     pub(super) pass_dir: &'a str,
 }
 
+/// One check of a `--changed` run: the batch its wake joins, whether an earlier step already left the turn, and whether this one was woken.
+#[derive(Debug)]
+pub(crate) struct WakeRun {
+    pub(crate) batch: String,
+    pub(crate) detach_now: bool,
+    pub(crate) queued: Cell<bool>,
+}
+
 /// What an agent's run may do besides queue.
 #[derive(Debug)]
-pub(super) struct Agent {
+pub(super) struct Agent<'a> {
     pub(super) asked: bool,
     /// Set in a detached holder.
     pub(super) hold: Option<Stamped>,
@@ -46,6 +55,7 @@ pub(super) struct Agent {
     pub(super) wake_wait: Option<u64>,
     pub(super) batch: String,
     pub(super) hold_stamp: Option<String>,
+    run: Option<&'a WakeRun>,
 }
 
 fn text(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> Option<String> {
@@ -53,16 +63,21 @@ fn text(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> Option<String> {
 }
 
 /// `wakePlanOf`. `current` reads the stamp of the worktree now.
-pub(super) fn plan_of(
+pub(super) fn plan_of<'a>(
     env: &Env,
-    vars: &dyn Fn(&str) -> Option<String>,
+    io: Io<'a>,
     stamp: Option<&str>,
-    to_file: bool,
     current: &dyn Fn() -> Option<String>,
-) -> Agent {
+) -> Agent<'a> {
+    let Io {
+        vars,
+        stdout_file,
+        wake: run,
+    } = io;
+    let to_file = stdout_file.is_some();
     let asked = text(vars, "CLAUDECODE").is_some();
     let hold = ob_checkq::hold::parse(text(vars, HOLD_ENV).as_deref());
-    let wake_wait = (asked && hold.is_none() && !to_file)
+    let wake_wait = (asked && hold.is_none() && (!to_file || run.is_some()))
         .then(|| load_root_layers(&env.root.join("config.yml")).ok())
         .flatten()
         .and_then(|layers| {
@@ -86,12 +101,16 @@ pub(super) fn plan_of(
         asked,
         hold,
         wake_wait,
-        batch: format!("{}-{}", system_clock_ms(), std::process::id()),
+        batch: run.map_or_else(
+            || format!("{}-{}", system_clock_ms(), std::process::id()),
+            |found| found.batch.clone(),
+        ),
         hold_stamp,
+        run,
     }
 }
 
-impl Agent {
+impl Agent<'_> {
     /// The wait before an agent's run gives up (`runQueued`).
     pub(super) fn wait_seconds(&self, plan: &Plan) -> u64 {
         if !self.asked || self.hold.is_some() {
@@ -100,6 +119,7 @@ impl Agent {
         let cut = agent_wait_seconds(plan.wait_seconds, plan.timeout_seconds);
 
         match (self.wake_wait, &self.hold_stamp) {
+            (Some(_), Some(_)) if self.run.is_some_and(|found| found.detach_now) => 0,
             (Some(wake), Some(_)) => cut.min(wake),
             _ => cut,
         }
@@ -130,6 +150,9 @@ impl Agent {
         );
 
         if recorded {
+            if let Some(run) = self.run {
+                run.queued.set(true);
+            }
             log(&wake::queued_message(&plan.command));
         }
 
@@ -194,7 +217,11 @@ pub(super) enum Joined {
 }
 
 /// `beforeQueueing` and `joinHolder`, up to the replay.
-pub(super) fn before_queueing(site: Site<'_>, agent: &Agent, log: &mut dyn FnMut(&str)) -> Joined {
+pub(super) fn before_queueing(
+    site: Site<'_>,
+    agent: &Agent<'_>,
+    log: &mut dyn FnMut(&str),
+) -> Joined {
     let Site {
         meta,
         plan,
@@ -244,7 +271,7 @@ pub(super) fn before_queueing(site: Site<'_>, agent: &Agent, log: &mut dyn FnMut
 
 /// The line when a joined holder ended with no result: an agent is told to run it again, a person's run queues here.
 pub(super) fn joined_without_result(
-    agent: &Agent,
+    agent: &Agent<'_>,
     plan: &Plan,
     log: &mut dyn FnMut(&str),
 ) -> Option<i32> {
@@ -268,7 +295,7 @@ pub(super) struct Detach<'a> {
 /// `detachedToHolder`: an agent's run that gave up waiting is left to a detached holder. True when it was.
 pub(super) fn detach(
     site: Site<'_>,
-    agent: &Agent,
+    agent: &Agent<'_>,
     cause: &Detach<'_>,
     vars: &dyn Fn(&str) -> Option<String>,
     log: &mut dyn FnMut(&str),

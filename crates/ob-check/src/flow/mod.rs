@@ -39,6 +39,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
 mod agent;
+pub(crate) use agent::WakeRun;
 mod modes;
 mod nested;
 mod session;
@@ -68,7 +69,6 @@ const HELD_ENV: &str = "OVERBRIDGE_CHECK_HELD";
 /// Set to capture a run's output as if stdout and stderr were pipes. The tests set it: a nix build
 /// runs its builder on a pty, which would otherwise switch capture, and the failure replay, off.
 const CAPTURE_ENV: &str = "OVERBRIDGE_CHECK_CAPTURE";
-pub(super) use ob_checkq::hold::HOLD_ENV;
 /// The exit code of a check that never got its turn.
 const GAVE_UP: i32 = 75;
 /// How often the wait looks for a stop signal while it sleeps.
@@ -701,9 +701,11 @@ struct Outcome {
 
 /// What a run reads and writes outside its plan.
 #[derive(Clone, Copy)]
-struct Io<'a> {
-    vars: &'a dyn Fn(&str) -> Option<String>,
-    stdout_file: Option<&'a Path>,
+pub(crate) struct Io<'a> {
+    pub(crate) vars: &'a dyn Fn(&str) -> Option<String>,
+    pub(crate) stdout_file: Option<&'a Path>,
+    /// Set for a step of a `--changed` run.
+    pub(crate) wake: Option<&'a WakeRun>,
 }
 
 /// The paths and facts a run needs besides its plan.
@@ -873,7 +875,6 @@ pub fn run(
     run_plain(env, &parsed, None, vars, log)
 }
 
-/// One plain check, its stdout to `stdout_file` when given.
 fn run_plain(
     env: &Env,
     parsed: &Parsed,
@@ -881,6 +882,21 @@ fn run_plain(
     vars: &dyn Fn(&str) -> Option<String>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
+    run_with(
+        env,
+        parsed,
+        Io {
+            vars,
+            stdout_file,
+            wake: None,
+        },
+        log,
+    )
+}
+
+/// One plain check with its io: its stdout to a file when given, and the wake of the `--changed` run it is a step of.
+pub(crate) fn run_with(env: &Env, parsed: &Parsed, io: Io<'_>, log: &mut dyn FnMut(&str)) -> Exit {
+    let Io { vars, .. } = io;
     let located = match args::locate(env, parsed) {
         Ok(lhs_line) => lhs_line,
         Err(stop) => return stopped(log, stop),
@@ -897,7 +913,7 @@ fn run_plain(
         Err(exit) => return exit,
     };
 
-    match finish(env, parsed, &plan, Io { vars, stdout_file }, log) {
+    match finish(env, parsed, &plan, io, log) {
         Ok(code) | Err(Exit::Code(code)) => Exit::Code(code),
         Err(Exit::Fallback) => Exit::Fallback,
     }
@@ -911,7 +927,9 @@ fn finish(
     io: Io<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Result<i32, Exit> {
-    let Io { vars, stdout_file } = io;
+    let Io {
+        vars, stdout_file, ..
+    } = io;
     let meta = env.meta();
     let config = &plan.target.config;
     let command = &plan.command;
@@ -947,10 +965,9 @@ fn finish(
     if let Some(code) = replay(&meta, plan, &content, since, log) {
         return Ok(code);
     }
-    let view = has_view(parsed);
     let reuse = stamp.is_some() && output_is_piped(vars);
     let current = || stamper.current();
-    let wake = agent::plan_of(env, vars, stamp.as_deref(), stdout_file.is_some(), &current);
+    let wake = agent::plan_of(env, io, stamp.as_deref(), &current);
 
     let site = agent::Site {
         meta: &meta,
@@ -1002,7 +1019,22 @@ fn finish(
 
         agent::settle_run(site, hold, code, &outcome.tail, failure);
     }
-    if view {
+    report((parsed, plan), &outcome, started, log);
+
+    Ok(code)
+}
+
+/// What a finished run prints: the view of its output, then the marker of a failure.
+fn report(
+    (parsed, plan): (&Parsed, &Plan),
+    outcome: &Outcome,
+    started: i64,
+    log: &mut dyn FnMut(&str),
+) {
+    let code = outcome.code;
+    let command = &plan.command;
+
+    if has_view(parsed) {
         let elapsed_ms = system_clock_ms().saturating_sub(started);
 
         for line in outcome_lines(parsed, &outcome.output, code, elapsed_ms, command) {
@@ -1015,14 +1047,12 @@ fn finish(
             false,
         ));
     }
-
-    Ok(code)
 }
 
 /// The exit code of a detached run of this check that this call joined or woke on, when there is one.
 fn joined(
     site: agent::Site<'_>,
-    wake: &agent::Agent,
+    wake: &agent::Agent<'_>,
     content: &Content<'_>,
     log: &mut dyn FnMut(&str),
 ) -> Option<i32> {

@@ -77,8 +77,8 @@ fn a_holder_settles_the_wake_that_awaits_its_result() {
     let file = plain.with_var("OVERBRIDGE_CHECK_HOLD", &hold(&stamp));
     let awaited = Check {
         repo: "app".to_owned(),
-        command: command.clone(),
-        stamp: stamp.clone(),
+        command,
+        stamp,
         pass_dir: String::new(),
     };
 
