@@ -68,6 +68,8 @@ test.each([
   { enabled: true, env: {}, path: null, want: { kind: "missing" } },
   { enabled: true, env: {}, path: "/bin/ob-gui", want: { kind: "run", bin: "/bin/ob-gui" } },
   { enabled: true, env: { OVERBRIDGE_GUI_BIN: "/x/ob-gui" }, path: "/bin/ob-gui", want: { kind: "run", bin: "/x/ob-gui" } },
-])("resolves $want.kind when enabled=$enabled", ({ enabled, env, path, want }) => {
-  expect(resolveGui(enabled, env, () => path)).toEqual(want);
+  { enabled: true, env: {}, path: "/bin/ob-gui", next: "/opt/ob/ob-gui", want: { kind: "run", bin: "/opt/ob/ob-gui" } },
+  { enabled: true, env: { OVERBRIDGE_GUI_BIN: "/x/ob-gui" }, path: null, next: "/opt/ob/ob-gui", want: { kind: "run", bin: "/x/ob-gui" } },
+])("resolves $want.kind when enabled=$enabled", ({ enabled, env, path, next, want }) => {
+  expect(resolveGui(enabled, env, () => path, () => next ?? null)).toEqual(want);
 });
