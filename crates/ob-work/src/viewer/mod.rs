@@ -12,7 +12,7 @@ mod rows;
 mod select;
 mod session;
 mod step;
-mod term;
+pub(crate) mod term;
 mod tty;
 mod view;
 mod words;

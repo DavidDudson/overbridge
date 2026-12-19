@@ -1,0 +1,33 @@
+{
+"categories":[
+{"facts":{"prompt":"/resolve-feedback 12","tools":[],"labels":[],"checks":0,"files":0},"category":"feedback"},
+{"facts":{"prompt":"  /overbridge:merge-main","tools":[],"labels":[],"checks":0,"files":0},"category":"syncing main"},
+{"facts":{"prompt":"/ship-pr","tools":[],"labels":[],"checks":0,"files":0},"category":"shipping"},
+{"facts":{"prompt":"/mob-review","tools":[],"labels":[],"checks":0,"files":0},"category":"reviewing"},
+{"facts":{"prompt":"/review-pr 3","tools":[],"labels":[],"checks":0,"files":0},"category":"reviewing"},
+{"facts":{"prompt":"/other","tools":[],"labels":[],"checks":0,"files":0},"category":"other"},
+{"facts":{"prompt":"<command-name>/merge-main</command-name>","tools":[],"labels":[],"checks":0,"files":0},"category":"syncing main"},
+{"facts":{"prompt":"hello overbridge watch: ci failed","tools":[],"labels":[],"checks":0,"files":0},"category":"fixing CI"},
+{"facts":{"prompt":"task: ran the lint check","tools":[],"labels":[],"checks":0,"files":0},"category":"validating"},
+{"facts":{"prompt":"task: ci workflow done","tools":[],"labels":[],"checks":0,"files":0},"category":"fixing CI"},
+{"facts":{"prompt":"task: review panel finished","tools":[],"labels":[],"checks":0,"files":0},"category":"reviewing"},
+{"facts":{"prompt":"task: nothing","tools":[],"labels":[],"checks":0,"files":0},"category":"other"},
+{"facts":{"prompt":"x","tools":[],"labels":["mob-review"],"checks":0,"files":0},"category":"reviewing"},
+{"facts":{"prompt":"x","tools":[],"labels":["ship"],"checks":0,"files":0},"category":"shipping"},
+{"facts":{"prompt":"x","tools":[],"labels":["git push origin"],"checks":0,"files":0},"category":"shipping"},
+{"facts":{"prompt":"x","tools":[],"labels":["gh pr create"],"checks":0,"files":0},"category":"shipping"},
+{"facts":{"prompt":"x","tools":[],"labels":["shipping"],"checks":0,"files":0},"category":"shipping"},
+{"facts":{"prompt":"x","tools":[],"labels":["reviewer"],"checks":0,"files":0},"category":"reviewing"},
+{"facts":{"prompt":"x","tools":[],"labels":[],"checks":2,"files":0},"category":"validating"},
+{"facts":{"prompt":"x","tools":[["Edit",1]],"labels":[],"checks":0,"files":0},"category":"implementing"},
+{"facts":{"prompt":"x","tools":[["Read",3]],"labels":[],"checks":0,"files":2},"category":"implementing"},
+{"facts":{"prompt":"x","tools":[["TodoWrite",1]],"labels":[],"checks":0,"files":0},"category":"planning"},
+{"facts":{"prompt":"x","tools":[["Agent",1]],"labels":[],"checks":0,"files":0},"category":"delegating"},
+{"facts":{"prompt":"x","tools":[["Poll",2],["Read",2]],"labels":[],"checks":0,"files":0},"category":"waiting"},
+{"facts":{"prompt":"x","tools":[["Poll",1],["Read",3]],"labels":[],"checks":0,"files":0},"category":"exploring"},
+{"facts":{"prompt":"x","tools":[["Grep",1]],"labels":[],"checks":0,"files":0},"category":"exploring"},
+{"facts":{"prompt":"x","tools":[["Bash",4]],"labels":[],"checks":0,"files":0},"category":"other"},
+{"facts":{"prompt":"x","tools":[],"labels":[],"checks":0,"files":0},"category":"other"}
+],
+"totals":{"turns":[{"category":"exploring","durationMs":1000,"tokens":5,"output":2},{"category":"implementing","durationMs":3000},{"category":"exploring","durationMs":2000,"tokens":7,"output":1},{"category":"waiting","durationMs":3000,"tokens":100,"output":3},{"category":"other","durationMs":3000,"tokens":100,"output":1}],"result":{"rows":[{"category":"other","turns":1,"ms":3000,"tokens":100,"output":1},{"category":"waiting","turns":1,"ms":3000,"tokens":100,"output":3},{"category":"exploring","turns":2,"ms":3000,"tokens":12,"output":3},{"category":"implementing","turns":1,"ms":3000,"tokens":0,"output":0}],"total":{"category":"other","turns":5,"ms":12000,"tokens":212,"output":7}}}
+}
