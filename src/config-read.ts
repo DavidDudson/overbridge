@@ -1,12 +1,13 @@
 import { join } from "node:path";
-import { repoOf, root } from "./paths";
+import { repoOf } from "./paths";
 import type { ProjectConfig, RootLayers } from "./project-config";
+import { isRecord, isString, type Json } from "./util";
 
 const CONFIG_FILE = "overbridge.yml";
-const ROOT_CONFIG_FILE = "config.yml";
 
-/** How long `cachedRootLayers` keeps one read of the root config. */
-const ROOT_CACHE_MS = 30_000;
+
+/** The longest an `ob config` read may run before it is killed and the read fails. */
+const READ_TIMEOUT_MS = 10_000;
 
 /** The `ob` binary the config is read through: `OVERBRIDGE_OB`, else the e2e binary a test names, else `ob` on PATH. */
 function obProgram(): string {
@@ -17,27 +18,18 @@ function obProgram(): string {
   return found;
 }
 
-/** A regular expression the Rust side hands over as `{ regex, flags }`. */
-const isRegexValue = (value: object): value is { regex: string; flags: string } => {
-  const keys = Object.keys(value);
+/** A regular expression the Rust side hands over as `{ regex, flags }`; every other value stays as parsed. */
+function reviveRegex(_key: string, value: Json): Json | RegExp {
+  if (isRecord(value) && Object.keys(value).length === 2 && isString(value.regex) && isString(value.flags)) return new RegExp(value.regex, value.flags);
 
-  return keys.length === 2 && "regex" in value && "flags" in value && typeof value.regex === "string" && typeof value.flags === "string";
-};
-
-/** `value` with every `{ regex, flags }` turned into a `RegExp`. */
-function revive(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(revive);
-
-  if (typeof value !== "object" || value === null) return value;
-
-  if (isRegexValue(value)) return new RegExp(value.regex, value.flags);
-
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, revive(item)]));
+  return value;
 }
 
 /** Run `ob config <args>` and parse its one JSON line. A refusal throws with the message `ob` printed, without its `overbridge: ` prefix. */
 function configJson<T>(args: readonly string[], input?: string): T {
-  const run = Bun.spawnSync({ cmd: [obProgram(), "config", ...args], env: process.env, stdin: input === undefined ? "ignore" : Buffer.from(input), stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync({ cmd: [obProgram(), "config", ...args], env: process.env, stdin: input === undefined ? "ignore" : Buffer.from(input), stdout: "pipe", stderr: "pipe", timeout: READ_TIMEOUT_MS, killSignal: "SIGKILL" });
+
+  if (run.exitCode === null) throw new Error(`ob config ${args[0]} did not finish within ${READ_TIMEOUT_MS / 1000} s`);
 
   if (run.exitCode !== 0) {
     const message = run.stderr.toString().trim().replace(/^overbridge: /, "") || `ob config ${args[0]} exited ${run.exitCode}`;
@@ -45,37 +37,18 @@ function configJson<T>(args: readonly string[], input?: string): T {
     throw new Error(message);
   }
 
-  // SAFETY: `ob config root|resolve` prints the JSON the TypeScript parser used to build, regexes aside, and `revive` restores those.
-  return revive(JSON.parse(run.stdout.toString())) as T;
+  // SAFETY: `ob config root|resolve` prints the JSON the TypeScript parser used to build, regexes aside, and `reviveRegex` restores those.
+  try {
+    // SAFETY: see above; `ob config root|resolve` prints the parser's JSON.
+    return JSON.parse(run.stdout.toString(), reviveRegex) as T;
+  } catch (error) {
+    throw new Error(`ob config ${args[0]} (${obProgram()}) printed invalid JSON`, { cause: error });
+  }
 }
-
-export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
 
 /** The root config's layers, read through `ob config root`. A missing file has defaults. */
 export function loadRootLayers(): RootLayers {
   return configJson<RootLayers>(["root"]);
-}
-
-let cache: { at: number; layers: RootLayers | undefined } | undefined;
-
-/** `loadRootLayers` kept for 30 s; undefined when the config is broken, so a periodic reader falls back to its defaults. */
-export function cachedRootLayers(now: number = Date.now()): RootLayers | undefined {
-  if (cache && now - cache.at < ROOT_CACHE_MS) return cache.layers;
-  let layers: RootLayers | undefined;
-
-  try {
-    layers = loadRootLayers();
-  } catch {
-    layers = undefined;
-  }
-
-  cache = { at: now, layers };
-
-  return layers;
-}
-
-export function resetRootLayersCache(): void {
-  cache = undefined;
 }
 
 /** `<repoDir>/overbridge.yml` with the root layers applied; `repo` defaults to the repo of the worktree `repoDir` is in. */
@@ -91,7 +64,7 @@ export function resolveCommitted(text: string | undefined, repo: string | undefi
 }
 
 /** The config the root layers alone give `repo` under `owner`: what a branch's own file can never change. */
-export function resolveRootOnly(repo: string | undefined, owner?: string): ProjectConfig {
+function resolveRootOnly(repo: string | undefined, owner?: string): ProjectConfig {
   return configJson<ProjectConfig>(["resolve", ...(repo === undefined ? [] : ["--repo", repo]), ...(owner === undefined ? [] : ["--owner", owner])]);
 }
 
@@ -100,15 +73,3 @@ export const rootMcpServers = (repo: string, owner?: string): string[] => resolv
 
 /** `repo`'s `ci.gates` from the root layers alone. */
 export const rootCiGates = (repo: string | undefined, owner?: string): string[] => resolveRootOnly(repo, owner).ci.gates;
-
-/** Whether any root layer sets `ci.gates`. */
-export function hasRootCiGates(layers: RootLayers): boolean {
-  const all = [layers.defaults, ...Object.values(layers.owners), ...Object.values(layers.repos)];
-
-  return all.some((layer) => {
-    const ci = layer?.ci;
-
-    return typeof ci === "object" && ci !== null && !Array.isArray(ci) && Array.isArray(ci.gates) && ci.gates.length > 0;
-  });
-}
-
