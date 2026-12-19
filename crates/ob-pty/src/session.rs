@@ -36,6 +36,8 @@ struct Inner {
     modes: Modes,
     clients: Vec<SyncSender<Event>>,
     exit: Option<ExitInfo>,
+    /// The one client whose input and size count; the empty id is a client that names none (the HTTP routes).
+    controller: Option<String>,
 }
 
 /// A running or ended terminal session.
@@ -80,6 +82,7 @@ impl Session {
                 modes: Modes::default(),
                 clients: Vec::new(),
                 exit: None,
+                controller: None,
             }),
             writer: Mutex::new(spawned.writer),
             control: Mutex::new(spawned.control),
@@ -169,12 +172,66 @@ impl Session {
         Attachment { replay, events }
     }
 
-    /// Send keystrokes to the child.
+    /// Make `client` the controller: the only one whose input and size reach the child. Claiming what it already holds is a
+    /// no-op; another client's hold is refused unless `take`, which is the explicit way to take control over.
     ///
     /// # Errors
     ///
-    /// [`Failure::Ended`] when the child has exited; [`Failure::Io`] when the write or flush fails.
+    /// [`Failure::Controlled`] when another client holds control and `take` is false.
+    pub fn claim(&self, client: &str, take: bool) -> Result<(), Failure> {
+        let mut inner = lock(&self.inner);
+        if let Some(holder) = inner.controller.as_deref()
+            && holder != client
+            && !take
+        {
+            return Err(Failure::Controlled(holder.to_owned()));
+        }
+        inner.controller = Some(client.to_owned());
+        drop(inner);
+
+        Ok(())
+    }
+
+    /// Give control up, when `client` holds it; the next claim or unowned write takes it.
+    pub fn release(&self, client: &str) {
+        let mut inner = lock(&self.inner);
+        if inner.controller.as_deref() == Some(client) {
+            inner.controller = None;
+        }
+    }
+
+    /// Who holds control, none while nobody does.
+    #[must_use]
+    pub fn controller(&self) -> Option<String> {
+        lock(&self.inner).controller.clone()
+    }
+
+    /// Whether `client` may drive the child: always while nobody holds control, else only the holder.
+    fn allowed(&self, client: &str) -> Result<(), Failure> {
+        match lock(&self.inner).controller.as_deref() {
+            Some(holder) if holder != client => Err(Failure::Controlled(holder.to_owned())),
+            _ => Ok(()),
+        }
+    }
+
+    /// Send keystrokes to the child as a client that names none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::write_as`].
     pub fn write(&self, data: &[u8]) -> Result<(), Failure> {
+        self.write_as("", data)
+    }
+
+    /// Send keystrokes to the child as `client`. A terminal's replies to the child's queries are input, so with two clients
+    /// attached only the controller's reply arrives.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Controlled`] when another client holds control; [`Failure::Ended`] when the child has exited;
+    /// [`Failure::Io`] when the write or flush fails.
+    pub fn write_as(&self, client: &str, data: &[u8]) -> Result<(), Failure> {
+        self.allowed(client)?;
         if !self.running() {
             return Err(Failure::Ended);
         }
@@ -186,12 +243,23 @@ impl Session {
         Ok(())
     }
 
-    /// Resize the terminal.
+    /// Resize the terminal as a client that names none.
     ///
     /// # Errors
     ///
-    /// [`Failure`] when the terminal rejects the new size.
+    /// As [`Session::resize_as`].
     pub fn resize(&self, size: Size) -> Result<(), Failure> {
+        self.resize_as("", size)
+    }
+
+    /// Resize the terminal as `client`; attaching never does, so a viewer never changes what the controller sees.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Controlled`] when another client holds control; [`Failure`] when the terminal rejects the size.
+    pub fn resize_as(&self, client: &str, size: Size) -> Result<(), Failure> {
+        self.allowed(client)?;
+
         lock(&self.control).resize(size)
     }
 

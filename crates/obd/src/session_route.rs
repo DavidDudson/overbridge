@@ -176,7 +176,7 @@ pub struct SignalBody {
 pub const fn status_of(err: &error::Failure) -> u16 {
     match err {
         error::Failure::Unknown(_) => 404,
-        error::Failure::Exists(_) | error::Failure::Ended => 409,
+        error::Failure::Exists(_) | error::Failure::Ended | error::Failure::Controlled(_) => 409,
         error::Failure::EmptyArgv => 400,
         error::Failure::Spawn { .. } | error::Failure::Io(_) => 500,
     }
@@ -223,6 +223,7 @@ mod tests {
     #[case(error::Failure::Unknown("w".into()), 404)]
     #[case(error::Failure::Exists("w".into()), 409)]
     #[case(error::Failure::Ended, 409)]
+    #[case(error::Failure::Controlled("gui".into()), 409)]
     #[case(error::Failure::EmptyArgv, 400)]
     fn errors_map_to_statuses(#[case] err: error::Failure, #[case] status: u16) {
         assert_eq!(status_of(&err), status);

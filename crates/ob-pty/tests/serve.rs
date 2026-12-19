@@ -245,3 +245,78 @@ fn an_exit_reaches_the_gui_even_while_a_descendant_holds_the_terminal() -> io::R
 
     Ok(())
 }
+
+fn attach_as(host: &Arc<Host>, client: &str, mode: &str, take: bool) -> io::Result<(Client, Value)> {
+    let request = json!({ "op": "attach", "id": "agent", "client": client, "mode": mode, "take": take });
+    let mut stream = connect(host, &request.to_string())?;
+    let answer = reply(&mut stream)?;
+
+    Ok((stream, answer))
+}
+
+fn input_as(host: &Arc<Host>, client: &str, text: &str) -> io::Result<Value> {
+    call(host, &json!({ "op": "input", "id": "agent", "client": client, "text": text }))
+}
+
+#[test]
+fn a_gui_and_a_tui_share_one_session_and_only_the_controller_types() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let fake = pty.take();
+    let (mut gui, accepted) = attach_as(&host, "gui", "control", false)?;
+    assert_eq!(accepted, json!({ "ok": true }), "the first controller");
+    let (mut tui, viewing) = attach_as(&host, "tui", "view", false)?;
+    assert_eq!(viewing, json!({ "ok": true }), "any number of viewers");
+    let (_refused, claim) = attach_as(&host, "tui2", "control", false)?;
+    assert_eq!(
+        claim.get("error").and_then(Value::as_str).map(|text| text.contains("gui")),
+        Some(true),
+        "a second controller is refused, naming the holder: {claim}"
+    );
+
+    fake.emit(b"hi").map_err(io::Error::other)?;
+    assert_eq!(frame(&mut gui)?, (TAG_OUTPUT, b"hi".to_vec()), "the controller sees output");
+    assert_eq!(frame(&mut tui)?, (TAG_OUTPUT, b"hi".to_vec()), "so does the viewer");
+
+    assert_eq!(input_as(&host, "gui", "a")?, json!({ "ok": true }));
+    assert!(input_as(&host, "tui", "b")?.get("error").is_some(), "the viewer's input is refused");
+    assert_eq!(snapshot(&fake.written)?, b"a".to_vec(), "only the controller's input arrived");
+
+    Ok(())
+}
+
+#[test]
+fn an_explicit_take_hands_input_to_the_new_controller() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let fake = pty.take();
+    let (_gui, accepted) = attach_as(&host, "gui", "control", false)?;
+    assert_eq!(accepted, json!({ "ok": true }));
+    assert_eq!(input_as(&host, "gui", "a")?, json!({ "ok": true }));
+
+    let (_taken, took) = attach_as(&host, "tui", "control", true)?;
+    assert_eq!(took, json!({ "ok": true }), "an explicit take");
+    assert!(input_as(&host, "gui", "c")?.get("error").is_some(), "the old controller is now a viewer");
+    assert_eq!(input_as(&host, "tui", "d")?, json!({ "ok": true }));
+    assert_eq!(snapshot(&fake.written)?, b"ad".to_vec());
+
+    Ok(())
+}
+
+#[test]
+fn control_is_released_when_the_controller_goes_away() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let fake = pty.take();
+    let (gui, accepted) = attach_as(&host, "gui", "control", false)?;
+    assert_eq!(accepted, json!({ "ok": true }));
+    drop(gui);
+    // the server notices the closed stream when it next writes to it
+    fake.emit(b"x").map_err(io::Error::other)?;
+
+    let mut result = input_as(&host, "tui", "z")?;
+    while result.get("error").is_some() {
+        thread::yield_now();
+        result = input_as(&host, "tui", "z")?;
+    }
+    assert_eq!(snapshot(&fake.written)?, b"z".to_vec(), "another client types once the controller is gone");
+
+    Ok(())
+}
