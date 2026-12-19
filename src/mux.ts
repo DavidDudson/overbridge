@@ -371,10 +371,7 @@ export function metered(exec: MuxExec, env: Record<string, string | undefined> =
 }
 
 /** Where `up` writes the tmux config for the server it starts. */
-export const tmuxConfPath = () => join(metaDir(), "tmux.conf");
-
-/** Where `up` writes the generated layout script. */
-export const layoutPath = () => join(metaDir(), "layout.tmux");
+const tmuxConfPath = () => join(metaDir(), "tmux.conf");
 
 /**
  * The multiplexer for this process. Outside its session (a window-manager key) it reaches the session by name,
