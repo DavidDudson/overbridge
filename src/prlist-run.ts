@@ -37,7 +37,7 @@ import { tabOrder } from "./tab";
 import { readDigits } from "./digits";
 import { inWatchTurn } from "./watch-turn";
 import { entries as sidebarEntries, Section, sortEntries } from "./sidebar";
-import { loadRootLayers } from "./project-config";
+import { loadRootLayers } from "./config-read";
 import { errorMessage } from "./util";
 import { decodeInput, ENTER_SCREEN, fitTail, frame, LEAVE_SCREEN } from "./term";
 import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";

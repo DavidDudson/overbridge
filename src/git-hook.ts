@@ -120,7 +120,7 @@ export function agentGitEnv(ws: string, env: EnvVars, worktrees: readonly { dir:
 }
 
 async function configuredReplacement(top: string, hooksDir: string): Promise<string | undefined> {
-  const { loadRepoConfig } = await import("./project-config");
+  const { loadRepoConfig } = await import("./config-read");
 
   return replacementIn(top, hooksDir, loadRepoConfig(top).preCommit);
 }

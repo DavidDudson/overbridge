@@ -1,5 +1,5 @@
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind } from "./bounded";
-import { cachedRootLayers, resetRootLayersCache } from "./project-config";
+import { cachedRootLayers, resetRootLayersCache } from "./config-read";
 
 /** The limit for `kind` in milliseconds: the root `timeouts` block over the defaults (`cachedRootLayers`, read at most every 30 s); a broken config gives the defaults. */
 export function timeoutMs(kind: TimeoutKind, now: () => number = Date.now): number {

@@ -13,6 +13,9 @@ use ob_mux::{Mux, TabLayout};
 mod add;
 mod args;
 mod block;
+mod branches;
+mod branches_cmd;
+mod branches_run;
 mod caller;
 mod checkout;
 mod checkout_pr;
@@ -79,6 +82,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["start"],
     &["release"],
     &["rm"],
+    &["branches", "prune"],
     &["cleanup"],
     &["send"],
     &["layout"],
@@ -148,6 +152,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["start", rest @ ..] => start::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["rm", rest @ ..] => rm_run::run(&mut ctx, rest),
+        ["branches", "prune", rest @ ..] => branches_cmd::run(&mut ctx, rest),
         ["lsp", rest @ ..] => lsp_optin::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),

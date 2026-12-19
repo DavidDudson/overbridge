@@ -4,6 +4,7 @@
 //! `remove_workspace` is the library entry, with no `Ctx`, so `start` can roll a workspace back with it. Nothing is handed back to
 //! TypeScript: a state or cache file of a shape this port does not read fails the removal with a message, before anything changes.
 
+use std::collections::HashSet;
 use std::io::Write;
 use std::time::Duration;
 
@@ -15,7 +16,9 @@ use ob_ws::{Hook, HookContext};
 use serde_json::{Map, Value};
 
 use crate::add::{hooks_report, lookup_repo, read_repos};
+use crate::branches_run::{candidates, cull_after_rm};
 use crate::cleanup::is_orphan;
+use crate::cleanup_rounds::ReadError;
 use crate::config::{LifeSection, Remove};
 use crate::failure::Failure;
 use crate::rm_folder::{Folder, remove_folder, untrust_claude};
@@ -148,6 +151,37 @@ pub(crate) fn claims_of(ws: &str, record: &Record) -> Result<Vec<Claim>, RemoveE
         .collect()
 }
 
+/// The branches the claims of every workspace but `skip` hold on `repo`.
+pub(crate) fn claimed_by_others(
+    env: &Env,
+    repo: &str,
+    skip: Option<&str>,
+) -> Result<HashSet<String>, ReadError> {
+    let listed = listed_workspaces(env).map_err(|fault| ReadError::new(fault.to_string()))?;
+    let mut held = HashSet::new();
+
+    for (ws, record) in &listed {
+        if skip == Some(ws.as_str()) {
+            continue;
+        }
+        let claims = record
+            .as_object()
+            .ok_or_else(|| ReadError::new(format!("state.json: workspace {ws} is not a mapping")))
+            .and_then(|found| {
+                claims_of(ws, found).map_err(|fault| ReadError::new(fault.to_string()))
+            })?;
+
+        held.extend(
+            claims
+                .into_iter()
+                .filter(|claim| claim.repo == repo)
+                .filter_map(|claim| claim.branch),
+        );
+    }
+
+    Ok(held)
+}
+
 /// Run each repo's `pre-remove` hooks; a failure stops the removal unless `force`.
 fn run_pre_remove(
     plan: &Plan<'_>,
@@ -250,7 +284,15 @@ fn remove_listed(
     } else {
         "its tab and agent"
     };
+    let leftovers = candidates(&env.root, &claims);
+
     remove_worktrees(plan, &claims, stopped)?;
+    cull_after_rm(
+        plan,
+        &|repo| claimed_by_others(env, repo, Some(ws)),
+        &leftovers,
+        &mut *io.err,
+    );
 
     for claim in &claims {
         untrust_claude(

@@ -16,7 +16,7 @@ import { createPanePainter, guardPane } from "./pane-paint";
 import { TURNS_MAX_ROWS } from "./pane-widths";
 import { findPane, openDiffOverlay } from "./panes";
 import { ensureWsTmp, metaDir, worktreePath, wsDir } from "./paths";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig } from "./config-read";
 import { getWorkspace, readState } from "./state";
 import { ENTER_SCREEN, LEAVE_SCREEN, decodeInput, frame } from "./term";
 import { ALT_COMMANDS, editorFromEnv, editorIde, IDE_COMMANDS } from "./top";

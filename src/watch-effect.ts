@@ -1,4 +1,4 @@
-import { loadRootLayers } from "./project-config";
+import { loadRootLayers } from "./config-read";
 import { reportError } from "./engine-error";
 import { runReviewTick, sendWatchTask } from "./watch-run";
 import { beginRemoval, Landing } from "./remove";
