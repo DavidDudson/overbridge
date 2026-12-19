@@ -113,6 +113,7 @@ fn keep_tool(tool: Tool, name: &str) -> bool {
         Tool::All => true,
         Tool::Bash => name == "Bash",
         Tool::Repl => name == "REPL",
+        Tool::Poll => name == "Poll",
     }
 }
 
@@ -294,6 +295,25 @@ fn call_line(ch: &Call, now: f64) -> String {
     )
 }
 
+/// A Poll result is the event wrapper (about 340 characters) around its payload: shorter than this, it carried no payload.
+const EMPTY_POLL_CHARS: f64 = 400.0;
+
+/// The counter on a `--tool poll` header: the context the matched Polls added and how many carried nothing, so a regression shows.
+fn poll_counter(tool: Tool, kept: &[Call]) -> String {
+    if tool != Tool::Poll {
+        return String::new();
+    }
+    let added: f64 = kept.iter().filter_map(|ch| ch.ctx.as_ref()?.added).sum();
+    let empty = kept
+        .iter()
+        .filter(|ch| ch.out.is_some_and(|out| out < EMPTY_POLL_CHARS))
+        .count();
+    format!(
+        ", added {} tokens, {empty} empty",
+        crate::report::token_text(Some(added))
+    )
+}
+
 /// The text of `--by calls`: a header and the newest [`TEXT_LIMIT`] calls that matched.
 #[must_use]
 pub(crate) fn call_lines(
@@ -308,9 +328,10 @@ pub(crate) fn call_lines(
         Tool::All => "tool",
         Tool::Bash => "Bash",
         Tool::Repl => "REPL",
+        Tool::Poll => "Poll",
     };
     let head = format!(
-        "{} of {read} {name} calls{}{}",
+        "{} of {read} {name} calls{}{}{}",
         kept.len(),
         if criteria.is_empty() { "" } else { " match" },
         if kept.len() > shown.len() {
@@ -318,8 +339,49 @@ pub(crate) fn call_lines(
         } else {
             String::new()
         },
+        poll_counter(tool, kept),
     );
     std::iter::once(head)
         .chain(shown.into_iter().map(|ch| call_line(ch, now)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn poll(out: f64, added: f64) -> Call {
+        Call {
+            ws: "w".to_owned(),
+            tool: "Poll".to_owned(),
+            start: 0.0,
+            end: Some(1.0),
+            failed: false,
+            cls: None,
+            label: None,
+            id: "p".to_owned(),
+            turn: 1,
+            pattern: None,
+            out: Some(out),
+            err: None,
+            fail: None,
+            ctx: Some(ContextCall {
+                id: "p".to_owned(),
+                tool: None,
+                before: None,
+                after: None,
+                added: Some(added),
+            }),
+        }
+    }
+
+    #[test]
+    fn poll_counter_sums_added_and_counts_empty() {
+        let kept = [poll(340.0, 50.0), poll(9000.0, 2600.0), poll(380.0, 40.0)];
+        assert_eq!(
+            poll_counter(Tool::Poll, &kept),
+            ", added 2.7k tokens, 2 empty"
+        );
+        assert_eq!(poll_counter(Tool::All, &kept), "");
+    }
 }

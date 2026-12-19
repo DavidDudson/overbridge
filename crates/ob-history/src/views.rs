@@ -75,6 +75,7 @@ pub struct Flags {
 pub enum Tool {
     Bash,
     Repl,
+    Poll,
     All,
 }
 
@@ -113,6 +114,7 @@ pub fn plan(opts: &Options) -> Result<Plan, PlanError> {
         None | Some("all") => Tool::All,
         Some("bash") => Tool::Bash,
         Some("repl") => Tool::Repl,
+        Some("poll") => Tool::Poll,
         Some(_) => return Err(PlanError::Usage),
     };
     let commands_filters = opts.by.as_deref() == Some("commands")

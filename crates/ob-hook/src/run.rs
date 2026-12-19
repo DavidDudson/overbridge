@@ -17,6 +17,7 @@ use crate::lsp_diagnostics::{DaemonHost, diagnostics_advice, is_code_edit, judge
 use crate::lsp_nudge::lsp_advice;
 use crate::lsp_rules::{Tuning, opted_in};
 use crate::missing_path::{RealFs, missing_read, scope_for};
+use crate::poll_nudge::poll_advice_for;
 use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
 use crate::refresh::{cache_stale, claim};
@@ -35,7 +36,7 @@ use crate::timing::{self, Timer};
 use crate::util::str_field;
 use crate::zero_comments::zero_comments_advice;
 use crate::{edits, origin, tooling, turn};
-use ob_shellview::shell_view;
+use ob_shellview::{output_size, shell_view};
 
 /// One hook call: who it is for and what arrived.
 #[derive(Clone, Copy)]
@@ -351,6 +352,19 @@ fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<R
     if named
         && !env.is_off(Nudge::Chain)
         && let Some(text) = chain_advice_for(event, tool, &meta.join("repl-chain"), ws, now)
+    {
+        reply = Some(Reply::append(reply, &text));
+    }
+
+    if named
+        && !env.is_off(Nudge::Poll)
+        && let Some(text) = poll_advice_for(
+            event,
+            tool,
+            output_size(input.get("tool_response")).map(|size| size.out),
+            &meta.join("poll-nudge").join(format!("{ws}.json")),
+            now,
+        )
     {
         reply = Some(Reply::append(reply, &text));
     }

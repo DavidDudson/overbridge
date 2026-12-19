@@ -25,6 +25,7 @@ mod lsp_rules;
 mod missing_path;
 mod origin;
 pub mod permission_gate;
+mod poll_nudge;
 mod prompt;
 mod read_nudge;
 mod redact;
