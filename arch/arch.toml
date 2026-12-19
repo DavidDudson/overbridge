@@ -146,7 +146,7 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 86
-ob-gui-chat = 22
+ob-gui-chat = 28
 ob-gui-views = 106
 ob-apps = 28          # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 118   # +2: the macOS adapter (`Osascript`) and `Session::MacOs`

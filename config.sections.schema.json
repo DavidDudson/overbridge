@@ -799,6 +799,20 @@
           "format": "uint32",
           "minimum": 0,
           "default": 8
+        },
+        "history-size": {
+          "description": "How many sent messages the composer remembers for recall with up.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 100
+        },
+        "suggestions": {
+          "description": "How many matches the composer offers while a `/command` or an `@file` is typed.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 5
         }
       },
       "x-reload": "restart",
