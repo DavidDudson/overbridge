@@ -13,6 +13,7 @@
 
 [layers]
 ob = 6
+ob-action = 0
 ob-apps = 1
 ob-browser = 1
 ob-cache = 1
@@ -159,6 +160,7 @@ obd = 28       # +lsp_run, which names `handler::Reply` as `session_run` does; +
 default = 0
 
 [pub-budget.crates]
+ob-action = 19
 ob-argv = 7
 ob-gui-api = 90
 ob-gui-views = 106
