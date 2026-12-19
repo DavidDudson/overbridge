@@ -486,7 +486,9 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::GET, item) if core.view().is_some() && view_of(item).is_some() => {
             Some(Route::View)
         }
-        (&Method::POST, item) if core.view().is_some() && item.starts_with(crate::button_run::PREFIX) => {
+        (&Method::POST, item)
+            if core.view().is_some() && item.starts_with(crate::button_run::PREFIX) =>
+        {
             Some(Route::Press)
         }
         (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {

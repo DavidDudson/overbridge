@@ -23,8 +23,8 @@ use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
 use crate::worker::{self, Event, Link, Settings};
-use ob_gui_views::{ViewKey, std_duration};
 use crate::workspace_list;
+use ob_gui_views::{ViewKey, std_duration};
 
 const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
@@ -150,9 +150,11 @@ impl Shell {
         let mut terminals = Terminals::new(root.clone());
         if let Some(sock) = launch.settings.sock.as_ref() {
             let section = worker::load_section(sock);
-            terminals.attach_agents(section.agent_attach.then(|| {
-                Daemon::new(sock.clone(), std_duration(section.config_timeout))
-            }));
+            terminals.attach_agents(
+                section
+                    .agent_attach
+                    .then(|| Daemon::new(sock.clone(), std_duration(section.config_timeout))),
+            );
         }
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);

@@ -60,7 +60,10 @@ mod tests {
     use super::*;
 
     /// Answers each connection with the next canned reply and returns the request lines it saw.
-    fn answer_each(replies: Vec<&'static str>, sock: &Path) -> std::thread::JoinHandle<Vec<String>> {
+    fn answer_each(
+        replies: Vec<&'static str>,
+        sock: &Path,
+    ) -> std::thread::JoinHandle<Vec<String>> {
         let listener = UnixListener::bind(sock).expect("binds");
         std::thread::spawn(move || {
             let mut seen = Vec::new();
@@ -79,7 +82,8 @@ mod tests {
 
     #[test]
     fn the_server_names_the_session_and_a_refusal_or_a_bad_id_is_an_error() {
-        let dir = std::path::PathBuf::from("/tmp").join(format!("obg-agent-{}", std::process::id()));
+        let dir =
+            std::path::PathBuf::from("/tmp").join(format!("obg-agent-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let sock = dir.join("s.sock");
         let server = answer_each(
@@ -93,20 +97,33 @@ mod tests {
         );
         let daemon = Daemon::new(sock, Duration::from_secs(2));
 
-        let got: Vec<_> = ["w1", "w1", "w9", "w1"].iter().map(|ws| ensure(&daemon, ws)).collect();
+        let got: Vec<_> = ["w1", "w1", "w9", "w1"]
+            .iter()
+            .map(|ws| ensure(&daemon, ws))
+            .collect();
 
         assert_eq!(
             got,
             [
-                Ok(AgentSession { id: "agent-w1".to_owned(), session: Some("3f2a-91_b".to_owned()) }),
-                Ok(AgentSession { id: "agent-w1".to_owned(), session: None }),
+                Ok(AgentSession {
+                    id: "agent-w1".to_owned(),
+                    session: Some("3f2a-91_b".to_owned())
+                }),
+                Ok(AgentSession {
+                    id: "agent-w1".to_owned(),
+                    session: None
+                }),
                 Err("the server has no agent session for w9: no workspace w9".to_owned()),
                 Err("the server named a session id that is not plain".to_owned()),
             ]
         );
         assert_eq!(
             server.join().expect("server")[..2],
-            ["POST /agent/ensure/w1 HTTP/1.0", "POST /agent/ensure/w1 HTTP/1.0"]
+            [
+                "POST /agent/ensure/w1 HTTP/1.0",
+                "POST /agent/ensure/w1 HTTP/1.0"
+            ]
         );
+        std::fs::remove_dir_all(&dir).expect("cleans up");
     }
 }

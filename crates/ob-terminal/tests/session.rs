@@ -258,7 +258,10 @@ fn attach_joins_a_running_session_and_never_starts_one() -> Outcome {
 
     assert_eq!(running.ops()?, ["list", "attach", "resize"]);
     assert_eq!(row_text(&session, 0), "one");
-    assert_eq!(refused.map_err(|error| error.to_string()), Err("ptyd refused: no session agent is running".to_owned()));
+    assert_eq!(
+        refused.map_err(|error| error.to_string()),
+        Err("ptyd refused: no session agent is running".to_owned())
+    );
     assert_eq!(absent.ops()?, ["list"]);
     Ok(())
 }
