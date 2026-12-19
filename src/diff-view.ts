@@ -66,7 +66,6 @@ export function writeDiffView(meta: string, ws: string, view: DiffView) {
 
 export type ViewSwitch = "scope" | "mode" | "context";
 
-export const isViewSwitch = (s: string): s is ViewSwitch => s === "scope" || s === "mode" || s === "context";
 
 /** The view after flipping one switch. */
 export function toggled(view: DiffView, what: ViewSwitch): DiffView {

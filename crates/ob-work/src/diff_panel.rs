@@ -211,7 +211,7 @@ pub(crate) struct Tmux;
 
 impl Tmux {
     /// The tmux client of the session this runs in, when there is one.
-    pub(crate) fn client() -> Option<tmux::Client<exec::System>> {
+    pub(crate) fn client() -> Option<ob_mux::tmux::Client<ob_mux::exec::System>> {
         client()
     }
 }

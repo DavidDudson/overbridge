@@ -2,16 +2,12 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { isNoise, NOISE_KINDS } from "./focused-diff";
-import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
-import { diff, openDiffOverlay } from "./panes";
 import { sidebar } from "./sidebar";
 import { sweepWithServer } from "./merge-sweep";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
-import { metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
@@ -309,65 +305,6 @@ async function runSidebar({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
-const DIFF_FLAG_OPTS = {
-  "side-by-side": { type: "boolean" as const },
-  follow: { type: "boolean" as const }, // accepted and ignored: older layouts still pass it
-  toggle: { type: "string" as const },
-  overlay: { type: "boolean" as const },
-  focused: { type: "boolean" as const },
-  full: { type: "boolean" as const },
-  turn: { type: "boolean" as const },
-  relaxed: { type: "boolean" as const },
-  keep: { type: "string" as const },
-  "hide-imports": { type: "boolean" as const },
-  stats: { type: "boolean" as const },
-};
-
-type DiffFlags = ReturnType<typeof opts<typeof DIFF_FLAG_OPTS>>["values"];
-
-/** The `--keep` noise kinds, checked against the flags that only the focused mode takes. */
-function diffKeep(values: DiffFlags, full: boolean): string[] {
-  const keep = (values.keep ?? "").split(",").filter(Boolean);
-  const bad = keep.find((k) => !isNoise(k));
-
-  if (bad) throw new OverbridgeError(`--keep: unknown noise ${JSON.stringify(bad)}; use ${NOISE_KINDS.join(", ")}`);
-
-  if (values.focused && full) throw new OverbridgeError("--focused conflicts with --full and --side-by-side");
-
-  if (keep.length && full) throw new OverbridgeError("--keep needs the focused mode (drop --full)");
-
-  if (values["hide-imports"] && full) throw new OverbridgeError("--hide-imports needs the focused mode (drop --full)");
-
-  if (values.stats && full) throw new OverbridgeError("--stats needs the focused mode (drop --full)");
-
-  return keep;
-}
-
-function diffShow(name: string, values: DiffFlags, full: boolean, keep: string[]): void {
-  const view: DiffView = { scope: values.turn ? "turn" : "branch", mode: full ? "full" : "focused", relaxed: values.relaxed ?? false };
-
-  diff(name, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false, hideImports: values["hide-imports"] ?? false });
-}
-
-async function runDiff({ rest, ws }: Ctx): Promise<number> {
-  const { values } = opts(rest, { ...ws, ...DIFF_FLAG_OPTS });
-  const name = cmd.requireWs(values.ws);
-  // focused is the default; side by side is a view of the whole diff
-  const full = (values.full ?? false) || (values["side-by-side"] ?? false);
-  const keep = diffKeep(values, full);
-
-  if (values.toggle !== undefined) {
-    if (!isViewSwitch(values.toggle)) throw new OverbridgeError("--toggle: use scope, mode or context");
-    writeDiffView(metaDir(), name, toggled(readDiffView(metaDir(), name) ?? DEFAULT_VIEW, values.toggle));
-  } else if (values.overlay) {
-    const err = openDiffOverlay(name);
-
-    if (err) throw new OverbridgeError(err);
-  } else diffShow(name, values, full, keep);
-
-  return 0;
-}
-
 async function runDiffPane({ rest, ws }: Ctx): Promise<number> {
   const { values } = opts(rest, { ...ws });
   const { diffPane } = await import("./diff-pane");
@@ -640,7 +577,6 @@ type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
   ["sidebar", runSidebar],
-  ["diff", runDiff],
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
   ["perf", runPerf],

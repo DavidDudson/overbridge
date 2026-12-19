@@ -333,5 +333,9 @@ fn categories_scroll_and_height_match() {
 #[test]
 fn counts_past_32_bits_keep_their_share() {
     assert_eq!(super::model::compact(4_800_000_000), "4800.0M", "compact");
-    assert_eq!(super::model::percent(2_400_000_000, 4_800_000_000), "50%", "percent");
+    assert_eq!(
+        super::model::percent(2_400_000_000, 4_800_000_000),
+        "50%",
+        "percent"
+    );
 }

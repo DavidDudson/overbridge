@@ -197,19 +197,48 @@ mod tests {
             (PathBuf::from("/w/app"), Some("app".to_owned())),
             "dominant repo"
         );
-        assert_eq!(folder_for(&split, ws), (PathBuf::from("/w"), None), "even split");
+        assert_eq!(
+            folder_for(&split, ws),
+            (PathBuf::from("/w"), None),
+            "even split"
+        );
     }
 
     #[test]
     fn landing_prefers_the_picked_file_then_the_biggest_in_the_repo() {
-        let entry = turn(&[("app", "gone.rs", 9), ("lib", "x.rs", 7), ("app", "kept.rs", 3)]);
+        let entry = turn(&[
+            ("app", "gone.rs", 9),
+            ("lib", "x.rs", 7),
+            ("app", "kept.rs", 3),
+        ]);
         let exists = |file: &TurnFile| file.path != "gone.rs";
         let path = |found: Option<&TurnFile>| found.map(|file| file.path.clone());
         let picked = entry.files.get(2);
 
-        assert_eq!(path(landing_for(&entry, Some("app"), picked, &exists)), Some("kept.rs".to_owned()), "picked");
-        assert_eq!(path(landing_for(&entry, Some("app"), entry.files.first(), &exists)), Some("kept.rs".to_owned()), "picked is gone");
-        assert_eq!(path(landing_for(&entry, Some("lib"), None, &exists)), Some("x.rs".to_owned()), "repo filter");
-        assert_eq!(path(landing_for(&entry, None, None, &exists)), Some("x.rs".to_owned()), "any repo");
+        assert_eq!(
+            path(landing_for(&entry, Some("app"), picked, &exists)),
+            Some("kept.rs".to_owned()),
+            "picked"
+        );
+        assert_eq!(
+            path(landing_for(
+                &entry,
+                Some("app"),
+                entry.files.first(),
+                &exists
+            )),
+            Some("kept.rs".to_owned()),
+            "picked is gone"
+        );
+        assert_eq!(
+            path(landing_for(&entry, Some("lib"), None, &exists)),
+            Some("x.rs".to_owned()),
+            "repo filter"
+        );
+        assert_eq!(
+            path(landing_for(&entry, None, None, &exists)),
+            Some("x.rs".to_owned()),
+            "any repo"
+        );
     }
 }

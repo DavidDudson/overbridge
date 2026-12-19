@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ob_turn::snapshot::{Options, worktree_tree};
+use rustix::termios::tcgetwinsize;
 
 /// What `diff` reads from a worktree.
 pub(crate) trait DiffGit {
@@ -26,6 +27,10 @@ pub(crate) trait DiffGit {
     /// Whether delta is on PATH.
     fn has_delta(&self) -> bool {
         false
+    }
+    /// The columns of the terminal the output goes to; 80 when it is not one.
+    fn columns(&self) -> usize {
+        80
     }
     /// `input` through delta at `columns` wide; None when delta fails.
     fn pipe_delta(
@@ -106,6 +111,12 @@ impl DiffGit for Proc {
 
     fn difft(&self) -> bool {
         on_path("difft")
+    }
+
+    fn columns(&self) -> usize {
+        tcgetwinsize(std::io::stdout())
+            .ok()
+            .map_or(80, |size| usize::from(size.ws_col))
     }
 
     fn has_delta(&self) -> bool {

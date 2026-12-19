@@ -29,10 +29,6 @@ export enum Noise {
   Mirrors = "mirrors",
 }
 
-export const NOISE_KINDS: readonly string[] = Object.values(Noise);
-
-export const isNoise = (s: string): s is Noise => NOISE_KINDS.includes(s);
-
 interface DiffLine {
   kind: " " | "+" | "-";
   text: string;

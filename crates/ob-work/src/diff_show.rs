@@ -1,9 +1,11 @@
-//! `overbridge diff [--turn] [--relaxed] [--keep kinds] [--hide-imports] [--stats]`: each claimed repo's focused diff, printed once,
-//! as `diff` of `src/panes.ts` does. The branch scope compares the worktree with the merge base of HEAD and the default branch;
-//! the turn scope compares the tree recorded when the last prompt began with the tree now.
+//! `overbridge diff [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats] [--ws name]`: each claimed
+//! repo's diff, printed once, as `diff` of `src/panes.ts` does. The branch scope compares the worktree with the merge base of HEAD and
+//! the default branch; the turn scope compares the tree recorded when the last prompt began with the tree now. The focused mode (the
+//! default) collapses noise; the full mode draws the whole diff with difftastic, else delta, else git (`diff_render`).
 //!
-//! The full mode (`--full`, `--side-by-side`), the overlay, `--ws`, an owner layer in the root config and anything this does not
-//! read stay with TypeScript, and so does any failure of git: nothing is printed until every repo is read.
+//! `--toggle scope|mode|context` flips one switch of the saved view instead, and `--overlay` opens the viewer overlay.
+//! The command is total: nothing here is left to TypeScript. A config that does not load gives the default settings, so a bad
+//! config never hides a diff, and a git that fails in the focused mode shows the plain render instead.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -19,6 +21,11 @@ use serde_json::Value;
 
 use crate::diff_facts::parse_output;
 use crate::diff_git::DiffGit;
+use crate::diff_overlay::Overlay;
+use crate::diff_render::{Place, Render, Tool, ignores_comments, pick_tool, render_repo};
+use crate::diff_toggle::toggle;
+use crate::diff_ws::workspace;
+use crate::node_args::{Parsed, parse};
 use crate::{Exit, Io};
 
 /// The most a `git diff` may take.
@@ -32,10 +39,6 @@ const DIM: &str = "\x1b[2m";
 const GREEN: &str = "\x1b[32m";
 const RED: &str = "\x1b[31m";
 const RESET: &str = "\x1b[0m";
-
-/// A case TypeScript must judge.
-#[derive(Debug, Clone, Copy)]
-struct LeftToTypeScript;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum Scope {
@@ -51,12 +54,36 @@ enum Output {
     Stats,
 }
 
+/// The options with no value, and the ones that take one.
+const FLAGS: &[&str] = &[
+    "side-by-side",
+    "follow",
+    "overlay",
+    "focused",
+    "full",
+    "turn",
+    "relaxed",
+    "hide-imports",
+    "stats",
+];
+const VALUES: &[&str] = &["ws", "toggle", "keep"];
+
+/// How much of the diff shows: the focused mode, the whole diff inline, or the whole diff side by side (a view of the whole diff).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    #[default]
+    Focused,
+    Full,
+    SideBySide,
+}
+
 #[derive(Debug, Default)]
 struct Flags {
     scope: Scope,
     output: Output,
     relaxed: bool,
     hide_imports: bool,
+    layout: Layout,
     keep: HashSet<Noise>,
 }
 
@@ -68,35 +95,79 @@ impl Flags {
     fn stats(&self) -> bool {
         self.output == Output::Stats
     }
-}
 
-/// The noise kinds of a `--keep` list; None for a name that is not one.
-fn noises(list: &str) -> Option<HashSet<Noise>> {
-    list.split(',')
-        .filter(|name| !name.is_empty())
-        .map(|name| Noise::ALL.into_iter().find(|noise| noise.as_str() == name))
-        .collect()
-}
-
-/// The focused mode's flags; None for any word this does not read.
-fn parse_flags(args: &[&str]) -> Option<Flags> {
-    let mut flags = Flags::default();
-    let mut words = args.iter();
-
-    while let Some(word) = words.next() {
-        match *word {
-            "--turn" => flags.scope = Scope::Turn,
-            "--relaxed" => flags.relaxed = true,
-            "--hide-imports" => flags.hide_imports = true,
-            "--stats" => flags.output = Output::Stats,
-            // the default mode, and a flag older layouts still pass
-            "--focused" | "--follow" => {}
-            "--keep" => flags.keep = noises(words.next()?)?,
-            other => flags.keep = noises(other.strip_prefix("--keep=")?)?,
-        }
+    fn full(&self) -> bool {
+        self.layout != Layout::Focused
     }
+}
 
-    Some(flags)
+/// The noise kinds, as `--keep` names them.
+fn noise_kinds() -> String {
+    Noise::ALL.map(Noise::as_str).join(", ")
+}
+
+/// The flags the words hold; the error is what TypeScript says after `overbridge: `.
+fn flags_of(found: &Parsed) -> Result<Flags, String> {
+    let names: Vec<&str> = found
+        .value("keep")
+        .unwrap_or_default()
+        .split(',')
+        .filter(|name| !name.is_empty())
+        .collect();
+    let kinds = names
+        .iter()
+        .map(|name| {
+            Noise::ALL
+                .into_iter()
+                .find(|noise| noise.as_str() == *name)
+                .ok_or_else(|| {
+                    format!(
+                        "--keep: unknown noise {}; use {}",
+                        serde_json::to_string(name).unwrap_or_default(),
+                        noise_kinds()
+                    )
+                })
+        })
+        .collect::<Result<HashSet<_>, _>>()?;
+    let full = found.has("full") || found.has("side-by-side");
+
+    if found.has("focused") && full {
+        return Err("--focused conflicts with --full and --side-by-side".to_owned());
+    }
+    let needs_focus = |held: bool, flag: &str| {
+        if held && full {
+            Err(format!("{flag} needs the focused mode (drop --full)"))
+        } else {
+            Ok(())
+        }
+    };
+
+    needs_focus(!names.is_empty(), "--keep")?;
+    needs_focus(found.has("hide-imports"), "--hide-imports")?;
+    needs_focus(found.has("stats"), "--stats")?;
+
+    Ok(Flags {
+        scope: if found.has("turn") {
+            Scope::Turn
+        } else {
+            Scope::Branch
+        },
+        output: if found.has("stats") {
+            Output::Stats
+        } else {
+            Output::Diff
+        },
+        relaxed: found.has("relaxed"),
+        hide_imports: found.has("hide-imports"),
+        layout: if found.has("side-by-side") {
+            Layout::SideBySide
+        } else if full {
+            Layout::Full
+        } else {
+            Layout::Focused
+        },
+        keep: kinds,
+    })
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -159,11 +230,16 @@ fn stats_text(stat: Numstat) -> String {
 /// The header line every diff starts with: what is shown, how many files changed, and the lines added and deleted.
 fn header_line(flags: &Flags, stat: Numstat, repo: Option<&str>) -> String {
     let scope = if flags.turn() { "last turn" } else { "branch" };
-    let relaxed = if flags.relaxed { " \u{b7} relaxed" } else { "" };
+    let mode = if flags.full() { "full" } else { "focused" };
+    let relaxed = if flags.relaxed && !flags.full() {
+        " \u{b7} relaxed"
+    } else {
+        ""
+    };
     let name = repo.map_or_else(String::new, |name| format!("{name} \u{b7} "));
 
     format!(
-        "{BOLD}{name}{scope} \u{b7} focused{relaxed}{RESET} \u{b7} {}{DIM}  (t: turn/branch, v: focused/full, c: relaxed){RESET}",
+        "{BOLD}{name}{scope} \u{b7} {mode}{relaxed}{RESET} \u{b7} {}{DIM}  (t: turn/branch, v: focused/full, c: relaxed){RESET}",
         stats_text(stat)
     )
 }
@@ -219,11 +295,27 @@ struct Ctx<'a> {
     flags: &'a Flags,
     layers: Option<ob_config::RootLayers>,
     start: Option<Vec<(String, String)>>,
+    columns: usize,
+    tool: Tool,
+    ignore_comments: bool,
 }
 
-/// The repo's diff settings under the root layers; None when TypeScript must judge.
-fn settings(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Option<Settings> {
-    settings_in(ctx.layers.as_ref(), dir, repo)
+/// The repo's diff settings under the root layers and its owner's; the defaults when its config does not load, so a bad config never hides a diff.
+fn settings(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Settings {
+    let Some(layers) = ctx.layers.as_ref() else {
+        return Settings::defaults();
+    };
+    let owner = ob_cli::repos::owner_of(ctx.env, layers, repo).flatten();
+
+    ob_config::load_config_file(
+        &dir.join("overbridge.yml"),
+        Some(repo),
+        layers,
+        owner.as_deref(),
+    )
+    .ok()
+    .and_then(|config| Settings::of(&config))
+    .unwrap_or_else(Settings::defaults)
 }
 
 /// The repo's diff settings under the root layers (None: no root config, so the defaults); None when a config only TypeScript reads is in play.
@@ -388,66 +480,129 @@ pub(crate) fn facts_of(
     .map_or_default(|text| parse_output(&text))
 }
 
-/// One repo's focused diff with its line counts; Ok(None) when nothing changed or there is nothing to compare.
-fn section(ctx: &Ctx<'_>, repo: &str) -> Result<Option<Section>, LeftToTypeScript> {
-    let dir = ctx.env.root.join(ctx.ws).join(repo);
-    let Some(at) = sides(ctx, &dir, repo) else {
-        return Ok(None);
+/// The focused diff of one repo; the plain render when git fails, so a failure never reads as no changes.
+fn focused(ctx: &Ctx<'_>, place: &Place<'_>, settings: &Settings) -> String {
+    let plain = || {
+        let render = Render {
+            columns: ctx.columns,
+            side_by_side: false,
+            paths: &[],
+            context: None,
+            ignore_comments: false,
+        };
+
+        render_repo(ctx.git, place, ctx.tool, &render)
     };
-    let settings = settings(ctx, &dir, repo).ok_or(LeftToTypeScript)?;
     let context = MIN_CONTEXT.max(settings.context).max(settings.relaxed);
-    let meta = ctx.env.meta();
-    let target = at.target.as_deref();
-    let raw =
-        read_raw(ctx.git, &meta, &dir, (&at.base, target), context).ok_or(LeftToTypeScript)?;
+    let Some(raw) = read_raw(
+        ctx.git,
+        &ctx.env.meta(),
+        place.dir,
+        (place.base, place.target),
+        context,
+    ) else {
+        return plain();
+    };
     let shown = if ctx.flags.relaxed {
         settings.relaxed
     } else {
         settings.context
     };
-    let facts = facts_of(ctx.git, &dir, &at.base, target);
     let options = FocusOptions {
         keep: ctx.flags.keep.clone(),
-        facts,
-        generated: settings.generated,
+        facts: facts_of(ctx.git, place.dir, place.base, place.target),
+        generated: settings.generated.clone(),
         max_whole_file_lines: None,
-        context: Some(usize::try_from(shown).map_err(|_why| LeftToTypeScript)?),
+        context: usize::try_from(shown).ok(),
         hide_imports: ctx.flags.hide_imports,
     };
     let text = if ctx.flags.stats() {
         focused_stats(&raw, &options)
     } else {
         focused_diff(&raw, &options)
-    }
-    .map_err(|_why| LeftToTypeScript)?;
-
-    if is_blank(&text) {
-        return Ok(None);
-    }
-    let stat = if ctx.flags.stats() {
-        Numstat::default()
-    } else {
-        let mut args: Vec<String> = ["diff", "--numstat", "-M"].map(str::to_owned).to_vec();
-
-        args.push(at.base);
-        args.extend(at.target);
-        args.push("--".to_owned());
-
-        Numstat::parse(
-            &ctx.git
-                .raw(&dir, &args, &[], DIFF_LIMIT)
-                .ok_or(LeftToTypeScript)?,
-        )
     };
 
-    Ok(Some(Section {
-        repo: repo.to_owned(),
-        text,
-        stat,
-    }))
+    text.unwrap_or_else(|_why| plain())
 }
 
-/// The repos the workspace claims, in the order its state file lists them; None when TypeScript must judge.
+/// The files and lines a diff changed; the full mode hides whitespace changes.
+fn numstat(ctx: &Ctx<'_>, place: &Place<'_>) -> Numstat {
+    let mut args: Vec<String> = ["diff", "--numstat", "-M"].map(str::to_owned).to_vec();
+
+    if ctx.flags.full() {
+        args.push("-w".to_owned());
+    }
+    args.push(place.base.to_owned());
+    args.extend(place.target.map(str::to_owned));
+    args.push("--".to_owned());
+
+    Numstat::parse(
+        &ctx.git
+            .raw(place.dir, &args, &[], DIFF_LIMIT)
+            .unwrap_or_default(),
+    )
+}
+
+/// One repo's diff with its line counts; None when nothing changed or there is nothing to compare.
+fn section(ctx: &Ctx<'_>, repo: &str) -> Option<Section> {
+    let dir = ctx.env.root.join(ctx.ws).join(repo);
+    let at = sides(ctx, &dir, repo)?;
+    let settings = settings(ctx, &dir, repo);
+    let place = Place {
+        dir: &dir,
+        base: &at.base,
+        target: at.target.as_deref(),
+    };
+    let text = if ctx.flags.full() {
+        let render = Render {
+            columns: ctx.columns,
+            side_by_side: ctx.flags.layout == Layout::SideBySide,
+            paths: &[],
+            context: Some(if ctx.flags.relaxed {
+                settings.relaxed
+            } else {
+                settings.context
+            }),
+            ignore_comments: ctx.ignore_comments,
+        };
+
+        render_repo(ctx.git, &place, ctx.tool, &render)
+    } else {
+        focused(ctx, &place, &settings)
+    };
+
+    if is_blank(&text) {
+        return None;
+    }
+
+    Some(Section {
+        repo: repo.to_owned(),
+        text,
+        stat: if ctx.flags.stats() {
+            Numstat::default()
+        } else {
+            numstat(ctx, &place)
+        },
+    })
+}
+
+/// `Object.keys` order of a JavaScript object: the names that are array indexes first, ascending, then the rest as written.
+fn js_key_order(names: Vec<String>) -> Vec<String> {
+    let index = |name: &str| {
+        name.parse::<u32>()
+            .ok()
+            .filter(|number| *number != u32::MAX && number.to_string() == name)
+    };
+    let (mut numeric, rest): (Vec<String>, Vec<String>) =
+        names.into_iter().partition(|name| index(name).is_some());
+
+    numeric.sort_by_key(|name| index(name));
+    numeric.extend(rest);
+
+    numeric
+}
+
+/// The repos the workspace claims, in the order `Object.keys` lists them; None when the state file does not name the workspace.
 pub(crate) fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
     let state: Value =
         serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
@@ -460,11 +615,7 @@ pub(crate) fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
         .cloned()
         .collect();
 
-    // JavaScript lists whole-number keys first, in number order
-    repos
-        .iter()
-        .all(|name| name.bytes().any(|byte| !byte.is_ascii_digit()))
-        .then_some(repos)
+    Some(js_key_order(repos))
 }
 
 /// What an empty diff says, by view.
@@ -476,37 +627,29 @@ const fn empty_message(turn: bool, start: Option<&Vec<(String, String)>>) -> &'s
     }
 }
 
-/// Run `diff` with `args` (the words after it).
-pub(crate) fn run(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let (Some(flags), Some(ws)) = (parse_flags(args), env.name.as_deref()) else {
-        return Exit::Fallback;
-    };
-
-    if ws.is_empty() || ws.contains('/') {
-        return Exit::Fallback;
-    }
-    let Some(repos) = repos_of(env, ws) else {
-        return Exit::Fallback;
-    };
-    let Ok(layers) = root_layers(env) else {
-        return Exit::Fallback;
-    };
+/// Print each repo's diff, or what the view holds when there is none.
+fn show(
+    env: &Env,
+    git: &dyn DiffGit,
+    (ws, flags): (&str, &Flags),
+    io: &mut Io<'_>,
+) -> Result<(), String> {
+    let repos = repos_of(env, ws).ok_or_else(|| format!("no workspace '{ws}'"))?;
     let ctx = Ctx {
         env,
         git,
         ws,
-        flags: &flags,
-        layers,
+        flags,
+        layers: ob_config::load_root_layers(&env.root.join("config.yml")).ok(),
         start: read_start(&env.meta(), ws).map(|(_, trees)| trees),
+        columns: git.columns(),
+        tool: pick_tool(git),
+        ignore_comments: ignores_comments(&env.meta(), ws),
     };
-    let mut sections = Vec::new();
-
-    for repo in &repos {
-        match section(&ctx, repo) {
-            Ok(found) => sections.extend(found),
-            Err(LeftToTypeScript) => return Exit::Fallback,
-        }
-    }
+    let sections: Vec<Section> = repos
+        .iter()
+        .filter_map(|repo| section(&ctx, repo))
+        .collect();
     let many = repos.len() > 1;
     let total = sections
         .iter()
@@ -525,7 +668,7 @@ pub(crate) fn run(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) 
             }
         } else {
             out.push_str(&header_line(
-                &flags,
+                flags,
                 if many { found.stat } else { total },
                 many.then_some(found.repo.as_str()),
             ));
@@ -539,14 +682,54 @@ pub(crate) fn run(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) 
         out.push_str(empty_message(flags.turn(), ctx.start.as_ref()));
     }
 
-    match writeln!(io.out, "{out}") {
+    writeln!(io.out, "{out}").map_err(|failure| failure.to_string())
+}
+
+/// What the words ask, once they are read.
+fn act(
+    env: &Env,
+    git: &dyn DiffGit,
+    overlay: &dyn Overlay,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Result<(), String> {
+    let found = parse(args, FLAGS, VALUES).map_err(|failure| failure.0)?;
+    let ws = workspace(env, found.value("ws"))?;
+    let flags = flags_of(&found)?;
+
+    if let Some(switch) = found.value("toggle") {
+        return toggle(&env.meta(), &ws, switch);
+    }
+
+    if found.has("overlay") {
+        return overlay.open(env, &ws);
+    }
+
+    show(env, git, (&ws, &flags), io)
+}
+
+/// Run `diff` with `args` (the words after it).
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn DiffGit,
+    overlay: &dyn Overlay,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
+    match act(env, git, overlay, args, io) {
         Ok(()) => Exit::Code(0),
-        Err(_) => Exit::Code(1),
+        Err(message) => {
+            drop(writeln!(io.err, "overbridge: {message}"));
+
+            Exit::Code(1)
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -613,16 +796,73 @@ mod tests {
 
     const ONE: &str = r#"{"version":1,"workspaces":{"w":{"repos":{"app":{"branch":"b"}}}}}"#;
 
-    fn shown(env: &Env, git: &Fake, args: &[&str]) -> (Exit, String) {
+    /// The overlay, opened or refused.
+    struct Overlays(Cell<u32>, Result<(), String>);
+
+    impl Overlay for Overlays {
+        fn show(&self, env: &Env, ws: &str) -> Result<(), String> {
+            self.open(env, ws)
+        }
+
+        fn open(&self, _env: &Env, _ws: &str) -> Result<(), String> {
+            self.0.set(self.0.get().saturating_add(1));
+
+            self.1.clone()
+        }
+    }
+
+    fn shown(env: &Env, git: &dyn DiffGit, args: &[&str]) -> (Exit, String) {
+        over(env, git, &Overlays(Cell::new(0), Ok(())), args).0
+    }
+
+    /// Run with this overlay: the exit and what went to stdout, and what went to stderr.
+    fn over(
+        env: &Env,
+        git: &dyn DiffGit,
+        overlay: &Overlays,
+        args: &[&str],
+    ) -> ((Exit, String), String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {
             now_ms: 0,
             out: &mut out,
             err: &mut err,
         };
-        let exit = run(env, git, args, &mut io);
+        let exit = run(env, git, overlay, args, &mut io);
 
-        (exit, String::from_utf8(out).expect("utf8"))
+        (
+            (exit, String::from_utf8(out).expect("utf8")),
+            String::from_utf8(err).expect("utf8"),
+        )
+    }
+
+    /// Git that cannot read the focused diff but draws the plain one.
+    struct Flaky;
+
+    impl DiffGit for Flaky {
+        fn trimmed(&self, _dir: &Path, _args: &[&str]) -> Option<String> {
+            None
+        }
+
+        fn raw(
+            &self,
+            _dir: &Path,
+            args: &[String],
+            _env: &[(&str, &str)],
+            _limit: Duration,
+        ) -> Option<String> {
+            args.iter()
+                .any(|arg| arg == "--color=always")
+                .then(|| "PLAIN\n".to_owned())
+        }
+
+        fn tree(&self, _dir: &Path) -> Option<String> {
+            None
+        }
+
+        fn difft(&self) -> bool {
+            false
+        }
     }
 
     #[test]
@@ -697,34 +937,112 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_full_mode_prints_the_plain_diff_under_a_full_header() {
+        let (_d, env) = world(ONE);
+        let git = Fake {
+            diff: Some(DIFF),
+            numstat: "2\t1\tsrc/a.ts\n1\t1\tREADME.md\n",
+        };
+        let head = "\u{1b}[1mbranch \u{b7} full\u{1b}[0m \u{b7} 2 files \u{1b}[32m+3\u{1b}[0m \u{1b}[31m\u{2212}2\u{1b}[0m\u{1b}[2m  (t: turn/branch, v: focused/full, c: relaxed)\u{1b}[0m";
+
+        for flag in ["--full", "--side-by-side"] {
+            assert_eq!(
+                shown(&env, &git, &[flag]),
+                (Exit::Code(0), format!("{head}\n{DIFF}\n\n"))
+            );
+        }
+    }
+
+    #[test]
+    fn a_git_that_fails_in_the_focused_mode_shows_the_plain_diff() {
+        let (_d, env) = world(ONE);
+
+        assert_eq!(
+            shown(&env, &Flaky, &[]),
+            (
+                Exit::Code(0),
+                "\u{1b}[1mbranch \u{b7} focused\u{1b}[0m \u{b7} 0 files \u{1b}[32m+0\u{1b}[0m \u{1b}[31m\u{2212}0\u{1b}[0m\u{1b}[2m  (t: turn/branch, v: focused/full, c: relaxed)\u{1b}[0m\nPLAIN\n\n\n"
+                    .to_owned()
+            )
+        );
+    }
+
     #[rstest]
-    #[case(&["--full"])]
-    #[case(&["--side-by-side"])]
-    #[case(&["--overlay"])]
-    #[case(&["--ws", "x"])]
-    #[case(&["pane"])]
-    #[case(&["--keep", "nonsense"])]
-    #[case(&["--keep"])]
-    #[case(&["--turn=1"])]
-    fn anything_else_is_typescripts(#[case] args: &[&str]) {
+    #[case(&["--keep", "nonsense"], "--keep: unknown noise \"nonsense\"; use format, imports, moved, comments, generated, renamed, mode, tests, repeated, docs, identifiers, threaded, modifiers, mirrors")]
+    #[case(&["--keep"], "Option '--keep <value>' argument missing")]
+    #[case(&["--turn=1"], "Option '--turn' does not take an argument")]
+    #[case(&["--bogus"], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"")]
+    #[case(&["--ws", "x"], "no workspace 'x'")]
+    #[case(&["--focused", "--full"], "--focused conflicts with --full and --side-by-side")]
+    #[case(&["--focused", "--side-by-side"], "--focused conflicts with --full and --side-by-side")]
+    #[case(&["--full", "--keep", "format"], "--keep needs the focused mode (drop --full)")]
+    #[case(&["--full", "--hide-imports"], "--hide-imports needs the focused mode (drop --full)")]
+    #[case(&["--side-by-side", "--stats"], "--stats needs the focused mode (drop --full)")]
+    #[case(&["--toggle", "nope"], "--toggle: use scope, mode or context")]
+    #[case(&["--toggle"], "Option '--toggle <value>' argument missing")]
+    fn a_bad_command_line_is_refused_in_typescripts_words(
+        #[case] args: &[&str],
+        #[case] want: &str,
+    ) {
         let (_d, env) = world(ONE);
         let git = Fake {
             diff: Some(DIFF),
             numstat: "",
         };
 
-        assert_eq!(shown(&env, &git, args), (Exit::Fallback, String::new()));
+        assert_eq!(
+            over(&env, &git, &Overlays(Cell::new(0), Ok(())), args),
+            (
+                (Exit::Code(1), String::new()),
+                format!("overbridge: {want}\n")
+            )
+        );
     }
 
     #[test]
-    fn git_failing_leaves_the_whole_command_to_typescript() {
+    fn a_toggle_flips_the_saved_view_wherever_it_stands_and_shows_nothing() {
         let (_d, env) = world(ONE);
         let git = Fake {
-            diff: None,
+            diff: Some(DIFF),
             numstat: "",
         };
 
-        assert_eq!(shown(&env, &git, &[]), (Exit::Fallback, String::new()));
+        assert_eq!(
+            shown(&env, &git, &["--turn", "--toggle", "mode"]),
+            (Exit::Code(0), String::new())
+        );
+        assert_eq!(
+            std::fs::read_to_string(env.meta().join("diff-view/w.json")).unwrap_or_default(),
+            r#"{"scope":"branch","mode":"full","relaxed":false}"#
+        );
+    }
+
+    #[rstest]
+    #[case(Ok(()), (Exit::Code(0), ""))]
+    #[case(Err("could not open the diff viewer".to_owned()), (Exit::Code(1), "overbridge: could not open the diff viewer\n"))]
+    fn the_overlay_opens_instead_of_printing(
+        #[case] answer: Result<(), String>,
+        #[case] want: (Exit, &str),
+    ) {
+        let (_d, env) = world(ONE);
+        let overlay = Overlays(Cell::new(0), answer);
+        let ((exit, out), err) = over(&env, &Flaky, &overlay, &["--overlay"]);
+
+        assert_eq!((exit, out, err), (want.0, String::new(), want.1.to_owned()));
+        assert_eq!(overlay.0.get(), 1);
+    }
+
+    #[test]
+    fn repos_list_in_object_key_order() {
+        let names = ["b", "10", "a", "2", "02", "4294967295"];
+
+        assert_eq!(
+            js_key_order(names.map(str::to_owned).to_vec()),
+            ["2", "10", "b", "a", "02", "4294967295"]
+                .map(str::to_owned)
+                .to_vec()
+        );
     }
 
     #[test]

@@ -1,16 +1,12 @@
 //! `overbridge diff --toggle scope|mode|context`: flip one switch of the view a following `diff` opens on, as `toggled` and
 //! `writeDiffView` of `src/diff-view.ts` do. The file is `<meta>/diff-view/<ws>.json`: `scope`, `mode`, `relaxed` and the pinned turn `at`.
 //!
-//! `--ws name` picks the workspace; a bad switch and an unknown option are worded as TypeScript words them.
+//! The words of the command are read by `diff_show`; this is the flip and its file.
 
 use std::path::Path;
 
 use ob_cli::Env;
 use serde_json::{Number, Value};
-
-use crate::diff_ws::workspace;
-use crate::node_args::parse;
-use crate::{Exit, Io};
 
 /// The switches of a view; the default is the branch, focused, not relaxed.
 #[derive(Debug, Clone, Default)]
@@ -54,7 +50,7 @@ fn render(view: &View) -> String {
 }
 
 /// Flip `switch` in the view `ws` holds, writing it back; the error is what TypeScript says after `overbridge: `.
-pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), String> {
+fn flip(meta: &Path, ws: &str, switch: &str) -> Result<(), String> {
     let dir = meta.join("diff-view");
     let file = dir.join(format!("{ws}.json"));
     let held =
@@ -86,54 +82,11 @@ pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), String> 
     .map_err(|failure| format!("{}: {failure}", file.display()))
 }
 
-/// Point `ws`'s view at a turn (`None`: the newest, which follows the live one), keeping its mode.
-pub(crate) fn show_turn(meta: &Path, ws: &str, at: Option<i64>) -> Result<(), String> {
-    let dir = meta.join("diff-view");
-    let file = dir.join(format!("{ws}.json"));
-    let held =
-        std::fs::read_to_string(&file).map_or_else(|_| View::default(), |raw| parse_view(&raw));
-    let at = at.map(Number::from);
-
-    if held.turn && held.at == at {
-        return Ok(());
-    }
-
-    std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
-
-    ob_fs::write_atomic(
-        &file,
-        render(&View {
-            turn: true,
-            at,
-            ..held
-        })
-        .as_bytes(),
-    )
-    .map_err(|failure| format!("{}: {failure}", file.display()))
-}
-
-/// Run `diff --toggle` with `args` (the words after it): one switch, and `--ws`.
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let refuse = |io: &mut Io<'_>, message: &str| {
-        drop(writeln!(io.err, "overbridge: {message}"));
-
-        Exit::Code(1)
-    };
-    let found = match parse(args, &[], &["ws"]) {
-        Ok(found) => found,
-        Err(failure) => return refuse(io, &failure.0),
-    };
-    let ws = match workspace(env, found.value("ws")) {
-        Ok(ws) => ws,
-        Err(message) => return refuse(io, &message),
-    };
-
-    match found.positionals.first().map(String::as_str) {
-        Some(switch @ ("scope" | "mode" | "context")) => {
-            toggle(&env.meta(), &ws, switch).map_or_else(|message| refuse(io, &message), |()| Exit::Code(0))
-        }
-        Some(_) => refuse(io, "--toggle: use scope, mode or context"),
-        None => refuse(io, "Option '--toggle <value>' argument missing"),
+/// `diff --toggle <switch>`: flip `switch` (scope, mode or context) in the view of `ws`; the error is what TypeScript says after `overbridge: `.
+pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), String> {
+    match switch {
+        "scope" | "mode" | "context" => flip(meta, ws, switch),
+        _ => Err("--toggle: use scope, mode or context".to_owned()),
     }
 }
 
@@ -166,21 +119,6 @@ mod tests {
         std::fs::read_to_string(env.meta().join(format!("diff-view/{ws}.json"))).unwrap_or_default()
     }
 
-    fn go(env: &Env, args: &[&str]) -> (Exit, String) {
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let exit = run(
-            env,
-            args,
-            &mut Io {
-                now_ms: 0,
-                out: &mut out,
-                err: &mut err,
-            },
-        );
-
-        (exit, String::from_utf8_lossy(&err).into_owned())
-    }
-
     #[rstest]
     #[case("scope", r#"{"scope":"turn","mode":"focused","relaxed":false}"#)]
     #[case("mode", r#"{"scope":"branch","mode":"full","relaxed":false}"#)]
@@ -188,7 +126,7 @@ mod tests {
     fn a_switch_flips_one_field_of_the_default_view(#[case] switch: &str, #[case] want: &str) {
         let (_d, env) = world();
 
-        assert_eq!(go(&env, &[switch]), (Exit::Code(0), String::new()));
+        assert_eq!(toggle(&env.meta(), "w", switch), Ok(()));
         assert_eq!(view(&env, "w"), want);
     }
 
@@ -210,7 +148,7 @@ mod tests {
         std::fs::create_dir_all(env.meta().join("diff-view")).expect("dir");
         std::fs::write(env.meta().join("diff-view/w.json"), held).expect("file");
 
-        assert_eq!(go(&env, &["scope"]).0, Exit::Code(0));
+        assert_eq!(toggle(&env.meta(), "w", "scope"), Ok(()));
         assert_eq!(view(&env, "w"), want);
     }
 
@@ -218,7 +156,7 @@ mod tests {
     fn the_flag_names_another_workspace() {
         let (_d, env) = world();
 
-        assert_eq!(go(&env, &["mode", "--ws", "x"]).0, Exit::Code(0));
+        assert_eq!(toggle(&env.meta(), "x", "mode"), Ok(()));
         assert_eq!(
             (view(&env, "w"), view(&env, "x")),
             (
@@ -228,15 +166,39 @@ mod tests {
         );
     }
 
-    #[rstest]
-    #[case(&["other"], "overbridge: --toggle: use scope, mode or context\n")]
-    #[case(&[], "overbridge: Option '--toggle <value>' argument missing\n")]
-    #[case(&["scope", "--ws", "nope"], "overbridge: no workspace 'nope'\n")]
-    #[case(&["--stats"], "overbridge: Unknown option '--stats'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--stats\"\n")]
-    fn a_bad_command_line_is_refused_and_writes_nothing(#[case] args: &[&str], #[case] want: &str) {
+    #[test]
+    fn an_unknown_switch_is_refused_and_writes_nothing() {
         let (_d, env) = world();
 
-        assert_eq!(go(&env, args), (Exit::Code(1), want.to_owned()));
+        assert_eq!(
+            toggle(&env.meta(), "w", "other"),
+            Err("--toggle: use scope, mode or context".to_owned())
+        );
         assert_eq!(view(&env, "w"), "");
     }
+}
+/// Point `ws`'s view at a turn (`None`: the newest, which follows the live one), keeping its mode.
+pub(crate) fn show_turn(meta: &Path, ws: &str, at: Option<i64>) -> Result<(), String> {
+    let dir = meta.join("diff-view");
+    let file = dir.join(format!("{ws}.json"));
+    let held =
+        std::fs::read_to_string(&file).map_or_else(|_| View::default(), |raw| parse_view(&raw));
+    let at = at.map(Number::from);
+
+    if held.turn && held.at == at {
+        return Ok(());
+    }
+
+    std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
+
+    ob_fs::write_atomic(
+        &file,
+        render(&View {
+            turn: true,
+            at,
+            ..held
+        })
+        .as_bytes(),
+    )
+    .map_err(|failure| format!("{}: {failure}", file.display()))
 }

@@ -591,7 +591,7 @@ Legend: **Rust+fb** = `ob` serves it and the TS arm answers only what the route 
 | 1 | `app` | Rust (`WORK`, no fallback) | the TS arm and `src/app-command.ts` are gone; `src/apps.ts` stays for `top`, `remove` and the explore pane | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
 | 2 | `sidebar` | Bun pane | the terminal sidebar | port4-sidebar-decision |
 | 3 | `widths` | Rust (`WORK`, no fallback) | the TS arm is gone | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
-| 4 | `diff` | Rust+fb (`WORK`) | `diff_show` leaves some views to TS | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
+| 4 | `diff` | Rust (`WORK`) | none | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 5 | `diff focus` | Rust | none | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 6 | `diff panel` | Rust | none | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 7 | `diff open` | Rust | none | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |

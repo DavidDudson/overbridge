@@ -5,7 +5,7 @@ import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
 import { metaDir, root, selfCommand, worktreePath, wsDir } from "./paths";
 import { orchestrationTab } from "./orchestration";
-import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, type DiffView, type Numstat } from "./diff-view";
+import { addNumstat, headerLine, parseNumstat, type DiffView, type Numstat } from "./diff-view";
 import { type DiffConfig } from "./project-config";
 import { loadRepoConfig } from "./config-read";
 import { getWorkspace, readState } from "./state";
@@ -292,17 +292,6 @@ export function openArtifactsOverlay(ws: string, deps: PaneDeps = defaultDeps())
   return opened ? undefined : "could not open the artifacts viewer";
 }
 
-/** What the diff command shows: the starting view, and the focused mode's settings. */
-export interface DiffOptions {
-  view: DiffView;
-  /** Noise kinds the focused mode shows anyway. */
-  keep: ReadonlySet<Noise>;
-  /** Print the focused counts instead of the diff. */
-  stats?: boolean;
-  /** Hide every import change without a trace. */
-  hideImports?: boolean;
-}
-
 /** What an empty diff says, by view: a turn view with no recorded turn is told apart from a turn that changed nothing. */
 export function emptyMessage(ws: string, view: DiffView): string {
   if (view.scope === "branch") return "no changes";
@@ -310,20 +299,6 @@ export function emptyMessage(ws: string, view: DiffView): string {
   if (view.at !== undefined) return readTurnRing(metaDir(), ws).some((t) => t.at === view.at) ? "no changes in this turn" : "this turn is no longer kept";
 
   return readTurnSnapshot(metaDir(), ws) ? "no changes in the last turn" : "no turn recorded yet: send a prompt first";
-}
-
-/**
- * `overbridge diff`: each claimed repo's changes since it left the default branch (committed and uncommitted), or with the turn
- * scope only what the agent's last turn changed, printed once. The focused mode (the default) prints the diff without its noise (see
- * `src/focused-diff.ts`); the full mode renders it inline with difftastic (else delta, else plain git). The tab's own diff column is
- * `overbridge diff viewer`, which follows the changes; `sideBySide` renders the one-shot overlay text.
- */
-export function diff(ws: string, sideBySide = false, options: DiffOptions = { view: DEFAULT_VIEW, keep: new Set() }) {
-  const view = options.view;
-  const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed, hideImports: options.hideImports } : undefined;
-  const out = renderDiff(ws, process.stdout.columns ?? 80, { sideBySide, focus, view });
-
-  console.log(out || emptyMessage(ws, view));
 }
 
 /** Focused mode: show the diff without its noise; `keep` lists the noise kinds to show anyway. */
