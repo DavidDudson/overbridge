@@ -3,7 +3,6 @@ import { basename, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
 import { getRepo } from "./config";
-import { markLive, markText, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import { CheckScopeMode, type ProjectConfig } from "./project-config";
 import { loadRepoConfig, loadRootLayers } from "./config-read";
@@ -18,8 +17,7 @@ import { clearSubagents } from "./agent-state";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
-import { clearBatch, openProposals } from "./change-proposal-store";
-import { proposalsText } from "./change-proposal";
+import { clearBatch } from "./change-proposal-store";
 import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, repoOf, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { scaffold } from "./scaffold";
@@ -39,10 +37,10 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
+import { agentOf, type Claim, claimOwner, holderNote, getWorkspace, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyTrust, agyUntrust } from "./agy";
-import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote } from "./util";
+import { errorMessage, exec, fail, isRecord, isString, log, must, run, shellQuote } from "./util";
 import { type AgentLaunch, layerLaunch } from "./agent-launch";
 import { ancestry, stopLauncherProcs } from "./agent-supervisor";
 import { listEnvProcs, pidAlive, readProc } from "./proc";
@@ -393,98 +391,6 @@ export function checkout(args: string[], wsOpt?: string) {
 
   if (claim?.pr) hookCtx.pr = claim.pr;
   runHooks("post-checkout", hookCtx);
-}
-
-type StatusRow = {
-  ws: string;
-  agent: AgentKind;
-  repo: string;
-  branch: string;
-  pr: number | undefined;
-  head: string;
-  dirty: boolean;
-  /** `git status --porcelain` lines of a dirty worktree (at most `git.CHANGED_MAX`), so no second `git status` is needed; unset when clean. */
-  changed?: string[];
-  iceboxed: boolean;
-  /** Why it is iceboxed (`frozen`, `blocked on …`, `paused`); unset when it is not. */
-  reason: string | undefined;
-  stack: Stack | undefined;
-  reboundFrom: ReboundFrom | undefined;
-  /** The agent's live cleanup recommendation, with its follow-up items. */
-  cleanup: string | undefined;
-  /** Being removed: it has no tab, and its claims go once the removal ends. */
-  removing: boolean;
-  proposals: number;
-  /** The workspace opted in to language servers (`overbridge lsp enable`); unset when it did not. */
-  lsp?: true;
-};
-
-export function status(all: boolean, json: boolean) {
-  const s = readState();
-  const cur = currentWorkspace();
-  const names = (all || !cur ? Object.keys(s.workspaces) : [cur]).sort(naturalSort);
-
-  const rows = names.flatMap((ws): StatusRow[] => {
-    const repos = Object.entries(getWorkspace(s, ws).repos);
-    const iceboxed = isIceboxed(getWorkspace(s, ws));
-    const record = getWorkspace(s, ws).iceboxed;
-    const reason = record ? iceboxLabel(record) : undefined;
-    const agent = agentOf(getWorkspace(s, ws));
-    const mark = getWorkspace(s, ws).cleanup;
-    const live = markLive(mark, Object.fromEntries(repos.map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }])));
-    const cleanup = live && mark ? markText(mark) : undefined;
-    const removing = isRemoving(getWorkspace(s, ws));
-    const proposals = openProposals(metaDir(), ws);
-    const lsp = Boolean(getWorkspace(s, ws).lsp);
-
-    if (!repos.length) {
-      const bare: StatusRow = { ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing, proposals };
-
-      if (lsp) bare.lsp = true;
-
-      return [bare];
-    }
-
-    return repos.map(([repo, c]) => {
-      const wt = worktreePath(ws, repo);
-      const head = git.head(wt);
-      const stacks = displayStacks(repo);
-      const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
-
-      const changed = git.changedFiles(wt);
-
-      const row: StatusRow = { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: changed.length > 0, iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing, proposals };
-
-      if (changed.length) row.changed = changed;
-
-      if (lsp) row.lsp = true;
-
-      return row;
-    });
-  });
-
-  if (json) return console.log(JSON.stringify(rows, null, 2));
-
-  const stackCell = (r: (typeof rows)[number]) => {
-    if (!r.stack) return "";
-    const at = r.stack.layers.findIndex((l) => l.branch === r.head);
-    const prs = r.stack.layers.map((l) => (l.pr ? `#${l.pr}` : "-")).join(" ");
-
-    return `${r.stack.number ? `#${r.stack.number}` : "local"} ${at < 0 ? "-" : at + 1}/${r.stack.layers.length} (${prs})`;
-  };
-
-  table(
-    ["ws", "repo", "claim", "pr", "head", "stack", ""],
-    rows.map((r) => [
-      r.ws === cur ? `${r.ws}*` : r.ws,
-      r.repo,
-      r.branch || (r.repo ? "-" : ""),
-      r.pr ? `#${r.pr}` : "",
-      r.head === r.branch ? "" : r.head,
-      stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.lsp ? "lsp" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.proposals ? `${proposalsText(r.proposals)} waiting` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
-    ]),
-  );
 }
 
 /** Root config's `agent-launch` for the workspace's agent kind, then the workspace's own (set by `relaunch`). */
@@ -1131,12 +1037,5 @@ function claimContexts(ws: string, repo: string, config: ProjectConfig): ClaimCo
       return [];
     }
   });
-}
-
-function table(header: string[], rows: string[][]) {
-  const all = [header, ...rows];
-  const widths = header.map((_, i) => Math.max(...all.map((r) => (r[i] ?? "").length)));
-
-  for (const r of all) console.log(r.map((c, i) => (c ?? "").padEnd(widths[i]!)).join("  ").trimEnd());
 }
 

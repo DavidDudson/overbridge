@@ -103,33 +103,6 @@ describe("workflow: links and claims", () => {
     expect(sh(["git", "rev-parse", "--abbrev-ref", "@{u}"], join(root, "ws2", "app"))).toBe("origin/existing");
   });
 
-  test("status reflects claims", () => {
-    const rows = JSON.parse(ws(["status", "--all", "--json"]).out);
-    expect(rows.map((r: any) => [r.ws, r.branch, r.head])).toEqual([
-      ["ws1", "feat", "feat"],
-      ["ws2", "existing", "existing"],
-    ]);
-  });
-
-  test("status counts the proposals still waiting on the user", () => {
-    const batch = join(root, ".overbridge", "propose", "ws1.json");
-    const proposal = (id: number, status: string) => ({ id, dir: root, file: "CLAUDE.md", kind: "rules", why: "x", diff: "", status, rev: 0 });
-
-    mkdirSync(join(batch, ".."), { recursive: true });
-    writeFileSync(batch, JSON.stringify({ v: 1, nextId: 3, proposals: [proposal(1, "pending"), proposal(2, "approved")] }));
-
-    try {
-      const rows = JSON.parse(ws(["status", "--all", "--json"]).out);
-    expect(rows.map((r: any) => [r.ws, r.proposals])).toEqual([
-      ["ws1", 1],
-      ["ws2", 0],
-    ]);
-      expect(ws(["status", "--all"]).out).toContain("1 proposal waiting");
-    } finally {
-      rmSync(batch, { force: true });
-    }
-  });
-
 });
 
 describe("workflow: release and worklist", () => {
@@ -249,9 +222,6 @@ describe("workflow: stacks and clashes", () => {
     // `gh stack add s2` moves HEAD up the stack; `overbridge pr` moves the claim with it.
     sh(["git", "switch", "-q", "-c", "s2"], sa);
     expect(ws(["pr", "app"], sa).code).toBe(0);
-    const row = JSON.parse(ws(["status", "--json"], sa).out)[0];
-    expect([row.branch, row.head, row.stack.layers.length]).toEqual(["s2", "s2", 2]);
-    expect(ws(["status"], sa).out).toContain("local 2/2");
 
     expect(ws(["checkout", "app", "s1"], join(root, "sb")).code).toBe(1);
     expect(ws(["release", "app"], sa).code).toBe(0);

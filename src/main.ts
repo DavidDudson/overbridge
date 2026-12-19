@@ -544,13 +544,6 @@ async function runLocalReviewPane(): Promise<number> {
   return 0;
 }
 
-async function runStatus({ rest }: Ctx): Promise<number> {
-  const { values } = opts(rest, { all: { type: "boolean", short: "a" }, json: { type: "boolean" } });
-  cmd.status(!!values.all, !!values.json);
-
-  return 0;
-}
-
 /** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
 async function viaOb(command: string, rest: readonly string[]): Promise<number> {
   const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
@@ -751,7 +744,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
-  ["status", runStatus],
   ["request", runRequest],
   ["review", runReview],
   ["watch", runWatch],

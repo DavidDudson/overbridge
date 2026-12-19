@@ -1,0 +1,364 @@
+//! What `status` reads beside the claims of a workspace: a removal in flight, the cleanup mark, the open proposals and
+//! the label of a block.
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde_json::{Map, Value};
+
+/// How long a removal with no worker pid counts as in flight (`REMOVING_GRACE_MS`).
+const REMOVING_GRACE_MS: u64 = 30_000;
+
+/// The `kind` values of a stored proposal (`Kind` in `src/change-proposal-classify.ts`).
+const KINDS: [&str; 6] = ["rules", "docs", "markdown", "comments", "code", "other"];
+
+/// The `status` values of a stored proposal (`Status` in `src/change-proposal.ts`).
+const STATUSES: [&str; 5] = ["pending", "approved", "denied", "changed", "edited"];
+
+/// What one workspace adds to each of its rows.
+pub(crate) struct Facts {
+    pub(crate) removing: bool,
+    pub(crate) cleanup: Option<String>,
+    pub(crate) proposals: u64,
+    pub(crate) lsp: bool,
+}
+
+/// The facts of workspace `ws` under `root`, whose state record is `work`.
+pub(crate) fn of(root: &Path, ws: &str, work: &Map<String, Value>) -> Facts {
+    Facts {
+        removing: removing(work, now_ms(), pid_alive),
+        cleanup: cleanup(root, ws, work),
+        proposals: open_proposals(&root.join(".overbridge"), ws),
+        lsp: work.get("lsp").is_some_and(truthy),
+    }
+}
+
+/// JavaScript truthiness of a state value.
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(count) => count.as_f64().is_some_and(|count| count != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0))
+}
+
+/// `isRemoving`: the worker lives, or (with no worker pid) the removal began under 30 s ago.
+fn removing(work: &Map<String, Value>, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
+    let Some(mark) = work.get("removing").filter(|mark| truthy(mark)) else {
+        return false;
+    };
+
+    if let Some(pid) = mark.get("pid").and_then(Value::as_u64) {
+        return alive(pid);
+    }
+
+    mark.get("since")
+        .and_then(Value::as_str)
+        .and_then(|since| since.parse::<jiff::Timestamp>().ok())
+        .and_then(|since| u64::try_from(since.as_millisecond()).ok())
+        .is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
+}
+
+/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`.
+fn pid_alive(pid: u64) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    let stat = Path::new("/proc").join(pid.to_string()).join("stat");
+
+    if let Ok(text) = std::fs::read_to_string(&stat) {
+        // the state letter follows the parenthesised command name, which may itself hold parentheses
+        return text
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.trim_start().chars().next())
+            .is_some_and(|state| state != 'Z');
+    }
+
+    if Path::new("/proc/self").exists() {
+        return false;
+    }
+    let Ok(mut running) = Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+
+    ob_spawn::wait_within(&mut running, std::time::Duration::from_secs(5))
+        .is_some_and(|status| status.success())
+}
+
+/// The cleanup line of the workspace when its mark is live: every repo it names is still at the recorded commit and
+/// holds no PR (`markLive`, `markText`).
+fn cleanup(root: &Path, ws: &str, work: &Map<String, Value>) -> Option<String> {
+    let mark = work.get("cleanup")?.as_object()?;
+    let heads = mark
+        .get("heads")?
+        .as_object()
+        .filter(|named| !named.is_empty())?;
+    let repos = work.get("repos").and_then(Value::as_object);
+    let live = heads.iter().all(|(repo, sha)| {
+        repos
+            .and_then(|claims| claims.get(repo))
+            .is_some_and(|claim| {
+                claim.get("pr").is_none()
+                    && read_head_sha(&root.join(ws).join(repo)).as_deref() == sha.as_str()
+            })
+    });
+
+    if !live {
+        return None;
+    }
+    let reason = mark
+        .get("reason")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let items: Vec<&str> = mark
+        .get("items")
+        .and_then(Value::as_array)
+        .map_or_default(|listed| listed.iter().filter_map(Value::as_str).collect());
+
+    Some(if items.is_empty() {
+        reason.to_owned()
+    } else {
+        format!("{reason} (filed {})", items.join(", "))
+    })
+}
+
+/// A commit id: 40 to 64 lower-case hex digits.
+fn is_sha(text: &str) -> bool {
+    (40..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// HEAD of the worktree at `worktree` from its git files, with no process (`readHeadSha`): a detached HEAD holds the id,
+/// an attached one a ref (loose, else packed). None when anything is unreadable, which reads as moved.
+fn read_head_sha(worktree: &Path) -> Option<String> {
+    let pointer = std::fs::read_to_string(worktree.join(".git")).ok()?;
+    let gitdir = worktree.join(pointer.strip_prefix("gitdir:").unwrap_or(&pointer).trim());
+    let head = std::fs::read_to_string(gitdir.join("HEAD")).ok()?;
+    let head = head.trim();
+
+    if is_sha(head) {
+        return Some(head.to_owned());
+    }
+    let reference = head.strip_prefix("ref: ").filter(|name| !name.is_empty())?;
+    let common = match std::fs::read_to_string(gitdir.join("commondir")) {
+        Ok(text) => gitdir.join(text.trim()),
+        Err(_) => gitdir,
+    };
+    let loose = common.join(reference);
+
+    if loose.exists() {
+        let sha = std::fs::read_to_string(&loose).ok()?;
+
+        return Some(sha.trim().to_owned()).filter(|text| is_sha(text));
+    }
+    let packed = std::fs::read_to_string(common.join("packed-refs")).ok()?;
+    let line = packed.lines().find(|line| {
+        line.strip_suffix(reference)
+            .is_some_and(|front| front.ends_with(' '))
+    })?;
+
+    line.split(' ')
+        .next()
+        .map(str::to_owned)
+        .filter(|text| is_sha(text))
+}
+
+/// `openProposals`: the stored proposals still `pending` or `changed`. A missing or odd file holds none.
+fn open_proposals(meta: &Path, ws: &str) -> u64 {
+    let batch = std::fs::read_to_string(meta.join("propose").join(format!("{ws}.json")))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let Some(listed) = batch
+        .as_ref()
+        .filter(|batch| batch.get("v").and_then(Value::as_f64) == Some(1.0))
+        .and_then(|batch| batch.get("proposals"))
+        .and_then(Value::as_array)
+    else {
+        return 0;
+    };
+    let count = listed
+        .iter()
+        .filter(|item| {
+            is_proposal(item) && matches!(text(item, "status"), Some("pending" | "changed"))
+        })
+        .count();
+
+    u64::try_from(count).unwrap_or(0)
+}
+
+fn text<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
+    item.get(key).and_then(Value::as_str)
+}
+
+/// `proposalOf(v) !== undefined`: every field present with the right type, `kind` and `status` known.
+fn is_proposal(item: &Value) -> bool {
+    let number = |key: &str| {
+        item.get(key)
+            .and_then(Value::as_f64)
+            .is_some_and(f64::is_finite)
+    };
+
+    number("id")
+        && number("rev")
+        && ["dir", "file", "why", "diff"]
+            .iter()
+            .all(|key| text(item, key).is_some())
+        && text(item, "kind").is_some_and(|kind| KINDS.contains(&kind))
+        && text(item, "status").is_some_and(|status| STATUSES.contains(&status))
+}
+
+/// `iceboxLabel`: the reason of an icebox record, or the block it names.
+pub(crate) fn icebox_label(record: &Map<String, Value>) -> String {
+    let blocked = record.get("blocked").filter(|blocked| truthy(blocked));
+    let reason = match record.get("reason") {
+        None | Some(Value::Null) => if blocked.is_some() {
+            "blocked"
+        } else {
+            "frozen"
+        }
+        .to_owned(),
+        Some(row) => row.as_str().unwrap_or_default().to_owned(),
+    };
+
+    match blocked {
+        Some(blocked) if reason == "blocked" => blocked_label(blocked),
+        _ => reason,
+    }
+}
+
+/// `blockedLabel`: what a blocked workspace waits on, or that its blocker went without merging.
+fn blocked_label(blocked: &Value) -> String {
+    let pr_blocker = blocked.get("onPr").filter(|waits| truthy(waits));
+    let waits = pr_blocker.or_else(|| blocked.get("on"));
+    let gone = blocked.get("gone").is_some_and(truthy);
+
+    if gone {
+        let removed = || {
+            format!(
+                "blocker {} removed, not merged",
+                waits.and_then(|on| text(on, "ws")).unwrap_or_default()
+            )
+        };
+
+        return pr_blocker.map_or_else(removed, |waits| {
+            format!("blocker {} closed, not merged", describe_blocker(waits))
+        });
+    }
+
+    format!("blocked on {}", waits.map_or_default(describe_blocker))
+}
+
+/// `describeBlocker`: `slug#pr` for a PR, `ws (repo:branch #pr)` for a workspace.
+fn describe_blocker(blocker: &Value) -> String {
+    if blocker.get("ws").is_none() {
+        let pr = blocker.get("pr").map_or_default(js_number);
+
+        return format!("{}#{pr}", text(blocker, "slug").unwrap_or_default());
+    }
+    let ws = text(blocker, "ws").unwrap_or_default();
+    let Some(branch) = text(blocker, "branch").filter(|branch| !branch.is_empty()) else {
+        return ws.to_owned();
+    };
+    let repo = text(blocker, "repo")
+        .filter(|repo| !repo.is_empty())
+        .map_or_default(|repo| format!("{repo}:"));
+    let pr = blocker
+        .get("pr")
+        .filter(|pr| truthy(pr))
+        .map_or_default(|pr| format!(" #{}", js_number(pr)));
+
+    format!("{ws} ({repo}{branch}{pr})")
+}
+
+/// A number or string as JavaScript prints it in a template.
+fn js_number(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_) => {
+            value.to_string()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    fn record(value: &Value) -> &Map<String, Value> {
+        value.as_object().unwrap()
+    }
+
+    #[rstest]
+    #[case::no_mark(json!({}), 0, false, false)]
+    #[case::worker_alive(json!({"removing": {"pid": 7, "since": "2026-01-01T00:00:00.000Z"}}), 0, true, true)]
+    #[case::worker_dead(json!({"removing": {"pid": 7, "since": "2026-01-01T00:00:00.000Z"}}), 0, false, false)]
+    #[case::young_without_a_worker(json!({"removing": {"since": "2026-01-01T00:00:10.000Z"}}), 1_767_225_620_000, false, true)]
+    #[case::old_without_a_worker(json!({"removing": {"since": "2026-01-01T00:00:00.000Z"}}), 1_767_225_631_000, true, false)]
+    fn a_removal_counts_while_its_worker_lives_or_it_is_young(
+        #[case] work: Value,
+        #[case] now: u64,
+        #[case] alive: bool,
+        #[case] want: bool,
+    ) {
+        assert_eq!(removing(record(&work), now, |_| alive), want);
+    }
+
+    #[test]
+    fn a_cleanup_mark_is_live_only_while_every_repo_is_at_its_commit_with_no_pr() {
+        let dir = tempfile::tempdir().unwrap();
+        let tree = dir.path().join("w/app");
+        std::fs::create_dir_all(tree.join("git")).unwrap();
+        std::fs::write(tree.join(".git"), "gitdir: git\n").unwrap();
+        std::fs::write(tree.join("git/HEAD"), format!("{SHA}\n")).unwrap();
+        let mark =
+            json!({"reason": "split", "items": ["#1", "#2"], "at": "t", "heads": {"app": SHA}});
+        let live = json!({"repos": {"app": {"branch": "b"}}, "cleanup": mark});
+        let moved = json!({"repos": {"app": {"branch": "b"}}, "cleanup": {"reason": "r", "at": "t", "heads": {"app": "f".repeat(40)}}});
+        let with_pr = json!({"repos": {"app": {"branch": "b", "pr": 3}}, "cleanup": mark});
+        let unnamed = json!({"repos": {}, "cleanup": mark});
+
+        assert_eq!(
+            [&live, &moved, &with_pr, &unnamed].map(|work| cleanup(dir.path(), "w", record(work))),
+            [Some("split (filed #1, #2)".to_owned()), None, None, None]
+        );
+    }
+
+    #[test]
+    fn only_pending_and_changed_proposals_are_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        std::fs::create_dir_all(meta.join("propose")).unwrap();
+        let one = |status: &str| json!({"id": 1, "dir": "d", "file": "f", "kind": "docs", "why": "w", "diff": "x", "status": status, "rev": 1});
+        let batch = json!({"v": 1, "proposals": [one("pending"), one("changed"), one("approved"), {"id": 2}]});
+        std::fs::write(meta.join("propose/w.json"), batch.to_string()).unwrap();
+        std::fs::write(meta.join("propose/odd.json"), "{").unwrap();
+
+        assert_eq!(
+            ["w", "odd", "none"].map(|ws| open_proposals(&meta, ws)),
+            [2, 0, 0]
+        );
+    }
+}

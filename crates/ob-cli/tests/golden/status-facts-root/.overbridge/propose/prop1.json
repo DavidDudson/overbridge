@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "nextId": 9,
+  "proposals": [
+    {
+      "id": 1,
+      "dir": "d",
+      "file": "f",
+      "kind": "docs",
+      "why": "w",
+      "diff": "x",
+      "applied": false,
+      "status": "pending",
+      "rev": 1
+    },
+    {
+      "id": 2,
+      "dir": "d",
+      "file": "f",
+      "kind": "docs",
+      "why": "w",
+      "diff": "x",
+      "applied": false,
+      "status": "edited",
+      "rev": 1
+    }
+  ]
+}
