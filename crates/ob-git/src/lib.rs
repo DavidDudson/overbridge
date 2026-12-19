@@ -13,8 +13,8 @@ mod scratch;
 mod switch;
 
 pub use bare::{
-    GitFailure, RepoSpec, add_worktree, bare_path, default_branch, ensure_bare, exclude_in_repo,
-    remove_worktree,
+    GitFailure, RepoSpec, add_worktree, bare_git, bare_path, default_branch, ensure_bare,
+    exclude_in_repo, remove_worktree,
 };
 pub use cli::CliGit;
 pub use dispatch::{Backend, Backends, Git};

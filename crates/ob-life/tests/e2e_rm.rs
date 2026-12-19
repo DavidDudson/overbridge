@@ -60,6 +60,19 @@ fn workspaces(world: &World) -> Res<Vec<String>> {
     Ok(names)
 }
 
+fn local_branches(world: &World) -> Res<Vec<String>> {
+    let listed = Command::new("git")
+        .arg("-C")
+        .arg(world.root.join(".bare/app.git"))
+        .args(["for-each-ref", "--format=%(refname:short)", "refs/heads"])
+        .output()?;
+
+    Ok(String::from_utf8(listed.stdout)?
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
+
 fn windows(server: &Server) -> Vec<String> {
     server
         .tmux(&["list-windows", "-t", "ob", "-F", "#{window_name}"])
@@ -108,6 +121,15 @@ fn a_removed_workspace_loses_its_tab_worktree_and_state_and_what_ran_in_it() -> 
     assert_eq!(got.out, "", "rm prints nothing on stdout");
     assert!(got.err.contains("stopped 1 process of w1 ("), "{}", got.err);
     assert_eq!(app.wait()?.signal(), Some(15));
+    assert!(
+        got.err.contains("deleted branch feat/x of app (pushed, was "),
+        "{}",
+        got.err
+    );
+    assert!(
+        !local_branches(&world)?.contains(&"feat/x".to_owned()),
+        "the removed workspace's branch is deleted with it"
+    );
     assert_eq!(workspaces(&world)?, ["w2", "w6"]);
     assert_eq!(windows(&server), ["@root", "w2"]);
     assert!(!world.root.join("w1").exists(), "the folder is gone");
@@ -344,7 +366,7 @@ fn a_file_that_cannot_be_deleted_fails_the_removal_and_keeps_the_state() -> Res<
 
     assert_eq!(got.code, 1, "{}", got.err);
     assert!(
-        got.err.starts_with("overbridge: could not remove ") && got.err.contains("top/w1.json"),
+        got.err.contains("overbridge: could not remove ") && got.err.contains("top/w1.json"),
         "{}",
         got.err
     );
