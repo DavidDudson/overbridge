@@ -1,4 +1,4 @@
-//! The running turns pane (`TurnsApp` in `src/turns-run.ts`).
+//! The running turns pane.
 //!
 //! What it shows, where the cursor is, and what a key does. Everything it reads or changes outside itself goes through [`Host`], so a
 //! test drives it with a scripted terminal and a fake host.
@@ -55,7 +55,7 @@ pub trait Host {
     /// Point the diff column at a turn (`None`: the newest, which follows the live one), keeping its mode.
     fn show_turn(&self, at: Option<u64>);
     /// Hand the diff column a file (repo, path) to jump to.
-    fn focus_file(&self, repo: &str, path: &str);
+    fn focus_file(&self, repo: &str, path: &str) -> bool;
     fn toggle(&self, switch: Switch);
     /// Open the turn in the editor; the note for the footer.
     fn open_editor(&self, turn: &TurnEntry, picked: Option<&TurnFile>) -> String;
@@ -160,11 +160,11 @@ impl<'host> App<'host> {
         if let Some(found) = picked {
             let key = format!("{}/{}", found.repo, found.path);
 
-            if self.applied_file.as_deref() != Some(key.as_str()) {
-                self.host.focus_file(&found.repo, &found.path);
+            if self.applied_file.as_deref() == Some(key.as_str())
+                || self.host.focus_file(&found.repo, &found.path)
+            {
+                self.applied_file = Some(key);
             }
-
-            self.applied_file = Some(key);
         } else {
             self.applied_file = None;
         }

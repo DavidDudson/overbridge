@@ -395,12 +395,13 @@ impl Host for System<'_> {
         ));
     }
 
-    fn focus_file(&self, repo: &str, path: &str) {
-        ignore(crate::diff::write_focus(
+    fn focus_file(&self, repo: &str, path: &str) -> bool {
+        crate::diff::write_focus(
             &self.meta(),
             self.ws,
             &format!("{}/{repo}/{path}", self.ws_dir().display()),
-        ));
+        )
+        .is_ok()
     }
 
     fn toggle(&self, switch: Switch) {

@@ -74,8 +74,10 @@ impl Host for Fake {
         self.calls.borrow_mut().push(format!("turn {at:?}"));
     }
 
-    fn focus_file(&self, repo: &str, path: &str) {
+    fn focus_file(&self, repo: &str, path: &str) -> bool {
         self.calls.borrow_mut().push(format!("file {repo}/{path}"));
+
+        true
     }
 
     fn toggle(&self, switch: Switch) {

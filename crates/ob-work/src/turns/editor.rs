@@ -1,4 +1,4 @@
-//! Opening a turn in the editor, pure (`src/turn-editor.ts`): which folder, which file to land on, and the commands for each editor,
+//! Opening a turn in the editor, pure: which folder, which file to land on, and the commands for each editor,
 //! ending in its diff view when it has one that takes two files.
 
 use std::path::{Path, PathBuf};
