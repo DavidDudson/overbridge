@@ -5,7 +5,7 @@ use ob_termtext::{bold, box_divider, box_row, fit, text_width};
 use serde::Deserialize;
 
 /// What the bottom border shows to say the panel exists.
-const HELP_HINT: &str = "? keys";
+pub(crate) const HELP_HINT: &str = "? keys";
 /// Under this many inner columns, each key takes its own line.
 const NARROW_INNER: usize = 40;
 /// A panel is at most a third of the pane, but never fewer rows than `MIN_PANEL_ROWS`.
