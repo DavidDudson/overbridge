@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { alternate, compare, cpuPercent, parseFirstFrame, percentile } from "../tools/gui-bench-lib";
+import { alternate, compare, cpuPercent, parseFirstFrame, parseRenderStats, percentile, withinCeiling } from "../tools/gui-bench-lib";
 
 const GATE = { relative: 0.1, floor: 20 };
 
@@ -26,6 +26,20 @@ test.each([
   { name: "faster is never a regression", base: [300, 300, 300], head: [100, 100, 100], regressed: false },
 ])("$name", ({ base, head, regressed }) => {
   expect(compare("first frame", base, head, GATE).regressed).toBe(regressed);
+});
+
+test("the render counts are read from the lines the window prints", () => {
+  expect(parseRenderStats("x\nidle_renders=3\nrender_p95_us=420\n")).toEqual({ idleRenders: 3, renderP95Us: 420 });
+  expect(parseRenderStats("idle_renders=3")).toBeUndefined();
+  expect(parseRenderStats("idle_renders=a\nrender_p95_us=1")).toBeUndefined();
+});
+
+test.each([
+  { head: 0, regressed: false },
+  { head: 30, regressed: false },
+  { head: 31, regressed: true },
+])("$head idle renders against a ceiling of 30 regressed: $regressed", ({ head, regressed }) => {
+  expect(withinCeiling("idle renders", head, 30).regressed).toBe(regressed);
 });
 
 test("arms alternate and the first arm leads", () => {
