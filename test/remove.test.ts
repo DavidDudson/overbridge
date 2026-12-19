@@ -209,6 +209,9 @@ describe("beginRemoval", () => {
     expect(calls).toEqual([]);
   });
 
+});
+
+describe("beginRemoval, dirty repos, landing and the worker", () => {
   test("refuses at once, without hiding anything, when a repo has uncommitted changes", () => {
     newWorkspace("d1");
     writeFileSync(join(root, "d1", "app", "dirty.txt"), "x");
