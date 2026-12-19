@@ -2,7 +2,7 @@
 //!
 //! It reads a branch's diff and the new text of its test files, and finds tests that cannot fail, coverage thresholds that went down and assertions that got weaker.
 //!
-//! The port of `src/assertion-gate.ts` and `src/assertion-run.ts`; the goldens in `tests/assertions/` were recorded from the TypeScript gate.
+//! the goldens in `tests/assertions/` were recorded from the TypeScript gate.
 
 mod blocks;
 mod mask;

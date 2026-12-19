@@ -41,12 +41,6 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
 
-    if let Some(stale) = ob_cli::removed_var_error(|key| std::env::var(key).ok()) {
-        // a closed stderr cannot be reported anywhere, and the exit code is what the caller reads
-        writeln!(std::io::stderr(), "{stale}").unwrap_or_default();
-        std::process::exit(1);
-    }
-
     // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::from);

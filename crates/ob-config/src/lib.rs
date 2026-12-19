@@ -6,7 +6,7 @@
 //!
 //! One thing is not judged here: a regular expression the `regex` crate rejects, which a JS engine may accept
 //! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`], and `ob config` refuses the file
-//! ("cannot judge this config"); there is no TypeScript fallback.
+//! ("cannot judge this config").
 
 mod bindings;
 mod error;

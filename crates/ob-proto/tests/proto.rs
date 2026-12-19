@@ -1,5 +1,5 @@
 //! The checked-in `proto/` tree against this crate: schemas are generated from the Rust types,
-//! fixtures are recorded from the TypeScript implementation and must parse as them.
+//! fixtures must parse as them.
 //! `OB_PROTO_BLESS=1 cargo test -p ob-proto` rewrites `proto/schemas`.
 
 use std::path::{Path, PathBuf};

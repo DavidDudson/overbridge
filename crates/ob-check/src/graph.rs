@@ -1,7 +1,7 @@
 //! `overbridge check <repo> --graph-build <target>`: one `nx run <project>:<target>` per project, each its own check, in
 //! project-graph order (dependencies first), stopping at the first failure.
 //!
-//! The port of `src/graph-build.ts`; the goldens in `tests/graph/` were recorded from the TypeScript module.
+//! the goldens in `tests/graph/` were recorded from the TypeScript module.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

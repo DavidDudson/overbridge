@@ -12,7 +12,7 @@ pub enum ConfigError {
     /// The file could not be read.
     #[error("{0}")]
     Io(String),
-    /// Native code cannot judge this input; the caller falls back to the TypeScript parser.
+    /// Native code cannot judge this input; `ob config` refuses the file.
     #[error("not judged natively: {0}")]
     Defer(String),
 }

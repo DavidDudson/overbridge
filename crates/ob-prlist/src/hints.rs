@@ -1,4 +1,4 @@
-//! The webhook hints (port of `src/watch-hints.ts`): `<meta>/watch-hints.jsonl`, appended by the receiver and taken whole by the
+//! The webhook hints: `<meta>/watch-hints.jsonl`, appended by the receiver and taken whole by the
 //! next PR list refresh.
 
 use std::io::Write as _;

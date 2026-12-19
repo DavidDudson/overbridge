@@ -1,4 +1,4 @@
-//! The client of obd's agent session host (`/session/*`, `crates/obd/src/session_route.rs`): port of `src/session-host.ts`.
+//! The client of obd's agent session host (`/session/*`, `crates/obd/src/session_route.rs`).
 //!
 //! The pane runs a thin client of the host: it asks obd to start the workspace's supervised agent, attaches to its output
 //! and shows it until the session ends for good. The agent keeps running when this client goes. The calls go through

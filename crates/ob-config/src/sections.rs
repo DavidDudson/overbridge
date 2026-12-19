@@ -12,7 +12,7 @@ use crate::validate::validate;
 
 /// The sections shipped in this build, by name.
 ///
-/// The legacy parsers let these top-level keys through untouched and the [`Registry`] validates them.
+/// The [`Registry`] validates these top-level keys.
 /// `ob`'s `sections::all()` must list the same names (a test there checks it).
 pub const SECTION_NAMES: &[&str] = &["checkq", "life", "lsp", "state", "gui-views", "gui-chat"];
 
