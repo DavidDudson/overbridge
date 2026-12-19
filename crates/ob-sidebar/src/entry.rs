@@ -63,6 +63,9 @@ pub struct BarCell {
 pub struct Progress {
     /// The stage the bar is at, such as `check-fix`.
     pub current: String,
+    /// What the stage asks of the workspace, in a few words.
+    #[serde(default)]
+    pub text: String,
     #[serde(default)]
     pub mergeable: bool,
     #[serde(default)]
@@ -137,6 +140,9 @@ pub struct Entry {
     pub card: Option<StateCard>,
     #[serde(default)]
     pub decor: Option<Decor>,
+    /// A note from the workspace's local review, for the task line.
+    #[serde(default)]
+    pub local_note: Option<String>,
     /// The agent state's glyph.
     #[serde(default)]
     pub glyph: String,
