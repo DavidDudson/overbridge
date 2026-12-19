@@ -1,0 +1,82 @@
+---
+paths:
+  - "src/check-queue.ts"
+  - "src/check-command.ts"
+  - "src/check-timeout.ts"
+  - "src/check-estimate.ts"
+  - "src/check-priority.ts"
+  - "src/check-pass.ts"
+  - "src/check-scope.ts"
+  - "src/check-changed.ts"
+  - "src/check-summary.ts"
+  - "src/graph-build.ts"
+  - "src/heavy.ts"
+  - "src/checks*.ts"
+  - "src/workspace-class.ts"
+  - "src/perf-timeouts.ts"
+  - "crates/ob-checkq/**"
+  - "crates/ob-check/**"
+  - "src/machine-load.ts"
+  - "src/pressure-state.ts"
+  - "src/check-pressure.ts"
+  - "crates/ob-config/src/root/machine.rs"
+  - "crates/obd/src/reclaim*.rs"
+  - "src/job-meter.ts"
+  - "src/job-record.ts"
+  - "src/bounded.ts"
+  - "crates/ob-meter/**"
+  - "crates/ob-job/**"
+  - "crates/ob-cli/src/refresh.rs"
+  - "crates/ob/tests/job_rows.rs"
+  - "src/cpu-priority.ts"
+  - "src/proc.ts"
+  - "src/proc-tree.ts"
+  - "src/proc-usage.ts"
+  - "src/reap.ts"
+  - "src/usage-file.ts"
+  - "crates/obd/src/priority_run.rs"
+  - "crates/obd/src/reap_run.rs"
+  - "crates/ob-proc/**"
+  - "src/timeouts.ts"
+  - "test/bounded-spawns.test.ts"
+  - "crates/ob-config/src/root/limits.rs"
+---
+
+- Read `timeout-seconds`, `timeout-rules`, `heavy-timeout-seconds`, `timeout-headroom`, `max-timeout-seconds`, `check-scope` and `priority-classes` only from the root config. A `--timeout-seconds` flag may only lower the limit.
+- Add every new scope refusal to `scopeRefusal` (`src/check-scope.ts`, `crates/ob-checkq/src/scope.rs`), never to `check()`, so a checked-out branch cannot loosen it.
+- Add a new command wrapper (`direnv exec`, `nix develop -c` and the like) to `wrappedCommand` in `check-scope.ts`; never unwrap `overbridge check`.
+- Refuse `sh -c` scripts that chain commands (`chainRefusal`).
+- Look up ticket owners in one batch per poll, never one `ps` per ticket.
+- Keep the check queue lock-free: one ticket file per check in `<meta>/check-queue/`. Keep the ticket format byte-compatible between TypeScript and Rust.
+- Count every running ticket, not only those ahead, in the `gateFor` caps.
+- Treat only exit 0 as a recorded run time for `skip-queue-seconds`.
+- Add a heavy program to `HEAVY_PROGRAMS` in `src/heavy.ts`.
+- Write a check-command command key only after `record::redact_command` redacts it.
+- Key a reuse of a check on the worktree tree, or on `check-inputs` globs (`inputs:` prefix; no match means no reuse).
+- Test queue logic as pure functions; `test/e2e-check-queue.test.ts` drives the real queue.
+
+- Renice only build trees, never a workspace (a non-root user cannot lower a nice again).
+- Stop a check's wrapper together with the check so its stall timer does not kill it.
+- Start a detached `sh` that sends SIGCONT after the cap whenever you stop a process, so nothing stays stopped.
+- Record each pressure step as a `reclaim` history record with `action`.
+- Keep `config.schema.json` and the README in step with `MACHINE_KEYS`.
+
+- Call `countGh()` on every new direct `gh` spawn path. Keep `job-meter.ts` free of imports.
+- Add a new periodic child command to `jobOfCommand` (`main.ts`) and `ob_cli::refresh::job_of`.
+- Call `markJobFailed()`/`ob_meter::mark_failed()` where a job exits 0 but keeps cached rows after an error.
+- Keep `ob-meter` at layer 0 (rustix only) and `ob-job` at layer 1.
+- Tag Rust job rows `impl: "rust"`.
+- Cover a new job row in `crates/ob/tests/job_rows.rs`.
+
+- Read process data only through `src/proc.ts` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
+- Attribute a process to the workspace whose `OVERBRIDGE_NAME` it set, not an inherited one. Never touch the multiplexer, its ancestors or the server.
+- Leave a workspace with no class in its top cache without a target.
+- Treat unreadable state as "leave orphans alone" in `reap`. Move a gone workspace's folder aside only when it holds no workspace, and stop its processes first.
+- Keep `ob-proc` free of `unsafe`; ask `/proc` or `ps` for liveness instead of signalling.
+- Keep `src/usage-file.ts` light; the top panel imports it.
+- Compare `ob-proc` output against the frozen `crates/ob-proc/tests/fixtures/golden.json` and edit that file only on purpose.
+
+- Run every periodic child, `gh` and `git` call through `bounded`/`watchdog`/`timeoutMs(kind)`.
+- Never add a spawn without a `timeout`, `bounded` or `watchdog` nearby; `test/bounded-spawns.test.ts` fails. Let its `ALLOWED` map shrink only (interactive and detached launchers).
+- Keep `bounded.ts` free of imports other than `job-meter.ts`.
+- Keep `config.schema.json` and the README's Time limits paragraph in step with `TIMEOUT_KEYS`.

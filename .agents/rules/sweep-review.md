@@ -1,0 +1,50 @@
+---
+paths:
+  - "crates/ob-sweep/**"
+  - "proto/fixtures/sweep/**"
+  - "src/merge-sweep.ts"
+  - "src/auto-remove.ts"
+  - "src/sweep-trigger.ts"
+  - "src/remove.ts"
+  - "src/reap.ts"
+  - "src/orphan.ts"
+  - "src/top.ts"
+  - "src/cleanup-log.ts"
+  - "src/review-*.ts"
+  - "crates/ob-work/src/review/**"
+  - "crates/ob-sweep/src/review.rs"
+  - "src/local-review*.ts"
+  - "crates/ob-work/src/audited.rs"
+  - "crates/ob-work/src/repo_unlock.rs"
+  - "crates/ob-work/src/scratch_tree.rs"
+  - "crates/ob-work/src/pr_thread/**"
+  - "src/history.ts"
+---
+
+- Keep the sweep rules pure over injected facts. Change a rule and `proto/fixtures/sweep/cases.json` together by hand. `crates/ob-sweep/tests/golden.rs` replays it.
+- Every removal path skips an orchestration tab (`isOrchestrationTab`), an iceboxed workspace, a review workspace and admin. Add the checks to any new path.
+- Keep a workspace whose agent is mid-turn with edits this turn. An agent that only watches or tidies up after the merge is reclaimed.
+- Mark a workspace `merged` only when its claimed PR and every other layer of its gh-stack merged. A layer with no PR, or an open or unreadable one, counts as unmerged.
+- Check that each HEAD is its PR head (`mergedClean`) before removing. A squash merge leaves no remote branch, so `hasUnpushed` cannot do it.
+- Remove through `beginRemoval`. Record the `CleanupCause` in `removing` and the outcome in `State.cleanups`.
+- Drop `TopCache.merged` and `prsOpen` once a claim moved, so no sweep acts on the PR a workspace was re-bound away from.
+- Treat a failed fact read as keep.
+- Never touch an orchestration tab, admin or parked workspace in the reaper.
+- Keep each sidebar card its own failure domain: guard each card build and report a throw per workspace.
+- Read state in panes with `tryReadState`. Writers keep `readState`, so a file `withState` cannot parse is never overwritten.
+
+- Post a review only from `src/review-post.ts` (or `review/post.rs`), with `gh` injected.
+- Keep `post|approve|toggle|dismiss` user-only in `BASH_RULES`. `GuardCtx.review` blocks `gh` writes.
+- Put any new posting path behind a confirm step.
+- Skip a review workspace (`WorkspaceState.review`) in the merge sweep, Cleanup and the watch.
+- Word a failed send in Rust. Never rerun TypeScript after a send, since it could post twice.
+- Write `review-held` files two-space JSON, 0600, atomic.
+- Replay review output from the goldens in `crates/ob-work/tests/golden/` and keep them in step with the Rust rule.
+
+- Give a new audited command an action in `AuditAction` (`src/history.ts`), a refusal test, and a line in the README and the workspace skill.
+- Split each audited command into a pure refusal and an I/O half over injected deps. Write the `AuditRecord`, refusals included.
+- Refuse an `OVERBRIDGE_NAME` that disagrees with the cwd's workspace (`bound_workspace`).
+- Take no path or id beyond what the command validates.
+- `repo unlock` derives the lock path from the worktree's `.git` file and never runs git. A git whose cwd is unreadable counts as a holder.
+- `pr reply|resolve` act on bot-opened threads of claimed PRs only, with `-f`, never `-F`.
+- Drop scratch trees (`dropScratchTrees`) before deleting a workspace folder.

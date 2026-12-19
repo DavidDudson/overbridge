@@ -1,0 +1,56 @@
+---
+paths:
+  - "crates/ob-gui/**"
+  - "crates/ob-gui-api/**"
+  - "crates/ob-gui-diff/**"
+  - "crates/ob-gui-diff-gpui/**"
+  - "crates/ob-terminal/**"
+  - "crates/ob-terminal-gpui/**"
+  - "deny.gui.toml"
+  - "tools/gui-bench*.ts"
+  - "crates/ob-gui-chat/**"
+  - "crates/ob-gui-views/**"
+  - "crates/ob-view/**"
+  - "crates/ob-proto/src/gui.rs"
+  - "proto/fixtures/gui/**"
+  - "proto/fixtures/gui-input/**"
+  - "test/gui-model.test.ts"
+  - "crates/obd/src/view_run.rs"
+  - "crates/ob-work/src/view.rs"
+---
+
+- Keep toolkit types out of `ob-gui-api`, `ob-gui-diff` and `ob-terminal`. Only `ob-gui` and the `*-gpui` crates name GPUI. A toolkit change must touch only the renderers.
+- Keep the `Pane` trait in `ob-gui-api`, so a pane crate never depends on `ob-gui`. A pane keeps state in toolkit-free types, builds `View` only in `view`, and never polls or runs a process.
+- Take colours from a `Theme` token, never a literal. A new token needs a name unique within the theme and must pass the WCAG floor tests (4.5:1 body, diff and terminal text; 3:1 secondary text, syntax, word marks, ANSI) on its surface.
+- Keep `crates/ob-gui-api/src/keys.rs` in step with `src/keys.ts`. A test reads the TS file and fails on any key or action difference, or on one key bound to two actions.
+- A GUI crate (`ob-gui`, `ob-terminal-gpui`, `ob-gui-diff-gpui`) links GPUI and builds apart from the workspace. A new one needs `--exclude` in the `rust-build`, `rs-test`, `rs-clippy`, `rs-doc` and `rs-deny` recipes in `justfile`, coverage by `gui-clippy`, `gui-test` and `gui-deny`, and an entry in the `[gui]` section of `arch/budget.toml`.
+- Put new GUI-only dependencies in the `[gui]` budget, not the core cap (core: 270 crates, 15 proc-macros). `ob-terminal` and `ob-gui-api` take no GPUI dependency.
+- Keep logic in no-window modules with the tests (`rows.rs`, `keys.rs`, `palette.rs`, `grid.rs`, `controller.rs`, `TopHost`). Keep the element builders (`pane.rs`, `view.rs`) thin.
+- Give the GUI no timer or idle poll. Redraw only on input, resize, a server event whose read changed what is shown, or an opt-in follow mode that defaults off. A hidden terminal pane must not send frames to the window.
+- Drive the terminal through `ptyd` sessions named `gui-<ws>-<kind>`, so a restarted GUI reattaches. Never type Enter for the user into the shell pane.
+- Write a bad theme file or env entry to stderr and fall back to the built-in theme. Never apply a theme half way.
+- Keep the diff pane free of processes and the clipboard. It returns an `Effect`; the shell runs `git apply` (stage, unstage, revert) in the repo folder the file came from, then reloads. Comments anchor by path, side and line text, never by row.
+- Run `just gui-bench` through `overbridge check` when you change startup, the frame path or idle behaviour. The head may not regress against the base beyond the noise floor in `tools/gui-bench-lib.ts`; idle renders are capped at 30.
+- The `rust / gui`, `gui-bench` and `gui / nix` jobs run only when `.github/scripts/changes.sh` reports `gui`. Add a new GUI path to that script. `gui-bench` and `gui / nix` are not in `ci-ok`.
+- Keep the `ob-terminal` frame decoder tolerant: skip unknown tags, reject lengths over `max_payload`. Raise `ClientConfig.max_frame_bytes` together with `pty.scrollback-kib`.
+- Keep `Notice::Clipboard` copy-only: a program must never read the clipboard.
+
+- Keep these crates toolkit-free: nothing reads a transcript, socket or clock. The shell injects the transport (`Fetch`) and calls in; panes draw `ViewLine`s with `ob_gui_api::Token`.
+- A pane carries out nothing itself. It queues an intent (`take_intent`, `take_target`, `take_reply`, `take_diff`, `take_copy`) for the shell to run.
+- A view reads `GET /view/<path>` and re-reads it only on an `event: changed` frame, never on a timer. Refuse a workspace name containing `/` in a `ViewKey` or refresh path.
+- Strip control bytes from any text an agent or server wrote before it becomes a `ViewLine`.
+- `confirm` of a request decision refuses under an agent, when nothing was picked, and when the request is gone, decided, expired or has another digest than the one shown.
+- Keep `stage_of` in step with `stageOf` in `src/pr-stage.ts`.
+- Keep `Card` edits in step with `patchText` in `src/edit-patches.ts`.
+- Add a tunable to `GuiViewsSection` or the `gui-chat` section (root `config.yml` only), the schema, the example file and the README.
+- `gui-chat.enabled` stays off by default.
+- Keep each crate's example bench under the 16.7 ms frame (`cargo run --release -p <crate> --example bench`).
+- `ob-gui-views` depends on `ob-proto`, `ob-gui-api`, `ob-section`, `ob-units` and the workspace `serde`, `serde_json`, `schemars`, `thiserror` only.
+
+- Keep `ob-view` builders pure functions over slim serde input types. Put file and process reads in `read.rs` and `caches.rs` with the clock and pid probe injected.
+- Add a model or field in `ob_proto::gui` and the fixtures first, then `ob-view`. Each output `proto/fixtures/gui/<schema>.<case>.json` needs an input `proto/fixtures/gui-input/<schema>.<case>.json`. `crates/ob-view/tests/golden.rs` and `test/gui-model.test.ts` fail on a stale pair.
+- Read maps whose key order the output keeps (`state.json` workspaces and claims, the top cache buttons) as `Ordered`, never a sorted map. Read agent files without a catch-all field, since serde buffers the whole object.
+- Treat a missing or misshapen cache file as empty and drop unreadable rows. Never fail a view for one bad row.
+- Keep the requests view user-only. Never add `request ls|show|approve|deny|grants|revoke` to the tool tables; `tests/golden.rs` fails if you do.
+- Attach a `StateCard` only from the reader. A golden input with no card yields the card-free model. Do not bump `SCHEMA_VERSION` for an optional field.
+- Answer `GET /view/*` in obd. The `ob view` command prints one JSON line on stdout; a failure prints `overbridge: no view <path>` or `no workspace <ws>` on stderr with exit 1.
