@@ -111,7 +111,7 @@ impl Core {
         Self {
             id,
             pid,
-            events: Events::default(),
+            events: Events::from_clock(),
             upstream,
             prlist: OnceLock::new(),
             silence: OnceLock::new(),

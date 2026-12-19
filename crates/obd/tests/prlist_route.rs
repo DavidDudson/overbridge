@@ -206,10 +206,11 @@ impl Rig {
         let service = PrListService::new(deps);
         core.set_silence(SilenceHandle::new(service.clone()));
         core.set_prlist(PrListHandle::new(service));
-        let mut events = core.events().subscribe(Duration::from_secs(3600));
-        // the hello and connected frames
+        let mut events = core.events().subscribe(Duration::from_secs(3600), None);
+        // the hello, connected and snapshot frames
         events.next().await.ok_or("no hello frame")?;
         events.next().await.ok_or("no connected frame")?;
+        events.next().await.ok_or("no snapshot frame")?;
         let task = tokio::spawn(daemon.run(std::future::pending()));
         Ok(Self {
             dir,

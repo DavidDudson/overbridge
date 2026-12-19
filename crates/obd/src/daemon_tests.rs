@@ -460,7 +460,8 @@ async fn events_stream_a_published_key_to_subscribers() {
         let count = sub.read(&mut buf).await.unwrap();
         seen.push_str(&String::from_utf8_lossy(buf.get(..count).unwrap()));
     }
-    assert!(seen.contains(r#"data: {"key":"top:w1"}"#), "{seen}");
+    assert!(seen.contains(r#"data: {"key":"top:w1","seq":"#), "{seen}");
+    assert!(seen.contains("\nid: "), "{seen}");
 
     let (_, status_body) = call(&item.sock(), "GET", "/status", "", "").await;
     assert!(status_body.contains(r#""subscribers":1"#), "{status_body}");
@@ -500,7 +501,7 @@ async fn exit_ends_event_streams_and_asks_the_upstream_to_go() {
     .unwrap();
     let entry = start(&item, true).unwrap();
     let core = entry.core();
-    let stream = core.events().subscribe(HEARTBEAT);
+    let stream = core.events().subscribe(HEARTBEAT, None);
     entry.run(std::future::ready(())).await;
 
     assert_eq!(core.events().count(), 0);
