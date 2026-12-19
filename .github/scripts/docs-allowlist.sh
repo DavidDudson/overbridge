@@ -16,11 +16,9 @@ docs/stats-export.sample.jsonl
 '
 banned='(^|[/_.-])(adr|adrs|decisions?|spikes?|architecture|migrat[a-z]*|rfcs?|design-notes?)([/_.-]|$)'
 
-legacy="${DOCS_LEGACY:-$(dirname "$0")/docs-legacy.txt}"
 status=0
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  if [ -f "$legacy" ] && grep -qxF "$f" "$legacy"; then continue; fi
   if printf '%s\n' "$f" | grep -qiE "$banned"; then
     echo "$f: decision, spike, architecture and migration notes are not kept in docs/; use a GitHub issue or an .agents/rules file" >&2
     status=1

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ChatEvent",
-  "description": "One event of a chat session, host to GUI. The host (an Agent SDK sidecar or a Rust driver of `claude -p --output-format stream-json`) maps Claude Code's stream-json to these; the GUI reads only these. See docs/spikes/592-agent-sdk-sidecar.md.",
+  "description": "One event of a chat session, host to GUI. The host (an Agent SDK sidecar or a Rust driver of `claude -p --output-format stream-json`) maps Claude Code's stream-json to these; the GUI reads only these.",
   "oneOf": [
     {
       "type": "object",

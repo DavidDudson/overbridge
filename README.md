@@ -711,10 +711,6 @@ past it. The patterns read the command without its data (`crates/ob-shellview`):
 commands or paths, and a relative path resolves after the `cd` before it. A heredoc fed to a shell, one with no
 terminator and a command substitution inside a message stay visible. gh aliases (`gh co`) and custom `gh stack alias` names are not recognised.
 
-## Upgrading to 2.0
-
-2.0 removed every pre-rename name and every migration path. [docs/MIGRATING-2.0.md](docs/MIGRATING-2.0.md) lists each removed name and what replaces it.
-
 ## overbridge.yml
 
 Per-repo rules live in `overbridge.yml` at the repo root. A missing file means defaults, and the
@@ -1949,7 +1945,7 @@ sidebar's existing redraw rate (once a second on the focused tab, slower on hidd
 frames that changed. `off` keeps the glyph still. The setting is read when the pane starts; a bad value shows in the footer
 and the glyph stays still.
 
-`overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`); see [docs/gui](docs/gui/README.md) for its keys, theme and budgets, and [the cutover](docs/gui/cutover.md) for when it becomes the default (`[gui] default`). It is off until you turn it on, and tmux
+`overbridge gui` opens the native window (`ob-gui`, from PATH or `OVERBRIDGE_GUI_BIN`); set `[gui] default` to make it the default. It is off until you turn it on, and tmux
 stays the default interface:
 
 ```toml

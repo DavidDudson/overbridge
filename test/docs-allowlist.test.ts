@@ -13,7 +13,7 @@ function run(files: string[]) {
     writeFileSync(join(root, f), "x\n");
   }
 
-  const p = Bun.spawnSync(["bash", SCRIPT, root], { env: { ...process.env, DOCS_LEGACY: "/dev/null" } });
+  const p = Bun.spawnSync(["bash", SCRIPT, root]);
 
   return { code: p.exitCode, err: p.stderr.toString() };
 }
