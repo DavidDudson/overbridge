@@ -59,9 +59,9 @@ const PANES: [PaneTable; 10] = [
     ("worklist", "Tickets · frozen", FROZEN),
 ];
 
-/// The panes the orchestration layout opens a tab for.
 /// Panes whose first group is a main group (the rest are sub-views).
 const MAIN_PANES: usize = 6;
+/// The panes the orchestration layout opens a tab for.
 const KNOWN_PANES: [&str; 6] = ["worklist", "prs", "requests", "local-review-pane", "perf", "explore"];
 
 /// What the root config's `bindings` add: entries after a pane's main group (by pane), and the sidebar's own group.

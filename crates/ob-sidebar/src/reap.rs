@@ -60,7 +60,7 @@ pub struct Reaped {
 /// What the last look at an ended workspace found, trusted for the recheck time.
 #[derive(Debug, Clone, PartialEq)]
 enum Memo {
-    Clean { at_ms: f64, clean: bool },
+    Git { at_ms: f64, clean: bool },
     Fault { at_ms: f64, fault: String },
 }
 
@@ -78,7 +78,7 @@ pub struct Reaper {
 
 impl Reaper {
     fn is_clean(&mut self, host: &impl ReapHost, ws: &str, now: f64) -> Result<bool, HostError> {
-        if let Some(Memo::Clean { at_ms, clean }) = self.memos.get(ws)
+        if let Some(Memo::Git { at_ms, clean }) = self.memos.get(ws)
             && now - at_ms < GIT_RECHECK_MS
         {
             return Ok(*clean);
@@ -86,7 +86,7 @@ impl Reaper {
 
         let clean = host.git_clean(ws)?;
 
-        self.memos.insert(ws.to_owned(), Memo::Clean { at_ms: now, clean });
+        self.memos.insert(ws.to_owned(), Memo::Git { at_ms: now, clean });
 
         Ok(clean)
     }
