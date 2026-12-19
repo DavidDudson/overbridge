@@ -107,6 +107,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
+    use super::super::category::Category;
     use super::*;
 
     fn editor(kind: Kind, cmd: &[&str]) -> Editor {
@@ -152,5 +153,63 @@ mod tests {
             Vec::<Vec<String>>::new(),
             "nothing to run"
         );
+    }
+
+    fn turn(files: &[(&str, &str, u64)]) -> TurnEntry {
+        TurnEntry {
+            at: 0,
+            ended_at: None,
+            running: false,
+            prompt: String::new(),
+            duration_ms: 0,
+            calls: 0,
+            tools: Vec::new(),
+            checks: 0,
+            failed_checks: 0,
+            category: Category::Other,
+            labels: Vec::new(),
+            tokens: None,
+            output: None,
+            files: files
+                .iter()
+                .map(|(repo, path, added)| TurnFile {
+                    repo: (*repo).to_owned(),
+                    path: (*path).to_owned(),
+                    added: *added,
+                    deleted: 0,
+                })
+                .collect(),
+            added: 0,
+            deleted: 0,
+            repo: None,
+            repos: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_folder_is_the_dominant_repo_else_the_workspace() {
+        let ws = Path::new("/w");
+        let mostly = turn(&[("app", "a.rs", 9), ("app", "b.rs", 8), ("lib", "c.rs", 1)]);
+        let split = turn(&[("app", "a.rs", 5), ("lib", "c.rs", 5)]);
+
+        assert_eq!(
+            folder_for(&mostly, ws),
+            (PathBuf::from("/w/app"), Some("app".to_owned())),
+            "dominant repo"
+        );
+        assert_eq!(folder_for(&split, ws), (PathBuf::from("/w"), None), "even split");
+    }
+
+    #[test]
+    fn landing_prefers_the_picked_file_then_the_biggest_in_the_repo() {
+        let entry = turn(&[("app", "gone.rs", 9), ("lib", "x.rs", 7), ("app", "kept.rs", 3)]);
+        let exists = |file: &TurnFile| file.path != "gone.rs";
+        let path = |found: Option<&TurnFile>| found.map(|file| file.path.clone());
+        let picked = entry.files.get(2);
+
+        assert_eq!(path(landing_for(&entry, Some("app"), picked, &exists)), Some("kept.rs".to_owned()), "picked");
+        assert_eq!(path(landing_for(&entry, Some("app"), entry.files.first(), &exists)), Some("kept.rs".to_owned()), "picked is gone");
+        assert_eq!(path(landing_for(&entry, Some("lib"), None, &exists)), Some("x.rs".to_owned()), "repo filter");
+        assert_eq!(path(landing_for(&entry, None, None, &exists)), Some("x.rs".to_owned()), "any repo");
     }
 }
