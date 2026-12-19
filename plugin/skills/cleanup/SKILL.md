@@ -90,7 +90,7 @@ the next scan.
 
 ## 5. Finish
 
-Run `overbridge cleanup` again and report what was removed, what `overbridge rm` refused and why, and what still waits on the user.
+Run `overbridge branches prune --dry-run`, report what it would delete and what it keeps for unpushed work, then run `overbridge branches prune` for the safe ones (it never touches a claimed branch or unpushed work). Then run `overbridge cleanup` again and report what was removed, what `overbridge rm` refused and why, and what still waits on the user.
 
 ## Rules
 
