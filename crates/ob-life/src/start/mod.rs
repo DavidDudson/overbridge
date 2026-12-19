@@ -25,7 +25,7 @@ use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
 use crate::layout::tab_spec;
-use crate::new::{check_agent, create_workspace, valid_name};
+use crate::new::{already_exists, check_agent, create_workspace, valid_name};
 use crate::opening::{Opening, log, require_tab, verify_agent};
 use crate::progress_facts::clear_local_facts;
 use crate::rm::{RemoveIo, remove_workspace};
@@ -255,9 +255,28 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
         zero_comments,
         layers,
     } = *at;
-    let existing = read_state_value(ctx)?
+    let mut existing = read_state_value(ctx)?
         .as_ref()
         .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned());
+
+    if existing.is_none()
+        && let Err(fault) = create_workspace(ctx, name, &[repo.to_owned()], agent, zero_comments)
+    {
+        // a start that lost the race to create it joins the winner's workspace
+        let lost = matches!(&fault, Failure::Message(text) if *text == already_exists(name));
+
+        if !lost {
+            return Err(fault);
+        }
+        existing = read_state_value(ctx)?
+            .as_ref()
+            .and_then(|state| state.get("workspaces")?.get(name)?.as_object().cloned());
+
+        if existing.is_none() {
+            // the name is taken by a folder no workspace owns: that is not a workspace to join
+            return Err(fault);
+        }
+    }
 
     if let Some(held) = existing {
         log(ctx, &format!("{name} already exists"));
@@ -285,8 +304,6 @@ fn open_workspace(ctx: &mut Ctx<'_>, at: &Opened<'_>) -> Result<(), Failure> {
 
         return Ok(());
     }
-    create_workspace(ctx, name, &[repo.to_owned()], agent, zero_comments)?;
-
     let claimed = checkout(
         ctx,
         (name, repo),
