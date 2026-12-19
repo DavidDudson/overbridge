@@ -4,8 +4,7 @@
 //! composed from the pieces of this crate and `ob-checkq`. Output text is the TypeScript text.
 //!
 //! What native code does not judge is [`Exit::Fallback`], decided before anything is printed or run: the caller then runs the
-//! TypeScript CLI with the same arguments. Those are the agent wake and holder logic (`CLAUDECODE`, `OVERBRIDGE_CHECK_HOLD`),
-//! every flag `args::parse` leaves to TypeScript, and a repo whose priority rules need a work item's facts.
+//! TypeScript CLI with the same arguments. Those are every flag `args::parse` leaves to TypeScript, and a repo whose priority rules need a work item's facts.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -21,6 +20,7 @@ use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::config::CheckqSection;
 use ob_checkq::estimate::{read_estimates, record_run_time, recorded_for};
 use ob_checkq::gate::{self, skips_queue};
+use ob_checkq::hold::Stamped;
 use ob_checkq::pass::{
     Entry, Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on,
     read_failures, read_passes, reads_a_ref, record_failure, record_success, ref_stamp,
@@ -38,6 +38,7 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
+mod agent;
 mod modes;
 mod nested;
 mod session;
@@ -67,8 +68,7 @@ const HELD_ENV: &str = "OVERBRIDGE_CHECK_HELD";
 /// Set to capture a run's output as if stdout and stderr were pipes. The tests set it: a nix build
 /// runs its builder on a pty, which would otherwise switch capture, and the failure replay, off.
 const CAPTURE_ENV: &str = "OVERBRIDGE_CHECK_CAPTURE";
-/// Set by the TypeScript holder that detaches a check for an agent.
-pub(super) const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
+pub(super) use ob_checkq::hold::HOLD_ENV;
 /// The exit code of a check that never got its turn.
 const GAVE_UP: i32 = 75;
 /// How often the wait looks for a stop signal while it sleeps.
@@ -716,6 +716,12 @@ struct Ctx<'a> {
     reuse: bool,
     /// Where the command's stdout goes instead of ours.
     stdout_file: Option<&'a Path>,
+    /// Set in a detached holder: the stamp it waits for and when it was queued.
+    hold: Option<&'a Stamped>,
+    /// How long the wait for the turn lasts: an agent's is shorter.
+    wait_seconds: u64,
+    /// The stamp of the worktree now.
+    current: &'a dyn Fn() -> Option<String>,
 }
 
 const fn has_view(pred: &Parsed) -> bool {
@@ -875,9 +881,6 @@ fn run_plain(
     vars: &dyn Fn(&str) -> Option<String>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    if set(vars, "CLAUDECODE") || set(vars, HOLD_ENV) {
-        return Exit::Fallback;
-    }
     let located = match args::locate(env, parsed) {
         Ok(lhs_line) => lhs_line,
         Err(stop) => return stopped(log, stop),
@@ -946,6 +949,18 @@ fn finish(
     }
     let view = has_view(parsed);
     let reuse = stamp.is_some() && output_is_piped(vars);
+    let current = || stamper.current();
+    let wake = agent::plan_of(env, vars, stamp.as_deref(), stdout_file.is_some(), &current);
+
+    let site = agent::Site {
+        meta: &meta,
+        plan,
+        pass_dir: &pass_dir,
+    };
+
+    if let Some(code) = joined(site, &wake, &content, log) {
+        return Ok(code);
+    }
     let ctx = Ctx {
         meta: &meta,
         plan,
@@ -953,6 +968,9 @@ fn finish(
         parsed,
         reuse,
         stdout_file,
+        hold: wake.hold.as_ref(),
+        wait_seconds: wake.wait_seconds(plan),
+        current: &current,
     };
     let started = system_clock_ms();
     let outcome = if set(vars, HELD_ENV) {
@@ -961,12 +979,29 @@ fn finish(
         queued(&ctx, log)?
     };
     let code = outcome.code;
+    let cause = agent::Detach {
+        parsed,
+        started_ms: started,
+        to_file: stdout_file.is_some(),
+    };
+
+    if code == GAVE_UP && agent::detach(site, &wake, &cause, vars, log) {
+        return Ok(code);
+    }
     let after = stamp.as_deref().and_then(|_| stamper.current());
 
     if let Some(st) = stamp.as_deref() {
         record_outcome(&stored, st, after.as_deref(), &outcome);
     }
 
+    if let Some(hold) = &wake.hold {
+        let failure = stamp
+            .as_deref()
+            .filter(|_| code != 0 && outcome.tail.is_empty())
+            .and_then(|st| stored_failure(&stored, st));
+
+        agent::settle_run(site, hold, code, &outcome.tail, failure);
+    }
     if view {
         let elapsed_ms = system_clock_ms().saturating_sub(started);
 
@@ -982,6 +1017,44 @@ fn finish(
     }
 
     Ok(code)
+}
+
+/// The exit code of a detached run of this check that this call joined or woke on, when there is one.
+fn joined(
+    site: agent::Site<'_>,
+    wake: &agent::Agent,
+    content: &Content<'_>,
+    log: &mut dyn FnMut(&str),
+) -> Option<i32> {
+    match agent::before_queueing(site, wake, log) {
+        agent::Joined::Queue => None,
+        agent::Joined::Done(code) => Some(code),
+        agent::Joined::Replay { since_ms } => {
+            replay(site.meta, site.plan, content, ms_f64(since_ms), log)
+                .or_else(|| agent::joined_without_result(wake, site.plan, log))
+        }
+    }
+}
+
+/// The tail of the failure stored for this stamp, which a holder reports when its output kept none.
+fn stored_failure(stored: &Stored<'_>, stamp: &str) -> Option<String> {
+    let entry = Entry {
+        repo: &stored.plan.target.repo,
+        command: &stored.plan.command,
+        dir: stored.pass_dir,
+    };
+    let pass = Pass {
+        tree: stamp.to_owned(),
+        at_ms: ms_f64(system_clock_ms()),
+    };
+
+    failed_on(
+        &read_failures(stored.meta),
+        entry,
+        &pass,
+        &stored.plan.checkq.cache,
+    )
+    .map(|found| found.tail.clone())
 }
 
 /// Whether the config lets a check that reads refs reuse a pass (on unless configured off).

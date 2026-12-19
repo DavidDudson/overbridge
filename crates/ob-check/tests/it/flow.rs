@@ -259,17 +259,6 @@ fn a_waiter_gives_up_with_75_after_wait_seconds() {
     assert_eq!(file.history().last().unwrap()["exit"], 75);
 }
 
-#[rstest]
-#[case("CLAUDECODE")]
-#[case("OVERBRIDGE_CHECK_HOLD")]
-fn the_agent_wake_logic_is_left_to_typescript(#[case] var: &str) {
-    let file = Fixture::new("").with_var(var, "1");
-    let res = file.check(&["--", "true"]);
-
-    assert_eq!(res.exit, Exit::Fallback);
-    assert_eq!(res.log.len(), 0);
-}
-
 #[test]
 fn graph_build_runs_each_project_once_dependencies_first() {
     use std::os::unix::fs::PermissionsExt as _;
