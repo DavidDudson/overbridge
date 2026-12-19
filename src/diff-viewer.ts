@@ -325,7 +325,7 @@ export function plainCols(s: string, from: number, to: number): string {
 }
 
 /** `cols` moved left by `offset` screen columns (the list column), so it indexes the right column's own text. */
-export function shiftCols(cols: readonly [number, number], offset: number): [number, number] {
+function shiftCols(cols: readonly [number, number], offset: number): [number, number] {
   return [Math.max(0, cols[0] - offset), cols[1] - offset];
 }
 
@@ -452,7 +452,7 @@ export interface StepResult {
 }
 
 /** Moves the diff to where file `sel` starts and leaves the summary. */
-export function jump(state: ViewerState, ctx: ViewerContext, sel: number): ViewerState {
+function jump(state: ViewerState, ctx: ViewerContext, sel: number): ViewerState {
   const at = Math.max(0, Math.min(sel, ctx.starts.length - 1));
 
   return {
@@ -547,7 +547,3 @@ export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext)
 
   return stepKey(state, input.key, ctx);
 }
-
-/** The keys the footer lists. */
-export const footer = (view: DiffView, summary: boolean, pane = false) =>
-  ` ↑↓ file  j/k wheel scroll  v ${view.mode === "focused" ? "full" : "focused"}  s ${summary ? "diff" : "summary"}  c ${view.relaxed ? "tight" : "relaxed"}  t ${view.scope === "turn" ? "branch" : "turn"}  [ ] recent  r refresh  q ${pane ? "refresh" : "close"}`;

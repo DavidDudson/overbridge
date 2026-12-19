@@ -27,6 +27,7 @@ mod diff_git;
 mod diff_open;
 mod diff_overlay;
 mod diff_panel;
+mod diff_render;
 mod diff_show;
 mod diff_toggle;
 mod diff_ws;
@@ -78,7 +79,6 @@ pub const ROUTES: &[&[&str]] = &[
     &["diff", "focus"],
     &["diff", "open"],
     &["diff", "panel"],
-    &["diff", "--toggle"],
     &["diff", "pane"],
     &["diff", "viewer"],
     &["widths"],
@@ -205,7 +205,6 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             decorators::run(env, &decorators_run::Host::system(), rest, io)
         }
         ["diff", "focus", rest @ ..] => diff::run(env, &diff_overlay::Tmux, rest, io),
-        ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest, io),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => {
             diff_panel::run(env, &diff_panel::Tmux, &diff_overlay::Tmux, rest, io)
@@ -216,7 +215,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", "viewer", rest @ ..] => {
             viewer::run(env, &diff_git::Proc, viewer::Mode::Viewer, rest, io)
         }
-        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
+        ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, &diff_overlay::Tmux, rest, io),
         ["turns", rest @ ..] => turns::host::run(env, rest, io),
         ["widths", ..] => widths::run(&|name| std::env::var(name).ok()),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
@@ -320,6 +319,7 @@ mod tests {
                 "lsp",
                 "ship",
                 "ci",
+                "diff",
                 "review",
                 "artifacts",
             ]

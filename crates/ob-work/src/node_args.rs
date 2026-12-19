@@ -32,6 +32,20 @@ fn unknown(shown: &str) -> ArgError {
     ))
 }
 
+/// The word that follows a value option; Bun refuses one that looks like an option, as `--keep=-x` is how one is given.
+fn next_value<'a>(name: &str, next: Option<&'a str>) -> Result<&'a str, ArgError> {
+    let word =
+        next.ok_or_else(|| ArgError(format!("Option '--{name} <value>' argument missing")))?;
+
+    if word.len() > 1 && word.starts_with('-') {
+        return Err(ArgError(format!(
+            "Option '--{name}' argument is ambiguous.\nDid you forget to specify the option argument for '--{name}'?\nTo specify an option argument starting with a dash use '--{name}=-XYZ'."
+        )));
+    }
+
+    Ok(word)
+}
+
 /// The words after the command parsed against `spec`; the error text is what TypeScript prints after `overbridge: `.
 pub(crate) fn parse(args: &[&str], flags: &[&str], values: &[&str]) -> Result<Parsed, ArgError> {
     let mut found = Parsed::default();
@@ -53,9 +67,10 @@ pub(crate) fn parse(args: &[&str], flags: &[&str], values: &[&str]) -> Result<Pa
             .split_once('=')
             .map_or((long, None), |(name, value)| (name, Some(value)));
         if values.contains(&name) {
-            let value = inline
-                .or_else(|| words.next())
-                .ok_or_else(|| ArgError(format!("Option '--{name} <value>' argument missing")))?;
+            let value = match inline {
+                Some(value) => value,
+                None => next_value(name, words.next())?,
+            };
 
             found.given.insert(name.to_owned(), value.to_owned());
             continue;
@@ -90,6 +105,7 @@ mod tests {
     #[case(&["-xy"], "Unknown option '-x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-x\"")]
     #[case(&["--web=1"], "Option '--web' does not take an argument")]
     #[case(&["--ws"], "Option '--ws <value>' argument missing")]
+    #[case(&["--ws", "-x"], "Option '--ws' argument is ambiguous.\nDid you forget to specify the option argument for '--ws'?\nTo specify an option argument starting with a dash use '--ws=-XYZ'.")]
     fn a_bad_option_is_worded_as_node_words_it(#[case] args: &[&str], #[case] want: &str) {
         assert_eq!(parse(args, SPEC, VALUES), Err(ArgError(want.to_owned())));
     }

@@ -3,7 +3,6 @@ import { DEFAULT_VIEW } from "../src/diff-view";
 import type { Selection } from "../src/diff-viewer";
 import { copySequence } from "../src/term";
 import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, paintSelection, plainCols, selectedCols, selectedText, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
-import { buildDoc, visibleFiles, type LoadedFile } from "../src/diff-viewer-data";
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
 
 const strip = (s: string) => Bun.stripANSI(s);
@@ -54,40 +53,6 @@ describe("layout", () => {
 
     expect(rows).toEqual(["-a long r…", "+  x      "]);
   });
-
-  test("focused mode drops files whose changes are all hidden; full keeps them", () => {
-    const diff = [
-      "diff --git a/f.ts b/f.ts", "--- a/f.ts", "+++ b/f.ts", "@@ -1,3 +1,3 @@", " keep", "-const old = 1;", "+const renamed = 2;", " tail",
-      "diff --git a/bun.lock b/bun.lock", "--- a/bun.lock", "+++ b/bun.lock", "@@ -1,1 +1,1 @@", "-a", "+b", "",
-    ].join("\n");
-
-    const loaded: LoadedFile[] = analyze(parseDiff(diff), { generated: ["bun.lock"] }).map((f) => ({ file: f, target: { repo: "r", dir: "/nowhere", base: "HEAD" }, settings: { generated: [], context: 1, relaxedContext: 3 }, findings: [], ignoreComments: false, entry: file(f.path) }));
-
-    expect(visibleFiles(loaded, DEFAULT_VIEW).map((f) => f.file.path)).toEqual(["f.ts"]);
-    expect(visibleFiles(loaded, { ...DEFAULT_VIEW, mode: "full" }).map((f) => f.file.path)).toEqual(["f.ts", "bun.lock"]);
-  });
-
-  test("buildDoc lays the focused diff out inline for the pane and side by side for the overlay", () => {
-    const diff = ["diff --git a/f.ts b/f.ts", "--- a/f.ts", "+++ b/f.ts", "@@ -1,3 +1,3 @@", " keep", "-const old = 1;", "+const renamed = 2;", " tail", ""].join("\n");
-
-    const loaded = analyze(parseDiff(diff)).map((f) => ({
-      file: f,
-      target: { repo: "r", dir: "/nowhere", base: "HEAD" },
-      settings: { generated: [], context: 1, relaxedContext: 3 },
-      entry: file(f.path),
-      findings: [],
-      ignoreComments: false,
-    }));
-
-    const inline = buildDoc(loaded, DEFAULT_VIEW, 40, ViewerLayout.Inline).lines.map((l) => strip(l).trimEnd());
-    const split = buildDoc(loaded, DEFAULT_VIEW, 40, ViewerLayout.Split).lines.map(strip);
-
-    expect(inline).toContain("-const old = 1;");
-    expect(inline).toContain("+const renamed = 2;");
-    expect(inline.some((l) => l.includes("│"))).toBe(false);
-    expect(split.some((l) => l.includes("const old = 1;") && l.includes("│") && l.includes("const renamed = 2;"))).toBe(true);
-  });
-
 });
 
 describe("row rendering", () => {

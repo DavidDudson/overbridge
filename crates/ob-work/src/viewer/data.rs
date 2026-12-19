@@ -11,10 +11,10 @@ use ob_diff::{
 use ob_turn::diffcache::MIN_CONTEXT;
 use ob_turn::ring;
 use ob_turn::snapshot::read_start;
-use serde_json::Value;
 
 use crate::diff_git::DiffGit;
-use crate::diff_show::{Settings, branch_base, facts_of, read_raw, repos_of, settings_in};
+use crate::diff_render::{Place, Render, ignores_comments, pick_tool, render_repo};
+use crate::diff_show::{Settings, branch_base, facts_of, read_raw, repos_of, settings_for};
 
 use super::marks::{self, Mark};
 use super::rows::{inline_rows, pair_rows};
@@ -42,7 +42,7 @@ impl Deps<'_> {
     }
 
     fn settings(&self, dir: &Path, repo: &str) -> Settings {
-        settings_in(self.layers, dir, repo).unwrap_or_else(Settings::defaults)
+        settings_for(self.env, self.layers, dir, repo)
     }
 }
 
@@ -175,39 +175,6 @@ pub(super) fn empty_message(deps: &Deps<'_>, view: &DiffView) -> String {
     }
 }
 
-/// Whether a comment proposal is waiting for the user: the review shows comments, so the diff must too.
-fn proposing_comments(meta: &Path, ws: &str) -> bool {
-    let Some(Value::Object(batch)) =
-        std::fs::read_to_string(meta.join("propose").join(format!("{ws}.json")))
-            .ok()
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-    else {
-        return false;
-    };
-
-    batch.get("v") == Some(&Value::from(1))
-        && batch
-            .get("proposals")
-            .and_then(Value::as_array)
-            .is_some_and(|list| {
-                list.iter().any(|proposal| {
-                    proposal.get("kind").and_then(Value::as_str) == Some("comments")
-                        && matches!(
-                            proposal.get("status").and_then(Value::as_str),
-                            Some("pending" | "changed")
-                        )
-                })
-            })
-}
-
-/// Whether the full diffs leave comment-only changes out: zero-comments mode, unless a comment is up for review.
-pub(super) fn ignores_comments(meta: &Path, ws: &str) -> bool {
-    meta.join("agent")
-        .join(format!("{ws}.zero-comments"))
-        .exists()
-        && !proposing_comments(meta, ws)
-}
-
 /// The file of a diff as the viewer lists it.
 pub(super) fn viewer_file(file: &AnalyzedFile, label: &str, marks: &[Mark]) -> ViewerFile {
     let (added, removed) = count_changed_lines(changes(file));
@@ -322,108 +289,6 @@ pub(super) struct Doc {
     pub(super) starts: Vec<usize>,
 }
 
-/// difftastic's side-by-side layout needs at least this many columns; narrower views get its inline display.
-const DIFFT_SIDE_BY_SIDE_MIN_COLUMNS: usize = 100;
-
-/// The most a full-mode render may take.
-const RENDER_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tool {
-    Difft,
-    Delta,
-    Git,
-}
-
-/// What a full-mode render is told: the width and layout, the files, and the options difftastic gets.
-struct Render<'a> {
-    columns: usize,
-    side_by_side: bool,
-    paths: &'a [String],
-    context: u32,
-    ignore_comments: bool,
-}
-
-fn diff_args(head: &[&str], base: &str, target: Option<&str>, paths: &[String]) -> Vec<String> {
-    let mut args: Vec<String> = head.iter().map(|arg| (*arg).to_owned()).collect();
-
-    args.push(base.to_owned());
-    args.extend(target.map(str::to_owned));
-
-    if !paths.is_empty() {
-        args.push("--".to_owned());
-        args.extend(paths.iter().cloned());
-    }
-
-    args
-}
-
-/// One repo's diff of `base` against `target` (the worktree when none) in the full mode; empty when nothing changed.
-fn render_repo(deps: &Deps<'_>, at: &Target, tool: Tool, render: &Render<'_>) -> String {
-    let (base, target) = (at.base.as_str(), at.against.as_deref());
-
-    if tool == Tool::Difft {
-        let args = diff_args(
-            &["-c", "diff.external=difft", "diff", "--ext-diff"],
-            base,
-            target,
-            render.paths,
-        );
-        let width = render.columns.to_string();
-        let context = render.context.to_string();
-        let display = if render.side_by_side && render.columns >= DIFFT_SIDE_BY_SIDE_MIN_COLUMNS {
-            "side-by-side-show-both"
-        } else {
-            "inline"
-        };
-        let mut env = vec![
-            ("DFT_COLOR", "always"),
-            ("DFT_WIDTH", width.as_str()),
-            ("DFT_DISPLAY", display),
-            ("DFT_CONTEXT", context.as_str()),
-        ];
-
-        if render.ignore_comments {
-            env.push(("DFT_IGNORE_COMMENTS", "true"));
-        }
-
-        if let Some(text) = deps.git.raw(&at.dir, &args, &env, RENDER_LIMIT) {
-            return text;
-        }
-
-        // difft missing or crashed: an empty result would read as no changes, so show the plain diff instead
-        return render_repo(
-            deps,
-            at,
-            if deps.git.has_delta() {
-                Tool::Delta
-            } else {
-                Tool::Git
-            },
-            render,
-        );
-    }
-    let args = diff_args(
-        &["diff", "-w", "--color=always"],
-        base,
-        target,
-        render.paths,
-    );
-    let raw = deps
-        .git
-        .raw(&at.dir, &args, &[], RENDER_LIMIT)
-        .unwrap_or_default();
-
-    if raw.is_empty() || tool == Tool::Git {
-        return raw;
-    }
-
-    // delta rejecting a flag (its options differ between versions) must not read as no changes
-    deps.git
-        .pipe_delta(&at.dir, &raw, render.columns, render.side_by_side)
-        .unwrap_or(raw)
-}
-
 /// Below this many columns the two cells and the divider of a split row cannot all show, so the inline rows are used.
 const MIN_SPLIT_WIDTH: usize = 5;
 
@@ -438,13 +303,7 @@ pub(super) fn build_doc(
     layout: Layout,
 ) -> Doc {
     let split = layout == Layout::Split;
-    let tool = if deps.git.difft() {
-        Tool::Difft
-    } else if deps.git.has_delta() {
-        Tool::Delta
-    } else {
-        Tool::Git
-    };
+    let tool = pick_tool(deps.git);
     let mut doc = Doc::default();
 
     for loaded in files {
@@ -472,14 +331,19 @@ pub(super) fn build_doc(
                 columns: width,
                 side_by_side: split,
                 paths: &paths,
-                context: if view.relaxed {
+                context: Some(if view.relaxed {
                     loaded.settings.relaxed
                 } else {
                     loaded.settings.context
-                },
+                }),
                 ignore_comments: loaded.ignore_comments,
             };
-            let text = render_repo(deps, at, tool, &render);
+            let place = Place {
+                dir: &at.dir,
+                base: &at.base,
+                target: at.against.as_deref(),
+            };
+            let text = render_repo(deps.git, &place, tool, &render);
             let body = sgr_only(&text);
 
             if text.trim().is_empty() {

@@ -4,9 +4,37 @@ use ob_cli::Env;
 use serde_json::Value;
 
 /// The workspace to act on, or what TypeScript says after `overbridge: `.
-pub(crate) fn workspace(env: &Env, flag: Option<&str>) -> Result<String, String> {
+/// Why a diff command stopped, worded as TypeScript prints it after `overbridge: `.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Failure(pub(crate) String);
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self(message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Self(message.to_owned())
+    }
+}
+
+impl From<crate::node_args::ArgError> for Failure {
+    fn from(error: crate::node_args::ArgError) -> Self {
+        Self(error.0)
+    }
+}
+
+pub(crate) fn workspace(env: &Env, flag: Option<&str>) -> Result<String, Failure> {
     let Some(ws) = flag.or(env.name.as_deref()).filter(|ws| !ws.is_empty()) else {
-        return Err("not inside a workspace; cd into one or pass --ws <name>".to_owned());
+        return Err("not inside a workspace; cd into one or pass --ws <name>".into());
     };
     let known = std::fs::read_to_string(env.meta().join("state.json"))
         .ok()
@@ -21,7 +49,7 @@ pub(crate) fn workspace(env: &Env, flag: Option<&str>) -> Result<String, String>
     if known && !ws.contains('/') {
         Ok(ws.to_owned())
     } else {
-        Err(format!("no workspace '{ws}'"))
+        Err(format!("no workspace '{ws}'").into())
     }
 }
 
@@ -70,7 +98,7 @@ mod tests {
 
         assert_eq!(
             workspace(&env, flag),
-            want.map(str::to_owned).map_err(str::to_owned)
+            want.map(str::to_owned).map_err(Failure::from)
         );
     }
 }

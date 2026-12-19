@@ -1,8 +1,8 @@
 //! The diff viewer: the tab's diff column (`diff pane`) and the diff overlay (`diff viewer`), as `src/diff-viewer*.ts` drew them.
 //! The pure modules are tested against output recorded from the TypeScript; `session` is the loop over a `Term`, `tty` the real one.
 //!
-//! `--ws`, an owner layer in the root config, a repo whose config only TypeScript reads and a workspace this cannot list stay with
-//! TypeScript.
+//! The command is total: a config that does not load gives the default settings, and a pinned turn that is not a whole number is
+//! read as no pin.
 
 mod data;
 mod input;
@@ -29,7 +29,8 @@ use std::time::{Duration, Instant};
 use ob_cli::Env;
 
 use crate::diff_git::DiffGit;
-use crate::diff_show::{repos_of, root_layers, settings_in};
+use crate::diff_ws::{Failure, workspace};
+use crate::node_args::parse;
 use crate::{Exit, Io};
 
 use self::data::Deps;
@@ -73,23 +74,6 @@ fn local_clock(ms: i64) -> String {
         .unwrap_or_else(|| "--:--".to_owned())
 }
 
-/// What `--ws` and `--pane` say; None for anything else.
-fn parse_args<'a>(mode: Mode, args: &[&'a str]) -> Option<(Option<&'a str>, bool)> {
-    let mut ws = None;
-    let mut pane = false;
-    let mut rest = args.iter();
-
-    while let Some(arg) = rest.next() {
-        match *arg {
-            "--ws" if ws.is_none() => ws = Some(*rest.next()?),
-            "--pane" if mode == Mode::Viewer => pane = true,
-            _ => return None,
-        }
-    }
-
-    Some((ws, pane))
-}
-
 /// Waits out `time` on a channel nothing sends to.
 fn wait(time: Duration) {
     let (_keep, never) = std::sync::mpsc::channel::<()>();
@@ -104,37 +88,13 @@ fn show(deps: &Deps<'_>, column: Column) {
     }
 }
 
-/// Run `diff pane` or `diff viewer` with `args` (the words after it).
-pub(crate) fn run(
-    env: &Env,
-    git: &dyn DiffGit,
-    mode: Mode,
-    args: &[&str],
-    _io: &mut Io<'_>,
-) -> Exit {
-    let Some((flag, pane)) = parse_args(mode, args) else {
-        return Exit::Fallback;
-    };
-    // `--ws` names another workspace than the one the session is in: TypeScript resolves it
-    let Some(ws) = flag
-        .or(env.name.as_deref())
-        .filter(|ws| !ws.is_empty() && !ws.contains('/'))
-    else {
-        return Exit::Fallback;
-    };
-    let (Some(repos), Ok(layers)) = (repos_of(env, ws), root_layers(env)) else {
-        return Exit::Fallback;
-    };
-
-    if repos
-        .iter()
-        .any(|repo| settings_in(layers.as_ref(), &env.root.join(ws).join(repo), repo).is_none())
-    {
-        return Exit::Fallback;
-    }
-    if !view::representable(&env.meta(), ws) {
-        return Exit::Fallback;
-    }
+/// Read the words and the workspace, then show the viewer.
+fn start(env: &Env, git: &dyn DiffGit, mode: Mode, args: &[&str]) -> Result<(), Failure> {
+    let flags: &[&str] = if mode == Mode::Viewer { &["pane"] } else { &[] };
+    let found = parse(args, flags, &["ws"]).map_err(|failure| failure.0)?;
+    let ws = workspace(env, found.value("ws"))?;
+    // a config that does not load gives the default settings, so a bad config never hides a diff
+    let layers = ob_config::load_root_layers(&env.root.join("config.yml")).ok();
     let cache = std::cell::RefCell::new(HashMap::new());
     let clock = |ms: i64| {
         cache
@@ -146,11 +106,11 @@ pub(crate) fn run(
     let deps = Deps {
         env,
         git,
-        ws,
+        ws: &ws,
         layers: layers.as_ref(),
         clock: &clock,
     };
-    let column = if mode == Mode::Pane || pane {
+    let column = if mode == Mode::Pane || found.has("pane") {
         Column::Tab
     } else {
         Column::Overlay
@@ -159,7 +119,7 @@ pub(crate) fn run(
     if mode == Mode::Viewer {
         show(&deps, column);
 
-        return Exit::Code(0);
+        return Ok(());
     }
 
     loop {
@@ -171,5 +131,97 @@ pub(crate) fn run(
         if started.elapsed() < PAGER_MIN {
             wait(FOLLOW_POLL);
         }
+    }
+}
+
+/// Run `diff pane` or `diff viewer` with `args` (the words after it).
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn DiffGit,
+    mode: Mode,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
+    match start(env, git, mode, args) {
+        Ok(()) => Exit::Code(0),
+        Err(message) => {
+            drop(writeln!(io.err, "overbridge: {message}"));
+
+            Exit::Code(1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    /// Git is never asked: every case here is refused before the viewer draws.
+    struct NoGit;
+
+    impl DiffGit for NoGit {
+        fn trimmed(&self, _dir: &Path, _args: &[&str]) -> Option<String> {
+            None
+        }
+
+        fn raw(
+            &self,
+            _dir: &Path,
+            _args: &[String],
+            _env: &[(&str, &str)],
+            _limit: Duration,
+        ) -> Option<String> {
+            None
+        }
+
+        fn tree(&self, _dir: &Path) -> Option<String> {
+            None
+        }
+
+        fn difft(&self) -> bool {
+            false
+        }
+    }
+
+    #[rstest]
+    #[case(Mode::Pane, &["--pane"], "Unknown option '--pane'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--pane\"")]
+    #[case(Mode::Viewer, &["--bogus"], "Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"")]
+    #[case(Mode::Viewer, &["--ws"], "Option '--ws <value>' argument missing")]
+    #[case(Mode::Pane, &["--ws", "nope"], "no workspace 'nope'")]
+    fn a_bad_command_line_is_refused_in_typescripts_words(
+        #[case] mode: Mode,
+        #[case] args: &[&str],
+        #[case] want: &str,
+    ) {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        std::fs::create_dir_all(dir.path().join(".overbridge")).expect("meta");
+        std::fs::write(
+            dir.path().join(".overbridge/state.json"),
+            r#"{"version":1,"workspaces":{"w":{"repos":{}}}}"#,
+        )
+        .expect("state");
+        let env = Env {
+            root: dir.path().to_path_buf(),
+            cwd: dir.path().join("w"),
+            name: Some("w".to_owned()),
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut io = Io {
+            now_ms: 0,
+            out: &mut out,
+            err: &mut err,
+        };
+
+        assert_eq!(run(&env, &NoGit, mode, args, &mut io), Exit::Code(1));
+        assert_eq!(
+            String::from_utf8(err).expect("utf8"),
+            format!("overbridge: {want}\n")
+        );
     }
 }
