@@ -2,7 +2,7 @@ import { isJsonObject, isJsonString, type JsonValue } from "../json";
 import type { ProjectManagement } from "../project-config";
 import { fail, run } from "../util";
 import type { Runner } from "./github";
-import { hasCommentLine, type ItemNode, ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
+import { type ItemNode, ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
 
 const KEY_RE = /^[A-Z][A-Z0-9_]*$/;
 
@@ -118,7 +118,7 @@ function ancestorsOf(c: JiraCli, parent: string | undefined, seen: readonly stri
   return [parent, ...ancestorsOf(c, viewTicket(c, parent)?.parent, [...seen, parent])];
 }
 
-type ReadMethods = Pick<Provider, "idFromBranch" | "link" | "title" | "itemTypes" | "status" | "lineage" | "facts" | "assigned" | "parentOf">;
+type ReadMethods = Pick<Provider, "idFromBranch" | "link" | "title" | "itemTypes" | "status" | "lineage" | "facts" | "assigned">;
 
 function readMethods(c: JiraCli): ReadMethods {
   return {
@@ -174,85 +174,6 @@ function readMethods(c: JiraCli): ReadMethods {
 
       return parseItems(r.stdout).map((i): WorkItem => ({ id: i.key, title: i.summary, url: browseUrl(c, i.key) }));
     },
-
-    // an unreadable ticket throws: answering "no parent" would file the gap with none
-    parentOf(id) {
-      const raw = viewTicket(c, id);
-
-      if (!raw) fail(`jira: reading ${c.normalize(id)} failed`);
-
-      return raw.parent;
-    },
-  };
-}
-
-type WriteMethods = Pick<Provider, "createItem" | "updateItemBody" | "closeItem" | "commentItem" | "findByBody">;
-
-function writeMethods(c: JiraCli, config: ProjectManagement): WriteMethods {
-  return {
-    createItem(item) {
-      const args = ["issue", "create", "-p", c.key, "-t", config.issueType ?? "Task", "-s", item.title, "-b", item.body, "--no-input"];
-
-      for (const label of item.labels ?? []) args.push("-l", label);
-
-      if (item.parent) args.push("-P", c.normalize(item.parent));
-      const r = c.jira(args);
-
-      if (!r.ok) fail(`jira: creating the ticket failed: ${r.stderr || r.stdout}`);
-      // jira-cli prints the new ticket's browse URL on the last line
-      const id = /\b([A-Z][A-Z0-9_]*-\d+)\s*$/.exec(r.stdout)?.[1];
-
-      if (!id) fail(`jira: jira-cli created a ticket but printed no key: ${r.stdout}`);
-
-      return { id, title: item.title, url: browseUrl(c, id) };
-    },
-
-    updateItemBody(id, body) {
-      const r = c.jira(["issue", "edit", c.normalize(id), "-b", body, "--no-input"]);
-
-      if (!r.ok) fail(`jira: updating ${c.normalize(id)} failed: ${r.stderr || r.stdout}`);
-    },
-
-    // jira-cli can't list transitions, so the target state is the common one; a workflow that names it otherwise fails with jira's own message
-    closeItem(id) {
-      const r = c.jira(["issue", "move", c.normalize(id), "Done"]);
-
-      if (!r.ok) fail(`jira: moving ${c.normalize(id)} to Done failed: ${r.stderr || r.stdout}`);
-    },
-
-    commentItem(id, text) {
-      const ticket = c.normalize(id);
-      const existing = c.jira(["issue", "view", ticket, "--comments", "50", "--plain"]);
-
-      if (existing.ok && hasCommentLine(existing.stdout, text)) {
-        return false;
-      }
-
-      const r = c.jira(["issue", "comment", "add", ticket, text, "--no-input"]);
-
-      if (!r.ok) fail(`jira: commenting on ${ticket} failed: ${r.stderr || r.stdout}`);
-
-      return true;
-    },
-
-    findByBody(phrase) {
-      const jql = `project = ${c.key} AND text ~ "\\"${phrase.replace(/["\\]/g, "")}\\""`;
-      const r = c.jira(["issue", "list", "--jql", jql, "--raw"]);
-
-      if (!r.ok) fail(`jira: searching for '${phrase}' failed: ${r.stderr || r.stdout}`);
-
-      // `text ~` is a fuzzy search: keep only a ticket whose own fields hold the phrase
-      const hit = parseItems(r.stdout).find((row) => {
-        const v = c.jira(["issue", "view", row.key, "--raw"]);
-
-        // a failed read must stop the step: "not found" would file the gap again
-        if (!v.ok) fail(`jira: reading ${row.key} failed: ${v.stderr || v.stdout}`);
-
-        return v.stdout.includes(phrase);
-      });
-
-      return hit ? { id: hit.key, title: hit.summary, url: browseUrl(c, hit.key) } : undefined;
-    },
   };
 }
 
@@ -274,7 +195,7 @@ export function jiraProvider(config: ProjectManagement, cwd: string, runner: Run
 
   const names = namer(config, { branch: "feat/{id}-{slug}", workspace: "{id}" }, c.normalize, (id) => provider.itemTypes(id));
 
-  const provider: Provider = { name: "jira", ...readMethods(c), ...names, ...writeMethods(c, config) };
+  const provider: Provider = { name: "jira", ...readMethods(c), ...names };
 
   return provider;
 }

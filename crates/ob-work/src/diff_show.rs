@@ -169,16 +169,16 @@ fn header_line(flags: &Flags, stat: Numstat, repo: Option<&str>) -> String {
 }
 
 /// The repo's `diff` settings.
-#[derive(Debug)]
-struct Settings {
-    generated: Vec<String>,
-    context: u32,
-    relaxed: u32,
+#[derive(Debug, Clone)]
+pub(crate) struct Settings {
+    pub(crate) generated: Vec<String>,
+    pub(crate) context: u32,
+    pub(crate) relaxed: u32,
 }
 
 impl Settings {
     /// What a config that does not load gives, so a bad config never hides a diff.
-    const fn defaults() -> Self {
+    pub(crate) const fn defaults() -> Self {
         Self {
             generated: Vec::new(),
             context: 1,
@@ -223,7 +223,12 @@ struct Ctx<'a> {
 
 /// The repo's diff settings under the root layers; None when TypeScript must judge.
 fn settings(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Option<Settings> {
-    let Some(layers) = &ctx.layers else {
+    settings_in(ctx.layers.as_ref(), dir, repo)
+}
+
+/// The repo's diff settings under the root layers (None: no root config, so the defaults); None when a config only TypeScript reads is in play.
+pub(crate) fn settings_in(layers: Option<&ob_config::RootLayers>, dir: &Path, repo: &str) -> Option<Settings> {
+    let Some(layers) = layers else {
         return Some(Settings::defaults());
     };
 
@@ -235,7 +240,7 @@ fn settings(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Option<Settings> {
 }
 
 /// The default branch of `repo`: its `repos.toml` entry, else the bare clone's HEAD; None when there is none.
-fn default_branch(env: &Env, git: &dyn DiffGit, repo: &str) -> Option<String> {
+pub(crate) fn default_branch(env: &Env, git: &dyn DiffGit, repo: &str) -> Option<String> {
     let data: toml::Table =
         toml::from_str(&std::fs::read_to_string(env.root.join("repos.toml")).ok()?).ok()?;
     let spec = data.get("repos")?.as_table()?.get(repo)?.as_table()?;
@@ -272,15 +277,38 @@ fn sides(ctx: &Ctx<'_>, dir: &Path, repo: &str) -> Option<Sides> {
             base,
         });
     }
-    let base = default_branch(ctx.env, ctx.git, repo)
-        .and_then(|branch| {
-            ctx.git
-                .trimmed(dir, &["merge-base", "HEAD", &format!("origin/{branch}")])
-        })
-        .filter(|base| !base.is_empty())
-        .unwrap_or_else(|| "HEAD".to_owned());
 
-    Some(Sides { base, target: None })
+    Some(Sides {
+        base: branch_base(ctx.env, ctx.git, dir, repo),
+        target: None,
+    })
+}
+
+/// The merge base of HEAD and the default branch; HEAD when there is none.
+pub(crate) fn branch_base(env: &Env, git: &dyn DiffGit, dir: &Path, repo: &str) -> String {
+    default_branch(env, git, repo)
+        .and_then(|branch| git.trimmed(dir, &["merge-base", "HEAD", &format!("origin/{branch}")]))
+        .filter(|base| !base.is_empty())
+        .unwrap_or_else(|| "HEAD".to_owned())
+}
+
+/// The root config's layers; Err when an owner layer or a config only TypeScript reads is in play, None when there is no config.
+pub(crate) fn root_layers(env: &Env) -> Result<Option<ob_config::RootLayers>, ()> {
+    match ob_config::load_root_layers(&env.root.join("config.yml")) {
+        // an owner layer applies by the repo's registered remote, which TypeScript reads from repos.toml
+        Ok(layers)
+            if layers
+                .to_json()
+                .get("owners")
+                .and_then(Value::as_object)
+                .is_none_or(|owners| !owners.is_empty()) =>
+        {
+            Err(())
+        }
+        Ok(layers) => Ok(Some(layers)),
+        Err(ob_config::ConfigError::Defer(_)) => Err(()),
+        Err(_) => Ok(None),
+    }
 }
 
 struct Section {
@@ -294,6 +322,53 @@ fn is_blank(text: &str) -> bool {
         .is_empty()
 }
 
+/// The unified diff of two sides at the context: from the cache the hook filled when a turn stopped (two trees never change),
+/// else from git, which fills it; None when git fails.
+pub(crate) fn read_raw(git: &dyn DiffGit, meta: &Path, dir: &Path, (base, target): (&str, Option<&str>), context: u32) -> Option<String> {
+    if let Some(text) = target.and_then(|tree| read_cached_diff(meta, base, tree, context)) {
+        return Some(text);
+    }
+    let args = focused_diff_args(context, base, target);
+    let text = git.raw(dir, &args, &[], DIFF_LIMIT)?;
+
+    if let Some(tree) = target {
+        write_cached_diff(meta, base, tree, context, &text);
+    }
+
+    Some(text)
+}
+
+/// What difftastic says changed in each file of the diff; nothing when it is not installed or fails.
+pub(crate) fn facts_of(git: &dyn DiffGit, dir: &Path, base: &str, target: Option<&str>) -> HashMap<String, ob_diff::FileFacts> {
+    if !git.difft() {
+        return HashMap::default();
+    }
+    let mut args: Vec<String> = [
+        "-c",
+        "core.quotepath=off",
+        "diff",
+        "--ext-diff",
+        "--no-textconv",
+        "--submodule=short",
+        "--ignore-submodules=none",
+        "-M",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+
+    args.push(base.to_owned());
+    args.extend(target.map(str::to_owned));
+    args.push("--".to_owned());
+
+    git.raw(
+        dir,
+        &args,
+        &[("GIT_EXTERNAL_DIFF", "difft"), ("DFT_UNSTABLE", "yes"), ("DFT_DISPLAY", "json")],
+        FACTS_LIMIT,
+    )
+    .map_or_default(|text| parse_output(&text))
+}
+
 /// One repo's focused diff with its line counts; Ok(None) when nothing changed or there is nothing to compare.
 fn section(ctx: &Ctx<'_>, repo: &str) -> Result<Option<Section>, LeftToTypeScript> {
     let dir = ctx.env.root.join(ctx.ws).join(repo);
@@ -304,60 +379,13 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Result<Option<Section>, LeftToTypeScrip
     let context = MIN_CONTEXT.max(settings.context).max(settings.relaxed);
     let meta = ctx.env.meta();
     let target = at.target.as_deref();
-    // two trees never change, so their diff is read from the cache the hook filled when the turn stopped
-    let cached = target.and_then(|tree| read_cached_diff(&meta, &at.base, tree, context));
-    let raw = if let Some(text) = cached {
-        text
-    } else {
-        let args = focused_diff_args(context, &at.base, target);
-        let text = ctx
-            .git
-            .raw(&dir, &args, &[], DIFF_LIMIT)
-            .ok_or(LeftToTypeScript)?;
-
-        if let Some(tree) = target {
-            write_cached_diff(&meta, &at.base, tree, context, &text);
-        }
-        text
-    };
+    let raw = read_raw(ctx.git, &meta, &dir, (&at.base, target), context).ok_or(LeftToTypeScript)?;
     let shown = if ctx.flags.relaxed {
         settings.relaxed
     } else {
         settings.context
     };
-    let facts = if ctx.git.difft() {
-        let mut args: Vec<String> = [
-            "-c",
-            "core.quotepath=off",
-            "diff",
-            "--ext-diff",
-            "--no-textconv",
-            "--submodule=short",
-            "--ignore-submodules=none",
-            "-M",
-        ]
-        .map(str::to_owned)
-        .to_vec();
-
-        args.push(at.base.clone());
-        args.extend(target.map(str::to_owned));
-        args.push("--".to_owned());
-
-        ctx.git
-            .raw(
-                &dir,
-                &args,
-                &[
-                    ("GIT_EXTERNAL_DIFF", "difft"),
-                    ("DFT_UNSTABLE", "yes"),
-                    ("DFT_DISPLAY", "json"),
-                ],
-                FACTS_LIMIT,
-            )
-            .map_or_default(|text| parse_output(&text))
-    } else {
-        HashMap::default()
-    };
+    let facts = facts_of(ctx.git, &dir, &at.base, target);
     let options = FocusOptions {
         keep: ctx.flags.keep.clone(),
         facts,
@@ -388,7 +416,7 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Result<Option<Section>, LeftToTypeScrip
         Numstat::parse(
             &ctx.git
                 .raw(&dir, &args, &[], DIFF_LIMIT)
-                .unwrap_or_default(),
+                .ok_or(LeftToTypeScript)?,
         )
     };
 
@@ -400,7 +428,7 @@ fn section(ctx: &Ctx<'_>, repo: &str) -> Result<Option<Section>, LeftToTypeScrip
 }
 
 /// The repos the workspace claims, in the order its state file lists them; None when TypeScript must judge.
-fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
+pub(crate) fn repos_of(env: &Env, ws: &str) -> Option<Vec<String>> {
     let state: Value =
         serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
     let repos: Vec<String> = state
@@ -440,20 +468,8 @@ pub(crate) fn run(env: &Env, git: &dyn DiffGit, args: &[&str], io: &mut Io<'_>) 
     let Some(repos) = repos_of(env, ws) else {
         return Exit::Fallback;
     };
-    let layers = match ob_config::load_root_layers(&env.root.join("config.yml")) {
-        // an owner layer applies by the repo's registered remote, which TypeScript reads from repos.toml
-        Ok(layers)
-            if layers
-                .to_json()
-                .get("owners")
-                .and_then(Value::as_object)
-                .is_none_or(|owners| !owners.is_empty()) =>
-        {
-            return Exit::Fallback;
-        }
-        Ok(layers) => Some(layers),
-        Err(ob_config::ConfigError::Defer(_)) => return Exit::Fallback,
-        Err(_) => None,
+    let Ok(layers) = root_layers(env) else {
+        return Exit::Fallback;
     };
     let ctx = Ctx {
         env,

@@ -1,4 +1,4 @@
-//! `overbridge item view|from-branch|branch|assigned` (`src/item.ts`): read a work item from the repo's tracker.
+//! `overbridge item view|from-branch|branch|assigned|create|edit|close`: read a work item from the repo's tracker.
 //!
 //! The tracker is the repo's `project-management` block; `gh` or `jira` is asked through [`pm::Cli`]. Every failure is worded
 //! here as `overbridge: <message>` with exit 1. Flags follow Node's strict `parseArgs` over the options `item` declares, so
@@ -6,6 +6,7 @@
 
 mod brief;
 mod brief_run;
+mod close;
 mod pm;
 mod start_names;
 #[cfg(test)]
@@ -59,6 +60,9 @@ struct Parsed {
     parent: Option<String>,
     tech_debt: bool,
     fresh: bool,
+    closing: close::Closing,
+    gap: Option<String>,
+    gap_file: Option<String>,
     positionals: Vec<String>,
 }
 
@@ -97,6 +101,8 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
             match name {
                 "fresh" => parsed.fresh = true,
                 "tech-debt" => parsed.tech_debt = true,
+                "done" => parsed.closing = parsed.closing.with_done(),
+                "partial" => parsed.closing = parsed.closing.with_partial(),
                 _ => {}
             }
 
@@ -129,6 +135,8 @@ fn parse(args: &[&str], values: &[&str], flags: &[&str]) -> Result<Parsed, Refus
                 "body-file" => parsed.body_file = Some(value),
                 "label" => parsed.labels.push(value),
                 "parent" => parsed.parent = Some(value),
+                "gap" => parsed.gap = Some(value),
+                "gap-file" => parsed.gap_file = Some(value),
                 _ => {}
             }
         } else {
@@ -156,6 +164,11 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
 struct Reach<'reach> {
     current_branch: &'reach dyn Fn() -> String,
     read: &'reach Reader<'reach>,
+}
+
+/// The text of `file` through the reader (`-` is stdin).
+fn body_text(reach: &Reach<'_>, file: &str) -> Result<String, Refusal> {
+    (reach.read)(file)
 }
 
 /// The body a flag gives: `--body`, else the text of `--body-file`.
@@ -380,6 +393,10 @@ pub(crate) fn run(
         current_branch: &current,
         read: seams.read.unwrap_or(&real),
     };
+
+    if *action == "close" {
+        return close::run(&provider, &parsed, &reach, io);
+    }
 
     match act(action, &provider, block, &parsed, &reach) {
         Ok(text) if text.is_empty() => Exit::Code(0),

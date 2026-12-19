@@ -1,0 +1,240 @@
+//! The process side of [`super::run`]: the daemon's socket, its pid file, signals and a detached start.
+
+use std::io::Write;
+use std::os::unix::process::CommandExt as _;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ob_fs::{Pace as _, SystemPace};
+use obd::files::{meta_dir, pid_alive};
+use rustix::process::{Pid, Signal, kill_process};
+use serde_json::Value;
+
+use super::{Clock, Control, Marks, Probe, Refusal, obd_command, run};
+use crate::{CallOptions, Client};
+
+const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH.
+fn obd_binary(var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    if let Some(bin) = var("OVERBRIDGE_OBD_BIN").filter(|bin| !bin.is_empty()) {
+        return Some(bin);
+    }
+    let path = var("PATH")?;
+
+    std::env::split_paths(&path)
+        .map(|dir| dir.join("obd"))
+        .find(|candidate| candidate.is_file())
+        .map(|candidate| candidate.to_string_lossy().into_owned())
+}
+
+/// What runs `overbridge` again: `$OVERBRIDGE_SELF` split on spaces, else this binary.
+fn self_command(var: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    var("OVERBRIDGE_SELF")
+        .filter(|text| !text.is_empty())
+        .map_or_else(
+            || {
+                std::env::current_exe().map_or_else(
+                    |_| Vec::new(),
+                    |exe| vec![exe.to_string_lossy().into_owned()],
+                )
+            },
+            |text| text.split(' ').map(str::to_owned).collect(),
+        )
+}
+
+struct Process {
+    client: Client,
+    meta: PathBuf,
+    obd: Option<String>,
+    self_cmd: Vec<String>,
+    /// The version and build time obd names itself by, from this process's own environment.
+    identity: Vec<(&'static str, String)>,
+}
+
+fn pid_of(pid: u32) -> Option<Pid> {
+    Pid::from_raw(i32::try_from(pid).ok()?)
+}
+
+impl Process {
+    fn signal(pid: u32, signal: Signal) {
+        if let Some(target) = pid_of(pid) {
+            // gone between the look and the signal, or not ours to signal: nothing more to do
+            let _sent = kill_process(target, signal).is_ok();
+        }
+    }
+}
+
+impl Probe for Process {
+    fn status(&self) -> Option<Value> {
+        let reply = self.client.call(
+            "GET",
+            "/status",
+            &CallOptions {
+                timeout: Some(STATUS_TIMEOUT),
+                body: None,
+            },
+        )?;
+
+        (reply.status == 200)
+            .then(|| serde_json::from_str(&reply.body).ok())
+            .flatten()
+    }
+
+    fn pid_file(&self) -> Option<u32> {
+        std::fs::read_to_string(self.meta.join("server.pid"))
+            .ok()?
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|pid| *pid > 0)
+    }
+
+    fn alive(&self, pid: u32) -> bool {
+        pid_alive(pid)
+    }
+
+    fn comm(&self, pid: u32) -> Option<String> {
+        if let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
+            return Some(text.trim().to_owned());
+        }
+        let shown = Command::new("ps")
+            .args(["-p", &pid.to_string(), "-o", "comm="])
+            .output()
+            .ok()?;
+
+        shown
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&shown.stdout).trim().to_owned())
+    }
+}
+
+impl Clock for Process {
+    fn now_ms(&self) -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            })
+    }
+
+    fn sleep_ms(&self, ms: u64) {
+        SystemPace.pause(Duration::from_millis(ms));
+    }
+}
+
+impl Marks for Process {
+    fn mark_stopping(&self, pid: u32) {
+        let _written = std::fs::write(self.meta.join("server.stopping"), pid.to_string()).is_ok();
+    }
+
+    fn clear_stopping(&self) {
+        let _removed = std::fs::remove_file(self.meta.join("server.stopping")).is_ok();
+    }
+
+    fn clear_files(&self) {
+        let _pid = std::fs::remove_file(self.meta.join("server.pid")).is_ok();
+        let _sock = std::fs::remove_file(self.client.sock()).is_ok();
+    }
+}
+
+impl Control for Process {
+    fn terminate(&self, pid: u32) {
+        Self::signal(pid, Signal::TERM);
+    }
+
+    fn kill(&self, pid: u32) {
+        Self::signal(pid, Signal::KILL);
+    }
+
+    fn spawn(&self) -> bool {
+        let Some(bin) = &self.obd else {
+            return false;
+        };
+        let cmd = obd_command(bin, &self.self_cmd);
+        let Some((program, args)) = cmd.split_first() else {
+            return false;
+        };
+        let mut item = Command::new(program);
+
+        // a blank workspace name: the CPU priority pass must never count the server as a workspace's
+        item.args(args)
+            .envs(self.identity.iter().map(|(name, value)| (*name, value)))
+            .env("OVERBRIDGE_NAME", "")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        if let Some(home) = std::env::var_os("HOME") {
+            item.current_dir(home);
+        }
+
+        item.spawn().is_ok_and(|mut child| {
+            // reaped when it exits, so this process never leaves a zombie
+            std::thread::spawn(move || {
+                let _status = child.wait().is_ok();
+            });
+            true
+        })
+    }
+}
+
+fn process(var: &dyn Fn(&str) -> Option<String>) -> Process {
+    // no version header: a server of another version still answers, and this look must never make it drain
+    let mut client = Client::from_env(
+        var,
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        SystemTime::now(),
+    );
+    // obd names itself `dev` without these, and every versioned client would then get a 409
+    let mut identity = vec![("OVERBRIDGE_VERSION", client.id.version.clone())];
+
+    if let Some(build) = client.id.build_time {
+        identity.push(("OVERBRIDGE_BUILD_TIME", build.to_string()));
+    }
+    client.id.version = String::new();
+    client.id.build_time = None;
+
+    Process {
+        identity,
+        meta: meta_dir(&client.root),
+        obd: obd_binary(var),
+        self_cmd: self_command(var),
+        client,
+    }
+}
+
+/// `overbridge server <action>` on this machine: the exit code, or the message to print as `overbridge: <message>`.
+///
+/// # Errors
+/// [`Refusal::ServerUsage`] for an unknown action.
+pub fn server(args: &[&str], out: &mut dyn Write) -> Result<i32, Refusal> {
+    let host = process(&|name| std::env::var(name).ok());
+
+    run(&host, args, out)
+}
+
+/// `overbridge serve`: run obd in the foreground with this process's stdio; its exit code.
+///
+/// # Errors
+/// A word after `serve`, no obd to run, or obd that cannot start.
+pub fn serve(args: &[&str]) -> Result<i32, Refusal> {
+    if !args.is_empty() {
+        return Err(Refusal::ServeUsage);
+    }
+    let host = process(&|name| std::env::var(name).ok());
+    let bin = host.obd.as_deref().ok_or(Refusal::NoObd)?;
+    let cmd = obd_command(bin, &host.self_cmd);
+    let (program, rest) = cmd.split_first().ok_or(Refusal::NoObd)?;
+    let status = Command::new(program)
+        .args(rest)
+        .envs(host.identity.iter().map(|(name, value)| (*name, value)))
+        .status()
+        .map_err(|err| Refusal::Spawn(format!("{program}: {err}")))?;
+
+    Ok(status.code().unwrap_or(1))
+}

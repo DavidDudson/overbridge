@@ -4,7 +4,6 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { item } from "./item";
 import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
@@ -19,7 +18,7 @@ import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
-import { currentWorkspace, metaDir } from "./paths";
+import { metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
@@ -311,10 +310,6 @@ async function main(argv: string[]): Promise<number> {
   return timedPass(job, () => runCommand(argv));
 }
 
-async function runItem({ rest }: Ctx): Promise<number> {
-  return item(rest);
-}
-
 async function runApp({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, repo: { type: "string" }, "no-wait": { type: "boolean" } });
   await appCommand(values.ws, values.repo, positionals[0], positionals[1], !!values["no-wait"]);
@@ -568,23 +563,6 @@ async function runTop({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runServer({ rest }: Ctx): Promise<number> {
-  const { serverCommand } = await import("./server-cmd");
-
-  return serverCommand(rest);
-}
-
-async function runServe({ rest }: Ctx): Promise<number> {
-  opts(rest, {});
-  const { obdBinary, obdCommand } = await import("./server-net");
-  const bin = obdBinary();
-
-  if (!bin) throw new OverbridgeError("obd is not installed: set OVERBRIDGE_OBD_BIN or put obd on the PATH");
-  const { cmd, env } = obdCommand(bin);
-
-  return Bun.spawn({ cmd, env: { ...process.env, ...env }, stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
-}
-
 /** Internal: the daemon's `GET /ws/<name>/spawn/agent` asks for the agent's launch spec as JSON. */
 async function runAgentSpawnSpec({ rest }: Ctx): Promise<number> {
   const [ws] = rest;
@@ -635,34 +613,6 @@ async function viaOb(command: string, rest: readonly string[]): Promise<number> 
   }
 
   const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 60_000 });
-
-  return await child.exited;
-}
-
-async function runWhoami({ rest }: Ctx): Promise<number> {
-  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-  // ob serves it; the marker keeps ob's own fallback to this CLI (no resolvable root) from forwarding back
-  if (!bin || process.env.OVERBRIDGE_WHOAMI_FWD) {
-    console.log(currentWorkspace() ?? fail("not inside a workspace"));
-
-    return 0;
-  }
-
-  const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
-
-  return await child.exited;
-}
-
-/** `logs` is served by `ob` alone: this forwards to it. */
-async function runLogs({ rest }: Ctx): Promise<number> {
-  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-  if (!bin) {
-    fail("logs needs the ob binary: put ob on PATH or set OVERBRIDGE_OB");
-  }
-
-  const child = Bun.spawn({ cmd: [bin, "logs", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000 });
 
   return await child.exited;
 }
@@ -892,7 +842,6 @@ interface Ctx {
 type Handler = (ctx: Ctx) => Promise<number> | number;
 
 const COMMANDS = new Map<string | undefined, Handler>([
-  ["item", runItem],
   ["app", runApp],
   ["sidebar", runSidebar],
   ["widths", runWidths],
@@ -911,14 +860,10 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["agent-spawn-spec", runAgentSpawnSpec],
   ["top", runTop],
-  ["server", runServer],
-  ["serve", runServe],
   ["local-review-pane", runLocalReviewPane],
   ["status", runStatus],
   ["ahead", runAhead],
   ["phase", runPhase],
-  ["whoami", runWhoami],
-  ["logs", runLogs],
   ["gui", runGui],
   ["request", runRequest],
   ["review", runReview],

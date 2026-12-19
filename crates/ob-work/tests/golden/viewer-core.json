@@ -1,0 +1,5210 @@
+{
+ "sgrOnly": [
+  {
+   "in": "plain",
+   "out": "plain"
+  },
+  {
+   "in": "a\tb",
+   "out": "a\tb"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "out": "x\u001b[31mred\u001b[0my"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "out": "]52;c;AAAAevil"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "out": "[8mhidden\u001b[0m"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "out": "wide 😀 emoji ✅"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "out": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long "
+  },
+  {
+   "in": "bidi‮evil",
+   "out": "bidievil"
+  },
+  {
+   "in": "é",
+   "out": "é"
+  },
+  {
+   "in": "nerd ",
+   "out": "nerd "
+  }
+ ],
+ "clipAnsi": [
+  {
+   "in": "plain",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "plain",
+   "width": 1,
+   "out": "p\u001b[0m"
+  },
+  {
+   "in": "plain",
+   "width": 5,
+   "out": "plain\u001b[0m"
+  },
+  {
+   "in": "plain",
+   "width": 12,
+   "out": "plain\u001b[0m"
+  },
+  {
+   "in": "plain",
+   "width": 40,
+   "out": "plain\u001b[0m"
+  },
+  {
+   "in": "a\tb",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "a\tb",
+   "width": 1,
+   "out": "a\u001b[0m"
+  },
+  {
+   "in": "a\tb",
+   "width": 5,
+   "out": "a\u001b[0m"
+  },
+  {
+   "in": "a\tb",
+   "width": 12,
+   "out": "a       b\u001b[0m"
+  },
+  {
+   "in": "a\tb",
+   "width": 40,
+   "out": "a       b\u001b[0m"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 1,
+   "out": "x\u001b[31m\u001b[0m"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 5,
+   "out": "x\u001b[31mred\u001b[0my\u001b[0m"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 12,
+   "out": "x\u001b[31mred\u001b[0my\u001b[0m"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 40,
+   "out": "x\u001b[31mred\u001b[0my\u001b[0m"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 1,
+   "out": "]\u001b[0m"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 5,
+   "out": "]52;c\u001b[0m"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 12,
+   "out": "]52;c;AAAAev\u001b[0m"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 40,
+   "out": "]52;c;AAAAevil\u001b[0m"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 1,
+   "out": "[\u001b[0m"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 5,
+   "out": "[8mhi\u001b[0m"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 12,
+   "out": "[8mhidden\u001b[0m\u001b[0m"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 40,
+   "out": "[8mhidden\u001b[0m\u001b[0m"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 1,
+   "out": "w\u001b[0m"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 5,
+   "out": "wide \u001b[0m"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 12,
+   "out": "wide 😀 emoj\u001b[0m"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 40,
+   "out": "wide 😀 emoji ✅\u001b[0m"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 1,
+   "out": "l\u001b[0m"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 5,
+   "out": "long \u001b[0m"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 12,
+   "out": "long long lo\u001b[0m"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 40,
+   "out": "long long long long long long long long \u001b[0m"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 1,
+   "out": "b\u001b[0m"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 5,
+   "out": "bidie\u001b[0m"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 12,
+   "out": "bidievil\u001b[0m"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 40,
+   "out": "bidievil\u001b[0m"
+  },
+  {
+   "in": "é",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "é",
+   "width": 1,
+   "out": "e\u001b[0m"
+  },
+  {
+   "in": "é",
+   "width": 5,
+   "out": "é\u001b[0m"
+  },
+  {
+   "in": "é",
+   "width": 12,
+   "out": "é\u001b[0m"
+  },
+  {
+   "in": "é",
+   "width": 40,
+   "out": "é\u001b[0m"
+  },
+  {
+   "in": "nerd ",
+   "width": 0,
+   "out": "\u001b[0m"
+  },
+  {
+   "in": "nerd ",
+   "width": 1,
+   "out": "n\u001b[0m"
+  },
+  {
+   "in": "nerd ",
+   "width": 5,
+   "out": "nerd \u001b[0m"
+  },
+  {
+   "in": "nerd ",
+   "width": 12,
+   "out": "nerd \u001b[0m"
+  },
+  {
+   "in": "nerd ",
+   "width": 40,
+   "out": "nerd \u001b[0m"
+  }
+ ],
+ "fit": [
+  {
+   "in": "plain",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "plain",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "plain",
+   "width": 5,
+   "out": "plain"
+  },
+  {
+   "in": "plain",
+   "width": 12,
+   "out": "plain       "
+  },
+  {
+   "in": "plain",
+   "width": 40,
+   "out": "plain                                   "
+  },
+  {
+   "in": "a\tb",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "a\tb",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "a\tb",
+   "width": 5,
+   "out": "a\tb  "
+  },
+  {
+   "in": "a\tb",
+   "width": 12,
+   "out": "a\tb         "
+  },
+  {
+   "in": "a\tb",
+   "width": 40,
+   "out": "a\tb                                     "
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 5,
+   "out": "x\u001b[3…"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 12,
+   "out": "x\u001b[31mred\u001b[…"
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "width": 40,
+   "out": "x\u001b[31mred\u001b[0my                          "
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 5,
+   "out": "\u001b]52…"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 12,
+   "out": "\u001b]52;c;AAAA…"
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "width": 40,
+   "out": "\u001b]52;c;AAAA\u0007evil                        "
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 5,
+   "out": "\u001b[8m…"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 12,
+   "out": "\u001b[8mhidden\u001b…"
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "width": 40,
+   "out": "\u001b[8mhidden\u001b[0m                          "
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 5,
+   "out": "wide…"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 12,
+   "out": "wide 😀 emo…"
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "width": 40,
+   "out": "wide 😀 emoji ✅                        "
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 5,
+   "out": "long…"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 12,
+   "out": "long long l…"
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "width": 40,
+   "out": "long long long long long long long long…"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 5,
+   "out": "bidi…"
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 12,
+   "out": "bidi‮evil   "
+  },
+  {
+   "in": "bidi‮evil",
+   "width": 40,
+   "out": "bidi‮evil                               "
+  },
+  {
+   "in": "é",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "é",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "é",
+   "width": 5,
+   "out": "é   "
+  },
+  {
+   "in": "é",
+   "width": 12,
+   "out": "é          "
+  },
+  {
+   "in": "é",
+   "width": 40,
+   "out": "é                                      "
+  },
+  {
+   "in": "nerd ",
+   "width": 0,
+   "out": ""
+  },
+  {
+   "in": "nerd ",
+   "width": 1,
+   "out": "…"
+  },
+  {
+   "in": "nerd ",
+   "width": 5,
+   "out": "nerd…"
+  },
+  {
+   "in": "nerd ",
+   "width": 12,
+   "out": "nerd       "
+  },
+  {
+   "in": "nerd ",
+   "width": 40,
+   "out": "nerd                                   "
+  }
+ ],
+ "textWidth": [
+  {
+   "in": "plain",
+   "out": 5
+  },
+  {
+   "in": "a\tb",
+   "out": 3
+  },
+  {
+   "in": "x\u001b[31mred\u001b[0my",
+   "out": 14
+  },
+  {
+   "in": "\u001b]52;c;AAAA\u0007evil",
+   "out": 16
+  },
+  {
+   "in": "\u001b[8mhidden\u001b[0m",
+   "out": 14
+  },
+  {
+   "in": "wide 😀 emoji ✅",
+   "out": 16
+  },
+  {
+   "in": "long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ",
+   "out": 150
+  },
+  {
+   "in": "bidi‮evil",
+   "out": 9
+  },
+  {
+   "in": "é",
+   "out": 2
+  },
+  {
+   "in": "nerd ",
+   "out": 6
+  }
+ ],
+ "widths": [
+  {
+   "cols": 10,
+   "layout": "split",
+   "out": {
+    "list": 8,
+    "right": 1
+   }
+  },
+  {
+   "cols": 10,
+   "layout": "inline",
+   "out": {
+    "list": 0,
+    "right": 10
+   }
+  },
+  {
+   "cols": 40,
+   "layout": "split",
+   "out": {
+    "list": 14,
+    "right": 25
+   }
+  },
+  {
+   "cols": 40,
+   "layout": "inline",
+   "out": {
+    "list": 0,
+    "right": 40
+   }
+  },
+  {
+   "cols": 80,
+   "layout": "split",
+   "out": {
+    "list": 20,
+    "right": 59
+   }
+  },
+  {
+   "cols": 80,
+   "layout": "inline",
+   "out": {
+    "list": 0,
+    "right": 80
+   }
+  },
+  {
+   "cols": 120,
+   "layout": "split",
+   "out": {
+    "list": 30,
+    "right": 89
+   }
+  },
+  {
+   "cols": 120,
+   "layout": "inline",
+   "out": {
+    "list": 0,
+    "right": 120
+   }
+  }
+ ],
+ "wordSegments": [
+  {
+   "before": "let x = 1;",
+   "after": "let y = 1;",
+   "out": {
+    "old": [
+     {
+      "text": "let ",
+      "changed": false
+     },
+     {
+      "text": "x",
+      "changed": true
+     },
+     {
+      "text": " = 1;",
+      "changed": false
+     }
+    ],
+    "new": [
+     {
+      "text": "let ",
+      "changed": false
+     },
+     {
+      "text": "y",
+      "changed": true
+     },
+     {
+      "text": " = 1;",
+      "changed": false
+     }
+    ]
+   },
+   "painted": [
+    "\u001b[31m\u001b[2mlet \u001b[0m\u001b[31m\u001b[1mx\u001b[0m\u001b[31m\u001b[2m = 1;\u001b[0m",
+    "\u001b[32m\u001b[2mlet \u001b[0m\u001b[32m\u001b[1my\u001b[0m\u001b[32m\u001b[2m = 1;\u001b[0m"
+   ]
+  },
+  {
+   "before": "foo bar baz",
+   "after": "foo qux baz",
+   "out": {
+    "old": [
+     {
+      "text": "foo ",
+      "changed": false
+     },
+     {
+      "text": "bar",
+      "changed": true
+     },
+     {
+      "text": " baz",
+      "changed": false
+     }
+    ],
+    "new": [
+     {
+      "text": "foo ",
+      "changed": false
+     },
+     {
+      "text": "qux",
+      "changed": true
+     },
+     {
+      "text": " baz",
+      "changed": false
+     }
+    ]
+   },
+   "painted": [
+    "\u001b[31m\u001b[2mfoo \u001b[0m\u001b[31m\u001b[1mbar\u001b[0m\u001b[31m\u001b[2m baz\u001b[0m",
+    "\u001b[32m\u001b[2mfoo \u001b[0m\u001b[32m\u001b[1mqux\u001b[0m\u001b[32m\u001b[2m baz\u001b[0m"
+   ]
+  },
+  {
+   "before": "totally",
+   "after": "different text here",
+   "out": null,
+   "painted": null
+  },
+  {
+   "before": "a",
+   "after": "a",
+   "out": {
+    "old": [
+     {
+      "text": "a",
+      "changed": false
+     }
+    ],
+    "new": [
+     {
+      "text": "a",
+      "changed": false
+     }
+    ]
+   },
+   "painted": [
+    "\u001b[31m\u001b[2ma\u001b[0m",
+    "\u001b[32m\u001b[2ma\u001b[0m"
+   ]
+  },
+  {
+   "before": "  indent one",
+   "after": "  indent two",
+   "out": {
+    "old": [
+     {
+      "text": "  indent ",
+      "changed": false
+     },
+     {
+      "text": "one",
+      "changed": true
+     }
+    ],
+    "new": [
+     {
+      "text": "  indent ",
+      "changed": false
+     },
+     {
+      "text": "two",
+      "changed": true
+     }
+    ]
+   },
+   "painted": [
+    "\u001b[31m\u001b[2m  indent \u001b[0m\u001b[31m\u001b[1mone\u001b[0m",
+    "\u001b[32m\u001b[2m  indent \u001b[0m\u001b[32m\u001b[1mtwo\u001b[0m"
+   ]
+  },
+  {
+   "before": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "after": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+   "out": null,
+   "painted": null
+  },
+  {
+   "before": "one two three four five six",
+   "after": "one two THREE four five six",
+   "out": {
+    "old": [
+     {
+      "text": "one two ",
+      "changed": false
+     },
+     {
+      "text": "three",
+      "changed": true
+     },
+     {
+      "text": " four five six",
+      "changed": false
+     }
+    ],
+    "new": [
+     {
+      "text": "one two ",
+      "changed": false
+     },
+     {
+      "text": "THREE",
+      "changed": true
+     },
+     {
+      "text": " four five six",
+      "changed": false
+     }
+    ]
+   },
+   "painted": [
+    "\u001b[31m\u001b[2mone two \u001b[0m\u001b[31m\u001b[1mthree\u001b[0m\u001b[31m\u001b[2m four five six\u001b[0m",
+    "\u001b[32m\u001b[2mone two \u001b[0m\u001b[32m\u001b[1mTHREE\u001b[0m\u001b[32m\u001b[2m four five six\u001b[0m"
+   ]
+  }
+ ],
+ "pairRows": [
+  {
+   "rows": [
+    {
+     "note": "imports (hidden)"
+    },
+    {
+     "left": {
+      "text": "keep",
+      "removed": false
+     },
+     "right": {
+      "text": "keep",
+      "added": false
+     }
+    },
+    {
+     "left": {
+      "text": "old name",
+      "removed": true
+     },
+     "right": {
+      "text": "new name",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "gone",
+      "removed": true
+     }
+    },
+    {
+     "right": {
+      "text": "fresh",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "tail",
+      "removed": false
+     },
+     "right": {
+      "text": "tail",
+      "added": false
+     }
+    }
+   ],
+   "width": 20,
+   "out": [
+    "\u001b[2mimports (hidden)    \u001b[0m",
+    "keep    \u001b[2m │ \u001b[0mkeep    ",
+    "\u001b[31m\u001b[1mold\u001b[0m\u001b[31m\u001b[2m name\u001b[0m\u001b[2m │ \u001b[0m\u001b[32m\u001b[1mnew\u001b[0m\u001b[32m\u001b[2m name\u001b[0m",
+    "\u001b[31mgone    \u001b[0m\u001b[2m │ \u001b[0m        ",
+    "        \u001b[2m │ \u001b[0m\u001b[32mfresh   \u001b[0m",
+    "tail    \u001b[2m │ \u001b[0mtail    "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "note": "imports (hidden)"
+    },
+    {
+     "left": {
+      "text": "keep",
+      "removed": false
+     },
+     "right": {
+      "text": "keep",
+      "added": false
+     }
+    },
+    {
+     "left": {
+      "text": "old name",
+      "removed": true
+     },
+     "right": {
+      "text": "new name",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "gone",
+      "removed": true
+     }
+    },
+    {
+     "right": {
+      "text": "fresh",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "tail",
+      "removed": false
+     },
+     "right": {
+      "text": "tail",
+      "added": false
+     }
+    }
+   ],
+   "width": 41,
+   "out": [
+    "\u001b[2mimports (hidden)                         \u001b[0m",
+    "keep               \u001b[2m │ \u001b[0mkeep               ",
+    "\u001b[31m\u001b[1mold\u001b[0m\u001b[31m\u001b[2m name\u001b[0m           \u001b[2m │ \u001b[0m\u001b[32m\u001b[1mnew\u001b[0m\u001b[32m\u001b[2m name\u001b[0m           ",
+    "\u001b[31mgone               \u001b[0m\u001b[2m │ \u001b[0m                   ",
+    "                   \u001b[2m │ \u001b[0m\u001b[32mfresh              \u001b[0m",
+    "tail               \u001b[2m │ \u001b[0mtail               "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "note": "imports (hidden)"
+    },
+    {
+     "left": {
+      "text": "keep",
+      "removed": false
+     },
+     "right": {
+      "text": "keep",
+      "added": false
+     }
+    },
+    {
+     "left": {
+      "text": "old name",
+      "removed": true
+     },
+     "right": {
+      "text": "new name",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "gone",
+      "removed": true
+     }
+    },
+    {
+     "right": {
+      "text": "fresh",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "tail",
+      "removed": false
+     },
+     "right": {
+      "text": "tail",
+      "added": false
+     }
+    }
+   ],
+   "width": 80,
+   "out": [
+    "\u001b[2mimports (hidden)                                                                \u001b[0m",
+    "keep                                  \u001b[2m │ \u001b[0mkeep                                  ",
+    "\u001b[31m\u001b[1mold\u001b[0m\u001b[31m\u001b[2m name\u001b[0m                              \u001b[2m │ \u001b[0m\u001b[32m\u001b[1mnew\u001b[0m\u001b[32m\u001b[2m name\u001b[0m                              ",
+    "\u001b[31mgone                                  \u001b[0m\u001b[2m │ \u001b[0m                                      ",
+    "                                      \u001b[2m │ \u001b[0m\u001b[32mfresh                                 \u001b[0m",
+    "tail                                  \u001b[2m │ \u001b[0mtail                                  "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "a",
+      "removed": true
+     },
+     "right": {
+      "text": "b",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "c",
+      "removed": true
+     },
+     "right": {
+      "text": "d",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "e",
+      "removed": true
+     }
+    },
+    {
+     "left": {
+      "text": "ctx",
+      "removed": false
+     },
+     "right": {
+      "text": "ctx",
+      "added": false
+     }
+    }
+   ],
+   "width": 20,
+   "out": [
+    "\u001b[31ma       \u001b[0m\u001b[2m │ \u001b[0m\u001b[32mb       \u001b[0m",
+    "\u001b[31mc       \u001b[0m\u001b[2m │ \u001b[0m\u001b[32md       \u001b[0m",
+    "\u001b[31me       \u001b[0m\u001b[2m │ \u001b[0m        ",
+    "ctx     \u001b[2m │ \u001b[0mctx     "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "a",
+      "removed": true
+     },
+     "right": {
+      "text": "b",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "c",
+      "removed": true
+     },
+     "right": {
+      "text": "d",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "e",
+      "removed": true
+     }
+    },
+    {
+     "left": {
+      "text": "ctx",
+      "removed": false
+     },
+     "right": {
+      "text": "ctx",
+      "added": false
+     }
+    }
+   ],
+   "width": 41,
+   "out": [
+    "\u001b[31ma                  \u001b[0m\u001b[2m │ \u001b[0m\u001b[32mb                  \u001b[0m",
+    "\u001b[31mc                  \u001b[0m\u001b[2m │ \u001b[0m\u001b[32md                  \u001b[0m",
+    "\u001b[31me                  \u001b[0m\u001b[2m │ \u001b[0m                   ",
+    "ctx                \u001b[2m │ \u001b[0mctx                "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "a",
+      "removed": true
+     },
+     "right": {
+      "text": "b",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "c",
+      "removed": true
+     },
+     "right": {
+      "text": "d",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "e",
+      "removed": true
+     }
+    },
+    {
+     "left": {
+      "text": "ctx",
+      "removed": false
+     },
+     "right": {
+      "text": "ctx",
+      "added": false
+     }
+    }
+   ],
+   "width": 80,
+   "out": [
+    "\u001b[31ma                                     \u001b[0m\u001b[2m │ \u001b[0m\u001b[32mb                                     \u001b[0m",
+    "\u001b[31mc                                     \u001b[0m\u001b[2m │ \u001b[0m\u001b[32md                                     \u001b[0m",
+    "\u001b[31me                                     \u001b[0m\u001b[2m │ \u001b[0m                                      ",
+    "ctx                                   \u001b[2m │ \u001b[0mctx                                   "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "\tindented",
+      "removed": true
+     },
+     "right": {
+      "text": "\t\tindented",
+      "added": true
+     }
+    },
+    {
+     "right": {
+      "text": "wide 😀",
+      "added": true
+     }
+    }
+   ],
+   "width": 20,
+   "out": [
+    "\u001b[31m\u001b[1m  \u001b[0m\u001b[31m\u001b[2minden\u001b[0m\u001b[31m…\u001b[0m\u001b[2m │ \u001b[0m\u001b[32m\u001b[1m    \u001b[0m\u001b[32m\u001b[2mind\u001b[0m\u001b[32m…\u001b[0m",
+    "        \u001b[2m │ \u001b[0m\u001b[32mwide 😀 \u001b[0m"
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "\tindented",
+      "removed": true
+     },
+     "right": {
+      "text": "\t\tindented",
+      "added": true
+     }
+    },
+    {
+     "right": {
+      "text": "wide 😀",
+      "added": true
+     }
+    }
+   ],
+   "width": 41,
+   "out": [
+    "\u001b[31m\u001b[1m  \u001b[0m\u001b[31m\u001b[2mindented\u001b[0m         \u001b[2m │ \u001b[0m\u001b[32m\u001b[1m    \u001b[0m\u001b[32m\u001b[2mindented\u001b[0m       ",
+    "                   \u001b[2m │ \u001b[0m\u001b[32mwide 😀            \u001b[0m"
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "\tindented",
+      "removed": true
+     },
+     "right": {
+      "text": "\t\tindented",
+      "added": true
+     }
+    },
+    {
+     "right": {
+      "text": "wide 😀",
+      "added": true
+     }
+    }
+   ],
+   "width": 80,
+   "out": [
+    "\u001b[31m\u001b[1m  \u001b[0m\u001b[31m\u001b[2mindented\u001b[0m                            \u001b[2m │ \u001b[0m\u001b[32m\u001b[1m    \u001b[0m\u001b[32m\u001b[2mindented\u001b[0m                          ",
+    "                                      \u001b[2m │ \u001b[0m\u001b[32mwide 😀                               \u001b[0m"
+   ]
+  }
+ ],
+ "inlineRows": [
+  {
+   "rows": [
+    {
+     "note": "imports (hidden)"
+    },
+    {
+     "left": {
+      "text": "keep",
+      "removed": false
+     },
+     "right": {
+      "text": "keep",
+      "added": false
+     }
+    },
+    {
+     "left": {
+      "text": "old name",
+      "removed": true
+     },
+     "right": {
+      "text": "new name",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "gone",
+      "removed": true
+     }
+    },
+    {
+     "right": {
+      "text": "fresh",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "tail",
+      "removed": false
+     },
+     "right": {
+      "text": "tail",
+      "added": false
+     }
+    }
+   ],
+   "width": 10,
+   "out": [
+    "\u001b[2mimports (…\u001b[0m",
+    " keep     ",
+    "\u001b[31m-\u001b[0m\u001b[31m\u001b[1mold\u001b[0m\u001b[31m\u001b[2m name\u001b[0m ",
+    "\u001b[31m-gone     \u001b[0m",
+    "\u001b[32m+\u001b[0m\u001b[32m\u001b[1mnew\u001b[0m\u001b[32m\u001b[2m name\u001b[0m ",
+    "\u001b[32m+fresh    \u001b[0m",
+    " tail     "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "note": "imports (hidden)"
+    },
+    {
+     "left": {
+      "text": "keep",
+      "removed": false
+     },
+     "right": {
+      "text": "keep",
+      "added": false
+     }
+    },
+    {
+     "left": {
+      "text": "old name",
+      "removed": true
+     },
+     "right": {
+      "text": "new name",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "gone",
+      "removed": true
+     }
+    },
+    {
+     "right": {
+      "text": "fresh",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "tail",
+      "removed": false
+     },
+     "right": {
+      "text": "tail",
+      "added": false
+     }
+    }
+   ],
+   "width": 30,
+   "out": [
+    "\u001b[2mimports (hidden)              \u001b[0m",
+    " keep                         ",
+    "\u001b[31m-\u001b[0m\u001b[31m\u001b[1mold\u001b[0m\u001b[31m\u001b[2m name\u001b[0m                     ",
+    "\u001b[31m-gone                         \u001b[0m",
+    "\u001b[32m+\u001b[0m\u001b[32m\u001b[1mnew\u001b[0m\u001b[32m\u001b[2m name\u001b[0m                     ",
+    "\u001b[32m+fresh                        \u001b[0m",
+    " tail                         "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "note": "imports (hidden)"
+    },
+    {
+     "left": {
+      "text": "keep",
+      "removed": false
+     },
+     "right": {
+      "text": "keep",
+      "added": false
+     }
+    },
+    {
+     "left": {
+      "text": "old name",
+      "removed": true
+     },
+     "right": {
+      "text": "new name",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "gone",
+      "removed": true
+     }
+    },
+    {
+     "right": {
+      "text": "fresh",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "tail",
+      "removed": false
+     },
+     "right": {
+      "text": "tail",
+      "added": false
+     }
+    }
+   ],
+   "width": 80,
+   "out": [
+    "\u001b[2mimports (hidden)                                                                \u001b[0m",
+    " keep                                                                           ",
+    "\u001b[31m-\u001b[0m\u001b[31m\u001b[1mold\u001b[0m\u001b[31m\u001b[2m name\u001b[0m                                                                       ",
+    "\u001b[31m-gone                                                                           \u001b[0m",
+    "\u001b[32m+\u001b[0m\u001b[32m\u001b[1mnew\u001b[0m\u001b[32m\u001b[2m name\u001b[0m                                                                       ",
+    "\u001b[32m+fresh                                                                          \u001b[0m",
+    " tail                                                                           "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "a",
+      "removed": true
+     },
+     "right": {
+      "text": "b",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "c",
+      "removed": true
+     },
+     "right": {
+      "text": "d",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "e",
+      "removed": true
+     }
+    },
+    {
+     "left": {
+      "text": "ctx",
+      "removed": false
+     },
+     "right": {
+      "text": "ctx",
+      "added": false
+     }
+    }
+   ],
+   "width": 10,
+   "out": [
+    "\u001b[31m-a        \u001b[0m",
+    "\u001b[31m-c        \u001b[0m",
+    "\u001b[31m-e        \u001b[0m",
+    "\u001b[32m+b        \u001b[0m",
+    "\u001b[32m+d        \u001b[0m",
+    " ctx      "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "a",
+      "removed": true
+     },
+     "right": {
+      "text": "b",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "c",
+      "removed": true
+     },
+     "right": {
+      "text": "d",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "e",
+      "removed": true
+     }
+    },
+    {
+     "left": {
+      "text": "ctx",
+      "removed": false
+     },
+     "right": {
+      "text": "ctx",
+      "added": false
+     }
+    }
+   ],
+   "width": 30,
+   "out": [
+    "\u001b[31m-a                            \u001b[0m",
+    "\u001b[31m-c                            \u001b[0m",
+    "\u001b[31m-e                            \u001b[0m",
+    "\u001b[32m+b                            \u001b[0m",
+    "\u001b[32m+d                            \u001b[0m",
+    " ctx                          "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "a",
+      "removed": true
+     },
+     "right": {
+      "text": "b",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "c",
+      "removed": true
+     },
+     "right": {
+      "text": "d",
+      "added": true
+     }
+    },
+    {
+     "left": {
+      "text": "e",
+      "removed": true
+     }
+    },
+    {
+     "left": {
+      "text": "ctx",
+      "removed": false
+     },
+     "right": {
+      "text": "ctx",
+      "added": false
+     }
+    }
+   ],
+   "width": 80,
+   "out": [
+    "\u001b[31m-a                                                                              \u001b[0m",
+    "\u001b[31m-c                                                                              \u001b[0m",
+    "\u001b[31m-e                                                                              \u001b[0m",
+    "\u001b[32m+b                                                                              \u001b[0m",
+    "\u001b[32m+d                                                                              \u001b[0m",
+    " ctx                                                                            "
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "\tindented",
+      "removed": true
+     },
+     "right": {
+      "text": "\t\tindented",
+      "added": true
+     }
+    },
+    {
+     "right": {
+      "text": "wide 😀",
+      "added": true
+     }
+    }
+   ],
+   "width": 10,
+   "out": [
+    "\u001b[31m-\u001b[0m\u001b[31m\u001b[1m  \u001b[0m\u001b[31m\u001b[2mindent\u001b[0m\u001b[31m…\u001b[0m",
+    "\u001b[32m+\u001b[0m\u001b[32m\u001b[1m    \u001b[0m\u001b[32m\u001b[2minde\u001b[0m\u001b[32m…\u001b[0m",
+    "\u001b[32m+wide 😀  \u001b[0m"
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "\tindented",
+      "removed": true
+     },
+     "right": {
+      "text": "\t\tindented",
+      "added": true
+     }
+    },
+    {
+     "right": {
+      "text": "wide 😀",
+      "added": true
+     }
+    }
+   ],
+   "width": 30,
+   "out": [
+    "\u001b[31m-\u001b[0m\u001b[31m\u001b[1m  \u001b[0m\u001b[31m\u001b[2mindented\u001b[0m                   ",
+    "\u001b[32m+\u001b[0m\u001b[32m\u001b[1m    \u001b[0m\u001b[32m\u001b[2mindented\u001b[0m                 ",
+    "\u001b[32m+wide 😀                      \u001b[0m"
+   ]
+  },
+  {
+   "rows": [
+    {
+     "left": {
+      "text": "\tindented",
+      "removed": true
+     },
+     "right": {
+      "text": "\t\tindented",
+      "added": true
+     }
+    },
+    {
+     "right": {
+      "text": "wide 😀",
+      "added": true
+     }
+    }
+   ],
+   "width": 80,
+   "out": [
+    "\u001b[31m-\u001b[0m\u001b[31m\u001b[1m  \u001b[0m\u001b[31m\u001b[2mindented\u001b[0m                                                                     ",
+    "\u001b[32m+\u001b[0m\u001b[32m\u001b[1m    \u001b[0m\u001b[32m\u001b[2mindented\u001b[0m                                                                   ",
+    "\u001b[32m+wide 😀                                                                        \u001b[0m"
+   ]
+  }
+ ],
+ "listRow": [
+  {
+   "file": {
+    "label": "src/a.ts",
+    "status": "modified",
+    "added": 3,
+    "removed": 1
+   },
+   "selected": true,
+   "width": 14,
+   "out": "\u001b[7m …c/a.ts +3 −1\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "src/a.ts",
+    "status": "modified",
+    "added": 3,
+    "removed": 1
+   },
+   "selected": false,
+   "width": 14,
+   "out": " …c/a.ts \u001b[32m+3\u001b[0m \u001b[31m−1\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "src/a.ts",
+    "status": "modified",
+    "added": 3,
+    "removed": 1
+   },
+   "selected": true,
+   "width": 30,
+   "out": "\u001b[7m M src/a.ts              +3 −1\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "src/a.ts",
+    "status": "modified",
+    "added": 3,
+    "removed": 1
+   },
+   "selected": false,
+   "width": 30,
+   "out": " M src/a.ts              \u001b[32m+3\u001b[0m \u001b[31m−1\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "very/long/path/to/some/deeply/nested/file-name.ts",
+    "status": "added",
+    "added": 120,
+    "removed": 0
+   },
+   "selected": true,
+   "width": 14,
+   "out": "\u001b[7m …e.ts +120 −0\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "very/long/path/to/some/deeply/nested/file-name.ts",
+    "status": "added",
+    "added": 120,
+    "removed": 0
+   },
+   "selected": false,
+   "width": 14,
+   "out": " …e.ts \u001b[32m+120\u001b[0m \u001b[31m−0\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "very/long/path/to/some/deeply/nested/file-name.ts",
+    "status": "added",
+    "added": 120,
+    "removed": 0
+   },
+   "selected": true,
+   "width": 30,
+   "out": "\u001b[7m …/nested/file-name.ts +120 −0\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "very/long/path/to/some/deeply/nested/file-name.ts",
+    "status": "added",
+    "added": 120,
+    "removed": 0
+   },
+   "selected": false,
+   "width": 30,
+   "out": " …/nested/file-name.ts \u001b[32m+120\u001b[0m \u001b[31m−0\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "gone.md",
+    "status": "deleted",
+    "added": 0,
+    "removed": 9,
+    "noise": "docs"
+   },
+   "selected": true,
+   "width": 14,
+   "out": "\u001b[7m …one.md +0 −9\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "gone.md",
+    "status": "deleted",
+    "added": 0,
+    "removed": 9,
+    "noise": "docs"
+   },
+   "selected": false,
+   "width": 14,
+   "out": "\u001b[2m …one.md +0 −9\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "gone.md",
+    "status": "deleted",
+    "added": 0,
+    "removed": 9,
+    "noise": "docs"
+   },
+   "selected": true,
+   "width": 30,
+   "out": "\u001b[7m D gone.md               +0 −9\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "gone.md",
+    "status": "deleted",
+    "added": 0,
+    "removed": 9,
+    "noise": "docs"
+   },
+   "selected": false,
+   "width": 30,
+   "out": "\u001b[2m D gone.md               +0 −9\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "new.rs",
+    "status": "renamed",
+    "added": 0,
+    "removed": 0
+   },
+   "selected": true,
+   "width": 14,
+   "out": "\u001b[7m …new.rs +0 −0\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "new.rs",
+    "status": "renamed",
+    "added": 0,
+    "removed": 0
+   },
+   "selected": false,
+   "width": 14,
+   "out": " …new.rs \u001b[32m+0\u001b[0m \u001b[31m−0\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "new.rs",
+    "status": "renamed",
+    "added": 0,
+    "removed": 0
+   },
+   "selected": true,
+   "width": 30,
+   "out": "\u001b[7m R new.rs                +0 −0\u001b[0m"
+  },
+  {
+   "file": {
+    "label": "new.rs",
+    "status": "renamed",
+    "added": 0,
+    "removed": 0
+   },
+   "selected": false,
+   "width": 30,
+   "out": " R new.rs                \u001b[32m+0\u001b[0m \u001b[31m−0\u001b[0m"
+  }
+ ],
+ "listTopFor": [
+  {
+   "args": [
+    0,
+    0,
+    5,
+    20
+   ],
+   "out": 0
+  },
+  {
+   "args": [
+    7,
+    0,
+    5,
+    20
+   ],
+   "out": 3
+  },
+  {
+   "args": [
+    2,
+    6,
+    5,
+    20
+   ],
+   "out": 2
+  },
+  {
+   "args": [
+    19,
+    0,
+    5,
+    20
+   ],
+   "out": 15
+  },
+  {
+   "args": [
+    3,
+    0,
+    10,
+    4
+   ],
+   "out": 0
+  }
+ ],
+ "fileAt": [
+  {
+   "starts": [
+    0,
+    10,
+    30
+   ],
+   "line": 0,
+   "out": 0
+  },
+  {
+   "starts": [
+    0,
+    10,
+    30
+   ],
+   "line": 10,
+   "out": 1
+  },
+  {
+   "starts": [
+    0,
+    10,
+    30
+   ],
+   "line": 29,
+   "out": 1
+  },
+  {
+   "starts": [
+    0,
+    10,
+    30
+   ],
+   "line": 99,
+   "out": 2
+  },
+  {
+   "starts": [],
+   "line": 5,
+   "out": 0
+  }
+ ],
+ "summary": [
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "files": [
+    {
+     "label": "src/a.ts",
+     "status": "modified",
+     "added": 3,
+     "removed": 1
+    },
+    {
+     "label": "very/long/path/to/some/deeply/nested/file-name.ts",
+     "status": "added",
+     "added": 120,
+     "removed": 0
+    },
+    {
+     "label": "gone.md",
+     "status": "deleted",
+     "added": 0,
+     "removed": 9,
+     "noise": "docs"
+    },
+    {
+     "label": "new.rs",
+     "status": "renamed",
+     "added": 0,
+     "removed": 0
+    }
+   ],
+   "stats": [
+    "3 files",
+    "1 hidden"
+   ],
+   "out": [
+    "\u001b[1mbranch · focused\u001b[0m · 4 files \u001b[32m+123\u001b[0m \u001b[31m−10\u001b[0m\u001b[2m  (t: turn/branch, v: focused/full, c: relaxed)\u001b[0m",
+    "",
+    " M\u001b[0m  src/a.ts                                           \u001b[32m+3\u001b[0m \u001b[31m−1\u001b[0m",
+    " \u001b[32mA\u001b[0m  very/long/path/to/some/deeply/nested/file-name.ts  \u001b[32m+120\u001b[0m \u001b[31m−0\u001b[0m",
+    " \u001b[31mD\u001b[0m  gone.md                                            \u001b[32m+0\u001b[0m \u001b[31m−9\u001b[0m\u001b[2m  hidden when focused: docs\u001b[0m",
+    " R\u001b[0m  new.rs                                             \u001b[32m+0\u001b[0m \u001b[31m−0\u001b[0m",
+    "",
+    "\u001b[1mfocused view\u001b[0m",
+    "  3 files",
+    "  1 hidden"
+   ]
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "full",
+    "relaxed": true
+   },
+   "files": [
+    {
+     "label": "src/a.ts",
+     "status": "modified",
+     "added": 3,
+     "removed": 1
+    },
+    {
+     "label": "very/long/path/to/some/deeply/nested/file-name.ts",
+     "status": "added",
+     "added": 120,
+     "removed": 0
+    },
+    {
+     "label": "gone.md",
+     "status": "deleted",
+     "added": 0,
+     "removed": 9,
+     "noise": "docs"
+    },
+    {
+     "label": "new.rs",
+     "status": "renamed",
+     "added": 0,
+     "removed": 0
+    }
+   ],
+   "stats": [
+    "3 files",
+    "1 hidden"
+   ],
+   "out": [
+    "\u001b[1mbranch · full\u001b[0m · 4 files \u001b[32m+123\u001b[0m \u001b[31m−10\u001b[0m\u001b[2m  (t: turn/branch, v: focused/full, c: relaxed)\u001b[0m",
+    "",
+    " M\u001b[0m  src/a.ts                                           \u001b[32m+3\u001b[0m \u001b[31m−1\u001b[0m",
+    " \u001b[32mA\u001b[0m  very/long/path/to/some/deeply/nested/file-name.ts  \u001b[32m+120\u001b[0m \u001b[31m−0\u001b[0m",
+    " \u001b[31mD\u001b[0m  gone.md                                            \u001b[32m+0\u001b[0m \u001b[31m−9\u001b[0m\u001b[2m  hidden when focused: docs\u001b[0m",
+    " R\u001b[0m  new.rs                                             \u001b[32m+0\u001b[0m \u001b[31m−0\u001b[0m",
+    "",
+    "\u001b[1mfocused view\u001b[0m",
+    "  3 files",
+    "  1 hidden"
+   ]
+  },
+  {
+   "view": {
+    "scope": "turn",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "files": [
+    {
+     "label": "src/a.ts",
+     "status": "modified",
+     "added": 3,
+     "removed": 1
+    },
+    {
+     "label": "very/long/path/to/some/deeply/nested/file-name.ts",
+     "status": "added",
+     "added": 120,
+     "removed": 0
+    },
+    {
+     "label": "gone.md",
+     "status": "deleted",
+     "added": 0,
+     "removed": 9,
+     "noise": "docs"
+    },
+    {
+     "label": "new.rs",
+     "status": "renamed",
+     "added": 0,
+     "removed": 0
+    }
+   ],
+   "stats": [
+    "3 files",
+    "1 hidden"
+   ],
+   "out": [
+    "\u001b[1mlast turn · focused\u001b[0m · 4 files \u001b[32m+123\u001b[0m \u001b[31m−10\u001b[0m\u001b[2m  (t: turn/branch, v: focused/full, c: relaxed)\u001b[0m",
+    "",
+    " M\u001b[0m  src/a.ts                                           \u001b[32m+3\u001b[0m \u001b[31m−1\u001b[0m",
+    " \u001b[32mA\u001b[0m  very/long/path/to/some/deeply/nested/file-name.ts  \u001b[32m+120\u001b[0m \u001b[31m−0\u001b[0m",
+    " \u001b[31mD\u001b[0m  gone.md                                            \u001b[32m+0\u001b[0m \u001b[31m−9\u001b[0m\u001b[2m  hidden when focused: docs\u001b[0m",
+    " R\u001b[0m  new.rs                                             \u001b[32m+0\u001b[0m \u001b[31m−0\u001b[0m",
+    "",
+    "\u001b[1mfocused view\u001b[0m",
+    "  3 files",
+    "  1 hidden"
+   ]
+  }
+ ],
+ "summaryEmpty": {
+  "out": [
+   "\u001b[1mbranch · focused\u001b[0m · 0 files \u001b[32m+0\u001b[0m \u001b[31m−0\u001b[0m\u001b[2m  (t: turn/branch, v: focused/full, c: relaxed)\u001b[0m",
+   "",
+   "\u001b[2m no changes\u001b[0m"
+  ]
+ },
+ "footer": [
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": false,
+   "pane": false,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s summary  c relaxed  t turn  [ ] recent  r refresh  q close"
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": false,
+   "pane": true,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s summary  c relaxed  t turn  [ ] recent  r refresh  q refresh"
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": true,
+   "pane": false,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s diff  c relaxed  t turn  [ ] recent  r refresh  q close"
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": true,
+   "pane": true,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s diff  c relaxed  t turn  [ ] recent  r refresh  q refresh"
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "full",
+    "relaxed": true
+   },
+   "summary": false,
+   "pane": false,
+   "out": " ↑↓ file  j/k wheel scroll  v focused  s summary  c tight  t turn  [ ] recent  r refresh  q close"
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "full",
+    "relaxed": true
+   },
+   "summary": false,
+   "pane": true,
+   "out": " ↑↓ file  j/k wheel scroll  v focused  s summary  c tight  t turn  [ ] recent  r refresh  q refresh"
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "full",
+    "relaxed": true
+   },
+   "summary": true,
+   "pane": false,
+   "out": " ↑↓ file  j/k wheel scroll  v focused  s diff  c tight  t turn  [ ] recent  r refresh  q close"
+  },
+  {
+   "view": {
+    "scope": "branch",
+    "mode": "full",
+    "relaxed": true
+   },
+   "summary": true,
+   "pane": true,
+   "out": " ↑↓ file  j/k wheel scroll  v focused  s diff  c tight  t turn  [ ] recent  r refresh  q refresh"
+  },
+  {
+   "view": {
+    "scope": "turn",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": false,
+   "pane": false,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s summary  c relaxed  t branch  [ ] recent  r refresh  q close"
+  },
+  {
+   "view": {
+    "scope": "turn",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": false,
+   "pane": true,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s summary  c relaxed  t branch  [ ] recent  r refresh  q refresh"
+  },
+  {
+   "view": {
+    "scope": "turn",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": true,
+   "pane": false,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s diff  c relaxed  t branch  [ ] recent  r refresh  q close"
+  },
+  {
+   "view": {
+    "scope": "turn",
+    "mode": "focused",
+    "relaxed": false
+   },
+   "summary": true,
+   "pane": true,
+   "out": " ↑↓ file  j/k wheel scroll  v full  s diff  c relaxed  t branch  [ ] recent  r refresh  q refresh"
+  }
+ ],
+ "decode": [
+  {
+   "in": "j",
+   "out": [
+    {
+     "kind": "key",
+     "key": "j"
+    }
+   ]
+  },
+  {
+   "in": "\u001b[A\u001b[B",
+   "out": [
+    {
+     "kind": "key",
+     "key": "up"
+    },
+    {
+     "kind": "key",
+     "key": "down"
+    }
+   ]
+  },
+  {
+   "in": "\u001b",
+   "out": [
+    {
+     "kind": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "in": "\u001b[<64;10;5M",
+   "out": [
+    {
+     "kind": "wheel",
+     "lines": -3
+    }
+   ]
+  },
+  {
+   "in": "\u001b[<65;1;1M",
+   "out": [
+    {
+     "kind": "wheel",
+     "lines": 3
+    }
+   ]
+  },
+  {
+   "in": "\u001b[<0;3;4M\u001b[<32;4;4M\u001b[<0;4;4m",
+   "out": [
+    {
+     "kind": "click",
+     "col": 2,
+     "row": 3
+    },
+    {
+     "kind": "drag",
+     "col": 3,
+     "row": 3
+    },
+    {
+     "kind": "release",
+     "col": 3,
+     "row": 3
+    }
+   ]
+  },
+  {
+   "in": "\u001b[<2;3;4M",
+   "out": []
+  },
+  {
+   "in": "\u001b[5~\u001b[6~\u001b[H\u001b[F",
+   "out": [
+    {
+     "kind": "key",
+     "key": "pgup"
+    },
+    {
+     "kind": "key",
+     "key": "pgdn"
+    },
+    {
+     "kind": "key",
+     "key": "home"
+    },
+    {
+     "kind": "key",
+     "key": "end"
+    }
+   ]
+  },
+  {
+   "in": "\u0003\r\n",
+   "out": [
+    {
+     "kind": "key",
+     "key": "ctrl-c"
+    },
+    {
+     "kind": "key",
+     "key": "enter"
+    },
+    {
+     "kind": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "in": "q😀x",
+   "out": [
+    {
+     "kind": "key",
+     "key": "q"
+    },
+    {
+     "kind": "key",
+     "key": "😀"
+    },
+    {
+     "kind": "key",
+     "key": "x"
+    }
+   ]
+  },
+  {
+   "in": "\u001b[99z",
+   "out": []
+  },
+  {
+   "in": "\u0006\u0002\u0004\u0015",
+   "out": [
+    {
+     "kind": "key",
+     "key": "pgdn"
+    },
+    {
+     "kind": "key",
+     "key": "pgup"
+    },
+    {
+     "kind": "key",
+     "key": "halfdown"
+    },
+    {
+     "kind": "key",
+     "key": "halfup"
+    }
+   ]
+  },
+  {
+   "in": "\u001bOA",
+   "out": [
+    {
+     "kind": "key",
+     "key": "up"
+    }
+   ]
+  }
+ ],
+ "step": [
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "q"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "escape"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "ctrl-c"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "v"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "mode"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "t"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "scope"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "c"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "context"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "r"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "refresh"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "["
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "older"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "]"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "newer"
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "s"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "up"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "down"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 10,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "p"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "n"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 10,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "enter"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "j"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 1,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "k"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "pgdn"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 7,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": " "
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 7,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "pgup"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "b"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "halfdown"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 4,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "halfup"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "g"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "home"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "G"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 32,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "end"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 32,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "x"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "wheel",
+    "lines": 3
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 3,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "wheel",
+    "lines": -3
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 2
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 10,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 30,
+    "row": 2
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 0
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 9
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "drag",
+    "col": 1,
+    "row": 1
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "release",
+    "col": 1,
+    "row": 1
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "q"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "escape"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "ctrl-c"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "v"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "mode"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "t"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "scope"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "c"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "context"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "r"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "refresh"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "["
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "older"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "]"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    },
+    "action": "newer"
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "s"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "up"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "down"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 25,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "p"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "n"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 25,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "enter"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 10,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "j"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 13,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "k"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 11,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "pgdn"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 19,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": " "
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 19,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "pgup"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 5,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "b"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 5,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "halfdown"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 16,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "halfup"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 8,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "g"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "home"
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 0,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "G"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 32,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "end"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 32,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "key",
+    "key": "x"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "wheel",
+    "lines": 3
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 15,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "wheel",
+    "lines": -3
+   },
+   "out": {
+    "state": {
+     "sel": 0,
+     "top": 9,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 2
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 10,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 30,
+    "row": 2
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 0
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 9
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "drag",
+    "col": 1,
+    "row": 1
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 1,
+    "top": 12,
+    "listTop": 0,
+    "summary": false
+   },
+   "input": {
+    "kind": "release",
+    "col": 1,
+    "row": 1
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 12,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "q"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "escape"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "ctrl-c"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "quit"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "v"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "mode"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "t"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "scope"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "c"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "context"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "r"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "refresh"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "["
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "older"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "]"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    },
+    "action": "newer"
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "s"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 25,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "up"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 10,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "down"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 25,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "p"
+   },
+   "out": {
+    "state": {
+     "sel": 1,
+     "top": 10,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "n"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 25,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "enter"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 25,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "j"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "k"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "pgdn"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": " "
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "pgup"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "b"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "halfdown"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "halfup"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "g"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "home"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "G"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "end"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "key",
+    "key": "x"
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "wheel",
+    "lines": 3
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "wheel",
+    "lines": -3
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 0,
+     "listTop": 0,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 2
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 25,
+     "listTop": 0,
+     "summary": false
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "click",
+    "col": 30,
+    "row": 2
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 0
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "click",
+    "col": 3,
+    "row": 9
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "drag",
+    "col": 1,
+    "row": 1
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    }
+   }
+  },
+  {
+   "state": {
+    "sel": 2,
+    "top": 30,
+    "listTop": 1,
+    "summary": true
+   },
+   "input": {
+    "kind": "release",
+    "col": 1,
+    "row": 1
+   },
+   "out": {
+    "state": {
+     "sel": 2,
+     "top": 30,
+     "listTop": 1,
+     "summary": true
+    }
+   }
+  }
+ ],
+ "stepCtx": {
+  "starts": [
+   0,
+   10,
+   25
+  ],
+  "docLines": 40,
+  "summaryLines": 6,
+  "height": 8,
+  "listWidth": 14
+ },
+ "jump": [
+  {
+   "sel": -5,
+   "out": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   }
+  },
+  {
+   "sel": 0,
+   "out": {
+    "sel": 0,
+    "top": 0,
+    "listTop": 0,
+    "summary": false
+   }
+  },
+  {
+   "sel": 1,
+   "out": {
+    "sel": 1,
+    "top": 10,
+    "listTop": 0,
+    "summary": false
+   }
+  },
+  {
+   "sel": 2,
+   "out": {
+    "sel": 2,
+    "top": 25,
+    "listTop": 0,
+    "summary": false
+   }
+  },
+  {
+   "sel": 9,
+   "out": {
+    "sel": 2,
+    "top": 25,
+    "listTop": 0,
+    "summary": false
+   }
+  }
+ ],
+ "selectedCols": [
+  {
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "row": 0,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "row": 1,
+   "out": [
+    2,
+    7
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "row": 2,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "row": 3,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "row": 4,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "row": 5,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "row": 0,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "row": 1,
+   "out": [
+    2,
+    "inf"
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "row": 2,
+   "out": [
+    0,
+    "inf"
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "row": 3,
+   "out": [
+    0,
+    7
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "row": 4,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "row": 5,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "row": 0,
+   "out": [
+    4,
+    5
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "row": 1,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "row": 2,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "row": 3,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "row": 4,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "row": 5,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "row": 0,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "row": 1,
+   "out": null
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "row": 2,
+   "out": [
+    0,
+    "inf"
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "row": 3,
+   "out": [
+    0,
+    "inf"
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "row": 4,
+   "out": [
+    0,
+    4
+   ]
+  },
+  {
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "row": 5,
+   "out": null
+  }
+ ],
+ "paintSelection": [
+  {
+   "in": "abc\u001b[31mdef\u001b[0mghi",
+   "from": 2,
+   "to": 6,
+   "out": "ab\u001b[7mc\u001b[27m\u001b[31m\u001b[7md\u001b[27m\u001b[7me\u001b[27m\u001b[7mf\u001b[27m\u001b[0mghi"
+  },
+  {
+   "in": "wide 😀 x  ",
+   "from": 2,
+   "to": 6,
+   "out": "wi\u001b[7md\u001b[27m\u001b[7me\u001b[27m\u001b[7m \u001b[27m\u001b[7m😀\u001b[27m x  "
+  },
+  {
+   "in": "plain row",
+   "from": 2,
+   "to": 6,
+   "out": "pl\u001b[7ma\u001b[27m\u001b[7mi\u001b[27m\u001b[7mn\u001b[27m\u001b[7m \u001b[27mrow"
+  },
+  {
+   "in": "   ",
+   "from": 2,
+   "to": 6,
+   "out": "  \u001b[7m \u001b[27m"
+  },
+  {
+   "in": "last row here",
+   "from": 2,
+   "to": 6,
+   "out": "la\u001b[7ms\u001b[27m\u001b[7mt\u001b[27m\u001b[7m \u001b[27m\u001b[7mr\u001b[27mow here"
+  }
+ ],
+ "plainCols": [
+  {
+   "in": "abc\u001b[31mdef\u001b[0mghi",
+   "from": 1,
+   "to": 7,
+   "out": "bcdefg"
+  },
+  {
+   "in": "wide 😀 x  ",
+   "from": 1,
+   "to": 7,
+   "out": "ide 😀"
+  },
+  {
+   "in": "plain row",
+   "from": 1,
+   "to": 7,
+   "out": "lain r"
+  },
+  {
+   "in": "   ",
+   "from": 1,
+   "to": 7,
+   "out": ""
+  },
+  {
+   "in": "last row here",
+   "from": 1,
+   "to": 7,
+   "out": "ast ro"
+  }
+ ],
+ "selectedText": [
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "offset": 0,
+   "out": "de 😀"
+  },
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 2,
+     "row": 1
+    },
+    "to": {
+     "col": 6,
+     "row": 1
+    }
+   },
+   "offset": 3,
+   "out": "wide"
+  },
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "offset": 0,
+   "out": "de 😀 x\nplain row"
+  },
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 6,
+     "row": 3
+    },
+    "to": {
+     "col": 2,
+     "row": 1
+    }
+   },
+   "offset": 3,
+   "out": "wide 😀 x\nplain row"
+  },
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "offset": 0,
+   "out": "e"
+  },
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 4,
+     "row": 0
+    },
+    "to": {
+     "col": 4,
+     "row": 0
+    }
+   },
+   "offset": 3,
+   "out": "b"
+  },
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "offset": 0,
+   "out": "plain row\n\nlast"
+  },
+  {
+   "rows": [
+    "abc\u001b[31mdef\u001b[0mghi",
+    "wide 😀 x  ",
+    "plain row",
+    "   ",
+    "last row here"
+   ],
+   "sel": {
+    "from": {
+     "col": 0,
+     "row": 2
+    },
+    "to": {
+     "col": 3,
+     "row": 4
+    }
+   },
+   "offset": 3,
+   "out": "plain row\n\nl"
+  }
+ ]
+}

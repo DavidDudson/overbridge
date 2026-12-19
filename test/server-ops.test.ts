@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { PrBatcher } from "../src/pr-batch";
 import { budgetOf, DEFAULT_PAUSE_MS, ghResetLookup, isRateLimited, MAX_PAUSE_MS, MIN_PAUSE_MS, RateBudget, RateGate } from "../src/rate-limit";
 import { Cache } from "../src/server-cache";
-import { formatStatus, keyRows, type ServerStatus } from "../src/server-cmd";
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -258,39 +257,4 @@ describe("per-key counters", () => {
     expect(cache.stats().keys.b).toMatchObject({ misses: 2, inFlight: false, lastError: "boom", failures: 0 });
     expect(cache.stats().keys.b!.error).toBeUndefined();
   });
-});
-
-describe("server status", () => {
-  const status: ServerStatus = {
-    version: "abc",
-    pid: 42,
-    uptimeMs: 3_725_000,
-    subscribers: 2,
-    hits: 5,
-    misses: 3,
-    shared: 1,
-    fetches: 3,
-    inFlight: 1,
-    queued: 0,
-    keys: { "top:w1": { hits: 4, misses: 2, inFlight: true, atMs: 90_000 } },
-    perf: { keys: { perf: { hits: 1, misses: 1, inFlight: false } } },
-    prBatch: { calls: 2, prs: 8, points: 9, cache: { keys: { "gh:prs:o/r": { hits: 0, misses: 2, inFlight: false, lastError: "boom", lastErrorAtMs: 80_000 } } } },
-    sweep: { runs: 3, lastAt: 60_000 },
-    rateLimit: { paused: true, message: "GitHub rate limit reached: gh calls paused until 14:32:10, showing cached data" },
-  };
-
-  test("prints uptime, the rate-limit pause and every key's counters", () => {
-    const text = formatStatus(status, 100_000);
-    expect(text).toContain("up 1h 2m");
-    expect(text).toContain("subscribers 2");
-    expect(text).toContain("gh: GitHub rate limit reached");
-    expect(text).toMatch(/top:w1 +hits 4 +misses 2 +in flight/);
-    expect(text).toContain("last error 20s ago: boom");
-    expect(text).toContain("pr batch: 2 calls, 8 PRs, 9 points");
-  });
-
-  test("keys from every cache are listed once, sorted", () => {
-    expect(keyRows(status).map(([k]) => k)).toEqual(["gh:prs:o/r", "perf", "top:w1"]);
-  });
-
 });

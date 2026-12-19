@@ -672,8 +672,9 @@ fn every_route_has_a_golden_case() {
             "reply",
             "resolve",
             // `item view|from-branch|branch|assigned|brief` are replayed from tests/golden/item by the unit test in src/item/tests.rs;
-            // `item create|edit` are pinned command by command in src/item/write_tests.rs
+            // `item create|edit|close` are pinned command by command in src/item/write_tests.rs
             "item",
+            "close",
             "view",
             "from-branch",
             "branch",
@@ -706,6 +707,11 @@ fn every_route_has_a_golden_case() {
             "artifacts",
             // `ci rerun|logs` are replayed from tests/golden/ci by the unit test in src/ci/tests.rs
             "ci",
+            // `artifacts` is replayed from tests/golden/artifacts by the unit tests in src/artifacts
+            "artifacts",
+            // `diff pane|viewer` draw on a terminal: the pure modules replay tests/golden/viewer-core.json (src/viewer/golden_tests.rs)
+            "pane",
+            "viewer",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

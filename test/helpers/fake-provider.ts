@@ -1,14 +1,12 @@
-import type { ItemFacts, ItemNode, NewItem, Provider, WorkItem } from "../../src/pm/provider";
+import type { ItemFacts, ItemNode, Provider, WorkItem } from "../../src/pm/provider";
 import { ItemStatus, slug } from "../../src/pm/provider";
-
-export type FakeCreated = NewItem & { id: string };
 
 /** An item's priority and labels for `facts`; its ancestors come from `parents`. */
 export type FakeFacts = Readonly<Record<string, { priority?: string; labels?: string[] }>>;
 
 /**
- * In-memory provider for tests. `calls` counts `title` fetches and `factCalls` `facts` fetches; `created` records
- * `createItem` calls; `parents` maps an item id to its parent's.
+ * In-memory provider for tests. `calls` counts `title` fetches and `factCalls` `facts` fetches; `parents` maps an item
+ * id to its parent's.
  */
 export function fakeProvider(
   items: WorkItem[] = [],
@@ -16,21 +14,14 @@ export function fakeProvider(
   done: readonly string[] = [],
   parents: Readonly<Record<string, string>> = {},
   facts: FakeFacts = {},
-): Provider & { calls: number; factCalls: number; created: FakeCreated[]; bodies: Map<string, string>; comments: Map<string, string[]> } {
+): Provider & { calls: number; factCalls: number } {
   const byId = new Map(items.map((i) => [i.id, i]));
-  const bodies = new Map<string, string>();
-  const comments = new Map<string, string[]>();
   const doneIds: string[] = [...done];
-  const created: FakeCreated[] = [];
-  let next = 1000;
 
   return {
     name,
     calls: 0,
     factCalls: 0,
-    created,
-    bodies,
-    comments,
     idFromBranch: (branch) => /(?:^|\/)([A-Z]+-\d+|\d+)(?:-|$)/.exec(branch)?.[1],
     link: (id) => `https://fake.test/items/${id}`,
     title(id) {
@@ -70,36 +61,5 @@ export function fakeProvider(
     itemTypes: () => [],
     branchName: (item) => `feat/${item.id}-${slug(item.title)}${item.stamp ? `-${item.stamp}` : ""}`,
     workspaceName: (id, repo) => (name === "jira" ? id : `gh-${repo}-${id}`),
-    createItem(item) {
-      const id = String(next++);
-      const work = { id, title: item.title, url: `https://fake.test/items/${id}` };
-      byId.set(id, work);
-      bodies.set(id, item.body);
-      created.push({ ...item, id });
-
-      return work;
-    },
-    updateItemBody(id, body) {
-      if (!byId.has(id)) throw new Error(`no such item ${id}`);
-      bodies.set(id, body);
-    },
-    parentOf: (id) => parents[id],
-    closeItem(id) {
-      if (!byId.has(id)) throw new Error(`no such item ${id}`);
-      doneIds.push(id);
-    },
-    commentItem(id, text) {
-      const list = comments.get(id) ?? [];
-
-      if (list.includes(text)) return false;
-      comments.set(id, [...list, text]);
-
-      return true;
-    },
-    findByBody(phrase) {
-      for (const [id, body] of bodies) if (body.includes(phrase)) return byId.get(id);
-
-      return undefined;
-    },
   };
 }

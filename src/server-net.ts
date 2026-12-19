@@ -40,13 +40,13 @@ export function clientHeaders(o: { version?: string; startedAtMs?: number; build
 export const serverDisabled = (): boolean => !!process.env.OVERBRIDGE_NO_SERVER;
 
 const metaOf = () => join(root(), ".overbridge");
-export const pidFile = (stem = SERVER_STEM) => join(metaOf(), `${stem}.pid`);
+const pidFile = (stem = SERVER_STEM) => join(metaOf(), `${stem}.pid`);
 
 /** Names the server's files (`<stem>.sock`, `<stem>.pid`); the one clients connect to. */
-export const SERVER_STEM = "server";
+const SERVER_STEM = "server";
 
 /** The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH; undefined when there is none. */
-export const obdBinary = (): string | undefined => process.env.OVERBRIDGE_OBD_BIN || Bun.which("obd") || undefined;
+const obdBinary = (): string | undefined => process.env.OVERBRIDGE_OBD_BIN || Bun.which("obd") || undefined;
 
 /** The pid the server's pid file holds, or undefined when it is missing or not a pid. */
 export function readServerPid(stem = SERVER_STEM): number | undefined {
@@ -58,9 +58,6 @@ export function readServerPid(stem = SERVER_STEM): number | undefined {
     return undefined;
   }
 }
-
-/** Written by `overbridge server stop`, so the watchdog does not bring back a server the user stopped. */
-export const stoppingFile = () => join(metaOf(), "server.stopping");
 
 /** `<meta>/<stem>.sock`, or a short path under the runtime dir when that would not fit. */
 export function socketPath(rootDir: string = root(), stem = SERVER_STEM): string {
@@ -167,26 +164,16 @@ export function startServer(spawn: (cmd: string[], env?: Record<string, string>)
   }
 }
 
-/** Start obd detached now, past the start throttle: `overbridge server restart` is the user asking. False with no obd installed. */
-export function spawnServer(): boolean {
-  const bin = obdBinary();
-
-  if (!bin) return false;
-  spawnObd(bin);
-
-  return true;
-}
-
 /** The passes obd runs in-process, (`PASS_ORDER` in `crates/obd/src/pass.rs`). */
 const OBD_PASSES = ["usage", "reap", "reclaim", "priority"];
 
 /** The command and environment that run obd in the foreground: obd is the server, and a second one exits at once. */
-export interface ObdCommand {
+interface ObdCommand {
   cmd: string[];
   env: Record<string, string>;
 }
 
-export function obdCommand(bin: string, self: string[] = selfCommand()): ObdCommand {
+function obdCommand(bin: string, self: string[] = selfCommand()): ObdCommand {
   // obd runs the watch tick, so no sidebar starts one (`obdOwnsWatch`)
   const watch = self.flatMap((a) => ["--watch-arg", a]);
   const build = overbridgeBuildTime();
