@@ -6,13 +6,13 @@
 
 use std::time::Duration;
 
-use ob_action::{Action, Refusal, Request, Response, ROUTE, SCHEMA_VERSION};
+use ob_action::{Action, ROUTE, Refusal, Request, Response, SCHEMA_VERSION};
 use serde_json::{Map, Value};
 
 use crate::{CallOptions, Client};
 
 /// How long a call waits for the daemon to run the action.
-pub const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
+const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// How a forwarded action ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,51 +31,48 @@ pub fn forwarding_allowed(env: impl Fn(&str) -> Option<String>) -> bool {
     env(ob_action::LOCAL_VAR).is_none_or(|value| value.is_empty())
 }
 
-impl Client {
-    /// Forward `action` with `args` as `client_id`; a repeated `key` returns the first answer without running twice.
-    #[must_use]
-    pub fn send_action(
-        &self,
-        client_id: &str,
-        action: Action,
-        args: Map<String, Value>,
-        key: &str,
-    ) -> Sent {
-        let request = Request {
-            version: SCHEMA_VERSION,
-            action: action.name().to_owned(),
-            args,
-            idempotency_key: key.to_owned(),
-            client_id: client_id.to_owned(),
-        };
-        let Ok(body) = serde_json::to_string(&request) else {
-            return Sent::Unreachable;
-        };
-        let opts = CallOptions {
-            timeout: Some(ACTION_TIMEOUT),
-            body: Some(body),
-        };
-        let Some(reply) = self.call("POST", ROUTE, &opts) else {
-            return Sent::Unreachable;
-        };
-        match reply.status {
-            200 => serde_json::from_str::<Response>(&reply.body)
-                .map_or(Sent::Unreachable, Sent::Done),
-            status @ (400 | 409) => Sent::Refused(Refusal {
-                status,
-                error: serde_json::from_str::<Value>(&reply.body)
-                    .ok()
-                    .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
-                    .unwrap_or(reply.body),
-            }),
-            _ => Sent::Unreachable,
-        }
+/// Forward `action` with `args` as `client_id` over `client`; a repeated `key` returns the first answer without running twice.
+#[must_use]
+pub fn send_action(
+    client: &Client,
+    client_id: &str,
+    action: Action,
+    args: Map<String, Value>,
+    key: &str,
+) -> Sent {
+    let request = Request {
+        version: SCHEMA_VERSION,
+        action: action.name().to_owned(),
+        args,
+        idempotency_key: key.to_owned(),
+        client_id: client_id.to_owned(),
+    };
+    let Ok(body) = serde_json::to_string(&request) else {
+        return Sent::Unreachable;
+    };
+    let opts = CallOptions {
+        timeout: Some(ACTION_TIMEOUT),
+        body: Some(body),
+    };
+    let Some(reply) = client.call("POST", ROUTE, &opts) else {
+        return Sent::Unreachable;
+    };
+    match reply.status {
+        200 => serde_json::from_str::<Response>(&reply.body).map_or(Sent::Unreachable, Sent::Done),
+        status @ (400 | 409) => Sent::Refused(Refusal {
+            status,
+            error: serde_json::from_str::<Value>(&reply.body)
+                .ok()
+                .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
+                .unwrap_or(reply.body),
+        }),
+        _ => Sent::Unreachable,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
+    use std::io::Write as _;
     use std::os::unix::net::UnixListener;
     use std::path::Path;
     use std::sync::Arc;
@@ -104,7 +101,11 @@ mod tests {
     }
 
     /// The daemon's real action handler behind a socket, serving `connections` calls; only the command it would run is faked.
-    fn daemon(sock: &Path, connections: usize, runs: &Arc<AtomicUsize>) -> std::thread::JoinHandle<()> {
+    fn daemon(
+        sock: &Path,
+        connections: usize,
+        runs: &Arc<AtomicUsize>,
+    ) -> std::thread::JoinHandle<()> {
         std::fs::create_dir_all(sock.parent().unwrap()).unwrap();
         let listener = UnixListener::bind(sock).unwrap();
         let count = Arc::clone(runs);
@@ -120,23 +121,7 @@ mod tests {
         std::thread::spawn(move || {
             for _ in 0..connections {
                 let (mut stream, _) = listener.accept().unwrap();
-                let mut got = Vec::new();
-                let mut buf = [0_u8; 4096];
-                let body = loop {
-                    let read = stream.read(&mut buf).unwrap();
-                    got.extend_from_slice(&buf[..read]);
-                    let text = String::from_utf8_lossy(&got).into_owned();
-                    if let Some((head, rest)) = text.split_once("\r\n\r\n") {
-                        let want = head
-                            .lines()
-                            .find_map(|line| line.strip_prefix("content-length: "))
-                            .and_then(|digits| digits.parse::<usize>().ok())
-                            .unwrap_or(0);
-                        if rest.len() >= want {
-                            break rest.to_owned();
-                        }
-                    }
-                };
+                let body = read_body(&mut stream);
                 let (reply, _key) = answer(&handle, body.as_bytes());
                 let text = format!(
                     "HTTP/1.1 {} X\r\ncontent-length: {}\r\n\r\n{}",
@@ -147,6 +132,28 @@ mod tests {
                 stream.write_all(text.as_bytes()).unwrap();
             }
         })
+    }
+
+    /// Read one whole request off `stream` and return its body.
+    fn read_body(stream: &mut impl std::io::Read) -> String {
+        let mut got = Vec::new();
+        let mut buf = [0_u8; 4096];
+        loop {
+            let read = stream.read(&mut buf).unwrap();
+            got.extend_from_slice(&buf[..read]);
+            let text = String::from_utf8_lossy(&got).into_owned();
+            let Some((head, rest)) = text.split_once("\r\n\r\n") else {
+                continue;
+            };
+            let want = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length: "))
+                .and_then(|digits| digits.parse::<usize>().ok())
+                .unwrap_or(0);
+            if rest.len() >= want {
+                return rest.to_owned();
+            }
+        }
     }
 
     fn args() -> Map<String, Value> {
@@ -167,8 +174,8 @@ mod tests {
         let runs = Arc::new(AtomicUsize::new(0));
         let server = daemon(&gui.sock(), 2, &runs);
 
-        let first = gui.send_action("gui-1", Action::Icebox, args(), "key-1");
-        let second = tui.send_action("tui-1", Action::Icebox, args(), "key-1");
+        let first = send_action(&gui, "gui-1", Action::Icebox, args(), "key-1");
+        let second = send_action(&tui, "tui-1", Action::Icebox, args(), "key-1");
         server.join().unwrap();
 
         assert_eq!(runs.load(Ordering::SeqCst), 1);
@@ -185,9 +192,12 @@ mod tests {
         let item = client(tmp.path());
         let runs = Arc::new(AtomicUsize::new(0));
         let server = daemon(&item.sock(), 1, &runs);
-        let bad = json!({ "workspace": "--force" }).as_object().cloned().unwrap();
+        let bad = json!({ "workspace": "--force" })
+            .as_object()
+            .cloned()
+            .unwrap();
 
-        let sent = item.send_action("gui-1", Action::Icebox, bad, "key-2");
+        let sent = send_action(&item, "gui-1", Action::Icebox, bad, "key-2");
         server.join().unwrap();
 
         assert_eq!(
@@ -204,7 +214,7 @@ mod tests {
     fn no_daemon_means_run_it_here() {
         let tmp = short_tmp();
         assert_eq!(
-            client(tmp.path()).send_action("cli", Action::Thaw, args(), "k"),
+            send_action(&client(tmp.path()), "cli", Action::Thaw, args(), "k"),
             Sent::Unreachable
         );
     }
