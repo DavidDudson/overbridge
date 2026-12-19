@@ -22,6 +22,7 @@ use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
+use crate::keep_run::KeepHandle;
 use crate::sweep_run::{ROUTE as SWEEP, SweepHandle};
 use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
@@ -67,6 +68,8 @@ pub struct Core {
     view: OnceLock<ViewHandle>,
     /// The merged-PR sweep timer and `GET /sweep`, once obd runs the sweep.
     sweep: OnceLock<SweepHandle>,
+    /// The keepers' timer (tabs, agent panes, the session-end reaper), once obd runs them.
+    keep: OnceLock<KeepHandle>,
     /// `POST /watch/wake`, once obd can move the watch tick.
     wake: OnceLock<WakeHandle>,
     /// The agent session host, once obd runs it.
@@ -118,6 +121,7 @@ impl Core {
             perf: OnceLock::new(),
             view: OnceLock::new(),
             sweep: OnceLock::new(),
+            keep: OnceLock::new(),
             wake: OnceLock::new(),
             sessions: OnceLock::new(),
             lsp: OnceLock::new(),
@@ -182,6 +186,17 @@ impl Core {
     /// Let obd run the merged-PR sweep from now on. The first handle set stays.
     pub(crate) fn set_sweep(&self, handle: SweepHandle) {
         let _first = self.sweep.set(handle).is_ok();
+    }
+
+    /// Let obd run the keepers from now on. The first handle set stays.
+    pub(crate) fn set_keep(&self, handle: KeepHandle) {
+        let _first = self.keep.set(handle).is_ok();
+    }
+
+    /// The keepers' timer, when obd runs them.
+    #[must_use]
+    pub(crate) fn keep(&self) -> Option<&KeepHandle> {
+        self.keep.get()
     }
 
     /// Let obd wake the watch from now on. The first handle set stays.
