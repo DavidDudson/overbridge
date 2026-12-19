@@ -830,6 +830,13 @@
           "format": "uint32",
           "minimum": 0,
           "default": 8
+        },
+        "history-size": {
+          "description": "How many sent messages the composer remembers for recall with up.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 100
         }
       },
       "x-reload": "restart",

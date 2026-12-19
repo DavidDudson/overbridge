@@ -15,6 +15,7 @@
 
 mod cards;
 mod cards_pane;
+mod composer;
 mod config;
 mod event;
 mod markdown;
@@ -26,6 +27,7 @@ mod transcript;
 
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
+pub use composer::{Composer, ComposerView, Intent};
 pub use config::ChatSection;
 pub use event::ChatEvent;
 pub use pane::ChatPane;

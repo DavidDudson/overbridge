@@ -15,6 +15,8 @@ pub struct ChatSection {
     pub enabled: bool,
     /// How many lines of a tool call's output show before the rest folds into a count.
     pub tool_output_lines: u32,
+    /// How many sent messages the composer remembers for recall with up.
+    pub history_size: u32,
 }
 
 impl Default for ChatSection {
@@ -22,6 +24,7 @@ impl Default for ChatSection {
         Self {
             enabled: false,
             tool_output_lines: 8,
+            history_size: 100,
         }
     }
 }
@@ -44,7 +47,7 @@ mod tests {
     fn defaults_are_pinned_and_off() {
         assert_eq!(
             serde_json::to_value(ChatSection::default()).unwrap_or_default(),
-            json!({ "enabled": false, "tool-output-lines": 8 })
+            json!({ "enabled": false, "tool-output-lines": 8, "history-size": 100 })
         );
     }
 
