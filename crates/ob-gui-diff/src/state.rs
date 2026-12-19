@@ -274,6 +274,40 @@ impl DiffState {
         hunk_patch(self.files.get(id.file)?, id.hunk)
     }
 
+    /// The file and the 1-based line of the new file under the cursor, for opening it in an editor. A removed line
+    /// and a header stand on the nearest line the new file has.
+    #[must_use]
+    pub fn cursor_location(&self) -> Option<(usize, usize)> {
+        let row = self.layout.row(self.cursor)?;
+        let deleted = |file: usize| {
+            self.files
+                .get(file)
+                .is_none_or(|diff| diff.status == ob_diff::FileStatus::Deleted)
+        };
+        if let Row::File { file } = row
+            && !deleted(*file)
+            && self.files.get(*file).is_some_and(|diff| diff.hunks.is_empty())
+        {
+            return Some((*file, 1));
+        }
+        let (id, index) = match row {
+            Row::File { file } => (HunkId { file: *file, hunk: 0 }, 0),
+            Row::Hunk { id, .. } => (*id, 0),
+            Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
+                (*id, *line)
+            }
+            Row::Pair { id, removed, added } => (*id, added.or(*removed).unwrap_or(0)),
+        };
+        if deleted(id.file) {
+            return None;
+        }
+        let lines = &self.files.get(id.file)?.hunks.get(id.hunk)?.lines;
+        let kept = |line: &&ob_diff::DiffLine| line.kind != ob_diff::LineKind::Removed;
+        let after = lines.get(index..).and_then(|rest| rest.iter().find(kept));
+        let before = lines.get(..index).and_then(|rest| rest.iter().rev().find(kept));
+        Some((id.file, after.or(before).map_or(1, |line| line.no)))
+    }
+
     /// What copying the selection puts on the clipboard; the cursor row alone when none is on.
     #[must_use]
     pub fn selected_text(&self) -> String {

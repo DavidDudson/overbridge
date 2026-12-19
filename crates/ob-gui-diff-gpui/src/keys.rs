@@ -41,6 +41,8 @@ pub enum Command {
     Copy,
     /// Stage, unstage or revert the hunk under the cursor.
     Patch(PatchAction),
+    /// Open the file at the cursor's line in an editor.
+    Open,
 }
 
 /// What the shell has to do after a command: the pane runs nothing itself.
@@ -56,6 +58,13 @@ pub enum Effect {
         action: PatchAction,
         /// The one-hunk patch.
         patch: String,
+    },
+    /// Open line `line` of `file` (a path inside the repo) in an editor.
+    Open {
+        /// Index of the file in the diff.
+        file: usize,
+        /// 1-based line in the new file.
+        line: usize,
     },
 }
 
@@ -84,6 +93,7 @@ pub fn command(key: &Key) -> Option<Command> {
         ("m", false, false) => Command::ToggleMode,
         ("v", false, false) => Command::Select,
         ("y", false, false) => Command::Copy,
+        ("o", false, false) => Command::Open,
         ("s", false, false) => Command::Patch(PatchAction::Stage),
         ("u", false, false) => Command::Patch(PatchAction::Unstage),
         ("r", false, true) => Command::Patch(PatchAction::Revert),
@@ -124,6 +134,11 @@ pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
         }
         Command::Select => state.toggle_selection(),
         Command::Copy => return Effect::Copy(state.selected_text()),
+        Command::Open => {
+            return state
+                .cursor_location()
+                .map_or(Effect::None, |(file, line)| Effect::Open { file, line });
+        }
         Command::Patch(action) => {
             return state
                 .cursor_hunk_patch()
@@ -206,6 +221,26 @@ mod tests {
         assert_eq!(
             apply(&mut diff, Command::Copy, 20),
             Effect::Copy("@@ -1,4 +1,4 @@\n".to_owned())
+        );
+    }
+
+    #[test]
+    fn open_names_the_file_and_the_new_file_line_under_the_cursor() {
+        let mut diff = state();
+        let on_file_header = apply(&mut diff, Command::Open, 20);
+        apply(&mut diff, Command::NextHunk, 20);
+        apply(&mut diff, Command::Down, 20);
+        apply(&mut diff, Command::Down, 20);
+        let on_pair = apply(&mut diff, Command::Open, 20);
+        apply(&mut diff, Command::Down, 20);
+        let on_context = apply(&mut diff, Command::Open, 20);
+        assert_eq!(
+            (on_file_header, on_pair, on_context),
+            (
+                Effect::Open { file: 0, line: 1 },
+                Effect::Open { file: 0, line: 2 },
+                Effect::Open { file: 0, line: 3 },
+            )
         );
     }
 

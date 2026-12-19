@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
+use std::path::Path;
 use std::time::Instant;
 
 use gpui::{
@@ -151,7 +152,18 @@ impl Shell {
             return;
         };
         let (file, line) = split_target(&target);
-        let id = self.terminals.open_editor(&workspace, (&file, line), cx);
+        self.open_editor_at(&workspace, (&file, line), window, cx);
+    }
+
+    /// Open `file` at `line` in an editor over the tab of `workspace`.
+    fn open_editor_at(
+        &mut self,
+        workspace: &str,
+        (file, line): (&Path, Option<u32>),
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let id = self.terminals.open_editor(workspace, (file, line), cx);
         if let Some(message) = self.terminals.take_failure(&id) {
             writeln!(
                 std::io::stderr(),
@@ -161,7 +173,7 @@ impl Shell {
             .unwrap_or_default();
             return;
         }
-        let stack = self.editors.entry(workspace).or_default();
+        let stack = self.editors.entry(workspace.to_owned()).or_default();
         if !stack.contains(&id) {
             stack.push(id);
         }
@@ -249,7 +261,13 @@ impl Shell {
     }
 
     /// Hand a key to the diff pane of the workspace; true when the pane used it.
-    fn diff_key(&mut self, workspace: &str, key: &Key, cx: &Context<'_, Self>) -> bool {
+    fn diff_key(
+        &mut self,
+        workspace: &str,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
         let Some(pane) = self.diffs.get(workspace) else {
             return false;
         };
@@ -260,6 +278,12 @@ impl Shell {
                 Effect::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Patch { action, patch } => {
                     self.diff_error = self.diffs.apply(workspace, action, &patch).err();
+                }
+                Effect::Open { file, line } => {
+                    if let Some(path) = self.diffs.path_of(workspace, file) {
+                        let line = u32::try_from(line).ok();
+                        self.open_editor_at(workspace, (&path, line), window, cx);
+                    }
                 }
                 Effect::None => {}
             }
@@ -401,7 +425,7 @@ impl Shell {
             return;
         }
         if let Some(workspace) = self.diff_workspace()
-            && self.diff_key(&workspace, &key, cx)
+            && self.diff_key(&workspace, &key, window, cx)
         {
             cx.notify();
             return;
