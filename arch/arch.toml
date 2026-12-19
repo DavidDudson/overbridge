@@ -92,7 +92,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 22              # +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section
+ob = 23              # +ob-explore: the `explore` list; +ob-gui-chat: the `gui-chat` section; +ob-state: the `state` config section; +ob-lsp: the `lsp` config section; +ob-propose and ob-propose-ui: the `propose` commands and pane; +ob-fs: its review wait; +ob-gui-views: the `gui-views` section; +ob-ws: `git-hook`
 ob-gui-diff = 4
 ob-gui-chat = 4       # ob-diff, ob-gui-api, ob-gui-views and ob-section (the `gui-chat` section)
 ob-propose = 6       # ob-comments, ob-fs, ob-mux, ob-recommend, ob-spawn, ob-ws
@@ -170,7 +170,7 @@ ob-localreview = 3
 ob-findings = 6       # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
 ob-lsp = 74           # +config::OnFull, the machine-wide cap policy; +policy::Folder, over_budget, Host::keys/changed for the worktree lifecycle, Client::kill for failed starts; +9: the diagnostics age (#1366) and the watch module (#1370)
 ob-life = 48          # +22 for the Rust `claude`, `up` and `admin`: hosted session client (Hosted, SessionApi, SocketApi and their words), agent_invocation, orchestration_launch; +Branches, the `life.branches` group of the regular branch cull; +begin_removal, Begin, BeginIo, SpawnError, Landing, leave_tab, worker_spawner, stop_apps, record_cleanup, CleanupRecord, Outcome for the Rust ports that start or finish a removal; LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); +StartMany, the `life.start-many` group of `start --many`, and its field; +RemoveError, RemoveIo, remove_workspace for the Rust `start` port, and the `Remove` group
-ob-ws = 138           # +5: admin_name, admin_prompt, orchestrator_system_prompt, scaffold_orchestration and scaffold_plugins for the Rust `admin`, `up` and `claude`; main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
+ob-ws = 139           # +1: `git_hook_main`, the `git-hook` command; +5: admin_name, admin_prompt, orchestrator_system_prompt, scaffold_orchestration and scaffold_plugins for the Rust `admin`, `up` and `claude`; main 123, +1: `template_fits`, which the cleanup report's tracker needs to judge a branch template as `providerFor` does; +1: `ConfigError`, which `overbridge icebox` matches to refuse a config it cannot judge; +8 the plugin and skill problem checks `start` runs
 ob-meter = 9
 ob-cache = 27
 ob-check = 91

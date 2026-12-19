@@ -154,7 +154,7 @@ fn hooks_path_env(env: &Env, dir: &str) -> Env {
 }
 
 /// `env` with every `core.hooksPath` entry that points at `dir` made inert, so the repo's own hook, and the git it runs, see the repo's config.
-fn without_hooks_path(env: &Env, dir: &str) -> Env {
+pub(crate) fn without_hooks_path(env: &Env, dir: &str) -> Env {
     let mut clean = env.clone();
 
     for index in entries_for(env, dir) {

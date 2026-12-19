@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 pub type Git<'run> = &'run dyn Fn(&Path, &[&str]) -> Option<String>;
 
 /// `path.resolve`: `part` against `base`, normalised without touching the disk.
-fn resolve(base: &Path, part: &Path) -> PathBuf {
+pub(crate) fn resolve(base: &Path, part: &Path) -> PathBuf {
     let mut out = PathBuf::new();
 
     for component in base.join(part).components() {
@@ -178,7 +178,7 @@ pub fn with_base(run: &str, base: &str) -> String {
 }
 
 /// The folder the repo's own hooks live in: its `core.hooksPath` (relative to the worktree's top), else `hooks` in the common git dir.
-fn repo_hooks_dir(cwd: &Path, git: Git<'_>) -> Option<PathBuf> {
+pub(crate) fn repo_hooks_dir(cwd: &Path, git: Git<'_>) -> Option<PathBuf> {
     let top = git(cwd, &["rev-parse", "--show-toplevel"])
         .filter(|text| !text.is_empty())
         .map_or_else(|| cwd.to_path_buf(), PathBuf::from);
@@ -194,7 +194,7 @@ fn repo_hooks_dir(cwd: &Path, git: Git<'_>) -> Option<PathBuf> {
 }
 
 /// Whether anyone may run the file at `path`.
-fn runnable(path: &Path) -> bool {
+pub(crate) fn runnable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt as _;
 
     std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
