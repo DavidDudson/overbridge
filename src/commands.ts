@@ -47,7 +47,7 @@ import { listEnvProcs, pidAlive, readProc } from "./proc";
 import { stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
 import { preCommitReplacement } from "./git-hook";
-import { withBase } from "./pre-commit";
+import { preCommitPassed, preCommitPassesAfter, preCommitStamp, withBase } from "./pre-commit";
 import { branchBase } from "./branch-base";
 import { splitCommand } from "./split-command";
 
@@ -916,33 +916,26 @@ export async function checkPreCommitCmd(repoArg: string | undefined, o: { base?:
     fail(`overbridge check --pre-commit: '${command}' is not one simple command, so overbridge check cannot run it; set \`pre-commit.run\` in overbridge.yml to one command, such as a package script`);
   }
 
-  const revs = run(["git", "rev-parse", "HEAD", base], { cwd: worktree }).stdout.split("\n");
-  const stamp = revs.length === 2 ? `${revs.join(":")}:${command}` : undefined;
+  const revs = run(["git", "rev-parse", "HEAD^{tree}", base], { cwd: worktree }).stdout.split("\n");
+  const stamp = revs.length === 2 && revs.every(Boolean) ? preCommitStamp(revs[0] ?? "", revs[1] ?? "", command) : undefined;
   const clean = () => run(["git", "status", "--porcelain"], { cwd: worktree }).stdout === "";
 
-  if (!force && stamp !== undefined && readPreCommitPasses(ws)[repo] === stamp && clean()) {
-    log(`overbridge check --pre-commit: already passed on this commit and base, not running it again (--force runs it anyway): ${command}`);
+  if (!force && preCommitPassed(readPreCommitPasses(ws), repo, stamp, clean())) {
+    log(`overbridge check --pre-commit: already passed on this tree and base, not running it again (--force runs it anyway): ${command}`);
 
     return 0;
   }
 
   const code = await check({ repoArg: repo, cmd: words, wsOpt, timeoutSeconds, force });
+  const settled = clean();
 
-  if (code !== 0) {
-    return code;
-  }
-
-  if (!clean()) {
+  if (code === 0 && !settled) {
     log("overbridge check --pre-commit: the tools changed files; commit them, and the next run checks the new commit");
-
-    return 0;
   }
 
-  if (stamp !== undefined) {
-    writeFileSync(preCommitPassFile(ws), JSON.stringify({ ...readPreCommitPasses(ws), [repo]: stamp }));
-  }
+  writeFileSync(preCommitPassFile(ws), JSON.stringify(preCommitPassesAfter(readPreCommitPasses(ws), repo, stamp, code, settled)));
 
-  return 0;
+  return code;
 }
 
 /**

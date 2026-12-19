@@ -114,6 +114,19 @@ export function replacementOf(config: PreCommitConfig, hookText: string | undefi
   return config.run ?? detectRun(hookText, facts);
 }
 
+/** What `check --pre-commit` passed on: the tree HEAD commits (not its sha, so an amend, a rebase or a merge of the same content matches), the base it was diffed against, and the command. */
+export const preCommitStamp = (tree: string, base: string, command: string): string => `${tree}:${base}:${command}`;
+
+/** Whether the run may be skipped: this exact stamp passed before, and the worktree is clean, so what is pushed is what passed. A changed tree or base is another stamp. */
+export const preCommitPassed = (passes: Readonly<Record<string, string>>, repo: string, stamp: string | undefined, clean: boolean): boolean => stamp !== undefined && clean && passes[repo] === stamp;
+
+/** The passes after a run: recorded only for a pass (exit 0) that left the worktree clean; a failure or a change drops the repo's entry, so it never skips. */
+export function preCommitPassesAfter(passes: Readonly<Record<string, string>>, repo: string, stamp: string | undefined, code: number, clean: boolean): Record<string, string> {
+  const { [repo]: _dropped, ...rest } = passes;
+
+  return code === 0 && clean && stamp !== undefined ? { ...rest, [repo]: stamp } : rest;
+}
+
 /** `run` with the base ref filled in. */
 export const withBase = (run: string, base: string): string => run.replaceAll(BASE_TOKEN, base);
 

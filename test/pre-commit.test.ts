@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defaultPreCommit, detectRun, type HookFacts, hookScript, hooksPathEnv, LINT_STAGED_RUN, PRE_COMMIT_RUN, preCommitRunWith, replacementOf, versionAtLeast, withBase, withoutHooksPath } from "../src/pre-commit";
+import { defaultPreCommit, detectRun, type HookFacts, hookScript, hooksPathEnv, LINT_STAGED_RUN, PRE_COMMIT_RUN, preCommitPassed, preCommitPassesAfter, preCommitRunWith, preCommitStamp, replacementOf, versionAtLeast, withBase, withoutHooksPath } from "../src/pre-commit";
 
 const HUSKY_8 = '#!/usr/bin/env sh\n. "$(dirname -- "$0")/_/husky.sh"\n\n';
 const LINT_STAGED: HookFacts = { lintStagedVersion: "15.2.0" };
@@ -96,4 +96,29 @@ test("hookScript passes its folder and the hook on, and runs the repo's hook whe
   const script = hookScript(["/bin/bun", "/ob/cli.ts"], "/m/hooks", "commit-msg", quote);
   expect(script).toContain(`if [ -x '/bin/bun' ] && [ -e '/ob/cli.ts' ]; then exec '/bin/bun' '/ob/cli.ts' 'git-hook' '--dir' '/m/hooks' 'commit-msg' "$@"; fi`);
   expect(script).toContain(`if [ "$d" != '/m/hooks' ] && [ -x "$d/commit-msg" ]; then exec "$d/commit-msg" "$@"; fi`);
+});
+
+describe("pre-push reuse of a passed pre-commit run", () => {
+  const stamp = preCommitStamp("tree1", "base1", "lint-staged --diff base1");
+  const passed = preCommitPassesAfter({}, "app", stamp, 0, true);
+
+  test("the same tree and base skip, whatever commit holds the tree", () => {
+    expect(passed).toEqual({ app: "tree1:base1:lint-staged --diff base1" });
+    expect(preCommitPassed(passed, "app", preCommitStamp("tree1", "base1", "lint-staged --diff base1"), true)).toBe(true);
+  });
+
+  test("a changed tree, base, command or repo, or a dirty worktree, reruns", () => {
+    expect(preCommitPassed(passed, "app", preCommitStamp("tree2", "base1", "lint-staged --diff base1"), true)).toBe(false);
+    expect(preCommitPassed(passed, "app", preCommitStamp("tree1", "base2", "lint-staged --diff base1"), true)).toBe(false);
+    expect(preCommitPassed(passed, "app", preCommitStamp("tree1", "base1", "other"), true)).toBe(false);
+    expect(preCommitPassed(passed, "web", stamp, true)).toBe(false);
+    expect(preCommitPassed(passed, "app", stamp, false)).toBe(false);
+    expect(preCommitPassed(passed, "app", undefined, true)).toBe(false);
+  });
+
+  test("a failed run, or one that changed files, never records a pass and drops the old one", () => {
+    expect(preCommitPassesAfter(passed, "app", stamp, 1, true)).toEqual({});
+    expect(preCommitPassesAfter(passed, "app", stamp, 0, false)).toEqual({});
+    expect(preCommitPassesAfter({ ...passed, web: "x" }, "app", undefined, 0, true)).toEqual({ web: "x" });
+  });
 });
