@@ -482,7 +482,7 @@ export interface StageRecord {
 }
 
 /**
- * The reclaimer (`src/reclaim-run.ts`) force-stopped this workspace's build/test processes because it alone held most of the machine's
+ * The reclaimer (`reclaim_pass.rs` in `crates/obd`) force-stopped this workspace's build/test processes because it alone held most of the machine's
  * CPU or memory. Written to the workspace's own history, so the @perf dashboard can show it.
  */
 export interface ReclaimRecord {
