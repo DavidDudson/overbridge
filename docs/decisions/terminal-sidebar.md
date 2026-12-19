@@ -34,14 +34,14 @@ The window replaces the rendering and the keys, not the sidebar's duties: sweep,
 
 ## Recommendation: B, in layers, sidebar only
 
-Port `sidebar` first. It is the pane that holds the duties and the shared model, and it is the one the GUI cards already track. `top`, `history` and `check-queue` follow as their own stacks once `term`/`pane-paint` exist in Rust (the sidebar port brings them); `focused-diff` belongs to the diff family. Reasons: the models are already Rust, the key tables and tab order are already Rust, the tty layer exists, and keeping A means Bun stays on the hot path of every tmux session for the life of the tmux UI.
+Port `sidebar` first. It is the pane that holds the duties and the shared model, and it is the one the GUI cards already track. `top`, `history` and `check-queue` follow as their own stacks once the sidebar port has put the shared terminal code (`term`, `pane-paint`) in Rust; `focused-diff` belongs to the diff family. Reasons: the models are already Rust, the key tables and tab order are already Rust, the tty layer exists, and keeping A means Bun stays on the hot path of every tmux session for the life of the tmux UI.
 
 Layers, each green on its own, goldens recorded from the TS `HEAD` of main before the layer lands:
 
 1. This record.
-2. `ob-sidebar` crate, pure: `Entry`, lanes, sort and grouping, heights, scroll (`laneOf`, `sortEntries`, `entryHeights`, `scrollFor`).
+2. `ob-sidebar` crate, pure, depending on `ob-proto` and `ob-view` (the card models; it adds none of its own): `Entry`, lanes, sort and grouping, heights, scroll (`laneOf`, `sortEntries`, `entryHeights`, `scrollFor`). The pane loop lives in `ob-work` beside the diff pane, which owns the tty.
 3. Card text: `stateText`, `durationText`, `wrapText`, `badgedRow`, `entryLines`.
-4. Frame: `renderSidebar`, footer, help panel, borders.
+4. Frame: `renderSidebar`, footer, help panel, borders, on the styling and width helpers `ob-work`'s `tty` and `viewer/term.rs` already hold; what `src/term.ts` and `src/pane-paint.ts` still have that those lack (frame budget, the painter that writes only a changed frame) is added there in this layer.
 5. Input: `stepFor`, `targetFor`, `entryAt`, prompt, kill and start plans.
 6. Gather: readers over `ob-view` and the cache files, the reaper and the stage tracker.
 7. Duties: sweep, watch fallback, priority pass, decorator runs, keep-alive of panes.
