@@ -75,7 +75,7 @@ const LOOP_WORDS = new Set(["for", "while", "until"]);
  * The segment of a Bash command that does the work: the first one that is not `cd`, `set -o pipefail`, `export` and
  * the like, and for a `for`/`while` loop the first command of its body. A pipeline or chain stops at that segment.
  */
-export function runningSegment(command: string): string {
+function runningSegment(command: string): string {
   const segments = command.split(/&&|\|\||;|\||\n/).map((x) => x.trim()).filter(Boolean);
   const active = segments.filter((x) => !SETUP_WORDS.has(x.split(/\s+/)[0] ?? ""));
   const first = active[0] ?? segments[0] ?? "";
