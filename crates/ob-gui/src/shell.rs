@@ -274,6 +274,12 @@ impl Shell {
 
     /// Alt-D: show or hide the diff of the focused tab.
     fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let editing = self.controller.workspaces().focused().is_some_and(|workspace| {
+            self.diff_return.contains(workspace)
+        });
+        if editing {
+            return;
+        }
         self.flip_diff();
         if self.diff_workspace().is_some() {
             window.focus(&self.focus, cx);

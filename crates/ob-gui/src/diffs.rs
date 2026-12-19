@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use ob_diff::{FileDiff, parse_diff};
+use ob_diff::{FileDiff, FileStatus, parse_diff};
 use ob_gui_api::Theme;
 use ob_gui_diff_gpui::{DiffConfig, DiffPane};
 
@@ -104,6 +104,9 @@ impl Diffs {
     pub(crate) fn file_path(&self, workspace: &str, file: usize) -> Option<PathBuf> {
         let folder = self.folders.get(workspace)?.get(file)?;
         let diff = self.panes.get(workspace)?.state().files().get(file)?;
+        if diff.status == FileStatus::Deleted {
+            return None;
+        }
         Some(folder.join(&diff.path))
     }
 
