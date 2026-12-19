@@ -174,7 +174,7 @@ interface ObdCommand {
 }
 
 function obdCommand(bin: string, self: string[] = selfCommand()): ObdCommand {
-  // obd runs the watch tick, so no sidebar starts one (`obdOwnsWatch`)
+  // obd runs the watch tick itself; no sidebar does
   const watch = self.flatMap((a) => ["--watch-arg", a]);
   const build = overbridgeBuildTime();
   // obd names itself `dev` without these, and every versioned client would then get a 409

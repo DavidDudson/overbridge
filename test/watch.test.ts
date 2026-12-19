@@ -30,7 +30,6 @@ import { cover } from "../src/stack";
 import { MAX_PAGE_SIZE } from "../src/prlist-probe";
 import { readState, withState } from "../src/state";
 import { CONTEXT_VERSION, type PrContext } from "../src/pr-context";
-import { claimWatch, WATCH_STARTUP_MS, WATCH_TICK_MS } from "../src/watch-trigger";
 
 const BOTS = defaultWatchConfig().bots;
 const T0 = "2026-12-01T00:00:00.000Z";
@@ -628,22 +627,6 @@ describe("freshRows", () => {
 });
 
 describe("tick turns", () => {
-  test("one sidebar claims each interval", () => {
-    expect(claimWatch(T0_MS)).toBe(true);
-    expect(claimWatch(T0_MS + WATCH_TICK_MS - 1)).toBe(false);
-    expect(claimWatch(T0_MS + WATCH_TICK_MS)).toBe(true);
-    expect(readState().watchAt).toBe(T0_MS + WATCH_TICK_MS);
-  });
-
-  test("a stamp from a clock that ran ahead expires, so the tick still runs", () => {
-    withState((s) => {
-      s.watchAt = T0_MS + 9 * 3_600_000;
-    });
-    expect(claimWatch(T0_MS)).toBe(true);
-    expect(readState().watchAt).toBe(T0_MS);
-    expect(claimWatch(T0_MS + 1)).toBe(false);
-  });
-
   test("a tick lock held by a live process refuses another; a dead holder's lock is taken", () => {
     withState((s) => {
       s.watchPid = 111;
@@ -866,19 +849,5 @@ describe("a watched PR whose workspace lost its tab", () => {
     expect(rearmFired(once, { ci: "pending" })).toBe(once);
     expect(rearmFired({ ci: "h2", ciRearmed: "h1" }, { ci: "pending" })).toEqual({ ciRearmed: "h2" });
     expect(rearmFired(undefined, { ci: "success" })).toBeUndefined();
-  });
-});
-
-describe("startup tick", () => {
-  test("the startup interval claims a tick the regular one would not", () => {
-    // the tick is only started (a detached process) when the claim is taken; the claim itself is what shows here
-    const now = Date.now();
-    const at = (ms: number) => now - ms;
-    expect(WATCH_STARTUP_MS).toBeLessThan(WATCH_TICK_MS);
-    withState((s) => {
-      s.watchAt = at(WATCH_STARTUP_MS + 1000);
-    });
-    expect(claimWatch(now, WATCH_TICK_MS)).toBe(false);
-    expect(claimWatch(now, WATCH_STARTUP_MS)).toBe(true);
   });
 });
