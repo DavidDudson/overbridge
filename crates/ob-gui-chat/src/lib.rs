@@ -1,0 +1,15 @@
+//! The chat pane of the GUI, free of any toolkit.
+//!
+//! The chat is off by default (the Claude pane is the real `claude` TUI in a terminal until the cutover shows a
+//! need for structured chat, #590). This crate holds what a structured chat needs and nothing that draws: the
+//! [`ChatEvent`]s a chat source sends, and the [`Transcript`] they build. Later layers add the markdown renderer,
+//! the scrolling and selection of the pane and the composer.
+//!
+//! The event shape is this crate's own minimal protocol: the decision records of the chat spikes had not landed
+//! when it was written, so a source maps what it reads onto these events and nothing else depends on its format.
+
+mod event;
+mod transcript;
+
+pub use event::ChatEvent;
+pub use transcript::{Block, Tool, Transcript};
