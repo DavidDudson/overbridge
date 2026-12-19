@@ -318,7 +318,7 @@ mod tests {
             assert_eq!(list.open_next_waiting(), Some(expect));
             assert_eq!(list.focused(), Some(expect));
         }
-        let mut quiet = super::Workspaces::new(vec![card("a")]);
+        let mut quiet = Workspaces::new(vec![card("a")]);
         assert_eq!(quiet.open_next_waiting(), None);
     }
 
