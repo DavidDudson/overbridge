@@ -439,7 +439,7 @@ mod tests {
         pane.push(Pending::permission(
             &ToolCall {
                 id: "p2".to_owned(),
-                ..call.clone()
+                ..call
             },
             None,
         ));
