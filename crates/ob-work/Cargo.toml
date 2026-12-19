@@ -18,7 +18,10 @@ ob-browser = { path = "../ob-browser" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-diff = { path = "../ob-diff" }
+ob-findings = { path = "../ob-findings" }
 ob-fs = { path = "../ob-fs" }
+ob-history = { path = "../ob-history" }
+ob-history-native = { path = "../ob-history-native" }
 ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }

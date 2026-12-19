@@ -1,7 +1,6 @@
 import { parseArgs } from "node:util";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { REVIEW_TRIGGERS, type ReviewTrigger } from "./history";
-import type { StatsOptions } from "./review-run";
 import type { OutcomeSets } from "./review-summary";
 import { ReviewEvent } from "./review-post";
 import { OverbridgeError } from "./util";
@@ -17,11 +16,7 @@ const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>] [--tri
        overbridge review toggle <id>...|all [--keep | --drop] [--ws <name>]
        overbridge review post [--request-changes] [--dry-run] [--force] [--ws <name>]
        overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]
-       overbridge review dismiss [--ws <name>]
-       overbridge review stats [--days <n>] [--repo <name>] [--ws <name>] [--json]`;
-
-/** The window `review stats` reads when `--days` is not given. */
-const DEFAULT_STATS_DAYS = 30;
+       overbridge review dismiss [--ws <name>]`;
 
 type Values = ReturnType<typeof parseReview>["values"];
 
@@ -73,22 +68,6 @@ function postText(sub: string, values: Values, run: Run): string {
   return run.reviewPost(values.ws, { event, withComments: approve ? values["with-comments"] === true : true, dryRun: values["dry-run"] === true, force: values.force === true });
 }
 
-function statsText(values: Values, run: Run): string {
-  const days = values.days === undefined ? DEFAULT_STATS_DAYS : Number(values.days);
-
-  if (!Number.isInteger(days) || days <= 0) {
-    throw new OverbridgeError(`--days ${values.days}: expected a whole number of days above 0`);
-  }
-
-  const opts: StatsOptions = { json: values.json === true };
-
-  if (values.repo) opts.repo = values.repo;
-
-  if (values.ws) opts.ws = values.ws;
-
-  return run.reviewStatsText(days, opts);
-}
-
 type Factory = (sub: string) => Handler;
 
 const HANDLERS = new Map<string, Factory>(Object.entries<Factory>({
@@ -113,7 +92,6 @@ const HANDLERS = new Map<string, Factory>(Object.entries<Factory>({
   post: (sub) => (values, pos, run) => (pos.length === 0 ? postText(sub, values, run) : undefined),
   approve: (sub) => (values, pos, run) => (pos.length === 0 ? postText(sub, values, run) : undefined),
   dismiss: () => (values, pos, run) => (pos.length === 0 ? run.reviewDismiss(values.ws) : undefined),
-  stats: () => (values, pos, run) => (pos.length === 0 ? statsText(values, run) : undefined),
   mark: () => (_v, pos, run) => (pos.length === 0 ? run.reviewMark() : undefined),
 }));
 

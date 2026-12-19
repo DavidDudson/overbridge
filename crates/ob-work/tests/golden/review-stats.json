@@ -1,0 +1,95 @@
+{
+ "now": 1797000000000,
+ "files": {
+  "history/alpha.jsonl": "{\"at\":1760006208591,\"kind\":\"review\",\"repo\":\"overbridge\",\"branch\":\"alpha\",\"tree\":\"talpha\",\"pr\":12,\"lines\":120,\"own\":true,\"run\":\"alpha-run\",\"base\":\"main\",\"trigger\":\"ship-pr\",\"startedAt\":1760006118591,\"wallMs\":90000,\"status\":\"ok\",\"codeReview\":true,\"panel\":\"guards\",\"costUsd\":1.5,\"skipped\":[\"security\"],\"skippedWhy\":[{\"name\":\"security\",\"reason\":\"no signal\"}],\"reviewers\":[{\"name\":\"correctness\",\"inScope\":true,\"found\":{\"changeRequested\":2,\"nit\":1,\"future\":0},\"kept\":{\"changeRequested\":1,\"nit\":1,\"future\":0},\"status\":\"ok\",\"startedAt\":1760006118591,\"endedAt\":1760006178591,\"ms\":60000,\"queueMs\":1000,\"model\":\"claude-sonnet-5-5\",\"tokens\":9000,\"costUsd\":0.4,\"findings\":[{\"id\":\"f1\",\"severity\":\"nit\",\"category\":\"bug\",\"file\":\"src/a.ts\",\"line\":1,\"summary\":\"a finding\",\"outcome\":\"open\"},{\"id\":\"f2\",\"severity\":\"future\",\"category\":\"bug\",\"file\":\"src/a.ts\",\"line\":2,\"summary\":\"a finding\",\"outcome\":\"open\"}]},{\"name\":\"code-review\",\"inScope\":true,\"found\":{\"changeRequested\":0,\"nit\":2,\"future\":1},\"kept\":{\"changeRequested\":0,\"nit\":1,\"future\":1},\"status\":\"timed-out\",\"effort\":\"medium\"}]}\n{\"at\":1760006209591,\"kind\":\"review-outcome\",\"run\":\"alpha-run\",\"outcomes\":[{\"id\":\"f1\",\"outcome\":\"fixed\"},{\"id\":\"f2\",\"outcome\":\"skipped\"}]}\n",
+  "history/beta.jsonl": "{\"at\":1760006213591,\"kind\":\"review\",\"repo\":\"other\",\"branch\":\"alpha\",\"tree\":\"tbeta\",\"pr\":12,\"lines\":120,\"own\":true,\"run\":\"beta-run\",\"base\":\"main\",\"trigger\":\"ship-pr\",\"startedAt\":1760006118591,\"wallMs\":90000,\"status\":\"ok\",\"codeReview\":true,\"panel\":\"guards\",\"costUsd\":1.5,\"skipped\":[\"security\"],\"skippedWhy\":[{\"name\":\"security\",\"reason\":\"no signal\"}],\"reviewers\":[{\"name\":\"correctness\",\"inScope\":true,\"found\":{\"changeRequested\":2,\"nit\":1,\"future\":0},\"kept\":{\"changeRequested\":1,\"nit\":1,\"future\":0},\"status\":\"ok\",\"startedAt\":1760006118591,\"endedAt\":1760006178591,\"ms\":60000,\"queueMs\":1000,\"model\":\"claude-sonnet-5-5\",\"tokens\":9000,\"costUsd\":0.4,\"findings\":[{\"id\":\"f1\",\"severity\":\"nit\",\"category\":\"bug\",\"file\":\"src/a.ts\",\"line\":1,\"summary\":\"a finding\",\"outcome\":\"open\"},{\"id\":\"f2\",\"severity\":\"future\",\"category\":\"bug\",\"file\":\"src/a.ts\",\"line\":2,\"summary\":\"a finding\",\"outcome\":\"open\"}]},{\"name\":\"code-review\",\"inScope\":true,\"found\":{\"changeRequested\":0,\"nit\":2,\"future\":1},\"kept\":{\"changeRequested\":0,\"nit\":1,\"future\":1},\"status\":\"timed-out\",\"effort\":\"medium\"}]}\n{\"at\":1760006214591,\"kind\":\"review-outcome\",\"run\":\"beta-run\",\"outcomes\":[{\"id\":\"f1\",\"outcome\":\"fixed\"},{\"id\":\"f2\",\"outcome\":\"skipped\"}]}\n",
+  "findings/alpha.jsonl": "{\"kind\":\"finding\",\"id\":\"p1\",\"at\":1796913600000,\"ws\":\"alpha\",\"source\":\"panel\",\"reviewer\":\"security\",\"file\":\"src/a.ts\",\"line\":10,\"severity\":\"change-requested\",\"category\":\"injection\",\"summary\":\"Unvalidated input reaches the shell\",\"recommendation\":\"Validate the input before it reaches the shell call.\\nUse an allowlist.\"}\n{\"kind\":\"finding\",\"id\":\"p2\",\"at\":1796913600000,\"ws\":\"alpha\",\"source\":\"panel\",\"reviewer\":\"code-review\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"change-requested\",\"category\":\"bug\",\"summary\":\"Shell input is not validated\",\"recommendation\":\"The input reaches the shell without validation; validate it.\"}\n{\"kind\":\"finding\",\"id\":\"p3\",\"at\":1796827200000,\"ws\":\"alpha\",\"source\":\"panel\",\"reviewer\":\"style\",\"file\":\"src/b.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"naming\",\"summary\":\"Rename the helper\",\"recommendation\":\"Prefer a clearer helper name.\"}\n{\"kind\":\"finding\",\"id\":\"p4\",\"at\":1796913600000,\"ws\":\"alpha\",\"source\":\"coderabbit-cli\",\"reviewer\":\"coderabbit-cli\",\"file\":\"src/c.ts\",\"line\":40,\"severity\":\"change-requested\",\"category\":\"\",\"summary\":\"Missing await on the promise\",\"recommendation\":\"Await the promise or its rejection is lost.\"}\n{\"kind\":\"finding\",\"id\":\"b-1\",\"at\":1796913600000,\"ws\":\"alpha\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":11,\"severity\":\"change-requested\",\"category\":\"potential issue\",\"summary\":\"Validate the shell input\",\"recommendation\":\"_⚠️ Potential issue_ | _🟠 Major_\\n\\nValidate the shell input.\",\"thread\":\"PRRT_1\",\"repo\":\"r\",\"pr\":7}\n{\"kind\":\"finding\",\"id\":\"b-2\",\"at\":1796913600000,\"ws\":\"alpha\",\"source\":\"copilot\",\"reviewer\":\"copilot-pull-request-reviewer[bot]\",\"file\":\"src/b.ts\",\"line\":50,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"Unused import\",\"recommendation\":\"This import is unused.\",\"thread\":\"PRRT_2\",\"repo\":\"r\",\"pr\":7}\n{\"kind\":\"finding\",\"id\":\"p5\",\"at\":1793544000000,\"ws\":\"alpha\",\"source\":\"panel\",\"reviewer\":\"perf\",\"file\":\"src/d.ts\",\"line\":1,\"severity\":\"nit\",\"category\":\"c\",\"summary\":\"Old finding outside the window\",\"recommendation\":\"old\"}\n{\"kind\":\"disposition\",\"at\":1796996400000,\"ws\":\"alpha\",\"id\":\"p1\",\"outcome\":\"actioned\",\"note\":\"applied the fix\",\"by\":\"agent\",\"fix\":\"as-suggested\"}\n{\"kind\":\"disposition\",\"at\":1796996400000,\"ws\":\"alpha\",\"id\":\"p2\",\"outcome\":\"not-actioned\",\"note\":\"same as p1\",\"by\":\"agent\",\"reason\":\"duplicate\",\"duplicateOf\":\"p1\"}\n{\"kind\":\"disposition\",\"at\":1796996400000,\"ws\":\"alpha\",\"id\":\"p3\",\"outcome\":\"not-actioned\",\"note\":\"style only\",\"by\":\"agent\",\"reason\":\"nitpick-style\"}\n{\"kind\":\"disposition\",\"at\":1796996400000,\"ws\":\"alpha\",\"id\":\"p4\",\"outcome\":\"not-actioned\",\"note\":\"ask the user\",\"by\":\"agent\",\"reason\":\"needs-human\"}\n{\"kind\":\"disposition\",\"at\":1796996400000,\"ws\":\"alpha\",\"id\":\"PRRT_2\",\"outcome\":\"not-actioned\",\"note\":\"it is used\",\"by\":\"agent\",\"reason\":\"incorrect-claim\"}\n{\"kind\":\"disposition\",\"at\":1796992800000,\"ws\":\"alpha\",\"id\":\"b-1\",\"outcome\":\"actioned\",\"note\":\"applied the fix\",\"by\":\"agent\",\"fix\":\"different\"}\n"
+ },
+ "cases": [
+  {
+   "args": [
+    "--days",
+    "100000"
+   ],
+   "code": 0,
+   "out": "2 panels in the last 100000 days, 2.0 reviewers per panel on average.\n\nReviewer     Runs  Fail  Skip  Found  /run  CR  Nit  Fut  Fixed  Dup  Median   p95  Total  Useful/min  Useful/$   Cost\ncorrectness     2     0    0%      6   3.0   4    2    0    50%   0%    1.0m  1.0m   2.0m         1.0       2.5  $0.80\ncode-review     0     2    0%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —\nsecurity        0     0  100%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —\n\n7 findings in the last 100000 days; 3 (43%) were raised by more than one source.\n\nBy source (actioned and noise are shares of decided findings; open = no decision yet):\n                found  actioned  noise  open  overlap  unique                   top reasons\npanel               4       33%    67%     1      50%     50%  nitpick-style 1, duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                              \ncoderabbit-cli      1         —      —     1       0%    100%                              \ncopilot             1        0%   100%     0       0%    100%             incorrect-claim 1\n\nBy reviewer:\n                found  actioned  noise  open  overlap  unique        top reasons\ncode-review         1        0%   100%     0     100%      0%        duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                   \ncoderabbit-cli      1         —      —     1       0%    100%                   \ncopilot             1        0%   100%     0       0%    100%  incorrect-claim 1\nperf                1         —      —     1       0%    100%                   \nsecurity            1      100%     0%     0     100%      0%                   \nstyle               1        0%   100%     0       0%    100%    nitpick-style 1\n\nOverlap (row: findings of the source; column: how many of them the other source also raised):\n                panel  coderabbit-cli  coderabbit  copilot\npanel               4               0           2        0\ncoderabbit-cli      0               1           0        0\ncoderabbit          1               0           1        0\ncopilot             0               0           0        1\n\nIssues raised by several sources: panel+coderabbit 1.\n\nWhy findings were not acted on: nitpick-style 1, duplicate 1, needs-human 1, incorrect-claim 1.",
+   "err": ""
+  },
+  {
+   "args": [
+    "--days",
+    "100000",
+    "--json"
+   ],
+   "code": 0,
+   "out": "{\n  \"days\": 100000,\n  \"panels\": 2,\n  \"reused\": 0,\n  \"failedPanels\": 0,\n  \"meanPanelSize\": 2,\n  \"reviewers\": [\n    {\n      \"name\": \"correctness\",\n      \"runs\": 2,\n      \"failed\": 0,\n      \"skipped\": 0,\n      \"skippedRate\": 0,\n      \"totalMs\": 120000,\n      \"found\": {\n        \"changeRequested\": 4,\n        \"nit\": 2,\n        \"future\": 0\n      },\n      \"foundTotal\": 6,\n      \"perRun\": 3,\n      \"hitRate\": 1,\n      \"kept\": 4,\n      \"useful\": 2,\n      \"medianMs\": 60000,\n      \"p95Ms\": 60000,\n      \"fixedRate\": 0.5,\n      \"duplicateRate\": 0,\n      \"usefulPerMin\": 1,\n      \"costUsd\": 0.8,\n      \"usefulPerUsd\": 2.5\n    },\n    {\n      \"name\": \"code-review\",\n      \"runs\": 0,\n      \"failed\": 2,\n      \"skipped\": 0,\n      \"skippedRate\": 0,\n      \"totalMs\": 0,\n      \"found\": {\n        \"changeRequested\": 0,\n        \"nit\": 0,\n        \"future\": 0\n      },\n      \"foundTotal\": 0,\n      \"perRun\": 0,\n      \"hitRate\": 0,\n      \"kept\": 0,\n      \"useful\": 0\n    },\n    {\n      \"name\": \"security\",\n      \"runs\": 0,\n      \"failed\": 0,\n      \"skipped\": 2,\n      \"skippedRate\": 1,\n      \"totalMs\": 0,\n      \"found\": {\n        \"changeRequested\": 0,\n        \"nit\": 0,\n        \"future\": 0\n      },\n      \"foundTotal\": 0,\n      \"perRun\": 0,\n      \"hitRate\": 0,\n      \"kept\": 0,\n      \"useful\": 0\n    }\n  ],\n  \"drop\": []\n}",
+   "err": ""
+  },
+  {
+   "args": [
+    "--days",
+    "100000",
+    "--repo",
+    "other"
+   ],
+   "code": 0,
+   "out": "1 panels in the last 100000 days, 2.0 reviewers per panel on average.\n\nReviewer     Runs  Fail  Skip  Found  /run  CR  Nit  Fut  Fixed  Dup  Median   p95  Total  Useful/min  Useful/$   Cost\ncorrectness     1     0    0%      3   3.0   2    1    0    50%   0%    1.0m  1.0m   1.0m         1.0       2.5  $0.40\ncode-review     0     1    0%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —\nsecurity        0     0  100%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —",
+   "err": ""
+  },
+  {
+   "args": [
+    "--days",
+    "100000",
+    "--ws",
+    "alpha"
+   ],
+   "code": 0,
+   "out": "1 panels in the last 100000 days, 2.0 reviewers per panel on average.\n\nReviewer     Runs  Fail  Skip  Found  /run  CR  Nit  Fut  Fixed  Dup  Median   p95  Total  Useful/min  Useful/$   Cost\ncorrectness     1     0    0%      3   3.0   2    1    0    50%   0%    1.0m  1.0m   1.0m         1.0       2.5  $0.40\ncode-review     0     1    0%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —\nsecurity        0     0  100%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —\n\n7 findings in the last 100000 days; 3 (43%) were raised by more than one source.\n\nBy source (actioned and noise are shares of decided findings; open = no decision yet):\n                found  actioned  noise  open  overlap  unique                   top reasons\npanel               4       33%    67%     1      50%     50%  nitpick-style 1, duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                              \ncoderabbit-cli      1         —      —     1       0%    100%                              \ncopilot             1        0%   100%     0       0%    100%             incorrect-claim 1\n\nBy reviewer:\n                found  actioned  noise  open  overlap  unique        top reasons\ncode-review         1        0%   100%     0     100%      0%        duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                   \ncoderabbit-cli      1         —      —     1       0%    100%                   \ncopilot             1        0%   100%     0       0%    100%  incorrect-claim 1\nperf                1         —      —     1       0%    100%                   \nsecurity            1      100%     0%     0     100%      0%                   \nstyle               1        0%   100%     0       0%    100%    nitpick-style 1\n\nOverlap (row: findings of the source; column: how many of them the other source also raised):\n                panel  coderabbit-cli  coderabbit  copilot\npanel               4               0           2        0\ncoderabbit-cli      0               1           0        0\ncoderabbit          1               0           1        0\ncopilot             0               0           0        1\n\nIssues raised by several sources: panel+coderabbit 1.\n\nWhy findings were not acted on: nitpick-style 1, duplicate 1, needs-human 1, incorrect-claim 1.",
+   "err": ""
+  },
+  {
+   "args": [
+    "--days",
+    "30"
+   ],
+   "code": 0,
+   "out": "No mob-review panels recorded in the last 30 days.\n\n6 findings in the last 30 days; 3 (50%) were raised by more than one source.\n\nBy source (actioned and noise are shares of decided findings; open = no decision yet):\n                found  actioned  noise  open  overlap  unique                   top reasons\npanel               3       33%    67%     0      67%     33%  nitpick-style 1, duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                              \ncoderabbit-cli      1         —      —     1       0%    100%                              \ncopilot             1        0%   100%     0       0%    100%             incorrect-claim 1\n\nBy reviewer:\n                found  actioned  noise  open  overlap  unique        top reasons\ncode-review         1        0%   100%     0     100%      0%        duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                   \ncoderabbit-cli      1         —      —     1       0%    100%                   \ncopilot             1        0%   100%     0       0%    100%  incorrect-claim 1\nsecurity            1      100%     0%     0     100%      0%                   \nstyle               1        0%   100%     0       0%    100%    nitpick-style 1\n\nOverlap (row: findings of the source; column: how many of them the other source also raised):\n                panel  coderabbit-cli  coderabbit  copilot\npanel               3               0           2        0\ncoderabbit-cli      0               1           0        0\ncoderabbit          1               0           1        0\ncopilot             0               0           0        1\n\nIssues raised by several sources: panel+coderabbit 1.\n\nWhy findings were not acted on: nitpick-style 1, duplicate 1, needs-human 1, incorrect-claim 1.",
+   "err": ""
+  },
+  {
+   "args": [
+    "--days",
+    "0"
+   ],
+   "code": 1,
+   "out": "",
+   "err": "overbridge: --days 0: expected a whole number of days above 0"
+  },
+  {
+   "args": [
+    "--days",
+    "x"
+   ],
+   "code": 1,
+   "out": "",
+   "err": "overbridge: --days x: expected a whole number of days above 0"
+  },
+  {
+   "args": [
+    "--days",
+    "100000",
+    "--repo",
+    "nothing"
+   ],
+   "code": 0,
+   "out": "No mob-review panels recorded in the last 100000 days.",
+   "err": ""
+  },
+  {
+   "args": [],
+   "code": 0,
+   "out": "No mob-review panels recorded in the last 30 days.\n\n6 findings in the last 30 days; 3 (50%) were raised by more than one source.\n\nBy source (actioned and noise are shares of decided findings; open = no decision yet):\n                found  actioned  noise  open  overlap  unique                   top reasons\npanel               3       33%    67%     0      67%     33%  nitpick-style 1, duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                              \ncoderabbit-cli      1         —      —     1       0%    100%                              \ncopilot             1        0%   100%     0       0%    100%             incorrect-claim 1\n\nBy reviewer:\n                found  actioned  noise  open  overlap  unique        top reasons\ncode-review         1        0%   100%     0     100%      0%        duplicate 1\ncoderabbit          1      100%     0%     0     100%      0%                   \ncoderabbit-cli      1         —      —     1       0%    100%                   \ncopilot             1        0%   100%     0       0%    100%  incorrect-claim 1\nsecurity            1      100%     0%     0     100%      0%                   \nstyle               1        0%   100%     0       0%    100%    nitpick-style 1\n\nOverlap (row: findings of the source; column: how many of them the other source also raised):\n                panel  coderabbit-cli  coderabbit  copilot\npanel               3               0           2        0\ncoderabbit-cli      0               1           0        0\ncoderabbit          1               0           1        0\ncopilot             0               0           0        1\n\nIssues raised by several sources: panel+coderabbit 1.\n\nWhy findings were not acted on: nitpick-style 1, duplicate 1, needs-human 1, incorrect-claim 1.",
+   "err": ""
+  }
+ ]
+}

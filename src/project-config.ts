@@ -404,8 +404,6 @@ interface PerfConfig {
   usageIntervalSeconds: number;
 }
 
-/** Seconds between usage samples. */
-export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 
 /** The GitHub webhook events the receiver acts on. */
 const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
