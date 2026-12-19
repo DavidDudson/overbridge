@@ -1,6 +1,6 @@
 use pretty_assertions::assert_eq;
 
-use super::{read_selected, repo_names, write_selected};
+use super::{initial_selection, repo_names};
 
 #[test]
 fn repos_come_sorted_and_a_missing_file_has_none() {
@@ -24,19 +24,16 @@ fn repos_come_sorted_and_a_missing_file_has_none() {
 }
 
 #[test]
-fn the_pick_is_remembered_across_starts() {
-    let made = tempfile::tempdir();
-    let dir = made
-        .as_ref()
-        .map_or_default(|held| held.path().to_path_buf());
+fn a_pane_starts_on_the_open_repo_and_reads_no_file() {
+    let repos: Vec<String> = ["a", "b", "c"].map(str::to_owned).to_vec();
+    let table: [(&[String], Option<&str>, usize); 4] = [
+        (&repos, None, 0),
+        (&repos, Some("c"), 2),
+        (&repos, Some("gone"), 0),
+        (&[], Some("a"), 0),
+    ];
 
-    assert_eq!(read_selected(&dir), None);
-
-    write_selected(&dir, "alpha");
-
-    assert_eq!(read_selected(&dir), Some("alpha".to_owned()));
-    assert_eq!(
-        std::fs::read_to_string(dir.join("explore.json")).unwrap_or_default(),
-        "{\"repo\":\"alpha\"}\n"
-    );
+    for (list, open, want) in table {
+        assert_eq!(initial_selection(list, open), want, "{open:?}");
+    }
 }

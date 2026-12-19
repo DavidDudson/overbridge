@@ -1,4 +1,4 @@
-//! The registered repos, the one picked last, and a repo's default branch (`exploreRepos`, `readSelected` and `writeSelected` in `src/explore.ts`).
+//! The registered repos, where a pane starts among them, and a repo's default branch (`exploreRepos` in the deleted `src/explore.ts`).
 
 use std::path::Path;
 use std::time::Duration;
@@ -50,22 +50,11 @@ pub(crate) fn branch_of(root: &Path, repo: &str) -> String {
     default_branch(root, &spec, PROBE_LIMIT).unwrap_or_else(|_| "its default branch".to_owned())
 }
 
-/// The repo picked last, so a restarted pane opens on it.
-pub(crate) fn read_selected(meta: &Path) -> Option<String> {
-    let raw: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(meta.join("explore.json")).ok()?).ok()?;
-
-    raw.get("repo")?.as_str().map(str::to_owned)
-}
-
-pub(crate) fn write_selected(meta: &Path, repo: &str) {
-    // a pick that cannot be remembered only costs the next start its place in the list
-    std::fs::create_dir_all(meta).unwrap_or_default();
-    std::fs::write(
-        meta.join("explore.json"),
-        format!("{}\n", serde_json::json!({ "repo": repo })),
-    )
-    .unwrap_or_default();
+/// Where a pane starts in `repos`: on the repo whose panel is open, else the first. The pick itself lives in the pane (and in tmux's open
+/// panel), never in a file, so a second explore pane or frontend choosing another repo moves nothing here.
+pub(crate) fn initial_selection(repos: &[String], open: Option<&str>) -> usize {
+    open.and_then(|wanted| repos.iter().position(|repo| repo == wanted))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
