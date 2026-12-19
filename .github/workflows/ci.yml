@@ -28,6 +28,7 @@ jobs:
       rust: ${{ steps.c.outputs.rust }}
       ts: ${{ steps.c.outputs.ts }}
       nix: ${{ steps.c.outputs.nix }}
+      gui: ${{ steps.c.outputs.gui }}
       macos: ${{ steps.c.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
@@ -318,10 +319,12 @@ jobs:
 
   # Startup, idle CPU and memory of the window, the PR's build against its base's, alternating runs with a noise floor (tools/gui-bench.ts).
   # Software rendering on a virtual display, so the numbers mean something only against the base measured in the same job.
+  # Informational: the GUI is off by default, so a miss is a red job, not a blocked merge (not in `ci-ok`). Runs only when the GUI's inputs changed.
   gui-bench:
     name: rust / gui-bench
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.gui == 'true'
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -349,10 +352,24 @@ jobs:
       - name: Compare
         run: |
           if [ -f "$RUNNER_TEMP/base-ob-gui" ]; then
-            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --base "$RUNNER_TEMP/base-ob-gui" --idle-seconds 30
+            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --base "$RUNNER_TEMP/base-ob-gui" --idle-seconds 60
           else
-            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --idle-seconds 30
+            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --idle-seconds 60
           fi
+
+  # The Nix package of the window (`.#gui`), built apart from the workspace's other crates. Informational like `gui-bench`: not in `ci-ok`.
+  gui-nix:
+    name: gui / nix
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.gui == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - run: nix build .#packages.x86_64-linux.gui --print-build-logs
 
   rs-fmt:
     name: rust / fmt
@@ -515,7 +532,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, gui-bench, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, nix-linux]
+    needs: [changes, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
