@@ -210,7 +210,7 @@ ob-work = 23          # +11: the item names, branch stamp and facts `start` read
 ob = 20               # +SERVER: the `server` and `serve` routes
 obd-client = 18       # +SERVER_ROUTES, Refusal, server and serve
 obd-cmd = 2
-obd = 443             # +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370)
+obd = 440             # +reap_run::format_report and its helpers for `up`; +lsp_life::is_unserved, marker_plan and NOT_OPTED_IN for the per-workspace opt-in; +3: the diagnostics route (#1367) and the watch runner (#1370)
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
