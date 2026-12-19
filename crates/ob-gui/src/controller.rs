@@ -1,5 +1,6 @@
 //! What a key press does to the window's state: pure, so the bindings are tested without a window.
 
+use ob_browser::{DiffSlot, SlotAction, TOGGLE_COMMAND};
 use ob_gui_api::{
     Action, Command, Key, Palette, Step, Target, WORKSPACE_LIST, Workspaces, key_name, resolve,
 };
@@ -12,6 +13,8 @@ pub(crate) enum Outcome {
     Quit,
     /// A top-panel button was chosen; its `<repo>/<id>` key.
     Press(String),
+    /// The browser took the diff pane's slot or gave it back; the shell carries it out.
+    Slot(SlotAction),
 }
 
 const OPEN_PALETTE: &str = "ctrl-k";
@@ -20,14 +23,21 @@ pub(crate) struct Controller {
     workspaces: Workspaces,
     commands: Vec<Command>,
     palette: Option<Palette>,
+    slot: DiffSlot,
 }
 
 impl Controller {
-    pub(crate) const fn new(workspaces: Workspaces, commands: Vec<Command>) -> Self {
+    /// `window_available` is whether a compositor adapter can place the browser's window over the slot.
+    pub(crate) const fn new(
+        workspaces: Workspaces,
+        commands: Vec<Command>,
+        window_available: bool,
+    ) -> Self {
         Self {
             workspaces,
             commands,
             palette: None,
+            slot: DiffSlot::new(window_available),
         }
     }
 
@@ -105,6 +115,7 @@ impl Controller {
     fn choose(&mut self, target: Target) -> Outcome {
         match target {
             Target::Action(action) => self.run(action),
+            Target::Button(key) if key == TOGGLE_COMMAND => Outcome::Slot(self.slot.toggle()),
             Target::Button(key) => Outcome::Press(key),
         }
     }
@@ -123,6 +134,7 @@ impl Controller {
 
 #[cfg(test)]
 mod tests {
+    use ob_browser::{Backing, SlotAction};
     use ob_gui_api::{
         Activity, Card, Command, Key, Modifiers, Target, WORKSPACE_LIST, Workspaces,
         action_commands,
@@ -154,7 +166,11 @@ mod tests {
             title: "Top: open pull request".to_owned(),
             target: Target::Button("app/open".to_owned()),
         });
-        Controller::new(Workspaces::new(cards), commands)
+        commands.push(Command {
+            title: "Browser: show or hide in the diff pane".to_owned(),
+            target: Target::Button(ob_browser::TOGGLE_COMMAND.to_owned()),
+        });
+        Controller::new(Workspaces::new(cards), commands, true)
     }
 
     fn press(
@@ -237,6 +253,22 @@ mod tests {
         press(&mut controller, "o", Modifiers::NONE, Some("op"));
         let outcome = press(&mut controller, "enter", Modifiers::NONE, None);
         assert_eq!(outcome, Outcome::Press("app/open".to_owned()));
+    }
+
+    #[test]
+    fn the_browser_toggle_takes_the_slot_and_gives_it_back() {
+        let mut controller = controller();
+        let toggle = |controller: &mut Controller| {
+            press(controller, "k", Modifiers::CTRL, None);
+            press(controller, "b", Modifiers::NONE, Some("browser"));
+            press(controller, "enter", Modifiers::NONE, None)
+        };
+
+        assert_eq!(
+            toggle(&mut controller),
+            Outcome::Slot(SlotAction::ShowBrowser(Backing::Window))
+        );
+        assert_eq!(toggle(&mut controller), Outcome::Slot(SlotAction::ShowDiff));
     }
 
     #[test]
