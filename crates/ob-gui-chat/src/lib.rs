@@ -2,8 +2,8 @@
 //!
 //! The chat is off by default (the Claude pane is the real `claude` TUI in a terminal until the cutover shows a
 //! need for structured chat, #590). This crate holds what a structured chat needs and nothing that draws: the
-//! [`ChatEvent`]s a chat source sends, and the [`Transcript`] they build. Later layers add the markdown renderer,
-//! the scrolling and selection of the pane and the composer.
+//! [`ChatEvent`]s a chat source sends, the [`Transcript`] they build, the markdown renderer, the [`ChatPane`] that
+//! scrolls and selects, and the [`Composer`] the user writes in.
 //!
 //! The event shape is this crate's own minimal protocol: the decision records of the chat spikes had not landed
 //! when it was written, so a source maps what it reads onto these events and nothing else depends on its format.

@@ -1,6 +1,6 @@
 [package]
 name = "ob-gui-chat"
-description = "Toolkit-free core of the GUI chat pane: the chat events, the transcript they build and, in later layers, its markdown, scrolling, selection and the composer"
+description = "Toolkit-free core of the GUI chat pane: the chat events, the transcript they build, its markdown, scrolling and selection, and the composer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
