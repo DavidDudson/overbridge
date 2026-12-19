@@ -207,6 +207,64 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
     Ok(line)
 }
 
+/// The action a command line stands for, when it is exactly one the daemon can run: the inverse of [`argv`].
+///
+/// Anything else (another flag, a missing word, a command that is not an action) is `None`, so the caller runs it itself and
+/// reports its own usage error.
+#[must_use]
+pub fn from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
+    let (name, rest) = words.split_first()?;
+    let action = Action::parse(name)?;
+    let (mut args, mut tail) = (Map::new(), rest.iter());
+    let first = tail.next()?;
+    let lead = if action == Action::Start {
+        "repo"
+    } else {
+        "workspace"
+    };
+    args.insert(lead.to_owned(), Value::String(first.clone()));
+    let rest: Vec<&str> = tail.map(String::as_str).collect();
+    match (action, rest.as_slice()) {
+        (Action::Send, [text]) => {
+            args.insert("text".to_owned(), Value::String((*text).to_owned()));
+        }
+        (Action::Start, [id, flags @ ..]) => {
+            args.insert("id".to_owned(), Value::String((*id).to_owned()));
+            prompt_flag(&mut args, flags)?;
+        }
+        (Action::Thaw, flags) => prompt_flag(&mut args, flags)?,
+        (Action::Rm, []) => {}
+        (Action::Rm, ["--force"]) => {
+            args.insert("force".to_owned(), Value::Bool(true));
+        }
+        (Action::Icebox, flags) => {
+            for flag in flags {
+                let key = match *flag {
+                    "--prune" => "prune",
+                    "--drop-worktree" => "dropWorktree",
+                    _ => return None,
+                };
+                args.insert(key.to_owned(), Value::Bool(true));
+            }
+        }
+        _ => return None,
+    }
+    argv(action, &args).ok()?;
+    Some((action, args))
+}
+
+/// `[]` or `["--prompt", text]` into `args.prompt`; any other flags are `None`.
+fn prompt_flag(args: &mut Map<String, Value>, flags: &[&str]) -> Option<()> {
+    match flags {
+        [] => Some(()),
+        ["--prompt", text] => {
+            args.insert("prompt".to_owned(), Value::String((*text).to_owned()));
+            Some(())
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +309,37 @@ mod tests {
     #[case("approve", json!({}), 400)]
     fn bad_requests_are_refused(#[case] name: &str, #[case] args: Value, #[case] status: u16) {
         assert_eq!(refuse(&request(name, args)).unwrap_err().status, status);
+    }
+
+    #[rstest]
+    #[case(&["icebox", "w1"], true)]
+    #[case(&["icebox", "w1", "--prune", "--drop-worktree"], true)]
+    #[case(&["thaw", "w1", "--prompt", "go on"], true)]
+    #[case(&["rm", "w1", "--force"], true)]
+    #[case(&["send", "w1", "hello there"], true)]
+    #[case(&["start", "app", "ENG-1", "--prompt", "x"], true)]
+    #[case(&["start", "app", "--task", "slug"], false)]
+    #[case(&["icebox", "w1", "--bogus"], false)]
+    #[case(&["icebox"], false)]
+    #[case(&["rm", "--force"], false)]
+    #[case(&["send", "w1"], false)]
+    #[case(&["status"], false)]
+    fn a_command_line_round_trips_to_the_same_words(
+        #[case] words: &[&str],
+        #[case] forwards: bool,
+    ) {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let Some((action, args)) = from_words(&words) else {
+            assert!(!forwards, "{words:?} should forward");
+            return;
+        };
+        assert!(forwards, "{words:?} should not forward");
+        let mut again = argv(action, &args).unwrap();
+        // flag order is the wire order, so compare as sets of words
+        again.sort();
+        let mut want = words.clone();
+        want.sort();
+        assert_eq!(again, want);
     }
 
     #[test]

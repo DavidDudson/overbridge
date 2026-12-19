@@ -4597,6 +4597,7 @@ version = "2.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
+ "ob-action",
  "ob-check",
  "ob-checkq",
  "ob-cli",
