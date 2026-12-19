@@ -16,6 +16,15 @@ pub struct SessionInfo {
     pub exit: Option<ExitInfo>,
 }
 
+/// The id of the agent session of workspace `ws`: the one session every frontend of the workspace attaches to.
+#[must_use]
+pub fn agent_id(ws: &str) -> String {
+    format!("agent-{ws}")
+}
+
+/// The file name of the socket the host serves its attach wire on, under the meta directory.
+pub const SOCKET_NAME: &str = "session.sock";
+
 /// Whether session `id` is one of workspace `ws`.
 ///
 /// That is the agent's own id (`ws`) or a GUI pane `gui-ws-claude`, `gui-ws-shell`, `gui-ws-editor-<16 hex>`.
@@ -206,7 +215,13 @@ impl Host {
 mod tests {
     use rstest::rstest;
 
-    use super::belongs_to;
+    use super::{agent_id, belongs_to};
+
+    #[test]
+    fn the_agent_session_is_named_for_its_workspace() {
+        assert_eq!(agent_id("w1"), "agent-w1");
+        assert!(belongs_to(&agent_id("w1"), "w1"));
+    }
 
     #[rstest]
     #[case("w1", "w1", true)]

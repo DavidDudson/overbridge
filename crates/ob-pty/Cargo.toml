@@ -9,10 +9,6 @@ authors.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[[bin]]
-name = "ptyd"
-path = "src/main.rs"
-
 [dependencies]
 ob-frame = { path = "../ob-frame" }
 ob-config = { path = "../ob-config" }

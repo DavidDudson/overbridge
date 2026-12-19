@@ -34,7 +34,7 @@ pub(crate) fn root_from(lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
 
 /// The daemon's socket under `root`.
 fn socket(root: &Path) -> PathBuf {
-    root.join(".overbridge").join("ptyd.sock")
+    root.join(".overbridge").join("session.sock")
 }
 
 /// The line that opens agent session `session` in the real `claude` TUI; none for an id with anything but letters, digits,
@@ -321,7 +321,7 @@ mod tests {
     fn the_socket_sits_under_the_dot_overbridge_folder() {
         assert_eq!(
             socket(Path::new("/r")),
-            PathBuf::from("/r/.overbridge/ptyd.sock")
+            PathBuf::from("/r/.overbridge/session.sock")
         );
     }
 

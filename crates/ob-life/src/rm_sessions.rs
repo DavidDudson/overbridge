@@ -59,7 +59,7 @@ pub(crate) fn reap_sessions(
     ws: &str,
     err: &mut dyn std::io::Write,
 ) {
-    for warning in reap_workspace(obd, &env.meta().join("ptyd.sock"), ws) {
+    for warning in reap_workspace(obd, &env.meta().join(ob_pty::SOCKET_NAME), ws) {
         drop(writeln!(err, "warning: {warning}"));
     }
 }
