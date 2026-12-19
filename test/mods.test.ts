@@ -29,7 +29,6 @@ describe("modsDir", () => {
     expect(modsDir("~/m", "/home/u")).toBe("/home/u/m");
     expect(modsDir("/abs/mods", "/home/u")).toBe("/abs/mods");
   });
-
 });
 
 describe("agentModsRefusal", () => {
@@ -78,7 +77,6 @@ describe("bundled mods", () => {
     expect(merged.enabledPlugins?.[`compact-work@${BUNDLED_MODS_MARKETPLACE}`]).toBe(true);
     expect(merged.enabledPlugins?.["overbridge@overbridge"]).toBe(true);
   });
-
 });
 
 describe("bundled mods packaging and config", () => {
@@ -89,6 +87,5 @@ describe("bundled mods packaging and config", () => {
     expect(pkg.files).toEqual(expect.arrayContaining(["src", "plugin", "plugin-review", ".claude-plugin", "mods"]));
     expect(flake).toMatch(/cp -r src [^\n]*\bmods\b/);
   });
-
 
 });

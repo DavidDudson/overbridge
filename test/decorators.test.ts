@@ -27,6 +27,7 @@ import {
   parseStarted,
   runDue,
   sidebarSortLabel,
+  specsFor,
 } from "../src/decorators";
 import { type DecoratorSpec } from "../src/project-config";
 import type { JsonValue } from "../src/json";
@@ -36,6 +37,17 @@ const spec = (id: string, extra: Partial<DecoratorSpec> = {}): DecoratorSpec => 
 
 const input = (over: Partial<DecorInput["workspaces"][number]> = {}): DecorInput => ({
   workspaces: [{ name: "ENG-1", item: "ENG-1", title: "ENG-1: one", agent: "busy", lane: "working", repos: [{ repo: "app", branch: "feat/ENG-1-one", pr: 4 }], ...over }],
+});
+
+describe("specsFor", () => {
+  test("an unset lists is the workspaces list; a set one picks only its lists", () => {
+    const cards = spec("cards");
+    const both = spec("both", { lists: ["tickets", "prs"] });
+
+    expect(specsFor("workspaces", [cards, both])).toEqual([cards]);
+    expect(specsFor("prs", [cards, both])).toEqual([both]);
+    expect(specsFor("tickets", [cards, both])).toEqual([both]);
+  });
 });
 
 describe("parseDecoratorOutput", () => {

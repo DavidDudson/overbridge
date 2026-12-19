@@ -1,12 +1,12 @@
 //! Config for overbridge: the root `config.yml`, a repo's `overbridge.yml`, and how they layer.
 //!
-//! This is the port of the deleted TypeScript parser (`src/project-config.ts` keeps only the types and defaults). Values stay JSON (`serde_json::Value`) in the shape the TypeScript
-//! side produces, so a resolved config compares equal with the TS one and `config get` can walk it by key.
-//! `test/fixtures/config-corpus.json` (frozen from the TypeScript parser, edited by hand) holds the TS outcome of every corpus
-//! case; `tests/corpus.rs` replays it and requires the same config or the same error text.
+//! Values stay JSON (`serde_json::Value`), camelCase with key order kept: the shape `src/config-read.ts` hands to
+//! TypeScript, and `config get` walks it by key. `test/fixtures/config-corpus.json` holds the expected config or error
+//! text of every case; `tests/corpus.rs` replays it.
 //!
-//! One thing is not judged here: a regular expression the `regex` crate rejects, which the JS engine may accept
-//! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
+//! One thing is not judged here: a regular expression the `regex` crate rejects, which a JS engine may accept
+//! (look-around) or reject with its own wording. It returns [`ConfigError::Defer`], and `ob config` refuses the file
+//! ("cannot judge this config"); there is no TypeScript fallback.
 
 mod bindings;
 mod error;
