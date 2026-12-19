@@ -537,8 +537,13 @@ impl Shell {
                     this.open_editor(window, cx);
                 } else if is_resume(event) {
                     this.resume_in_shell(window, cx);
-                } else if let Some(forward) = tab_step(event) {
-                    this.controller.cycle_tab(forward);
+                } else if let Some(tab) =
+                    tab_move(event.keystroke.modifiers.alt, &event.keystroke.key)
+                {
+                    match tab {
+                        TabMove::Step(forward) => this.controller.cycle_tab(forward),
+                        TabMove::Goto(index) => this.controller.goto_tab(index),
+                    }
                     this.focus_tab(window, cx);
                 } else {
                     return;
@@ -613,13 +618,29 @@ fn is_resume(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.modifiers.control && event.keystroke.key == "c"
 }
 
-/// Alt-] and Alt-[ move to the next and the previous tab.
-fn tab_step(event: &KeyDownEvent) -> Option<bool> {
-    let keystroke = &event.keystroke;
-    match (keystroke.modifiers.alt, keystroke.key.as_str()) {
-        (true, "]") => Some(true),
-        (true, "[") => Some(false),
-        _ => None,
+/// A tab move an Alt chord asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TabMove {
+    Step(bool),
+    Goto(usize),
+}
+
+/// Alt-] and Alt-. move to the next tab, Alt-[ and Alt-, to the previous, and Alt-1 to Alt-9 to the tab of that
+/// number, as the tmux bindings do.
+fn tab_move(alt: bool, key: &str) -> Option<TabMove> {
+    if !alt {
+        return None;
+    }
+    match key {
+        "]" | "." => Some(TabMove::Step(true)),
+        "[" | "," => Some(TabMove::Step(false)),
+        digit => {
+            let number = digit
+                .parse::<usize>()
+                .ok()
+                .filter(|number| (1..=9).contains(number))?;
+            Some(TabMove::Goto(number.saturating_sub(1)))
+        }
     }
 }
 
@@ -644,5 +665,31 @@ impl Render for Shell {
         self.stats.record(begun.elapsed());
 
         element
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::{TabMove, tab_move};
+
+    #[test]
+    fn alt_chords_move_between_tabs_like_tmux() {
+        let cases = [
+            (true, "]", Some(TabMove::Step(true))),
+            (true, ".", Some(TabMove::Step(true))),
+            (true, "[", Some(TabMove::Step(false))),
+            (true, ",", Some(TabMove::Step(false))),
+            (true, "1", Some(TabMove::Goto(0))),
+            (true, "9", Some(TabMove::Goto(8))),
+            (true, "0", None),
+            (true, "x", None),
+            (false, "1", None),
+            (false, "]", None),
+        ];
+        for (alt, key, expect) in cases {
+            assert_eq!(tab_move(alt, key), expect, "{key}");
+        }
     }
 }

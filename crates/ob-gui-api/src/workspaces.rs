@@ -165,6 +165,13 @@ impl Workspaces {
         }
     }
 
+    /// Focus the tab at `index` (0-based); an index past the last tab changes nothing.
+    pub fn focus_tab(&mut self, index: usize) {
+        if let Some(name) = self.tabs.get(index) {
+            self.focus = Some(name.clone());
+        }
+    }
+
     /// Focus the next tab (or the previous), wrapping at the ends.
     pub fn cycle_tab(&mut self, forward: bool) {
         let count = self.tabs.len();
@@ -276,6 +283,19 @@ mod tests {
         list.close("a");
         list.close("b");
         assert_eq!((list.focused(), list.tabs().len()), (None, 0));
+    }
+
+    #[test]
+    fn a_tab_is_focused_by_its_position() {
+        let mut list = list(&["a", "b", "c"]);
+        for step in [Step::First, Step::Next, Step::Next] {
+            list.select(step);
+            list.open_selected();
+        }
+        for (index, expect) in [(0, "a"), (1, "b"), (9, "b"), (2, "c")] {
+            list.focus_tab(index);
+            assert_eq!(list.focused(), Some(expect), "{index}");
+        }
     }
 
     #[test]
