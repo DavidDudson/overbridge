@@ -90,10 +90,18 @@ impl ChatPane {
 
     /// Scrolls by `delta` lines (negative is up). Scrolling to the end follows the tail again.
     pub fn scroll(&mut self, delta: isize) {
-        self.sync();
+        self.settle();
         let last = self.max_offset();
         self.offset = self.offset.min(last).saturating_add_signed(delta).min(last);
         self.follow = self.offset == last;
+    }
+
+    /// While following the tail, the offset is the end of the text as it is now, not as the last draw left it.
+    fn settle(&mut self) {
+        self.sync();
+        if self.follow {
+            self.offset = self.max_offset();
+        }
     }
 
     fn sync(&mut self) {
@@ -214,7 +222,7 @@ impl Pane<Vec<ViewLine>> for ChatPane {
     }
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
-        self.sync();
+        self.settle();
         match key_name(key).as_str() {
             "down" | "j" => self.step(1),
             "up" | "k" => self.step(-1),
@@ -308,6 +316,17 @@ mod tests {
         assert_eq!(texts(&mut pane), ["> m2", "", "> m3"]);
         say(&mut pane, &["m4"]);
         assert_eq!(texts(&mut pane), ["> m3", "", "> m4"]);
+    }
+
+    #[test]
+    fn a_key_after_new_text_scrolls_from_the_tail_not_from_the_last_draw() {
+        let mut pane = pane(40, 3);
+        say(&mut pane, &["m0", "m1", "m2"]);
+        texts(&mut pane);
+        say(&mut pane, &["m3", "m4"]);
+
+        press(&mut pane, &["k"]);
+        assert_eq!(texts(&mut pane), ["", "> m3", ""]);
     }
 
     #[test]

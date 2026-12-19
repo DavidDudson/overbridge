@@ -305,7 +305,7 @@ impl Composer {
             let extra = self.history.len().saturating_sub(self.history_size);
             self.history.drain(..extra);
         }
-        if self.busy {
+        if self.busy || !self.queue.is_empty() {
             self.queue.push_back(text);
         } else {
             self.intents.push_back(Intent::Send(text));
@@ -320,6 +320,8 @@ impl Composer {
         } else {
             self.chars.clear();
             self.cursor = 0;
+            self.recall = None;
+            self.draft.clear();
         }
 
         KeyOutcome::Consumed
@@ -527,6 +529,47 @@ mod tests {
         compose.set_busy(false);
         assert_eq!(compose.take_intent(), Some(Intent::Send("two".to_owned())));
         assert_eq!(compose.view().queued, 0);
+    }
+
+    #[test]
+    fn clearing_a_recalled_message_forgets_the_recall() {
+        let mut compose = composer(40);
+        for text in ["one", "two"] {
+            typed(&mut compose, text);
+            tap(&mut compose, &["enter"]);
+        }
+        tap(&mut compose, &["up", "up", "escape", "down"]);
+
+        assert_eq!(compose.text(), "");
+    }
+
+    #[test]
+    fn a_message_written_after_a_release_waits_behind_the_queue() {
+        let mut compose = composer(40);
+        compose.set_busy(true);
+        for text in ["two", "three"] {
+            typed(&mut compose, text);
+            tap(&mut compose, &["enter"]);
+        }
+        compose.set_busy(false);
+        assert_eq!(compose.take_intent(), Some(Intent::Send("two".to_owned())));
+        typed(&mut compose, "four");
+        tap(&mut compose, &["enter"]);
+        assert_eq!(compose.take_intent(), None);
+
+        let mut released = Vec::new();
+        for _turn in 0..2 {
+            compose.set_busy(true);
+            compose.set_busy(false);
+            released.extend(compose.take_intent());
+        }
+        assert_eq!(
+            released,
+            [
+                Intent::Send("three".to_owned()),
+                Intent::Send("four".to_owned())
+            ]
+        );
     }
 
     #[test]
