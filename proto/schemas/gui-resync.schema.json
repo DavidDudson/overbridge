@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The data of an `event: resync` frame: the client's view of the stream has a gap.\n\nIt missed changes the daemon no longer holds (or was dropped for being\nslow, or met a daemon that restarted), so what it holds is suspect; a `snapshot` follows at once.",
+  "properties": {
+    "seq": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seq"
+  ],
+  "title": "Resync",
+  "type": "object"
+}
