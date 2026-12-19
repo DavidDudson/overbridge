@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use ob_cli::Env;
+use crate::diff_ws::Failure;
 use serde_json::{Number, Value};
 
 /// The switches of a view; the default is the branch, focused, not relaxed.
@@ -50,7 +50,7 @@ fn render(view: &View) -> String {
 }
 
 /// Flip `switch` in the view `ws` holds, writing it back; the error is what TypeScript says after `overbridge: `.
-fn flip(meta: &Path, ws: &str, switch: &str) -> Result<(), String> {
+fn flip(meta: &Path, ws: &str, switch: &str) -> Result<(), Failure> {
     let dir = meta.join("diff-view");
     let file = dir.join(format!("{ws}.json"));
     let held =
@@ -67,7 +67,8 @@ fn flip(meta: &Path, ws: &str, switch: &str) -> Result<(), String> {
         _ => (turn, full, !relaxed),
     };
 
-    std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|failure| Failure(format!("{}: {failure}", dir.display())))?;
 
     ob_fs::write_atomic(
         &file,
@@ -79,14 +80,14 @@ fn flip(meta: &Path, ws: &str, switch: &str) -> Result<(), String> {
         })
         .as_bytes(),
     )
-    .map_err(|failure| format!("{}: {failure}", file.display()))
+    .map_err(|failure| Failure(format!("{}: {failure}", file.display())))
 }
 
 /// `diff --toggle <switch>`: flip `switch` (scope, mode or context) in the view of `ws`; the error is what TypeScript says after `overbridge: `.
-pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), String> {
+pub(crate) fn toggle(meta: &Path, ws: &str, switch: &str) -> Result<(), Failure> {
     match switch {
         "scope" | "mode" | "context" => flip(meta, ws, switch),
-        _ => Err("--toggle: use scope, mode or context".to_owned()),
+        _ => Err("--toggle: use scope, mode or context".into()),
     }
 }
 
@@ -172,7 +173,7 @@ mod tests {
 
         assert_eq!(
             toggle(&env.meta(), "w", "other"),
-            Err("--toggle: use scope, mode or context".to_owned())
+            Err("--toggle: use scope, mode or context".into())
         );
         assert_eq!(view(&env, "w"), "");
     }

@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use ob_cli::Env;
 
 use crate::diff_git::DiffGit;
-use crate::diff_ws::workspace;
+use crate::diff_ws::{Failure, workspace};
 use crate::node_args::parse;
 use crate::{Exit, Io};
 
@@ -89,7 +89,7 @@ fn show(deps: &Deps<'_>, column: Column) {
 }
 
 /// Read the words and the workspace, then show the viewer.
-fn start(env: &Env, git: &dyn DiffGit, mode: Mode, args: &[&str]) -> Result<(), String> {
+fn start(env: &Env, git: &dyn DiffGit, mode: Mode, args: &[&str]) -> Result<(), Failure> {
     let flags: &[&str] = if mode == Mode::Viewer { &["pane"] } else { &[] };
     let found = parse(args, flags, &["ws"]).map_err(|failure| failure.0)?;
     let ws = workspace(env, found.value("ws"))?;

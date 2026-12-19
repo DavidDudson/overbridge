@@ -10,7 +10,7 @@ use ob_cli::Env;
 use serde_json::Value;
 
 use crate::diff_overlay::Overlay;
-use crate::diff_ws::workspace;
+use crate::diff_ws::{Failure, workspace};
 use crate::node_args::parse;
 use crate::{Exit, Io};
 
@@ -107,7 +107,7 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// Record `path` as the newest focus of `ws`; the error is what TypeScript says after `overbridge: `.
-fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<(), String> {
+fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<(), Failure> {
     let dir = meta.join("diff-focus");
     let file = dir.join(format!("{ws}.json"));
     let lock = dir.join(format!("{ws}.json.lock"));
@@ -115,7 +115,7 @@ fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<()
     std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
 
     if !acquire(&lock, wait, LOCK_STALE) {
-        return Err(format!("diff-focus: {} is held; try again", lock.display()));
+        return Err(format!("diff-focus: {} is held; try again", lock.display()).into());
     }
     let (seq, mut recent) = read(&file)
         .filter(|(seq, _)| seq.fract() == 0.0 && (0.0..9e15).contains(seq))
@@ -131,7 +131,7 @@ fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<()
         Value::from(recent)
     );
     let written = ob_fs::write_atomic(&file, text.as_bytes())
-        .map_err(|failure| format!("{}: {failure}", file.display()));
+        .map_err(|failure| Failure(format!("{}: {failure}", file.display())));
 
     drop(std::fs::remove_dir(&lock));
 
@@ -139,7 +139,7 @@ fn store_focus(meta: &Path, ws: &str, path: String, wait: Duration) -> Result<()
 }
 
 /// Tell the viewer of `ws` that `path` (absolute) changed; the turns panel's way in. Err when the lock is held or the file cannot be written.
-pub(crate) fn write_focus(meta: &Path, ws: &str, path: &str) -> Result<(), String> {
+pub(crate) fn write_focus(meta: &Path, ws: &str, path: &str) -> Result<(), Failure> {
     store_focus(meta, ws, path.to_owned(), LOCK_WAIT)
 }
 
@@ -167,19 +167,19 @@ fn run_waiting(
     };
     let ws = match workspace(env, found.value("ws")) {
         Ok(ws) => ws,
-        Err(message) => return refuse(io, &message),
+        Err(message) => return refuse(io, &message.0),
     };
     let Some(abs) = absolute(env, path) else {
         return refuse(io, "the working folder is not text");
     };
 
     if let Err(message) = store_focus(&env.meta(), &ws, abs, wait) {
-        return refuse(io, &message);
+        return refuse(io, &message.0);
     }
     if found.has("open")
         && let Err(message) = overlay.show(env, &ws)
     {
-        return refuse(io, &message);
+        return refuse(io, &message.0);
     }
 
     Exit::Code(0)
@@ -194,16 +194,16 @@ mod tests {
 
     use super::*;
 
-    struct Shown(RefCell<Vec<String>>, Result<(), String>);
+    struct Shown(RefCell<Vec<String>>, Result<(), Failure>);
 
     impl Overlay for Shown {
-        fn show(&self, _env: &Env, ws: &str) -> Result<(), String> {
+        fn show(&self, _env: &Env, ws: &str) -> Result<(), Failure> {
             self.0.borrow_mut().push(ws.to_owned());
 
             self.1.clone()
         }
 
-        fn open(&self, env: &Env, ws: &str) -> Result<(), String> {
+        fn open(&self, env: &Env, ws: &str) -> Result<(), Failure> {
             self.show(env, ws)
         }
     }
@@ -333,7 +333,7 @@ mod tests {
         let (_d, env) = world();
         let shown = Shown(
             RefCell::default(),
-            Err("could not open the diff viewer".to_owned()),
+            Err("could not open the diff viewer".into()),
         );
 
         assert_eq!(

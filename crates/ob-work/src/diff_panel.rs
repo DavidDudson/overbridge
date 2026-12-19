@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::diff::{LOCK_STALE, LOCK_WAIT, absolute, acquire};
 use crate::diff_overlay::{Overlay, client, own_command};
-use crate::diff_ws::workspace;
+use crate::diff_ws::{Failure, workspace};
 use crate::node_args::parse as parse_words;
 use crate::{Exit, Io};
 
@@ -262,7 +262,7 @@ pub(crate) fn store(
     ws: &str,
     event: Event<'_>,
     wait: Duration,
-) -> Result<State, String> {
+) -> Result<State, Failure> {
     let dir = meta.join("diff-panel");
     let file = dir.join(format!("{ws}.json"));
     let lock = dir.join(format!("{ws}.json.lock"));
@@ -270,7 +270,7 @@ pub(crate) fn store(
     std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
 
     if !acquire(&lock, wait, LOCK_STALE) {
-        return Err(format!("diff-panel: {} is held; try again", lock.display()));
+        return Err(format!("diff-panel: {} is held; try again", lock.display()).into());
     }
     let done = (|| {
         let prev = match std::fs::read_to_string(&file) {
@@ -286,7 +286,7 @@ pub(crate) fn store(
             Stepped::Same => Ok(prev),
             Stepped::To(state) => ob_fs::write_atomic(&file, render(&state).as_bytes())
                 .map(|()| state)
-                .map_err(|failure| format!("{}: {failure}", file.display())),
+                .map_err(|failure| Failure(format!("{}: {failure}", file.display()))),
         }
     })();
 
@@ -311,9 +311,9 @@ fn turn_time(text: &str) -> Option<i64> {
 }
 
 /// What the words ask: `(workspace flag, toggle, target)`, or the usage text.
-fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<Target>), String> {
+fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<Target>), Failure> {
     let found =
-        parse_words(args, &[], &["ws", "edit", "path", "turn-at"]).map_err(|failure| failure.0)?;
+        parse_words(args, &[], &["ws", "edit", "path", "turn-at"]).map_err(Failure::from)?;
     let ws = found.value("ws").map(str::to_owned);
 
     match found.positionals.as_slice() {
@@ -321,18 +321,18 @@ fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<
         [word] if word == "toggle" => {
             let turn_at = found
                 .value("turn-at")
-                .map(|text| turn_time(text).ok_or_else(|| USAGE.to_owned()))
+                .map(|text| turn_time(text).ok_or_else(|| Failure::from(USAGE)))
                 .transpose()?;
             let path = found
                 .value("path")
-                .map(|path| absolute(env, path).ok_or_else(|| USAGE.to_owned()))
+                .map(|path| absolute(env, path).ok_or_else(|| Failure::from(USAGE)))
                 .transpose()?;
             let target = target_of(found.value("edit").map(str::to_owned), path, turn_at)
-                .ok_or_else(|| USAGE.to_owned())?;
+                .ok_or_else(|| Failure::from(USAGE))?;
 
             Ok((ws, true, Some(target)))
         }
-        _ => Err(USAGE.to_owned()),
+        _ => Err(USAGE.into()),
     }
 }
 
@@ -377,11 +377,11 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
     } = *wiring;
     let (flag, toggle, target) = match parse_args(env, args) {
         Ok(parsed) => parsed,
-        Err(message) => return refuse(io, &message),
+        Err(message) => return refuse(io, &message.0),
     };
     let ws = match workspace(env, flag.as_deref()) {
         Ok(ws) => ws,
-        Err(message) => return refuse(io, &message),
+        Err(message) => return refuse(io, &message.0),
     };
     let meta = env.meta();
     let now = i64::try_from(io.now_ms).unwrap_or(i64::MAX);
@@ -391,7 +391,7 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
     };
     let state = match store(&meta, &ws, event, wait) {
         Ok(state) => state,
-        Err(message) => return refuse(io, &message),
+        Err(message) => return refuse(io, &message.0),
     };
 
     if !matches!(state, State::Open { .. }) {
@@ -400,7 +400,7 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
     let shown = match panes.plan(&meta, &ws) {
         Plan::Nothing => Ok(()),
         Plan::Respawn(column) if panes.respawn(&column, &ws) => Ok(()),
-        Plan::Respawn(_) => Err("could not open the panel in the diff column".to_owned()),
+        Plan::Respawn(_) => Err("could not open the panel in the diff column".into()),
         Plan::Overlay => overlay.open(env, &ws),
     };
 
@@ -409,7 +409,7 @@ fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -
             // a panel that could not be shown must not stay open: the next press would close it unseen
             drop(store(&meta, &ws, Event::Close, wait));
 
-            refuse(io, &message)
+            refuse(io, &message.0)
         },
         |()| Exit::Code(0),
     )
@@ -549,14 +549,14 @@ mod tests {
     }
 
     /// The overlay opens recorded, working or refused.
-    struct Overlays(RefCell<Vec<String>>, Result<(), String>);
+    struct Overlays(RefCell<Vec<String>>, Result<(), Failure>);
 
     impl Overlay for Overlays {
-        fn show(&self, env: &Env, ws: &str) -> Result<(), String> {
+        fn show(&self, env: &Env, ws: &str) -> Result<(), Failure> {
             self.open(env, ws)
         }
 
-        fn open(&self, _env: &Env, ws: &str) -> Result<(), String> {
+        fn open(&self, _env: &Env, ws: &str) -> Result<(), Failure> {
             self.0.borrow_mut().push(ws.to_owned());
 
             self.1.clone()
@@ -775,7 +775,7 @@ mod tests {
 
         let refused = Overlays(
             RefCell::default(),
-            Err("could not open the diff viewer".to_owned()),
+            Err("could not open the diff viewer".into()),
         );
 
         assert_eq!(

@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
+
+use crate::diff_ws::Failure;
 use ob_mux::tmux::{Direction, NewPane};
 use ob_mux::{Mux as _, MuxPane, exec, tmux};
 use serde_json::Value;
@@ -10,9 +12,9 @@ use serde_json::Value;
 /// Opens the viewer over a tab; the error is what TypeScript says after `overbridge: `.
 pub(crate) trait Overlay {
     /// Open the viewer unless one follows `diff-focus` already (an open one, or the turn scope).
-    fn show(&self, env: &Env, ws: &str) -> Result<(), String>;
+    fn show(&self, env: &Env, ws: &str) -> Result<(), Failure>;
     /// Open the viewer as an overlay whatever is open.
-    fn open(&self, env: &Env, ws: &str) -> Result<(), String>;
+    fn open(&self, env: &Env, ws: &str) -> Result<(), Failure>;
 }
 
 /// The title of the viewer's pane.
@@ -100,7 +102,7 @@ pub(crate) fn client() -> Option<tmux::Client<exec::System>> {
 }
 
 impl Overlay for Tmux {
-    fn show(&self, env: &Env, ws: &str) -> Result<(), String> {
+    fn show(&self, env: &Env, ws: &str) -> Result<(), Failure> {
         let open = client().is_some_and(|client| {
             client
                 .list_panes()
@@ -115,7 +117,7 @@ impl Overlay for Tmux {
         self.open(env, ws)
     }
 
-    fn open(&self, env: &Env, ws: &str) -> Result<(), String> {
+    fn open(&self, env: &Env, ws: &str) -> Result<(), Failure> {
         let mut command = own_command();
 
         command.extend(["diff", "viewer", "--ws", ws].map(str::to_owned));
@@ -135,7 +137,7 @@ impl Overlay for Tmux {
         if opened {
             Ok(())
         } else {
-            Err("could not open the diff viewer".to_owned())
+            Err("could not open the diff viewer".into())
         }
     }
 }

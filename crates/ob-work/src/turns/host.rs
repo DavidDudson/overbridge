@@ -125,11 +125,14 @@ impl System<'_> {
 
     /// The editor `ide` of the first repo that names one.
     fn repo_ide(&self) -> Option<Kind> {
-        let layers = crate::diff_show::root_layers(self.env).ok()??;
+        let layers = ob_config::load_root_layers(&self.env.root.join("config.yml")).ok()?;
 
         for repo in crate::diff_show::repos_of(self.env, self.ws)? {
             let file = self.ws_dir().join(&repo).join("overbridge.yml");
-            let Ok(config) = ob_config::load_config_file(&file, Some(&repo), &layers, None) else {
+            let owner = ob_cli::repos::owner_of(self.env, &layers, &repo).flatten();
+            let Ok(config) =
+                ob_config::load_config_file(&file, Some(&repo), &layers, owner.as_deref())
+            else {
                 continue;
             };
 
