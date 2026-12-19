@@ -117,7 +117,7 @@ fn text_of(chars: &[char], from: usize, to: usize) -> String {
         .map_or_default(|run| run.iter().collect())
 }
 
-/// The inline runs of one line: `code`, **bold** and [links](url) lose their markers; an unclosed marker stays.
+/// The inline runs of one line: `code`, **bold** and \[links\](url) lose their markers; an unclosed marker stays.
 fn inline(text: &str) -> Vec<Seg> {
     let chars: Vec<char> = text.chars().collect();
     let mut segs: Vec<Seg> = Vec::new();
