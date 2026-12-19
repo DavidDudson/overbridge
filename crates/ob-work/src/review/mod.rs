@@ -9,6 +9,9 @@ mod hold;
 #[cfg(test)]
 mod hold_tests;
 mod mark;
+mod outcome;
+#[cfg(test)]
+mod outcome_tests;
 #[cfg(test)]
 mod mark_tests;
 mod post;
@@ -215,6 +218,7 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
+        ["outcome", rest @ ..] => outcome::run(env, rest, io),
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),
         ["toggle" | "post" | "approve", ..] if under_agent() => Exit::Fallback,
