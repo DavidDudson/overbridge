@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sidebarLayout } from "../src/config";
 import { reposFile } from "../src/paths";
-import { type Entry, EMPTY_PROMPT, prsOf, stacksOf, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
+import { type Entry, EMPTY_PROMPT, prsOf, stacksOf, workspaceOrder, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
 import { COMPACT_BELOW, type CardView, detailRows, isCompact, promptWithHint, toggledLayout, viewFor } from "../src/sidebar-card";
 import { layoutChoiceFile, layoutOf, readLayoutChoice, toggleLayoutChoice } from "../src/sidebar-layout-choice";
 import { barText, Stage } from "../src/progress";
@@ -177,6 +177,16 @@ describe("expanded card PR and CI rows", () => {
   });
   test("unreadable tool calls are said so", () => {
     expect(detailRows(entry("a"), undefined, 0)).toContain("tool calls unreadable");
+  });
+});
+
+describe("workspaceOrder", () => {
+  test("lists the main workspaces in tab order, then reviews, and leaves out iceboxed ones", () => {
+    const record = (extra: object) => ({ repos: {}, ...extra });
+    // SAFETY: the fixture records carry only the fields workspaceOrder reads.
+    const state = { version: 1, workspaces: { b: record({}), a: record({}), c: record({ iceboxed: { at: "x" } }), r: record({ review: { slug: "s", pr: 1, status: "ready" } }) } } as never;
+
+    expect(workspaceOrder(["b"], state)).toEqual([{ ws: "b", section: "workspaces" }, { ws: "a", section: "workspaces" }, { ws: "r", section: "reviews" }]);
   });
 });
 

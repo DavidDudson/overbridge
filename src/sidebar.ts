@@ -479,7 +479,7 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
 }
 
 /** The workspaces with a card, in the order the sidebar lists them (and numbers them): the main list, review environments, then watched ones. */
-function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
+export function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
   const workspaces = state.workspaces;
   const names = Object.keys(workspaces).filter((ws) => !hiddenByRemoval(workspaces, ws) && !isIced(workspaces, ws)).sort(naturalSort);
 
