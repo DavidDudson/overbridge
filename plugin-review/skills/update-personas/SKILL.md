@@ -1,6 +1,7 @@
 ---
 name: update-personas
-description: Keep the persona-* reviewer skills accurate. Runs a structural lint over personas (frontmatter, guard matches the mob-review panel table, intact output contract, no lane overlap, every rule in exactly one severity tier, no dead references) and a version-rot check for any persona that pins library or language versions in its rules (compares the pinned version to what the repo actually has installed and to what has since shipped upstream). Works on the built-in overbridge-review personas and on repo-local personas under `review.local-dir`. Use when the user says "update personas", "refresh the personas", "the personas are stale", "lint the personas", "check the persona versions", or after a big dependency bump.
+description: 'Lint the persona-* reviewer skills and check their pinned versions for rot. Use for "update personas", "lint the personas".'
+disable-model-invocation: true
 ---
 
 # update-personas: keep the review panel accurate

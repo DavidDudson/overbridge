@@ -1,6 +1,6 @@
 ---
 name: propose-changes
-description: The human approval gate for rules, docs, markdown and comment changes. Submit each as a diff with the propose tools; the user steps through them in the workspace's diff pane (y approve, n deny, c ask for a change, e edit by hand) and you get back what to commit. In zero-comments mode its comments mode (the old comment-recommend skill) lists the few comments worth adding to the branch's diff and sends them through the same review. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, when you want to change CLAUDE.md, AGENTS.md, a skill, a README or docs file, any markdown file or a code comment, or when the user says "propose changes", "propose this", "recommend comments", "which comments are worth adding" or "comment-recommend".
+description: 'Approval gate for rules, docs, markdown and comment changes: submit diffs for the user to approve. Comments mode serves "comment-recommend". Use before changing CLAUDE.md, a skill, a README or any markdown.'
 ---
 
 # Propose changes

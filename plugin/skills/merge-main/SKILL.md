@@ -1,6 +1,6 @@
 ---
 name: merge-main
-description: Bring the current branch up to date with the default branch (main), resolving conflicts by what both sides intended. Merges by default (no force-push); rebases (lease-guarded force-push) only when the user asks. Use when the user says "merge main", "update from main", "this branch is behind", "rebase on main", "rebase this branch", "I want linear history", or a PR shows conflicts.
+description: 'Bring the branch up to date with main (merge; rebase only on request). Use for "merge main", "this branch is behind", "rebase on main".'
 requires: gh-stack
 ---
 

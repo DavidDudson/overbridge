@@ -1,6 +1,6 @@
 ---
 name: mob-review
-description: Run the full staff-engineer review panel over a PR or branch: every in-scope persona reviewer plus the built-in /code-review at medium effort, and the CodeRabbit CLI when installed, in parallel against the diff, then one ranked report and, on your own branch, the small clear-cut fixes (report-only on someone else's). The panel comes from `review.personas` / `review.exclude` in overbridge.yml, else each persona's diff-signal guard. Given a PR URL, number, item id or branch it first claims and checks out that PR (the old review-pr skill). Use for "mob review", "mob-review", "review this PR", "run the panel", "full review", "review-pr <thing>", "checkout and review this PR", "review ENG-123's PR".
+description: 'Run the review panel over a PR or branch; a PR URL, number, item id or branch is checked out first. Use for "mob review", "review this PR", "review-pr <thing>".'
 requires: gh-stack
 ---
 

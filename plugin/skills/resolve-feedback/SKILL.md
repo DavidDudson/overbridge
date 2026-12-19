@@ -1,6 +1,6 @@
 ---
 name: resolve-feedback
-description: Action PR review feedback: apply the clear fixes, ask about the ambiguous ones, reply to and resolve bot threads only (never human ones), sync with the default branch, push and stop. Given a PR URL, number, item id or branch it first claims and syncs that PR (the old pickup skill). Use for "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR".
+description: 'Action PR review feedback; resolve bot threads only. A PR handle is claimed first. Use for "resolve feedback", "address review comments", "pickup <thing>".'
 requires: gh-stack
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: audit-arch
-description: Audit a crate or a whole project for architectural issues: layering and dependency direction, god crates, import cycles, public-surface and fan-out growth, leaky types, error and async boundaries, feature hygiene and build cost. Reads the repo's own architecture gates first, adds the judgement checks they cannot make, and reports a ranked plan of tech-debt items. Use for "audit the architecture", "audit this crate", "is this crate too big", "find architectural debt".
+description: 'Audit a crate or project for architectural debt and report a ranked plan. Use for "audit the architecture", "is this crate too big".'
+disable-model-invocation: true
 ---
 
 # Audit arch
