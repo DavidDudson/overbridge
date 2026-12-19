@@ -112,6 +112,9 @@ pub(crate) fn run(env: &Env, git: &dyn DiffGit, mode: Mode, args: &[&str], _io: 
     if repos.iter().any(|repo| settings_in(layers.as_ref(), &env.root.join(ws).join(repo), repo).is_none()) {
         return Exit::Fallback;
     }
+    if !view::representable(&env.meta(), ws) {
+        return Exit::Fallback;
+    }
     let cache = std::cell::RefCell::new(HashMap::new());
     let clock = |ms: i64| cache.borrow_mut().entry(ms).or_insert_with(|| local_clock(ms)).clone();
     let deps = Deps { env, git, ws, layers: layers.as_ref(), clock: &clock };

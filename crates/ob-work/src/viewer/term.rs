@@ -204,6 +204,9 @@ pub(super) fn sgr_only(text: &str) -> String {
     out
 }
 
+/// The distance between tab stops.
+const TAB_STOP: usize = 8;
+
 /// The text cut to the width in visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset.
 pub(super) fn clip_ansi(text: &str, width: usize) -> String {
     let mut out = String::new();
@@ -220,15 +223,19 @@ pub(super) fn clip_ansi(text: &str, width: usize) -> String {
         }
         rest = rest.get(ch.len_utf8()..).unwrap_or_default();
 
-        if is_unsafe(ch) {
-            continue;
-        }
-        let next = used.saturating_add(char_width(ch));
+        // a screen row holds no line break, and a tab is the spaces to its stop, so what is drawn is what is measured and copied
+        let (shown, span) = match ch {
+            '\t' => (" ".repeat(TAB_STOP.saturating_sub(used % TAB_STOP)), TAB_STOP.saturating_sub(used % TAB_STOP)),
+            '\n' | '\r' => (" ".to_owned(), 1),
+            other if is_unsafe(other) => continue,
+            other => (other.to_string(), char_width(other)),
+        };
+        let next = used.saturating_add(span);
 
         if next > width {
             break;
         }
-        out.push(ch);
+        out.push_str(&shown);
         used = next;
     }
 

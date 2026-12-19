@@ -80,17 +80,17 @@
   {
    "in": "a\tb",
    "width": 5,
-   "out": "a\tb\u001b[0m"
+   "out": "a\u001b[0m"
   },
   {
    "in": "a\tb",
    "width": 12,
-   "out": "a\tb\u001b[0m"
+   "out": "a       b\u001b[0m"
   },
   {
    "in": "a\tb",
    "width": 40,
-   "out": "a\tb\u001b[0m"
+   "out": "a       b\u001b[0m"
   },
   {
    "in": "x\u001b[31mred\u001b[0my",

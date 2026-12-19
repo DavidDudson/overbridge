@@ -67,6 +67,8 @@ pub(super) struct LoadedFile {
     pub(super) marks: Vec<Mark>,
     /// The full mode leaves comment-only changes out (zero-comments mode, no comment up for review).
     pub(super) ignore_comments: bool,
+    /// What this file's diff compares, so the full mode shows the same comparison.
+    pub(super) target: Target,
 }
 
 impl LoadedFile {
@@ -82,7 +84,7 @@ pub(super) struct Loaded {
     pub(super) failed: Vec<String>,
 }
 
-fn same_ms(at: f64, ms: i64) -> bool {
+pub(super) fn same_ms(at: f64, ms: i64) -> bool {
     at.to_string() == ms.to_string()
 }
 
@@ -226,6 +228,7 @@ pub(super) fn load_targets(deps: &Deps<'_>, targets: &[Target], turn: bool) -> L
                 settings: settings.clone(),
                 marks: marks.clone(),
                 ignore_comments,
+                target: target.clone(),
             });
         }
     }
@@ -330,7 +333,7 @@ fn render_repo(deps: &Deps<'_>, at: &Target, tool: Tool, render: &Render<'_>) ->
     }
 
     // delta rejecting a flag (its options differ between versions) must not read as no changes
-    deps.git.pipe_delta(&raw, render.columns, render.side_by_side).unwrap_or(raw)
+    deps.git.pipe_delta(&at.dir, &raw, render.columns, render.side_by_side).unwrap_or(raw)
 }
 
 /// The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count) around each
@@ -366,7 +369,7 @@ pub(super) fn build_doc(deps: &Deps<'_>, files: &[LoadedFile], view: &DiffView, 
             if file.path != file.old_path {
                 paths.push(file.path.clone());
             }
-            let at = Target { repo: String::new(), dir: loaded.dir.clone(), base: "HEAD".to_owned(), against: None };
+            let at = &loaded.target;
             let render = Render {
                 columns: width,
                 side_by_side: split,
@@ -374,7 +377,7 @@ pub(super) fn build_doc(deps: &Deps<'_>, files: &[LoadedFile], view: &DiffView, 
                 context: if view.relaxed { loaded.settings.relaxed } else { loaded.settings.context },
                 ignore_comments: loaded.ignore_comments,
             };
-            let text = render_repo(deps, &at, tool, &render);
+            let text = render_repo(deps, at, tool, &render);
             let body = sgr_only(&text);
 
             if text.trim().is_empty() {

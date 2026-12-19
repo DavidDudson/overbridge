@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::diff_panel::Target;
 use crate::diff_show::Settings;
 
-use super::data::{Deps, Loaded, LoadedFile, Target as Side, load_targets, viewer_file};
+use super::data::{Deps, Loaded, LoadedFile, Target as Side, load_targets, same_ms, viewer_file};
 
 /// Context lines kept round an edit's change: all the tool gave.
 const EDIT_CONTEXT: u32 = 99;
@@ -23,37 +23,41 @@ pub(super) struct PanelDoc {
     pub(super) loaded: Loaded,
 }
 
-fn ms_float(ms: i64) -> f64 {
-    ms.to_string().parse().unwrap_or(0.0)
-}
-
 fn lost(title: String, why: &str) -> PanelDoc {
     PanelDoc { title, loaded: Loaded { files: Vec::new(), failed: vec![why.to_owned()] } }
 }
 
 /// One recorded turn as diff targets: each repo's start tree against its end tree (the worktree while the turn has no end yet).
-fn turn_targets(deps: &Deps<'_>, turn: &ring::Turn) -> Vec<Side> {
+/// A repo whose tree cannot be read comes back as a failure, so it never reads as no changes.
+fn turn_targets(deps: &Deps<'_>, turn: &ring::Turn) -> (Vec<Side>, Vec<String>) {
     let find = |trees: &[(String, String)], repo: &str| trees.iter().find(|(name, _)| name == repo).map(|(_, tree)| tree.clone());
+    let (mut targets, mut failed) = (Vec::new(), Vec::new());
 
-    turn.start
-        .iter()
-        .filter_map(|(repo, base)| {
-            let dir = deps.repo_dir(repo);
-            let against = turn.end.as_ref().map_or_else(|| deps.git.tree(&dir), |end| find(end, repo))?;
+    for (repo, base) in &turn.start {
+        let dir = deps.repo_dir(repo);
+        let against = turn.end.as_ref().map_or_else(|| deps.git.tree(&dir), |end| find(end, repo));
 
-            Some(Side { repo: repo.clone(), dir, base: base.clone(), against: Some(against) })
-        })
-        .collect()
+        match against {
+            Some(against) => targets.push(Side { repo: repo.clone(), dir, base: base.clone(), against: Some(against) }),
+            None => failed.push(format!("{repo}: the end of the turn could not be read")),
+        }
+    }
+
+    (targets, failed)
 }
 
 /// The files of the turn that began at `at`.
 fn load_turn(deps: &Deps<'_>, at: i64) -> PanelDoc {
     let title = format!("turn {}", (deps.clock)(at));
     let rings = ring::read(&deps.meta(), deps.ws);
-    let Some(turn) = ring::turn_at(&rings, ms_float(at)) else {
+    // the turn that began exactly then: a nearby later start is another turn
+    let Some(turn) = rings.iter().find(|turn| same_ms(turn.at, at)) else {
         return lost(title, "that turn is no longer recorded (the last 20 are kept)");
     };
-    let loaded = load_targets(deps, &turn_targets(deps, turn), true);
+    let (targets, unread) = turn_targets(deps, turn);
+    let mut loaded = load_targets(deps, &targets, true);
+
+    loaded.failed.extend(unread);
 
     PanelDoc { title, loaded }
 }
@@ -63,13 +67,16 @@ fn edit_file(path: &str, text: &str) -> Option<LoadedFile> {
     let parsed = parse_diff(text).ok()?;
     let file = analyze(&parsed, &FocusOptions::default()).ok()?.into_iter().next()?;
 
+    let dir = Path::new(path).parent().map_or_default(Path::to_path_buf);
+
     Some(LoadedFile {
         entry: viewer_file(&file, &file.path, &[]),
         file,
-        dir: Path::new(path).parent().map_or_default(Path::to_path_buf),
+        dir: dir.clone(),
         settings: Settings { generated: Vec::new(), context: EDIT_CONTEXT, relaxed: EDIT_CONTEXT },
         marks: Vec::new(),
         ignore_comments: false,
+        target: Side { repo: String::new(), dir, base: "HEAD".to_owned(), against: None },
     })
 }
 

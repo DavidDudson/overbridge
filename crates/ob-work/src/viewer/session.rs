@@ -20,6 +20,9 @@ use super::view::{self, DiffView, Numstat, Switch, header_line};
 /// How often the viewer looks at the diff-focus, diff-view and panel files.
 const FOCUS_POLL: Duration = Duration::from_millis(500);
 
+/// `FOCUS_POLL` in milliseconds.
+const FOCUS_POLL_MS: i64 = 500;
+
 /// A panel with no key for this long closes itself.
 const PANEL_IDLE_MS: i64 = 30_000;
 
@@ -84,6 +87,8 @@ pub(super) struct Session<'a, T: Term> {
     /// What the last copy did, shown in the footer until the next input.
     note: String,
     size: (usize, usize),
+    /// When the files are next looked at, whatever input arrives meanwhile.
+    next_poll: i64,
 }
 
 const fn seq_of(state: &State) -> i64 {
@@ -119,6 +124,7 @@ impl<'a, T: Term> Session<'a, T> {
             drawn: Vec::new(),
             note: String::new(),
             size,
+            next_poll: 0,
         }
     }
 
@@ -235,8 +241,12 @@ impl<'a, T: Term> Session<'a, T> {
     }
 
     fn close_panel(&mut self) {
-        store(&self.deps.meta(), self.deps.ws, Event::Close);
-        self.leave_panel();
+        // a close that was not stored leaves the panel open, or the next poll would reopen it
+        if store(&self.deps.meta(), self.deps.ws, Event::Close).is_some() {
+            self.leave_panel();
+        } else {
+            "could not close the panel; try again".clone_into(&mut self.note);
+        }
     }
 
     fn tick_panel(&mut self) {
@@ -463,14 +473,19 @@ impl<'a, T: Term> Session<'a, T> {
                 }
             }
             Some(switch @ (Action::Mode | Action::Scope | Action::Context)) => {
-                self.view = self.view.toggled(match switch {
+                let next = self.view.toggled(match switch {
                     Action::Mode => Switch::Mode,
                     Action::Scope => Switch::Scope,
                     Action::Context | Action::Quit | Action::Refresh | Action::Older | Action::Newer => Switch::Context,
                 });
-                view::write(&self.deps.meta(), self.deps.ws, &self.view);
-                self.last.clear();
-                self.reload();
+
+                if view::write(&self.deps.meta(), self.deps.ws, &next) {
+                    self.view = next;
+                    self.last.clear();
+                    self.reload();
+                } else {
+                    "could not save the view setting".clone_into(&mut self.note);
+                }
             }
             None => {}
         }
@@ -554,21 +569,32 @@ impl<'a, T: Term> Session<'a, T> {
         false
     }
 
+    /// Looks at the panel, focus and view files when the input went quiet or the poll is due: steady key repeat must not hold it off.
+    fn poll(&mut self, idle: bool) {
+        let now = self.term.now_ms();
+
+        if !idle && now < self.next_poll {
+            return;
+        }
+        self.next_poll = now.saturating_add(FOCUS_POLL_MS);
+        self.follow_panel();
+        self.follow_focus();
+        self.follow_view();
+    }
+
     /// Run until the overlay is closed or the input ends.
     pub(super) fn run(mut self) {
         self.start();
 
         loop {
-            match self.term.next(FOCUS_POLL) {
+            let idle = match self.term.next(FOCUS_POLL) {
                 Wake::Closed => break,
-                Wake::Idle => {
-                    self.follow_panel();
-                    self.follow_focus();
-                    self.follow_view();
-                }
+                Wake::Idle => true,
                 Wake::Input(text) if self.on_input(&text) => break,
-                Wake::Input(_) => {}
-            }
+                Wake::Input(_) => false,
+            };
+
+            self.poll(idle);
             let size = self.term.size();
 
             if size != self.size {

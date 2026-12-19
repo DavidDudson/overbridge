@@ -62,7 +62,8 @@ pub(super) fn list_row(file: &ViewerFile, selected: bool, width: usize) -> Strin
     let counts = format!("+{} \u{2212}{}", file.added, file.removed);
     let room = width.saturating_sub(text_width(&counts)).saturating_sub(2).max(1);
     let name = tail_fit(&format!("{} {}", status_letter(file.status), file.label), room);
-    let plain = fit(&format!(" {name} {counts}"), width);
+    let whole = format!(" {name} {counts}");
+    let plain = fit(&whole, width);
 
     if selected {
         return inverse(&plain);
@@ -70,6 +71,11 @@ pub(super) fn list_row(file: &ViewerFile, selected: bool, width: usize) -> Strin
 
     if file.noise.is_some() {
         return dim(&plain);
+    }
+
+    // the counts do not fit: the colours would push the divider off its column
+    if text_width(&whole) > width {
+        return plain;
     }
 
     format!(
@@ -286,7 +292,7 @@ pub(super) fn step(state: &ViewerState, input: &Input, ctx: &Context<'_>) -> Ste
         Input::Click { col, row } => {
             let index = state.list_top.saturating_add(*row).saturating_sub(1);
 
-            if *col < ctx.list_width && *row >= 1 && index < ctx.starts.len() {
+            if *col < ctx.list_width && (1..=ctx.height).contains(row) && index < ctx.starts.len() {
                 return Stepped { state: jump(state, ctx, index), action: None };
             }
 

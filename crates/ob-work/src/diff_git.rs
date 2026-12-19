@@ -28,7 +28,7 @@ pub(crate) trait DiffGit {
         false
     }
     /// `input` through delta at `columns` wide; None when delta fails.
-    fn pipe_delta(&self, _input: &str, _columns: usize, _side_by_side: bool) -> Option<String> {
+    fn pipe_delta(&self, _dir: &Path, _input: &str, _columns: usize, _side_by_side: bool) -> Option<String> {
         None
     }
 }
@@ -100,10 +100,12 @@ impl DiffGit for Proc {
         on_path("delta")
     }
 
-    fn pipe_delta(&self, input: &str, columns: usize, side_by_side: bool) -> Option<String> {
+    fn pipe_delta(&self, dir: &Path, input: &str, columns: usize, side_by_side: bool) -> Option<String> {
         use std::io::Write as _;
 
         let mut child = Command::new("delta")
+            // delta reads the repository's own `[delta]` settings from where it runs
+            .current_dir(dir)
             .arg("--paging=never")
             .arg(format!("--width={columns}"))
             // delta has no --no-side-by-side, and the user's git config may turn it on, so the inline view removes the feature
