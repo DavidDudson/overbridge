@@ -1,7 +1,7 @@
 //! Whether a server may be asked yet.
 //!
 //! A language server answers early queries fast and wrong: an empty symbol list, or a reference list holding only the
-//! definition. The sources behind `docs/lsp-research-notes.md` and a live check in this repo both saw it. So the daemon tracks
+//! definition. Servers do this in practice, so the daemon tracks
 //! readiness from what the server says about itself and answers "not ready" until the index is built.
 
 use serde_json::Value;

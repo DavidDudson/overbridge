@@ -185,3 +185,4 @@ spun off follow-up items, name them and say where each should run, per the table
   the build.
 - Never push or open the PR before the self-review, and never in stop-before-PR mode.
 - Write files and commands for the shell the user runs, and do not assume bash.
+- A spike's outcome, a decision or a design note goes in a comment on the item's GitHub issue or epic (or the Jira ticket), never in a `docs/` file, ADR or architecture note. A rule an agent must follow when touching code goes in a path-scoped `.agents/rules/*.md` file.

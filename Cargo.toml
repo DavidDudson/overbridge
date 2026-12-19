@@ -1,4 +1,4 @@
-# Rust workspace for the new overbridge. The TypeScript tree (src/, test/, ...) is separate and untouched.
+# Rust workspace.
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]

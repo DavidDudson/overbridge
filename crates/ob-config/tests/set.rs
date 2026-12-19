@@ -1,4 +1,4 @@
-//! `config set`'s editor, value reader and key check, ported from `test/config-set.test.ts`.
+//! `config set`'s editor, value reader and key check.
 
 use ob_config::{parse_config_value, set_yaml_value, unknown_key_problem};
 use pretty_assertions::assert_eq;

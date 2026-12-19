@@ -1,8 +1,6 @@
 //! Read-only folds over the history files `overbridge` keeps in `<meta>/history` and `<meta>/hook-timing`.
 //!
-//! Output is byte-identical to the TypeScript `overbridge history`: the goldens in `tests/golden` are its
-//! output over a fixed fixture set. A `--by` view this crate does not fold yet is reported as unported so the
-//! caller falls back to the TypeScript command.
+//! The goldens in `tests/golden` pin the output over a fixed fixture set. A `--by` view this crate does not fold is reported as unknown.
 
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]

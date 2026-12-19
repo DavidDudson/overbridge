@@ -1,5 +1,5 @@
 //! The PR context bundle: everything an agent rebuilds by hand when it picks a PR up, read once and kept so a later read costs no
-//! GitHub call (port of `src/pr-context.ts`). Pure: the query, its parser, the conflict reader over an injected git, the freshness rule.
+//! GitHub call. Pure: the query, its parser, the conflict reader over an injected git, the freshness rule.
 //! `context_store.rs` keeps the bundles and `status.rs` reads them.
 
 use ob_prlist::is_rabbit_check;

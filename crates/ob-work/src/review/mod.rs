@@ -9,7 +9,15 @@ mod hold;
 #[cfg(test)]
 mod hold_tests;
 mod mark;
+mod glob;
+#[cfg(test)]
+mod glob_tests;
 mod outcome;
+mod panel;
+mod persona;
+mod plan;
+#[cfg(test)]
+mod plan_tests;
 #[cfg(test)]
 mod outcome_tests;
 #[cfg(test)]
@@ -218,6 +226,7 @@ fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> b
     match args {
         ["status", rest @ ..] => status::run(rest, io),
         ["show", rest @ ..] => show(env, rest, io),
+        ["plan", rest @ ..] => plan::run(env, rest, io),
         ["outcome", rest @ ..] => outcome::run(env, rest, io),
         ["stats", rest @ ..] => stats::run(env, rest, io),
         ["hold", rest @ ..] => hold::run(env, rest, io, &hold::head_of),

@@ -1,0 +1,25 @@
+---
+paths:
+  - "plugin/**"
+  - "plugin-review/**"
+  - "mods/**"
+  - ".claude-plugin/**"
+  - "src/plugins.ts"
+  - "src/mods.ts"
+  - "crates/ob-mods/**"
+  - "src/persona-guard.ts"
+  - "src/review-*.ts"
+  - "crates/ob-work/src/skills/**"
+  - "crates/ob-cli/src/ext.rs"
+---
+
+- Keep skills in step with CLI commands and flags.
+- Mark extension points with `ext: <phase>` lines. A new or renamed phase goes in the skill's Extensions section and the README's phase table.
+- Omit `version` from both `plugin.json` files, so Claude Code versions each plugin by git commit.
+- A new persona needs a row in the panel table in `plugin-review/skills/mob-review/panel.md` and in its README list. A new guard key goes in `GUARD_KEYS` in `src/persona-guard.ts` and in `crates/ob-work/src/skills/mod.rs`.
+- A new bundled mod needs an entry in `mods/.claude-plugin/marketplace.json`; `test/mods.test.ts` checks it.
+- Write `<mods>/.claude-plugin/marketplace.json` only in install, update and rm, after `install::check_mod`. A launch only reads it.
+- Run every `ob-mods` process through the injected `Runner`. `mods` refuses all but `ls` under an agent.
+- Call the command in a skill step instead of describing the shell for it. `ci wait` does not exist; the skills lint (`RETIRED`) refuses it.
+- Nothing waits on CI: every watch task ends with `PUSH_AND_STOP`.
+- Ship plugin directories in the flake and `package.json` `files`.

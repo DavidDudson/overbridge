@@ -6,7 +6,7 @@
 //! every server-side input it lacks as unmet, so a rule is never promoted on data that does not exist.
 //!
 //! The fold (`fold`) is pure: it reads a rule's counters and the step it runs at and says whether it meets the entry conditions of
-//! section 4c of `docs/lsp-system.md` or must drop a step. `report` writes its answer to `<meta>/lsp-promotion.json`, which the
+//! the language-server rules or must drop a step. `report` writes its answer to `<meta>/lsp-promotion.json`, which the
 //! hook reads without folding anything on its fast path.
 
 use std::collections::BTreeMap;

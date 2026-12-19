@@ -1,4 +1,4 @@
-//! Build identity and who may replace whom: port of `src/version.ts`.
+//! Build identity and who may replace whom.
 
 /// The identity a client and the server compare.
 #[derive(Debug, Clone, PartialEq)]

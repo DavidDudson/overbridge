@@ -1,7 +1,7 @@
 //! The config section contract. Each crate that has tunables declares one struct, implements
 //! [`Section`] for it and reads its settings with [`Section::load`]; `ob-config` combines the
 //! sections it is handed (a [`SectionInfo`] each) without knowing any of them. See
-//! `docs/decisions/config-per-crate.md` and `docs/config-sections.md`.
+//! `docs/config-sections.md`.
 
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;

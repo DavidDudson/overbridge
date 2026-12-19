@@ -1,0 +1,34 @@
+---
+paths:
+  - "crates/ob-pty/**"
+  - "crates/ob-mux/**"
+  - "src/mux.ts"
+  - "src/tmux-layout.ts"
+  - "src/layout.ts"
+  - "src/mux-view.ts"
+  - "crates/obd/src/mux_run.rs"
+---
+
+- Keep `ob-pty` toolkit-free and in layer 2 above `ob-config`. The host stays dumb: the caller builds the `Spawn`.
+- Never write agent state here. It stays hook-driven.
+- Test the host over the scripted fake `PtyBackend`, not a real process, except in `tests/ptyd.rs` and `tests/native.rs`.
+- `attach` returns the replay and the event channel under one lock. Keep it that way so no output is missed.
+- A client more than 256 chunks behind is dropped and reattaches. A client leaving never touches its session.
+- `Host::busy` is what the daemon's idle exit consults. Keep every running session visible to it.
+- After the scrollback ring wraps, replay the bytes that restore the DEC private modes and the kitty keyboard stack (`modes.rs`). Extend `Modes` when a mode a client must mirror is added.
+- Keep `src/supervise.rs` and `src/policy.rs` in step with `test/agent-stop.test.ts` and `test/relaunch.test.ts`. The launcher and relaunch-request files stay byte-compatible with `src/agent-supervisor.ts`.
+- `ptyd` takes an exclusive `flock` on `<socket>.lock` for its lifetime. Do not reuse obd's pid-file lock; it sits a layer above this crate.
+- `ptyd` does not supervise. Restart policy stays with the caller.
+- Read the scrollback size from `pty.scrollback-kib` of the root `config.yml`.
+- Keep the `--ignored` idle-CPU budget test in `tests/ptyd.rs` passing: 20 quiet sessions use at most 10 CPU ticks in 10 s.
+
+- Run `tmux` only through `src/mux.ts` (`Mux`) and `crates/ob-mux`. Inject a `Mux`; tests fake the exec.
+- Address tmux windows by id or index, never by name. A name starting with `@` reads as a window id.
+- Read tabs and panes through `-F` formats, never by parsing text.
+- Never add a second tmux read to a poll. `view()` is the one `list-windows` spawn that every pane shares through `mux-view.json`.
+- Keep the `mux-view.json` format equal in `src/mux-view.ts` and `crates/ob-mux/src/view.rs`.
+- Keep `tmux::Mux` at 21 methods or fewer (arch cap). Put new tab operations on `TabLayout`.
+- Write the server config only in `up` (`chooseLayout`). `tmux::Client` takes the config path and never builds it.
+- The server config ends with `source-file -q` of the root `tmux-conf`, then `set -g base-index 0`, because `layoutScript` addresses tabs by index from 0.
+- Describe a tab as data (`TabSpec` in `src/layout.ts`). There is no user layout file.
+- Retry `openTab` after 250 and 500 ms and count a tab that appeared as opened.

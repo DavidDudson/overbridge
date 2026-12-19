@@ -1,0 +1,40 @@
+---
+paths:
+  - "crates/ob-argv/**"
+  - "crates/ob-units/**"
+  - "crates/ob-ids/**"
+  - "crates/ob-fs/**"
+  - "tools/fs-hammer.ts"
+  - "tools/fs-bench.ts"
+  - "crates/ob-spawn/**"
+  - "crates/ob-cache/**"
+---
+
+- Keep `ob-argv` at layer 0 with no overbridge dependencies.
+- Keep `ArgError`'s `Display` equal to the text Node's `util.parseArgs` throws (unknown option with its `place it at the end of the command after '--'` hint, missing value, ambiguous option-like value, value given to a flag). A value is option-like when it is longer than one character and starts with `-`; an empty string is a value.
+
+- Use `ob-units` types (`Bytes`, `Tokens`, `Count`, `Millis`, `Percent`, `Ratio`) for quantities and `ob-ids` types (`WorkspaceName`, `RepoName`, `BranchName`, `SessionId`, `PrNumber`, `IssueNumber`, `AbsPath`, `RelPath`) for names in new Rust code. No bare primitives.
+- Keep raw arithmetic inside `ob-units`; it is the only crate allowed it. Keep `Ratio` the one audited int-to-float cast.
+- Keep fields private, with no `Deref` and no fallible `new`. Build values with `FromStr` or `TryFrom` and a specific error type.
+- Keep `WorkspaceName` and `RepoName` validation equal to `NAME_RE` in the TypeScript, and `BranchName` to the `git check-ref-format` rules.
+- Keep each `quantity!`/`id!` macro under 60 lines, with an expansion test on a fresh type.
+- Give every `FromStr`/`TryFrom` a `ob-testkit::laws` call (`fromstr_display_roundtrip`, `fromstr_table`, `tryfrom_table`) with literal accept and reject tables. Laws tests return `Result<(), LawViolation>` and use `?`.
+- Keep both crates core: each carries its `clippy.core.toml` copy.
+
+- Write shared files only through `ob-fs`: no `fs::rename` outside it (`rg 'fs::rename\(' crates` finds only `ob-fs`). A crate that writes a shared file depends on `ob-fs`.
+- Keep `ob-fs` byte-compatible with the TypeScript primitives (`withState` lock, `writeState`, `appendFileSync` jsonl, `cachedRead`) because both write one file at once. A change to one side changes the other in the same PR.
+- Lock: `create_new` on `<meta>/state.lock`, stale after 60 s by mtime, retried every 50 ms for 15 s. Inject the clock and sleep through `Pace` so tests never wait.
+- Name temp files `<path>.<n>.<pid>.tmp`: the reaper reads the last segment as the pid, and the counter keeps unlocked writers apart. Use `write_atomic_mode` for 0600 files so they are never wider. Use `move_path` for moves.
+- Write JSON as `JSON.stringify(v, null, 2) + "\n"` with key order kept (`serde_json` `preserve_order`). `update_json` never overwrites an unparsable file and writes nothing when the change returns `Err`.
+- Append jsonl in one `write` on an `O_APPEND` 0600 handle so lines never interleave. Readers skip blank, torn, non-UTF-8 and wrong-typed lines.
+- Keep `tests/interop.rs` passing against `tools/fs-hammer.ts`. It needs `bun`; `OB_FS_INTEROP=skip` and `OB_HOOK_INTEROP=skip` are set only in the Nix check, which has no `bun`.
+
+- Wait on a child only through `ob_spawn::wait_within` or `capture`. Do not hand-roll a timeout loop and do not add a `wait-timeout` crate.
+- Join your own pipe readers after `wait_within`.
+- `ob-spawn` has no dependencies. Keep it that way.
+- `ob-checkq/run.rs` `supervise` keeps its own loop: it is a CPU-stall watch with group kill, not a timeout.
+
+- Keep `ob-cache` free of an async runtime. Use `std` only; tokio is a dev-dependency for tests.
+- Take time from the injected `Clock`; tests use `ManualClock`, never a sleep.
+- Decide hit, stale, share, fetch or back off synchronously inside `get`. The fetch runs only when something polls the flight, so a caller must spawn the `Refresh` future of a stale-while-revalidate call.
+- Keep `tests/server_cache.rs` passing without sleeps. Settle fetches by hand through `oneshot` gates.

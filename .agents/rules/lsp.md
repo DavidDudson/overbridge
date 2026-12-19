@@ -1,0 +1,33 @@
+---
+paths:
+  - "crates/ob-lsp/**"
+  - "crates/obd/src/lsp_life*"
+  - "crates/obd/tests/lsp_optin_sim.rs"
+  - "crates/ob-life/src/lsp_optin.rs"
+  - "crates/ob-history/src/lsp.rs"
+  - "crates/ob-hook/src/lsp_*.rs"
+  - "crates/obd/src/lsp_*.rs"
+  - "crates/ob-work/src/lsp.rs"
+---
+
+- Run a language server for a workspace only when `workspaces.<ws>.lsp` is set in `state.json`. `obd::lsp_life::refusal` is the only gate: answer 403 with the opt-in command otherwise.
+- Keep the `<meta>/lsp-optin/<ws>` markers equal to the served set (`marker_plan`). Stop servers of a workspace that opted out, was iceboxed or removed (`is_unserved`).
+- Honour the `lsp` section bounds: `max-servers`, `on-full` (`refuse` never starts an extra server), `idle-timeout`, `max-rss`. `lsp_optin_sim.rs` holds twelve workspaces to them.
+- `ob-lsp` is blocking. Put a deadline on every wait and use no sleeps. Answer server requests neutrally so the server never waits on us.
+- A query before the index is built answers "not ready", never a partial list.
+- Cap a frame body at 64 MiB; a broken header is a `FrameError` and ends the session.
+- A hook rule that refuses (`lsp_refuse.rs`) fires once, needs the fresh `<meta>/lsp-promotion.json` at `refuse-once` or `deny` and a ready server, never applies to a subagent, and lets the identical repeat pass.
+- Post-edit diagnostics wait at most 300 ms.
+- Rule logs record counts and rule ids, never text.
+
+- Keep the language server off unless the root `lsp.enabled` is true. Read the `lsp` section only from the root config; changes apply on restart.
+- Keep `policy.rs`, `lsp_route.rs` and `lsp_life.rs` pure. Put I/O in `lsp_run.rs`. Test `Host` through its `Spawner` and `Server`/`Talk` fakes.
+- Answer `NotReady` with the state and elapsed time when a server is not ready within `start-wait`. Never return a partial list.
+- Fail closed in `lsp_life.rs`. Refuse (403) when `state.json` is unreadable or the workspace is unknown, removing, iceboxed, admin, review or an orchestration tab. Accept only plain path segments in `<root>/<ws>/<repo>`.
+- Start servers under `nice -n 10` and refuse them while the pressure state is above level 0. Read memory through `ob-proc`.
+- Never spend dependencies on a file-event crate: the watch is a polling scan (`watch-interval: 0s` turns it off).
+- Never apply a rename. `rename-preview` prints the proposed edit only.
+- Use 1-based positions at the CLI and in replies, 0-based on the wire.
+- Keep the CLI (`crates/ob-work/src/lsp.rs`), the `lsp_*` rows in `proto/native-tools.json` and `proto/mcp-tools.json`, and the `plugin/skills/workspace/tools.md` output in step.
+- Run the hook's post-edit diagnostics rule (`crates/ob-hook/src/lsp_diagnostics.rs`) only in a workspace that opted in. Record the `lsp-diagnostics` timing stage only for Rust and TypeScript edits. Keep it inside the hook's time bound.
+- A new language server goes in the default `servers` list with its `extensions`, `root-markers`, `language-ids` and `ready-after-handshake` where it sends no status notification. Add its `init_options` in `lsp_route::init_options`.

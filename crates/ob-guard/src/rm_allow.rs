@@ -1,4 +1,4 @@
-//! The orchestrator's safe-removal shortcut: port of `src/rm-allow.ts` and `src/rm-allow-run.ts`.
+//! The orchestrator's safe-removal shortcut.
 //!
 //! `overbridge rm <workspace>` (the Bash command or the `rm` tool, never forced)
 //! is allowed outright on a workspace whose agent marked it ready for cleanup with nothing uncommitted or unpushed, so Claude's permission prompt
