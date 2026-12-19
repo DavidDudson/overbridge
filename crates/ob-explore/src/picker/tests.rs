@@ -38,7 +38,11 @@ fn every_case_draws_and_hits_as_typescript_did() {
     for (index, case) in cases.iter().enumerate() {
         let repos = texts(case, "repos");
         let checked: HashSet<String> = texts(case, "checked").into_iter().collect();
-        let (selected, width, height) = (size(case, "selected"), size(case, "width"), size(case, "height"));
+        let (selected, width, height) = (
+            size(case, "selected"),
+            size(case, "width"),
+            size(case, "height"),
+        );
         let open = case.get("open").and_then(Value::as_str);
         let message = case.get("message").and_then(Value::as_str);
         let view = View {
@@ -52,10 +56,18 @@ fn every_case_draws_and_hits_as_typescript_did() {
         };
 
         assert_eq!(render(&view), texts(case, "lines"), "case {index}: lines");
-        assert_eq!(offset(selected, repos.len(), height), size(case, "offset"), "case {index}: offset");
+        assert_eq!(
+            offset(selected, repos.len(), height),
+            size(case, "offset"),
+            "case {index}: offset"
+        );
 
         let hits: Vec<Option<&str>> = (0..height)
-            .map(|row| hit(row, repos.len(), selected, height).and_then(|at| repos.get(at)).map(String::as_str))
+            .map(|row| {
+                hit(row, repos.len(), selected, height)
+                    .and_then(|at| repos.get(at))
+                    .map(String::as_str)
+            })
             .collect();
         let want: Vec<Option<&str>> = case
             .get("hits")

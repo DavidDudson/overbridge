@@ -113,7 +113,11 @@ fn open_pane(repo: &str, kind: Kind, host: &Host<'_>) -> Option<String> {
         .self_command
         .iter()
         .cloned()
-        .chain(["explore".to_owned(), kind.subcommand().to_owned(), repo.to_owned()])
+        .chain([
+            "explore".to_owned(),
+            kind.subcommand().to_owned(),
+            repo.to_owned(),
+        ])
         .collect();
     let pane = NewPane {
         anchor: anchor.to_owned(),

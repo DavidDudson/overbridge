@@ -30,12 +30,16 @@ pub fn run_explore_shell(env: &Env, repo: &str, log: &mut dyn FnMut(&str)) -> Ex
     let spec = match args::repo_config(env, &dir, repo) {
         Ok(config) => shell::Spec::from_config(&config),
         Err(Stop::Refuse(why)) => {
-            log(&format!("overbridge explore: {repo}'s config did not load ({why}); starting a shell without its dev shell"));
+            log(&format!(
+                "overbridge explore: {repo}'s config did not load ({why}); starting a shell without its dev shell"
+            ));
 
             None
         }
         Err(Stop::Fallback) => {
-            log(&format!("overbridge explore: {repo}'s config was not read; starting a shell without its dev shell"));
+            log(&format!(
+                "overbridge explore: {repo}'s config was not read; starting a shell without its dev shell"
+            ));
 
             None
         }

@@ -49,7 +49,9 @@ fn sync_message(status: Option<std::process::ExitStatus>, said: &str) -> String 
     }
 
     if said.is_empty() {
-        let code = done.code().map_or_else(|| "signal".to_owned(), |code| code.to_string());
+        let code = done
+            .code()
+            .map_or_else(|| "signal".to_owned(), |code| code.to_string());
 
         return format!("sync failed: exit {code}");
     }

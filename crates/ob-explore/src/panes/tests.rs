@@ -122,7 +122,10 @@ fn the_open_panel_names_its_repo() {
 
     assert_eq!(open_panel_repo(&[gone, elsewhere]), None);
     assert_eq!(
-        open_panel_repo(&[pane("%1", "@explore · terminal · app"), pane("%2", "@explore · panel · app")]),
+        open_panel_repo(&[
+            pane("%1", "@explore · terminal · app"),
+            pane("%2", "@explore · panel · app")
+        ]),
         Some("app".to_owned())
     );
 }
@@ -139,7 +142,15 @@ fn a_missing_panel_opens_beside_the_list_and_takes_stray_terminals_with_it() {
         .opened
         .borrow()
         .iter()
-        .map(|pane| (pane.title.clone(), pane.anchor.clone(), pane.cwd.clone(), pane.command.clone(), pane.size.clone()))
+        .map(|pane| {
+            (
+                pane.title.clone(),
+                pane.anchor.clone(),
+                pane.cwd.clone(),
+                pane.command.clone(),
+                pane.size.clone(),
+            )
+        })
         .collect();
 
     assert_eq!(
@@ -148,7 +159,12 @@ fn a_missing_panel_opens_beside_the_list_and_takes_stray_terminals_with_it() {
             "@explore · panel · app".to_owned(),
             "%0".to_owned(),
             "/ws/@explore/app".to_owned(),
-            vec!["ob".to_owned(), "explore".to_owned(), "panel".to_owned(), "app".to_owned()],
+            vec![
+                "ob".to_owned(),
+                "explore".to_owned(),
+                "panel".to_owned(),
+                "app".to_owned()
+            ],
             Some("75%".to_owned()),
         )]
     );
@@ -181,7 +197,10 @@ fn a_panel_that_cannot_open_says_why() {
         show_panel("app", &host(&no_anchor, &cmd)),
         Some("could not find this pane to open the panel beside".to_owned())
     );
-    assert_eq!(show_panel("app", &host(&refused, &cmd)), Some("could not open the panel".to_owned()));
+    assert_eq!(
+        show_panel("app", &host(&refused, &cmd)),
+        Some("could not open the panel".to_owned())
+    );
 }
 
 #[test]
@@ -203,8 +222,14 @@ fn quitting_closes_every_panel_and_terminal_of_the_tab() {
 
 #[test]
 fn apps_stop_only_for_the_repo_left_behind() {
-    assert_eq!(apps_to_stop(Some("a".to_owned()), "b"), Some("a".to_owned()));
+    assert_eq!(
+        apps_to_stop(Some("a".to_owned()), "b"),
+        Some("a".to_owned())
+    );
     assert_eq!(apps_to_stop(Some("a".to_owned()), "a"), None);
     assert_eq!(apps_to_stop(None, "a"), None);
-    assert_eq!(explore_dir(Path::new("/ws"), "app"), Path::new("/ws/@explore/app"));
+    assert_eq!(
+        explore_dir(Path::new("/ws"), "app"),
+        Path::new("/ws/@explore/app")
+    );
 }
