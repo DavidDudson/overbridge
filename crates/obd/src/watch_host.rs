@@ -1,4 +1,4 @@
-//! What the watch tick reads from the host for one workspace, ported from the TS `watch effect` reads.
+//! What the watch tick reads from the host for one workspace.
 //!
 //! That is whether every
 //! claimed worktree holds nothing unsaved (`gitClean` in `src/top.ts`, with `isDirty`, `hasUnpushed`, `hasStash` of `src/git.ts`), and the multiplexer facts

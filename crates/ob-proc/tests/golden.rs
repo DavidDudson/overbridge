@@ -1,5 +1,4 @@
-//! Parity with the TypeScript implementation: `tests/fixtures/golden.json` was generated from
-//! `src/proc*.ts` and is now edited by hand, so every value here is one the TS code produced.
+//! The process reads against `tests/fixtures/golden.json`, which is edited by hand with its test.
 
 use std::collections::{HashMap, HashSet};
 

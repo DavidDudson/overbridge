@@ -29,8 +29,7 @@ type Arm = keyof typeof ARMS;
 const REAL_ROOT = Bun.env.OVERBRIDGE_ROOT ?? "";
 
 /**
- * A root that mirrors the real one (same workspaces, same state, same bare repos) with its own config copy, so the real root config stays untouched. The TypeScript arm reads the real root.
- */
+ * A root that mirrors the real one (same workspaces, same state, same bare repos) with its own config copy, so the real root config stays untouched. */
 function rustOnRoot(skip: string[] = []): string {
   const root = mkdtempSync(join(tmpdir(), "bench-status-"));
   const config = readFileSync(join(REAL_ROOT, "config.yml"), "utf8");

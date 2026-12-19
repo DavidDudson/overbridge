@@ -9,4 +9,3 @@ Read [decisions/config-per-crate.md](decisions/config-per-crate.md) first. A new
 5. Read it with `MyConfig::load(&effective_root_json)`; never parse YAML in the crate and never depend on `ob-config`.
 6. Register it in `crates/ob/src/sections.rs` (`all()`), then `OB_CONFIG_BLESS=1 cargo test -p ob` (via `overbridge check`) to regenerate `config.sections.schema.json`, `config.sections.example.yml` and `docs/config-sections-reference.md`.
 7. Test: `MyConfig::default()` equals the old constants (literals), plus one table-driven test of a bad value per validated field.
-8. If the name matches a legacy hand-parsed block, follow the adoption rule in D2 instead.

@@ -46,18 +46,6 @@ impl Env {
     }
 }
 
-/// Variables 2.0 stopped reading, as the suffix of the removed `WS_*` name and of its `OVERBRIDGE_*` replacement.
-const REMOVED: [&str; 4] = ["ROOT", "NAME", "SELF", "SESSION"];
-
-/// The startup error for a removed `WS_*` variable that is set while its `OVERBRIDGE_*` replacement is not: left alone it would be ignored silently.
-#[must_use]
-pub fn removed_var_error(get: impl Fn(&str) -> Option<String>) -> Option<String> {
-    REMOVED.into_iter().find_map(|key| {
-        (get(&format!("WS_{key}")).is_some() && get(&format!("OVERBRIDGE_{key}")).is_none())
-            .then(|| format!("overbridge: WS_{key} was removed in 2.0, use OVERBRIDGE_{key}"))
-    })
-}
-
 /// `p` made absolute against `cwd` and normalised without touching the disk, as `path.resolve` does.
 pub(crate) fn absolute(cwd: &Path, part: &Path) -> PathBuf {
     let mut out = PathBuf::new();
@@ -176,26 +164,6 @@ mod tests {
             env.map(|env| (env.root, env.name)),
             Some((PathBuf::from("/nonexistent/ws/ENG-2"), None))
         );
-    }
-
-    #[rstest::rstest]
-    #[case::nothing(&[], None)]
-    #[case::new_only(&[("OVERBRIDGE_ROOT", "/x"), ("OVERBRIDGE_NAME", "b")], None)]
-    #[case::name(&[("WS_NAME", "a")], Some("overbridge: WS_NAME was removed in 2.0, use OVERBRIDGE_NAME"))]
-    #[case::root(&[("WS_ROOT", "/x")], Some("overbridge: WS_ROOT was removed in 2.0, use OVERBRIDGE_ROOT"))]
-    #[case::session(&[("WS_SESSION", "s")], Some("overbridge: WS_SESSION was removed in 2.0, use OVERBRIDGE_SESSION"))]
-    #[case::new_wins(&[("WS_NAME", "a"), ("OVERBRIDGE_NAME", "b")], None)]
-    fn a_removed_variable_with_no_replacement_is_an_error(
-        #[case] vars: &[(&str, &str)],
-        #[case] want: Option<&str>,
-    ) {
-        let got = removed_var_error(|key| {
-            vars.iter()
-                .find(|(name, _)| *name == key)
-                .map(|(_, value)| (*value).to_owned())
-        });
-
-        assert_eq!(got.as_deref(), want);
     }
 
     #[test]

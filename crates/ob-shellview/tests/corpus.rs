@@ -1,5 +1,4 @@
-//! The committed corpus (`proto/fixtures/shellview/corpus.jsonl`, frozen from the TypeScript implementation and edited by
-//! hand since) replays to the same records.
+//! The committed corpus (`proto/fixtures/shellview/corpus.jsonl`) replays to the same records.
 
 use ob_shellview::corpus::replay;
 use serde_json::Value;

@@ -190,8 +190,7 @@ an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` e
 names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
 seconds (bursts share one, at least 15 s apart). That tick goes through `triggersFor` as usual, so a draft hold and `skip-main-red`
 still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
-off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With the Rust daemon in front of the server, the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; without the daemon installed (two listeners cannot share a port) the TypeScript receiver stays.
-
+off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay.
 Delivery, pick one:
 - Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).
 - Always on: a tunnel to the loopback port (cloudflared, or smee.io with its client pointed at `http://127.0.0.1:47821/webhook`), with a repository or organisation webhook of content type `application/json` and the same secret. smee.io relays the raw body and headers, so the signature still verifies; anyone who learns the channel URL can send a delivery, which only a valid signature lets through.
@@ -2141,12 +2140,10 @@ native-tools:
 30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
 `sync`, `repo unlock|under`.
 
-### The Rust port
+### Binaries
 
-The hook, the tool server, the CLI commands and the server are Rust, and there is no setting for it: the root `config.yml` has no `rust` block (a leftover one is an unknown-key error from `overbridge config check`; delete it), and there is no environment kill switch.
-
-- **Server.** The Rust daemon `obd` owns `server.sock`, `server.pid`, the watch tick, the passes, the webhook receiver, the stats export and the session host, and is the only server: `overbridge serve` runs it. `nix build` installs `obd` beside `ob`, and clients start it when it is on the `PATH` (`OVERBRIDGE_OBD_BIN` names it); without `obd` installed there is no server and each client falls back to its own path.
-- **CLI.** `ob` is the entry point: it answers each command that is ported itself, byte for byte what the TypeScript CLI printed, and runs the TypeScript CLI (`OVERBRIDGE_TS`, default `overbridge` on `PATH`) for everything not ported yet, and for a command it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error). `nix build .#ob` builds it with the TypeScript CLI (`.#ts`) wired in; `nix build .#default` builds `ts`, `ob` and `obd` together.
+- **Server.** The daemon `obd` owns `server.sock`, `server.pid`, the watch tick, the passes, the webhook receiver, the stats export and the session host. `overbridge serve` runs it; clients start it when it is on the `PATH` (`OVERBRIDGE_OBD_BIN` names it). Without `obd` installed there is no server and each client reads for itself.
+- **CLI.** `ob` is the entry point. `nix build .#ob` builds it; `nix build .#default` builds `ob` and `obd` together.
 - **Tool server.** The `--mcp-config` overbridge hands Claude starts `ob mcp` (`OVERBRIDGE_OB`, else `ob` on `PATH`), in about 3.5 MiB, and answers `history --by hooks` in process. With no `ob` installed the agent has no `mcp__overbridge__*` tools and a warning says so.
 - **Hooks.** The scaffolded settings run `ob-hook` (`OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`; `nix build .#ob-hook`) directly for the guard, the agent gate and the recording hooks. With no `ob-hook` installed a workspace gets no hooks and a warning says so.
 
