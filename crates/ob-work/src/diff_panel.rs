@@ -1,16 +1,19 @@
 //! `overbridge diff panel toggle|close`: the targeted diff panel's state file and the column it opens in, as `updatePanel` of `src/diff-panel.ts` and `showDiffPanel` of `src/panes.ts` do.
 //!
-//! The file is `<meta>/diff-panel/<ws>.json`, written under a `.lock` folder. A usage error, a flag it does not read, `--ws`, a held
-//! lock, a path it would normalise, a number that is not a whole one and a tab with no diff column (TypeScript opens the overlay)
-//! stay with TypeScript; each is decided before anything is written.
+//! The file is `<meta>/diff-panel/<ws>.json`, written under a `.lock` folder that is waited for as `diff focus` waits. A tab with no diff column
+//! gets the viewer overlay. A turn time that is not a whole number is a usage error here (TypeScript would keep the fraction).
 
 use std::path::Path;
+use std::time::Duration;
 
 use ob_cli::Env;
-use ob_mux::{Mux as _, exec, tmux};
+use ob_mux::Mux as _;
 use serde_json::Value;
 
-use crate::diff::absolute;
+use crate::diff::{LOCK_STALE, LOCK_WAIT, absolute, acquire};
+use crate::diff_overlay::{Overlay, client, own_command};
+use crate::diff_ws::workspace;
+use crate::node_args::parse as parse_words;
 use crate::{Exit, Io};
 
 /// What the panel shows.
@@ -185,7 +188,7 @@ fn target_of(edit: Option<String>, path: Option<String>, turn_at: Option<i64>) -
 
 /// Everything the panel touches outside its own file: the panes, the diff view and the command the column runs.
 pub(crate) trait Panes {
-    /// How the panel shows once open: nothing to do, respawning the column, or only TypeScript can say (no column).
+    /// How the panel shows once open: nothing to do, respawning the column, or the overlay (no column).
     fn plan(&self, meta: &Path, ws: &str) -> Plan;
     /// Respawn the column into `diff pane`; false when it could not.
     fn respawn(&self, column: &str, ws: &str) -> bool;
@@ -198,8 +201,8 @@ pub(crate) enum Plan {
     Nothing,
     /// Respawn this column pane into `diff pane`.
     Respawn(String),
-    /// No diff column (the overlay), or no multiplexer to read: TypeScript's.
-    Fallback,
+    /// No diff column: open the viewer overlay.
+    Overlay,
 }
 
 /// tmux, through `ob-mux`.
@@ -207,30 +210,9 @@ pub(crate) enum Plan {
 pub(crate) struct Tmux;
 
 impl Tmux {
+    /// The tmux client of the session this runs in, when there is one.
     pub(crate) fn client() -> Option<tmux::Client<exec::System>> {
-        let var = |name: &str| std::env::var(name).ok();
-
-        var("TMUX")?;
-
-        Some(tmux::Client::new(
-            exec::System::default(),
-            tmux::Options {
-                session: var("OVERBRIDGE_SESSION").unwrap_or_else(|| "workspaces".to_owned()),
-                in_session: true,
-                own_pane: var("TMUX_PANE"),
-                conf: None,
-            },
-        ))
-    }
-
-    /// The command that runs the TypeScript CLI, `$OVERBRIDGE_SELF` split on spaces. `diff pane` is TypeScript's, and this
-    /// program reaches it only through its own fallback, so with no such command TypeScript runs the whole `diff panel`.
-    fn own() -> Option<Vec<String>> {
-        let own = std::env::var("OVERBRIDGE_SELF")
-            .ok()
-            .filter(|own| !own.is_empty())?;
-
-        Some(own.split(' ').map(str::to_owned).collect())
+        client()
     }
 }
 
@@ -244,68 +226,67 @@ fn turn_scope(meta: &Path, ws: &str) -> bool {
 
 impl Panes for Tmux {
     fn plan(&self, meta: &Path, ws: &str) -> Plan {
-        let Some(client) = Self::client() else {
-            return Plan::Fallback;
-        };
-        let panes = client.list_panes();
+        let panes = client().map_or_else(Vec::new, |client| client.list_panes());
         let live = |title: String| {
             panes
                 .iter()
                 .find(|pane| !pane.exited && pane.tab == ws && pane.title == title)
         };
 
-        if live(format!("{ws} · diff (viewer)")).is_some() {
+        if live(format!("{ws} \u{b7} diff (viewer)")).is_some() {
             return Plan::Nothing;
         }
-        let Some(column) = live(format!("{ws} · diff")) else {
-            return Plan::Fallback;
+        let Some(column) = live(format!("{ws} \u{b7} diff")) else {
+            return Plan::Overlay;
         };
 
         if turn_scope(meta, ws) {
             return Plan::Nothing;
         }
 
-        if Self::own().is_none() {
-            return Plan::Fallback;
-        }
-
         Plan::Respawn(column.id.clone())
     }
 
     fn respawn(&self, column: &str, ws: &str) -> bool {
-        let (Some(client), Some(mut command)) = (Self::client(), Self::own()) else {
-            return false;
-        };
+        let mut command = own_command();
 
         command.extend(["diff", "pane", "--ws", ws].map(str::to_owned));
 
-        client.respawn_pane(column, &command)
+        client().is_some_and(|client| client.respawn_pane(column, &command))
     }
 }
 
-/// Write `state` to the panel's file; false when the lock is held or the folder is not writable.
-pub(crate) fn store(meta: &Path, ws: &str, event: Event<'_>) -> Option<State> {
+/// Write the state `event` leads to; the error is what TypeScript says after `overbridge: `.
+pub(crate) fn store(
+    meta: &Path,
+    ws: &str,
+    event: Event<'_>,
+    wait: Duration,
+) -> Result<State, String> {
     let dir = meta.join("diff-panel");
     let file = dir.join(format!("{ws}.json"));
     let lock = dir.join(format!("{ws}.json.lock"));
 
-    std::fs::create_dir_all(&dir).ok()?;
-    std::fs::DirBuilder::new().create(&lock).ok()?;
+    std::fs::create_dir_all(&dir).map_err(|failure| format!("{}: {failure}", dir.display()))?;
 
+    if !acquire(&lock, wait, LOCK_STALE) {
+        return Err(format!("diff-panel: {} is held; try again", lock.display()));
+    }
     let done = (|| {
         let prev = match std::fs::read_to_string(&file) {
-            Ok(raw) => parse(&raw).ok()?,
+            Ok(raw) => parse(&raw).map_err(|()| {
+                format!("diff-panel: {} holds a fractional number", file.display())
+            })?,
             Err(_) => CLOSED,
         };
-        let next = step(&prev, event)?;
+        let next = step(&prev, event)
+            .ok_or_else(|| format!("diff-panel: {} holds a number out of range", file.display()))?;
 
         match next {
-            Stepped::Same => Some(prev),
-            Stepped::To(state) => {
-                ob_fs::write_atomic(&file, render(&state).as_bytes()).ok()?;
-
-                Some(state)
-            }
+            Stepped::Same => Ok(prev),
+            Stepped::To(state) => ob_fs::write_atomic(&file, render(&state).as_bytes())
+                .map(|()| state)
+                .map_err(|failure| format!("{}: {failure}", file.display())),
         }
     })();
 
@@ -314,85 +295,124 @@ pub(crate) fn store(meta: &Path, ws: &str, event: Event<'_>) -> Option<State> {
     done
 }
 
-/// Parse `--edit v --path v --turn-at v` and the one word; None for anything else.
-fn parse_args(env: &Env, args: &[&str]) -> Option<(bool, Option<Target>)> {
-    let (mut word, mut edit, mut path, mut turn_at) = (None, None, None, None);
-    let mut rest = args.iter();
+const USAGE: &str = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel close [--ws name]";
 
-    while let Some(arg) = rest.next() {
-        match *arg {
-            "--edit" => edit = Some((*rest.next()?).to_owned()),
-            "--path" => path = Some(absolute(env, rest.next()?)?),
-            "--turn-at" => {
-                let digits = rest.next()?;
+/// `Number(text)` as far as a turn time goes: whole and non-negative; None for anything else.
+fn turn_time(text: &str) -> Option<i64> {
+    let text = text.trim();
 
-                turn_at = Some(
-                    digits
-                        .chars()
-                        .all(|digit| digit.is_ascii_digit())
-                        .then(|| digits.parse::<i64>().ok())
-                        .flatten()?,
-                );
-            }
-            flag if flag.starts_with('-') => return None,
-            other if word.is_none() => word = Some(other),
-            _ => return None,
-        }
+    if text.is_empty() {
+        return Some(0);
     }
+    text.parse::<f64>()
+        .ok()
+        .filter(|number| number.is_finite() && number.fract() == 0.0 && *number >= 0.0)
+        .and_then(|_| text.trim_start_matches('+').parse::<i64>().ok())
+}
 
-    match word? {
-        "close" if edit.is_none() && path.is_none() && turn_at.is_none() => Some((false, None)),
-        "toggle" => Some((true, Some(target_of(edit, path, turn_at)?))),
-        _ => None,
+/// What the words ask: `(workspace flag, toggle, target)`, or the usage text.
+fn parse_args(env: &Env, args: &[&str]) -> Result<(Option<String>, bool, Option<Target>), String> {
+    let found =
+        parse_words(args, &[], &["ws", "edit", "path", "turn-at"]).map_err(|failure| failure.0)?;
+    let ws = found.value("ws").map(str::to_owned);
+
+    match found.positionals.as_slice() {
+        [word] if word == "close" => Ok((ws, false, None)),
+        [word] if word == "toggle" => {
+            let turn_at = found
+                .value("turn-at")
+                .map(|text| turn_time(text).ok_or_else(|| USAGE.to_owned()))
+                .transpose()?;
+            let path = found
+                .value("path")
+                .map(|path| absolute(env, path).ok_or_else(|| USAGE.to_owned()))
+                .transpose()?;
+            let target = target_of(found.value("edit").map(str::to_owned), path, turn_at)
+                .ok_or_else(|| USAGE.to_owned())?;
+
+            Ok((ws, true, Some(target)))
+        }
+        _ => Err(USAGE.to_owned()),
     }
 }
 
 /// Run `diff panel` with `args` (the words after it).
-pub(crate) fn run(env: &Env, panes: &dyn Panes, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let (Some(ws), Some((toggle, target))) = (
-        env.name
-            .as_deref()
-            .filter(|ws| !ws.is_empty() && !ws.contains('/')),
-        parse_args(env, args),
-    ) else {
-        return Exit::Fallback;
+pub(crate) fn run(
+    env: &Env,
+    panes: &dyn Panes,
+    overlay: &dyn Overlay,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
+    run_waiting(
+        env,
+        &Wiring {
+            panes,
+            overlay,
+            wait: LOCK_WAIT,
+        },
+        args,
+        io,
+    )
+}
+
+/// What the panel acts through, and how long it waits for its lock.
+struct Wiring<'a> {
+    panes: &'a dyn Panes,
+    overlay: &'a dyn Overlay,
+    wait: Duration,
+}
+
+fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
+    drop(writeln!(io.err, "overbridge: {message}"));
+
+    Exit::Code(1)
+}
+
+fn run_waiting(env: &Env, wiring: &Wiring<'_>, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let Wiring {
+        panes,
+        overlay,
+        wait,
+    } = *wiring;
+    let (flag, toggle, target) = match parse_args(env, args) {
+        Ok(parsed) => parsed,
+        Err(message) => return refuse(io, &message),
+    };
+    let ws = match workspace(env, flag.as_deref()) {
+        Ok(ws) => ws,
+        Err(message) => return refuse(io, &message),
     };
     let meta = env.meta();
-    let Ok(now) = i64::try_from(io.now_ms) else {
-        return Exit::Fallback;
-    };
+    let now = i64::try_from(io.now_ms).unwrap_or(i64::MAX);
     let event = match &target {
         Some(target) if toggle => Event::Toggle { target, now },
         _ => Event::Close,
     };
-
-    // what showing the panel takes is read before anything is written, so a fallback leaves no trace
-    let plan = if toggle {
-        match panes.plan(&meta, ws) {
-            Plan::Fallback => return Exit::Fallback,
-            shown @ (Plan::Nothing | Plan::Respawn(_)) => shown,
-        }
-    } else {
-        Plan::Nothing
-    };
-    let Some(state) = store(&meta, ws, event) else {
-        return Exit::Fallback;
+    let state = match store(&meta, &ws, event, wait) {
+        Ok(state) => state,
+        Err(message) => return refuse(io, &message),
     };
 
-    if let (State::Open { .. }, Plan::Respawn(column)) = (&state, &plan)
-        && !panes.respawn(column, ws)
-    {
-        // a panel that could not be shown must not stay open: the next press would close it unseen
-        drop(store(&meta, ws, Event::Close));
-        drop(writeln!(
-            io.err,
-            "overbridge: could not open the panel in the diff column"
-        ));
-
-        return Exit::Code(1);
+    if !matches!(state, State::Open { .. }) {
+        return Exit::Code(0);
     }
+    let shown = match panes.plan(&meta, &ws) {
+        Plan::Nothing => Ok(()),
+        Plan::Respawn(column) if panes.respawn(&column, &ws) => Ok(()),
+        Plan::Respawn(_) => Err("could not open the panel in the diff column".to_owned()),
+        Plan::Overlay => overlay.open(env, &ws),
+    };
 
-    Exit::Code(0)
+    shown.map_or_else(
+        |message| {
+            // a panel that could not be shown must not stay open: the next press would close it unseen
+            drop(store(&meta, &ws, Event::Close, wait));
+
+            refuse(io, &message)
+        },
+        |()| Exit::Code(0),
+    )
 }
 
 #[cfg(test)]
@@ -518,14 +538,44 @@ mod tests {
             name: Some("w".to_owned()),
         };
 
+        std::fs::create_dir_all(env.meta()).expect("meta");
+        std::fs::write(
+            env.meta().join("state.json"),
+            r#"{"version":1,"workspaces":{"w":{"repos":{}},"x":{"repos":{}}}}"#,
+        )
+        .expect("state");
+
         (dir, env)
     }
 
+    /// The overlay opens recorded, working or refused.
+    struct Overlays(RefCell<Vec<String>>, Result<(), String>);
+
+    impl Overlay for Overlays {
+        fn show(&self, env: &Env, ws: &str) -> Result<(), String> {
+            self.open(env, ws)
+        }
+
+        fn open(&self, _env: &Env, ws: &str) -> Result<(), String> {
+            self.0.borrow_mut().push(ws.to_owned());
+
+            self.1.clone()
+        }
+    }
+
     fn go(env: &Env, panes: &Fake, args: &[&str]) -> (Exit, String) {
+        go_over(env, panes, &Overlays(RefCell::default(), Ok(())), args)
+    }
+
+    fn go_over(env: &Env, panes: &Fake, overlay: &Overlays, args: &[&str]) -> (Exit, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let exit = run(
+        let exit = run_waiting(
             env,
-            panes,
+            &Wiring {
+                panes,
+                overlay,
+                wait: Duration::ZERO,
+            },
             args,
             &mut Io {
                 now_ms: 1_700,
@@ -601,7 +651,19 @@ mod tests {
                 err: &mut err,
             };
 
-            assert_eq!(run(&env, &panes, args, &mut io), Exit::Code(0));
+            assert_eq!(
+                run_waiting(
+                    &env,
+                    &Wiring {
+                        panes: &panes,
+                        overlay: &Overlays(RefCell::default(), Ok(())),
+                        wait: Duration::ZERO
+                    },
+                    args,
+                    &mut io,
+                ),
+                Exit::Code(0)
+            );
             got.push(file(&env));
         }
 
@@ -654,43 +716,91 @@ mod tests {
     }
 
     #[rstest]
-    #[case(&["toggle"])]
-    #[case(&["toggle", "--edit", "x"])]
-    #[case(&["toggle", "--turn-at", "1.5"])]
-    #[case(&["toggle", "--turn-at", "5", "--ws", "other"])]
-    #[case(&["close", "--turn-at", "5"])]
-    #[case(&["open"])]
-    #[case(&[])]
-    fn what_it_does_not_read_is_typescripts_and_writes_nothing(#[case] args: &[&str]) {
+    #[case(&["toggle"], USAGE)]
+    #[case(&["toggle", "--edit", "x"], USAGE)]
+    #[case(&["toggle", "--turn-at", "1.5"], USAGE)]
+    #[case(&["toggle", "--turn-at", "x"], USAGE)]
+    #[case(&["open"], USAGE)]
+    #[case(&[], USAGE)]
+    #[case(&["toggle", "--turn-at", "5", "--ws", "other"], "no workspace 'other'")]
+    #[case(&["toggle", "--turn-at"], "Option '--turn-at <value>' argument missing")]
+    fn a_bad_command_line_is_refused_and_writes_nothing(#[case] args: &[&str], #[case] want: &str) {
         let (_d, env) = world();
         let panes = Fake::new(Plan::Nothing, true);
 
-        assert_eq!(go(&env, &panes, args).0, Exit::Fallback);
-        assert_eq!(file(&env), "");
-    }
-
-    #[test]
-    fn a_tab_with_no_diff_column_is_typescripts_and_writes_nothing() {
-        let (_d, env) = world();
-        let panes = Fake::new(Plan::Fallback, true);
-
         assert_eq!(
-            go(&env, &panes, &["toggle", "--turn-at", "5"]).0,
-            Exit::Fallback
+            go(&env, &panes, args),
+            (Exit::Code(1), format!("overbridge: {want}\n"))
         );
         assert_eq!(file(&env), "");
     }
 
     #[test]
-    fn a_held_lock_is_typescripts() {
+    fn a_close_ignores_the_flags_it_does_not_use() {
+        let (_d, env) = world();
+        let panes = Fake::new(Plan::Nothing, true);
+
+        assert_eq!(
+            go(&env, &panes, &["close", "--turn-at", "x"]),
+            (Exit::Code(0), String::new())
+        );
+    }
+
+    #[test]
+    fn the_flag_names_the_workspace() {
+        let (_d, env) = world();
+        let panes = Fake::new(Plan::Nothing, true);
+
+        assert_eq!(
+            go(&env, &panes, &["toggle", "--turn-at", "5", "--ws", "x"]).0,
+            Exit::Code(0)
+        );
+        assert_eq!(
+            std::fs::read_to_string(env.meta().join("diff-panel/x.json")).unwrap_or_default(),
+            r#"{"open":true,"target":{"kind":"turn","at":5},"seq":1,"lastInputAt":1700}"#
+        );
+    }
+
+    #[test]
+    fn a_tab_with_no_diff_column_gets_the_overlay_and_a_refused_one_closes_the_panel() {
+        let (_d, env) = world();
+        let panes = Fake::new(Plan::Overlay, true);
+        let overlays = Overlays(RefCell::default(), Ok(()));
+
+        assert_eq!(
+            go_over(&env, &panes, &overlays, &["toggle", "--turn-at", "5"]),
+            (Exit::Code(0), String::new())
+        );
+        assert_eq!(overlays.0.take(), vec!["w".to_owned()]);
+
+        let refused = Overlays(
+            RefCell::default(),
+            Err("could not open the diff viewer".to_owned()),
+        );
+
+        assert_eq!(
+            go_over(&env, &panes, &refused, &["toggle", "--turn-at", "6"]),
+            (
+                Exit::Code(1),
+                "overbridge: could not open the diff viewer\n".to_owned()
+            )
+        );
+        assert_eq!(file(&env), r#"{"open":false,"seq":3}"#);
+    }
+
+    #[test]
+    fn a_held_lock_is_refused_once_the_wait_is_over() {
         let (_d, env) = world();
         let panes = Fake::new(Plan::Nothing, true);
 
         std::fs::create_dir_all(env.meta().join("diff-panel/w.json.lock")).expect("lock");
 
-        assert_eq!(
-            go(&env, &panes, &["toggle", "--turn-at", "5"]).0,
-            Exit::Fallback
+        let (exit, err) = go(&env, &panes, &["toggle", "--turn-at", "5"]);
+
+        assert_eq!(exit, Exit::Code(1));
+        assert!(
+            err.contains("diff-panel: ") && err.ends_with("w.json.lock is held; try again\n"),
+            "{err}"
         );
     }
 }

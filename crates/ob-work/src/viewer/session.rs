@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use crate::diff::read_focus;
+use crate::diff::{LOCK_WAIT, read_focus};
 use crate::diff_panel::{CLOSED, Event, State, parse, store};
 
 use super::data::{
@@ -305,7 +305,7 @@ impl<'a, T: Term> Session<'a, T> {
 
     fn close_panel(&mut self) {
         // a close that was not stored leaves the panel open, or the next poll would reopen it
-        if store(&self.deps.meta(), self.deps.ws, Event::Close).is_some() {
+        if store(&self.deps.meta(), self.deps.ws, Event::Close, LOCK_WAIT).is_ok() {
             self.leave_panel();
         } else {
             "could not close the panel; try again".clone_into(&mut self.note);
