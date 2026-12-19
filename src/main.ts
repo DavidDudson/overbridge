@@ -6,9 +6,8 @@ import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
 import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
-import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
-import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
+import { diff, openDiffOverlay, showDiffPanel } from "./panes";
 import { targetFromFlags } from "./diff-panel";
 import { sidebar } from "./sidebar";
 import { sweepWithServer } from "./merge-sweep";
@@ -290,7 +289,7 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
 /** The words after `overbridge diff` that name another entry point; any other word is for `diff` itself. */
-const DIFF_SUBS = ["pane", "viewer", "panel", "focus"];
+const DIFF_SUBS = ["pane", "viewer", "panel"];
 
 const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
@@ -382,25 +381,6 @@ async function runDiff({ rest, ws }: Ctx): Promise<number> {
 
     if (err) throw new OverbridgeError(err);
   } else diffShow(name, values, full, keep);
-
-  return 0;
-}
-
-async function runDiffFocus({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, open: { type: "boolean" as const } });
-  const path = positionals[0];
-
-  if (!path) throw new OverbridgeError("usage: overbridge diff focus <file> [--open] [--ws name]");
-
-  const name = cmd.requireWs(values.ws);
-
-  writeFocus(metaDir(), name, resolve(path));
-
-  if (values.open) {
-    const err = showDiffViewer(name);
-
-    if (err) throw new OverbridgeError(err);
-  }
 
   return 0;
 }
@@ -725,7 +705,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["sidebar", runSidebar],
   ["widths", runWidths],
   ["diff", runDiff],
-  ["diff focus", runDiffFocus],
   ["diff panel", runDiffPanel],
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
@@ -746,7 +725,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
 
 async function runCommand(argv: string[]): Promise<number> {
   const [first, ...tail] = argv;
-  // `diff <sub>`: the diff column, viewer, panel and focus entry points are one command
+  // `diff <sub>`: the diff column, viewer and panel entry points are one command
   const diffSub = first === "diff" && DIFF_SUBS.includes(tail[0] ?? "") ? tail[0] : undefined;
   const sub = diffSub === undefined ? first : `diff ${diffSub}`;
   const rest = diffSub === undefined ? tail : tail.slice(1);

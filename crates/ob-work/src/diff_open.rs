@@ -117,7 +117,7 @@ fn refuse(io: &mut Io<'_>, message: &str) -> Exit {
 
 /// Run `diff open` with `args` (the words after it).
 pub(crate) fn run(env: &Env, opener: &dyn Opener, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let found = match parse(args, &["editor", "web"]) {
+    let found = match parse(args, &["editor", "web"], &[]) {
         Ok(found) => found,
         Err(failure) => return refuse(io, &failure.0),
     };

@@ -1,15 +1,21 @@
 //! Node's strict `parseArgs` over the flags (options with no value) of one command: the words it prints for a bad option, and the values it hands back.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// What the words held: the options seen and the positional words.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Parsed {
     seen: HashSet<String>,
+    given: HashMap<String, String>,
     pub(crate) positionals: Vec<String>,
 }
 
 impl Parsed {
+    /// The value of the option `name`, when it was given.
+    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+        self.given.get(name).map(String::as_str)
+    }
+
     /// Whether the option `name` (without dashes) was given.
     pub(crate) fn has(&self, name: &str) -> bool {
         self.seen.contains(name)
@@ -27,7 +33,7 @@ fn unknown(shown: &str) -> ArgError {
 }
 
 /// The words after the command parsed against `spec`; the error text is what TypeScript prints after `overbridge: `.
-pub(crate) fn parse(args: &[&str], flags: &[&str]) -> Result<Parsed, ArgError> {
+pub(crate) fn parse(args: &[&str], flags: &[&str], values: &[&str]) -> Result<Parsed, ArgError> {
     let mut found = Parsed::default();
     let mut words = args.iter().copied();
 
@@ -46,6 +52,14 @@ pub(crate) fn parse(args: &[&str], flags: &[&str]) -> Result<Parsed, ArgError> {
         let (name, inline) = long
             .split_once('=')
             .map_or((long, None), |(name, value)| (name, Some(value)));
+        if values.contains(&name) {
+            let value = inline
+                .or_else(|| words.next())
+                .ok_or_else(|| ArgError(format!("Option '--{name} <value>' argument missing")))?;
+
+            found.given.insert(name.to_owned(), value.to_owned());
+            continue;
+        }
         if !flags.contains(&name) {
             return Err(unknown(&format!("--{name}")));
         }
@@ -69,24 +83,29 @@ mod tests {
     use super::*;
 
     const SPEC: &[&str] = &["web", "edit"];
+    const VALUES: &[&str] = &["ws"];
 
     #[rstest]
     #[case(&["--nope"], "Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--nope\"")]
     #[case(&["-xy"], "Unknown option '-x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-x\"")]
     #[case(&["--web=1"], "Option '--web' does not take an argument")]
+    #[case(&["--ws"], "Option '--ws <value>' argument missing")]
     fn a_bad_option_is_worded_as_node_words_it(#[case] args: &[&str], #[case] want: &str) {
-        assert_eq!(parse(args, SPEC), Err(ArgError(want.to_owned())));
+        assert_eq!(parse(args, SPEC, VALUES), Err(ArgError(want.to_owned())));
     }
 
     #[test]
     fn options_and_positionals_are_separated() {
-        let found = parse(&["a", "--web", "-", "--", "--b"], SPEC).expect("parsed");
+        let found =
+            parse(&["a", "--web", "--ws=x", "-", "--", "--b"], SPEC, VALUES).expect("parsed");
+
+        let (web, ws) = (found.has("web"), found.value("ws").map(str::to_owned));
 
         assert_eq!(
-            (found.has("web"), found.has("edit"), found.positionals),
+            (web, ws.as_deref(), found.positionals),
             (
                 true,
-                false,
+                Some("x"),
                 vec!["a".to_owned(), "-".to_owned(), "--b".to_owned()]
             )
         );

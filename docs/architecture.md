@@ -591,7 +591,7 @@ Legend: **Rust+fb** = `ob` serves it and the TS arm answers only what the route 
 | 2 | `sidebar` | Bun pane | the terminal sidebar | port4-sidebar-decision |
 | 3 | `widths` | Rust+fb (`WORK`) | `OVERBRIDGE_RENDER_STATS` meter and extra args | [#1390](https://github.com/DavidDudson/overbridge/issues/1390) |
 | 4 | `diff` | Rust+fb (`WORK`) | `diff_show` leaves some views to TS | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
-| 5 | `diff focus` | Rust+fb | usage and root failures | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
+| 5 | `diff focus` | Rust | none | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 6 | `diff panel` | Rust+fb | `Plan::Fallback` and usage | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 7 | `diff open` | Rust | none | [#900 merge diff-pane, diff-viewer, diff-panel, diff-focus, open-file into diff <sub>](https://github.com/DavidDudson/overbridge/issues/900), gh-overbridge-900 |
 | 8 | `turns` | Bun pane | no route | port4-turns-perf-review |

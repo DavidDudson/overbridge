@@ -119,17 +119,6 @@ function toggleDiffOverlay(ws: string, panes: MuxPane[], claude: MuxPane | undef
 }
 
 /**
- * Opens the diff overlay unless a live viewer already follows `diff-focus`; the branch scope reads in `less`, which cannot.
- */
-export function showDiffViewer(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
-  const isOpen = deps.mux.listPanes().some((p) => !p.exited && p.tab === ws && p.title === overlayTitle(ws));
-
-  if (isOpen || (readDiffView(metaDir(), ws) ?? DEFAULT_VIEW).scope === "turn") return undefined;
-
-  return openDiffOverlay(ws, deps);
-}
-
-/**
  * Shows the targeted diff panel (`diff-panel.ts`) where the diff is: a live viewer already polls for it; the column's branch scope
  * reads in `less`, which cannot, so the column is respawned into `diff-pane`, which runs the viewer while a panel is open and
  * hands the column back to `less` when it closes. A tab with no diff column gets the overlay.

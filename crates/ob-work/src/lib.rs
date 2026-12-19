@@ -25,9 +25,11 @@ mod diff;
 mod diff_facts;
 mod diff_git;
 mod diff_open;
+mod diff_overlay;
 mod diff_panel;
 mod diff_show;
 mod diff_toggle;
+mod diff_ws;
 mod explore_sync;
 mod gh;
 mod git;
@@ -201,7 +203,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["decorators", rest @ ..] => {
             decorators::run(env, &decorators_run::Host::system(), rest, io)
         }
-        ["diff", "focus", rest @ ..] => diff::run(env, rest),
+        ["diff", "focus", rest @ ..] => diff::run(env, &diff_overlay::Tmux, rest, io),
         ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest),
         ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
         ["diff", "panel", rest @ ..] => diff_panel::run(env, &diff_panel::Tmux, rest, io),
