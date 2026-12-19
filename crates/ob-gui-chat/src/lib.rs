@@ -9,12 +9,16 @@
 //! or `MultiEdit` card carries the call's own patch, rebuilt from the response's `structuredPatch` the way
 //! `src/edit-patches.ts` records it. The shell hands the calls in, draws the [`ob_gui_views::ViewLine`]s and opens the
 //! diff pane at the [`HunkTarget`] a card asks for.
+//! need for structured chat, #590). This crate holds what a structured chat needs and nothing that draws: the
+//! [`ChatEvent`]s a chat source sends, the [`Transcript`] they build, the markdown renderer, the [`ChatPane`] that
+//! scrolls and selects, and the [`Composer`] the user writes in.
 //!
 //! The event shape is this crate's own minimal protocol: the decision records of the chat spikes had not landed
 //! when it was written, so a source maps what it reads onto these events and nothing else depends on its format.
 
 mod cards;
 mod cards_pane;
+mod composer;
 mod config;
 mod event;
 mod markdown;
@@ -26,6 +30,7 @@ mod transcript;
 
 pub use cards::{Card, Edit, State, ToolCall, card, card_lines};
 pub use cards_pane::{CardsPane, HunkTarget};
+pub use composer::{Composer, ComposerView, Intent};
 pub use config::ChatSection;
 pub use event::ChatEvent;
 pub use pane::ChatPane;

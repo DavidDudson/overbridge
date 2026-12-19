@@ -110,3 +110,5 @@ Reload: restart. Set from: the root config.yml only.
 |---|---|---|---|
 | `gui-chat.enabled` | boolean | `false` | Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only. |
 | `gui-chat.tool-output-lines` | integer | `8` | How many lines of a tool call's output show before the rest folds into a count. |
+| `gui-chat.history-size` | integer | `100` | How many sent messages the composer remembers for recall with up. |
+| `gui-chat.suggestions` | integer | `5` | How many matches the composer offers while a `/command` or an `@file` is typed. |
