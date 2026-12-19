@@ -9,6 +9,9 @@ const ROOT_CONFIG_FILE = "config.yml";
 /** How long `cachedRootLayers` keeps one read of the root config. */
 const ROOT_CACHE_MS = 30_000;
 
+/** The longest an `ob config` read may run before it is killed and the read fails. */
+const READ_TIMEOUT_MS = 10_000;
+
 /** The `ob` binary the config is read through: `OVERBRIDGE_OB`, else the e2e binary a test names, else `ob` on PATH. */
 function obProgram(): string {
   const found = process.env.OVERBRIDGE_OB || process.env.OVERBRIDGE_E2E_BIN || Bun.which("ob");
@@ -27,7 +30,9 @@ function reviveRegex(_key: string, value: Json): Json | RegExp {
 
 /** Run `ob config <args>` and parse its one JSON line. A refusal throws with the message `ob` printed, without its `overbridge: ` prefix. */
 function configJson<T>(args: readonly string[], input?: string): T {
-  const run = Bun.spawnSync({ cmd: [obProgram(), "config", ...args], env: process.env, stdin: input === undefined ? "ignore" : Buffer.from(input), stdout: "pipe", stderr: "pipe" });
+  const run = Bun.spawnSync({ cmd: [obProgram(), "config", ...args], env: process.env, stdin: input === undefined ? "ignore" : Buffer.from(input), stdout: "pipe", stderr: "pipe", timeout: READ_TIMEOUT_MS, killSignal: "SIGKILL" });
+
+  if (run.exitCode === null) throw new Error(`ob config ${args[0]} did not finish within ${READ_TIMEOUT_MS / 1000} s`);
 
   if (run.exitCode !== 0) {
     const message = run.stderr.toString().trim().replace(/^overbridge: /, "") || `ob config ${args[0]} exited ${run.exitCode}`;
@@ -36,7 +41,12 @@ function configJson<T>(args: readonly string[], input?: string): T {
   }
 
   // SAFETY: `ob config root|resolve` prints the JSON the TypeScript parser used to build, regexes aside, and `reviveRegex` restores those.
-  return JSON.parse(run.stdout.toString(), reviveRegex) as T;
+  try {
+    // SAFETY: see above; `ob config root|resolve` prints the parser's JSON.
+    return JSON.parse(run.stdout.toString(), reviveRegex) as T;
+  } catch (error) {
+    throw new Error(`ob config ${args[0]} (${obProgram()}) printed invalid JSON`, { cause: error });
+  }
 }
 
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
