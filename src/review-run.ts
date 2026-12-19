@@ -20,7 +20,7 @@ import { panelSummary } from "./review-summary";
 import type { PriceTable } from "./prices";
 import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
-import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
+import { postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
 import { readState, ReviewStatus, withState } from "./state";
 import type { Disposition } from "./findings";
 import { findingsStore } from "./findings-store";
@@ -344,14 +344,6 @@ export function reviewPost(wsOpt: string | undefined, opts: PostOptions): string
   const r = postHeld(ws, opts, realGh);
 
   return opts.dryRun ? `${r.message}\n${JSON.stringify(r.payload, null, 2)}` : r.message;
-}
-
-/** `review dismiss`: stop reviewing this PR. */
-export function reviewDismiss(wsOpt: string | undefined): string {
-  const ws = reviewTarget(wsOpt);
-  const refusal = dismissReview(ws);
-
-  return refusal ?? `dismissed ${ws}`;
 }
 
 /** `review mark`: record that the worktree's tree, as it is now, has been reviewed and its fixes applied. */

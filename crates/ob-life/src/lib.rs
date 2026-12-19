@@ -52,6 +52,7 @@ mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
+mod review_dismiss;
 mod rm;
 mod rm_apps;
 mod rm_begin;
@@ -120,6 +121,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["model"],
     &["keys"],
     &["pr"],
+    &["review", "dismiss"],
     &["top", "press"],
     &["agent-spawn-spec"],
 ];
@@ -182,6 +184,10 @@ pub(crate) fn ctx_of<'ctx>(env: &'ctx Env, io: &'ctx mut Io<'_>) -> Ctx<'ctx> {
 /// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+
+    if let ["review", "dismiss", rest @ ..] = words.as_slice() {
+        return Some(review_dismiss::run(env, rest, io));
+    }
     let mut ctx = ctx_of(env, io);
 
     if let ["claude", rest @ ..] = words.as_slice() {
