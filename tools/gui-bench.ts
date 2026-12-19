@@ -19,14 +19,18 @@ const HEAD = flag("head", "target/release/ob-gui");
 const BASE = flag("base", "");
 const RUNS = Number(flag("runs", "10"));
 const IDLE_SECONDS = Number(flag("idle-seconds", "60"));
+
 /** The window settles for this long before its idle hold (SETTLE in crates/ob-gui/src/shell.rs). */
 const SETTLE_MS = 3000;
+
 /** How long after the idle hold a window may take to print its counts and quit (REPORT_GRACE in crates/ob-gui/src/shell.rs, plus slack). */
 const EXIT_GRACE_MS = 10_000;
 const START_TIMEOUT_MS = 30_000;
 const TICKS_PER_SECOND = 100;
+
 /** Renders a window may do over the idle hold, whatever the base did: a window at rest redraws about never. */
 const IDLE_RENDER_CEILING = 30;
+
 /** How much worse than the base each metric may get: a share of the base, never below the unit floor. */
 const ALLOWANCE: Record<"firstFrame" | "idleCpu" | "rss" | "buildP95" | "idleRenders", Allowance> = {
   buildP95: { relative: 0.5, floor: 500 },
@@ -88,14 +92,17 @@ await firstFrame(HEAD); // a cold start the later runs would otherwise carry (fi
 
 for (const arm of order) frames[arm.name].push(await firstFrame(arm.bin));
 
-const emptyIdle = () => ({ cpu: [] as number[], rss: [] as number[], renders: [] as number[], buildP95: [] as number[] });
-const idles: Record<ArmName, ReturnType<typeof emptyIdle>> = { base: emptyIdle(), head: emptyIdle() };
+type IdleSamples = { cpu: number[]; rss: number[]; renders: number[]; buildP95: number[] };
+
+const emptyIdle = (): IdleSamples => ({ cpu: [], rss: [], renders: [], buildP95: [] });
+const idles: Record<ArmName, IdleSamples> = { base: emptyIdle(), head: emptyIdle() };
 
 for (const arm of arms) {
   const sample = await idle(arm.bin);
 
   idles[arm.name].cpu.push(sample.cpu);
   idles[arm.name].rss.push(sample.rss);
+
   if (sample.counts !== undefined) {
     idles[arm.name].renders.push(sample.counts.idleRenders);
     idles[arm.name].buildP95.push(sample.counts.buildP95Us);
@@ -109,7 +116,9 @@ const ceiling = withinCeiling("idle renders max", idles.head.renders[0] ?? 0, ID
 
 console.log(JSON.stringify({ runs: RUNS, idleSeconds: IDLE_SECONDS, head }));
 
-const baseCounted = idles.base.renders.length > 0; // a base from before the counts existed has none: those rows wait for the next base
+// a base from before the counts existed has none: those rows wait for the next base
+const baseCounted = idles.base.renders.length > 0;
+
 const verdicts: Verdict[] = [
   ...(BASE
     ? [
@@ -128,4 +137,5 @@ const verdicts: Verdict[] = [
 ];
 
 console.log(renderVerdicts(verdicts));
+
 process.exit(verdicts.some((v) => v.regressed) ? 1 : 0);
