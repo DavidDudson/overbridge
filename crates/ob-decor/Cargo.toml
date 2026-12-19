@@ -1,0 +1,20 @@
+[package]
+name = "ob-decor"
+description = "What decorators add to a list: records, badges, extra columns and when a run is due (a port of src/decorators.ts and src/decor-lists.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-termtext = { path = "../ob-termtext" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

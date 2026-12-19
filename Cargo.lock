@@ -4765,6 +4765,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-decor"
+version = "2.0.0"
+dependencies = [
+ "ob-termtext",
+ "pretty_assertions",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-diff"
 version = "2.0.0"
 dependencies = [

@@ -1,0 +1,477 @@
+{
+ "raws": [
+  {
+   "key": "k1",
+   "at": 100,
+   "rows": {
+    "ENG-1": {
+     "badges": [
+      {
+       "text": "ci ok",
+       "color": "green"
+      },
+      {
+       "text": "  long\n  text  ",
+       "color": "nope"
+      },
+      {
+       "text": ""
+      },
+      {
+       "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ],
+     "fields": {
+      "owner": "dd",
+      "points": 5,
+      "a very long field name": "v",
+      "extra": "e",
+      "more": "m"
+     }
+    },
+    "ENG-2": {
+     "fields": {
+      "owner": "bob",
+      "sprint": "twelve sixteen chars long!"
+     }
+    },
+    "ENG-3": {
+     "sort": 1
+    },
+    "ENG-4": "bad"
+   }
+  },
+  {
+   "key": "k2",
+   "at": 5,
+   "rows": {},
+   "error": "boom\u001b[31m\nsecond"
+  },
+  {
+   "key": 1,
+   "at": 5,
+   "rows": {}
+  },
+  {
+   "key": "k3",
+   "at": 5
+  }
+ ],
+ "parsed": [
+  {
+   "key": "k1",
+   "at": 100,
+   "rows": {
+    "ENG-1": {
+     "badges": [
+      {
+       "text": "ci ok",
+       "color": "green"
+      },
+      {
+       "text": "long text"
+      },
+      {
+       "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+      }
+     ],
+     "fields": {
+      "owner": "dd",
+      "points": "5",
+      "a very long…": "v"
+     }
+    },
+    "ENG-2": {
+     "fields": {
+      "owner": "bob",
+      "sprint": "twelve sixteen …"
+     }
+    },
+    "ENG-3": {
+     "sort": 1
+    }
+   }
+  },
+  {
+   "key": "k2",
+   "at": 5,
+   "rows": {},
+   "error": "boom[31m second"
+  },
+  null,
+  null
+ ],
+ "rec2": {
+  "key": "k4",
+  "at": 1,
+  "rows": {
+   "ENG-1": {
+    "badges": [
+     {
+      "text": "lint",
+      "color": "red"
+     },
+     {
+      "text": "a"
+     },
+     {
+      "text": "b"
+     },
+     {
+      "text": "c"
+     }
+    ],
+    "fields": {
+     "owner": "late",
+     "team": "core"
+    }
+   }
+  }
+ },
+ "decor": {
+  "columns": [
+   "owner",
+   "points",
+   "a very long…"
+  ],
+  "rows": {
+   "ENG-1": {
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     },
+     {
+      "text": "long text"
+     },
+     {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+     },
+     {
+      "text": "lint",
+      "color": "red"
+     }
+    ],
+    "fields": {
+     "owner": "dd",
+     "points": "5",
+     "a very long…": "v",
+     "team": "core"
+    }
+   },
+   "ENG-2": {
+    "badges": [],
+    "fields": {
+     "owner": "bob",
+     "sprint": "twelve sixteen …"
+    }
+   },
+   "ENG-3": {
+    "badges": [],
+    "fields": {}
+   }
+  }
+ },
+ "cols": [
+  [
+   {
+    "name": "owner",
+    "width": 5
+   },
+   {
+    "name": "points",
+    "width": 6
+   },
+   {
+    "name": "a very long…",
+    "width": 12
+   }
+  ],
+  [
+   {
+    "name": "owner",
+    "width": 5
+   },
+   {
+    "name": "points",
+    "width": 6
+   }
+  ],
+  [
+   {
+    "name": "owner",
+    "width": 5
+   }
+  ],
+  []
+ ],
+ "header": [
+  "owner points a very long… ",
+  "owner points ",
+  "owner ",
+  ""
+ ],
+ "cells0": [
+  "dd    5      v            ",
+  "dd    5      ",
+  "dd    ",
+  ""
+ ],
+ "cells1": [
+  "                          ",
+  "             ",
+  "      ",
+  ""
+ ],
+ "fits": [
+  {
+   "room": 40,
+   "text": "short title",
+   "out": {
+    "text": "short title",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     },
+     {
+      "text": "needs review"
+     },
+     {
+      "text": "p1",
+      "color": "red"
+     }
+    ],
+    "pad": "       "
+   }
+  },
+  {
+   "room": 20,
+   "text": "a title that is longer than the room",
+   "out": {
+    "text": "a title that…",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     }
+    ],
+    "pad": " "
+   }
+  },
+  {
+   "room": 12,
+   "text": "title",
+   "out": {
+    "text": "title",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     }
+    ],
+    "pad": " "
+   }
+  },
+  {
+   "room": 7,
+   "text": "title",
+   "out": {
+    "text": "",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     }
+    ],
+    "pad": " "
+   }
+  },
+  {
+   "room": 3,
+   "text": "t",
+   "out": {
+    "text": "",
+    "badges": [
+     {
+      "text": "c…",
+      "color": "green"
+     }
+    ],
+    "pad": ""
+   }
+  },
+  {
+   "room": 0,
+   "text": "t",
+   "out": {
+    "text": "",
+    "badges": [],
+    "pad": ""
+   }
+  },
+  {
+   "room": 30,
+   "text": "日本語のタイトル",
+   "out": {
+    "text": "日本語のタイトル",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     },
+     {
+      "text": "needs review"
+     },
+     {
+      "text": "p1",
+      "color": "red"
+     }
+    ],
+    "pad": ""
+   }
+  }
+ ],
+ "cells": [
+  {
+   "w": 30,
+   "t": "short",
+   "cell": {
+    "title": "short",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     },
+     {
+      "text": "needs review"
+     },
+     {
+      "text": "p1",
+      "color": "red"
+     }
+    ],
+    "pad": "   "
+   },
+   "plain": "short ci ok needs review p1   ",
+   "tail": " \u001b[32mci ok\u001b[0m needs review \u001b[31mp1\u001b[0m   "
+  },
+  {
+   "w": 30,
+   "t": "a long title that cannot fit all of it here",
+   "cell": {
+    "title": "a long title that cann…",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     }
+    ],
+    "pad": " "
+   },
+   "plain": "a long title that cann… ci ok ",
+   "tail": " \u001b[32mci ok\u001b[0m "
+  },
+  {
+   "w": 10,
+   "t": "title",
+   "cell": {
+    "title": "ti…",
+    "badges": [
+     {
+      "text": "ci ok",
+      "color": "green"
+     }
+    ],
+    "pad": " "
+   },
+   "plain": "ti… ci ok ",
+   "tail": " \u001b[32mci ok\u001b[0m "
+  }
+ ],
+ "none": {
+  "title": "no badges…",
+  "badges": [],
+  "pad": ""
+ },
+ "dues": [
+  {
+   "key": "a",
+   "now": 1000,
+   "refresh": 60000,
+   "due": true
+  },
+  {
+   "last": {
+    "key": "a",
+    "at": 1000
+   },
+   "key": "a",
+   "now": 3000,
+   "refresh": 60000,
+   "due": false
+  },
+  {
+   "last": {
+    "key": "a",
+    "at": 1000
+   },
+   "key": "b",
+   "now": 7000,
+   "refresh": 60000,
+   "due": true
+  },
+  {
+   "last": {
+    "key": "a",
+    "at": 1000
+   },
+   "key": "a",
+   "now": 7000,
+   "refresh": 60000,
+   "due": false
+  },
+  {
+   "last": {
+    "key": "a",
+    "at": 1000
+   },
+   "key": "a",
+   "now": 61000,
+   "refresh": 60000,
+   "due": true
+  },
+  {
+   "last": {
+    "key": "a",
+    "at": 1000
+   },
+   "key": "a",
+   "now": 7000,
+   "refresh": 60000,
+   "at": 1000,
+   "due": true
+  },
+  {
+   "last": {
+    "key": "a",
+    "at": 1000
+   },
+   "key": "a",
+   "now": 7000,
+   "refresh": 60000,
+   "at": 500,
+   "due": false
+  },
+  {
+   "last": {
+    "key": "a",
+    "at": 100000
+   },
+   "key": "a",
+   "now": 7000,
+   "refresh": 60000,
+   "due": true
+  }
+ ]
+}
