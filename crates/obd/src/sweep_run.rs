@@ -159,11 +159,11 @@ impl Inner {
         claimed.map_err(|err| err.to_string())
     }
 
-    async fn child(&self) -> Result<(), String> {
+    async fn child(&self, args: &[&str]) -> Result<(), String> {
         ob_meter::count_child();
         let mut cmd = tokio::process::Command::new(&self.program);
 
-        cmd.args(["top", "sweep"])
+        cmd.args(args)
             .env("OVERBRIDGE_ROOT", &self.root)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -206,7 +206,10 @@ impl Inner {
         }
         let before = JobUse::now();
         let started = std::time::Instant::now();
-        let done = self.child().await;
+        let swept = self.child(&["top", "sweep"]).await;
+        // the regular branch cull gates itself on `life.branches` (enabled, interval, dry-run-first), so most beats it does nothing
+        let culled = self.child(&["branches", "prune", "--auto"]).await;
+        let done = swept.and(culled);
         let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let record = ob_job::record("sweep", ms, done.is_ok(), now, JobUse::now().since(before));
 
