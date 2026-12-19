@@ -1,10 +1,18 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { isAdmin } from "./admin";
+import { ensureAgentPane, shouldKeepAgent } from "./agent-keep";
 import { sessionEndedForGood } from "./agent-state";
 import { openProposals } from "./change-proposal-store";
+import { isJsonObject, isJsonString, parseJson } from "./json";
+import { type MuxView, readView } from "./mux-view";
 import { metaDir } from "./paths";
 import { isOrchestrationTab } from "./orchestration";
+import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { CleanupCause } from "./cleanup-log";
 import { beginRemoval, Landing } from "./remove";
-import { gitClean } from "./top";
+import { isIceboxed, readState, type State, workspaceFault } from "./state";
+import { gitClean, readTopCacheChecked } from "./top";
 import { errorMessage } from "./util";
 
 /** How long one sidebar trusts a git check of an ended workspace, or waits after a throw, before trying again. */
@@ -106,4 +114,102 @@ export function createReaper(deps: ReapDeps = defaultDeps()): (candidates: reado
 
     return { unsaved, faults };
   };
+}
+
+/** How long the reaper's marks stay true: a tick that stopped leaves the cards unmarked rather than stale. */
+export const REAP_MARKS_MAX_AGE_MS = 60_000;
+
+const reapMarksPath = (meta: string): string => join(meta, "reap.json");
+
+/** Publish what the last keep tick found, for the sidebars to show: the reaper runs in obd's child, a pane only reads this. */
+export function writeReapMarks(meta: string, r: ReapResult, nowMs: number): void {
+  const path = reapMarksPath(meta);
+  const tmp = `${path}.${process.pid}.tmp`;
+
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(tmp, JSON.stringify({ at: nowMs, unsaved: [...r.unsaved], faults: Object.fromEntries(r.faults) }));
+  renameSync(tmp, path);
+}
+
+/** The marks `writeReapMarks` left, or none when there are none, they are unreadable or older than `REAP_MARKS_MAX_AGE_MS`. */
+export function readReapMarks(meta: string, nowMs: number = Date.now()): ReapResult {
+  const none: ReapResult = { unsaved: new Set(), faults: new Map() };
+
+  try {
+    const raw = parseJson(readFileSync(reapMarksPath(meta), "utf8"));
+
+    if (!isJsonObject(raw) || typeof raw.at !== "number" || nowMs - raw.at > REAP_MARKS_MAX_AGE_MS || !Array.isArray(raw.unsaved) || !isJsonObject(raw.faults)) return none;
+    const faults = raw.faults;
+
+    return {
+      unsaved: new Set(raw.unsaved.filter(isJsonString)),
+      faults: new Map(Object.keys(faults).flatMap((ws) => (isJsonString(faults[ws]) ? [[ws, faults[ws]] as const] : []))),
+    };
+  } catch {
+    return none;
+  }
+}
+
+export interface KeepTickDeps {
+  state: () => State;
+  view: () => MuxView;
+  keepOrchestration: (order: string[]) => unknown;
+  keepAgent: (ws: string) => unknown;
+  endedForGood: (ws: string) => boolean;
+  /** A cache fault of the workspace's top card, which the reaper leaves alone like a bad state record. */
+  cacheFault: (ws: string) => string | undefined;
+  reap: (candidates: readonly ReapCandidate[]) => ReapResult;
+  publish: (r: ReapResult) => void;
+}
+
+/**
+ * One turn of the layout and cleanup keepers that no pane owns: reopen a missing orchestration tab, bring Claude back in the
+ * tab in view, then remove the workspaces that ended for good with their work pushed, and publish what the reaper found.
+ * obd runs it every few seconds, so with no sidebar open the keepers still run, and two sidebars never run it twice.
+ */
+export function keepTick(deps: KeepTickDeps): ReapResult {
+  const state = deps.state();
+  const view = deps.view();
+
+  const failures: string[] = [];
+  const isolated = (what: string, step: () => void) => {
+    try {
+      step();
+    } catch (error) {
+      failures.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  isolated("orchestration tabs", () => deps.keepOrchestration(view.order));
+
+  if (view.focused !== undefined && shouldKeepAgent(state.workspaces[view.focused], deps.endedForGood(view.focused), true)) {
+    isolated("agent pane", () => deps.keepAgent(view.focused as string));
+  }
+
+  const candidates = Object.entries(state.workspaces)
+    .filter(([, w]) => !w.removing && !isIceboxed(w))
+    .map(([tab, w]): ReapCandidate => ({ tab, error: w.removeError, fault: workspaceFault(w) ?? deps.cacheFault(tab), admin: isAdmin(w) }));
+  const reaped = deps.reap(candidates);
+
+  deps.publish(reaped);
+
+  if (failures.length > 0) throw new Error(`keep tick: ${failures.join("; ")}`);
+
+  return reaped;
+}
+
+/** `overbridge keep tick`: one `keepTick` over the real state, multiplexer and git. */
+export function keepTickNow(): ReapResult {
+  const meta = metaDir();
+
+  return keepTick({
+    state: readState,
+    view: readView,
+    keepOrchestration: ensureOrchestrationTabs,
+    keepAgent: (ws) => ensureAgentPane(ws),
+    endedForGood: (ws) => sessionEndedForGood(ws),
+    cacheFault: (ws) => readTopCacheChecked(ws).fault,
+    reap: createReaper(),
+    publish: (r) => writeReapMarks(meta, r, Date.now()),
+  });
 }

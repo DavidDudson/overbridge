@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { Conversation, DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane } from "../src/agent-keep";
+import { Conversation, DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane, shouldKeepAgent } from "../src/agent-keep";
 import { wsDir } from "../src/paths";
 import type { MuxPane, NewPane } from "../src/mux";
-import { shouldKeepAgent } from "../src/sidebar";
 import { deltaCommand, difftCommand, DIFFT_SIDE_BY_SIDE_MIN_COLUMNS, pickDiffTool } from "../src/panes";
 
 const pane = (id: string, title: string, over: Partial<MuxPane> = {}): MuxPane => ({ id, title, tab: "w1", exited: false, ...over });
