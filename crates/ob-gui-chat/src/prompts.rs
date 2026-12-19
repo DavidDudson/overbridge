@@ -90,8 +90,8 @@ fn question_of(question: &Value) -> Option<Question> {
         .get("options")?
         .as_array()?
         .iter()
-        .filter_map(choice_of)
-        .collect();
+        .map(choice_of)
+        .collect::<Option<_>>()?;
     if options.is_empty() {
         return None;
     }
@@ -108,8 +108,8 @@ fn question_of(question: &Value) -> Option<Question> {
 }
 
 impl Pending {
-    /// The prompt an `AskUserQuestion` or `ExitPlanMode` call makes; `None` for any other call or one with
-    /// nothing to ask.
+    /// The prompt an `AskUserQuestion` or `ExitPlanMode` call makes; `None` for any other call, one with
+    /// nothing to ask, or one with a malformed question or option (an answer counts positions, so none may be dropped).
     #[must_use]
     pub fn from_call(call: &ToolCall) -> Option<Self> {
         let prompt = match call.name.as_str() {
@@ -119,8 +119,8 @@ impl Pending {
                     .get("questions")?
                     .as_array()?
                     .iter()
-                    .filter_map(question_of)
-                    .collect();
+                    .map(question_of)
+                    .collect::<Option<_>>()?;
                 if questions.is_empty() {
                     return None;
                 }
@@ -168,14 +168,13 @@ mod tests {
     }
 
     #[test]
-    fn ask_user_question_keeps_the_questions_that_have_options() {
+    fn ask_user_question_reads_every_question_with_its_options() {
         let ask = call(
             "AskUserQuestion",
             json!({ "questions": [
                 { "header": "Lib", "question": "Which?", "multiSelect": true,
                   "options": [{ "label": "a", "description": "first" }, { "label": "b" }] },
-                { "question": "No options", "options": [] },
-                { "question": "Missing text is dropped", "options": [{ "label": "x" }], "header": 3 }
+                { "question": "Second", "options": [{ "label": "x" }], "header": 3 }
             ] }),
         );
         let got = Pending::from_call(&ask);
@@ -197,7 +196,7 @@ mod tests {
                     },
                     Question {
                         header: String::new(),
-                        text: "Missing text is dropped".to_owned(),
+                        text: "Second".to_owned(),
                         options: vec![choice("x", "")],
                         multi: false,
                     },
@@ -223,6 +222,17 @@ mod tests {
                 target: "rm x".to_owned(),
                 denial: Some("guard: use overbridge request".to_owned()),
             }
+        );
+        let broken = |questions: Value| {
+            Pending::from_call(&call("AskUserQuestion", json!({ "questions": questions })))
+        };
+        assert_eq!(broken(json!([{ "question": "q", "options": [] }])), None);
+        assert_eq!(
+            broken(json!([
+                { "question": "ok", "options": [{ "label": "a" }] },
+                { "question": "bad", "options": [{ "description": "no label" }] }
+            ])),
+            None
         );
         assert_eq!(Pending::from_call(&bash), None);
         assert_eq!(

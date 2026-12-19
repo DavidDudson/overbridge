@@ -16,7 +16,7 @@ pub struct PromptPane {
     cursor: usize,
     marked: BTreeSet<usize>,
     picked: Vec<Vec<usize>>,
-    reply: Option<Reply>,
+    replies: VecDeque<Reply>,
 }
 
 /// Which keys a prompt takes.
@@ -36,6 +36,9 @@ impl PromptPane {
 
     /// Queues a prompt behind those already waiting.
     pub fn push(&mut self, pending: Pending) {
+        if self.queue.iter().any(|queued| queued.id == pending.id) {
+            return;
+        }
         self.queue.push_back(pending);
     }
 
@@ -45,9 +48,9 @@ impl PromptPane {
         !self.queue.is_empty()
     }
 
-    /// The answer the user gave since the last call, once.
-    pub const fn take_reply(&mut self) -> Option<Reply> {
-        self.reply.take()
+    /// The oldest answer the user gave that was not taken yet, once.
+    pub fn take_reply(&mut self) -> Option<Reply> {
+        self.replies.pop_front()
     }
 
     fn kind(&self) -> Option<Kind> {
@@ -67,7 +70,7 @@ impl PromptPane {
 
     fn answer(&mut self, answer: Answer) {
         if let Some(done) = self.queue.pop_front() {
-            self.reply = Some(Reply {
+            self.replies.push_back(Reply {
                 id: done.id,
                 answer,
             });
@@ -103,7 +106,8 @@ impl PromptPane {
         let Some(multi) = self.question().map(|question| question.multi) else {
             return;
         };
-        if !multi && self.marked.is_empty() {
+        if !multi {
+            self.marked.clear();
             self.marked.insert(self.cursor);
         }
         if self.marked.is_empty() {
@@ -353,6 +357,54 @@ mod tests {
     }
 
     #[test]
+    fn a_single_question_answers_with_the_row_under_the_cursor() {
+        let mut pane = PromptPane::new();
+        pane.push(ask(
+            "q1",
+            &json!([{ "question": "One?", "options": [{ "label": "a" }, { "label": "b" }, { "label": "c" }] }]),
+        ));
+
+        press(&mut pane, &[" ", "down", "down", "enter"]);
+
+        assert_eq!(
+            pane.take_reply().map(|reply| reply.answer),
+            Some(Answer::Picked(vec![vec![2]]))
+        );
+    }
+
+    #[test]
+    fn answers_given_before_the_shell_takes_them_are_all_kept_and_a_repeat_push_is_ignored() {
+        let call = ToolCall {
+            id: "p1".to_owned(),
+            name: "Bash".to_owned(),
+            input: json!({ "command": "ls" }),
+            response: None,
+            failed: false,
+        };
+        let other = ToolCall {
+            id: "p2".to_owned(),
+            ..call.clone()
+        };
+        let mut pane = PromptPane::new();
+        pane.push(Pending::permission(&call, None));
+        pane.push(Pending::permission(&call, None));
+        pane.push(Pending::permission(&other, None));
+
+        press(&mut pane, &["y", "n"]);
+
+        let ids: Vec<(String, Answer)> = std::iter::from_fn(|| pane.take_reply())
+            .map(|reply| (reply.id, reply.answer))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("p1".to_owned(), Answer::Allow),
+                ("p2".to_owned(), Answer::Deny)
+            ]
+        );
+    }
+
+    #[test]
     fn a_multi_question_needs_a_mark_before_enter_moves_on() {
         let mut pane = PromptPane::new();
         pane.push(ask(
@@ -384,7 +436,13 @@ mod tests {
             &call,
             Some("blocked by the guard\nask with: overbridge request"),
         ));
-        pane.push(Pending::permission(&call, None));
+        pane.push(Pending::permission(
+            &ToolCall {
+                id: "p2".to_owned(),
+                ..call.clone()
+            },
+            None,
+        ));
 
         assert_eq!(
             texts(&mut pane),
@@ -431,6 +489,10 @@ mod tests {
         press(&mut pane, &["enter"]);
         press(&mut pane, &["escape"]);
 
+        assert_eq!(
+            pane.take_reply().map(|reply| reply.answer),
+            Some(Answer::Approve)
+        );
         assert_eq!(
             pane.take_reply().map(|reply| reply.answer),
             Some(Answer::Reject)
