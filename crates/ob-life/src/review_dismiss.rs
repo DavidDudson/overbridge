@@ -63,7 +63,8 @@ fn dismiss(env: &Env, words: &[&str], io: &mut Io<'_>) -> Result<(), Failure> {
     let state: Value = ob_fs::read_json(&env.meta().join("state.json"))
         .map_err(|unreadable| Failure::say(format!("state.json: {unreadable}")))?
         .unwrap_or(Value::Null);
-    let key = key_of(&state, &name).ok_or_else(|| Failure::say(NAMELESS))?;
+    let key = key_of(&state, &name)
+        .ok_or_else(|| Failure::say(format!("{name} is not a review environment")))?;
     let own = vec![
         std::env::current_exe()
             .map_or_else(|_gone| "ob".to_owned(), |path| path.display().to_string()),

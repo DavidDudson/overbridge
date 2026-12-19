@@ -57,12 +57,6 @@ const HANDLERS = new Map<string, Factory>(Object.entries<Factory>({
 
     return JSON.stringify(reviewStatus(pos[0] ?? ""));
   },
-  coderabbit: () => async (_v, pos) => {
-    if (pos.length !== 1) return undefined;
-    const { reviewCoderabbitCommand } = await import("./coderabbit-run");
-
-    return await reviewCoderabbitCommand(pos[0] ?? "");
-  },
   hold: () => (values, pos, run) => (pos.length === 1 ? run.reviewHold(pos[0] ?? "", values.summary ?? "") : undefined),
   show: () => (values, pos, run) => (pos.length === 0 ? run.reviewShow(values.ws) : undefined),
   toggle: () => (values, pos, run) => (pos.length > 0 && !(values.keep && values.drop) ? run.reviewToggle(values.ws, pos, values.keep ? true : values.drop ? false : undefined) : undefined),

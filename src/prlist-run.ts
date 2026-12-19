@@ -51,7 +51,6 @@ export { readPrs, refreshPrList } from "./prlist-refresh";
 
 const PRLIST_REFRESH_MS = 60_000;
 
-/** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
 /** `overbridge review dismiss` for the review environment `ws`: what it says, or why it could not run. */
 function dismissReview(ws: string): string {
   const done = Bun.spawnSync({ cmd: [...selfCommand(), "review", "dismiss", "--ws", ws], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: timeoutMs("pass") });
@@ -60,6 +59,7 @@ function dismissReview(ws: string): string {
   return said || `dismiss exited ${done.exitCode}`;
 }
 
+/** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
 function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
   return selfInChild(["prs", "act", action, `${row.repo}#${row.number}`, ...(row.head ? ["--head", row.head] : [])]);
 }
