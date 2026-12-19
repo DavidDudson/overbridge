@@ -96,3 +96,14 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.reconnect-delay` | string (such as 30s) | `"1s"` | How long the shell waits before it opens the change stream again after it closed; doubles on each failure up to `reconnect-max`. |
 | `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long `overbridge config show` may run when the shell reads the settings and a button's command. |
+
+## gui-chat
+
+How the GUI shell offers the chat pane.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `gui-chat.enabled` | boolean | `false` | Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only. |
+| `gui-chat.tool-output-lines` | integer | `8` | How many lines of a tool call's output show before the rest folds into a count. |

@@ -781,6 +781,28 @@
       },
       "x-reload": "restart",
       "x-scope": "root"
+    },
+    "gui-chat": {
+      "additionalProperties": false,
+      "title": "ChatSection",
+      "description": "How the GUI shell offers the chat pane.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Whether the shell offers the structured chat pane at all; off keeps the terminal Claude pane only.",
+          "type": "boolean",
+          "default": false
+        },
+        "tool-output-lines": {
+          "description": "How many lines of a tool call's output show before the rest folds into a count.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 8
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
     }
   }
 }
