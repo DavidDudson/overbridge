@@ -535,6 +535,10 @@ impl Shell {
                     this.focus_tab(window, cx);
                 } else if is_open_editor(event) {
                     this.open_editor(window, cx);
+                } else if is_next_waiting(event) {
+                    this.controller.open_next_waiting();
+                    this.sync_top(cx);
+                    this.focus_tab(window, cx);
                 } else if is_resume(event) {
                     this.resume_in_shell(window, cx);
                 } else if let Some(tab) =
@@ -611,6 +615,11 @@ fn is_toggle_shell(event: &KeyDownEvent) -> bool {
 /// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
 fn is_open_editor(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "e"
+}
+
+/// Alt-W opens the next workspace that waits on the user, as tmux's `next` does.
+fn is_next_waiting(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "w"
 }
 
 /// Ctrl-Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.

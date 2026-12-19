@@ -165,6 +165,19 @@ impl Workspaces {
         }
     }
 
+    /// Select and open the next workspace after the selected one whose agent waits, wrapping and skipping
+    /// iceboxed cards; returns its name, or `None` (nothing changes) when no card waits.
+    pub fn open_next_waiting(&mut self) -> Option<&str> {
+        let count = self.cards.len();
+        let found = (1..=count).find_map(|offset| {
+            let at = self.selected.saturating_add(offset).checked_rem(count)?;
+            let card = self.cards.get(at)?;
+            (card.activity == Activity::Waiting && !card.iceboxed).then_some(at)
+        })?;
+        self.selected = found;
+        self.open_selected()
+    }
+
     /// Focus the tab at `index` (0-based); an index past the last tab changes nothing.
     pub fn focus_tab(&mut self, index: usize) {
         if let Some(name) = self.tabs.get(index) {
@@ -283,6 +296,30 @@ mod tests {
         list.close("a");
         list.close("b");
         assert_eq!((list.focused(), list.tabs().len()), (None, 0));
+    }
+
+    #[test]
+    fn the_next_waiting_workspace_opens_wrapping_past_iceboxed_cards() {
+        let mut list = Workspaces::new(
+            [
+                ("a", Activity::Waiting, false),
+                ("b", Activity::Busy, false),
+                ("c", Activity::Waiting, true),
+                ("d", Activity::Waiting, false),
+            ]
+            .map(|(ws, activity, iceboxed)| Card {
+                activity,
+                iceboxed,
+                ..card(ws)
+            })
+            .to_vec(),
+        );
+        for expect in ["d", "a", "d"] {
+            assert_eq!(list.open_next_waiting(), Some(expect));
+            assert_eq!(list.focused(), Some(expect));
+        }
+        let mut quiet = Workspaces::new(vec![card("a")]);
+        assert_eq!(quiet.open_next_waiting(), None);
     }
 
     #[test]
