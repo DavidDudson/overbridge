@@ -1,4 +1,4 @@
-//! The orchestration tab's guard: port of `src/guard-orchestrator.ts`.
+//! The orchestration tab's guard.
 //!
 //! The orchestrator coordinates (reads, status, starting workspaces), so
 //! everything outside an allow list is blocked and the guard fails closed: an unknown tool, command or shell construct is refused.

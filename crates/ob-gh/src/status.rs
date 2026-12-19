@@ -1,4 +1,4 @@
-//! `overbridge pr status`: the decision-ready view of a PR's context bundle (port of `src/pr-status.ts`). Pure: the bundle and a few
+//! `overbridge pr status`: the decision-ready view of a PR's context bundle. Pure: the bundle and a few
 //! local facts in, one compact object out, with the one next step to take. It costs no GitHub call of its own.
 
 use ob_prlist::is_rabbit_check;

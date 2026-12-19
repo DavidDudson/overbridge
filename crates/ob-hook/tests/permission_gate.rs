@@ -1,4 +1,4 @@
-//! `ob-hook permission-gate` against what `src/permission-prompt.ts` answered (`proto/fixtures/permission/cases.json`, recorded from it before it was removed) and end to end over a real store.
+//! `ob-hook permission-gate` against `proto/fixtures/permission/cases.json` and end to end over a real store.
 
 use std::error::Error;
 use std::fs;

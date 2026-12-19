@@ -1,5 +1,5 @@
 //! Times every read on the CLI and on gix against real repos: `cargo run --release -p ob-git --example bench -- <repo>...`.
-//! Prints a markdown table (p50 in microseconds, runs per cell in the header) for `docs/architecture.md`.
+//! Prints a markdown table (p50 in microseconds, runs per cell in the header).
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};

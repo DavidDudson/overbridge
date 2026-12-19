@@ -38,7 +38,7 @@ pub mod worklist_jira;
 pub mod worklist_refresh;
 pub mod worklist_values;
 
-pub use env::{Env, removed_var_error};
+pub use env::Env;
 pub use git::{Cli as GitCli, Git};
 pub use ob_config::{Registry, SectionInfo, load_root_layers, parse_yaml};
 

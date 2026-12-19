@@ -1,4 +1,4 @@
-//! The mention scan (port of `src/mention-scan.ts`): the newest comment that mentions the user on each watched issue or PR.
+//! The mention scan: the newest comment that mentions the user on each watched issue or PR.
 //! One GraphQL call per [`URLS_PER_QUERY`] items, through `resource(url:)`, reading issue comments, review bodies and review comments.
 
 use std::collections::BTreeMap;

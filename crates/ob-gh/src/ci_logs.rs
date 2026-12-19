@@ -1,4 +1,4 @@
-//! The failing step output of a CI run, trimmed (port of `src/ci-logs.ts` and `src/ci-logs-run.ts`): the trimmer, the render, the
+//! The failing step output of a CI run, trimmed: the trimmer, the render, the
 //! cache of finished logs under `<meta>/ci-logs` and the `gh run view` reads. `pr context` reads a failing check's log through it.
 //!
 //! A job id is unique per attempt, so a failed job's log never changes and is cached by job id. A run id is reused by a rerun, so a

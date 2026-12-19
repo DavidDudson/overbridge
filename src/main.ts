@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
+import { keepTickNow } from "./auto-remove";
 import { sidebar } from "./sidebar";
 import { sweepWithServer } from "./merge-sweep";
 import { perfPane } from "./perf-run";
@@ -363,6 +364,14 @@ async function runTop({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
+/** `overbridge keep tick`: obd runs it every few seconds, so the tab and agent keepers and the reaper need no sidebar. */
+function runKeep({ rest }: Ctx): number {
+  if (rest[0] !== "tick" || rest.length > 1) throw new OverbridgeError("usage: overbridge keep tick");
+  keepTickNow();
+
+  return 0;
+}
+
 async function runLocalReviewPane(): Promise<number> {
   const { localReviewPane } = await import("./local-review-pane");
 
@@ -556,6 +565,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
+  ["keep", runKeep],
   ["local-review-pane", runLocalReviewPane],
   ["review", runReview],
   ["watch", runWatch],

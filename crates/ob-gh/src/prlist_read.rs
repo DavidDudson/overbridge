@@ -1,4 +1,4 @@
-//! The PR list's full read (port of `readMyPrs` and its queries in `src/prs-refresh.ts`): one search for the open PRs' ids and
+//! The PR list's full read: one search for the open PRs' ids and
 //! the recent merges, then the details `PRS_PER_CALL` PRs at a time, `PARALLEL_CALLS` calls at once, in search order. The reviews
 //! list is in `review_rows.rs`. Both go through [`GraphQl`], so a test injects the transport.
 

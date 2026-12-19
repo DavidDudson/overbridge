@@ -25,7 +25,7 @@ use crate::tab;
 
 const USAGE: &str = "usage: overbridge up [--fresh] | overbridge up <name>";
 
-/// Whether a bare `up` opens the GUI when `[gui] default` is not set. Stays false until `just gui-parity` passes (docs/gui/cutover.md),
+/// Whether a bare `up` opens the GUI when `[gui] default` is not set. Stays false until `just gui-parity` passes,
 /// which `test/gui-parity.test.ts` checks against this line.
 const BUILTIN_GUI_DEFAULT: bool = false;
 

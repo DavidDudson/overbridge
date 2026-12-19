@@ -234,6 +234,9 @@ impl Daemon {
         if !over && let Some(sweeper) = self.core.sweep() {
             sweeper.tick();
         }
+        if !over && let Some(keeper) = self.core.keep() {
+            keeper.tick();
+        }
 
         over
     }

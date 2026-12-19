@@ -1,4 +1,4 @@
-//! The server's PR context bundles: one [`PrContext`] per PR, served until it is stale (port of `src/pr-context-store.ts`).
+//! The server's PR context bundles: one [`PrContext`] per PR, served until it is stale.
 //! Pure over injected reads (GraphQL, the item store's probe, CI logs, git, the files), so the fake-clock tests need no network and
 //! no disk. Single flight per PR; a rate-limit pause or a failed read serves the held bundle as stale instead of failing.
 

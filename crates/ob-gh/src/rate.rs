@@ -1,4 +1,4 @@
-//! GitHub rate-limit handling, ported from `src/rate-limit.ts`.
+//! GitHub rate-limit handling.
 //!
 //! A reply that reads as a rate limit pauses every call until GitHub's reset time: callers serve what they hold (stale)
 //! instead of retrying into a limit that only gets longer. Pure: the clock is injected, the reset lookup is the caller's.

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { blockers, parseRows, renderTable, type ParityRow } from "../tools/gui-parity-lib";
+import { blockers, parseRows, type ParityRow } from "../tools/gui-parity-lib";
 
 const rows = parseRows(readFileSync("docs/gui/parity.json", "utf8"));
 const row = (id: string, status: ParityRow["status"], blocking: boolean): ParityRow => ({ id, surface: id, status, note: "", blocking });
@@ -20,8 +20,4 @@ test("the built-in default is not the GUI while a blocking row is open", () => {
 
   expect(builtin?.[1]).toBeDefined();
   expect(builtin?.[1] === "true" && blockers(rows).length > 0).toBe(false);
-});
-
-test("docs/gui/cutover.md carries the table of parity.json", () => {
-  expect(readFileSync("docs/gui/cutover.md", "utf8")).toContain(renderTable(rows));
 });

@@ -1,0 +1,31 @@
+---
+paths:
+  - "crates/ob-request*/**"
+  - "src/request-*.ts"
+  - "src/requests-*.ts"
+  - "src/rm-allow*.ts"
+  - "crates/ob-guardprop/**"
+  - "crates/ob-propose/**"
+  - "crates/ob-propose-ui/**"
+  - "src/change-proposal*.ts"
+---
+
+- Keep the hard deny list in `request-policy.ts` and `crates/ob-request-policy` in step; `tests/golden.json` replays the verdicts. Entries in `request.allow` must pass `programVerdict` at config parse.
+- Treat sudo as `manual`: show it, never run it.
+- Keep the `request` config block root-only.
+- Run an approved argv with no shell, a scrubbed env and git hardening via `GIT_CONFIG_*`. Re-judge policy at run time. Bind approval to the digest the user saw.
+- Show the user only text built by `request-view`, never model-drawn text.
+- Store requests in `<meta>/requests/<id>.json` (0600, atomic, one mkdir lock, digest-verified on read). `ob-request` and `request-store.ts` must write the same bytes.
+- Treat a turn as tainted when watch or teammate prompts or outside reads fed it; no origin record means tainted.
+- Redact output before cutting it. A pattern that fails to compile withholds the output.
+- Record request history by program name only, never arguments or reason.
+- `request` commands that approve, deny, ls, show, grants or revoke refuse under an agent and need a TTY and a confirm.
+- `request.prompts` (root-only, default off) adds the `permission-gate` hook. Approving a `kind: "permission"` request allows once and runs nothing.
+- The orchestrator guard may allow `overbridge rm <ws>` only for a live-marked, clean workspace (`rm-allow.ts`).
+
+- Write proposal store files 0600 in a 0700 folder, atomically by rename, with at most 20 open proposals.
+- `guard apply` and `reject` refuse under an agent (exit 77), in an admin workspace and off a TTY. Show the diff, confirm, then re-check the file is unchanged before the rename.
+- Keep the `propose` batch file shape (`{v:1,nextId,proposals,waiter?,ui?}`) in step with the Bun panes that read it.
+- `propose` is MCP-only plus the user-typed `propose open`.
+- Take the store lock with mkdir plus atomic rename (`store.rs`).
+- Change goldens in `tests/golden` by hand in the same PR as the behaviour change.

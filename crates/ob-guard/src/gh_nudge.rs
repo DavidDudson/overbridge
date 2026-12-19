@@ -1,4 +1,4 @@
-//! The nudge off per-item `gh` reads: port of `src/gh-nudge.ts`.
+//! The nudge off per-item `gh` reads.
 //!
 //! A loop or chain of per-item reads in one command is refused with the bulk
 //! command; a second read of a kind within the window, in a separate call, is answered once and then let through. The record of recent
