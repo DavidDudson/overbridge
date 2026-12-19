@@ -6,11 +6,11 @@
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::client::{Client, ClientError};
+use crate::client::{Client, ClientError, Report};
 use crate::config::LspSection;
 use crate::policy::{Admission, Candidate, Key, Retry, Supervisor, admit, is_idle};
 use crate::ready::Readiness;
@@ -37,6 +37,19 @@ pub trait Talk: Send {
     /// # Errors
     /// [`ClientError::Write`] when the server is gone.
     fn tell(&mut self, method: &str, params: &Value) -> Result<(), ClientError>;
+    /// The diagnostics for `uri` published at or after `since`, waiting at most `wait`; the last list when none came in time.
+    /// A talker that cannot hear diagnostics has none.
+    ///
+    /// # Errors
+    /// [`ClientError::Exited`] when the server is gone.
+    fn published(
+        &mut self,
+        _uri: &str,
+        _since: Instant,
+        _wait: Duration,
+    ) -> Result<Option<Report>, ClientError> {
+        Ok(None)
+    }
 }
 
 /// One running server, as the host uses it.
@@ -78,6 +91,14 @@ impl Talk for Client {
     }
     fn tell(&mut self, method: &str, params: &Value) -> Result<(), ClientError> {
         Self::notify(self, method, params)
+    }
+    fn published(
+        &mut self,
+        uri: &str,
+        since: Instant,
+        wait: Duration,
+    ) -> Result<Option<Report>, ClientError> {
+        self.fresh_diagnostics(uri, since, wait)
     }
 }
 
@@ -252,6 +273,41 @@ impl<Sp: Spawner> Host<Sp> {
             method,
             params,
         } = *request;
+        let query_timeout = to_std(self.section.query_timeout);
+
+        self.serve(key, doc, now, |server| {
+            server.call(method, params, query_timeout)
+        })
+    }
+
+    /// The errors and warnings the server holds for `doc`, after showing it the file's current text. The value is
+    /// `{"items": [...], "ageMs": n}`: `ageMs` is how long ago the server published the list, so a caller can tell a fresh answer
+    /// from the last one. Waits at most `wait` for a list published after this call; a server that never published one for the file
+    /// is [`Answer::Failed`].
+    pub fn diagnostics(&mut self, key: &Key, doc: &Doc, wait: Duration, now: Duration) -> Answer {
+        let since = Instant::now();
+
+        self.serve(key, Some(doc), now, |server| {
+            match server.published(&doc.uri, since, wait)? {
+                Some(report) => Ok(json!({
+                    "items": report.items,
+                    "ageMs": u64::try_from(report.age.as_millis()).unwrap_or(u64::MAX),
+                })),
+                None => Err(ClientError::Server(
+                    "the server has not published diagnostics for the file".into(),
+                )),
+            }
+        })
+    }
+
+    /// Start the server if needed, wait until it is ready, show it `doc`, then run `act` on it.
+    fn serve(
+        &mut self,
+        key: &Key,
+        doc: Option<&Doc>,
+        now: Duration,
+        act: impl FnOnce(&mut dyn Server) -> Result<Value, ClientError>,
+    ) -> Answer {
         if let Some(refusal) = self.refuse_while_down(key, now) {
             return refusal;
         }
@@ -261,7 +317,6 @@ impl<Sp: Spawner> Host<Sp> {
             return *refusal;
         }
         let start_wait = to_std(self.section.start_wait);
-        let query_timeout = to_std(self.section.query_timeout);
         let Some(slot) = self.running.get_mut(key) else {
             return Answer::Unavailable("the server is gone".into());
         };
@@ -294,7 +349,7 @@ impl<Sp: Spawner> Host<Sp> {
         }
         let ready_after = slot.ready_after.unwrap_or_default();
 
-        match slot.server.call(method, params, query_timeout) {
+        match act(slot.server.as_mut()) {
             Ok(value) => Answer::Value { value, ready_after },
             Err(ClientError::Exited | ClientError::Write(_)) => self.crashed(key, now),
             Err(error) => Answer::Failed(error.to_string()),
@@ -603,6 +658,18 @@ mod tests {
             self.0.record(method);
             Ok(())
         }
+        fn published(
+            &mut self,
+            _: &str,
+            _: Instant,
+            wait: Duration,
+        ) -> Result<Option<Report>, ClientError> {
+            self.0.record("diagnostics");
+            Ok((wait > Duration::ZERO).then(|| Report {
+                items: vec![json!({"severity": 1})],
+                age: Duration::from_millis(40),
+            }))
+        }
     }
 
     impl Server for Fake {
@@ -891,6 +958,32 @@ mod tests {
                 "textDocument/didOpen",
                 "q"
             ]
+        );
+    }
+
+    #[test]
+    fn diagnostics_show_the_file_first_and_carry_their_age() {
+        let (mut pool, world) = host(3);
+        let found = Doc {
+            uri: "file:///a/lib.rs".into(),
+            language_id: "rust".into(),
+            text: "one".into(),
+        };
+
+        let heard = pool.diagnostics(&key("/a"), &found, Duration::from_millis(300), secs(1));
+        let silent = pool.diagnostics(&key("/a"), &found, Duration::ZERO, secs(2));
+
+        assert_eq!(
+            heard,
+            Answer::Value {
+                value: json!({"items": [{"severity": 1}], "ageMs": 40}),
+                ready_after: Duration::ZERO
+            }
+        );
+        assert!(matches!(silent, Answer::Failed(_)));
+        assert_eq!(
+            log(&world),
+            ["textDocument/didOpen", "diagnostics", "diagnostics"]
         );
     }
 
