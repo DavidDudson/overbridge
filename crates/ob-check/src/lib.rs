@@ -7,6 +7,7 @@ pub mod record;
 
 mod args_error;
 mod assertions;
+mod changed;
 mod flow_git;
 mod flow_heavy;
 mod flow_view;

@@ -1,0 +1,493 @@
+//! `overbridge check <repo> --changed`: work out what the branch changed, run the repo's lint, typecheck and test targets for it,
+//! run every one to the end even after a failure, and print one summary.
+//!
+//! A repo with Nx gets one check per changed project and target (or, with `check-changed.split: false`, one `nx run-many`); any other repo runs each configured command as its own check. The port of `src/check-changed.ts`; the goldens in `tests/changed/cases.json` were recorded from it.
+
+mod ansi;
+pub(crate) mod summary;
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
+
+use std::collections::BTreeMap;
+
+use ob_shellview::split_command;
+
+use crate::graph::Fallback;
+use summary::{
+    Failure, NxRun, Outcome, Row, Summary, SummaryInput, build_summary, failures_by_file, js_trim,
+    nx_rerun, outcome_of_exit, parse_nx_run,
+};
+
+/// The targets a run covers when `--targets` is not given.
+pub(crate) const DEFAULT_TARGETS: [&str; 3] = ["lint", "typecheck", "test"];
+
+/// What a test target gets to narrow it to the branch's changes: vitest's own `--changed`.
+const DEFAULT_TEST_ARGS: [&str; 2] = ["--changed", "{base}"];
+
+const TEST_TARGETS: [&str; 2] = ["test", "test:unit"];
+
+/// Where a run's changes come from and what it runs.
+#[derive(Debug, Clone)]
+pub(crate) struct ChangedPlan {
+    pub(crate) repo: String,
+    /// The ref the changes are measured against (Nx only).
+    pub(crate) base: String,
+    /// Targets to run, in order.
+    pub(crate) targets: Vec<String>,
+    /// Whether the repo uses Nx (an `nx.json`).
+    pub(crate) nx: bool,
+    /// For a repo without Nx: the repo's `commands` by name.
+    pub(crate) commands: BTreeMap<String, String>,
+    /// Nx: run each changed project and target as its own check (the default).
+    pub(crate) split: Option<bool>,
+    /// Nx, split: words added to a `test` target; `{base}` is the plan's base ref.
+    pub(crate) test_args: Option<Vec<String>>,
+}
+
+/// One queued check with its output captured.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct StepResult {
+    pub(crate) code: i32,
+    pub(crate) output: String,
+    pub(crate) wall_ms: i64,
+    /// Time spent waiting in the check queue, when the history says.
+    pub(crate) queued_ms: Option<i64>,
+    pub(crate) queued: bool,
+}
+
+/// Why a step runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StepKind {
+    List,
+    Target,
+}
+
+/// What a run executes and prints.
+pub(crate) trait Deps {
+    /// Run one command as its own check, its output captured.
+    ///
+    /// # Errors
+    /// [`Fallback`] when native code cannot run the check.
+    fn step(&self, cmd: &[String], kind: StepKind) -> Result<StepResult, Fallback>;
+    /// One line for stderr.
+    fn log(&self, line: &str);
+}
+
+fn say(deps: &dyn Deps, line: &str) {
+    deps.log(&format!("overbridge check --changed: {line}"));
+}
+
+/// The project names `nx show projects --json` printed; warnings around the array are skipped.
+pub(crate) fn parse_project_list(output: &str) -> Option<Vec<String>> {
+    let start = output.find('[')?;
+    let end = output.rfind(']')?;
+
+    if end < start {
+        return None;
+    }
+    let parsed: serde_json::Value = serde_json::from_str(output.get(start..=end)?).ok()?;
+
+    parsed
+        .as_array()?
+        .iter()
+        .map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The last non-blank lines of `output`.
+fn tail(output: &str) -> Vec<String> {
+    let kept: Vec<&str> = output
+        .split('\n')
+        .filter(|line| !js_trim(line).is_empty())
+        .collect();
+
+    kept.iter()
+        .skip(kept.len().saturating_sub(3))
+        .map(|line| (*line).to_owned())
+        .collect()
+}
+
+/// The command of one project's target as its own check: a test target is narrowed to the branch's changes.
+pub(crate) fn nx_step(plan: &ChangedPlan, project: &str, target: &str) -> Vec<String> {
+    let narrow: Vec<String> = if TEST_TARGETS.contains(&target) {
+        let words: Vec<String> = plan.test_args.clone().unwrap_or_else(|| {
+            DEFAULT_TEST_ARGS
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect()
+        });
+
+        words
+            .iter()
+            .map(|word| word.replace("{base}", &plan.base))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut cmd = vec![
+        "nx".to_owned(),
+        "run".to_owned(),
+        format!("{project}:{target}"),
+        "--output-style=static".to_owned(),
+    ];
+
+    cmd.extend(narrow);
+
+    cmd
+}
+
+struct Listing {
+    planned: Vec<(String, String)>,
+    rows: Vec<Row>,
+    failures: Vec<Failure>,
+    list_code: i32,
+}
+
+/// The affected projects of each target; a target that cannot be listed becomes a failed row.
+fn list_planned(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Listing, Fallback> {
+    let mut out = Listing {
+        planned: Vec::new(),
+        rows: Vec::new(),
+        failures: Vec::new(),
+        list_code: 0,
+    };
+
+    for target in &plan.targets {
+        let cmd: Vec<String> = [
+            "nx".to_owned(),
+            "show".to_owned(),
+            "projects".to_owned(),
+            "--affected".to_owned(),
+            format!("--base={}", plan.base),
+            format!("--withTarget={target}"),
+            "--json".to_owned(),
+        ]
+        .into();
+        let listed = deps.step(&cmd, StepKind::List)?;
+        let projects = if listed.code == 0 {
+            parse_project_list(&listed.output)
+        } else {
+            None
+        };
+        let Some(projects) = projects else {
+            say(
+                deps,
+                &format!(
+                    "could not list the projects with `{target}` changed since {} (exit {})\n{}",
+                    plan.base,
+                    listed.code,
+                    tail(&listed.output).join("\n")
+                ),
+            );
+            out.list_code = if listed.code == 0 { 1 } else { listed.code };
+            out.rows
+                .push(Row::new("(list)", target, outcome_of_exit(out.list_code)));
+            out.failures.push(Failure {
+                file: "(list)".to_owned(),
+                lines: tail(&listed.output),
+            });
+            continue;
+        };
+
+        out.planned.extend(
+            projects
+                .into_iter()
+                .map(|project| (project, target.clone())),
+        );
+    }
+
+    Ok(out)
+}
+
+const fn exit_only(exit_code: i32) -> Summary {
+    Summary {
+        text: String::new(),
+        exit_code,
+    }
+}
+
+const fn outcome_of(result: &StepResult) -> Outcome {
+    if result.queued {
+        Outcome::Queued
+    } else {
+        outcome_of_exit(result.code)
+    }
+}
+
+/// A step's row.
+fn timed_row(project: &str, target: &str, outcome: Outcome, result: &StepResult) -> Row {
+    let mut row = Row::new(project, target, outcome);
+
+    row.duration_ms = Some(result.wall_ms);
+    row.queue_wait_ms = result.queued_ms;
+
+    row
+}
+
+/// The failure lines of one step: the output grouped by file.
+fn step_failures(project: &str, target: &str, outcome: Outcome, output: &str) -> Vec<Failure> {
+    failures_by_file(&NxRun {
+        rows: vec![Row::new(project, target, outcome)],
+        blocks: vec![(
+            format!("{project}:{target}"),
+            output.split('\n').map(str::to_owned).collect(),
+        )],
+    })
+}
+
+/// One check per changed project and target (`nx run p:t`), run to the end.
+fn nx_split(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+    let Listing {
+        planned,
+        mut rows,
+        mut failures,
+        list_code,
+    } = list_planned(plan, deps)?;
+    let mut rerun: Vec<String> = Vec::new();
+    let mut total = 0_i64;
+
+    if planned.is_empty() && list_code != 0 {
+        return Ok(exit_only(list_code));
+    }
+    if planned.is_empty() && rows.is_empty() {
+        say(
+            deps,
+            &format!(
+                "no project changed since {} has {}; nothing to run",
+                plan.base,
+                plan.targets.join(", ")
+            ),
+        );
+
+        return Ok(exit_only(0));
+    }
+    let names: Vec<String> = planned
+        .iter()
+        .map(|(project, target)| format!("{project}:{target}"))
+        .collect();
+
+    say(
+        deps,
+        &format!(
+            "{} checks, one per project and target, each run to the end: {}",
+            planned.len(),
+            names.join(", ")
+        ),
+    );
+    for (project, target) in &planned {
+        let cmd = nx_step(plan, project, target);
+        let result = deps.step(&cmd, StepKind::Target)?;
+        let outcome = outcome_of(&result);
+
+        total = total.saturating_add(result.wall_ms);
+        rows.push(timed_row(project, target, outcome, &result));
+        if !matches!(outcome, Outcome::Pass | Outcome::Queued) {
+            rerun.push(cmd.join(" "));
+            failures.extend(step_failures(project, target, outcome, &result.output));
+        }
+    }
+
+    Ok(build_summary(&SummaryInput {
+        repo: &plan.repo,
+        rows: &rows,
+        failures: &failures,
+        rerun: &rerun,
+        total_ms: Some(total),
+    }))
+}
+
+/// One `nx run-many` over every changed project.
+fn nx_run_many(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+    let cmd: Vec<String> = [
+        "nx".to_owned(),
+        "show".to_owned(),
+        "projects".to_owned(),
+        "--affected".to_owned(),
+        format!("--base={}", plan.base),
+        "--json".to_owned(),
+    ]
+    .into();
+    let listed = deps.step(&cmd, StepKind::List)?;
+    let projects = if listed.code == 0 {
+        parse_project_list(&listed.output)
+    } else {
+        None
+    };
+    let Some(projects) = projects else {
+        say(
+            deps,
+            &format!(
+                "could not list the projects changed since {} (exit {})\n{}",
+                plan.base,
+                listed.code,
+                tail(&listed.output).join("\n")
+            ),
+        );
+
+        return Ok(exit_only(if listed.code == 0 { 1 } else { listed.code }));
+    };
+
+    if projects.is_empty() {
+        say(
+            deps,
+            &format!("no project changed since {}; nothing to run", plan.base),
+        );
+
+        return Ok(exit_only(0));
+    }
+    let targets = plan.targets.join(" ");
+    let joined = projects.join(",");
+
+    say(
+        deps,
+        &format!(
+            "{} changed projects, running {} to the end: {}",
+            projects.len(),
+            plan.targets.join(", "),
+            projects.join(", ")
+        ),
+    );
+    let mut run_cmd = vec!["nx".to_owned(), "run-many".to_owned(), "-t".to_owned()];
+
+    run_cmd.extend(plan.targets.iter().cloned());
+    run_cmd.extend([
+        "-p".to_owned(),
+        joined.clone(),
+        "--output-style=static".to_owned(),
+    ]);
+    let run = deps.step(&run_cmd, StepKind::Target)?;
+    let parsed = parse_nx_run(&run.output);
+    let outcome = outcome_of(&run);
+    let mut rows: Vec<Row> = parsed
+        .rows
+        .iter()
+        .map(|row| Row {
+            queue_wait_ms: run.queued_ms,
+            ..row.clone()
+        })
+        .collect();
+    let mut failures = failures_by_file(&parsed);
+    let whole = timed_row("(run)", &plan.targets.join("+"), outcome, &run);
+
+    if outcome == Outcome::Queued {
+        return Ok(build_summary(&SummaryInput {
+            repo: &plan.repo,
+            rows: &[whole],
+            failures: &[],
+            rerun: &[],
+            total_ms: Some(run.wall_ms),
+        }));
+    }
+    if outcome != Outcome::Pass && !rows.iter().any(|row| row.outcome != Outcome::Pass) {
+        // killed, timed out, or nx failed before naming a task: say so instead of reporting a pass
+        rows.push(whole);
+        failures.push(Failure {
+            file: "(run)".to_owned(),
+            lines: tail(&run.output),
+        });
+    }
+    let rerun = if outcome == Outcome::Pass {
+        Vec::new()
+    } else if outcome == Outcome::Fail && parsed.rows.iter().any(|row| row.outcome != Outcome::Pass)
+    {
+        nx_rerun(&rows)
+    } else {
+        vec![format!(
+            "nx run-many -t {targets} -p {joined} --output-style=static"
+        )]
+    };
+
+    Ok(build_summary(&SummaryInput {
+        repo: &plan.repo,
+        rows: &rows,
+        failures: &failures,
+        rerun: &rerun,
+        total_ms: Some(run.wall_ms),
+    }))
+}
+
+fn nx_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+    if plan.split == Some(false) {
+        nx_run_many(plan, deps)
+    } else {
+        nx_split(plan, deps)
+    }
+}
+
+fn commands_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<Summary, Fallback> {
+    let mut rows: Vec<Row> = Vec::new();
+    let mut failures: Vec<Failure> = Vec::new();
+    let mut rerun: Vec<String> = Vec::new();
+    let mut total = 0_i64;
+
+    for target in &plan.targets {
+        let Some(command) = plan.commands.get(target).filter(|text| !text.is_empty()) else {
+            say(
+                deps,
+                &format!("{} has no `commands.{target}`; skipped", plan.repo),
+            );
+            continue;
+        };
+        let words = match split_command(command) {
+            Ok(mut segments) if segments.len() == 1 => segments.pop(),
+            Ok(_) | Err(_) => None,
+        };
+        let Some(words) = words else {
+            rows.push(Row::new(&plan.repo, target, Outcome::Fail));
+            failures.push(Failure {
+                file: format!("commands.{target}"),
+                lines: vec!["not one simple command, so overbridge check cannot run it".to_owned()],
+            });
+            continue;
+        };
+        let result = deps.step(&words, StepKind::Target)?;
+        let outcome = outcome_of(&result);
+
+        total = total.saturating_add(result.wall_ms);
+        rows.push(timed_row(&plan.repo, target, outcome, &result));
+        if !matches!(outcome, Outcome::Pass | Outcome::Queued) {
+            rerun.push(command.clone());
+            failures.extend(step_failures(&plan.repo, target, outcome, &result.output));
+        }
+    }
+    if rows.is_empty() {
+        say(
+            deps,
+            &format!(
+                "{} has none of {} under `commands` in overbridge.yml; nothing ran",
+                plan.repo,
+                plan.targets.join(", ")
+            ),
+        );
+
+        return Ok(exit_only(1));
+    }
+
+    Ok(build_summary(&SummaryInput {
+        repo: &plan.repo,
+        rows: &rows,
+        failures: &failures,
+        rerun: &rerun,
+        total_ms: Some(total),
+    }))
+}
+
+/// Run everything the branch changed and print the summary. Returns the exit code: non-zero when anything failed or could not run.
+///
+/// # Errors
+/// [`Fallback`] when a step cannot run natively.
+pub(crate) fn check_changed(plan: &ChangedPlan, deps: &dyn Deps) -> Result<i32, Fallback> {
+    let result = if plan.nx {
+        nx_changed(plan, deps)?
+    } else {
+        commands_changed(plan, deps)?
+    };
+
+    if !result.text.is_empty() {
+        deps.log(&result.text);
+    }
+
+    Ok(result.exit_code)
+}

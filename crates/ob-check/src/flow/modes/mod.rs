@@ -1,6 +1,6 @@
 //! The mode runs of `check`: `--assertions`, and the ones that wait for their own port (`--changed`, `--pre-commit`, `--graph-build`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -8,11 +8,16 @@ use ob_cli::Env;
 use ob_git::{GitFailure, RepoSpec};
 use serde_json::Value;
 
-use super::{Exit, refused, run_plain, stopped};
+use super::{Exit, HOLD_ENV, refused, run_plain, stopped};
 use crate::args::{self, Mode, ModeRun, Parsed};
 use crate::assertions::{Deps, GateMode, Settings, run_assertions};
+use crate::changed::{ChangedPlan, DEFAULT_TARGETS, check_changed};
 use crate::flow_git::{git_in, run_bounded};
 use crate::graph::{Fallback, GraphBuild, OrderOptions, Steps, graph_build};
+
+mod changed_run;
+
+use changed_run::Runner;
 
 /// How long the default branch lookup may run.
 const DEFAULT_BRANCH_LIMIT: Duration = Duration::from_secs(30);
@@ -228,6 +233,94 @@ fn graph(
     graph_build(&build, &steps).map_or(Exit::Fallback, Exit::Code)
 }
 
+/// `checkChangedCmd`: the assertion gate first, then every changed project's checks and one summary.
+fn changed(
+    env: &Env,
+    args: &ModeRun,
+    vars: &dyn Fn(&str) -> Option<String>,
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    // the agent hold and wake path is TypeScript's until it is ported
+    if ["CLAUDECODE", HOLD_ENV]
+        .iter()
+        .any(|key| vars(key).is_some_and(|value| !value.is_empty()))
+    {
+        return Exit::Fallback;
+    }
+    let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
+    let target = match target {
+        Ok(found) => found,
+        Err(stop) => return stopped(log, stop),
+    };
+    let dir = env.root.join(".overbridge").join("tmp").join(&target.ws);
+
+    if std::fs::create_dir_all(&dir).is_err() {
+        return Exit::Fallback;
+    }
+    let gate = match assertions(env, args, log) {
+        Exit::Code(code) => code,
+        Exit::Fallback => return Exit::Fallback,
+    };
+    let base = match &args.base {
+        Some(base) => base.clone(),
+        None => match default_branch(env, &target.repo) {
+            Ok(branch) => format!("origin/{branch}"),
+            Err(fault) => return refused(log, &fault.to_string()),
+        },
+    };
+    let words = |pointer: &str| -> Option<Vec<String>> {
+        target
+            .config
+            .pointer(pointer)
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter_map(|word| word.as_str().map(str::to_owned))
+                    .collect()
+            })
+    };
+    let plan = ChangedPlan {
+        repo: target.repo.clone(),
+        base,
+        targets: args.targets.clone().unwrap_or_else(|| {
+            DEFAULT_TARGETS
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect()
+        }),
+        nx: target.dir.join("nx.json").exists(),
+        commands: target
+            .config
+            .pointer("/commands")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(key, word)| word.as_str().map(|word| (key.clone(), word.to_owned())))
+            .collect(),
+        split: target
+            .config
+            .pointer("/checkChanged/split")
+            .and_then(Value::as_bool),
+        test_args: words("/checkChanged/testArgs"),
+    };
+    let runner = Runner {
+        env,
+        at: &args.at,
+        ws: &target.ws,
+        repo: &target.repo,
+        dir,
+        vars,
+        log: RefCell::new(log),
+        count: Cell::new(0),
+    };
+
+    match check_changed(&plan, &runner) {
+        Ok(0) => Exit::Code(gate),
+        Ok(code) => Exit::Code(code),
+        Err(_) => Exit::Fallback,
+    }
+}
+
 /// Run a mode of `check`: the exit code, or a fallback for a mode this crate does not run yet.
 pub(super) fn run(
     env: &Env,
@@ -238,6 +331,7 @@ pub(super) fn run(
     match &args.mode {
         Mode::Assertions => assertions(env, args, log),
         Mode::GraphBuild(target) => graph(env, args, target, vars, log),
-        Mode::Changed | Mode::PreCommit => Exit::Fallback,
+        Mode::Changed => changed(env, args, vars, log),
+        Mode::PreCommit => Exit::Fallback,
     }
 }
