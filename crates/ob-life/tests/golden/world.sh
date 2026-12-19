@@ -138,6 +138,7 @@ case "${2:-}" in
   upguioff) printf '[gui]\ndefault = true\n' >> "$root/repos.toml" ;;
   upguibad) printf '[gui]\ndefault = "yes"\n' >> "$root/repos.toml" ;;
   guirun) printf '[gui]\nenabled = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
+  guimissing) printf '[gui]\nenabled = true\n' >> "$root/repos.toml"; rm -f "$root/bin/ob-gui" ;;
   guibad) printf '[gui]\nenabled = "yes"\n' >> "$root/repos.toml" ;;
   upguirun | upguifresh) printf '[gui]\nenabled = true\ndefault = true\ntheme = "dark.json"\n' >> "$root/repos.toml" ;;
   upguinotheme) printf '[gui]\nenabled = true\ndefault = true\ntheme = ""\n' >> "$root/repos.toml" ;;

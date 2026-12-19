@@ -16,7 +16,7 @@ use crate::Ctx;
 use crate::add::scaffold;
 use crate::args::parse;
 use crate::failure::Failure;
-use crate::gui::{GUI_DISABLED, GUI_MISSING, Launch, gui_flag, launch, open_window, resolve};
+use crate::gui::{GUI_DISABLED, GUI_MISSING, Launch, gui_flag, open_window, resolve};
 use crate::host::session_name;
 use crate::keys::PRESS_KEYS;
 use crate::layout::{own_command, plan, repos_table, tabbed};
@@ -58,10 +58,7 @@ fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
     let table = repos_table(ctx)?;
     let launched = resolve(ctx, &table)?;
 
-    match choose(
-        gui_flag(&table, "default", BUILTIN_GUI_DEFAULT)?,
-        launched,
-    ) {
+    match choose(gui_flag(&table, "default", BUILTIN_GUI_DEFAULT)?, launched) {
         Choice::Tmux => Ok(None),
         Choice::Fallback(why) => {
             drop(writeln!(ctx.err, "{why}; starting tmux instead"));
@@ -287,7 +284,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{Choice, GUI_DISABLED, GUI_MISSING, choose, expand_root_dir, launch};
+    use super::{Choice, GUI_DISABLED, GUI_MISSING, choose, expand_root_dir};
+    use crate::gui::launch;
     use crate::gui::which;
 
     #[rstest]

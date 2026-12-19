@@ -479,6 +479,7 @@ upguinotheme-empty-theme | - | up
 guioff-is-refused | - | gui
 guirun-passes-args | - | gui --a b
 guibad-enabled-not-boolean | - | gui
+guimissing-says-how-to-build | - | gui
 # admin: refused for a bound caller before its arguments are read (the TypeScript also refuses an agent by its ancestors, which this port does not
 # read, so the cases that start one are pinned by e2e_admin.rs: the recording itself ran inside an agent)
 admin-refused-bound | w1 | admin start x
