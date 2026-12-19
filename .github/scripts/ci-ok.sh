@@ -19,7 +19,8 @@ gate_for() {
     rust-*|rs-*|gui|gui-bench) echo "$RUST" ;;
     test-macos) echo "$MACOS" ;;
     typecheck|build|test-*) echo "$TS" ;;
-    lint-oxlint|lint-skills|changes) echo true ;;
+    lint-oxlint) echo "$TS" ;;
+    lint-skills|changes) echo true ;;
     *) echo true ;;
   esac
 }
