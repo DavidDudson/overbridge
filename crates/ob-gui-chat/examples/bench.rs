@@ -19,7 +19,9 @@ fn feed(pane: &mut ChatPane, turn: usize) {
         .join("\n");
     for event in [
         ChatEvent::User {
-            text: format!("question {turn} with enough words to wrap in a window of eighty columns, more or less"),
+            text: format!(
+                "question {turn} with enough words to wrap in a window of eighty columns, more or less"
+            ),
         },
         ChatEvent::Thinking {
             id: format!("t{turn}"),
@@ -75,7 +77,10 @@ fn main() -> Result<(), std::io::Error> {
         std::hint::black_box(pane.view());
         start.elapsed().as_secs_f64() * 1000.0
     };
-    writeln!(out, "cold      {TURNS} turns pushed and drawn once {cold:.3} ms")?;
+    writeln!(
+        out,
+        "cold      {TURNS} turns pushed and drawn once {cold:.3} ms"
+    )?;
 
     let idle = p50(|| {
         std::hint::black_box(pane.view());
