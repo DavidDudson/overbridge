@@ -673,7 +673,7 @@ mod tests {
     async fn ending_a_workspace_leaves_no_session_of_it_and_keeps_the_others() {
         let dir = tempfile::tempdir().unwrap();
         let handle = SessionHandle::native();
-        for id in ["w1", "gui-w1-claude", "gui-w1-shell", "gui-w10-claude", "gui-w2-shell"] {
+        for id in ["agent-w1", "gui-w1-claude", "gui-w1-shell", "gui-w10-claude", "gui-w2-shell"] {
             let spawned = answer(&handle, &Call::Spawn, spawn_body(id, "cat", dir.path(), None).as_bytes());
             assert_eq!(spawned.status, 200, "{id}");
         }
@@ -694,7 +694,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let handle = SessionHandle::native();
-        let spawned = answer(&handle, &Call::Spawn, spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes());
+        let spawned = answer(&handle, &Call::Spawn, spawn_body(&ob_pty::agent_id("w"), "cat", dir.path(), Some(&meta)).as_bytes());
         assert_eq!(spawned.status, 200);
         assert!(handle.busy());
 

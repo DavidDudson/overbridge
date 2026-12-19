@@ -27,11 +27,11 @@ pub const SOCKET_NAME: &str = "session.sock";
 
 /// Whether session `id` is one of workspace `ws`.
 ///
-/// That is the agent's own id (`ws`) or a GUI pane `gui-ws-claude`, `gui-ws-shell`, `gui-ws-editor-<16 hex>`.
+/// That is the agent's own id (`agent-ws`; a bare `ws` is nobody's, so `agent-x` is only ever workspace `x`'s) or a GUI pane `gui-ws-claude`, `gui-ws-shell`, `gui-ws-editor-<16 hex>`.
 /// The kind after the workspace is spelled out, so `gui-a-b-shell` is never taken for workspace `a`.
 #[must_use]
 pub fn belongs_to(id: &str, ws: &str) -> bool {
-    if id == ws {
+    if id.strip_prefix("agent-") == Some(ws) {
         return true;
     }
     let Some(kind) = id
@@ -224,8 +224,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case("w1", "w1", true)]
-    #[case("agent-w1", "w1", false)]
+    #[case("w1", "w1", false)]
+    #[case("agent-x", "agent-x", false)]
+    #[case("agent-w1", "w1", true)]
     #[case("gui-w1-claude", "w1", true)]
     #[case("gui-w1-shell", "w1", true)]
     #[case("gui-w1-editor-af63dc4c8601ec8c", "w1", true)]
