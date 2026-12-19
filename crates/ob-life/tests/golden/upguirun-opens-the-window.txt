@@ -48,4 +48,4 @@ exit 3
 }
 --- scaffolded
 --- file gui.log
-gui theme=dark.json args=0
+gui theme=dark.json args=0 root=@ROOT@ sock=set
