@@ -8,7 +8,8 @@ use super::input::{Input, decode};
 use super::rows::{inline_rows, pair_rows};
 use super::select::{Cell, Selection, paint_selection, plain_cols, selected_cols, selected_text};
 use super::step::{
-    Action, Column, Context, Layout, ViewerFile, ViewerState, file_at, footer, jump, list_row, list_top_for, step, summary_lines, widths,
+    Action, Column, Context, Layout, ViewerFile, ViewerState, file_at, footer, jump, list_row,
+    list_top_for, step, summary_lines, widths,
 };
 use super::term::{clip_ansi, fit, sgr_only, text_width};
 use super::view::DiffView;
@@ -44,7 +45,10 @@ fn side_rows(value: &Value) -> Vec<SideRow> {
         .iter()
         .map(|row| {
             row.get("note").map_or_else(
-                || SideRow::Pair { left: side(&row["left"], "removed"), right: side(&row["right"], "added") },
+                || SideRow::Pair {
+                    left: side(&row["left"], "removed"),
+                    right: side(&row["right"], "added"),
+                },
                 |note| SideRow::Note(text(note).to_owned()),
             )
         })
@@ -52,7 +56,12 @@ fn side_rows(value: &Value) -> Vec<SideRow> {
 }
 
 fn strings(value: &Value) -> Vec<String> {
-    value.as_array().expect("list").iter().map(|item| text(item).to_owned()).collect()
+    value
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|item| text(item).to_owned())
+        .collect()
 }
 
 fn file(value: &Value) -> ViewerFile {
@@ -89,16 +98,31 @@ fn input(value: &Value) -> Input {
     match text(&value["kind"]) {
         "key" => Input::Key(text(&value["key"]).to_owned()),
         "wheel" => Input::Wheel(value["lines"].as_i64().expect("lines")),
-        "click" => Input::Click { col: at().0, row: at().1 },
-        "drag" => Input::Drag { col: at().0, row: at().1 },
-        _ => Input::Release { col: at().0, row: at().1 },
+        "click" => Input::Click {
+            col: at().0,
+            row: at().1,
+        },
+        "drag" => Input::Drag {
+            col: at().0,
+            row: at().1,
+        },
+        _ => Input::Release {
+            col: at().0,
+            row: at().1,
+        },
     }
 }
 
 fn selection(value: &Value) -> Selection {
-    let cell = |at: &Value| Cell { col: number(&at["col"]), row: number(&at["row"]) };
+    let cell = |at: &Value| Cell {
+        col: number(&at["col"]),
+        row: number(&at["row"]),
+    };
 
-    Selection { from: cell(&value["from"]), to: cell(&value["to"]) }
+    Selection {
+        from: cell(&value["from"]),
+        to: cell(&value["to"]),
+    }
 }
 
 fn clock(_at: i64) -> String {
@@ -112,25 +136,45 @@ fn colour_text_and_widths_match() {
     }
 
     for case in cases("clipAnsi") {
-        assert_eq!(clip_ansi(text(&case["in"]), number(&case["width"])), text(&case["out"]), "{case}");
+        assert_eq!(
+            clip_ansi(text(&case["in"]), number(&case["width"])),
+            text(&case["out"]),
+            "{case}"
+        );
     }
 }
 
 #[test]
 fn fitting_and_widths_match() {
     for case in cases("fit") {
-        assert_eq!(fit(text(&case["in"]), number(&case["width"])), text(&case["out"]), "{case}");
+        assert_eq!(
+            fit(text(&case["in"]), number(&case["width"])),
+            text(&case["out"]),
+            "{case}"
+        );
     }
 
     for case in cases("textWidth") {
-        assert_eq!(text_width(text(&case["in"])), number(&case["out"]), "{case}");
+        assert_eq!(
+            text_width(text(&case["in"])),
+            number(&case["out"]),
+            "{case}"
+        );
     }
 
     for case in cases("widths") {
-        let layout = if text(&case["layout"]) == "inline" { Layout::Inline } else { Layout::Split };
+        let layout = if text(&case["layout"]) == "inline" {
+            Layout::Inline
+        } else {
+            Layout::Split
+        };
         let got = widths(number(&case["cols"]), layout);
 
-        assert_eq!((got.list, got.right), (number(&case["out"]["list"]), number(&case["out"]["right"])), "{case}");
+        assert_eq!(
+            (got.list, got.right),
+            (number(&case["out"]["list"]), number(&case["out"]["right"])),
+            "{case}"
+        );
     }
 }
 
@@ -139,66 +183,136 @@ fn word_marks_match() {
     for case in cases("wordSegments") {
         let got = word_segments(text(&case["before"]), text(&case["after"]));
         let segs = |side: &[super::words::Seg]| -> Value {
-            side.iter().map(|seg| serde_json::json!({"text": seg.text, "changed": seg.changed})).collect()
+            side.iter()
+                .map(|seg| serde_json::json!({"text": seg.text, "changed": seg.changed}))
+                .collect()
         };
-        let (old, new, painted) = got.as_ref().map_or((Value::Null, Value::Null, Value::Null), |pair| {
-            (
-                segs(&pair.old),
-                segs(&pair.new),
-                serde_json::json!([paint_segs(&pair.old, "\u{1b}[31m"), paint_segs(&pair.new, "\u{1b}[32m")]),
-            )
-        });
+        let (old, new, painted) =
+            got.as_ref()
+                .map_or((Value::Null, Value::Null, Value::Null), |pair| {
+                    (
+                        segs(&pair.old),
+                        segs(&pair.new),
+                        serde_json::json!([
+                            paint_segs(&pair.old, "\u{1b}[31m"),
+                            paint_segs(&pair.new, "\u{1b}[32m")
+                        ]),
+                    )
+                });
 
-        assert_eq!((old, new, painted), (case["out"]["old"].clone(), case["out"]["new"].clone(), case["painted"].clone()), "{case}");
+        assert_eq!(
+            (old, new, painted),
+            (
+                case["out"]["old"].clone(),
+                case["out"]["new"].clone(),
+                case["painted"].clone()
+            ),
+            "{case}"
+        );
     }
 }
 
 #[test]
 fn rows_match() {
     for case in cases("pairRows") {
-        assert_eq!(pair_rows(&side_rows(&case["rows"]), number(&case["width"])), strings(&case["out"]), "{case}");
+        assert_eq!(
+            pair_rows(&side_rows(&case["rows"]), number(&case["width"])),
+            strings(&case["out"]),
+            "{case}"
+        );
     }
 
     for case in cases("inlineRows") {
-        assert_eq!(inline_rows(&side_rows(&case["rows"]), number(&case["width"])), strings(&case["out"]), "{case}");
+        assert_eq!(
+            inline_rows(&side_rows(&case["rows"]), number(&case["width"])),
+            strings(&case["out"]),
+            "{case}"
+        );
     }
 }
 
 #[test]
 fn list_and_summary_match() {
     for case in cases("listRow") {
-        let got = list_row(&file(&case["file"]), case["selected"].as_bool().expect("selected"), number(&case["width"]));
+        let got = list_row(
+            &file(&case["file"]),
+            case["selected"].as_bool().expect("selected"),
+            number(&case["width"]),
+        );
 
         assert_eq!(got, text(&case["out"]), "{case}");
     }
 
     for case in cases("listTopFor") {
-        let args: Vec<usize> = case["args"].as_array().expect("args").iter().map(number).collect();
+        let args: Vec<usize> = case["args"]
+            .as_array()
+            .expect("args")
+            .iter()
+            .map(number)
+            .collect();
 
-        assert_eq!(list_top_for(args[0], args[1], args[2], args[3]), number(&case["out"]), "{case}");
+        assert_eq!(
+            list_top_for(args[0], args[1], args[2], args[3]),
+            number(&case["out"]),
+            "{case}"
+        );
     }
 
     for case in cases("fileAt") {
-        let starts: Vec<usize> = case["starts"].as_array().expect("starts").iter().map(number).collect();
+        let starts: Vec<usize> = case["starts"]
+            .as_array()
+            .expect("starts")
+            .iter()
+            .map(number)
+            .collect();
 
-        assert_eq!(file_at(&starts, number(&case["line"])), number(&case["out"]), "{case}");
+        assert_eq!(
+            file_at(&starts, number(&case["line"])),
+            number(&case["out"]),
+            "{case}"
+        );
     }
 
     for case in cases("summary") {
-        let files: Vec<ViewerFile> = case["files"].as_array().expect("files").iter().map(file).collect();
+        let files: Vec<ViewerFile> = case["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .map(file)
+            .collect();
 
-        assert_eq!(summary_lines(&files, &view(&case["view"]), &strings(&case["stats"]), &clock), strings(&case["out"]), "{case}");
+        assert_eq!(
+            summary_lines(
+                &files,
+                &view(&case["view"]),
+                &strings(&case["stats"]),
+                &clock
+            ),
+            strings(&case["out"]),
+            "{case}"
+        );
     }
     let empty = golden()["summaryEmpty"]["out"].clone();
 
-    assert_eq!(summary_lines(&[], &DiffView::default(), &[], &clock), strings(&empty));
+    assert_eq!(
+        summary_lines(&[], &DiffView::default(), &[], &clock),
+        strings(&empty)
+    );
 }
 
 #[test]
 fn footers_match() {
     for case in cases("footer") {
-        let column = if case["pane"].as_bool().expect("pane") { Column::Tab } else { Column::Overlay };
-        let got = footer(&view(&case["view"]), case["summary"].as_bool().expect("summary"), column);
+        let column = if case["pane"].as_bool().expect("pane") {
+            Column::Tab
+        } else {
+            Column::Overlay
+        };
+        let got = footer(
+            &view(&case["view"]),
+            case["summary"].as_bool().expect("summary"),
+            column,
+        );
 
         assert_eq!(got, text(&case["out"]), "{case}");
     }
@@ -207,7 +321,12 @@ fn footers_match() {
 #[test]
 fn input_decodes() {
     for case in cases("decode") {
-        let want: Vec<Input> = case["out"].as_array().expect("inputs").iter().map(input).collect();
+        let want: Vec<Input> = case["out"]
+            .as_array()
+            .expect("inputs")
+            .iter()
+            .map(input)
+            .collect();
 
         assert_eq!(decode(text(&case["in"])), want, "{case}");
     }
@@ -228,7 +347,12 @@ fn action_named(name: &Value) -> Action {
 #[test]
 fn steps_match() {
     let gold = golden();
-    let starts: Vec<usize> = gold["stepCtx"]["starts"].as_array().expect("starts").iter().map(number).collect();
+    let starts: Vec<usize> = gold["stepCtx"]["starts"]
+        .as_array()
+        .expect("starts")
+        .iter()
+        .map(number)
+        .collect();
     let ctx = Context {
         starts: &starts,
         doc_lines: number(&gold["stepCtx"]["docLines"]),
@@ -241,11 +365,20 @@ fn steps_match() {
         let got = step(&state(&case["state"]), &input(&case["input"]), &ctx);
         let action = case["out"].get("action").map(action_named);
 
-        assert_eq!((got.state, got.action), (state(&case["out"]["state"]), action), "{case}");
+        assert_eq!(
+            (got.state, got.action),
+            (state(&case["out"]["state"]), action),
+            "{case}"
+        );
     }
 
     for case in cases("jump") {
-        let first = ViewerState { sel: 0, top: 0, list_top: 0, summary: false };
+        let first = ViewerState {
+            sel: 0,
+            top: 0,
+            list_top: 0,
+            summary: false,
+        };
 
         let sel = usize::try_from(case["sel"].as_i64().expect("sel").max(0)).expect("fits");
 
@@ -257,22 +390,41 @@ fn steps_match() {
 fn selection_matches() {
     for case in cases("selectedCols") {
         let got = selected_cols(Some(&selection(&case["sel"])), number(&case["row"]));
-        let want = case["out"].as_array().map(|pair| (number(&pair[0]), pair[1].as_u64().map(|end| usize::try_from(end).expect("fits"))));
+        let want = case["out"].as_array().map(|pair| {
+            (
+                number(&pair[0]),
+                pair[1]
+                    .as_u64()
+                    .map(|end| usize::try_from(end).expect("fits")),
+            )
+        });
 
         assert_eq!(got, want, "{case}");
     }
 
     for case in cases("paintSelection") {
-        assert_eq!(paint_selection(text(&case["in"]), 2, Some(6)), text(&case["out"]), "{case}");
+        assert_eq!(
+            paint_selection(text(&case["in"]), 2, Some(6)),
+            text(&case["out"]),
+            "{case}"
+        );
     }
 
     for case in cases("plainCols") {
-        assert_eq!(plain_cols(text(&case["in"]), 1, Some(7)), text(&case["out"]), "{case}");
+        assert_eq!(
+            plain_cols(text(&case["in"]), 1, Some(7)),
+            text(&case["out"]),
+            "{case}"
+        );
     }
 
     for case in cases("selectedText") {
         let rows = strings(&case["rows"]);
 
-        assert_eq!(selected_text(&rows, &selection(&case["sel"]), number(&case["offset"])), text(&case["out"]), "{case}");
+        assert_eq!(
+            selected_text(&rows, &selection(&case["sel"]), number(&case["offset"])),
+            text(&case["out"]),
+            "{case}"
+        );
     }
 }

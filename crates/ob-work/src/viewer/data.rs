@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use ob_diff::{
-    AnalyzedFile, FocusOptions, MAX_WHOLE_FILE_LINES, changes, count_changed_lines, parse_diff, render_stats, show_file, side_rows,
-    stats_of,
+    AnalyzedFile, FocusOptions, MAX_WHOLE_FILE_LINES, changes, count_changed_lines, parse_diff,
+    render_stats, show_file, side_rows, stats_of,
 };
 use ob_turn::diffcache::MIN_CONTEXT;
 use ob_turn::ring;
@@ -73,7 +73,10 @@ pub(super) struct LoadedFile {
 
 impl LoadedFile {
     pub(super) fn absolute(&self) -> String {
-        self.dir.join(&self.file.path).to_string_lossy().into_owned()
+        self.dir
+            .join(&self.file.path)
+            .to_string_lossy()
+            .into_owned()
     }
 }
 
@@ -92,12 +95,20 @@ pub(super) fn same_ms(at: f64, ms: i64) -> bool {
 /// prompt began and the tree now (the pinned turn's trees when the view names one). A repo with no recorded turn start is left out.
 pub(super) fn diff_targets(deps: &Deps<'_>, view: &DiffView) -> Vec<Target> {
     let meta = deps.meta();
-    let pinned = view
-        .at
-        .filter(|_| view.turn)
-        .and_then(|at| ring::read(&meta, deps.ws).into_iter().find(|turn| same_ms(turn.at, at)));
-    let snapshot = (view.turn && view.at.is_none()).then(|| read_start(&meta, deps.ws)).flatten();
-    let trees = |trees: &[(String, String)], repo: &str| trees.iter().find(|(name, _)| name == repo).map(|(_, tree)| tree.clone());
+    let pinned = view.at.filter(|_| view.turn).and_then(|at| {
+        ring::read(&meta, deps.ws)
+            .into_iter()
+            .find(|turn| same_ms(turn.at, at))
+    });
+    let snapshot = (view.turn && view.at.is_none())
+        .then(|| read_start(&meta, deps.ws))
+        .flatten();
+    let trees = |trees: &[(String, String)], repo: &str| {
+        trees
+            .iter()
+            .find(|(name, _)| name == repo)
+            .map(|(_, tree)| tree.clone())
+    };
 
     repos_of(deps.env, deps.ws)
         .unwrap_or_default()
@@ -108,7 +119,12 @@ pub(super) fn diff_targets(deps: &Deps<'_>, view: &DiffView) -> Vec<Target> {
             if !view.turn {
                 let base = branch_base(deps.env, deps.git, &dir, &repo);
 
-                return Some(Target { repo, dir, base, against: None });
+                return Some(Target {
+                    repo,
+                    dir,
+                    base,
+                    against: None,
+                });
             }
             let base = match (&pinned, &snapshot) {
                 (Some(turn), _) => trees(&turn.start, &repo),
@@ -116,11 +132,18 @@ pub(super) fn diff_targets(deps: &Deps<'_>, view: &DiffView) -> Vec<Target> {
                 (None, None) => None,
             }?;
             let target = match &pinned {
-                Some(turn) if turn.end.is_some() => turn.end.as_deref().and_then(|end| trees(end, &repo)),
+                Some(turn) if turn.end.is_some() => {
+                    turn.end.as_deref().and_then(|end| trees(end, &repo))
+                }
                 _ => deps.git.tree(&dir),
             }?;
 
-            Some(Target { repo, dir, base, against: Some(target) })
+            Some(Target {
+                repo,
+                dir,
+                base,
+                against: Some(target),
+            })
         })
         .collect()
 }
@@ -134,7 +157,10 @@ pub(super) fn empty_message(deps: &Deps<'_>, view: &DiffView) -> String {
     }
 
     if let Some(at) = view.at {
-        return if ring::read(&meta, deps.ws).iter().any(|turn| same_ms(turn.at, at)) {
+        return if ring::read(&meta, deps.ws)
+            .iter()
+            .any(|turn| same_ms(turn.at, at))
+        {
             "no changes in this turn"
         } else {
             "this turn is no longer kept"
@@ -151,25 +177,35 @@ pub(super) fn empty_message(deps: &Deps<'_>, view: &DiffView) -> String {
 
 /// Whether a comment proposal is waiting for the user: the review shows comments, so the diff must too.
 fn proposing_comments(meta: &Path, ws: &str) -> bool {
-    let Some(Value::Object(batch)) = std::fs::read_to_string(meta.join("propose").join(format!("{ws}.json")))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+    let Some(Value::Object(batch)) =
+        std::fs::read_to_string(meta.join("propose").join(format!("{ws}.json")))
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
     else {
         return false;
     };
 
     batch.get("v") == Some(&Value::from(1))
-        && batch.get("proposals").and_then(Value::as_array).is_some_and(|list| {
-            list.iter().any(|proposal| {
-                proposal.get("kind").and_then(Value::as_str) == Some("comments")
-                    && matches!(proposal.get("status").and_then(Value::as_str), Some("pending" | "changed"))
+        && batch
+            .get("proposals")
+            .and_then(Value::as_array)
+            .is_some_and(|list| {
+                list.iter().any(|proposal| {
+                    proposal.get("kind").and_then(Value::as_str) == Some("comments")
+                        && matches!(
+                            proposal.get("status").and_then(Value::as_str),
+                            Some("pending" | "changed")
+                        )
+                })
             })
-        })
 }
 
 /// Whether the full diffs leave comment-only changes out: zero-comments mode, unless a comment is up for review.
 pub(super) fn ignores_comments(meta: &Path, ws: &str) -> bool {
-    meta.join("agent").join(format!("{ws}.zero-comments")).exists() && !proposing_comments(meta, ws)
+    meta.join("agent")
+        .join(format!("{ws}.zero-comments"))
+        .exists()
+        && !proposing_comments(meta, ws)
 }
 
 /// The file of a diff as the viewer lists it.
@@ -204,7 +240,11 @@ pub(super) fn load_targets(deps: &Deps<'_>, targets: &[Target], turn: bool) -> L
             loaded.failed.push(format!(
                 "{}: git diff failed{}",
                 target.repo,
-                if turn { " (the turn start may have been pruned)" } else { "" }
+                if turn {
+                    " (the turn start may have been pruned)"
+                } else {
+                    ""
+                }
             ));
             continue;
         };
@@ -213,13 +253,22 @@ pub(super) fn load_targets(deps: &Deps<'_>, targets: &[Target], turn: bool) -> L
             generated: settings.generated.clone(),
             ..FocusOptions::default()
         };
-        let Some(files) = parse_diff(&raw).ok().and_then(|parsed| ob_diff::analyze(&parsed, &options).ok()) else {
-            loaded.failed.push(format!("{}: the diff could not be read", target.repo));
+        let Some(files) = parse_diff(&raw)
+            .ok()
+            .and_then(|parsed| ob_diff::analyze(&parsed, &options).ok())
+        else {
+            loaded
+                .failed
+                .push(format!("{}: the diff could not be read", target.repo));
             continue;
         };
 
         for file in files {
-            let label = if targets.len() > 1 { format!("{}/{}", target.repo, file.path) } else { file.path.clone() };
+            let label = if targets.len() > 1 {
+                format!("{}/{}", target.repo, file.path)
+            } else {
+                file.path.clone()
+            };
 
             loaded.files.push(LoadedFile {
                 entry: viewer_file(&file, &label, &marks),
@@ -247,7 +296,10 @@ pub(super) fn visible_files(files: Vec<LoadedFile>, view: &DiffView) -> Vec<Load
         return files;
     }
 
-    files.into_iter().filter(|loaded| show_file(&loaded.file)).collect()
+    files
+        .into_iter()
+        .filter(|loaded| show_file(&loaded.file))
+        .collect()
 }
 
 /// The focused counts for the summary view: files and lines before and after, and what hid the rest.
@@ -257,7 +309,10 @@ pub(super) fn focused_summary(files: &[LoadedFile]) -> Vec<String> {
     }
     let all: Vec<AnalyzedFile> = files.iter().map(|loaded| loaded.file.clone()).collect();
 
-    render_stats(&stats_of(&all)).split('\n').map(str::to_owned).collect()
+    render_stats(&stats_of(&all))
+        .split('\n')
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The whole diff as lines, and the first line of each file.
@@ -308,11 +363,25 @@ fn render_repo(deps: &Deps<'_>, at: &Target, tool: Tool, render: &Render<'_>) ->
     let (base, target) = (at.base.as_str(), at.against.as_deref());
 
     if tool == Tool::Difft {
-        let args = diff_args(&["-c", "diff.external=difft", "diff", "--ext-diff"], base, target, render.paths);
+        let args = diff_args(
+            &["-c", "diff.external=difft", "diff", "--ext-diff"],
+            base,
+            target,
+            render.paths,
+        );
         let width = render.columns.to_string();
         let context = render.context.to_string();
-        let display = if render.side_by_side && render.columns >= DIFFT_SIDE_BY_SIDE_MIN_COLUMNS { "side-by-side-show-both" } else { "inline" };
-        let mut env = vec![("DFT_COLOR", "always"), ("DFT_WIDTH", width.as_str()), ("DFT_DISPLAY", display), ("DFT_CONTEXT", context.as_str())];
+        let display = if render.side_by_side && render.columns >= DIFFT_SIDE_BY_SIDE_MIN_COLUMNS {
+            "side-by-side-show-both"
+        } else {
+            "inline"
+        };
+        let mut env = vec![
+            ("DFT_COLOR", "always"),
+            ("DFT_WIDTH", width.as_str()),
+            ("DFT_DISPLAY", display),
+            ("DFT_CONTEXT", context.as_str()),
+        ];
 
         if render.ignore_comments {
             env.push(("DFT_IGNORE_COMMENTS", "true"));
@@ -323,17 +392,36 @@ fn render_repo(deps: &Deps<'_>, at: &Target, tool: Tool, render: &Render<'_>) ->
         }
 
         // difft missing or crashed: an empty result would read as no changes, so show the plain diff instead
-        return render_repo(deps, at, if deps.git.has_delta() { Tool::Delta } else { Tool::Git }, render);
+        return render_repo(
+            deps,
+            at,
+            if deps.git.has_delta() {
+                Tool::Delta
+            } else {
+                Tool::Git
+            },
+            render,
+        );
     }
-    let args = diff_args(&["diff", "-w", "--color=always"], base, target, render.paths);
-    let raw = deps.git.raw(&at.dir, &args, &[], RENDER_LIMIT).unwrap_or_default();
+    let args = diff_args(
+        &["diff", "-w", "--color=always"],
+        base,
+        target,
+        render.paths,
+    );
+    let raw = deps
+        .git
+        .raw(&at.dir, &args, &[], RENDER_LIMIT)
+        .unwrap_or_default();
 
     if raw.is_empty() || tool == Tool::Git {
         return raw;
     }
 
     // delta rejecting a flag (its options differ between versions) must not read as no changes
-    deps.git.pipe_delta(&at.dir, &raw, render.columns, render.side_by_side).unwrap_or(raw)
+    deps.git
+        .pipe_delta(&at.dir, &raw, render.columns, render.side_by_side)
+        .unwrap_or(raw)
 }
 
 /// Below this many columns the two cells and the divider of a split row cannot all show, so the inline rows are used.
@@ -342,7 +430,13 @@ const MIN_SPLIT_WIDTH: usize = 5;
 /// The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count) around each
 /// change. Full: difftastic for each file (delta or git when it is missing). The split layout shows both sides side by side, the
 /// inline one in a single column.
-pub(super) fn build_doc(deps: &Deps<'_>, files: &[LoadedFile], view: &DiffView, width: usize, layout: Layout) -> Doc {
+pub(super) fn build_doc(
+    deps: &Deps<'_>,
+    files: &[LoadedFile],
+    view: &DiffView,
+    width: usize,
+    layout: Layout,
+) -> Doc {
     let split = layout == Layout::Split;
     let tool = if deps.git.difft() {
         Tool::Difft
@@ -364,7 +458,8 @@ pub(super) fn build_doc(deps: &Deps<'_>, files: &[LoadedFile], view: &DiffView, 
             entry.added,
             entry.removed
         ));
-        doc.lines.extend(marks::rows(&loaded.marks, &file.path, width));
+        doc.lines
+            .extend(marks::rows(&loaded.marks, &file.path, width));
 
         if view.full {
             let mut paths = vec![file.old_path.clone()];
@@ -377,7 +472,11 @@ pub(super) fn build_doc(deps: &Deps<'_>, files: &[LoadedFile], view: &DiffView, 
                 columns: width,
                 side_by_side: split,
                 paths: &paths,
-                context: if view.relaxed { loaded.settings.relaxed } else { loaded.settings.context },
+                context: if view.relaxed {
+                    loaded.settings.relaxed
+                } else {
+                    loaded.settings.context
+                },
                 ignore_comments: loaded.ignore_comments,
             };
             let text = render_repo(deps, at, tool, &render);
@@ -386,13 +485,23 @@ pub(super) fn build_doc(deps: &Deps<'_>, files: &[LoadedFile], view: &DiffView, 
             if text.trim().is_empty() {
                 doc.lines.push(format!("{DIM}(no content change){RESET}"));
             } else {
-                doc.lines.extend(body.trim_end_matches('\n').split('\n').map(str::to_owned));
+                doc.lines
+                    .extend(body.trim_end_matches('\n').split('\n').map(str::to_owned));
             }
         } else {
-            let context = usize::try_from(if view.relaxed { loaded.settings.relaxed } else { loaded.settings.context }).unwrap_or(1);
+            let context = usize::try_from(if view.relaxed {
+                loaded.settings.relaxed
+            } else {
+                loaded.settings.context
+            })
+            .unwrap_or(1);
             let rows = side_rows(file, MAX_WHOLE_FILE_LINES, context).unwrap_or_default();
 
-            doc.lines.extend(if split && width >= MIN_SPLIT_WIDTH { pair_rows(&rows, width) } else { inline_rows(&rows, width) });
+            doc.lines.extend(if split && width >= MIN_SPLIT_WIDTH {
+                pair_rows(&rows, width)
+            } else {
+                inline_rows(&rows, width)
+            });
         }
         doc.lines.push(String::new());
     }

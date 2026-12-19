@@ -70,7 +70,10 @@ fn to_segs(toks: &[&str], kept: &[bool]) -> Vec<Seg> {
         .collect();
 
     for (at, token) in toks.iter().enumerate() {
-        let before = at.checked_sub(1).and_then(|prev| changed.get(prev)).copied();
+        let before = at
+            .checked_sub(1)
+            .and_then(|prev| changed.get(prev))
+            .copied();
         let after = changed.get(at.saturating_add(1)).copied();
 
         if changed.get(at).copied() == Some(false)
@@ -102,7 +105,10 @@ fn lcs_table(first: &[&str], second: &[&str]) -> Vec<usize> {
     let cols = second.len().saturating_add(1);
     let mut table = vec![0_usize; first.len().saturating_add(1).saturating_mul(cols)];
     let cell = |table: &[usize], row: usize, col: usize| {
-        table.get(row.saturating_mul(cols).saturating_add(col)).copied().unwrap_or(0)
+        table
+            .get(row.saturating_mul(cols).saturating_add(col))
+            .copied()
+            .unwrap_or(0)
     };
 
     for row in (0..first.len()).rev() {
@@ -110,7 +116,11 @@ fn lcs_table(first: &[&str], second: &[&str]) -> Vec<usize> {
             let value = if first.get(row) == second.get(col) {
                 cell(&table, row.saturating_add(1), col.saturating_add(1)).saturating_add(1)
             } else {
-                cell(&table, row.saturating_add(1), col).max(cell(&table, row, col.saturating_add(1)))
+                cell(&table, row.saturating_add(1), col).max(cell(
+                    &table,
+                    row,
+                    col.saturating_add(1),
+                ))
             };
 
             if let Some(slot) = table.get_mut(row.saturating_mul(cols).saturating_add(col)) {
@@ -138,7 +148,12 @@ pub(super) fn word_segments(before: &str, after: &str) -> Option<WordPair> {
     }
     let table = lcs_table(&first, &second);
     let cols = second.len().saturating_add(1);
-    let cell = |row: usize, col: usize| table.get(row.saturating_mul(cols).saturating_add(col)).copied().unwrap_or(0);
+    let cell = |row: usize, col: usize| {
+        table
+            .get(row.saturating_mul(cols).saturating_add(col))
+            .copied()
+            .unwrap_or(0)
+    };
     let mut kept_first = vec![false; first.len()];
     let mut kept_second = vec![false; second.len()];
     let mut shared = 0_usize;
@@ -161,7 +176,10 @@ pub(super) fn word_segments(before: &str, after: &str) -> Option<WordPair> {
         }
     }
     let size = |toks: &[&str]| -> usize {
-        toks.iter().filter(|token| !is_blank(token)).map(|token| utf16_len(token)).sum()
+        toks.iter()
+            .filter(|token| !is_blank(token))
+            .map(|token| utf16_len(token))
+            .sum()
     };
     let longest = size(&first).max(size(&second));
 
