@@ -111,12 +111,6 @@ export function currentBranch(wt: string): string | undefined {
   return (existsSync(wt) && run(["git", "-C", wt, "branch", "--show-current"]).stdout) || undefined;
 }
 
-export function head(wt: string): string {
-  if (!existsSync(wt)) return "(missing)";
-
-  return currentBranch(wt) || `detached@${run(["git", "-C", wt, "rev-parse", "--short", "HEAD"]).stdout}`;
-}
-
 /** The full commit id HEAD points at; undefined when the worktree is missing or git fails. */
 export function headSha(wt: string): string | undefined {
   if (!existsSync(wt)) {

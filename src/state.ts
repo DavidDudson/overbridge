@@ -11,7 +11,7 @@ import { type Cover, overlaps } from "./stack";
 import { describeValue, errorMessage, fail, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /** What a claim was moved from by a re-bind (`overbridge start` inside a task workspace, or `--here`). */
-export type ReboundFrom = { branch: string; pr?: number };
+type ReboundFrom = { branch: string; pr?: number };
 
 export type Claim = { branch?: string; pr?: number; reboundFrom?: ReboundFrom };
 

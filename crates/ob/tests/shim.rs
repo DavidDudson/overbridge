@@ -68,7 +68,7 @@ fn a_ported_command_runs_in_rust() -> Res {
 fn a_missing_typescript_cli_is_named_in_the_error() -> Res {
     Command::cargo_bin("ob")?
         .env(ob::TS_CLI_VAR, "/nonexistent/overbridge")
-        .arg("phase")
+        .arg("no-such-command")
         .assert()
         .failure()
         .stderr(predicate::str::contains("/nonexistent/overbridge"));
