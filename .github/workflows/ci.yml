@@ -56,6 +56,22 @@ jobs:
           just: "true"
       - run: just lint
 
+  # TypeScript is being removed: a pull request may delete or edit .ts files but never add one (.github/scripts/no-new-ts.sh).
+  no-new-ts:
+    name: no new typescript
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - env:
+          CI_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          files=""
+          if [ "$CI_PR" = true ]; then files=$(git -c core.quotepath=off diff --name-only --diff-filter=A HEAD^1 HEAD); fi
+          printf '%s\n' "$files" | .github/scripts/no-new-ts.sh
+
   lint-skills:
     name: lint / skills
     runs-on: ubuntu-latest
@@ -534,7 +550,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, nix-linux]
+    needs: [changes, no-new-ts, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

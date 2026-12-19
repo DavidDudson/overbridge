@@ -47,6 +47,21 @@ describe("changes.sh", () => {
   });
 });
 
+describe("no-new-ts.sh", () => {
+  const table: [string, string, number][] = [
+    ["no added files", "", 0],
+    ["rust and docs", "crates/ob/src/lib.rs\ndocs/a.md", 0],
+    ["a new source file", "src/new.ts", 1],
+    ["a new test", "crates/x/src/lib.rs\ntest/new.test.ts", 1],
+    ["a tsx file", "mods/x/ui.tsx", 1],
+    ["a name that only contains ts", "docs/tsconfig.json\nnotes.tsv", 0],
+  ];
+
+  test.each(table)("%s", (_n, added, code) => {
+    expect(run("no-new-ts.sh", added, {}).code).toBe(code);
+  });
+});
+
 describe("ci-ok.sh", () => {
   const needs = (r: Record<string, string>) => JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { result: v }])));
   const gates = { CHANGES_RESULT: "success", RUST: "false", TS: "true", NIX: "false", MACOS: "true" };
