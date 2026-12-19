@@ -12,7 +12,7 @@ use crate::view::{describe_request, short_id};
 
 /// Why a request could not be denied.
 #[derive(Debug, thiserror::Error)]
-enum DenyError {
+pub(crate) enum DenyError {
     #[error("no such request (or it changed since it was shown)")]
     Changed,
     #[error("the request is {0}")]
@@ -103,6 +103,42 @@ pub(crate) fn approve(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
     }
 }
 
+/// The request is denied and the denial recorded.
+fn settle_denied(found: &Record, facts: &Facts<'_>, now: i64) -> Result<(), DenyError> {
+    let next = deny_record(found, facts, now)?;
+
+    audit(facts.meta, "denied", &next, now, &[]);
+    history::record(
+        facts.meta,
+        &next.ws,
+        now,
+        &Event {
+            what: "denied",
+            program: next.argv.first().map_or("", String::as_str),
+            tainted: next.tainted,
+            decision: None,
+            ran: None,
+        },
+    );
+
+    Ok(())
+}
+
+/// Deny the request the user was shown: `digest` is what they read, and a request that changed since is not denied. The pane's own
+/// confirmation stands in for the question `deny` asks.
+pub(crate) fn deny_shown(
+    id: &str,
+    digest: &str,
+    facts: &Facts<'_>,
+    now: i64,
+) -> Result<(), DenyError> {
+    let current = read_request(facts.meta, id)
+        .filter(|record| record.digest == digest)
+        .ok_or(DenyError::Changed)?;
+
+    settle_denied(&current, facts, now)
+}
+
 /// `deny`, after the usual user checks.
 pub(crate) fn deny(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
     let (found, _) = match confirmed(args, facts, now, &|_| "Deny this request? [y/N] ") {
@@ -110,24 +146,8 @@ pub(crate) fn deny(args: &[String], facts: &Facts<'_>, now: i64) -> Reply {
         Err(refusal) => return refusal,
     };
 
-    match deny_record(&found, facts, now) {
-        Ok(next) => {
-            audit(facts.meta, "denied", &next, now, &[]);
-            history::record(
-                facts.meta,
-                &next.ws,
-                now,
-                &Event {
-                    what: "denied",
-                    program: next.argv.first().map_or("", String::as_str),
-                    tainted: next.tainted,
-                    decision: None,
-                    ran: None,
-                },
-            );
-
-            reply_owned(0, &[format!("denied {}", short_id(&found.id))])
-        }
+    match settle_denied(&found, facts, now) {
+        Ok(()) => reply_owned(0, &[format!("denied {}", short_id(&found.id))]),
         Err(reason) => reply_owned(1, &[format!("overbridge request: {reason}")]),
     }
 }

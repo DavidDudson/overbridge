@@ -6,7 +6,7 @@ import { localReviewRows } from "./local-review";
 import type { Thrown } from "./log";
 import { listRequests } from "./request-store";
 import { tryReadState } from "./state";
-import { waitingCount, type Waiting } from "./requests-view";
+import { waitingCount, type Waiting } from "./request-view";
 import { rank } from "./pm/worklist";
 import type { CiState, HealthInput } from "./pr-look";
 import { prListPath, type PrListKind } from "./prlist-data";
@@ -129,7 +129,7 @@ export function workBadgeFromCache(raw: Json, silenced: SilencedTest = noneSilen
 }
 
 /** The @requests badge: one icon per request waiting, a warning for one from a turn with outside text. */
-export function requestsBadgeOf(waiting: Waiting): TabBadge {
+function requestsBadgeOf(waiting: Waiting): TabBadge {
   const icons: BadgeIcon[] = [
     ...Array.from({ length: waiting.tainted }, () => ({ icon: ICON.Alert, color: "red" as const, rank: 0 })),
     ...Array.from({ length: waiting.count - waiting.tainted }, () => ({ icon: ICON.Hand, color: "yellow" as const, rank: 1 })),

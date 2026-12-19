@@ -242,14 +242,15 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let code = ob_request_cmd::run(
-        &env,
-        &words,
-        &mut ob_request_cmd::Io {
-            out: &mut stdout,
-            err: &mut stderr,
-        },
-    );
+    let mut io = ob_request_cmd::Io {
+        out: &mut stdout,
+        err: &mut stderr,
+    };
+    let code = if words.first().is_some_and(|word| word == "requests") {
+        ob_request_cmd::requests_pane(&env, &mut io)
+    } else {
+        ob_request_cmd::run(&env, &words, &mut io)
+    };
     std::io::stdout().flush().unwrap_or_default();
 
     Some(code)

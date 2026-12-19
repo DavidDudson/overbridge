@@ -52,3 +52,16 @@ export function describeRequest(r: RequestRecord, now: number): string[] {
     `request    ${r.id}`,
   ];
 }
+
+/** Requests waiting, and how many of them are tainted. */
+export interface Waiting {
+  count: number;
+  tainted: number;
+}
+
+/** The sidebar's count: requests the user has to decide (pending, or a sudo command shown to be run by hand), and whether any is tainted. */
+export function waitingCount(records: readonly RequestRecord[], now: number): Waiting {
+  const rows = records.filter((r) => [Status.Pending, Status.Manual].includes(effectiveStatus(r, now)));
+
+  return { count: rows.length, tainted: rows.filter((r) => r.tainted).length };
+}

@@ -5167,6 +5167,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-pane"
+version = "2.0.0"
+dependencies = [
+ "ob-termtext",
+ "pretty_assertions",
+ "rustix",
+]
+
+[[package]]
 name = "ob-prlist"
 version = "2.0.0"
 dependencies = [
@@ -5280,8 +5289,10 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-guard",
+ "ob-pane",
  "ob-proc",
  "ob-request-policy",
+ "ob-termtext",
  "pretty_assertions",
  "regex",
  "rustix",

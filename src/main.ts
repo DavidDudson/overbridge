@@ -309,11 +309,7 @@ async function runPerf(): Promise<number> {
 }
 
 async function runRequests(): Promise<number> {
-  const { requestsPane } = await import("./requests-run");
-
-  await requestsPane();
-
-  return 0;
+  return await viaOb("requests", []);
 }
 
 async function runExplore({ rest }: Ctx): Promise<number> {

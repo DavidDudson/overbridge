@@ -15,8 +15,10 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-guard = { path = "../ob-guard" }
+ob-pane = { path = "../ob-pane" }
 ob-proc = { path = "../ob-proc" }
 ob-request-policy = { path = "../ob-request-policy" }
+ob-termtext = { path = "../ob-termtext" }
 getrandom.workspace = true
 regex.workspace = true
 rustix.workspace = true

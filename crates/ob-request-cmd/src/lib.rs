@@ -20,6 +20,7 @@ mod decide;
 mod error;
 mod history;
 mod outcome;
+mod pane;
 mod redact;
 #[cfg(test)]
 mod replay;
@@ -30,7 +31,7 @@ mod submit;
 mod view;
 
 /// The commands this crate serves: leading words of `overbridge request`.
-pub const ROUTES: &[&[&str]] = &[&["request"]];
+pub const ROUTES: &[&[&str]] = &[&["request"], &["requests"]];
 
 /// The two output streams of a command.
 pub struct Io<'a> {
@@ -134,7 +135,11 @@ pub fn run(env: &Env, words: &[String], io: &mut Io<'_>) -> i32 {
     }
 }
 
-fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, CommandError> {
+/// Build the facts a command reads (the root config's `request` block, the clock, the runner) and hand them to `body`.
+fn with_facts<T>(
+    env: &Env,
+    body: impl FnOnce(&reply::Facts<'_>) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
     let meta = env.meta();
     let ws = bound_workspace(env);
     let sleep = |ms: i64| {
@@ -224,21 +229,41 @@ fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, Comman
         confirm: std::io::stdin().is_terminal().then_some(confirm),
         runner: &runner,
     };
+    body(&facts)
+}
+
+fn run_words(env: &Env, words: &[String], io: &mut Io<'_>) -> Result<i32, CommandError> {
     let args = words.get(1..).unwrap_or_default();
-    let reply = cmd::route(args, &facts)?;
 
-    if !reply.text.is_empty() {
-        // a closed stream cannot be reported anywhere
-        let stream = if reply.code == 0 {
-            &mut io.out
-        } else {
-            &mut io.err
-        };
+    with_facts(env, |facts| {
+        let reply = cmd::route(args, facts)?;
 
-        writeln!(stream, "{}", reply.text).unwrap_or_default();
+        if !reply.text.is_empty() {
+            // a closed stream cannot be reported anywhere
+            let stream = if reply.code == 0 {
+                &mut io.out
+            } else {
+                &mut io.err
+            };
+
+            writeln!(stream, "{}", reply.text).unwrap_or_default();
+        }
+
+        Ok(reply.code)
+    })
+}
+
+/// Run `overbridge requests`: the inbox pane, over the same facts as the commands. The exit code.
+pub fn requests_pane(env: &Env, io: &mut Io<'_>) -> i32 {
+    match with_facts(env, |facts| Ok(pane::run(facts, io))) {
+        Ok(code) => code,
+        Err(message) => {
+            // a closed stderr cannot be reported anywhere
+            writeln!(io.err, "overbridge: {message}").unwrap_or_default();
+
+            1
+        }
     }
-
-    Ok(reply.code)
 }
 
 #[cfg(test)]
