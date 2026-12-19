@@ -1,5 +1,6 @@
-//! Files that changed behind a server's back (a formatter, a generator, a shell edit), found by comparing two scans of the
-//! project. Pure: the walk that makes a [`Scan`] lives in obd, which owns the file system. [`Watch`] holds the last scan of
+//! Files that changed behind a server's back, found by comparing two scans of the project.
+//!
+//! A formatter, a generator or a shell edit causes such a change. Pure: the walk that makes a [`Scan`] lives in obd, which owns the file system. [`Watch`] holds the last scan of
 //! one server's project and says when the next one is due.
 
 use std::collections::BTreeMap;
