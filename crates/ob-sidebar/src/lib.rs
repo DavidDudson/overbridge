@@ -16,6 +16,7 @@ mod input;
 mod focus;
 mod lane;
 mod limits;
+mod links;
 mod look;
 mod num;
 mod pane;
@@ -31,7 +32,8 @@ mod sort;
 mod text;
 
 pub use card::{CardView, Expanded, ToolCall, entry_height, entry_heights, entry_lines, header_for, starts_lane};
-pub use entry::{Badge, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
+pub use links::{Link, LinkPr, QueueView, Ticket, checks_of, prs_of, stacks_of};
+pub use entry::{Badge, Checks, BarCell, Counts, Decor, Entry, Finish, Marks, PrRef, Progress, Section, Stack};
 pub use limits::{Hours, Limit, Limits, limit_rows};
 pub use look::{BadgeIcon, Gauge, Receipt, TabBadge, badge_text, gauge_text, receipt_text};
 pub use finished::{Finished, finished_rows};

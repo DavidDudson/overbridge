@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sidebarLayout } from "../src/config";
 import { reposFile } from "../src/paths";
-import { type Entry, EMPTY_PROMPT, prsOf, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
+import { type Entry, EMPTY_PROMPT, prsOf, stacksOf, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
 import { COMPACT_BELOW, type CardView, detailRows, isCompact, promptWithHint, toggledLayout, viewFor } from "../src/sidebar-card";
 import { layoutChoiceFile, layoutOf, readLayoutChoice, toggleLayoutChoice } from "../src/sidebar-layout-choice";
 import { barText, Stage } from "../src/progress";
@@ -177,6 +177,19 @@ describe("expanded card PR and CI rows", () => {
   });
   test("unreadable tool calls are said so", () => {
     expect(detailRows(entry("a"), undefined, 0)).toContain("tool calls unreadable");
+  });
+});
+
+describe("stacksOf", () => {
+  test("lists each claimed stack with the group every layer has reached", () => {
+    const pr = (number: number, status: string, draft = false) => ({ number, repo: "r", stack: [1, 2], claimed: true, draft, behind: false, status });
+    // SAFETY: the fixture links carry only the fields stacksOf reads.
+    const links = [{ pr: pr(1, "mergeable"), status: "mergeable" }, { pr: pr(2, "pending"), status: "pending" }] as never;
+
+    expect(stacksOf({ links })).toEqual([
+      { prs: [1, 2], current: 1, reached: { 1: "●", 2: "◑" } },
+      { prs: [1, 2], current: 2, reached: { 1: "●", 2: "◑" } },
+    ]);
   });
 });
 

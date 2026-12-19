@@ -239,7 +239,7 @@ function guardedEntry(tab: string, section: Section, build: () => Entry, label =
 }
 
 /** The stacks in `cache`: each claimed stacked PR's layers, bottom first. */
-const stacksOf = (cache: Pick<TopCache, "links">): NonNullable<Entry["stacks"]> =>
+export const stacksOf = (cache: Pick<TopCache, "links">): NonNullable<Entry["stacks"]> =>
   cache.links.flatMap((l) => (l.pr && l.pr.stack.length > 1 && l.pr.claimed !== false ? [{ prs: l.pr.stack, current: l.pr.number, reached: layerGlyphs(cache, l.pr.repo, l.pr.stack) }] : []));
 
 /** One glyph per stack layer for the group its PR has reached: local ◔, remote ◑, people ◕, land ●. A layer with no link shows none. */
