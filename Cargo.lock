@@ -4892,8 +4892,10 @@ dependencies = [
  "ob-diff",
  "ob-gui-api",
  "ob-gui-views",
+ "ob-section",
  "pretty_assertions",
  "rstest",
+ "schemars",
  "serde",
  "serde_json",
 ]
