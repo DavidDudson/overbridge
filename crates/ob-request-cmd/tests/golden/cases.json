@@ -2360,6 +2360,51 @@
     ],
     "history": {}
    }
+  },
+  {
+   "name": "channel off: a submit",
+   "args": [
+    "--why",
+    "x",
+    "--",
+    "echo",
+    "hi"
+   ],
+   "ws": "w1",
+   "enabled": false,
+   "code": 77,
+   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+  },
+  {
+   "name": "channel off: ls",
+   "args": [
+    "ls"
+   ],
+   "ws": "w1",
+   "enabled": false,
+   "code": 77,
+   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
+  },
+  {
+   "name": "channel off: help",
+   "args": [
+    "help"
+   ],
+   "ws": "w1",
+   "enabled": false,
+   "code": 0,
+   "text": "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]\nuser commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>"
+  },
+  {
+   "name": "channel off: status",
+   "args": [
+    "status",
+    "abc"
+   ],
+   "ws": "w1",
+   "enabled": false,
+   "code": 77,
+   "text": "overbridge request: requests are turned off (request.enabled is false in the root config.yml)"
   }
  ]
 }

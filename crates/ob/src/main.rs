@@ -226,18 +226,22 @@ fn session_host() -> Option<ob_life::SocketApi> {
     Some(ob_life::SocketApi::new(client.sock(), headers))
 }
 
-/// Run `request` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+/// Run `request` in Rust: its exit code, or None when the command is not `request`.
 fn request(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
-
     if route(REQUEST, args) != Route::Rust {
         return None;
     }
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let Some(env) = Env::from_process() else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(stderr, "overbridge: HOME is not set").unwrap_or_default();
+
+        return Some(1);
+    };
     let words: Vec<String> = args
         .iter()
-        .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let code = ob_request_cmd::run(
         &env,
         &words,
@@ -248,7 +252,7 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     );
     std::io::stdout().flush().unwrap_or_default();
 
-    code
+    Some(code)
 }
 
 /// Print `question` and read the user's answer from stdin: only a `y` is a yes.

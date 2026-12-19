@@ -2,14 +2,13 @@
 //! (`ls`, `show`, `grants`, `revoke`), over injected facts so the whole flow is testable (`src/request-cmd.ts`).
 
 use crate::outcome::{DEFAULT_WAIT_SECONDS, EXIT_REFUSED, outcome_reply, wait_for};
-use crate::reply::{Facts, Reply, USER_USAGE, reply, reply_owned};
+use crate::parse_args::{Opt, parse};
+use crate::reply::{Facts, Reply, USAGE, USER_USAGE, reply, reply_owned};
 use crate::store::{
     Record, Status, StoreError, find_by_prefix, list_grants, list_requests, read_request,
     revoke_grants,
 };
 use crate::view::{age_text, describe_request, short_id};
-
-const USAGE: &str = "usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]\n       overbridge request status|wait <id> [--wait <s>]";
 
 /// `status` and `wait`: an agent reads its own workspace's request by id; anyone else's looks missing.
 fn follow_up(wait: bool, id: &str, seconds: i64, facts: &Facts<'_>) -> Reply {
@@ -133,81 +132,140 @@ fn revoke_command(args: &[String], facts: &Facts<'_>, now: i64) -> Result<Reply,
     ))
 }
 
-/// The user's side. Refused under an agent. None for a word this port does not run.
-fn user_command(
-    sub: &str,
-    args: &[String],
-    facts: &Facts<'_>,
-) -> Option<Result<Reply, StoreError>> {
+/// The user's side. Refused under an agent.
+fn user_command(sub: &str, args: &[String], facts: &Facts<'_>) -> Result<Reply, StoreError> {
     if facts.under_agent || facts.admin {
-        return Some(Ok(reply(
+        return Ok(reply(
             EXIT_REFUSED,
             &[
                 "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace",
             ],
-        )));
+        ));
     }
     let now = (facts.now)();
 
     match sub {
-        "ls" => Some(Ok(list_command(args, facts, now))),
-        "grants" => Some(Ok(grants_command(facts, now))),
-        "show" => Some(Ok(show_command(args, facts, now))),
-        "revoke" => Some(revoke_command(args, facts, now)),
-        "deny" => Some(Ok(crate::decide::deny(args, facts, now))),
-        "approve" => Some(Ok(crate::decide::approve(args, facts, now))),
-        _ => None,
+        "ls" => Ok(list_command(args, facts, now)),
+        "grants" => Ok(grants_command(facts, now)),
+        "show" => Ok(show_command(args, facts, now)),
+        "revoke" => revoke_command(args, facts, now),
+        "deny" => Ok(crate::decide::deny(args, facts, now)),
+        "approve" => Ok(crate::decide::approve(args, facts, now)),
+        _ => Ok(reply(1, &[USER_USAGE])),
     }
 }
 
-/// `status` and `wait` from the command line: one id and an optional `--wait`; None for a shape this port leaves to the TypeScript parser.
-fn follow_up_command(wait: bool, rest: &[String], facts: &Facts<'_>) -> Option<Reply> {
-    let words: Vec<&str> = rest.iter().map(String::as_str).collect();
-    let (id, seconds) = match words.as_slice() {
-        [id] if !id.starts_with('-') => (*id, DEFAULT_WAIT_SECONDS),
-        [id, "--wait", count] | ["--wait", count, id] if !id.starts_with('-') => {
-            (*id, plain_count(count)?)
-        }
-        [id, option] | [option, id] if !id.starts_with('-') => {
-            (*id, plain_count(option.strip_prefix("--wait=")?)?)
-        }
-        _ => return None,
-    };
+/// The id and the seconds to wait of `status` and `wait`: one id and an optional `--wait`. The error is what the TypeScript parser throws.
+fn parse_follow_up(rest: &[String]) -> Result<(String, i64), String> {
+    let parsed = parse(
+        rest,
+        &[Opt {
+            name: "--wait",
+            value: true,
+        }],
+    )?;
+    let seconds = parsed
+        .value("--wait")
+        .map_or(Some(DEFAULT_WAIT_SECONDS), crate::submit::js_integer);
 
-    Some(follow_up(wait, id, seconds, facts))
-}
-
-/// A whole number of seconds written in plain digits.
-fn plain_count(text: &str) -> Option<i64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
+    match (parsed.positionals.as_slice(), seconds) {
+        ([id], Some(count)) if count >= 0 => Ok((id.clone(), count)),
+        _ => Err(USAGE.to_owned()),
     }
-
-    text.parse().ok()
 }
 
-/// The reply to `overbridge request ${args}`, or None when the TypeScript CLI must answer.
-pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Option<Result<Reply, StoreError>> {
+/// The reply to `overbridge request ${args}`; the error is a failure to print as `overbridge: <it>`.
+pub(crate) fn route(args: &[String], facts: &Facts<'_>) -> Result<Reply, String> {
     let first = args.first().map(String::as_str);
     let help = matches!(first, None | Some("help" | "--help"));
 
     if !facts.enabled && !help {
-        return Some(Ok(reply(
+        return Ok(reply(
             EXIT_REFUSED,
             &[
                 "overbridge request: requests are turned off (request.enabled is false in the root config.yml)",
             ],
-        )));
+        ));
     }
     let rest = args.get(1..).unwrap_or_default();
 
     match first {
-        Some(sub @ ("status" | "wait")) => follow_up_command(sub == "wait", rest, facts).map(Ok),
-        Some(sub @ ("ls" | "show" | "approve" | "grants" | "revoke" | "deny")) => {
-            user_command(sub, rest, facts)
+        Some(sub @ ("status" | "wait")) => {
+            parse_follow_up(rest).map(|(id, seconds)| follow_up(sub == "wait", &id, seconds, facts))
         }
-        None => Some(Ok(reply(1, &[USAGE, USER_USAGE]))),
-        Some("help" | "--help") => Some(Ok(reply(0, &[USAGE, USER_USAGE]))),
-        Some(_) => crate::submit::submit(args, facts).map(Ok),
+        Some(sub @ ("ls" | "show" | "approve" | "grants" | "revoke" | "deny")) => {
+            user_command(sub, rest, facts).map_err(|err| err.to_string())
+        }
+        None => Ok(reply(1, &[USAGE, USER_USAGE])),
+        Some("help" | "--help") => Ok(reply(0, &[USAGE, USER_USAGE])),
+        Some(_) => crate::submit::submit(args, facts),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::Value;
+
+    use super::{DEFAULT_WAIT_SECONDS, parse_follow_up};
+
+    fn words(list: &Value) -> Vec<String> {
+        list.as_array()
+            .expect("args")
+            .iter()
+            .map(|word| word.as_str().expect("word").to_owned())
+            .collect()
+    }
+
+    /// The TypeScript parser on every recorded `status` command line: the id it reads, or the message it throws.
+    #[test]
+    fn every_recorded_follow_up_parses_as_typescript_parsed_it() {
+        let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/followup-parse.json");
+        let cases: Value =
+            serde_json::from_str(&std::fs::read_to_string(golden).expect("golden")).expect("json");
+        let list = cases.as_array().expect("cases");
+
+        assert_eq!(list.len(), 19);
+        for case in list {
+            let args = words(&case["args"]);
+            let got = parse_follow_up(&args).map(|(id, _)| id);
+            let wanted = case["error"].as_str().map_or_else(
+                || Ok(case["id"].as_str().expect("id").to_owned()),
+                |message| Err(message.to_owned()),
+            );
+
+            assert_eq!(got, wanted, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn the_wait_is_the_last_one_given_in_whole_seconds() {
+        let seconds = |list: &[&str]| {
+            let args: Vec<String> = list.iter().map(|word| (*word).to_owned()).collect();
+
+            parse_follow_up(&args).map(|(_, count)| count)
+        };
+
+        assert_eq!(
+            [
+                seconds(&["abc"]),
+                seconds(&["abc", "--wait", "5"]),
+                seconds(&["abc", "--wait=7"]),
+                seconds(&["abc", "--wait", ""]),
+                seconds(&["abc", "--wait", " 9 "]),
+                seconds(&["abc", "--wait", "1e1"]),
+                seconds(&["abc", "--wait", "3", "--wait", "4"]),
+            ],
+            [
+                Ok(DEFAULT_WAIT_SECONDS),
+                Ok(5),
+                Ok(7),
+                Ok(0),
+                Ok(9),
+                Ok(10),
+                Ok(4)
+            ]
+        );
     }
 }

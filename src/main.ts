@@ -550,12 +550,6 @@ async function viaOb(command: string, rest: readonly string[]): Promise<number> 
   return await child.exited;
 }
 
-async function runRequest({ rest }: Ctx): Promise<number> {
-  const { requestCommand } = await import("./request-cmd");
-
-  return requestCommand(rest);
-}
-
 async function runReview({ rest }: Ctx): Promise<number> {
   const { reviewCommand } = await import("./review-cmd");
 
@@ -736,7 +730,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
-  ["request", runRequest],
   ["review", runReview],
   ["watch", runWatch],
   ["shell", runShell],

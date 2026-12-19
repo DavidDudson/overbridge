@@ -160,9 +160,8 @@ fn every_recorded_command_prints_what_typescript_printed() {
             confirm: flag("interactive", false).then_some(confirm),
             runner: &runner,
         };
-        let reply = route(&words(&case["args"]), &facts)
-            .unwrap_or_else(|| panic!("{name}: left to TypeScript"))
-            .unwrap_or_else(|err| panic!("{name}: {err}"));
+        let reply =
+            route(&words(&case["args"]), &facts).unwrap_or_else(|err| panic!("{name}: {err}"));
 
         assert_eq!(
             (reply.code, reply.text.as_str()),
