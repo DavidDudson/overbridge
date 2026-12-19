@@ -1,4 +1,4 @@
-//! The GitHub board readers of `overbridge worklist refresh`: the twin of `src/pm/board-github.ts`.
+//! The GitHub board readers of `overbridge worklist refresh`: GitHub Projects and issue boards.
 //!
 //! Every reply shape TypeScript would trip over (a missing field, a value of the wrong type) is [`Fail::Unsupported`]: the
 //! refresh fails that source with its own note, since TypeScript's text there is the JavaScript engine's.
@@ -531,7 +531,7 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
     })
 }
 
-/// `githubRows`: open issues of `slug` as work rows of `repo`.
+/// open issues of `slug` as work rows of `repo`.
 ///
 /// # Errors
 ///
