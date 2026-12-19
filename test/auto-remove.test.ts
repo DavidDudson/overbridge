@@ -170,15 +170,21 @@ describe("a card the sidebar could not read", () => {
 const live = (over: Partial<WorkspaceState> = {}): WorkspaceState => ({ repos: {}, ...over }) as WorkspaceState;
 
 /** keepTick over fixed state and view, recording what it asked the multiplexer and the reaper to do. */
-function tick(over: { workspaces: Record<string, WorkspaceState>; focused?: string; ended?: string[]; order?: string[] }) {
+function tick(over: { workspaces: Record<string, WorkspaceState>; focused?: string; ended?: string[]; order?: string[]; failKeepers?: boolean }) {
   const calls = { orchestration: [] as string[][], agent: [] as string[], reaped: [] as string[][], published: [] as unknown[] };
   const state = { version: 1, workspaces: over.workspaces } as State;
 
   const deps: KeepTickDeps = {
     state: () => state,
     view: () => ({ order: over.order ?? [], focused: over.focused, atMs: 0 }),
-    keepOrchestration: (order) => calls.orchestration.push(order),
-    keepAgent: (ws) => calls.agent.push(ws),
+    keepOrchestration: (order) => {
+      if (over.failKeepers) throw new Error("tmux gone");
+      calls.orchestration.push(order);
+    },
+    keepAgent: (ws) => {
+      if (over.failKeepers) throw new Error("tmux gone");
+      calls.agent.push(ws);
+    },
     endedForGood: (ws) => (over.ended ?? []).includes(ws),
     cacheFault: () => undefined,
     reap: (candidates) => {
@@ -197,6 +203,14 @@ describe("keepTick", () => {
     const f = tick({ workspaces: { w1: live(), w2: live(), gone: live({ iceboxed: { since: "2026-01-01T00:00:00Z" } }) }, focused: "w1", order: ["w1", "w2"] });
     f.run();
     expect(f.calls).toMatchObject({ orchestration: [["w1", "w2"]], agent: ["w1"], reaped: [["w1", "w2"]] });
+    expect(f.calls.published).toHaveLength(1);
+  });
+
+  test("a keeper that throws does not stop the reaper, and the failure is still reported", () => {
+    const f = tick({ workspaces: { w1: live() }, focused: "w1", order: ["w1"], failKeepers: true });
+
+    expect(() => f.run()).toThrow("keep tick: orchestration tabs: tmux gone; agent pane: tmux gone");
+    expect(f.calls).toMatchObject({ reaped: [["w1"]] });
     expect(f.calls.published).toHaveLength(1);
   });
 

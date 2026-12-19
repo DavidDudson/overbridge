@@ -171,10 +171,19 @@ export function keepTick(deps: KeepTickDeps): ReapResult {
   const state = deps.state();
   const view = deps.view();
 
-  deps.keepOrchestration(view.order);
+  const failures: string[] = [];
+  const isolated = (what: string, step: () => void) => {
+    try {
+      step();
+    } catch (error) {
+      failures.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  isolated("orchestration tabs", () => deps.keepOrchestration(view.order));
 
   if (view.focused !== undefined && shouldKeepAgent(state.workspaces[view.focused], deps.endedForGood(view.focused), true)) {
-    deps.keepAgent(view.focused);
+    isolated("agent pane", () => deps.keepAgent(view.focused as string));
   }
 
   const candidates = Object.entries(state.workspaces)
@@ -183,6 +192,8 @@ export function keepTick(deps: KeepTickDeps): ReapResult {
   const reaped = deps.reap(candidates);
 
   deps.publish(reaped);
+
+  if (failures.length > 0) throw new Error(`keep tick: ${failures.join("; ")}`);
 
   return reaped;
 }
