@@ -83,7 +83,7 @@ pub fn run_explore_shell(env: &Env, repo: &str, log: &mut dyn FnMut(&str)) -> Ex
 pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit {
     let parsed = match args::parse_shell(args) {
         Parse::Run(parsed) => *parsed,
-        Parse::Fallback | Parse::Mode(_) => return Exit::Fallback,
+        Parse::Mode(_) => return refused(log, args::SHELL_USAGE),
         Parse::Refuse(message) => return refused(log, &message),
     };
     let target = args::locate(env, &parsed).and_then(|located| args::load(env, &located));

@@ -29,7 +29,10 @@ pub(super) struct Flags {
 
 impl Flags {
     /// The string flag `name`, none when it is not one.
-    fn slot(&mut self, name: &str) -> Option<&mut Option<String>> {
+    fn slot(&mut self, name: &str, command: Command) -> Option<&mut Option<String>> {
+        if command == Command::Shell && !matches!(name, "ws" | "dir") {
+            return None;
+        }
         match name {
             "ws" => Some(&mut self.ws),
             "dir" => Some(&mut self.dir),
@@ -48,82 +51,130 @@ impl Flags {
     pub(super) fn on(&self, name: &str) -> bool {
         self.on.contains(&name)
     }
-
-    /// Whether a flag only the `check` modes take was given.
-    pub(super) fn has_mode_flag(&self) -> bool {
-        self.graph_build.is_some()
-            || self.projects.is_some()
-            || self.base.is_some()
-            || self.targets.is_some()
-            || self.on("only")
-            || self.on("affected")
-            || self.on("changed")
-            || self.on("assertions")
-            || self.on("pre-commit")
-    }
 }
 
-/// Read what `parseArgs` (strict, positionals allowed) would, or None where it would throw or the option is not ours.
-pub(super) fn read_flags(args: &[String]) -> Option<Flags> {
+/// Which command's options are read: `shell` takes only `--ws` and `--dir`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Command {
+    Check,
+    Shell,
+}
+
+/// What `parseArgs` (strict, positionals allowed) reads, or the text it throws.
+pub(super) fn read_flags(args: &[String], command: Command) -> Result<Flags, String> {
     let mut flags = Flags::default();
     let mut iter = args.iter();
 
     while let Some(arg) = iter.next() {
         match arg.strip_prefix("--") {
-            Some(long) => read_long(&mut flags, long, &mut iter)?,
-            None => read_short(&mut flags, arg, &mut iter)?,
+            Some(long) => read_long(&mut flags, long, arg, command, &mut iter)?,
+            None => read_short(&mut flags, arg, command, &mut iter)?,
         }
     }
 
-    Some(flags)
+    Ok(flags)
 }
 
 type Words<'args> = std::slice::Iter<'args, String>;
 
-/// The value of `-p a,b` or `-pa,b`, as `parseArgs` reads a short option.
-fn short_value(attached: &str, iter: &mut Words<'_>) -> Option<String> {
-    if attached.is_empty() {
-        return iter.next().filter(|val| !is_option_like(val)).cloned();
-    }
+const POSITIONAL_HINT: &str = "To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"";
 
-    Some(attached.to_owned())
+fn unknown(shown: &str) -> String {
+    format!("Unknown option '{shown}'. {POSITIONAL_HINT}{shown}\"")
+}
+
+fn missing(shown: &str) -> String {
+    format!("Option '{shown} <value>' argument missing")
+}
+
+fn ambiguous(name: &str, example: &str) -> String {
+    format!(
+        "Option '{name}' argument is ambiguous.\nDid you forget to specify the option argument for '{name}'?\nTo specify an option argument starting with a dash use {example}."
+    )
+}
+
+/// The value of `-p a,b` or `-pa,b`, as `parseArgs` reads a short option.
+fn short_value(attached: &str, iter: &mut Words<'_>) -> Result<String, String> {
+    if !attached.is_empty() {
+        return Ok(attached.to_owned());
+    }
+    match iter.next() {
+        None => Err(missing("-p, --projects")),
+        Some(next) if is_option_like(next) => Err(ambiguous("-p", "'--projects=-XYZ' or '-p-XYZ'")),
+        Some(next) => Ok(next.clone()),
+    }
 }
 
 /// A word with one dash: `-p`, or an option that is not ours, or a positional.
-fn read_short(flags: &mut Flags, arg: &str, iter: &mut Words<'_>) -> Option<()> {
-    if let Some(attached) = arg.strip_prefix("-p").filter(|_| arg.len() > 1) {
+fn read_short(
+    flags: &mut Flags,
+    arg: &str,
+    command: Command,
+    iter: &mut Words<'_>,
+) -> Result<(), String> {
+    if command == Command::Check
+        && let Some(attached) = arg.strip_prefix("-p").filter(|_| arg.len() > 1)
+    {
         flags.projects = Some(short_value(attached, iter)?);
 
-        return Some(());
+        return Ok(());
     }
     if arg.len() > 1 && arg.starts_with('-') {
-        return None;
+        let mut letters = arg.chars().skip(1);
+        let first = letters.next().map_or_default(String::from);
+
+        // a group of short options names its first letter, a lone one the whole word
+        return Err(if letters.next().is_some() {
+            unknown(&first)
+        } else {
+            unknown(arg)
+        });
     }
     flags.positionals.push(arg.to_owned());
 
-    Some(())
+    Ok(())
 }
 
 /// A word with two dashes: a boolean flag, or a string flag with its value.
-fn read_long(flags: &mut Flags, long: &str, iter: &mut Words<'_>) -> Option<()> {
+fn read_long(
+    flags: &mut Flags,
+    long: &str,
+    whole: &str,
+    command: Command,
+    iter: &mut Words<'_>,
+) -> Result<(), String> {
     let (name, inline) = match long.split_once('=') {
         Some((total, val)) => (total, Some(val.to_owned())),
         None => (long, None),
     };
+    let shown = format!("--{name}");
 
-    if let Some(known) = BOOLEANS.iter().find(|word| **word == name) {
-        inline.is_none().then_some(())?;
+    if command == Command::Check
+        && let Some(known) = BOOLEANS.iter().find(|word| **word == name)
+    {
+        if inline.is_some() {
+            return Err(format!("Option '{shown}' does not take an argument"));
+        }
         flags.on.push(known);
 
-        return Some(());
+        return Ok(());
     }
+    let Some(slot) = flags.slot(name, command) else {
+        return Err(unknown(if name.is_empty() { whole } else { &shown }));
+    };
     let value = match inline {
         Some(val) => val,
-        None => iter.next().filter(|val| !is_option_like(val))?.clone(),
+        None => match iter.next() {
+            None => return Err(missing(&shown)),
+            Some(next) if is_option_like(next) => {
+                return Err(ambiguous(&shown, &format!("'{shown}=-XYZ'")));
+            }
+            Some(next) => next.clone(),
+        },
     };
-    *flags.slot(name)? = Some(value);
+    *slot = Some(value);
 
-    Some(())
+    Ok(())
 }
 
 /// A value `parseArgs` refuses as an option's argument without `=`.
