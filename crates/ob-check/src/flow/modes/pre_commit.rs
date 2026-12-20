@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use super::{BaseError, default_branch};
 use crate::args::{self, ModeRun, Parsed};
-use crate::flow::{Exit, HOLD_ENV, refused, run_plain, stopped};
+use crate::flow::{Exit, refused, run_plain, stopped};
 use crate::flow_git::{git_in, run_bounded};
 
 /// How long one `git` call of this mode may run.
@@ -90,13 +90,6 @@ pub(super) fn run(
     vars: &dyn Fn(&str) -> Option<String>,
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    // the agent hold and wake path is TypeScript's until it is ported
-    if ["CLAUDECODE", HOLD_ENV]
-        .iter()
-        .any(|key| vars(key).is_some_and(|value| !value.is_empty()))
-    {
-        return Exit::Fallback;
-    }
     let target = args::locate(env, &args.at).and_then(|located| args::load(env, &located));
     let target = match target {
         Ok(found) => found,

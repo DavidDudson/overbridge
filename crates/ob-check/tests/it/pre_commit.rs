@@ -105,12 +105,3 @@ fn tools_that_change_files_are_told_to_commit_them() {
     assert_eq!(res.exit, Exit::Code(0));
     assert!(res.said("the tools changed files; commit them"));
 }
-
-#[test]
-fn an_agent_run_is_left_to_typescript() {
-    let file = with_hook("true").with_var("CLAUDECODE", "1");
-    let res = file.check(&["--pre-commit"]);
-
-    assert_eq!(res.exit, Exit::Fallback);
-    assert_eq!(res.log.len(), 0);
-}

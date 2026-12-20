@@ -1,6 +1,8 @@
 //! One test crate for the check flow: the shared fixture is used by every module, so nothing in it is dead.
 
 #[cfg(test)]
+mod agent;
+#[cfg(test)]
 mod flow;
 #[cfg(test)]
 mod pre_commit;
