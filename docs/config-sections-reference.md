@@ -100,6 +100,8 @@ Reload: restart. Set from: the root config.yml only.
 | `gui-views.reconnect-max` | string (such as 30s) | `"30s"` | The longest wait between two attempts to open the change stream while the server is away. |
 | `gui-views.config-timeout` | string (such as 30s) | `"10s"` | How long a button press may take: the server reads the repo's config before it answers. |
 | `gui-views.agent-attach` | boolean | `false` | Whether an agent pane attaches to the session the server owns for the workspace instead of starting its own `claude`. |
+| `gui-views.list-width` | integer | `360` | The width of the workspace list, in logical pixels. |
+| `gui-views.top-height` | integer | `300` | The height of the top pane above the terminal pane, in logical pixels. |
 
 ## gui-chat
 

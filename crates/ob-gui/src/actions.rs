@@ -66,6 +66,13 @@ fn decision_key(call: &ActionCall) -> String {
     if call.action == "proposal-decide" {
         return proposal_key(call);
     }
+    if call.action == "review-approve" {
+        return format!(
+            "review:{}:{}",
+            joined(call, &["workspace"]),
+            digest(&joined(call, &["since"]))
+        );
+    }
     let scope = if call.action == "request-deny" {
         "deny"
     } else if call.args.get("workspace").and_then(Value::as_bool) == Some(true) {

@@ -11,6 +11,18 @@ const REQUEST_DENY: &str = "request-deny";
 const SEND: &str = "send";
 /// The action that decides a proposal at the revision the user was shown.
 const PROPOSAL_DECIDE: &str = "proposal-decide";
+/// The action that hides a workspace's local-review mark from every frontend's list.
+const REVIEW_APPROVE: &str = "review-approve";
+
+/// The action that freezes a workspace.
+const ICEBOX: &str = "icebox";
+/// The action that resumes a frozen workspace.
+const THAW: &str = "thaw";
+/// The action that removes a workspace.
+const RM: &str = "rm";
+
+/// The action that presses a top panel button by its key.
+const BUTTON_PRESS: &str = "button-press";
 
 /// One action request: its name and arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +65,23 @@ pub fn send_call(workspace: &str, text: &str) -> ActionCall {
     )
 }
 
+/// Wakes the iceboxed `workspace` and types `prompt` to it when it starts.
+#[must_use]
+pub fn thaw_prompt_call(workspace: &str, prompt: &str) -> ActionCall {
+    let mut call = thaw_call(workspace);
+    call.args.insert("prompt".to_owned(), prompt.into());
+    call
+}
+
+/// Hides the local-review mark of `workspace` made at `since`, the one the person reviewed.
+#[must_use]
+pub fn review_approve_call(workspace: &str, since: &str) -> ActionCall {
+    ActionCall::new(
+        REVIEW_APPROVE,
+        [("workspace", workspace.into()), ("since", since.into())],
+    )
+}
+
 /// Decides proposal `id` of `workspace` at revision `rev`, the one the person was shown.
 #[must_use]
 pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdict) -> ActionCall {
@@ -74,6 +103,40 @@ pub fn proposal_decide_call(workspace: &str, id: u64, rev: u64, verdict: &Verdic
         call.args.insert("note".to_owned(), text.into());
     }
     call
+}
+
+/// Presses the top panel button of `workspace` that has `key`: the leader chord's second key.
+#[must_use]
+pub fn button_press_call(workspace: &str, key: &str) -> ActionCall {
+    ActionCall::new(
+        BUTTON_PRESS,
+        [("workspace", workspace.into()), ("key", key.into())],
+    )
+}
+
+/// Freezes `workspace`, as the tmux sidebar's `z` does.
+#[must_use]
+pub fn icebox_call(workspace: &str) -> ActionCall {
+    ActionCall::new(ICEBOX, [("workspace", workspace.into())])
+}
+
+/// Thaws the frozen `workspace`.
+#[must_use]
+pub fn thaw_call(workspace: &str) -> ActionCall {
+    ActionCall::new(THAW, [("workspace", workspace.into())])
+}
+
+/// Begins the removal of `workspace` with the `kill` cause, as the tmux sidebar's confirmed `d` does.
+#[must_use]
+pub fn kill_call(workspace: &str) -> ActionCall {
+    ActionCall::new(
+        RM,
+        [
+            ("workspace", workspace.into()),
+            ("begin", Value::Bool(true)),
+            ("cause", "kill".into()),
+        ],
+    )
 }
 
 /// Approves request `id` as it was shown (`digest`); `workspace` also lets the workspace run what it asks later.
@@ -104,6 +167,29 @@ mod tests {
 
     fn args(call: &ActionCall) -> Value {
         Value::Object(call.args.clone())
+    }
+
+    #[test]
+    fn a_workspace_life_call_names_the_workspace() {
+        let calls = [
+            icebox_call("w1"),
+            thaw_call("w1"),
+            kill_call("w1"),
+            button_press_call("w1", "r"),
+        ];
+
+        assert_eq!(
+            calls.map(|call| (call.action, args(&call))),
+            [
+                ("icebox", json!({"workspace": "w1"})),
+                ("thaw", json!({"workspace": "w1"})),
+                (
+                    "rm",
+                    json!({"workspace": "w1", "begin": true, "cause": "kill"})
+                ),
+                ("button-press", json!({"workspace": "w1", "key": "r"})),
+            ]
+        );
     }
 
     #[test]
@@ -141,6 +227,51 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_review_calls_name_their_action_and_the_daemon_agrees_who_may_ask() {
+        let calls = [
+            thaw_call("ws1"),
+            thaw_prompt_call("ws1", "/ship-pr"),
+            review_approve_call("ws1", "2026-12-01T10:00:00Z"),
+        ];
+
+        let seen: Vec<(Value, Vec<String>, bool)> = calls
+            .iter()
+            .map(|call| {
+                let action = ob_action::Action::parse(call.action)
+                    .unwrap_or_else(|| panic!("the daemon has no action {}", call.action));
+                let line = ob_action::argv(action, &call.args)
+                    .unwrap_or_else(|refused| panic!("{} refused: {refused:?}", call.action));
+                (args(call), line, action.needs_human())
+            })
+            .collect();
+
+        assert_eq!(
+            seen,
+            vec![
+                (
+                    json!({"workspace": "ws1"}),
+                    vec!["thaw".to_owned(), "ws1".to_owned()],
+                    false
+                ),
+                (
+                    json!({"workspace": "ws1", "prompt": "/ship-pr"}),
+                    ["thaw", "ws1", "--prompt", "/ship-pr"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    false
+                ),
+                (
+                    json!({"workspace": "ws1", "since": "2026-12-01T10:00:00Z"}),
+                    ["review", "approve", "ws1", "2026-12-01T10:00:00Z"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    true
+                ),
+            ]
+        );
+    }
+
     /// The daemon's own table says what each call stands for, so a rename there fails here.
     #[test]
     fn the_daemon_accepts_each_call_as_a_command_and_agrees_on_who_may_ask() {
@@ -150,6 +281,10 @@ mod tests {
             request_deny_call("abc", "d1"),
             proposal_decide_call("ws1", 3, 2, &Verdict::Change("shorter".to_owned())),
             proposal_decide_call("ws1", 3, 2, &Verdict::Approve),
+            icebox_call("w1"),
+            thaw_call("w1"),
+            kill_call("w1"),
+            button_press_call("w1", "r"),
         ];
 
         let words: Vec<(Vec<String>, bool)> = calls
@@ -203,6 +338,20 @@ mod tests {
                         .map(str::to_owned)
                         .to_vec(),
                     true
+                ),
+                (["icebox", "w1"].map(str::to_owned).to_vec(), false),
+                (["thaw", "w1"].map(str::to_owned).to_vec(), false),
+                (
+                    ["rm", "w1", "--begin", "--cause", "kill"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    false
+                ),
+                (
+                    ["top", "press", "r", "--ws", "w1"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    false
                 ),
             ]
         );

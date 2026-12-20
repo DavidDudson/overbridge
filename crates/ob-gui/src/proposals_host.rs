@@ -1,0 +1,241 @@
+//! The proposals pane as the shell holds it: the pane, and what a confirmed decision needs to reach obd.
+//!
+//! No window type here. A decision is a [`Job`] the shell runs off the window's thread; its [`Done`] comes back to
+//! [`ProposalsHost::finish`], which shows why obd refused it and takes in the proposals read afterwards.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use ob_gui_api::{Key, KeyOutcome, Pane as _, Token};
+use ob_gui_views::{ActionCall, FetchError, ProposalsPane, ViewKey, ViewLine};
+
+use crate::actions::Actions;
+use crate::daemon::Daemon;
+use crate::top_host::Prefetched;
+
+/// A read, and a decision to post first when there is one: blocking, so it runs on a background thread.
+pub(crate) struct Job {
+    call: Option<ActionCall>,
+    actions: Arc<Mutex<Actions>>,
+    daemon: Option<Daemon>,
+}
+
+/// What a [`Job`] came to: why obd refused the decision, and the proposals read after it.
+pub(crate) struct Done {
+    note: Option<String>,
+    body: Result<String, FetchError>,
+}
+
+impl Job {
+    pub(crate) fn run(self) -> Done {
+        let note = self.call.and_then(|call| {
+            self.actions.lock().map_or_else(
+                |_| Some("actions are unavailable".to_owned()),
+                |mut actions| actions.post(&call).err(),
+            )
+        });
+        let body = self.daemon.as_ref().map_or_else(
+            || Err(FetchError::Unavailable("no obd socket".to_owned())),
+            |daemon| ob_gui_views::Fetch::get(daemon, &ViewKey::Proposals.path()),
+        );
+
+        Done { note, body }
+    }
+}
+
+/// The proposals pane and the line the shell adds under it.
+pub(crate) struct ProposalsHost {
+    pane: ProposalsPane,
+    actions: Arc<Mutex<Actions>>,
+    daemon: Option<Daemon>,
+    note: Option<String>,
+}
+
+impl ProposalsHost {
+    /// A pane that posts through `daemon`; `under_agent` is whether an agent runs this process.
+    pub(crate) fn new(root: PathBuf, daemon: Option<Daemon>, under_agent: bool) -> Self {
+        Self {
+            pane: ProposalsPane::new(under_agent),
+            actions: Arc::new(Mutex::new(Actions::new(root, daemon.clone()))),
+            daemon,
+            note: None,
+        }
+    }
+
+    fn job(&self, call: Option<ActionCall>) -> Job {
+        Job {
+            call,
+            actions: Arc::clone(&self.actions),
+            daemon: self.daemon.clone(),
+        }
+    }
+
+    /// A read of the proposals with no decision, for when the pane opens.
+    pub(crate) fn reader(&self) -> Job {
+        self.job(None)
+    }
+
+    /// Gives `key` to the pane, with the text it typed when it typed any; the job to run when it confirmed a decision.
+    pub(crate) fn key(&mut self, key: &Key, text: Option<&str>) -> (KeyOutcome, Option<Job>) {
+        let outcome = if self.pane.writing() && is_text(key, text) {
+            self.pane.insert(text.unwrap_or_default());
+            KeyOutcome::Consumed
+        } else {
+            self.pane.key(key)
+        };
+        let job = self.pane.take_call().map(|call| self.job(Some(call)));
+
+        (outcome, job)
+    }
+
+    /// Takes in a read of the proposals. Returns whether to redraw.
+    pub(crate) fn apply(&mut self, body: Result<String, FetchError>) -> bool {
+        let fetch = Prefetched {
+            path: ViewKey::Proposals.path(),
+            body,
+        };
+
+        self.pane.refresh(&fetch)
+    }
+
+    /// Takes in what a job came to.
+    pub(crate) fn finish(&mut self, done: Done) {
+        self.note = done.note;
+        self.apply(done.body);
+    }
+
+    /// What to draw: the pane's lines and the reason obd refused the last decision.
+    pub(crate) fn lines(&mut self) -> Vec<ViewLine> {
+        let mut lines = self.pane.view();
+        if let Some(note) = &self.note {
+            lines.push(ViewLine::plain(format!("! {note}"), Token::Danger));
+        }
+
+        lines
+    }
+}
+
+/// Whether `key` typed printable text, which a note takes whole.
+fn is_text(key: &Key, text: Option<&str>) -> bool {
+    let plain = key.name != "enter" && key.name != "escape" && key.name != "backspace";
+
+    plain && text.is_some_and(|typed| !typed.is_empty() && typed.chars().all(|ch| !ch.is_control()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use ob_action::HUMAN_TOKEN_FILE;
+    use ob_gui_api::Modifiers;
+    use pretty_assertions::assert_eq;
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::test_obd::fake_obd;
+
+    const PROPOSALS: &str = r#"{"rows":[{"ws":"ws1","id":3,"rev":2,"file":"README.md","kind":"docs","why":"document it","diff":"@@ -1 +1 @@\n+b","status":"pending"}]}"#;
+    const OK: &str = r#"{"id":"act-1","status":"ok"}"#;
+
+    fn press(host: &mut ProposalsHost, steps: &[(&str, Option<&str>)]) -> Option<Job> {
+        steps
+            .iter()
+            .filter_map(|(name, text)| {
+                host.key(
+                    &Key {
+                        name: (*name).to_owned(),
+                        modifiers: Modifiers::NONE,
+                    },
+                    *text,
+                )
+                .1
+            })
+            .last()
+    }
+
+    fn host_in(dir: &Path, post: &'static str) -> (ProposalsHost, Arc<Mutex<Vec<Value>>>) {
+        let (daemon, posted) = fake_obd(dir, post, PROPOSALS);
+        std::fs::create_dir_all(dir.join(".overbridge")).expect("meta");
+        std::fs::write(dir.join(".overbridge").join(HUMAN_TOKEN_FILE), "s3cret\n").expect("token");
+        let mut host = ProposalsHost::new(dir.to_owned(), Some(daemon), false);
+        host.finish(host.reader().run());
+
+        (host, posted)
+    }
+
+    #[test]
+    fn a_confirmed_approval_is_posted_with_the_token_and_the_revision_shown() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-prop-host-{}", std::process::id()));
+        let (mut host, posted) = host_in(&dir, OK);
+
+        let job = press(
+            &mut host,
+            &[("enter", None), ("a", Some("a")), ("y", Some("y"))],
+        )
+        .expect("a confirmed decision is a job");
+        host.finish(job.run());
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(
+            sent.iter()
+                .map(|body| (
+                    body["action"].clone(),
+                    body["args"].clone(),
+                    body["humanToken"].clone()
+                ))
+                .collect::<Vec<_>>(),
+            vec![(
+                Value::from("proposal-decide"),
+                json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "approve"}),
+                Value::from("s3cret")
+            )]
+        );
+    }
+
+    #[test]
+    fn the_text_of_a_change_request_reaches_the_note_and_the_call() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-prop-host-note-{}", std::process::id()));
+        let (mut host, posted) = host_in(&dir, OK);
+
+        let job = press(
+            &mut host,
+            &[
+                ("enter", None),
+                ("c", Some("c")),
+                ("s", Some("s")),
+                ("1", Some("!")),
+                ("enter", None),
+            ],
+        )
+        .expect("the note is sent on enter");
+        host.finish(job.run());
+
+        let sent = posted.lock().expect("lock").clone();
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(
+            sent.first().map(|body| body["args"].clone()),
+            Some(json!({"workspace": "ws1", "id": 3, "rev": 2, "verdict": "change", "note": "s!"}))
+        );
+    }
+
+    #[test]
+    fn a_decision_obd_refuses_is_shown_under_the_list() {
+        let dir = PathBuf::from("/tmp").join(format!("obg-prop-host-no-{}", std::process::id()));
+        let (mut host, _posted) = host_in(
+            &dir,
+            r#"{"id":"act-1","status":"failed","error":"proposal is gone"}"#,
+        );
+
+        let job = press(
+            &mut host,
+            &[("enter", None), ("d", Some("d")), ("y", Some("y"))],
+        )
+        .expect("a job");
+        host.finish(job.run());
+
+        let shown = host.lines().last().map(ViewLine::text);
+        std::fs::remove_dir_all(&dir).unwrap_or_default();
+        assert_eq!(shown.as_deref(), Some("! proposal is gone"));
+    }
+}

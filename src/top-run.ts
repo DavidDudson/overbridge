@@ -3,14 +3,14 @@ import { timeoutMs } from "./timeouts";
 import { readFileSync } from "node:fs";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
-import { reportError } from "./engine-error";
 import { AppStatus, logPath, openBrowser, readRecord, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
+import { childError, type Finished, spawnAsync } from "./child";
+import { runAction } from "./lifecycle-actions";
 import { serverRefresh } from "./server-client";
 import { beginRemoval } from "./remove";
-import { togglePane } from "./panes";
-import { forwardApp, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
+import { forwardApp, forwardButtonRun, forwardPr, forwardReadyStack, type Outcome } from "./pane-actions";
 import { slugOfDir } from "./repo-slug";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type PrInfo, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
 import { TOP_ROWS } from "./pane-widths";
@@ -87,11 +87,6 @@ function cursorAfter(key: string, cursor: number, count: number): number | undef
   return undefined;
 }
 
-/** Runs a button's `run` command detached, with its env on top of ours. */
-function runDetached(command: string, dir: string, env: Record<string, string>): void {
-  Bun.spawn({ cmd: ["sh", "-c", command], cwd: dir, env: { ...process.env, ...env }, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
-}
-
 /** Starts `cmd` detached, through its alternative when only that is installed. */
 function spawnDetached(cmd: string[]): void {
   const head = cmd[0]!;
@@ -116,6 +111,7 @@ class TopSession {
   readonly mergeArmed = new Map<number, number>();
   /** Set when a press started a PR action, so `act` leaves the redraw to the answer. */
   holdsReload = false;
+  private panePressing = false;
   readonly mux = defaultMux();
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   readonly ownPaneId: string | undefined;
@@ -140,14 +136,7 @@ class TopSession {
 
     return {
       open: openBrowser,
-      run: (command, dir, env) => {
-        try {
-          runDetached(command, dir, env);
-        } catch (e) {
-          reportError("panes", e, { what: "run button command" });
-          this.note = errorMessage(e);
-        }
-      },
+      run: (button) => void forwardButtonRun(ws, button.repo, button.spec.id).then((done) => this.finish(done, false)),
       spawn: (cmd) => {
         try {
           spawnDetached(cmd);
@@ -168,17 +157,14 @@ class TopSession {
         });
       },
       stop: (app: TopApp) => void forwardApp("stop", ws, app.repo, app.spec.id).then((done) => this.finish(done, false)),
-      pane: (pane) => (this.panel ? this.panel.pane(pane) : togglePane(ws, pane)),
+      pane: (pane) => (this.panel ? this.panel.pane(pane) : this.pressPane(pane)),
       back: () => {
         this.leave(PanelExit.Back);
 
         return undefined;
       },
       ready: (pr, ready) => {
-        // the daemon has no action that turns a PR back to draft
-        if (!ready) return "back to draft is not available from the panel yet";
-
-        return this.actOnPr("ready", pr);
+        return this.actOnPr(ready ? "ready" : "draft", pr);
       },
       merge: (pr) => this.pressMerge(pr),
       cleanup: () => {
@@ -188,6 +174,28 @@ class TopSession {
         return press.confirmed ? (beginRemoval(ws) ?? `removing ${ws}…`) : `press Cleanup again within ${CLEANUP_ARM_MS / 1000}s to wipe ${ws}`;
       },
     };
+  }
+
+  /** Ask the daemon to press the pane button; the message row shows a refusal, and the multiplexer shows the pane. */
+  private pressPane(pane: PaneKind): string | undefined {
+    // a second press while one is in flight would read the same panes and open or close twice
+    if (this.panePressing) return undefined;
+    this.panePressing = true;
+    const ws = this.ws;
+    const local = () => spawnAsync([...selfCommand(), "layout", "pane", ws, pane]);
+
+    void runAction("layout-pane", { workspace: ws, pane }, local)
+      .catch((cause: unknown): Finished => ({ code: -1, stderr: `could not press ${pane}: ${errorMessage(cause)}` }))
+      .then((done) => {
+        this.panePressing = false;
+
+        if (done.code !== 0 && !this.hasLeft) {
+          this.note = childError(`layout pane ${pane}`, done);
+          this.draw();
+        }
+      });
+
+    return undefined;
   }
 
   private pressMerge(pr: Parameters<ActDeps["merge"]>[0]) {
@@ -203,17 +211,17 @@ class TopSession {
   }
 
   /** Ask the daemon to act on the PR; the message row shows the answer, and the refetch that follows corrects the optimistic paint. */
-  private actOnPr(verb: "ready" | "merge", pr: PrInfo): string {
+  private actOnPr(verb: "ready" | "draft" | "merge", pr: PrInfo): string {
     const slug = slugOfDir(pr.dir);
 
     if (!slug) return `PR #${pr.number}: no repo to act on`;
 
-    this.showNow(verb === "ready" ? { kind: "ready", pr, ready: true } : { kind: "merge", pr });
+    this.showNow(verb === "merge" ? { kind: "merge", pr } : { kind: "ready", pr, ready: verb === "ready" });
     const done = verb === "ready" && pr.stack.length > 1 ? forwardReadyStack(slug, pr.stack, pr) : forwardPr(verb, `${slug}#${pr.number}`, pr.head);
     void done.then((outcome) => this.finish(outcome, true));
     this.holdsReload = true;
 
-    return verb === "ready" ? `marking PR #${pr.number} ready…` : `merging PR #${pr.number}…`;
+    return verb === "ready" ? `marking PR #${pr.number} ready…` : verb === "draft" ? `moving PR #${pr.number} back to draft…` : `merging PR #${pr.number}…`;
   }
 
   /** An action ended: show what it said, and read the state it changed (a PR action is never answered from the cache). */

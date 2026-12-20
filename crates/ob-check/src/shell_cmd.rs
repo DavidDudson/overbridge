@@ -1,7 +1,8 @@
-//! `ob shell`: run a command in a repo's dev shell (`shell` in `src/commands.ts`).
+//! `ob shell`: run a command in a repo's dev shell.
 //!
 //! The location, the repo's config and the dev-shell invocation are the ones `check` uses; the command then runs at once, with the
-//! caller's stdin, stdout and stderr, and its exit code is ours. A command that cannot start is TypeScript's, since nothing ran.
+//! caller's stdin, stdout and stderr, and its exit code is ours. A command that cannot start, or a state or config this build cannot
+//! read, fails with `overbridge: <message>` and exit 1: there is no TypeScript `shell` to hand it to.
 
 use std::io::Write as _;
 use std::process::Command;
@@ -80,7 +81,16 @@ pub fn run_explore_shell(env: &Env, repo: &str, log: &mut dyn FnMut(&str)) -> Ex
 }
 
 /// Run `overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...`; `args` are the words after `shell`.
-pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit {
+pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> i32 {
+    match shell_exit(env, args, log) {
+        Exit::Code(code) => code,
+        Exit::Fallback => 1,
+    }
+}
+
+const UNREADABLE: &str = "the workspace state or the repo's config could not be read";
+
+fn shell_exit(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit {
     let parsed = match args::parse_shell(args) {
         Parse::Run(parsed) => *parsed,
         Parse::Mode(_) => return refused(log, args::SHELL_USAGE),
@@ -89,7 +99,7 @@ pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit 
     let target = args::locate(env, &parsed).and_then(|located| args::load(env, &located));
     let target = match target {
         Ok(found) => found,
-        Err(Stop::Fallback) => return Exit::Fallback,
+        Err(Stop::Fallback) => return refused(log, UNREADABLE),
         Err(Stop::Refuse(message)) => return refused(log, &message),
     };
     let invoked = shell::invocation(
@@ -108,11 +118,11 @@ pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit 
     );
     let invocation = match invoked {
         Ok(found) => found,
-        Err(Stop::Fallback) => return Exit::Fallback,
+        Err(Stop::Fallback) => return refused(log, UNREADABLE),
         Err(Stop::Refuse(message)) => return refused(log, &message),
     };
     let Some((program, rest)) = invocation.cmd.split_first() else {
-        return Exit::Fallback;
+        return refused(log, args::SHELL_USAGE);
     };
     let status = Command::new(program)
         .args(rest)
@@ -120,6 +130,9 @@ pub fn run_shell(env: &Env, args: &[String], log: &mut dyn FnMut(&str)) -> Exit 
         .envs(invocation.env.iter().map(|(name, value)| (name, value)))
         .status();
 
-    // TypeScript's `exitCode ?? 1`: a command killed by a signal has no code
-    status.map_or(Exit::Fallback, |done| Exit::Code(done.code().unwrap_or(1)))
+    match status {
+        // a command killed by a signal has no code
+        Ok(done) => Exit::Code(done.code().unwrap_or(1)),
+        Err(error) => refused(log, &format!("cannot run {program}: {error}")),
+    }
 }

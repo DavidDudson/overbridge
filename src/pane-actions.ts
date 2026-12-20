@@ -61,12 +61,14 @@ const prsAct = (verb: string, ref: string, head?: string): string[] => ["prs", "
 
 const HEX = /^[0-9a-f]{1,64}$/i;
 
-/** Turn a PR ready for review, or merge it (a person's press, so it carries the human token). */
-export function forwardPr(verb: "ready" | "merge", ref: string, head: string | undefined, deps: ForwardDeps = {}): Promise<Outcome> {
+const PR_ACTION = { ready: "pr-ready", draft: "pr-draft", merge: "pr-merge" } as const;
+
+/** Turn a PR ready for review or back to draft, or merge it (a person's press, so it carries the human token). */
+export function forwardPr(verb: "ready" | "draft" | "merge", ref: string, head: string | undefined, deps: ForwardDeps = {}): Promise<Outcome> {
   if (head && !HEX.test(head)) return Promise.resolve({ ok: false, message: `${ref}: the head is not a commit hash, not acting` });
   const args = { ref, ...(head ? { head } : {}) };
 
-  return forward(verb === "ready" ? "pr-ready" : "pr-merge", args, prsAct(verb, ref, head), { ...deps, human: verb === "merge" });
+  return forward(PR_ACTION[verb], args, prsAct(verb, ref, head), { ...deps, human: verb === "merge" });
 }
 
 /** Turn every layer of a stack ready, bottom first, stopping at the first that fails. `head` is the commit the person saw on `own`. */
@@ -79,6 +81,10 @@ export async function forwardReadyStack(slug: string, numbers: readonly number[]
 
   return { ok: true, message: `${numbers.length} PRs ready for review` };
 }
+
+/** Run one configured button's command: the daemon finds it in the repo config by id, so no shell text crosses the socket. */
+export const forwardButtonRun = (ws: string, repo: string, id: string, deps: ForwardDeps = {}): Promise<Outcome> =>
+  forward("button-run", { workspace: ws, repo, id }, ["top", "run", id, "--ws", ws, "--repo", repo], { ...deps, human: true });
 
 /** Pause or resume the watch of one PR. */
 export const forwardWatchToggle = (ref: string, deps: ForwardDeps = {}): Promise<Outcome> => forward("watch-toggle", { ref }, ["watch", "toggle", ref], deps);

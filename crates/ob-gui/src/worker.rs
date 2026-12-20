@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use ob_feed::link::{Backoff, Settings as Stream, follow};
 use ob_feed::{Feed, Update};
+use ob_gui_chat::ChatSection;
 use ob_gui_views::{Fetch as _, FetchError, GuiViewsSection, Request, ViewKey, std_duration};
 use ob_section::Section as _;
 
@@ -79,6 +80,8 @@ fn watched(ws: Option<&str>) -> Vec<ViewKey> {
     let mut keys = views(ws);
     if ws.is_none() {
         keys.push(ViewKey::Requests);
+        keys.push(ViewKey::Proposals);
+        keys.push(ViewKey::Review);
     }
 
     keys
@@ -280,6 +283,19 @@ pub(crate) fn load_section(sock: &Path) -> GuiViewsSection {
         .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
         .and_then(|value| GuiViewsSection::load(&serde_json::json!({ "gui-views": value })).ok())
         .unwrap_or(defaults)
+}
+
+/// The `gui-chat` section as the server serves it; the defaults (chat off) when it cannot be read.
+pub(crate) fn load_chat(sock: &Path) -> ChatSection {
+    Daemon::new(
+        sock.to_path_buf(),
+        std_duration(GuiViewsSection::default().request_timeout),
+    )
+    .get("/view/config/gui-chat")
+    .ok()
+    .and_then(|body| serde_json::from_str::<serde_json::Value>(&body).ok())
+    .and_then(|value| ChatSection::load(&serde_json::json!({ "gui-chat": value })).ok())
+    .unwrap_or_default()
 }
 
 /// Starts the threads for the pane of `ws`, or for the workspace list when `ws` is none; none when `settings` names no socket.

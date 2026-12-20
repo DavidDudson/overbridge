@@ -246,6 +246,7 @@ Session (tmux)
   overbridge up [--fresh]                       attach/launch session: the orchestration tabs (@root: Claude in
                                         the root, guarded to coordinate only), then one tab per workspace
   overbridge layout                             print the generated layout (a tmux script)
+  overbridge layout pane <ws> <claude|terminal|diff>  press a tab's pane button: focus claude, toggle the terminal, the diff overlay
   overbridge claude <name|@tab> [-- args]       run Claude bound to a workspace, or an orchestration tab's Claude
 
 Claude Code mods (every workspace Claude loads each one; mods-dir in config.yml, default mods in $CLAUDE_CONFIG_DIR
@@ -342,15 +343,26 @@ async function runPrs({ rest, sub }: Ctx): Promise<number> {
 }
 
 async function runTop({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
+  const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const }, repo: { type: "string" as const } });
 
   if (positionals[0] === "press") return await viaOb("top", rest);
   else if (positionals[0] === "sweep") return await viaOb("top", rest, SWEEP_MS);
+  else if (positionals[0] === "run") return await runTopButton(positionals[1], values.ws, values.repo);
   else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
-  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
+  else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep|run <id> --repo name] [--ws name] [--force]");
   else await topPanel(values.ws);
 
   return 0;
+}
+
+async function runTopButton(id: string | undefined, wsOpt: string | undefined, repo: string | undefined): Promise<number> {
+  if (!id || !repo) throw new OverbridgeError("usage: overbridge top run <id> --repo <name> [--ws name]");
+  const { runCustomButton } = await import("./top-button-run");
+  const done = await runCustomButton(cmd.requireWs(wsOpt), repo, id);
+
+  (done.code === 0 ? console.log : console.error)(done.message);
+
+  return done.code;
 }
 
 async function runLocalReviewPane(): Promise<number> {
@@ -380,24 +392,6 @@ async function runWatch({ rest }: Ctx): Promise<number> {
   // a bare `watch` lists, which ob serves
   if (!rest.length) return await viaOb("watch", ["ls"]);
   await (await import("./watch-cmd")).watchCommand(rest);
-
-  return 0;
-}
-
-async function runShell({ rest, ws }: Ctx): Promise<number> {
-  // everything after `--` belongs to the child: never parse its flags
-  const cut = rest.indexOf("--");
-  const mine = cut < 0 ? rest : rest.slice(0, cut);
-  const { values, positionals } = opts(mine, { ...ws, dir: { type: "string" } });
-
-  if (positionals.length !== 1 || cut < 0 || cut === rest.length - 1)
-    throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...");
-
-  if (values.dir !== undefined) {
-    cmd.enterDir(values.ws, positionals[0], values.dir);
-  }
-
-  cmd.shell(positionals[0]!, rest.slice(cut + 1), values.ws);
 
   return 0;
 }
@@ -543,7 +537,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["local-review-pane", runLocalReviewPane],
   ["watch", runWatch],
-  ["shell", runShell],
   ["check", runCheck],
 ]);
 

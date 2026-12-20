@@ -10,6 +10,7 @@ mod config;
 mod fetch;
 mod key;
 mod lines;
+mod proposals_pane;
 mod prs;
 mod requests;
 mod requests_pane;
@@ -22,11 +23,15 @@ mod turns;
 mod turns_pane;
 mod worklist;
 
-pub use call::{ActionCall, Verdict, proposal_decide_call, send_call};
+pub use call::{
+    ActionCall, Verdict, button_press_call, icebox_call, kill_call, proposal_decide_call,
+    review_approve_call, send_call, thaw_call, thaw_prompt_call,
+};
 pub use config::{GuiViewsSection, std_duration};
 pub use fetch::{Fetch, FetchError, LoadError, load};
 pub use key::{PrKind, ViewKey};
 pub use lines::{Span, ViewLine};
+pub use proposals_pane::ProposalsPane;
 pub use prs::{Layer, Section, Stage, sections, stacks, stage_of, start_workspace};
 pub use requests::{
     Choice, Command, Detail, Inbox, Refusal, RequestLine, detail, lines as request_lines,

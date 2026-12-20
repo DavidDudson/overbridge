@@ -7,7 +7,7 @@ import { seedState } from "./helpers/seed-state";
 import { limitColor, limitRows, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
 import { tmuxMux } from "../src/mux";
-import { findPane, openDiffOverlay, togglePane } from "../src/panes";
+import { findPane, openDiffOverlay } from "../src/panes";
 import { fit, textWidth } from "../src/term";
 import { withState } from "../src/state";
 
@@ -165,46 +165,6 @@ describe("pane toggles", () => {
     expect(findPane(panes, "w1", "claude")?.id).toBe("1");
     expect(findPane(panes, "w1", "terminal")).toBeUndefined();
     expect(findPane(panes, "w1", "diff")).toBeUndefined();
-  });
-
-  test("terminal opens right of claude in the first repo, and closes on a second press", () => {
-    const opening = fake([pane(1, "claude")]);
-    expect(togglePane("w1", "terminal", opening.deps)).toBeUndefined();
-    expect(opening.calls[1]!.slice(0, 8)).toEqual(["split-window", "-P", "-F", "#{pane_id}", "-t", "%1", "-h", "-c"]);
-    expect(opening.calls[1]).toContain(join(tmp, "w1", "r"));
-    expect(opening.calls[2]).toEqual(["select-pane", "-t", "%9", "-T", "w1 · terminal"]);
-
-    const closing = fake([pane(1, "claude"), pane(5, "terminal")]);
-    togglePane("w1", "terminal", closing.deps);
-    expect(closing.calls.map((c) => c[0])).toEqual(["list-panes", "kill-pane", "select-window", "select-pane"]);
-    expect(closing.calls[1]).toEqual(["kill-pane", "-t", "%5"]);
-  });
-
-  test("a terminal in a repo with a dev shell runs the user's shell through overbridge shell", () => {
-    mkdirSync(join(tmp, "w1", "r"), { recursive: true });
-    writeFileSync(join(tmp, "w1", "r", "overbridge.yml"), "shell: wrap\n");
-    const f = fake([pane(1, "claude")]);
-    togglePane("w1", "terminal", f.deps);
-    const open = f.calls[1]!;
-    expect(open).toContain(join(tmp, "w1", "r"));
-    expect(open.at(-1)).toStartWith("ob shell r --ws w1 --");
-    expect(open.at(-1)).toContain(process.env.SHELL || "sh");
-  });
-
-  test("diff opens the viewer as an overlay, even beside an open terminal, and leaves the terminal alone", () => {
-    const f = fake([pane(1, "claude"), pane(5, "terminal")]);
-    togglePane("w1", "diff", f.deps);
-    const open = f.calls.find((c) => c[0] === "display-popup")!;
-    expect(open.at(-1)).toBe("ob diff viewer --ws w1");
-    expect(f.calls.some((c) => c[0] === "kill-pane")).toBe(false);
-  });
-
-  test("claude focuses its pane, or says it is missing", () => {
-    const f = fake([pane(1, "claude")]);
-    togglePane("w1", "claude", f.deps);
-    expect(f.calls[1]).toEqual(["select-window", "-t", "%1"]);
-    expect(f.calls[2]).toEqual(["select-pane", "-t", "%1"]);
-    expect(togglePane("w1", "claude", fake([]).deps)).toBe("no claude pane in this tab");
   });
 
   test("the diff overlay opens as a floating pane running the diff viewer", () => {

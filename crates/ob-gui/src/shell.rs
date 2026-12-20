@@ -10,17 +10,22 @@ use gpui::{
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_browser::{Backing, SlotAction};
 use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
+use ob_gui_chat::ChatSection;
 use ob_gui_diff_gpui::Effect;
 use ob_gui_views::{GuiViewsSection, TopView, std_duration};
 use ob_terminal_gpui::{PaneKind, session_id};
 
+use crate::actions::Actions;
+use crate::composer_host::{ComposerHost, Send};
 use crate::controller::{Controller, Outcome};
 use crate::daemon::Daemon;
 use crate::diffs::{Diffs, Loaded, Loader};
 use crate::frame_stats::FrameStats;
 use crate::lines_view;
 use crate::options::Options;
+use crate::proposals_host::{self, ProposalsHost};
 use crate::requests_host::{Job, RequestsHost};
+use crate::review_host::{self, ReviewHost};
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
 use crate::top_view;
@@ -32,9 +37,6 @@ const PALETTE_WIDTH: f32 = 520.0;
 const PALETTE_TOP: f32 = 60.0;
 const PALETTE_ROWS: usize = 8;
 const PALETTE_PAD: f32 = 8.0;
-const LIST_WIDTH: f32 = 360.0;
-/// How tall the top pane is above the terminal pane.
-const TOP_HEIGHT: f32 = 300.0;
 /// How long a bench run lets the window settle before its idle hold starts; `tools/gui-bench.ts` samples from the same moment.
 const SETTLE: Duration = Duration::from_secs(3);
 /// How long a bench run waits after the hold before it prints, so the sampler's last reading finds the process alive.
@@ -106,12 +108,28 @@ pub(crate) struct Launch {
 }
 
 /// The root view of the window.
+/// What the shell draws over the focused tab's pane.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Overlay {
+    None,
+    Requests,
+    Proposals,
+    Review,
+    Composer,
+}
+
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
     theme: Theme,
     controller: Controller,
     settings: Settings,
+    /// The `gui-views` section as the server served it at start.
+    section: GuiViewsSection,
+    /// Where actions the list keys ask for are posted.
+    actions: Actions,
+    /// A line under the workspace list: a prompt for the next key, or why an action failed.
+    notice: Option<String>,
     focus: FocusHandle,
     reported: bool,
     stats: FrameStats,
@@ -129,7 +147,17 @@ pub(crate) struct Shell {
     diffs: Diffs,
     /// The requests pane, drawn over the tab while it is open.
     requests: RequestsHost,
-    requests_open: bool,
+    /// The proposals pane, drawn over the tab while it is open.
+    proposals: ProposalsHost,
+    /// The local-review pane, drawn over the tab while it is open.
+    review: ReviewHost,
+    overlay: Overlay,
+    /// The chat section: the composer exists only when it is enabled.
+    chat: ChatSection,
+    /// What a composer needs to post, and the composer of each workspace that has opened one.
+    root: std::path::PathBuf,
+    daemon: Option<Daemon>,
+    composers: HashMap<String, ComposerHost>,
     /// Workspaces whose tab shows the diff pane.
     diff_open: HashSet<String>,
     /// Workspaces whose editor was opened from the diff: the diff comes back, reloaded, when it exits.
@@ -153,8 +181,12 @@ impl Shell {
     ) -> Self {
         let root = root_from(|name| std::env::var(name).ok());
         let mut terminals = Terminals::new(root.clone());
+        let section = launch
+            .settings
+            .sock
+            .as_ref()
+            .map_or_else(GuiViewsSection::default, |sock| worker::load_section(sock));
         if let Some(sock) = launch.settings.sock.as_ref() {
-            let section = worker::load_section(sock);
             terminals.attach_agents(
                 section
                     .agent_attach
@@ -167,7 +199,15 @@ impl Shell {
                 std_duration(GuiViewsSection::default().request_timeout),
             )
         });
+        let (root_for_actions, actions_daemon) = (root.clone(), daemon.clone());
         let requests = RequestsHost::new(root.clone(), daemon.clone(), under_agent());
+        let proposals = ProposalsHost::new(root.clone(), daemon.clone(), under_agent());
+        let review = ReviewHost::new(root.clone(), daemon.clone());
+        let chat = launch
+            .settings
+            .sock
+            .as_deref()
+            .map_or_else(ChatSection::default, worker::load_chat);
         let list = worker::start(None, &launch.settings).map(|link| {
             let listening = listen(link.events.clone(), cx);
             (link, listening)
@@ -175,9 +215,15 @@ impl Shell {
         Self {
             _list: list,
             started: launch.started,
-            diffs: Diffs::new(root, launch.theme.clone(), daemon),
             requests,
-            requests_open: false,
+            proposals,
+            review,
+            overlay: Overlay::None,
+            chat,
+            composers: HashMap::new(),
+            diffs: Diffs::new(root.clone(), launch.theme.clone(), daemon.clone()),
+            root,
+            daemon,
             diff_open: HashSet::new(),
             diff_return: HashSet::new(),
             edit_request: None,
@@ -188,6 +234,9 @@ impl Shell {
             theme: launch.theme,
             controller,
             settings: launch.settings,
+            section,
+            actions: Actions::new(root_for_actions, actions_daemon),
+            notice: None,
             focus,
             reported: false,
             stats: FrameStats::default(),
@@ -514,13 +563,202 @@ impl Shell {
 
     /// Alt-R: the requests pane over the tab, or back to the tab. Opening reads the requests.
     fn toggle_requests(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.requests_open = !self.requests_open;
-        if self.requests_open {
+        self.overlay = if self.overlay == Overlay::Requests {
+            Overlay::None
+        } else {
+            Overlay::Requests
+        };
+        if self.overlay == Overlay::Requests {
             window.focus(&self.focus, cx);
             Self::run_job(self.requests.reader(), cx);
         } else {
             self.focus_tab(window, cx);
         }
+    }
+
+    /// Shows or hides the pane `overlay` names over the tab.
+    fn toggle_overlay(
+        &mut self,
+        overlay: Overlay,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match overlay {
+            Overlay::Composer => self.toggle_composer(window, cx),
+            Overlay::Review => self.toggle_review(window, cx),
+            Overlay::Proposals => self.toggle_proposals(window, cx),
+            Overlay::Requests => self.toggle_requests(window, cx),
+            Overlay::None => {}
+        }
+    }
+
+    /// Hands what a review job came to to the pane and runs the jobs it queued because of it.
+    fn finish_review(&mut self, done: review_host::Done, cx: &mut Context<'_, Self>) {
+        for next in self.review.finish(done) {
+            Self::run_review_job(next, cx);
+        }
+        cx.notify();
+    }
+
+    /// Alt-L: the local-review pane over the tab, or back to the tab. Opening reads the list.
+    fn toggle_review(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.overlay = if self.overlay == Overlay::Review {
+            Overlay::None
+        } else {
+            Overlay::Review
+        };
+        if self.overlay == Overlay::Review {
+            window.focus(&self.focus, cx);
+            Self::run_review_job(self.review.reader(), cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Runs one effect of the review pane on a background thread, then hands it what came of it and runs what it asks next.
+    fn run_review_job(job: review_host::Job, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            this.update(cx, |shell, cx| shell.finish_review(done, cx))
+                .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Gives `key` to the review pane while it is open; true when the pane used it.
+    fn review_key(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let (outcome, jobs) = self.review.key(key, text);
+        for job in jobs {
+            Self::run_review_job(job, cx);
+        }
+        if outcome == KeyOutcome::Ignored && key.name == "q" {
+            self.toggle_review(window, cx);
+            return true;
+        }
+
+        outcome == KeyOutcome::Consumed
+    }
+
+    /// Alt-P: the proposals pane over the tab, or back to the tab. Opening reads the proposals.
+    fn toggle_proposals(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.overlay = if self.overlay == Overlay::Proposals {
+            Overlay::None
+        } else {
+            Overlay::Proposals
+        };
+        if self.overlay == Overlay::Proposals {
+            window.focus(&self.focus, cx);
+            Self::run_proposals_job(self.proposals.reader(), cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Runs a decision or read of the proposals on a background thread, then shows what it came to.
+    fn run_proposals_job(job: proposals_host::Job, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            let done = cx
+                .background_executor()
+                .spawn(async move { job.run() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.proposals.finish(done);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Gives `key` to the proposals pane while it is open; true when the pane used it.
+    fn proposals_key(
+        &mut self,
+        key: &Key,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let (outcome, job) = self.proposals.key(key, text);
+        if let Some(job) = job {
+            Self::run_proposals_job(job, cx);
+        }
+        if outcome == KeyOutcome::Ignored && key.name == "q" {
+            self.toggle_proposals(window, cx);
+            return true;
+        }
+
+        outcome == KeyOutcome::Consumed
+    }
+
+    /// Alt-I: the composer of the focused workspace over its tab, or back to the tab; nothing while the chat is off.
+    fn toggle_composer(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        if !self.chat.enabled {
+            return;
+        }
+        self.overlay = if self.overlay == Overlay::Composer {
+            Overlay::None
+        } else {
+            Overlay::Composer
+        };
+        if self.overlay == Overlay::Composer {
+            self.composers.entry(ws.clone()).or_insert_with(|| {
+                ComposerHost::new(&self.chat, &ws, self.root.clone(), self.daemon.clone())
+            });
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Posts a message on a background thread, then shows why obd refused it, if it did.
+    fn run_send(ws: String, send: Send, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            let note = cx
+                .background_executor()
+                .spawn(async move { send.run() })
+                .await;
+            this.update(cx, |shell, cx| {
+                shell.finish_send(&ws, note);
+                cx.notify();
+            })
+            .unwrap_or_default();
+        })
+        .detach();
+    }
+
+    /// Shows why obd refused the last message of `ws`.
+    fn finish_send(&mut self, ws: &str, note: Option<String>) {
+        if let Some(host) = self.composers.get_mut(ws) {
+            host.finish(note);
+        }
+    }
+
+    /// Gives a key to the open composer; true when it used it.
+    fn composer_key(&mut self, key: &Key, text: Option<&str>, cx: &Context<'_, Self>) -> bool {
+        let Some(ws) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return false;
+        };
+        let Some(host) = self.composers.get_mut(&ws) else {
+            return false;
+        };
+        let (outcome, sends) = host.key(key, text);
+        for send in sends {
+            Self::run_send(ws.clone(), send, cx);
+        }
+
+        outcome == KeyOutcome::Consumed
     }
 
     /// Runs a decision or read of the requests on a background thread, then shows what it came to.
@@ -555,6 +793,18 @@ impl Shell {
 
     /// A read or note from the pane's threads: redraw only when it changed something.
     fn on_event(&mut self, event: Event, cx: &mut Context<'_, Self>) {
+        if let Event::Read(ViewKey::Review, body) = event {
+            if self.review.apply(body) {
+                cx.notify();
+            }
+            return;
+        }
+        if let Event::Read(ViewKey::Proposals, body) = event {
+            if self.proposals.apply(body) {
+                cx.notify();
+            }
+            return;
+        }
         if let Event::Read(ViewKey::Requests, body) = event {
             if self.requests.apply(body) {
                 cx.notify();
@@ -602,7 +852,21 @@ impl Shell {
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
-        if self.requests_open {
+        if self.overlay == Overlay::Composer
+            && let Some(host) = self.composers.get_mut(&workspace)
+        {
+            let rows = host.lines();
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
+        if self.overlay == Overlay::Review {
+            let rows = self.review.lines();
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
+        if self.overlay == Overlay::Proposals {
+            let rows = self.proposals.lines();
+            return Some(lines_view::lines(&rows, &self.theme).into_any_element());
+        }
+        if self.overlay == Overlay::Requests {
             let rows = self.requests.lines();
             return Some(lines_view::lines(&rows, &self.theme).into_any_element());
         }
@@ -648,8 +912,8 @@ impl Shell {
             window.focus(&self.focus, cx);
         } else if is_toggle_top(event) {
             self.toggle_top(window, cx);
-        } else if is_toggle_requests(event) {
-            self.toggle_requests(window, cx);
+        } else if let Some(overlay) = overlay_chord(event) {
+            self.toggle_overlay(overlay, window, cx);
         } else if is_toggle_diff(event) {
             self.toggle_diff(window, cx);
         } else if is_toggle_shell(event) {
@@ -689,24 +953,69 @@ impl Shell {
         true
     }
 
+    /// Does what a key press asked of the window.
+    fn carry_out(&mut self, outcome: Outcome, cx: &Context<'_, Self>) {
+        match outcome {
+            Outcome::Idle => {}
+            Outcome::Quit => cx.quit(),
+            Outcome::Slot(action) => {
+                let shown = match action {
+                    SlotAction::ShowDiff => "diff",
+                    SlotAction::ShowBrowser(Backing::Window) => "browser window",
+                    SlotAction::ShowBrowser(Backing::Screencast) => "browser screencast",
+                };
+                writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
+            }
+            Outcome::Press(button) => self.press_button(&button),
+            Outcome::Act(call) => self.notice = self.actions.post(&call).err(),
+            Outcome::Notice(message) => self.notice = Some(message),
+        }
+    }
+
+    /// The leader chord and the button key after it, taken before any pane so a focused terminal never sees them; true
+    /// when the key was part of the chord.
+    fn on_leader(&mut self, event: &KeyDownEvent, cx: &Context<'_, Self>) -> bool {
+        if self.overlay != Overlay::None || self.controller.palette().is_some() {
+            return false;
+        }
+        let key = key_of(&event.keystroke);
+        let Some(outcome) = self.controller.leader_press(&key) else {
+            return false;
+        };
+        self.notice = None;
+        self.carry_out(outcome, cx);
+
+        true
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.focus.is_focused(window) {
             return;
         }
         let keystroke = &event.keystroke;
-        let modifiers = [
-            (keystroke.modifiers.control, Modifiers::CTRL),
-            (keystroke.modifiers.shift, Modifiers::SHIFT),
-            (keystroke.modifiers.alt, Modifiers::ALT),
-        ]
-        .into_iter()
-        .filter(|(held, _)| *held)
-        .fold(Modifiers::NONE, |all, (_, modifier)| all.with(modifier));
-        let key = Key {
-            name: keystroke.key.clone(),
-            modifiers,
-        };
-        if self.requests_open
+        let key = key_of(keystroke);
+        if self.overlay == Overlay::Composer
+            && self.controller.palette().is_none()
+            && self.composer_key(&key, keystroke.key_char.as_deref(), cx)
+        {
+            cx.notify();
+            return;
+        }
+        if self.overlay == Overlay::Review
+            && self.controller.palette().is_none()
+            && self.review_key(&key, keystroke.key_char.as_deref(), window, cx)
+        {
+            cx.notify();
+            return;
+        }
+        if self.overlay == Overlay::Proposals
+            && self.controller.palette().is_none()
+            && self.proposals_key(&key, keystroke.key_char.as_deref(), window, cx)
+        {
+            cx.notify();
+            return;
+        }
+        if self.overlay == Overlay::Requests
             && self.controller.palette().is_none()
             && self.requests_key(&key, window, cx)
         {
@@ -724,19 +1033,9 @@ impl Shell {
             cx.notify();
             return;
         }
-        match self.controller.press(&key, keystroke.key_char.as_deref()) {
-            Outcome::Idle => {}
-            Outcome::Quit => cx.quit(),
-            Outcome::Slot(action) => {
-                let shown = match action {
-                    SlotAction::ShowDiff => "diff",
-                    SlotAction::ShowBrowser(Backing::Window) => "browser window",
-                    SlotAction::ShowBrowser(Backing::Screencast) => "browser screencast",
-                };
-                writeln!(std::io::stderr(), "ob-gui: slot shows {shown}").unwrap_or_default();
-            }
-            Outcome::Press(button) => self.press_button(&button),
-        }
+        self.notice = None;
+        let outcome = self.controller.press(&key, keystroke.key_char.as_deref());
+        self.carry_out(outcome, cx);
         self.sync_top(cx);
         if self.controller.workspaces().focused().is_some()
             && !self.top_focused
@@ -849,7 +1148,10 @@ impl Shell {
             .flex()
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.on_pane_chord(event, window, cx) || this.on_tab_chord(event, window, cx) {
+                if this.on_leader(event, cx)
+                    || this.on_pane_chord(event, window, cx)
+                    || this.on_tab_chord(event, window, cx)
+                {
                     cx.stop_propagation();
                     cx.notify();
                 }
@@ -861,13 +1163,27 @@ impl Shell {
             .text_color(rgb(self.theme.color(Token::Foreground).hex()))
             .child(
                 div()
-                    .w(px(LIST_WIDTH))
+                    .w(px(f32::from(self.section.list_width)))
                     .h_full()
+                    .flex()
+                    .flex_col()
                     .flex_none()
-                    .child(workspace_list::list(
-                        self.controller.workspaces(),
-                        &self.theme,
-                    )),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_hidden()
+                            .child(workspace_list::list(
+                                self.controller.workspaces(),
+                                &self.theme,
+                            )),
+                    )
+                    .children(self.notice.as_ref().map(|message| {
+                        div()
+                            .px(px(PALETTE_PAD))
+                            .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                            .child(message.clone())
+                    })),
             )
             .child(
                 div()
@@ -877,7 +1193,7 @@ impl Shell {
                     .flex_col()
                     .children(top.map(|element| {
                         div()
-                            .h(px(TOP_HEIGHT))
+                            .h(px(f32::from(self.section.top_height)))
                             .flex_none()
                             .overflow_hidden()
                             .border_b_1()
@@ -891,6 +1207,23 @@ impl Shell {
     }
 }
 
+/// The key a keystroke names, with the modifiers held.
+fn key_of(keystroke: &gpui::Keystroke) -> Key {
+    let modifiers = [
+        (keystroke.modifiers.control, Modifiers::CTRL),
+        (keystroke.modifiers.shift, Modifiers::SHIFT),
+        (keystroke.modifiers.alt, Modifiers::ALT),
+    ]
+    .into_iter()
+    .filter(|(held, _)| *held)
+    .fold(Modifiers::NONE, |all, (_, modifier)| all.with(modifier));
+
+    Key {
+        name: keystroke.key.clone(),
+        modifiers,
+    }
+}
+
 /// Alt-Escape takes the keyboard back from a terminal pane to the workspace list.
 fn is_leave(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "escape"
@@ -901,9 +1234,20 @@ fn is_toggle_top(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "t"
 }
 
-/// Alt-R shows or hides the requests that wait on the user.
-fn is_toggle_requests(event: &KeyDownEvent) -> bool {
-    event.keystroke.modifiers.alt && event.keystroke.key == "r"
+/// The pane an Alt chord shows or hides over the tab: I the chat composer, L the work waiting for local review, P the
+/// proposals and R the requests that wait on the user.
+fn overlay_chord(event: &KeyDownEvent) -> Option<Overlay> {
+    if !event.keystroke.modifiers.alt {
+        return None;
+    }
+
+    match event.keystroke.key.as_str() {
+        "i" => Some(Overlay::Composer),
+        "l" => Some(Overlay::Review),
+        "p" => Some(Overlay::Proposals),
+        "r" => Some(Overlay::Requests),
+        _ => None,
+    }
 }
 
 /// Whether an agent runs this window: its decisions are the user's, so the pane refuses them.

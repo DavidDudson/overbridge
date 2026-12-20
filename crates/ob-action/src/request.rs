@@ -30,10 +30,14 @@ pub enum Action {
     AppStop,
     /// Press one of the top pane's buttons by its key.
     ButtonPress,
+    /// Run the `run` command of one configured button, found by its id in the repo config (a human decision: a button may deploy).
+    ButtonRun,
     /// Pause or resume the watch of a pull request.
     WatchToggle,
     /// Turn a draft pull request ready for review.
     PrReady,
+    /// Turn a pull request back to draft.
+    PrDraft,
     /// Merge a pull request at the head commit the person was shown (a human decision).
     PrMerge,
     /// Approve, deny or ask for a change to a proposal at the revision the person was shown (a human decision).
@@ -42,6 +46,8 @@ pub enum Action {
     CiRerun,
     /// Choose the layout every sidebar draws, or clear the choice.
     LayoutChoose,
+    /// Press the claude, terminal or diff button of a workspace's tab.
+    LayoutPane,
     /// Stage, unstage or revert one hunk of a workspace repo's diff.
     DiffPatch,
     /// Hide a workspace's local-review mark from every frontend's review list until it is marked again (a human decision).
@@ -49,7 +55,7 @@ pub enum Action {
 }
 
 /// Every action, in the order `parse` looks for a name.
-const ALL: [Action; 20] = [
+const ALL: [Action; 23] = [
     Action::Start,
     Action::Rm,
     Action::Icebox,
@@ -62,12 +68,15 @@ const ALL: [Action; 20] = [
     Action::AppStart,
     Action::AppStop,
     Action::ButtonPress,
+    Action::ButtonRun,
     Action::WatchToggle,
     Action::PrReady,
+    Action::PrDraft,
     Action::PrMerge,
     Action::ProposalDecide,
     Action::CiRerun,
     Action::LayoutChoose,
+    Action::LayoutPane,
     Action::DiffPatch,
     Action::ReviewApprove,
 ];
@@ -95,12 +104,15 @@ impl Action {
             Self::AppStart => "app-start",
             Self::AppStop => "app-stop",
             Self::ButtonPress => "button-press",
+            Self::ButtonRun => "button-run",
             Self::WatchToggle => "watch-toggle",
             Self::PrReady => "pr-ready",
+            Self::PrDraft => "pr-draft",
             Self::PrMerge => "pr-merge",
             Self::ProposalDecide => "proposal-decide",
             Self::CiRerun => "ci-rerun",
             Self::LayoutChoose => "layout-choose",
+            Self::LayoutPane => "layout-pane",
             Self::DiffPatch => "diff-patch",
             Self::ReviewApprove => "review-approve",
         }
@@ -116,6 +128,7 @@ impl Action {
                 | Self::ProposalApply
                 | Self::ProposalReject
                 | Self::PrMerge
+                | Self::ButtonRun
                 | Self::ProposalDecide
                 | Self::ReviewApprove
         )
@@ -370,11 +383,17 @@ fn top_args(
             line.push(button_key(args, "key")?.to_owned());
             line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
         }
+        Action::ButtonRun => {
+            only(args, &["workspace", "repo", "id"])?;
+            line.push(word(args, "id")?.to_owned());
+            line.extend(["--ws".to_owned(), word(args, "workspace")?.to_owned()]);
+            line.extend(["--repo".to_owned(), word(args, "repo")?.to_owned()]);
+        }
         Action::WatchToggle => {
             only(args, &["ref"])?;
             line.push(pr_ref(args, "ref")?.to_owned());
         }
-        Action::PrReady | Action::PrMerge => {
+        Action::PrReady | Action::PrDraft | Action::PrMerge => {
             only(args, &["ref", "head"])?;
             line.push(pr_ref(args, "ref")?.to_owned());
             if args.contains_key("head") {
@@ -415,6 +434,7 @@ fn top_args(
         | Action::ProposalReject
         | Action::CiRerun
         | Action::LayoutChoose
+        | Action::LayoutPane
         | Action::ReviewApprove
         | Action::DiffPatch => {}
     }
@@ -464,6 +484,18 @@ fn layout_arg(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), R
     }
 }
 
+/// `layout pane <workspace> <claude|terminal|diff>`.
+fn layout_pane_args(args: &Map<String, Value>, line: &mut Vec<String>) -> Result<(), Refusal> {
+    only(args, &["workspace", "pane"])?;
+    line.push(word(args, "workspace")?.to_owned());
+    let pane = word(args, "pane")?;
+    if !matches!(pane, "claude" | "terminal" | "diff") {
+        return Err(refused(400, "args.pane must be claude, terminal or diff"));
+    }
+    line.push(pane.to_owned());
+    Ok(())
+}
+
 /// The causes a frontend may credit a begun removal to.
 const RM_CAUSES: [&str; 3] = ["cleanup", "kill", "watching"];
 
@@ -506,6 +538,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::ProposalReject => vec!["guard".to_owned(), "reject-shown".to_owned()],
         Action::CiRerun => vec!["ci".to_owned(), "rerun".to_owned()],
         Action::LayoutChoose => vec!["layout".to_owned(), "choose".to_owned()],
+        Action::LayoutPane => vec!["layout".to_owned(), "pane".to_owned()],
         Action::DiffPatch => vec!["diff".to_owned(), "patch".to_owned()],
         Action::ReviewApprove => vec!["review".to_owned(), "approve".to_owned()],
         Action::Start | Action::Rm | Action::Icebox | Action::Thaw | Action::Send => {
@@ -513,8 +546,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         }
         Action::AppStart | Action::AppStop => vec!["app".to_owned()],
         Action::ButtonPress => vec!["top".to_owned(), "press".to_owned()],
+        Action::ButtonRun => vec!["top".to_owned(), "run".to_owned()],
         Action::WatchToggle => vec!["watch".to_owned(), "toggle".to_owned()],
         Action::PrReady => vec!["prs".to_owned(), "act".to_owned(), "ready".to_owned()],
+        Action::PrDraft => vec!["prs".to_owned(), "act".to_owned(), "draft".to_owned()],
         Action::PrMerge => vec!["prs".to_owned(), "act".to_owned(), "merge".to_owned()],
         Action::ProposalDecide => vec!["propose-ui".to_owned(), "decide".to_owned()],
     };
@@ -533,6 +568,7 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
             line.push(word(args, "digest")?.to_owned());
         }
         Action::LayoutChoose => layout_arg(args, &mut line)?,
+        Action::LayoutPane => layout_pane_args(args, &mut line)?,
         Action::DiffPatch => diff_patch_args(args, &mut line)?,
         Action::ReviewApprove => {
             only(args, &["workspace", "since"])?;
@@ -577,8 +613,10 @@ pub fn argv(action: Action, args: &Map<String, Value>) -> Result<Vec<String>, Re
         Action::AppStart
         | Action::AppStop
         | Action::ButtonPress
+        | Action::ButtonRun
         | Action::WatchToggle
         | Action::PrReady
+        | Action::PrDraft
         | Action::PrMerge
         | Action::ProposalDecide => top_args(action, args, &mut line)?,
         Action::Start => {
@@ -678,6 +716,11 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
                 Action::AppStop
             }
         }
+        ["layout", "pane", workspace, pane] => {
+            put("workspace", workspace);
+            put("pane", pane);
+            Action::LayoutPane
+        }
         ["top", "press", key, "--ws", workspace] => {
             put("key", key);
             put("workspace", workspace);
@@ -687,14 +730,24 @@ fn top_from_words(words: &[String]) -> Option<(Action, Map<String, Value>)> {
             put("ref", reference);
             Action::WatchToggle
         }
-        ["prs", "act", "ready", reference, tail @ ..] => {
+        [
+            "prs",
+            "act",
+            verb @ ("ready" | "draft"),
+            reference,
+            tail @ ..,
+        ] => {
             put("ref", reference);
             match tail {
                 [] => {}
                 ["--head", head] => put("head", head),
                 _ => return None,
             }
-            Action::PrReady
+            if *verb == "ready" {
+                Action::PrReady
+            } else {
+                Action::PrDraft
+            }
         }
         _ => return None,
     };
@@ -755,6 +808,7 @@ mod tests {
     #[case("ci-rerun", json!({"repo": "app", "pr": 12, "check": "lint / config-schema"}), &["ci", "rerun", "app", "--pr", "12", "--check", "lint / config-schema"])]
     #[case("ci-rerun", json!({"repo": "app", "check": "build"}), &["ci", "rerun", "app", "--check", "build"])]
     #[case("layout-choose", json!({"layout": "wide"}), &["layout", "choose", "wide"])]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "terminal"}), &["layout", "pane", "w1", "terminal"])]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": "--- a/f\n+++ b/f\n"}), &["diff", "patch", "w1", "app", "stage", "--patch", "--- a/f\n+++ b/f\n"])]
     #[case("review-approve", json!({"workspace": "w1", "since": "2026-12-01T10:00:00Z"}), &["review", "approve", "w1", "2026-12-01T10:00:00Z"])]
     #[case("proposal-apply", json!({"id": "p1", "digest": "d1"}), &["guard", "apply-shown", "p1", "d1"])]
@@ -762,11 +816,13 @@ mod tests {
     #[case("app-start", json!({"workspace": "w1", "id": "web"}), &["app", "web", "start", "--ws", "w1"])]
     #[case("app-stop", json!({"workspace": "w1", "id": "web", "repo": "app"}), &["app", "web", "stop", "--ws", "w1", "--repo", "app"])]
     #[case("button-press", json!({"workspace": "w1", "key": "r"}), &["top", "press", "r", "--ws", "w1"])]
+    #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy"}), &["top", "run", "deploy", "--ws", "w1", "--repo", "app"])]
     #[case("watch-toggle", json!({"ref": "acme/app#12"}), &["watch", "toggle", "acme/app#12"])]
     #[case("pr-ready", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "ready", "acme/app#12", "--head", "abc123"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "approve"}), &["propose-ui", "decide", "3", "2", "approve", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "change", "note": "shorter"}), &["propose-ui", "decide", "3", "2", "change", "--note", "shorter", "--ws", "w1"])]
     #[case("proposal-decide", json!({"workspace": "w1", "id": 3, "rev": 2, "verdict": "edit"}), &["propose-ui", "decide", "3", "2", "edit", "--ws", "w1"])]
+    #[case("pr-draft", json!({"ref": "acme/app#12"}), &["prs", "act", "draft", "acme/app#12"])]
     #[case("pr-merge", json!({"ref": "acme/app#12", "head": "abc123"}), &["prs", "act", "merge", "acme/app#12", "--head", "abc123"])]
     fn an_action_is_one_command_line(
         #[case] name: &str,
@@ -797,11 +853,17 @@ mod tests {
     #[case("proposal-decide", json!({"workspace": "w1", "id": "3", "rev": 2, "verdict": "deny"}), 400)]
     #[case("button-press", json!({"workspace": "w1", "key": "rr"}), 400)]
     #[case("button-press", json!({"workspace": "w1", "key": "-"}), 400)]
+    #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "--all"}), 400)]
+    #[case("button-run", json!({"workspace": "w1", "id": "deploy"}), 400)]
+    #[case("button-run", json!({"workspace": "w1", "repo": "app", "id": "deploy", "run": "rm -rf /"}), 400)]
     #[case("watch-toggle", json!({"ref": "acme/app"}), 400)]
     #[case("watch-toggle", json!({"ref": "--x/app#1"}), 400)]
     #[case("pr-ready", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
+    #[case("pr-draft", json!({"ref": "acme/app#1", "head": "xyz"}), 400)]
     #[case("app-start", json!({"workspace": "w1"}), 400)]
     #[case("layout-choose", json!({"layout": "huge"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1", "pane": "top"}), 400)]
+    #[case("layout-pane", json!({"workspace": "w1"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "squash", "patch": "x"}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "app", "kind": "stage", "patch": ""}), 400)]
     #[case("diff-patch", json!({"workspace": "w1", "repo": "-x", "kind": "stage", "patch": "x"}), 400)]
@@ -835,12 +897,16 @@ mod tests {
     #[case(&["app", "web", "start", "--ws", "w1"], true)]
     #[case(&["app", "web", "stop", "--ws", "w1", "--repo", "app"], true)]
     #[case(&["top", "press", "r", "--ws", "w1"], true)]
+    #[case(&["top", "run", "deploy", "--ws", "w1", "--repo", "app"], false)]
     #[case(&["watch", "toggle", "acme/app#12"], true)]
     #[case(&["prs", "act", "ready", "acme/app#12", "--head", "abc123"], true)]
+    #[case(&["prs", "act", "draft", "acme/app#12"], true)]
     #[case(&["prs", "act", "merge", "acme/app#12"], false)]
     #[case(&["watch", "toggle", "acme/app"], false)]
     #[case(&["app", "web", "start"], false)]
     #[case(&["status"], false)]
+    #[case(&["layout", "pane", "w1", "diff"], true)]
+    #[case(&["layout", "pane", "w1", "top"], false)]
     #[case(&["diff", "patch", "w1", "app", "stage", "--patch", "x"], false)]
     fn a_command_line_round_trips_to_the_same_words(
         #[case] words: &[&str],
