@@ -66,6 +66,7 @@ mod whip_plan;
 mod whoami;
 mod widths;
 
+pub use inbox::{CheckResultEvent, Delivery, delivery_of, mark_delivery, store_check_result};
 pub use item::{ItemFacts, ItemNames, NameFault, branch_stamp};
 pub use skills::run as skills_lint;
 

@@ -91,6 +91,7 @@ mod watch_fault;
 mod watch_local_review;
 mod watch_prs;
 mod watch_review;
+mod watch_wake_tick;
 mod watch_wake;
 
 pub use agent_invocation::{

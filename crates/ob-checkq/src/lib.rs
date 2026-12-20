@@ -19,4 +19,5 @@ pub mod scope;
 pub mod ticket;
 pub mod timeout;
 pub mod wake;
+pub mod wake_rules;
 pub mod watch;
