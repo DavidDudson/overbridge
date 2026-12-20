@@ -4750,6 +4750,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-checks"
+version = "2.0.0"
+dependencies = [
+ "ob-checkq",
+ "ob-proto",
+ "ob-shellview",
+ "ob-table",
+ "ob-termtext",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-cli"
 version = "2.0.0"
 dependencies = [

@@ -1,0 +1,26 @@
+[package]
+name = "ob-checks"
+description = "The check queue and check runs views of the @perf pane: rows, columns, moves and frames (a port of src/checks.ts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-checkq = { path = "../ob-checkq" }
+ob-proto = { path = "../ob-proto" }
+ob-shellview = { path = "../ob-shellview" }
+ob-table = { path = "../ob-table" }
+ob-termtext = { path = "../ob-termtext" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true
